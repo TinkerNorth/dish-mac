@@ -19,7 +19,7 @@ the repos share a version number.
 
 ## [Unreleased]
 
-## [1.5.0] - 2026-11-23
+## [1.5.0] - 2026-11-30
 
 The app behaves as 1.4.0 did, apart from its Licenses page; this release
 brings the build, the checks and the documents to the fleet's standard.
