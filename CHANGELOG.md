@@ -19,6 +19,12 @@ the repos share a version number.
 
 ## [Unreleased]
 
+### Changed
+
+- **The README's table of apps says where Dish for iOS is.** Its first
+  release is an unsigned IPA on GitHub and is not on the App Store yet; the
+  table said "Not yet released".
+
 ## [1.5.0] - 2026-12-01
 
 The app behaves as 1.4.0 did, apart from its Licenses page; this release
