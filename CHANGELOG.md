@@ -24,6 +24,12 @@ the repos share a version number.
 - **The README's table of apps says where Dish for iOS is.** Its first
   release is an unsigned IPA on GitHub and is not on the App Store yet; the
   table said "Not yet released".
+- **sentry-cocoa 9.36.0** (from 9.35.0), the crash reporter behind the Share
+  crash reports switch. This release of it registers its Mach exception
+  handler differently. With the uploader armed, a crash still writes Dish's
+  own crash log and still ends the app with the real signal: checked for a
+  memory fault and for an abort. `THIRD_PARTY.md` and the Licenses page name
+  the new version.
 
 ## [1.5.0] - 2026-12-01
 

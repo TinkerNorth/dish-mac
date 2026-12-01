@@ -24,7 +24,7 @@ is first-party code with its own independently written crypto.
 | [Grype](https://github.com/anchore/grype) | 0.122.1 | `Apache-2.0` | Release vulnerability scan only, a pinned release binary in `_release_harden.yml`. Not in the app. | None for redistributors of the app |
 | [OSV-Scanner](https://github.com/google/osv-scanner) | 2.7.1 | `Apache-2.0` | Security gate only, a pinned release binary in `_security.yml` and `scripts/tools.sh`. Not in the app. | None for redistributors of the app |
 | [gitleaks](https://github.com/gitleaks/gitleaks) | 8.30.1 | `MIT` | Security gate only, a pinned release binary in `_security.yml` and `scripts/tools.sh`. Not in the app. | None for redistributors of the app |
-| [sentry-cocoa](https://github.com/getsentry/sentry-cocoa) | 9.35.0 | `MIT` | Compiled into the app from the pinned Swift package; armed only by an official release build (the one kind that carries a reporting address) with *Share crash reports* on. See [`PRIVACY.md`](PRIVACY.md), section 3. | Keep the copyright and permission notice below |
+| [sentry-cocoa](https://github.com/getsentry/sentry-cocoa) | 9.36.0 | `MIT` | Compiled into the app from the pinned Swift package; armed only by an official release build (the one kind that carries a reporting address) with *Share crash reports* on. See [`PRIVACY.md`](PRIVACY.md), section 3. | Keep the copyright and permission notice below |
 | [ENet](https://github.com/cgutman/enet) (cgutman fork, commit `44c85e1`) | the fork Wolf pins | `MIT` | No C is compiled. The client subset of its reliable-UDP protocol is ported to Swift under `Sources/DishCore/Moonlight/Enet/`; section 2c. | Keep the copyright and permission notice below |
 
 Everything under `Resources/` and `Sources/Dish/UI/BrandIcon.swift` is original
@@ -98,7 +98,7 @@ not copied as code, and one protocol is ported as adapted logic (section 2c):
 
 ## 2a. sentry-cocoa
 
-sentry-cocoa 9.35.0. SPDX `MIT`. Upstream:
+sentry-cocoa 9.36.0. SPDX `MIT`. Upstream:
 <https://github.com/getsentry/sentry-cocoa>.
 
 The crash reporter behind the *Share crash reports* switch, pinned exactly in
