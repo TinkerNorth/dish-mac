@@ -19,6 +19,10 @@ the repos share a version number.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-01
+
+The app behaves as 1.5.0 did; this release carries the newer crash reporter.
+
 ### Changed
 
 - **The README's table of apps says where Dish for iOS is.** Its first
@@ -1110,7 +1114,8 @@ Tagged, never published: its release workflow was refused before it started.
   off` while the client streamed touchpad frames, so the satellite dropped
   them; a pad with a touchpad now asks for the pad render.
 
-[Unreleased]: https://github.com/TinkerNorth/dish-mac/compare/1.5.0...HEAD
+[Unreleased]: https://github.com/TinkerNorth/dish-mac/compare/1.5.1...HEAD
+[1.5.1]: https://github.com/TinkerNorth/dish-mac/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/TinkerNorth/dish-mac/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/TinkerNorth/dish-mac/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/TinkerNorth/dish-mac/releases/tag/1.3.1
