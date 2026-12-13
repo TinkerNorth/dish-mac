@@ -22,19 +22,19 @@ struct EmptyStateCard<Actions: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             Text(title)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             Text(message)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if let hint {
                 Text(hint)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: DishSpace.s4) {
+            FlowLayout(spacing: DishSpace.s4) {
                 actions
             }
         }

@@ -4,6 +4,18 @@
 import DishTokens
 import SwiftUI
 
+/// Content-Space Grid Law (D-80 Law 1): derives desktop card column count strictly from
+/// measured available canvas width (`floor((availableWidth + cardGap) / (cardWidth + cardGap))`).
+func desktopCardGridColumns(
+    availableWidth: CGFloat,
+    cardWidth: CGFloat = DishSize.desktopCardWidth,
+    cardGap: CGFloat = DishSpace.cardGap
+) -> Int {
+    let unit = cardWidth + cardGap
+    guard unit > 0 else { return 1 }
+    return max(1, Int(floor((availableWidth + cardGap) / unit)))
+}
+
 /// Pure arrow-key navigation across a desktop card grid (D-51):
 /// Left/Right move linearly across rows (mirrored in RTL); Up/Down move
 /// within the same column or land on the last card when the bottom row is
@@ -141,8 +153,7 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
     }
 
     private func updateColumns(for width: CGFloat) {
-        let unit = DishSize.desktopCardWidth + DishSpace.cardGap
-        let count = max(1, Int((width + DishSpace.cardGap) / unit))
+        let count = desktopCardGridColumns(availableWidth: width)
         if count != gridColumns {
             gridColumns = count
         }

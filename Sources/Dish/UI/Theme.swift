@@ -74,14 +74,19 @@ enum DishSize {
     static let railItemHeight: CGFloat = 34
     static let railAccentBar: CGFloat = 3
     static let badge: CGFloat = 7
-    /// Default window 1040 x 680, minimum 900 x 620 (D-65).
+    /// Default window 1040 x 660, minimum 640 x 560 (D-65, D-80).
     static let windowDefaultWidth = DishLayout.windowDefaultWidth
     static let windowDefaultHeight = DishLayout.windowDefaultHeight
     static let windowMinWidth = DishLayout.windowMinWidth
     static let windowMinHeight = DishLayout.windowMinHeight
     /// Desktop cards are 340 pt wide at every window width (D-40).
     static let desktopCardWidth = DishLayout.desktopCardWidth
-    /// Fixed macOS card heights at Default and Large text sizes (mac.md).
+    /// Canonical reading, grid, setup, and overlay/sheet width caps (D-80 Law 5).
+    static let contentMaxReading = DishLayout.contentMaxReading
+    static let contentMaxGrid = DishLayout.contentMaxGrid
+    static let setupColumn = DishLayout.setupColumn
+    static let sheetMaxWidth = DishLayout.sheetMaxWidth
+    /// Minimum macOS card heights at Default and Large text sizes (mac.md, D-80).
     static let controllerCardHeightDefault: CGFloat = 198
     static let controllerCardHeightLarge: CGFloat = 224
     static let pcCardHeightDefault: CGFloat = 138
@@ -99,7 +104,9 @@ enum DishSize {
     static let cardFactRowLarge: CGFloat = 24
     static let cardBatteryColDefault: CGFloat = 60
     static let cardBatteryColLarge: CGFloat = 68
-    static let wideBreakpoint: CGFloat = 980
+    /// Two-column content-pane breakpoints: Settings (>= 1040) and BindingEditor (>= 720, D-80 Law 5).
+    static let wideBreakpoint: CGFloat = 1040
+    static let bindingTwoColumnBreakpoint: CGFloat = 720
     static let hairline: CGFloat = 1
     static let statusDot = DishTokens.DishSize.statusDot
     static let glyphMd = DishTokens.DishSize.glyphMd
@@ -113,7 +120,6 @@ enum DishSize {
     static let stepDot: CGFloat = 8
     static let welcomeColumn: CGFloat = 460
     static let welcomeMark: CGFloat = 64
-    static let helpColumn: CGFloat = 640
     static let reportTextHeight: CGFloat = 96
     static let reportPreviewHeight: CGFloat = 280
 }
@@ -138,7 +144,7 @@ extension EnvironmentValues {
 }
 
 /// Semantic font roles that step cleanly between Default and Large (D-25).
-enum DishTypeRole {
+enum DishTypeRole: CaseIterable, Equatable, Sendable {
     case display
     case title
     case title3
@@ -150,32 +156,26 @@ enum DishTypeRole {
     case mono
     case monoDetail
     case numeric
+    case tileGlyph
 }
 
-/// The type scale, backed by `DishTokens.DishFont` and `DishTokens.DishFont.Large` (D-25).
+/// The dynamic type scale, backed by `DishTokens.DishFont` and `DishTokens.DishFont.Large` (D-25).
+/// Views consume `.dishFont(_:tabular:weight:)` so every text role responds to `\.dishTextSize`.
 enum DishFont {
-    static let pageTitle = DishTokens.DishFont.title
-    static let title = DishTokens.DishFont.title
-    static let railLabel = DishTokens.DishFont.body
-    static let railLabelActive = DishTokens.DishFont.heading
-    static let body = DishTokens.DishFont.body
-    static let icon = DishTokens.DishFont.body
-    static let pinDigit = DishTokens.DishFont.numeric
-    static let toastGlyph = DishTokens.DishFont.heading
-    static let toastTitle = DishTokens.DishFont.heading
-    static let detail = DishTokens.DishFont.detail
-    static let control = DishTokens.DishFont.body
-    static let caption = DishTokens.DishFont.caption
-    static let mono = DishTokens.DishFont.mono
-    static let monoDetail = DishTokens.DishFont.monoDetail
-    static let micro = DishTokens.DishFont.caption
-    static let microRegular = DishTokens.DishFont.caption
-    static let monoChip = DishTokens.DishFont.monoDetail
-    static let closeGlyph = DishTokens.DishFont.caption.weight(.bold)
-    static let tileGlyph = Font.system(size: DishSize.glyphMd)
-    static let tileGlyphLarge = Font.system(size: DishSize.cardTileGlyphLarge)
+    static func scaled(
+        _ role: DishTypeRole,
+        for size: DishTextSize,
+        tabular: Bool = false,
+        weight: Font.Weight? = nil
+    ) -> Font {
+        var font = baseFont(for: role, size: size)
+        if let weight {
+            font = font.weight(weight)
+        }
+        return tabular ? font.dishTabular : font
+    }
 
-    static func scaled(_ role: DishTypeRole, for size: DishTextSize) -> Font {
+    private static func baseFont(for role: DishTypeRole, size: DishTextSize) -> Font {
         switch (role, size) {
         case (.display, .default): DishTokens.DishFont.display
         case (.display, .large): DishTokens.DishFont.Large.display
@@ -199,6 +199,8 @@ enum DishFont {
         case (.monoDetail, .large): DishTokens.DishFont.Large.monoDetail
         case (.numeric, .default): DishTokens.DishFont.numeric
         case (.numeric, .large): DishTokens.DishFont.Large.numeric
+        case (.tileGlyph, .default): Font.system(size: DishSize.glyphMd)
+        case (.tileGlyph, .large): Font.system(size: DishSize.cardTileGlyphLarge)
         }
     }
 }
@@ -206,15 +208,45 @@ enum DishFont {
 private struct DishScaledFontModifier: ViewModifier {
     @Environment(\.dishTextSize) private var textSize
     let role: DishTypeRole
+    let tabular: Bool
+    let weight: Font.Weight?
 
     func body(content: Content) -> some View {
-        content.font(DishFont.scaled(role, for: textSize))
+        content.font(DishFont.scaled(role, for: textSize, tabular: tabular, weight: weight))
     }
 }
 
 extension View {
-    func dishFont(_ role: DishTypeRole) -> some View {
-        modifier(DishScaledFontModifier(role: role))
+    func dishFont(
+        _ role: DishTypeRole,
+        tabular: Bool = false,
+        weight: Font.Weight? = nil
+    ) -> some View {
+        modifier(DishScaledFontModifier(role: role, tabular: tabular, weight: weight))
+    }
+
+    /// Caps single-column reading and form pages to `content-max-reading` (680 pt),
+    /// leading-aligned inside the scroll canvas with standard page insets (D-80 Law 5).
+    func dishReadingColumn() -> some View {
+        frame(maxWidth: DishSize.contentMaxReading, alignment: .leading)
+            .padding(DishSpace.page)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Caps multi-column grids to `content-max-grid` (1440 pt), leading-aligned
+    /// inside the scroll canvas with standard page insets (D-80 Law 5).
+    func dishGridColumn() -> some View {
+        frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
+            .padding(DishSpace.page)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Caps the 3-stage Setup walk to `setup-column` (600 pt), centered inside
+    /// the scroll canvas with standard page insets (D-80 Law 5).
+    func dishSetupColumn() -> some View {
+        frame(maxWidth: DishSize.setupColumn, alignment: .leading)
+            .padding(DishSpace.page)
+            .frame(maxWidth: .infinity, alignment: .center)
     }
 }
 
@@ -241,13 +273,12 @@ extension NSColor {
 
 /// A tracked, monospaced section eyebrow in the accent colour.
 struct SectionHeader: View {
-    @Environment(\.dishTextSize) private var textSize
     let title: String
 
     var body: some View {
         Text(title)
             .textCase(.uppercase)
-            .font(DishFont.scaled(.eyebrow, for: textSize))
+            .dishFont(.eyebrow)
             .tracking(DishTokens.DishFont.eyebrowTracking)
             .foregroundColor(DishTheme.primary)
             .accessibilityAddTraits(.isHeader)

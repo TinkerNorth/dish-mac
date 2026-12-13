@@ -25,7 +25,7 @@ struct DiagnosticsPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(words.diagnosticsDetail)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 DiagnosticsMailSection()
@@ -37,7 +37,7 @@ struct DiagnosticsPage: View {
                 }
                 eventsSection
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
         .onAppear { model.pageAppeared(.diagnostics) }
         .onDisappear { model.pageDisappeared(.diagnostics) }
@@ -80,7 +80,7 @@ struct DiagnosticsPage: View {
                 Spacer()
                 if copied {
                     Text(words.eventsCopied)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.success)
                 }
                 Button(words.copy, action: copyEvents)
@@ -89,7 +89,7 @@ struct DiagnosticsPage: View {
             }
             ForEach(state.events) { event in
                 Text(event.text)
-                    .font(DishFont.mono)
+                    .dishFont(.mono)
                     .foregroundColor(DishTheme.onSurface)
                     .textSelection(.enabled)
             }
@@ -98,7 +98,7 @@ struct DiagnosticsPage: View {
 
     private func emptyNote(_ text: String) -> some View {
         Text(text)
-            .font(DishFont.detail)
+            .dishFont(.detail)
             .foregroundColor(DishTheme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }

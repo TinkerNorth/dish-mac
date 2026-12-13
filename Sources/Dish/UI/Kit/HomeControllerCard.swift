@@ -39,7 +39,7 @@ struct ControllerTileVisual {
     let accessibilitySummary: String
 }
 
-/// 340 pt deterministic Mac controller content tile (198 pt Default / 224 pt Large).
+/// 340 pt deterministic Mac controller content tile (minHeight 198 pt Default / 224 pt Large).
 struct HomeControllerCard: View {
 
     let visual: ControllerTileVisual
@@ -61,10 +61,6 @@ struct HomeControllerCard: View {
 
     private var tileSize: CGFloat {
         isLarge ? DishSize.cardTileLarge : DishSize.cardTileDefault
-    }
-
-    private var tileGlyphFont: Font {
-        isLarge ? DishFont.tileGlyphLarge : DishFont.tileGlyph
     }
 
     private var labelCol: CGFloat {
@@ -92,15 +88,7 @@ struct HomeControllerCard: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Button(action: onOpen) {
-                Color.clear
-                    .frame(width: DishSize.desktopCardWidth, height: cardHeight)
-            }
-            .buttonStyle(DishCardButtonStyle())
-            .focusable(false)
-            .accessibilityLabel(visual.accessibilitySummary)
-
+        MinHeightBox(minHeight: cardHeight) {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 Spacer(minLength: DishSpace.s4)
@@ -112,9 +100,17 @@ struct HomeControllerCard: View {
             .padding(.top, DishSpace.cardInset)
             .padding(.horizontal, DishSpace.cardInset)
             .padding(.bottom, DishSpace.s5)
-            .frame(width: DishSize.desktopCardWidth, height: cardHeight, alignment: .topLeading)
         }
-        .frame(width: DishSize.desktopCardWidth, height: cardHeight)
+        .frame(width: DishSize.desktopCardWidth, alignment: .topLeading)
+        .background {
+            Button(action: onOpen) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(DishCardButtonStyle())
+            .focusable(false)
+            .accessibilityLabel(visual.accessibilitySummary)
+        }
     }
 
     private var header: some View {
@@ -123,7 +119,7 @@ struct HomeControllerCard: View {
                 RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
                     .fill(DishTheme.surfaceDim)
                 Image(systemName: "gamecontroller.fill")
-                    .font(tileGlyphFont)
+                    .dishFont(.tileGlyph)
                     .foregroundColor(DishTheme.brandGlyph)
             }
             .frame(width: tileSize, height: tileSize)
@@ -143,13 +139,13 @@ struct HomeControllerCard: View {
                     if let battery = visual.battery {
                         HStack(spacing: DishSpace.s2) {
                             Text(battery.label)
-                                .font(DishFont.scaled(.caption, for: textSize).dishTabular)
+                                .dishFont(.caption, tabular: true)
                                 .foregroundColor(battery.tone)
                             Image(systemName: battery.symbol)
-                                .font(DishFont.scaled(.caption, for: textSize))
+                                .dishFont(.caption)
                                 .foregroundColor(battery.tone)
                         }
-                        .frame(width: batteryCol, alignment: .trailing)
+                        .frame(minWidth: batteryCol, alignment: .trailing)
                     }
                 }
             }
@@ -180,7 +176,7 @@ struct HomeControllerCard: View {
                 .focusable(buttonsFocusable)
             }
         }
-        .frame(height: targetHeight)
+        .frame(minHeight: targetHeight)
     }
 
     private var facts: some View {
@@ -205,7 +201,7 @@ struct HomeControllerCard: View {
                 .help(value)
             Spacer(minLength: 0)
         }
-        .frame(height: factHeight)
+        .frame(minHeight: factHeight)
     }
 
     private var ratesRow: some View {
@@ -220,24 +216,26 @@ struct HomeControllerCard: View {
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                 Text(visual.padRate)
-                    .font(DishFont.scaled(.monoDetail, for: textSize).dishTabular)
+                    .dishFont(.monoDetail, tabular: true)
                     .foregroundColor(DishTheme.onSurface)
+                    .lineLimit(1)
             }
-            .frame(width: labelCol, alignment: .leading)
+            .frame(minWidth: labelCol, alignment: .leading)
             if let motionRate = visual.motionRate {
                 HStack(spacing: DishSpace.s2) {
                     Image(systemName: "gyroscope")
                         .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                     Text(motionRate)
-                        .font(DishFont.scaled(.monoDetail, for: textSize).dishTabular)
+                        .dishFont(.monoDetail, tabular: true)
                         .foregroundColor(DishTheme.onSurface)
+                        .lineLimit(1)
                 }
-                .frame(width: labelCol, alignment: .leading)
+                .frame(minWidth: labelCol, alignment: .leading)
             }
             Spacer(minLength: 0)
         }
-        .frame(height: factHeight)
+        .frame(minHeight: factHeight)
     }
 
     private var actionBar: some View {
@@ -267,7 +265,8 @@ struct HomeControllerCard: View {
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
                     .controlSize(isLarge ? .extraLarge : .large)
-                    .frame(width: iconBtnWidth, height: targetHeight)
+                    .frame(width: iconBtnWidth)
+                    .frame(minHeight: targetHeight)
                     .contentShape(Rectangle())
                     .help(visual.configureLabel)
                     .accessibilityLabel(visual.configureLabel)
@@ -290,11 +289,11 @@ struct HomeControllerCard: View {
                 .focusable(buttonsFocusable)
             }
         }
-        .frame(height: targetHeight)
+        .frame(minHeight: targetHeight)
     }
 }
 
-/// Empty controller card (C0, mac.md): exact same box height, not focusable.
+/// Empty controller card (C0, mac.md): matching minimum box height, not focusable.
 struct HomeEmptyControllerCard: View {
     let title: String
     let hint: String
@@ -314,46 +313,44 @@ struct HomeEmptyControllerCard: View {
         isLarge ? DishSize.cardTargetLarge : DishSize.target
     }
 
-    private var glyphFont: Font {
-        isLarge ? DishFont.tileGlyphLarge : DishFont.tileGlyph
-    }
-
     var body: some View {
-        VStack(spacing: DishSpace.s4) {
-            Spacer(minLength: 0)
-            Image(systemName: "gamecontroller.fill")
-                .font(glyphFont)
-                .foregroundColor(DishTheme.brandGlyph)
-            VStack(spacing: DishSpace.s1) {
-                Text(title)
-                    .dishFont(.title3)
-                    .foregroundColor(DishTheme.onSurface)
-                Text(hint)
-                    .dishFont(.detail)
-                    .foregroundColor(DishTheme.muted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Button(action: action) {
-                HStack(spacing: DishSpace.s3) {
-                    Image(systemName: "plus")
-                    Text(actionLabel)
+        MinHeightBox(minHeight: cardHeight) {
+            VStack(spacing: DishSpace.s4) {
+                Spacer(minLength: 0)
+                Image(systemName: "gamecontroller.fill")
+                    .dishFont(.tileGlyph)
+                    .foregroundColor(DishTheme.brandGlyph)
+                VStack(spacing: DishSpace.s1) {
+                    Text(title)
+                        .dishFont(.title3)
+                        .foregroundColor(DishTheme.onSurface)
+                    Text(hint)
+                        .dishFont(.detail)
+                        .foregroundColor(DishTheme.muted)
                         .lineLimit(1)
                 }
-                .foregroundColor(DishTheme.onPrimary)
-                .frame(maxWidth: .infinity)
+                Spacer(minLength: 0)
+                Button(action: action) {
+                    HStack(spacing: DishSpace.s3) {
+                        Image(systemName: "plus")
+                        Text(actionLabel)
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(DishTheme.onPrimary)
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+                .controlSize(isLarge ? .extraLarge : .large)
+                .frame(minHeight: targetHeight)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DishTheme.primary)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-            .controlSize(isLarge ? .extraLarge : .large)
-            .frame(minHeight: targetHeight)
-            .contentShape(Rectangle())
+            .padding(.top, DishSpace.cardInset)
+            .padding(.horizontal, DishSpace.cardInset)
+            .padding(.bottom, DishSpace.s5)
         }
-        .padding(.top, DishSpace.cardInset)
-        .padding(.horizontal, DishSpace.cardInset)
-        .padding(.bottom, DishSpace.s5)
-        .frame(width: DishSize.desktopCardWidth, height: cardHeight)
+        .frame(width: DishSize.desktopCardWidth)
         .background(
             RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
                 .fill(DishTheme.surface)

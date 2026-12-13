@@ -22,14 +22,21 @@ struct BindingSections: View {
     private static let editingColumns = 1
 
     var body: some View {
-        TwoColumnLayout(breakpoint: DishSize.wideBreakpoint, leading: Self.editingColumns, spacing: DishSpace.s8) {
+        TwoColumnLayout(
+            breakpoint: DishSize.bindingTwoColumnBreakpoint,
+            leading: Self.editingColumns,
+            spacing: DishSpace.s8,
+            singleColumnMaxWidth: DishSize.contentMaxReading,
+            maxGridWidth: DishSize.contentMaxGrid,
+            horizontalPadding: DishSpace.page
+        ) {
             VStack(alignment: .leading, spacing: DishSpace.s8) {
                 BindingSection(title: state.input.title) {
                     Text(state.input.name)
-                        .font(DishFont.body)
+                        .dishFont(.body)
                         .foregroundColor(DishTheme.onSurface)
                     Text(state.input.detail)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                 }
                 DestinationSection(state: state.destination, pick: pick, manage: actions.manageDestinations)
@@ -52,7 +59,7 @@ struct BindingSections: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 Text(emulate.detail)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
         }
@@ -95,10 +102,10 @@ struct FunctionsSection: View {
                 Toggle(isOn: switchBinding(row)) {
                     VStack(alignment: .leading, spacing: DishSpace.s1) {
                         Text(row.title)
-                            .font(DishFont.detail)
+                            .dishFont(.detail)
                             .foregroundColor(DishTheme.onSurface)
                         Text(row.detail)
-                            .font(DishFont.caption)
+                            .dishFont(.caption)
                             .foregroundColor(DishTheme.muted)
                     }
                 }
@@ -107,7 +114,7 @@ struct FunctionsSection: View {
             if let touchpad = state.touchpad {
                 HStack {
                     Text(touchpad.title)
-                        .font(DishFont.detail)
+                        .dishFont(.detail)
                         .foregroundColor(DishTheme.onSurface)
                     Spacer()
                     Picker(touchpad.title, selection: touchpadBinding(touchpad)) {
@@ -122,7 +129,7 @@ struct FunctionsSection: View {
             }
             if let nothing = state.nothing {
                 Text(nothing)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -147,17 +154,17 @@ struct CarriesSection: View {
                 SectionHeader(title: state.title)
                 Spacer()
                 Text(state.summary)
-                    .font(DishFont.monoChip)
+                    .dishFont(.monoDetail)
                     .foregroundColor(DishTheme.muted)
             }
             ForEach(state.rows) { row in
                 HStack {
                     Text(row.label)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.onSurface)
                     Spacer()
                     Text(row.verdict)
-                        .font(DishFont.micro)
+                        .dishFont(.caption)
                         .foregroundColor(row.color)
                 }
                 .help(row.help)
@@ -190,8 +197,9 @@ struct BindingBar: View {
                     .buttonStyle(DishOutlinedButtonStyle())
             }
             Text(state.hint)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
+                .lineLimit(1)
             Spacer()
             Button(state.cancel, action: actions.cancel)
                 .buttonStyle(DishOutlinedButtonStyle())
@@ -201,7 +209,9 @@ struct BindingBar: View {
                 .disabled(!state.applyEnabled)
                 .keyboardShortcut(.defaultAction)
         }
+        .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
         .padding(.horizontal, DishSpace.page)
         .padding(.vertical, DishSpace.s6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

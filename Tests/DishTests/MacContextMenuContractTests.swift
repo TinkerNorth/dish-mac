@@ -167,7 +167,10 @@ final class MacContextMenuContractTests: XCTestCase {
 
     func testReactiveRailAutoCollapseFormula() {
         XCTAssertFalse(railAutoCollapseNeeded(windowWidth: 1040, cardWidth: 340))
+        XCTAssertFalse(railAutoCollapseNeeded(windowWidth: 993, cardWidth: 340))
+        XCTAssertTrue(railAutoCollapseNeeded(windowWidth: 992, cardWidth: 340))
         XCTAssertTrue(railAutoCollapseNeeded(windowWidth: 900, cardWidth: 340))
+        XCTAssertTrue(railAutoCollapseNeeded(windowWidth: 640, cardWidth: 340))
     }
 
     func testMenuBarShowsStopStreamingOnlyWhileLive() {

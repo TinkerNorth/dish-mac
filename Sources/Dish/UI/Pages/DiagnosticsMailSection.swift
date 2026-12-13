@@ -19,22 +19,21 @@ struct DiagnosticsMailSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            FlowLayout(spacing: DishSpace.s4) {
                 Button(words.reportAProblem, action: reportAProblem)
                     .buttonStyle(DishOutlinedButtonStyle())
                 Button(words.askAQuestion, action: askAQuestion)
                     .buttonStyle(DishOutlinedButtonStyle())
                 Button(words.saveDiagnostics, action: save)
                     .buttonStyle(DishOutlinedButtonStyle())
-                Spacer(minLength: 0)
             }
             Text(words.emailDiagnosticsDetail)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if failed {
                 Text(words.diagnosticsFileFailed)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.error)
             }
         }

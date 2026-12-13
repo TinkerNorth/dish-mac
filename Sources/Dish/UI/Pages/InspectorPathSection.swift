@@ -15,7 +15,7 @@ struct InspectorPathSection: View {
                 SectionHeader(title: state.title)
                 if let player = state.player {
                     Text(player)
-                        .font(DishFont.monoChip)
+                        .dishFont(.monoDetail)
                         .foregroundColor(DishTheme.muted)
                 }
             }

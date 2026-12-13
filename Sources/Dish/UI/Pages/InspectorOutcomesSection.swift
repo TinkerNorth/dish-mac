@@ -20,7 +20,7 @@ struct InspectorOutcomesSection: View {
             InspectorCard {
                 if let question = state.question {
                     Text(question)
-                        .font(DishFont.body)
+                        .dishFont(.body)
                         .foregroundColor(DishTheme.onSurface)
                     HStack(spacing: 8) {
                         Button(words.itWorked) { model.answerTestOutcome(slotId: slotId, worked: true) }
@@ -31,13 +31,13 @@ struct InspectorOutcomesSection: View {
                 }
                 if let hint = state.hint {
                     Text(hint)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(state.answers, id: \.self) { answer in
                     Text(answer)
-                        .font(DishFont.mono)
+                        .dishFont(.mono)
                         .foregroundColor(DishTheme.onSurface)
                 }
             }

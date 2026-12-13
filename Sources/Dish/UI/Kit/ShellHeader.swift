@@ -29,7 +29,7 @@ struct ShellHeader: View {
                 if state.showsBack {
                     Button(action: actions.back) {
                         Image(systemName: "chevron.left")
-                            .font(DishFont.icon)
+                            .dishFont(.body)
                             .foregroundColor(DishTheme.muted)
                             .frame(minWidth: DishSize.target, minHeight: DishSize.target)
                     }
@@ -93,7 +93,7 @@ struct StreamingPill: View {
             HStack(spacing: DishSpace.s3) {
                 StatusDot(color: state.dotColor)
                 Text(state.text)
-                    .font(DishFont.monoDetail.dishTabular)
+                    .dishFont(.monoDetail, tabular: true)
                     .foregroundColor(DishTheme.pillText)
                     .lineLimit(1)
             }
@@ -151,7 +151,7 @@ private struct LiveSessionPopover: View {
             .frame(maxHeight: DishSize.reportPreviewHeight)
         }
         .padding(DishSpace.s6)
-        .frame(width: DishSize.overlayWidth)
+        .frame(minWidth: DishSize.overlayWidth, maxWidth: DishSize.sheetMaxWidth)
         .background(DishTheme.surface)
     }
 }
@@ -170,7 +170,7 @@ private struct LiveSessionRowView: View {
                     .foregroundColor(DishTheme.onSurface)
                     .lineLimit(1)
                 Text(row.detail)
-                    .font(DishFont.monoDetail.dishTabular)
+                    .dishFont(.monoDetail, tabular: true)
                     .foregroundColor(row.tone)
                     .lineLimit(1)
             }
@@ -202,7 +202,7 @@ struct MicChip: View {
         Button(action: toggle) {
             Text(state.text)
                 .textCase(.uppercase)
-                .font(DishFont.monoChip)
+                .dishFont(.monoDetail)
                 .tracking(DishTokens.DishFont.eyebrowTracking)
                 .foregroundColor(state.live ? DishTheme.micChipLive : DishTheme.muted)
                 .padding(.vertical, DishSpace.s2)

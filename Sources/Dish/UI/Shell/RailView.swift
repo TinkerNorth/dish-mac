@@ -28,7 +28,7 @@ struct RailView: View {
             }
             if !state.railCollapsed {
                 Text(state.version)
-                    .font(DishFont.monoChip)
+                    .dishFont(.monoDetail)
                     .foregroundColor(DishTheme.muted)
                     .padding(.leading, DishSpace.s5)
                     .padding(.top, DishSpace.s6)
@@ -61,7 +61,7 @@ struct RailGlyphView: View {
         case .satellite: BrandIcon(kind: .satellite, state: .default, size: DishSize.railGlyph)
         case .gear:
             Image(systemName: "gearshape.fill")
-                .font(DishFont.icon)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.brandGlyph)
         }
     }

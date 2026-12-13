@@ -46,7 +46,7 @@ struct ControllerPage: View {
         switch state {
         case let .missing(title, message):
             EmptyStateCard(title: title, message: message)
-                .padding(DishSpace.page)
+                .dishReadingColumn()
                 .frame(maxHeight: .infinity, alignment: .top)
         case let .loaded(detail):
             loadedBody(detail)
@@ -65,8 +65,7 @@ struct ControllerPage: View {
                 matrixCard(detail)
                 toolsCard(detail)
             }
-            .padding(DishSpace.page)
-            .frame(maxWidth: DishSize.helpColumn, alignment: .leading)
+            .dishReadingColumn()
         }
         .focusedSceneValue(\.focusedCardTarget, sceneTarget(for: detail))
         .confirmationDialog(unbindDialogTitle(pendingUnbind), isPresented: unbindPresented, titleVisibility: .visible) {
@@ -87,7 +86,7 @@ struct ControllerPage: View {
     private func headerCard(_ detail: ControllerDetailLoadedState) -> some View {
         HStack(spacing: DishSpace.s5) {
             Image(systemName: "gamecontroller.fill")
-                .font(DishFont.tileGlyph)
+                .dishFont(.tileGlyph)
                 .foregroundColor(DishTheme.brandGlyph)
             VStack(alignment: .leading, spacing: DishSpace.s1) {
                 Text(detail.name)
@@ -100,7 +99,7 @@ struct ControllerPage: View {
             Spacer(minLength: 0)
             if let battery = detail.batteryText {
                 Text(battery)
-                    .font(DishFont.monoDetail.dishTabular)
+                    .dishFont(.monoDetail, tabular: true)
                     .foregroundColor(DishTheme.muted)
             }
         }
@@ -241,7 +240,7 @@ struct ControllerPage: View {
     }
 
     private func toolsCard(_ detail: ControllerDetailLoadedState) -> some View {
-        HStack(spacing: DishSpace.s4) {
+        FlowLayout(spacing: DishSpace.s4) {
             Button(detail.deadZonesLabel) {
                 navigation.send(.push(.deadZones(slotId: detail.id)))
             }

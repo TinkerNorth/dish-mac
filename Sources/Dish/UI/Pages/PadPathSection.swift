@@ -24,13 +24,13 @@ struct PadPathSection: View {
             HStack(spacing: DishSpace.s4) {
                 path
                 Text(state.reason)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let prompt = state.prompt {
                 Text(prompt)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.primary)
             }
             checkRow
@@ -41,7 +41,7 @@ struct PadPathSection: View {
     private var path: some View {
         if let picker = state.picker {
             Text(picker.title)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
             Picker(picker.title, selection: pickBinding(picker)) {
                 ForEach(picker.options) { option in
@@ -53,7 +53,7 @@ struct PadPathSection: View {
             .fixedSize()
         } else {
             Text(state.path)
-                .font(DishFont.monoChip)
+                .dishFont(.monoDetail)
                 .foregroundColor(DishTheme.primary)
         }
     }
@@ -62,12 +62,12 @@ struct PadPathSection: View {
         HStack(spacing: DishSpace.s4) {
             if let countdown = state.check.countdown {
                 Text(countdown)
-                    .font(DishFont.mono)
+                    .dishFont(.mono, tabular: true)
                     .foregroundColor(DishTheme.primary)
             }
             if let verdict = state.check.verdict {
                 Text(verdict)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.onSurface)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -77,7 +77,7 @@ struct PadPathSection: View {
             if let link = state.check.link {
                 Button(action: actions.check) {
                     Text(link)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.primary)
                         .underline()
                 }
@@ -97,7 +97,7 @@ struct PadPathSection: View {
                 .buttonStyle(DishOutlinedButtonStyle())
         case let .hint(text):
             Text(text)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }

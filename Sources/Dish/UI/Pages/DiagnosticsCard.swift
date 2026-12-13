@@ -20,12 +20,12 @@ struct DiagnosticsCard: View {
                     StatusDot(color: dot)
                 }
                 Text(state.title)
-                    .font(DishFont.body)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onSurface)
                 Spacer()
                 if let chip = state.chip {
                     Text(chip)
-                        .font(DishFont.monoChip)
+                        .dishFont(.monoDetail)
                         .foregroundColor(DishTheme.muted)
                 }
                 if let slotId = state.inspects {
@@ -46,11 +46,11 @@ struct DiagnosticsCard: View {
     private func factLine(_ line: FactLine) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(line.key)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .frame(width: Self.keyColumn, alignment: .leading)
             Text(line.value)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.onSurface)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)

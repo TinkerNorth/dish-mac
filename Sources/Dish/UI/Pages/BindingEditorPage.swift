@@ -79,18 +79,20 @@ struct BindingEditorPage: View {
             Color.clear
         case let .missing(title, body):
             EmptyStateCard(title: title, message: body)
-                .padding(DishSpace.page)
+                .dishReadingColumn()
                 .frame(maxHeight: .infinity, alignment: .top)
         case let .editing(editor):
             VStack(spacing: 0) {
                 if let banner {
                     ErrorBanner(message: banner, onDismiss: model.dismissApply)
+                        .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
                         .padding(.horizontal, DishSpace.page)
                         .padding(.top, DishSpace.s4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ScrollView {
                     editorColumns(editor)
-                        .padding(DishSpace.page)
+                        .padding(.vertical, DishSpace.page)
                 }
                 Divider()
                 BindingBar(state: editor.bar, actions: barActions(editor))
@@ -99,7 +101,14 @@ struct BindingEditorPage: View {
     }
 
     private func editorColumns(_ editor: BindingEditorDraftState) -> some View {
-        TwoColumnLayout(breakpoint: DishSize.wideBreakpoint, leading: 1, spacing: DishSpace.s8) {
+        TwoColumnLayout(
+            breakpoint: DishSize.bindingTwoColumnBreakpoint,
+            leading: 1,
+            spacing: DishSpace.s8,
+            singleColumnMaxWidth: DishSize.contentMaxReading,
+            maxGridWidth: DishSize.contentMaxGrid,
+            horizontalPadding: DishSpace.page
+        ) {
             VStack(alignment: .leading, spacing: DishSpace.s8) {
                 DestinationSection(
                     state: editor.destination,

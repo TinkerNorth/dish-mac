@@ -19,18 +19,25 @@ struct WelcomeView: View {
 
     var body: some View {
         let state = state
-        ZStack(alignment: .bottom) {
-            DishTheme.background
-                .ignoresSafeArea()
-            hero(state)
-                .frame(maxWidth: DishSize.welcomeColumn)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(spacing: DishSpace.page) {
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                ScrollView {
+                    hero(state)
+                        .frame(maxWidth: DishSize.welcomeColumn)
+                        .padding(DishSpace.page)
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                }
+            }
+            VStack(spacing: DishSpace.s6) {
                 StepPips(pips: state.dots)
                 bar(state)
             }
-            .padding(DishSpace.page)
+            .frame(maxWidth: DishSize.contentMaxReading)
+            .padding(.horizontal, DishSpace.page)
+            .padding(.vertical, DishSpace.s8)
+            .frame(maxWidth: .infinity)
         }
+        .background(DishTheme.background.ignoresSafeArea())
         .onExitCommand(perform: skip)
     }
 
@@ -41,11 +48,12 @@ struct WelcomeView: View {
             }
             SectionHeader(title: state.eyebrow)
             Text(state.title)
-                .font(DishFont.pageTitle)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.onSurface)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text(state.body)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

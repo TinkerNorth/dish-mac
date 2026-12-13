@@ -22,6 +22,7 @@ struct ThisDeviceSection: View {
                     text: Binding(get: { state.deviceName }, set: { model.setDeviceName($0) })
                 )
                 .textFieldStyle(.roundedBorder)
+                .dishFont(.detail)
                 Text(words.deviceNameDetail)
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
@@ -204,7 +205,7 @@ struct SetupAndHelpSection: View {
                             .foregroundColor(DishTheme.muted)
                         Spacer(minLength: DishSpace.s4)
                         Text(row.keys)
-                            .font(DishFont.monoDetail.dishTabular)
+                            .dishFont(.monoDetail, tabular: true)
                             .foregroundColor(DishTheme.onSurface)
                     }
                 }

@@ -44,11 +44,11 @@ struct SetupDestinationStepView: View {
             }
             HStack(spacing: DishSpace.s4) {
                 Text(step.footnote)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                 Button(step.getApp.title, action: getApp)
                     .buttonStyle(.link)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
             }
         }
     }

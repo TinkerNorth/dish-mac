@@ -27,7 +27,7 @@ struct PcTileVisual {
     let accessibilitySummary: String
 }
 
-/// 340 pt deterministic Mac PC content tile (138 pt Default / 156 pt Large).
+/// 340 pt deterministic Mac PC content tile (minHeight 138 pt Default / 156 pt Large).
 struct HomePcCard: View {
 
     let visual: PcTileVisual
@@ -53,10 +53,6 @@ struct HomePcCard: View {
         isLarge ? DishSize.cardTileGlyphLarge : DishSize.glyphMd
     }
 
-    private var tileGlyphFont: Font {
-        isLarge ? DishFont.tileGlyphLarge : DishFont.tileGlyph
-    }
-
     private var labelCol: CGFloat {
         isLarge ? DishSize.cardLabelColLarge : DishSize.cardLabelColDefault
     }
@@ -74,15 +70,7 @@ struct HomePcCard: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Button(action: onOpen) {
-                Color.clear
-                    .frame(width: DishSize.desktopCardWidth, height: cardHeight)
-            }
-            .buttonStyle(DishCardButtonStyle())
-            .focusable(false)
-            .accessibilityLabel(visual.accessibilitySummary)
-
+        MinHeightBox(minHeight: cardHeight) {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 Spacer(minLength: DishSpace.s4)
@@ -92,9 +80,17 @@ struct HomePcCard: View {
             .padding(.top, DishSpace.cardInset)
             .padding(.horizontal, DishSpace.cardInset)
             .padding(.bottom, DishSpace.s5)
-            .frame(width: DishSize.desktopCardWidth, height: cardHeight, alignment: .topLeading)
         }
-        .frame(width: DishSize.desktopCardWidth, height: cardHeight)
+        .frame(width: DishSize.desktopCardWidth, alignment: .topLeading)
+        .background {
+            Button(action: onOpen) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(DishCardButtonStyle())
+            .focusable(false)
+            .accessibilityLabel(visual.accessibilitySummary)
+        }
     }
 
     private var header: some View {
@@ -104,7 +100,7 @@ struct HomePcCard: View {
                     .fill(DishTheme.surfaceDim)
                 if visual.isMoonlight {
                     Image(systemName: "desktopcomputer")
-                        .font(tileGlyphFont)
+                        .dishFont(.tileGlyph)
                         .foregroundColor(DishTheme.brandGlyph)
                 } else {
                     BrandIcon(kind: .satellite, state: .default, size: tileGlyph)
@@ -125,7 +121,7 @@ struct HomePcCard: View {
                         .lineLimit(1)
                     if !visual.address.isEmpty {
                         Text(visual.address)
-                            .font(DishFont.scaled(.monoDetail, for: textSize).dishTabular)
+                            .dishFont(.monoDetail, tabular: true)
                             .foregroundColor(DishTheme.muted)
                             .lineLimit(1)
                             .help(visual.address)
@@ -149,7 +145,7 @@ struct HomePcCard: View {
                 pcActionButton(action)
             }
         }
-        .frame(height: targetHeight)
+        .frame(minHeight: targetHeight)
     }
 
     @ViewBuilder
@@ -198,17 +194,17 @@ struct HomePcCard: View {
                 .frame(width: labelCol, alignment: .leading)
                 .lineLimit(1)
             Text(value)
-                .font(DishFont.scaled(.detail, for: textSize).dishTabular)
+                .dishFont(.detail, tabular: true)
                 .foregroundColor(tone)
                 .lineLimit(1)
                 .help(value)
             Spacer(minLength: 0)
         }
-        .frame(height: factHeight)
+        .frame(minHeight: factHeight)
     }
 }
 
-/// Empty PC card (P0, mac.md): exact same box height, not focusable.
+/// Empty PC card (P0, mac.md): matching minimum box height, not focusable.
 struct HomeEmptyPcCard: View {
     let title: String
     let hint: String
@@ -233,39 +229,41 @@ struct HomeEmptyPcCard: View {
     }
 
     var body: some View {
-        VStack(spacing: DishSpace.s3) {
-            Spacer(minLength: 0)
-            BrandIcon(kind: .satellite, state: .default, size: glyphSize)
-            VStack(spacing: DishSpace.s1) {
-                Text(title)
-                    .dishFont(.title3)
-                    .foregroundColor(DishTheme.onSurface)
-                Text(hint)
-                    .dishFont(.detail)
-                    .foregroundColor(DishTheme.muted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Button(action: action) {
-                HStack(spacing: DishSpace.s3) {
-                    Image(systemName: "magnifyingglass")
-                    Text(actionLabel)
+        MinHeightBox(minHeight: cardHeight) {
+            VStack(spacing: DishSpace.s3) {
+                Spacer(minLength: 0)
+                BrandIcon(kind: .satellite, state: .default, size: glyphSize)
+                VStack(spacing: DishSpace.s1) {
+                    Text(title)
+                        .dishFont(.title3)
+                        .foregroundColor(DishTheme.onSurface)
+                    Text(hint)
+                        .dishFont(.detail)
+                        .foregroundColor(DishTheme.muted)
                         .lineLimit(1)
                 }
-                .foregroundColor(DishTheme.onPrimary)
-                .frame(maxWidth: .infinity)
+                Spacer(minLength: 0)
+                Button(action: action) {
+                    HStack(spacing: DishSpace.s3) {
+                        Image(systemName: "magnifyingglass")
+                        Text(actionLabel)
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(DishTheme.onPrimary)
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+                .controlSize(isLarge ? .extraLarge : .large)
+                .frame(minHeight: targetHeight)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DishTheme.primary)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-            .controlSize(isLarge ? .extraLarge : .large)
-            .frame(minHeight: targetHeight)
-            .contentShape(Rectangle())
+            .padding(.top, DishSpace.cardInset)
+            .padding(.horizontal, DishSpace.cardInset)
+            .padding(.bottom, DishSpace.s5)
         }
-        .padding(.top, DishSpace.cardInset)
-        .padding(.horizontal, DishSpace.cardInset)
-        .padding(.bottom, DishSpace.s5)
-        .frame(width: DishSize.desktopCardWidth, height: cardHeight)
+        .frame(width: DishSize.desktopCardWidth)
         .background(
             RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
                 .fill(DishTheme.surface)

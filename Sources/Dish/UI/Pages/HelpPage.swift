@@ -33,9 +33,7 @@ struct HelpPage: View {
                     }
                 }
             }
-            .frame(maxWidth: DishSize.helpColumn, alignment: .leading)
-            .padding(DishSpace.page)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .dishReadingColumn()
         }
     }
 
@@ -57,14 +55,14 @@ private struct HelpEntryView: View {
     var body: some View {
         DisclosureGroup {
             Text(entry.answer)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, DishSpace.s2)
         } label: {
             Text(entry.question)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
         }
         .tint(DishTheme.primary)

@@ -33,7 +33,7 @@ struct RowMenu: View {
             Button(state.forget, role: .destructive, action: forget)
         } label: {
             Image(systemName: "ellipsis")
-                .font(DishFont.icon)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.primary)
         }
         .menuStyle(.borderlessButton)

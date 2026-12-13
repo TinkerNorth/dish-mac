@@ -24,7 +24,7 @@ struct DestinationSection: View {
             }
             if !state.moonlight.isEmpty {
                 Text(state.moonlightTitle)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                 ForEach(state.moonlight) { row in
                     DestinationRow(state: row, pick: pick)
@@ -33,7 +33,7 @@ struct DestinationSection: View {
             if state.empty == nil {
                 Button(state.manage, action: manage)
                     .buttonStyle(.link)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
             }
         }
     }
@@ -47,15 +47,15 @@ struct DestinationRow: View {
         Button(action: pickThis) {
             HStack(spacing: DishSpace.s4) {
                 Image(systemName: state.look.glyph)
-                    .font(DishFont.icon)
+                    .dishFont(.body)
                     .foregroundColor(state.look.ink)
                 StatusDot(color: state.dot)
                 VStack(alignment: .leading, spacing: DishSpace.s1) {
                     Text(state.title)
-                        .font(DishFont.control)
+                        .dishFont(.body)
                         .foregroundColor(DishTheme.onSurface)
                     Text(state.subtitle)
-                        .font(DishFont.microRegular)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                 }
                 Spacer()

@@ -57,16 +57,16 @@ private struct PairedCard: View {
             BrandIcon(kind: .satellite, state: state.glyph, size: ConnectionRowParts.glyphSize)
             StatusDot(color: state.dot)
             Text(state.title)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
                 .lineLimit(1)
             Spacer()
             Text(state.address)
-                .font(DishFont.monoChip)
+                .dishFont(.monoDetail, tabular: true)
                 .foregroundColor(DishTheme.muted)
             if let latency = state.latency {
                 Text(latency)
-                    .font(DishFont.monoChip)
+                    .dishFont(.monoDetail, tabular: true)
                     .foregroundColor(DishTheme.primary)
             }
             ChipRow(chips: state.chips)
@@ -102,17 +102,17 @@ private struct CarryingManifest: View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             Text(state.title)
                 .textCase(.uppercase)
-                .font(DishFont.monoChip)
+                .dishFont(.monoDetail)
                 .tracking(1)
                 .foregroundColor(DishTheme.muted)
             if let empty = state.emptyLine {
                 Text(empty)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
             ForEach(state.lines.indices, id: \.self) { index in
                 Text(state.lines[index])
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.onSurface)
                     .lineLimit(1)
             }

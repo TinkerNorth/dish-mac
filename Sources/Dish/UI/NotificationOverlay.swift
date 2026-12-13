@@ -51,18 +51,18 @@ struct NotificationToast: View {
                 .clipShape(RoundedRectangle(cornerRadius: 2))
             if let glyph = notification.glyph {
                 Image(systemName: glyph)
-                    .font(DishFont.toastGlyph)
+                    .dishFont(.heading)
                     .foregroundColor(severityColor(notification.severity))
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(notification.title)
-                    .font(DishFont.toastTitle)
+                    .dishFont(.heading)
                     .foregroundColor(DishTheme.onSurface)
                     .fixedSize(horizontal: false, vertical: true)
                 if let body = notification.body, !body.isEmpty {
                     Text(body)
-                        .font(DishFont.mono)
+                        .dishFont(.mono)
                         .foregroundColor(DishTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -78,7 +78,7 @@ struct NotificationToast: View {
             if notification.dismissible {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(DishFont.closeGlyph)
+                        .dishFont(.caption, weight: .bold)
                         .foregroundColor(DishTheme.muted)
                         .padding(4)
                 }

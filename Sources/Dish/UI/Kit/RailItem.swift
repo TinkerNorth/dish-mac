@@ -22,7 +22,7 @@ struct RailItem<Glyph: View>: View {
                 glyphCell
                 if !collapsed {
                     Text(label)
-                        .font(active ? DishFont.railLabelActive : DishFont.railLabel)
+                        .dishFont(active ? .heading : .body)
                         .foregroundColor(active ? DishTheme.onSurface : DishTheme.muted)
                         .lineLimit(1)
                     Spacer(minLength: 0)

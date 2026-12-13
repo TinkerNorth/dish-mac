@@ -47,6 +47,7 @@ struct DishApp: App {
     }
 
     var body: some Scene {
+        let initialSize = launchWindowSize(availableScreenHeight: availableScreenHeight())
         Window(L10n.app.appName, id: DishWindow.main) {
             ShellView(licenseNotice: licenseNotice)
                 .preferredColorScheme(colorScheme(for: model.preferenceFacts.theme))
@@ -61,7 +62,7 @@ struct DishApp: App {
                 .onAppear(perform: bindNotifiers)
         }
         .windowResizability(.contentMinSize)
-        .defaultSize(width: DishSize.windowDefaultWidth, height: DishSize.windowDefaultHeight)
+        .defaultSize(width: initialSize.width, height: initialSize.height)
         .commands {
             ShellCommands(model: model, navigation: navigation, show: show)
         }
@@ -123,6 +124,25 @@ func activateDish() {
 /// The scene id the menu bar opens.
 enum DishWindow {
     static let main = "main"
+}
+
+/// Default launch window height (D-80 Law 5): `min(660, availableScreenHeight - 24)`,
+/// floored at `windowMinHeight` (`560`) so the launch frame never goes below the minimum floor.
+func launchWindowHeight(availableScreenHeight: CGFloat?) -> CGFloat {
+    guard let availableScreenHeight, availableScreenHeight > 0 else {
+        return DishSize.windowDefaultHeight
+    }
+    return max(DishSize.windowMinHeight, min(DishSize.windowDefaultHeight, availableScreenHeight - DishSpace.page))
+}
+
+/// Default launch window size (D-80 Law 5): `1040 × launchWindowHeight(availableScreenHeight:)`.
+func launchWindowSize(availableScreenHeight: CGFloat?) -> CGSize {
+    CGSize(width: DishSize.windowDefaultWidth, height: launchWindowHeight(availableScreenHeight: availableScreenHeight))
+}
+
+@MainActor
+private func availableScreenHeight() -> CGFloat? {
+    (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.height
 }
 
 /// The crash-reporting address `bundle.sh` wrote into the plist from the

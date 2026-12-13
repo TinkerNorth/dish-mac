@@ -31,10 +31,10 @@ struct SetupHeadingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             Text(heading.title)
-                .font(DishFont.title)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.onSurface)
             Text(heading.subtitle)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -66,15 +66,15 @@ private struct SetupPadRowView: View {
         Button(action: pickThis) {
             HStack(spacing: DishSpace.s4) {
                 Image(systemName: row.look.glyph)
-                    .font(DishFont.icon)
+                    .dishFont(.body)
                     .foregroundColor(row.look.ink)
                 BrandIcon(kind: .pad, state: .default, size: ConnectionRowParts.glyphSize)
                 VStack(alignment: .leading, spacing: DishSpace.s1) {
                     Text(row.name)
-                        .font(DishFont.control)
+                        .dishFont(.body)
                         .foregroundColor(DishTheme.onSurface)
                     Text(row.detail)
-                        .font(DishFont.microRegular)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                 }
                 Spacer()
@@ -108,12 +108,12 @@ private struct SetupTypeStepView: View {
                 .labelsHidden()
                 .pickerStyle(.radioGroup)
                 Text(emulate.detail)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
             if let waiting = step.waiting {
                 Text(waiting)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
             }
         }
@@ -170,11 +170,11 @@ private struct SetupReviewStepView: View {
                 ForEach(step.lines) { line in
                     HStack {
                         Text(line.label)
-                            .font(DishFont.caption)
+                            .dishFont(.caption)
                             .foregroundColor(DishTheme.muted)
                         Spacer()
                         Text(line.value)
-                            .font(DishFont.control)
+                            .dishFont(.body)
                             .foregroundColor(DishTheme.onSurface)
                     }
                 }

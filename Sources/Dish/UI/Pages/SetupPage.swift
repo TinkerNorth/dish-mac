@@ -48,13 +48,14 @@ struct SetupPage: View {
                     StepPips(pips: walk.stages)
                     StepPips(pips: walk.subSteps)
                 }
+                .frame(maxWidth: DishSize.setupColumn, alignment: .leading)
                 .padding(.horizontal, DishSpace.page)
                 .padding(.vertical, DishSpace.s6)
+                .frame(maxWidth: .infinity, alignment: .center)
                 Divider()
                 ScrollView {
                     stepArea(walk)
-                        .padding(DishSpace.page)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .dishSetupColumn()
                 }
                 Divider()
                 SetupFooter(state: walk.footer, actions: footerActions)
@@ -148,7 +149,7 @@ struct SetupFooter: View {
                 .buttonStyle(DishOutlinedButtonStyle())
                 .keyboardShortcut(.cancelAction)
             Text(state.hint)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .lineLimit(1)
             Spacer()
@@ -157,7 +158,9 @@ struct SetupFooter: View {
                 .disabled(!state.primaryEnabled)
                 .keyboardShortcut(.defaultAction)
         }
+        .frame(maxWidth: DishSize.setupColumn, alignment: .leading)
         .padding(.horizontal, DishSpace.page)
         .padding(.vertical, DishSpace.s6)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }

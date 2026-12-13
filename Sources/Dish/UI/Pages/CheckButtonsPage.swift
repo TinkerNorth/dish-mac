@@ -22,7 +22,7 @@ struct CheckButtonsPage: View {
             VStack(alignment: .leading, spacing: DishSpace.s6) {
                 content(state.content)
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
         .onAppear { model.pageAppeared(.checkButtons(slotId: slotId)) }
         .onDisappear { model.pageDisappeared(.checkButtons(slotId: slotId)) }
@@ -39,7 +39,7 @@ struct CheckButtonsPage: View {
             walkCard(walk)
             rows(walk.rows)
             Text(walk.footnote)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
         }
     }
@@ -47,18 +47,18 @@ struct CheckButtonsPage: View {
     private func walkCard(_ walk: CheckButtonsWalkState) -> some View {
         InspectorCard {
             Text(walk.name)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             if let progress = walk.progress {
                 Text(progress)
-                    .font(DishFont.mono)
+                    .dishFont(.mono, tabular: true)
                     .foregroundColor(DishTheme.muted)
             }
             Text(walk.prompt)
-                .font(DishFont.title)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.primary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: DishSpace.s4) {
+            FlowLayout(spacing: DishSpace.s4) {
                 if let skip = walk.skip {
                     Button(skip, action: model.skipButtonCheckStep)
                         .buttonStyle(DishOutlinedButtonStyle())
@@ -78,11 +78,11 @@ struct CheckButtonsPage: View {
             ForEach(rows) { row in
                 HStack(spacing: DishSpace.s4) {
                     Text(row.label)
-                        .font(DishFont.detail)
+                        .dishFont(.detail)
                         .foregroundColor(row.ink)
                     Spacer(minLength: DishSpace.s4)
                     Text(row.value)
-                        .font(DishFont.mono)
+                        .dishFont(.mono)
                         .foregroundColor(row.ink)
                 }
             }

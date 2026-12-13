@@ -21,7 +21,14 @@ struct SettingsPage: View {
     var body: some View {
         let state = state
         ScrollView {
-            TwoColumnLayout(breakpoint: DishSize.wideBreakpoint, leading: Self.leftColumn, spacing: DishSpace.page) {
+            TwoColumnLayout(
+                breakpoint: DishSize.wideBreakpoint,
+                leading: Self.leftColumn,
+                spacing: DishSpace.page,
+                singleColumnMaxWidth: DishSize.contentMaxReading,
+                maxGridWidth: DishSize.contentMaxGrid,
+                horizontalPadding: DishSpace.page
+            ) {
                 ThisDeviceSection(state: state)
                 AppearanceSection(state: state)
                 ForwardedFeaturesSection(state: state)
@@ -32,7 +39,7 @@ struct SettingsPage: View {
                 DiagnosticsAndSupportSection(state: state, push: push)
                 AboutAndSupportDishSection(state: state, push: push)
             }
-            .padding(DishSpace.page)
+            .padding(.vertical, DishSpace.page)
         }
         .onAppear { model.pageAppeared(.settings) }
         .onDisappear { model.pageDisappeared(.settings) }

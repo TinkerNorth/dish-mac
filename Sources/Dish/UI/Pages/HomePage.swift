@@ -57,8 +57,7 @@ struct HomePage: View {
                     controllersSection(state)
                     pcsSection(state)
                 }
-                .padding(DishSpace.page)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .dishGridColumn()
             }
             TelemetryFooter(rates: state.footer.rates, total: state.footer.total)
         }

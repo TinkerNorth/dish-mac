@@ -40,7 +40,7 @@ struct PickerRow<Content: View>: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .tint(DishTheme.primary)
-                .frame(width: 150)
+                .frame(minWidth: 150, maxWidth: 200)
         }
         .settingsCard()
     }
@@ -57,11 +57,11 @@ struct StepperRow: View {
     var body: some View {
         HStack(alignment: .center) {
             Text(title)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             Spacer()
             Text(label(value))
-                .font(DishFont.detail)
+                .dishFont(.detail, tabular: true)
                 .foregroundColor(DishTheme.muted)
             Stepper("", value: $value, in: range)
                 .labelsHidden()
@@ -84,7 +84,7 @@ struct ActionRow: View {
                 RowText(title: title, detail: detail)
                 Spacer()
                 Image(systemName: systemImage)
-                    .font(DishFont.icon)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.primary)
             }
             .settingsCard()
@@ -107,7 +107,7 @@ struct LinkRow: View {
                 RowText(title: title, detail: detail)
                 Spacer()
                 Image(systemName: "arrow.up.right.square")
-                    .font(DishFont.icon)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.primary)
             }
             .settingsCard()
@@ -135,10 +135,10 @@ struct UpdateStatusRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(state.status)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(state.statusColor)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            FlowLayout(spacing: DishSpace.s4) {
                 Button(words.checkForUpdates, action: check)
                     .buttonStyle(DishOutlinedButtonStyle())
                     .disabled(!state.canCheck)
@@ -165,11 +165,11 @@ struct RowText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             if !detail.isEmpty {
                 Text(detail)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }

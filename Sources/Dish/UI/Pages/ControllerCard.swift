@@ -30,17 +30,17 @@ struct ControllerCard: View {
             HStack(spacing: DishSpace.s4) {
                 StatusDot(color: state.dot)
                 Text(state.name)
-                    .font(DishFont.body)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onSurface)
                     .lineLimit(1)
                 if let player = state.path?.player {
                     Text(player)
-                        .font(DishFont.monoChip)
+                        .dishFont(.monoDetail)
                         .foregroundColor(DishTheme.muted)
                 }
                 Spacer(minLength: DishSpace.s4)
                 Text(state.link)
-                    .font(DishFont.mono)
+                    .dishFont(.mono)
                     .foregroundColor(DishTheme.muted)
                 binding
                 if !state.menu.isEmpty {
@@ -66,7 +66,7 @@ struct ControllerCard: View {
                 }
                 if let motion = state.motionRate {
                     Text(motion)
-                        .font(DishFont.mono)
+                        .dishFont(.mono, tabular: true)
                         .foregroundColor(DishTheme.muted)
                 }
             }
@@ -91,7 +91,7 @@ struct ControllerCard: View {
                 .buttonStyle(DishOutlinedButtonStyle())
         case let .unbound(label, action):
             Text(label)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             Button(action, action: configure)
                 .buttonStyle(DishOutlinedButtonStyle())
@@ -105,7 +105,7 @@ struct ControllerCard: View {
             }
         } label: {
             Image(systemName: "ellipsis.circle")
-                .font(DishFont.icon)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.primary)
         }
         .menuStyle(.borderlessButton)

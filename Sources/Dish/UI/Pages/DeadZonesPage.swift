@@ -28,10 +28,10 @@ struct DeadZonesPage: View {
                     DeadzoneCard(state: card, actions: actions)
                 }
                 Text(state.footnote)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
     }
 
@@ -77,7 +77,7 @@ private struct DeadzoneCard: View {
         VStack(alignment: .leading, spacing: DishSpace.s6) {
             HStack(spacing: DishSpace.s5) {
                 Text(state.name)
-                    .font(DishFont.body)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onSurface)
                 Spacer()
                 CapabilityChip(text: state.gyro.text, look: state.gyro.look)
@@ -107,17 +107,17 @@ private struct DeadzoneCard: View {
             Toggle(isOn: Binding(get: { on }, set: { actions.motion($0) })) {
                 VStack(alignment: .leading, spacing: DishSpace.s1) {
                     Text(title)
-                        .font(DishFont.detail)
+                        .dishFont(.detail)
                         .foregroundColor(DishTheme.onSurface)
                     Text(detail)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                 }
             }
             .toggleStyle(.switch)
         case let .unavailable(note):
             Text(note)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
         }
     }

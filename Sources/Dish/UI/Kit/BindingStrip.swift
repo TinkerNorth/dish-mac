@@ -28,7 +28,7 @@ struct BindingStrip<Action: Equatable>: View {
         HStack(alignment: .top, spacing: DishSpace.s5) {
             Text(title)
                 .textCase(.uppercase)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             FlowLayout(spacing: DishSpace.s2) {
                 ForEach(chips) { chip in

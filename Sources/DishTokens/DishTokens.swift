@@ -193,6 +193,7 @@ public enum DishSpace {
     public static let cardInset: CGFloat = 16
     public static let cardInsetDense: CGFloat = 12
     public static let pageInset: CGFloat = 16
+    public static let pageInsetMedium: CGFloat = 24
     #endif
     public static let cardGap: CGFloat = 12
     public static let sectionGap: CGFloat = 24
@@ -241,28 +242,28 @@ public enum DishSize {
     public static let glyphXl: CGFloat = 40
     #if os(macOS)
     public static let railCompact: CGFloat = 52
-    #else
-    public static let railCompact: CGFloat = 48
-    #endif
-    #if os(macOS)
     public static let railExpanded: CGFloat = 236
     public static let rowPointer: CGFloat = 44
     #endif
 }
 
 public enum DishLayout {
-    public static let setupColumn: CGFloat = 600
     public static let windowMedium: CGFloat = 600
     public static let windowExpanded: CGFloat = 840
     public static let windowLarge: CGFloat = 1200
     public static let windowXlarge: CGFloat = 1600
-    #if os(macOS)
-    public static let windowMinWidth: CGFloat = 900
-    public static let windowMinHeight: CGFloat = 620
+    public static let windowHeightCompact: CGFloat = 480
+    public static let windowHeightMedium: CGFloat = 900
+    public static let cardMinWidth: CGFloat = 328
+    public static let contentMaxReading: CGFloat = 680
+    public static let contentMaxGrid: CGFloat = 1440
+    public static let sheetMaxWidth: CGFloat = 560
+    public static let windowMinWidth: CGFloat = 640
+    public static let windowMinHeight: CGFloat = 560
     public static let windowDefaultWidth: CGFloat = 1040
-    public static let windowDefaultHeight: CGFloat = 680
+    public static let windowDefaultHeight: CGFloat = 660
     public static let desktopCardWidth: CGFloat = 340
-    #endif
+    public static let setupColumn: CGFloat = 600
 }
 
 /// A shadow (D-39): its colour follows the appearance; x, y and blur in points. SwiftUI's

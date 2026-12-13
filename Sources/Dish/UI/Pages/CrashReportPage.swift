@@ -23,20 +23,22 @@ struct CrashReportPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s6) {
             Text(words.crashReportIntro)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             reportText
             actions
         }
+        .frame(maxWidth: DishSize.contentMaxReading, alignment: .leading)
         .padding(DishSpace.page)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { model.pageAppeared(.crashReport) }
     }
 
     private var reportText: some View {
         ScrollView {
             Text(state.report)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.onSurface)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,7 +55,7 @@ struct CrashReportPage: View {
                 .buttonStyle(DishOutlinedButtonStyle())
             if copied {
                 Text(words.reportCopied)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.success)
             }
             Spacer()

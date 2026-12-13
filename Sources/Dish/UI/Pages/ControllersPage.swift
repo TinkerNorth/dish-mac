@@ -31,7 +31,7 @@ struct ControllersPage: View {
                         DirectOfferCard(state: offer, pick: pickPath)
                     }
                 }
-                .padding(DishSpace.page)
+                .dishGridColumn()
             }
             TelemetryFooter(rates: state.footer.rates, total: state.footer.total)
         }

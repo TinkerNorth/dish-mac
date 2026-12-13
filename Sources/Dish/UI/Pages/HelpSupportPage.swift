@@ -25,12 +25,12 @@ struct HelpSupportPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DishSpace.s6) {
                 Text(state.intro)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 content(state.content)
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
         .onAppear { model.pageAppeared(.helpSupport(deviceKey: deviceKey)) }
         .onDisappear { model.pageDisappeared(.helpSupport(deviceKey: deviceKey)) }
@@ -43,7 +43,7 @@ struct HelpSupportPage: View {
             HStack(spacing: DishSpace.s4) {
                 DishSpinner(size: DishSize.buttonSpinner)
                 Text(note)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.onSurface)
             }
         case let .step(step):
@@ -56,16 +56,17 @@ struct HelpSupportPage: View {
     private func stepCard(_ step: SupportStepState) -> some View {
         InspectorCard {
             Text(step.device)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             Text(step.progress)
-                .font(DishFont.mono)
+                .dishFont(.mono, tabular: true)
                 .foregroundColor(DishTheme.muted)
             Text(step.prompt)
-                .font(DishFont.title)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.primary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(step.seen)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             HStack(spacing: DishSpace.s4) {
                 Button(step.next, action: model.nextSupportStep)
@@ -78,7 +79,7 @@ struct HelpSupportPage: View {
 
     private func resultCard(_ result: SupportResultState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
-            HStack(spacing: DishSpace.s4) {
+            FlowLayout(spacing: DishSpace.s4) {
                 Button(result.copy) { copy(result.text) }
                     .buttonStyle(DishOutlinedButtonStyle())
                 if let url = result.issueURL {
@@ -87,16 +88,16 @@ struct HelpSupportPage: View {
                 }
                 if copied {
                     Text(result.copied)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.success)
                 }
             }
             Text(result.note)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
             InspectorCard {
                 Text(result.text)
-                    .font(DishFont.mono)
+                    .dishFont(.mono)
                     .foregroundColor(DishTheme.onSurface)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

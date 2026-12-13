@@ -42,7 +42,7 @@ struct ConnectionsPage: View {
                 PairedSection(state: state.paired)
                 AddressRow(state: state.address, draft: $draft, submit: submitAddress, dismiss: model.clearAddressError)
             }
-            .padding(DishSpace.page)
+            .dishGridColumn()
         }
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
         .onAppear { model.pageAppeared(.connections) }
@@ -137,13 +137,14 @@ struct FoundRow: View {
                 BrandIcon(kind: .satellite, state: .default, size: ConnectionRowParts.glyphSize)
                 StatusDot(color: DishTheme.muted)
                 Text(state.title)
-                    .font(DishFont.body)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onSurface)
                     .lineLimit(1)
                 Spacer()
                 Text(state.detail)
-                    .font(DishFont.monoChip)
+                    .dishFont(.monoDetail)
                     .foregroundColor(DishTheme.muted)
+                    .lineLimit(1)
                 ChipRow(chips: state.chips)
                 Button(state.pairTitle, action: pair)
                     .buttonStyle(DishOutlinedButtonStyle())
@@ -172,7 +173,7 @@ private struct DoorRow: View {
                 RowText(title: state.title, detail: state.subtitle)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(DishFont.icon)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.muted)
             }
             .contentShape(Rectangle())
@@ -194,7 +195,7 @@ private struct AddressRow: View {
             HStack(spacing: DishSpace.s4) {
                 TextField(state.placeholder, text: $draft)
                     .textFieldStyle(.roundedBorder)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .onSubmit(submit)
                 Button(state.addTitle, action: submit)
                     .buttonStyle(DishOutlinedButtonStyle())

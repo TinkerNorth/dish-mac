@@ -42,7 +42,7 @@ struct MoonlightHostsPage: View {
                 }
                 MoonlightList(state: state.list, addByAddress: openForm)
             }
-            .padding(DishSpace.page)
+            .dishGridColumn()
         }
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
         .onAppear { model.pageAppeared(.moonlightHosts) }
@@ -110,15 +110,15 @@ private struct AddHostForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             Text(state.heading)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             Text(state.message)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             TextField(state.field.placeholder, text: $draft)
                 .textFieldStyle(.roundedBorder)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .onSubmit(submit)
             if let error = state.field.error {
                 ErrorBanner(message: error, onDismiss: dismiss)

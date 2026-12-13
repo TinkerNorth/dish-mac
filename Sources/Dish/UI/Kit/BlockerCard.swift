@@ -26,10 +26,10 @@ struct BlockerCard: View {
                     .padding(.top, DishSpace.s2)
                 VStack(alignment: .leading, spacing: DishSpace.s2) {
                     Text(state.title)
-                        .font(DishFont.title)
+                        .dishFont(.title)
                         .foregroundColor(DishTheme.onSurface)
                     Text(state.message)
-                        .font(DishFont.detail)
+                        .dishFont(.detail)
                         .foregroundColor(DishTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -87,10 +87,10 @@ final class LicensesMappersTests: XCTestCase {
     }
 
     func testATopHeadingIsATitleAndATablesHeaderStandsOut() {
-        XCTAssertEqual(licenseHeadingFont(1), DishFont.title)
-        XCTAssertEqual(licenseHeadingFont(2), DishFont.body)
-        XCTAssertEqual(licenseCellFont(header: true), DishFont.control)
-        XCTAssertEqual(licenseCellFont(header: false), DishFont.caption)
+        XCTAssertEqual(licenseHeadingRole(1), .title)
+        XCTAssertEqual(licenseHeadingRole(2), .body)
+        XCTAssertEqual(licenseCellRole(header: true), .body)
+        XCTAssertEqual(licenseCellRole(header: false), .caption)
         XCTAssertEqual(licenseCellColor(header: true), DishTheme.onSurface)
         XCTAssertEqual(licenseCellColor(header: false), DishTheme.muted)
     }

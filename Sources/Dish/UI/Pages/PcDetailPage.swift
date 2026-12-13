@@ -34,7 +34,7 @@ struct PcDetailPage: View {
         switch state {
         case let .missing(title, message):
             EmptyStateCard(title: title, message: message)
-                .padding(DishSpace.page)
+                .dishReadingColumn()
                 .frame(maxHeight: .infinity, alignment: .top)
         case let .loaded(detail):
             loadedBody(detail)
@@ -52,8 +52,7 @@ struct PcDetailPage: View {
                 }
                 actionsSection(detail)
             }
-            .padding(DishSpace.page)
-            .frame(maxWidth: DishSize.helpColumn, alignment: .leading)
+            .dishReadingColumn()
         }
         .focusedSceneValue(\.focusedCardTarget, sceneTarget(for: detail))
         .confirmationDialog(detail.forgetConfirm.title, isPresented: $showingForget, titleVisibility: .visible) {
@@ -79,7 +78,7 @@ struct PcDetailPage: View {
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                 Text(detail.fingerprintValue)
-                    .font(DishFont.monoDetail.dishTabular)
+                    .dishFont(.monoDetail, tabular: true)
                     .foregroundColor(DishTheme.onSurface)
                     .textSelection(.enabled)
             }
@@ -96,7 +95,7 @@ struct PcDetailPage: View {
         HStack(spacing: DishSpace.s5) {
             if detail.isMoonlight {
                 Image(systemName: "desktopcomputer")
-                    .font(DishFont.tileGlyph)
+                    .dishFont(.tileGlyph)
                     .foregroundColor(DishTheme.brandGlyph)
             } else {
                 BrandIcon(kind: .satellite, state: .default, size: DishSize.glyphMd)
@@ -110,7 +109,7 @@ struct PcDetailPage: View {
                         .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                     Text(detail.address)
-                        .font(DishFont.monoDetail.dishTabular)
+                        .dishFont(.monoDetail, tabular: true)
                         .foregroundColor(DishTheme.muted)
                 }
             }
@@ -134,7 +133,7 @@ struct PcDetailPage: View {
                 accessibilityText: detail.slotsAccessibility
             )
             Text(detail.slotsSummary)
-                .font(DishFont.detail.dishTabular)
+                .dishFont(.detail, tabular: true)
                 .foregroundColor(DishTheme.muted)
             Divider().background(DishTheme.outline)
             SectionHeader(title: words.boundControllers)
@@ -173,7 +172,7 @@ struct PcDetailPage: View {
                 }
                 Spacer(minLength: 0)
                 Text(pad.slotText)
-                    .font(DishFont.monoDetail.dishTabular)
+                    .dishFont(.monoDetail, tabular: true)
                     .foregroundColor(DishTheme.muted)
             }
             .padding(DishSpace.s4)

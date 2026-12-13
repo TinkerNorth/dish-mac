@@ -111,18 +111,21 @@ enum NavigationEffect: Equatable {
     case markWelcomeComplete
 }
 
-/// Reactive rail auto-collapse formula (D-65):
-/// `windowWidth - railExpanded - 1 - 2 * pagePad - scrollbar < max(cardWidth(s), 640)`.
+/// Monotonic reactive rail auto-collapse formula (D-65, D-80 Law 1):
+/// `windowWidth - railExpanded - 1 - 2 * pagePad - scrollbar < max(2 * cardWidth + cardGap, 640)`.
+/// At 1.0x (`cardWidth = 340`, `cardGap = 12`), this yields `>= 993 pt` so widening the window
+/// never drops card grids backwards from 2 columns to 1.
 func railAutoCollapseNeeded(
     windowWidth: CGFloat,
     cardWidth: CGFloat = DishSize.desktopCardWidth,
+    cardGap: CGFloat = DishSpace.cardGap,
     railExpanded: CGFloat = DishSize.railExpanded,
     pagePad: CGFloat = DishSpace.page,
     scrollbar: CGFloat = 16
 ) -> Bool {
     guard windowWidth > 0 else { return false }
     let remaining = windowWidth - railExpanded - 1 - 2 * pagePad - scrollbar
-    return remaining < max(cardWidth, 640)
+    return remaining < max(2 * cardWidth + cardGap, DishSize.windowMinWidth)
 }
 
 struct NavigationState: Equatable {

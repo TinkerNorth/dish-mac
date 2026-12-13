@@ -164,13 +164,13 @@ func inlineMarkdown(_ text: String) -> AttributedString {
 // MARK: - Type
 
 /// A top-level heading reads as a title, a deeper one as body text.
-func licenseHeadingFont(_ level: Int) -> Font {
-    level <= 1 ? DishFont.title : DishFont.body
+func licenseHeadingRole(_ level: Int) -> DishTypeRole {
+    level <= 1 ? .title : .body
 }
 
 /// A table's header row stands out from its cells.
-func licenseCellFont(header: Bool) -> Font {
-    header ? DishFont.control : DishFont.caption
+func licenseCellRole(header: Bool) -> DishTypeRole {
+    header ? .body : .caption
 }
 
 func licenseCellColor(header: Bool) -> Color {
