@@ -189,19 +189,14 @@ private final class Downlink: @unchecked Sendable {
 }
 
 /// Whether the satellite's thread keeps receiving; untracked like `Downlink`.
-private final class RunFlag: @unchecked Sendable {
-    private var lock = os_unfair_lock_s()
-    private var value = false
+private final class RunFlag: Sendable {
+    private let value = AtomicBool(false)
 
     func set(_ newValue: Bool) {
-        os_unfair_lock_lock(&lock)
-        value = newValue
-        os_unfair_lock_unlock(&lock)
+        value.set(newValue)
     }
 
     func get() -> Bool {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        return value
+        value.get()
     }
 }

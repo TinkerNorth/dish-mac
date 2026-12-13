@@ -70,6 +70,12 @@ public struct MoonlightApp: Equatable, Sendable {
     public var id: String
     public var title: String
     public var hdrSupported: Bool
+
+    public init(id: String, title: String, hdrSupported: Bool = false) {
+        self.id = id
+        self.title = title
+        self.hdrSupported = hdrSupported
+    }
 }
 
 /// A /launch or /resume that the host accepted: the RTSP address it named.

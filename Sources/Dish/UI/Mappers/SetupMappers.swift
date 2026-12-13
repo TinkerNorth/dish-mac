@@ -12,8 +12,27 @@ import SwiftUI
 struct SetupInputs {
     let slots: [ControllerSlot]
     let connections: [ConnectionSummary]
-    let facts: ShellFacts
+    let facts: SetupPageFacts
     let openPairing: OpenPairing?
+
+    init(slots: [ControllerSlot], connections: [ConnectionSummary], facts: SetupPageFacts, openPairing: OpenPairing?) {
+        self.slots = slots
+        self.connections = connections
+        self.facts = facts
+        self.openPairing = openPairing
+    }
+
+    init(slots: [ControllerSlot], connections: [ConnectionSummary], facts: ShellFacts, openPairing: OpenPairing?) {
+        self.slots = slots
+        self.connections = connections
+        self.facts = SetupPageFacts(
+            setup: facts.setup,
+            connections: facts.connections,
+            binding: facts.binding,
+            forwarding: facts.forwarding
+        )
+        self.openPairing = openPairing
+    }
 }
 
 /// The desktops' setup wizard: the stages and their pips, one step's

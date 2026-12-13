@@ -110,13 +110,13 @@ final class NavigationMachineTests: XCTestCase {
         XCTAssertEqual(shown.effects, [.activateWindow])
     }
 
-    func testConfigureBindingIsPushedOntoThePageThatAskedAndLivesUnderHome() {
+    func testBindingEditorIsPushedOntoThePageThatAskedAndLivesUnderHome() {
         let onControllers = step(root, .select(.controllers)).state
-        let editing = step(onControllers, .push(.configureBinding(slotId: "pad"))).state
+        let editing = step(onControllers, .push(.bindingEditor(slotId: "pad"))).state
         XCTAssertEqual(editing.destination, .controllers, "the card's hand-off stays on Controllers")
-        XCTAssertEqual(editing.path, [.configureBinding(slotId: "pad")])
-        XCTAssertEqual(homeDestination(of: .configureBinding(slotId: "pad")), .home)
-        let shown = step(onControllers, .external(.showPage(.configureBinding(slotId: "pad"))))
+        XCTAssertEqual(editing.path, [.bindingEditor(slotId: "pad")])
+        XCTAssertEqual(homeDestination(of: .bindingEditor(slotId: "pad")), .home)
+        let shown = step(onControllers, .external(.showPage(.bindingEditor(slotId: "pad"))))
         XCTAssertEqual(shown.state.destination, .home)
     }
 
@@ -140,12 +140,12 @@ final class NavigationMachineTests: XCTestCase {
     }
 
     func testADirtyBindingHoldsTheRailUntilThePageAnswers() {
-        var editing = NavigationState(destination: .home, path: [.configureBinding(slotId: "pad")])
+        var editing = NavigationState(destination: .home, path: [.bindingEditor(slotId: "pad")])
         editing = step(editing, .guardLeave(true)).state
         let held = step(editing, .select(.connections)).state
         XCTAssertEqual(held.pendingLeaveGuard, .select(.connections))
-        XCTAssertEqual(held.path, [.configureBinding(slotId: "pad")], "the page stays while it asks")
-        XCTAssertEqual(step(held, .leaveGuard(.stay)).state.path, [.configureBinding(slotId: "pad")])
+        XCTAssertEqual(held.path, [.bindingEditor(slotId: "pad")], "the page stays while it asks")
+        XCTAssertEqual(step(held, .leaveGuard(.stay)).state.path, [.bindingEditor(slotId: "pad")])
         let left = step(held, .leaveGuard(.leave)).state
         XCTAssertEqual(left.destination, .connections)
         XCTAssertEqual(left.path, [])

@@ -38,7 +38,7 @@ struct RailAction: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
         .help(collapsed ? label : "")
         .accessibilityLabel(label)
     }

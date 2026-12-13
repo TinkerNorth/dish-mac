@@ -396,7 +396,8 @@ private func bundleCaptureFile(_ capture: BundleCapture) -> BundleFile.Capture {
 
 /// "05010905": lowercase pairs with no separator, as dish-android writes them.
 private func contiguousHex(_ bytes: [UInt8]) -> String {
-    bytes.map { String(format: "%02x", $0) }.joined()
+    let posix = Locale(identifier: "en_US_POSIX")
+    return bytes.map { String(format: "%02x", locale: posix, $0) }.joined()
 }
 
 private func bundleHardware(_ hardware: BundleHardwareFacts) -> BundleFile.Hardware {
@@ -423,18 +424,18 @@ private func bundleInterface(_ interface: BundleUsbInterface) -> BundleFile.Inte
 
 /// "0ce6": a USB id or release, four lowercase hex digits.
 private func hexWord(_ value: UInt16) -> String {
-    String(format: "%04x", UInt32(value))
+    String(format: "%04x", locale: Locale(identifier: "en_US_POSIX"), UInt32(value))
 }
 
 /// "84": a class code or an endpoint address, two lowercase hex digits.
 private func hexByte(_ value: UInt8) -> String {
-    String(format: "%02x", UInt32(value))
+    String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), UInt32(value))
 }
 
 private func bundleWrite(_ write: DirectWriteVerdict) -> BundleFile.Write {
     BundleFile.Write(
         route: write.route.rawValue,
-        reportId: String(format: "%02x", UInt32(write.reportId)),
+        reportId: String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), UInt32(write.reportId)),
         ok: write.ok,
         err: write.error,
         atMs: write.atMs

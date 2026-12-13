@@ -23,15 +23,16 @@ final class SatelliteSlotTableTests: XCTestCase {
         return table
     }
 
-    func testAttachingHandsOutTheLowestFreeIndexAndRefusesAFifth() {
-        var table = table(["a", "b", "c", "d"])
-        XCTAssertEqual(table.boundSlotIds, ["a", "b", "c", "d"])
+    func testAttachingHandsOutTheLowestFreeIndexAndRefusesASeventeenth() {
+        let sixteen = (0 ..< 16).map { "p\($0)" }
+        var table = table(sixteen)
+        XCTAssertEqual(table.boundSlotIds, sixteen)
         XCTAssertFalse(table.hasRoom)
-        XCTAssertNil(table.attach("e", controllerType: 0, capabilities: .none, family: .other))
-        XCTAssertEqual(table.detach("b"), 1)
-        XCTAssertNil(table.detach("b"), "nothing left to let go")
-        XCTAssertEqual(table.attach("e", controllerType: 0, capabilities: .none, family: .other), 1)
-        XCTAssertEqual(table.slotId(at: 1), "e")
+        XCTAssertNil(table.attach("overflow", controllerType: 0, capabilities: .none, family: .other))
+        XCTAssertEqual(table.detach("p1"), 1)
+        XCTAssertNil(table.detach("p1"), "nothing left to let go")
+        XCTAssertEqual(table.attach("overflow", controllerType: 0, capabilities: .none, family: .other), 1)
+        XCTAssertEqual(table.slotId(at: 1), "overflow")
     }
 
     func testAttachingABoundSlotAgainKeepsItsIndexAndTakesTheNewFacts() {

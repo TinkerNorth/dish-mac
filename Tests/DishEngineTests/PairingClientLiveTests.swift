@@ -72,10 +72,10 @@ final class PairingClientLiveTests: XCTestCase {
     // MARK: - G5: protocolVersion + 409
 
     func testVersionRejectionClassifiesAsVersionMismatchWithTheRange() async {
-        satellite.protocolRange = 5 ... 6
+        satellite.protocolRange = 6 ... 7
         let response = await pair(pin: "4321")
         XCTAssertEqual(response.httpStatus, 409)
-        XCTAssertEqual(PairingClient.classify(response), .versionMismatch(supported: 6, supportedMin: 5))
+        XCTAssertEqual(PairingClient.classify(response), .versionMismatch(supported: 7, supportedMin: 6))
     }
 
     // MARK: - Path B (client PIN + status poll)

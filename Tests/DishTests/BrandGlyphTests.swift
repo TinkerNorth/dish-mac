@@ -7,6 +7,7 @@ import XCTest
 /// The dish faces its signal: the in-app glyph shares the fleet's geometry,
 /// the reflector at +28° and the lock-on dot on the boresight, and the
 /// rail's controller is the fleet's pad.
+@MainActor
 final class BrandGlyphTests: XCTestCase {
 
     func testTheReflectorTiltsTowardsItsSignal() {

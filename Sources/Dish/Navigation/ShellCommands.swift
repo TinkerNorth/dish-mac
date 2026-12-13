@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishEngine
 import SwiftUI
 
-/// The keyboard's way around the shell: ⌘, for Settings, ⌘1 to ⌘3 for the
-/// rail's top destinations, ⌘[ back, enabled exactly while there is a page
-/// to go back from.
+/// The macOS menu bar (D-25, D-50, D-61, D-63):
+/// - App › Settings (`⌘,`) inside the single window
+/// - File › Add a Controller (`⌘N`), Find a PC, Open (`⌘O`)
+/// - View › Home..Settings (`⌘1`–`⌘4`), Back (`⌘[`), Make Text Bigger (`⌘+`), Make Text Smaller (`⌘−`)
+/// - Controller › fixed-title card commands enabled when the focused controller offers them
+/// - PC › fixed-title card commands (incl. Cancel `⌘.`) enabled when the focused PC offers them
 struct ShellCommands: Commands {
 
-    @ObservedObject var navigation: NavigationStore
+    let model: AppModel
+    let navigation: NavigationStore
     let show: (ExternalRequest) -> Void
+    @FocusedValue(\.focusedCardTarget) private var focusedCard
 
     private let words = L10n.app
 
@@ -18,6 +24,18 @@ struct ShellCommands: Commands {
             Button(words.settings) { show(.showDestination(.settings)) }
                 .keyboardShortcut(",", modifiers: .command)
         }
+        CommandGroup(replacing: .newItem) {
+            Button(words.addAControllerMenu) { navigation.send(.openSetup(seedSlotId: nil)) }
+                .keyboardShortcut("n", modifiers: .command)
+            Button(words.findAPcMenu) {
+                show(.showDestination(.connections))
+                model.startScan()
+            }
+            Divider()
+            Button(words.openMenu) { run(.open) }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(!(focusedCard?.offers(.open) ?? false))
+        }
         CommandGroup(before: .sidebar) {
             Button(words.home) { show(.showDestination(.home)) }
                 .keyboardShortcut("1", modifiers: .command)
@@ -25,10 +43,83 @@ struct ShellCommands: Commands {
                 .keyboardShortcut("2", modifiers: .command)
             Button(words.connections) { show(.showDestination(.connections)) }
                 .keyboardShortcut("3", modifiers: .command)
+            Button(words.settings) { show(.showDestination(.settings)) }
+                .keyboardShortcut("4", modifiers: .command)
             Button(words.back) { navigation.send(.pop) }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(navigation.state.path.isEmpty)
             Divider()
+            Button(words.makeTextBiggerMenu) { model.makeTextBigger() }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(model.preferenceFacts.textSize == .large)
+            Button(words.makeTextSmallerMenu) { model.makeTextSmaller() }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(model.preferenceFacts.textSize == .default)
+            Divider()
         }
+        CommandMenu(words.controllerMenu) {
+            controllerMenuItem(words.bindMenu, command: .bind)
+            controllerMenuItem(words.bindElsewhereMenu, command: .bindElsewhere)
+            controllerMenuItem(words.tryAgainMenu, command: .tryAgain)
+            controllerMenuItem(words.configureBindingMenu, command: .configureBinding)
+            Divider()
+            controllerMenuItem(words.useDirectMenu, command: .useDirect)
+            controllerMenuItem(words.checkButtonsMenu, command: .checkButtons)
+            Divider()
+            controllerMenuItem(words.unbindMenu, command: .unbind)
+        }
+        CommandMenu(words.pcMenu) {
+            pcPairMenuItem()
+            pcMenuItem(words.connectMenu, command: .connect)
+            pcReconnectMenuItem()
+            pcMenuItem(words.tryAgainMenu, command: .pcTryAgain)
+            pcMenuItem(words.howToUpdateMenu, command: .howToUpdate)
+            pcMenuItem(words.updateDishMenu, command: .updateDish)
+            Divider()
+            Button(words.cancelMenu) { run(.cancel) }
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(!offersPc(.cancel))
+            pcMenuItem(words.disconnectMenu, command: .disconnect)
+            Divider()
+            pcMenuItem(words.forgetMenu, command: .forget)
+        }
+    }
+
+    private func controllerMenuItem(_ title: String, command: CardCommandKind) -> some View {
+        Button(title) { run(command) }
+            .disabled(!offersController(command))
+    }
+
+    private func pcMenuItem(_ title: String, command: CardCommandKind) -> some View {
+        Button(title) { run(command) }
+            .disabled(!offersPc(command))
+    }
+
+    private func pcPairMenuItem() -> some View {
+        Button(words.pairMenu) {
+            run(offersPc(.pairAgain) ? .pairAgain : .pair)
+        }
+        .disabled(!(offersPc(.pair) || offersPc(.pairAgain)))
+    }
+
+    private func pcReconnectMenuItem() -> some View {
+        Button(words.reconnectMenu) {
+            run(offersPc(.reconnectNow) ? .reconnectNow : .reconnect)
+        }
+        .disabled(!(offersPc(.reconnect) || offersPc(.reconnectNow)))
+    }
+
+    private func offersController(_ command: CardCommandKind) -> Bool {
+        guard let target = focusedCard, target.kind == .controller else { return false }
+        return target.offers(command)
+    }
+
+    private func offersPc(_ command: CardCommandKind) -> Bool {
+        guard let target = focusedCard, target.kind == .pc else { return false }
+        return target.offers(command)
+    }
+
+    private func run(_ command: CardCommandKind) {
+        focusedCard?.perform(command)
     }
 }

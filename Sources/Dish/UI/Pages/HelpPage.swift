@@ -7,7 +7,7 @@ import SwiftUI
 /// the desktops' questions folded under their sections, and the links.
 struct HelpPage: View {
 
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.openURL) private var openURL
 
     private let state = helpPageState()

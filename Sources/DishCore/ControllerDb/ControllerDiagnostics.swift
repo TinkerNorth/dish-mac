@@ -108,7 +108,7 @@ private let ioReturnNames: [UInt32: String] = [
 /// IOKit's name, else the code in hex.
 public func ioReturnName(_ status: Int32) -> String {
     let bits = UInt32(bitPattern: status)
-    return ioReturnNames[bits] ?? String(format: "0x%08x", bits)
+    return ioReturnNames[bits] ?? String(format: "0x%08x", locale: Locale(identifier: "en_US_POSIX"), bits)
 }
 
 // MARK: - Pad: the person's answer

@@ -73,22 +73,23 @@ extension WifiConnectionManager {
         await readCapabilitiesIfUnread(id: id, server: server)
         refreshControllerTypes(conn, id: id)
         let descriptors = conn.desiredDescriptors
+        let offered = conn.offeredProtocolVersion
         let resp = await putSession(
             server: server,
             pairingKey: pairingKey,
             controllers: descriptors,
-            protocolVersion: conn.offeredProtocolVersion,
+            protocolVersion: offered,
             mouseControl: conn.wantsMouseControl
         )
         switch Self.classifyOpen(resp) {
         case .unauthorized:
             handleTerminalAuth(id, loud: intent == .userInitiated)
         case let .versionMismatch(supported, supportedMin):
-            if lowerOfferOrFail(conn, intent: intent, supported: supported, supportedMin: supportedMin) {
+            if lowerOfferOrFail(conn, intent: intent, offered: offered, supported: supported, supportedMin: supportedMin) {
                 await openSession(conn: conn, server: server, intent: intent)
             }
         case .refused:
-            failRefusedOpen(conn, server: server, id: id, intent: intent, detail: resp.error)
+            failRefusedOpen(conn, server: server, id: id, intent: intent, httpStatus: resp.httpStatus, detail: resp.error)
         case let .granted(grant):
             let opened = OpenedSession(grant: grant, response: resp, sent: descriptors)
             await adoptGrant(opened, conn: conn, server: server, pairingKey: pairingKey, intent: intent)
@@ -125,12 +126,17 @@ extension WifiConnectionManager {
         case failed(ConnectionFailure)
     }
 
-    /// Reads a 409's range. A satellite that repeats a range it already
-    /// rejected us at cannot lower the offer further and reads as unreadable.
-    func settleOffer(_ conn: WifiConnection, supported: Int, supportedMin: Int) -> OfferStep {
+    /// Reads a 409's range against the version this request actually offered.
+    /// A satellite that repeats a range it already rejected us at cannot lower
+    /// the offer further and reads as unreadable; a sibling request that
+    /// offered a higher version before another path lowered the connection's
+    /// offer still retries at the lowered version.
+    func settleOffer(_ conn: WifiConnection, offered: Int, supported: Int, supportedMin: Int) -> OfferStep {
         let outcome = settleRejected(supported: supported, supportedMin: supportedMin)
-        if outcome.verdict == .retryLower, outcome.settledVersion < conn.offeredProtocolVersion {
-            conn.setOfferedProtocolVersion(outcome.settledVersion)
+        if outcome.verdict == .retryLower, outcome.settledVersion < offered {
+            if outcome.settledVersion < conn.offeredProtocolVersion {
+                conn.setOfferedProtocolVersion(outcome.settledVersion)
+            }
             return .retryLower
         }
         conn.setProtocolCompat(compatForOutcome(outcome))
@@ -140,8 +146,14 @@ extension WifiConnectionManager {
 
     /// True when the attempt may go on with the lower offer; false when it
     /// is over and the failure is reported.
-    func lowerOfferOrFail(_ conn: WifiConnection, intent: ConnectIntent, supported: Int, supportedMin: Int) -> Bool {
-        switch settleOffer(conn, supported: supported, supportedMin: supportedMin) {
+    func lowerOfferOrFail(
+        _ conn: WifiConnection,
+        intent: ConnectIntent,
+        offered: Int,
+        supported: Int,
+        supportedMin: Int
+    ) -> Bool {
+        switch settleOffer(conn, offered: offered, supported: supported, supportedMin: supportedMin) {
         case .retryLower:
             return true
         case let .failed(failure):
@@ -172,9 +184,18 @@ extension WifiConnectionManager {
     /// Down, moved or malformed. A TOFU mismatch aborted the handshake before
     /// any bytes flowed and is an identity problem no retry can outrun; a
     /// plain failure on a silent attempt re-enters the backoff curve.
-    private func failRefusedOpen(_ conn: WifiConnection, server: DiscoveredServer, id: String, intent: ConnectIntent, detail: String?) {
+    private func failRefusedOpen(
+        _ conn: WifiConnection,
+        server: DiscoveredServer,
+        id: String,
+        intent: ConnectIntent,
+        httpStatus: Int,
+        detail: String?
+    ) {
         conn.markDisconnected()
         let identityChanged = pinMismatches.consume(server.ip)
+        conn.setIdentityChanged(identityChanged)
+        conn.setPcBusy(httpStatus == 503)
         if identityChanged {
             emitFailureIfUserInitiated(intent, .identityChanged)
         } else if intent == .userInitiated {
@@ -230,11 +251,12 @@ extension WifiConnectionManager {
             return
         }
         conn.adoptProtocol(negotiated)
+        conn.setMaxControllers(response.maxControllers)
         store.remember(server)
         clearStale(id)
         clearRetry(id)
         recordSlotOutcomes(response, sent: opened.sent, conn: conn)
-        conn.setMouseControlGranted(response.mouseControl.granted)
+        conn.setMouseControlGrant(response.mouseControl)
         await fetchCatalog(id: id, server: server)
         await fetchCapabilities(id: id, server: server)
         conn.markConnected(client: client, connectionId: grant.connectionId, epoch: response.epoch, hooks: makeHooks(id: id))
@@ -364,6 +386,7 @@ extension WifiConnectionManager {
         guard probe.reachable else { return }
         capabilities[id] = probe
         guard let conn = connections[id] else { return }
+        conn.setMaxControllers(probe.maxControllers)
         conn.setHostAudio(probe.audioVerdict)
         conn.setHostMouseControl(probe.host.mouseControl.supported && probe.host.mouseControl.available)
     }
@@ -417,7 +440,8 @@ extension WifiConnectionManager {
             protocolVersion: negotiated.settledVersion
         )
         conn.adoptProtocol(negotiated)
+        conn.setMaxControllers(resp.maxControllers)
         conn.setLastAppliedEpoch(resp.epoch)
-        conn.setMouseControlGranted(resp.mouseControl.granted)
+        conn.setMouseControlGrant(resp.mouseControl)
     }
 }

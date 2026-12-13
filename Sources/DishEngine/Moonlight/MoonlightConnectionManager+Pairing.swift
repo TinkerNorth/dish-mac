@@ -180,7 +180,7 @@ extension MoonlightConnectionManager {
     private func randomPin() -> String {
         let bytes = [UInt8](random(2))
         let value = Int(bytes.first ?? 0) << 8 | Int(bytes.dropFirst().first ?? 0)
-        return String(format: "%04d", value % Self.pinRange)
+        return String(format: "%04d", locale: Locale(identifier: "en_US_POSIX"), value % Self.pinRange)
     }
 
     /// The PEM text a host sends as hex; nil for anything that is not hex.

@@ -89,7 +89,7 @@ struct ActionRow: View {
             }
             .settingsCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
     }
 }
 
@@ -112,7 +112,7 @@ struct LinkRow: View {
             }
             .settingsCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
     }
 
     private func open() {

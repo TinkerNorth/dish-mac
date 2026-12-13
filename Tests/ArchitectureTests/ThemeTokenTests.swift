@@ -106,4 +106,43 @@ final class ThemeTokenTests: XCTestCase {
             XCTAssertNotNil(sources.range(of: pattern, options: .regularExpression), "\(token.reference) is declared but never drawn")
         }
     }
+
+    /// Exact-value parity against Dish 1.0 tokens (`DishTokens.swift` & `DESIGN.md`):
+    /// D-2 light accents, dark error `#FF6B5C`, `card = 18`, `tile = 6`,
+    /// `windowDefaultWidth = 1040`, `windowDefaultHeight = 680`, `desktopCardWidth = 340`,
+    /// and `DishFont.Large` (D-25) + Increase Contrast (D-60).
+    func testDishTokensExactValuesMatchSpecAndDesignDoc() throws {
+        let tokens = try RepoFiles.read("Sources/DishTokens/DishTokens.swift")
+        let design = try RepoFiles.read("DESIGN.md")
+        let requiredTokens = [
+            "windowDefaultWidth: CGFloat = 1040",
+            "windowDefaultHeight: CGFloat = 680",
+            "windowMinWidth: CGFloat = 900",
+            "windowMinHeight: CGFloat = 620",
+            "desktopCardWidth: CGFloat = 340",
+            "card: CGFloat = 18",
+            "tile: CGFloat = 6",
+            "0x0D748E",
+            "0x197B39",
+            "0x916019",
+            "0xC0392B",
+            "0xB83B77",
+            "0xFF6B5C",
+            "enum Large",
+            "accessibilityHighContrastDarkAqua"
+        ]
+        for needle in requiredTokens {
+            XCTAssertTrue(tokens.contains(needle), "Sources/DishTokens/DishTokens.swift must declare \(needle)")
+        }
+        let requiredDesignValues = [
+            "#0D748E", "#197B39", "#916019", "#C0392B", "#B83B77", "#FF6B5C",
+            "| `DishSize.windowDefaultWidth` | 1040 |",
+            "| `DishSize.windowDefaultHeight` | 680 |",
+            "| `DishSize.desktopCardWidth` | 340 |",
+            "| `DishSize.cardRadius` | 18 |"
+        ]
+        for needle in requiredDesignValues {
+            XCTAssertTrue(design.contains(needle), "DESIGN.md must document Dish 1.0 value \(needle)")
+        }
+    }
 }

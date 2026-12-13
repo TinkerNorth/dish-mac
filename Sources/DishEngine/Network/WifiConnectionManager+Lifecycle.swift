@@ -50,6 +50,7 @@ extension WifiConnectionManager {
     /// down until the user acts; a shutdown or kick re-enters the backoff.
     func handleClose(_ id: String, reasonByte: UInt8) {
         guard let conn = connections[id] else { return }
+        conn.setLastCloseReason(CloseReason(rawValue: reasonByte))
         switch closeAction(forReasonByte: reasonByte) {
         case .dropKeyAndStale:
             handleTerminalAuth(id, loud: true)

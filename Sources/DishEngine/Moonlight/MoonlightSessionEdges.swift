@@ -5,7 +5,7 @@ import DishCore
 import Foundation
 
 /// The RTSP client as the session runs it, one step per reducer effect.
-protocol MoonlightRtspStepping: AnyObject {
+protocol MoonlightRtspStepping: AnyObject, Sendable {
     func perform(_ step: MoonlightRtspStep, config: MoonlightStreamConfig) async -> Bool
     var negotiated: MoonlightStreamPorts? { get }
 }
@@ -14,15 +14,15 @@ extension MoonlightRtspClient: MoonlightRtspStepping {}
 
 /// The sockets under a session, behind one seam so the lifecycle is tested
 /// without a host: the RTSP handshake, the media pings and the control link.
-protocol MoonlightSessionEdges: AnyObject {
+protocol MoonlightSessionEdges: AnyObject, Sendable {
     func rtspClient(address: String, port: UInt16) -> MoonlightRtspStepping
     func mediaPinger(address: String, ports: MoonlightStreamPorts) -> MoonlightMediaPinger
     func connectControl(
         address: String,
         ports: MoonlightStreamPorts,
         rikey: Data,
-        onEvent: @escaping (MoonlightEvent) -> Void,
-        onClosed: @escaping () -> Void
+        onEvent: @escaping @Sendable (MoonlightEvent) -> Void,
+        onClosed: @escaping @Sendable () -> Void
     ) async -> MoonlightLiveSession?
 }
 
@@ -42,8 +42,8 @@ final class LiveMoonlightSessionEdges: MoonlightSessionEdges {
         address: String,
         ports: MoonlightStreamPorts,
         rikey: Data,
-        onEvent: @escaping (MoonlightEvent) -> Void,
-        onClosed: @escaping () -> Void
+        onEvent: @escaping @Sendable (MoonlightEvent) -> Void,
+        onClosed: @escaping @Sendable () -> Void
     ) async -> MoonlightLiveSession? {
         let transport = UdpControlTransport(address: address, port: ports.controlPort)
         guard await transport.start() else { return nil }

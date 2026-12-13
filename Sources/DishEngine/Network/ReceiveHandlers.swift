@@ -15,6 +15,7 @@ struct ReceiveHandlers {
     var speakerAudio: ((AudioFrame) -> Void)?
     var hapticAudio: ((AudioFrame) -> Void)?
     var micLed: ((MicLedCommand) -> Void)?
+    var pointerRefused: ((PointerRefusedCommand) -> Void)?
     var sessionClose: ((CloseReason) -> Void)?
 }
 

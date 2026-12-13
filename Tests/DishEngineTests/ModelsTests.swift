@@ -8,12 +8,27 @@ final class ModelsTests: XCTestCase {
 
     // MARK: - Room for another pad
 
-    func testASatelliteHasRoomUntilItCarriesFourPadsAndABluetoothLinkOne() {
-        let three = ConnectionSummary(id: "mid:1", name: "Desk", live: .ready, boundSlotId: "a", boundSlotIds: ["a", "b", "c"])
-        var full = three
-        full.boundSlotIds = ["a", "b", "c", "d"]
-        XCTAssertTrue(three.hasRoomForAnotherSlot)
+    func testASatelliteHasRoomUntilItsDynamicMaxAndABluetoothLinkOne() {
+        let fifteen = ConnectionSummary(
+            id: "mid:1",
+            name: "Desk",
+            live: .ready,
+            boundSlotId: "p0",
+            boundSlotIds: (0 ..< 15).map { "p\($0)" }
+        )
+        var full = fifteen
+        full.boundSlotIds.append("p15")
+        XCTAssertTrue(fifteen.hasRoomForAnotherSlot)
         XCTAssertFalse(full.hasRoomForAnotherSlot)
+        let cappedFour = ConnectionSummary(
+            id: "mid:2",
+            name: "Small",
+            live: .ready,
+            boundSlotId: "a",
+            boundSlotIds: ["a", "b", "c", "d"],
+            maxControllers: 4
+        )
+        XCTAssertFalse(cappedFour.hasRoomForAnotherSlot)
         let link = ConnectionSummary(id: "bt:1", name: "Pad", live: .ready, boundSlotId: nil, kind: .bluetooth)
         var carrying = link
         carrying.boundSlotIds = ["a"]

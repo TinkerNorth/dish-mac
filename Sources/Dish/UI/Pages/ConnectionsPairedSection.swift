@@ -25,14 +25,20 @@ struct PairedSection: View {
 /// revoked key's Pair… opens the pairing card under it.
 private struct PairedCard: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     let state: PairedCardState
+    private let words = L10n.app
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s6) {
             header
             CarryingManifest(state: state.carrying)
             HStack(spacing: DishSpace.s4) {
+                Button(words.openMenu) {
+                    navigation.send(.push(.pcDetail(connectionId: state.id)))
+                }
+                .buttonStyle(.bordered)
                 Spacer()
                 ForEach(state.actions) { action in
                     actionButton(action)

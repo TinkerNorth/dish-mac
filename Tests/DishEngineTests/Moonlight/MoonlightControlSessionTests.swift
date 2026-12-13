@@ -33,7 +33,8 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
     }
 
     private func connect() async -> Bool {
-        let handshake = Task { await session.connect() }
+        guard let active = session else { return false }
+        let handshake = Task { await active.connect() }
         try? await Task.sleep(nanoseconds: 50_000_000)
         transport.onDatagram?(verifyConnect())
         return await handshake.value
@@ -51,9 +52,10 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         XCTAssertEqual(sent.first?.count, 4 + 48)
     }
 
-    func testAHostThatNeverAnswersFailsTheHandshakeAtTheDeadline() async {
+    func testAHostThatNeverAnswersFailsTheHandshakeAtTheDeadline() async throws {
         clock = 0
-        let handshake = Task { await session.connect() }
+        let active = try XCTUnwrap(session)
+        let handshake = Task { await active.connect() }
         try? await Task.sleep(nanoseconds: 150_000_000)
         clock = MoonlightControlSession.handshakeTimeoutMs + 1
         let connected = await handshake.value

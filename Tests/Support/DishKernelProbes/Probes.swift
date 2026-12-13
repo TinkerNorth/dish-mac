@@ -27,11 +27,13 @@ public final class EmissionProbe<Value> {
 }
 
 /// Probe over a `StateSource`'s state.
+@MainActor
 public func probe<State: Equatable>(_ source: StateSource<State>) -> EmissionProbe<State> {
     EmissionProbe(source.statePublisher)
 }
 
 /// Probe over a `Composer`'s derived state.
+@MainActor
 public func probe<Output: Equatable>(_ composer: Composer<Output>) -> EmissionProbe<Output> {
     EmissionProbe(composer.statePublisher)
 }

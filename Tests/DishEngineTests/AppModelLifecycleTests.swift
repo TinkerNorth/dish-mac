@@ -29,8 +29,8 @@ final class AppModelLifecycleTests: XCTestCase {
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
     private let pad = GameControllerInput.Slot(id: "pad", name: "Xbox", capabilities: .none, battery: nil, family: .xbox)
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -81,11 +81,11 @@ final class AppModelLifecycleTests: XCTestCase {
         )
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         bag.removeAll()
         model = nil
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {

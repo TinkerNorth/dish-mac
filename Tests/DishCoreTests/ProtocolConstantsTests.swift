@@ -11,8 +11,8 @@ import XCTest
 
 final class ProtocolConstantsTests: XCTestCase {
 
-    func testTheClientOffersFourAndStillSpeaksOne() {
-        XCTAssertEqual(ProtocolConstants.protocolVersion, 4)
+    func testTheClientOffersFiveAndStillSpeaksOne() {
+        XCTAssertEqual(ProtocolConstants.protocolVersion, 5)
         XCTAssertEqual(ProtocolConstants.protocolVersionMin, 1)
     }
 
@@ -36,6 +36,35 @@ final class ProtocolConstantsTests: XCTestCase {
         XCTAssertTrue(ProtocolConstants.settledSpeaksV4(5))
         XCTAssertEqual(ProtocolConstants.inputPayloadBytes(settledVersion: 4), 17)
         XCTAssertEqual(ProtocolConstants.inputPayloadBytes(settledVersion: 5), 17)
+    }
+
+    func testOnlyASessionSettledOnFiveOrLaterSpeaksV5() {
+        for version in 1 ... 4 {
+            XCTAssertFalse(ProtocolConstants.settledSpeaksV5(version), "protocol \(version)")
+        }
+        XCTAssertTrue(ProtocolConstants.settledSpeaksV5(5))
+        XCTAssertTrue(ProtocolConstants.settledSpeaksV5(6))
+    }
+
+    func testSessionPointerAndPointerRefusedWireShapesMatchV5Contract() {
+        let sample = TouchpadSample(
+            finger0: TouchpadFinger(active: true, id: 3, x: 1000, y: -500),
+            finger1: .none,
+            buttonPressed: true
+        )
+        let payload = Encoders.sessionPointerPayload(sample: sample, eventTimeMs: 0x0102_0304, scrollV: 120)
+        XCTAssertEqual(payload.count, 18, "MSG_POINTER carries 18-byte TouchpadReportV2 with NO ctrlIdx")
+        let perCtrl = Encoders.pointerPayload(controllerIndex: 7, sample: sample, eventTimeMs: 0x0102_0304, scrollV: 120)
+        XCTAssertEqual(payload, Data(perCtrl.dropFirst()), "bytes 0..17 equal pointerPayload bytes 1..18")
+
+        XCTAssertNil(PointerRefusedCommand.parse(Data()))
+        XCTAssertEqual(PointerRefusedCommand.parse(Data([0])), PointerRefusedCommand(refused: false))
+        XCTAssertEqual(PointerRefusedCommand.parse(Data([1])), PointerRefusedCommand(refused: true))
+
+        let ack = HeartbeatAck(backendAvailable: true, activeCount: 5, epoch: 1, bitmap: 0b0000_0000_0000_0101)
+        XCTAssertEqual(ack.otherSlots, 3, "5 total active minus 2 local bits = 3 elsewhere")
+        let clamped = HeartbeatAck(backendAvailable: true, activeCount: 1, epoch: 1, bitmap: 0b0000_0000_0000_0111)
+        XCTAssertEqual(clamped.otherSlots, 0)
     }
 
     func testTheExtendedButtonBitsAreTheContractTableInSdlsNames() {
@@ -79,6 +108,9 @@ final class ProtocolConstantsTests: XCTestCase {
         XCTAssertEqual(ProtocolConstants.msgSpeakerAudio, 0x0013)
         XCTAssertEqual(ProtocolConstants.msgMicLed, 0x0014)
         XCTAssertEqual(ProtocolConstants.msgHapticAudio, 0x0015)
+        XCTAssertEqual(ProtocolConstants.msgPointer, 0x0016)
+        XCTAssertEqual(ProtocolConstants.msgPointerRefused, 0x0017)
+        XCTAssertEqual(ProtocolConstants.pointerRefusedPayloadBytes, 1)
     }
 
     func testVersionTwoFrameAndPayloadSizesMatchContract() {
@@ -199,6 +231,7 @@ final class ProtocolConstantsTests: XCTestCase {
         XCTAssertEqual(ProtocolConstants.authCodeNotPaired, "NOT_PAIRED")
         XCTAssertEqual(ProtocolConstants.authCodeBadProof, "BAD_PROOF")
         XCTAssertEqual(ProtocolConstants.hostDenyNotSupported, "notSupported")
+        XCTAssertEqual(ProtocolConstants.hostDenyDisabledByHost, "disabledByHost")
         XCTAssertEqual(ProtocolConstants.hostDenyBackendUnavailable, "backendUnavailable")
         XCTAssertEqual(ProtocolConstants.hostDenyDenied, "denied")
     }

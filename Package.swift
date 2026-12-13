@@ -13,7 +13,7 @@ let cWarningsAreErrors: [CSetting] = [.unsafeFlags(["-Wall", "-Wextra", "-Werror
 let package = Package(
     name: "Dish",
     defaultLocalization: "en",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v14)],
     dependencies: [
         // The crash reporter behind the Share crash reports switch, pinned
         // exactly like the lint tools; it reaches the app only through
@@ -68,10 +68,18 @@ let package = Package(
             path: "Sources/DishCrashUpload",
             swiftSettings: warningsAreErrors
         ),
+        // Generated Apple design tokens (D-76): Sendable colours (with Increase
+        // Contrast per D-60), typography (including DishFont.Large per D-25),
+        // spacing, radii, sizes, layout metrics and shadows.
+        .target(
+            name: "DishTokens",
+            path: "Sources/DishTokens",
+            swiftSettings: warningsAreErrors
+        ),
         // The SwiftUI projection and the AppKit glue.
         .executableTarget(
             name: "Dish",
-            dependencies: ["DishEngine", "DishCore", "DishKernel", "DishCrashUpload"],
+            dependencies: ["DishEngine", "DishCore", "DishKernel", "DishCrashUpload", "DishTokens"],
             path: "Sources/Dish",
             resources: [
                 // SwiftPM compiles the String Catalog into per-locale
@@ -110,7 +118,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DishTests",
-            dependencies: ["Dish", "DishEngine"],
+            dependencies: ["Dish", "DishTokens", "DishEngine"],
             path: "Tests/DishTests",
             swiftSettings: warningsAreErrors
         ),
@@ -157,5 +165,5 @@ let package = Package(
             swiftSettings: warningsAreErrors
         )
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

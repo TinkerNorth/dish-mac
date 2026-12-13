@@ -21,8 +21,8 @@ final class SessionFactsLiveTests: XCTestCase {
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
@@ -36,13 +36,13 @@ final class SessionFactsLiveTests: XCTestCase {
         store.setSharedKey(keyHex, for: server.id)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for id in manager.connections.keys {
             manager.disconnect(id: id)
         }
         satellite.stop()
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var server: DiscoveredServer {
@@ -100,8 +100,8 @@ final class SessionFactsLiveTests: XCTestCase {
         let conn = try await bindAndGoLive()
         let facts = hostSessionFacts(of: conn)
         XCTAssertTrue(facts.live)
-        XCTAssertEqual(facts.settledProtocol, 4)
-        XCTAssertEqual(facts.offeredProtocol, 4)
+        XCTAssertEqual(facts.settledProtocol, 5)
+        XCTAssertEqual(facts.offeredProtocol, 5)
         XCTAssertEqual(facts.compat, .current)
         XCTAssertEqual(epochAgreement(hostEpoch: facts.hostEpoch, appliedEpoch: facts.appliedEpoch), .inStep)
         XCTAssertEqual(facts.confirmedBitmap, 1)

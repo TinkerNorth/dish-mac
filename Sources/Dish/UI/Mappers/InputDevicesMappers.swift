@@ -8,7 +8,7 @@ import Foundation
 /// "057e:2019": four lowercase hex digits each, as every Dish client prints a
 /// vendor and product id.
 func hardwareIdText(_ id: HidHardwareId) -> String {
-    String(format: "%04x:%04x", id.vendorId, id.productId)
+    String(format: "%04x:%04x", locale: Locale(identifier: "en_US_POSIX"), id.vendorId, id.productId)
 }
 
 /// How the device reaches the Mac; a transport IOKit names that is neither

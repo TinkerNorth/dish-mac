@@ -12,17 +12,15 @@ import DishCore
 import Foundation
 import Security
 
-/// Where the host pins live: the connection store's registry, keyed by the
-/// Moonlight host id.
-protocol MoonlightPinRegistry: AnyObject {
+/// Where the host pins live: the connection store's thread-safe pin vault,
+/// keyed by the Moonlight host id.
+protocol MoonlightPinRegistry: AnyObject, Sendable {
     func certPin(host: String) -> String?
     func setCertPin(host: String, fingerprintHex: String)
     func forgetCertPin(host: String)
 }
 
-extension ConnectionStore: MoonlightPinRegistry {}
-
-final class MoonlightGateway {
+final class MoonlightGateway: Sendable {
     /// Minted in the keychain off the main thread at launch and adopted
     /// here; a secure call before that presents no client certificate.
     private let identity: LockedBox<MoonlightIdentityStore?>

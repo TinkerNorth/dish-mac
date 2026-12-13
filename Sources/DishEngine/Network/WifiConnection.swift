@@ -4,6 +4,7 @@
 import Combine
 import DishCore
 import Foundation
+import Observation
 
 /// How far one satellite's live link has progressed. The UI-facing
 /// `LinkState` folds pairing and discovery in on top of this.
@@ -36,23 +37,59 @@ struct SessionHooks {
 /// One live or potential session to a satellite. Owns the UDP client while
 /// live; topology rides REST through the manager, never UDP.
 @MainActor
-package final class WifiConnection: ObservableObject, Identifiable {
+@Observable
+package final class WifiConnection: Identifiable {
 
     package let id: String
-    @Published private(set) var server: DiscoveredServer
-    @Published private(set) var state: SessionState = .idle
+    private(set) var server: DiscoveredServer {
+        didSet { changed.send() }
+    }
+
+    private(set) var state: SessionState = .idle {
+        didSet { changed.send() }
+    }
+
     /// The pads this session carries, each on its own controller index.
-    @Published private(set) var slotTable = SatelliteSlotTable()
+    private(set) var slotTable = SatelliteSlotTable() {
+        didSet {
+            slotTableSubject.send(slotTable)
+            changed.send()
+        }
+    }
+
     /// True while the manager's per-slot PUT or DELETE is in flight.
-    @Published private(set) var isRegisteringController = false
+    var isRegisteringController = false {
+        didSet {
+            isRegisteringSubject.send(isRegisteringController)
+            changed.send()
+        }
+    }
+
     /// Median heartbeat round trip halved, to 0.1 ms, nil until the first
     /// paired ack of the session.
-    @Published private(set) var latencyOneWayMs: Double?
-    @Published private(set) var latencySamples = 0
+    private(set) var latencyOneWayMs: Double? {
+        didSet { changed.send() }
+    }
+
+    private(set) var latencySamples = 0 {
+        didSet { changed.send() }
+    }
+
+    @ObservationIgnored let changed = PassthroughSubject<Void, Never>()
+    @ObservationIgnored private let slotTableSubject = CurrentValueSubject<SatelliteSlotTable, Never>(SatelliteSlotTable())
+    @ObservationIgnored private let isRegisteringSubject = CurrentValueSubject<Bool, Never>(false)
+
+    var slotTablePublisher: AnyPublisher<SatelliteSlotTable, Never> {
+        slotTableSubject.eraseToAnyPublisher()
+    }
+
+    var isRegisteringPublisher: AnyPublisher<Bool, Never> {
+        isRegisteringSubject.eraseToAnyPublisher()
+    }
 
     private(set) var connectionId: String?
     /// Written on the main actor, read on the controller callback threads.
-    private let clientRef = ClientRef()
+    let clientRef = ClientRef()
     var client: SatelliteClient? {
         clientRef.get()
     }
@@ -70,25 +107,69 @@ package final class WifiConnection: ObservableObject, Identifiable {
 
     private(set) var lastHeartbeatAck: HeartbeatAck?
     /// The epoch of the topology we last applied; -1 while no session.
-    private(set) var lastAppliedEpoch = -1
+    var lastAppliedEpoch = -1
     /// Set when the manager's reconcile GET launches, cleared when it lands.
-    private(set) var reconcileInFlight = false
+    var reconcileInFlight = false
     /// The controller indices whose descriptor changed while live and wait
     /// for the manager's per-slot PUT or DELETE.
     private var pendingIndices: Set<Int> = []
 
     /// What the last negotiation said about the satellite's version.
-    @Published private(set) var protocolCompat: ProtocolCompat = .unknown
-    /// The session grant's word on host mouse control, for the diagnostics.
-    private(set) var mouseControlGranted = false
+    private(set) var protocolCompat: ProtocolCompat = .unknown {
+        didSet { changed.send() }
+    }
+
+    /// The session grant's word on host mouse control, for the diagnostics and PC card.
+    var mouseControlGranted = false {
+        didSet { changed.send() }
+    }
+
+    /// Protocol-constant deny reason (`disabledByHost` vs `notSupported`), nil when granted or unset.
+    var mouseControlDenyReason: String? {
+        didSet { changed.send() }
+    }
+
+    /// Windows UIPI `MSG_POINTER_REFUSED` (0x0017) state for the live session.
+    var pointerRefused = false {
+        didSet { changed.send() }
+    }
+
+    /// Aggregate slots held by other clients from `HeartbeatAck.otherSlots` (D-66).
+    private(set) var otherSlots = 0 {
+        didSet { changed.send() }
+    }
+
+    /// Dynamic slot ceiling reported by the receiver (up to 16 on Satellite).
+    var maxControllers = ProtocolConstants.maxControllersPerConnection {
+        didSet { changed.send() }
+    }
+
+    /// Last authenticated close-notify reason, cleared on fresh connect.
+    var lastCloseReason: CloseReason? {
+        didSet { changed.send() }
+    }
+
+    /// Last connect refused because the receiver answered HTTP 503.
+    var pcBusy = false {
+        didSet { changed.send() }
+    }
+
+    /// Last connect aborted due to TOFU certificate mismatch (`P14`).
+    var identityChanged = false {
+        didSet { changed.send() }
+    }
+
     /// What the satellite will carry of the pad's audio, from its probe at
     /// session open; nothing until then.
-    @Published private(set) var hostAudio = HostAudioVerdict.none
+    var hostAudio = HostAudioVerdict.none {
+        didSet { changed.send() }
+    }
+
     /// Each controller index's mic lane sequence, monotonic for this
     /// connection's lifetime: across a mute, a re-key and a reconnect, so the
     /// satellite's reorder window never reads a restart as a burst of late
     /// frames.
-    let micSeqs = (0 ..< SatelliteSlots.maxPerSatellite).map { _ in AtomicInt(0) }
+    let micSeqs = (0 ..< ProtocolConstants.maxControllersPerConnection).map { _ in AtomicInt(0) }
     /// Each pad's audio handlers by controller index, for the receive queue.
     let padAudio = PadAudioTable()
     /// The version the live session speaks; the floor while no session.
@@ -135,6 +216,9 @@ package final class WifiConnection: ObservableObject, Identifiable {
         if hasLiveSession {
             return
         }
+        lastCloseReason = nil
+        pcBusy = false
+        identityChanged = false
         state = .linking
     }
 
@@ -213,6 +297,11 @@ package final class WifiConnection: ObservableObject, Identifiable {
 
     private func installClientHandlers(_ client: SatelliteClient) {
         returnPaths.install(on: client)
+        client.onPointerRefused = { [weak self] command in
+            Task { @MainActor [weak self] in
+                self?.setPointerRefused(command.refused)
+            }
+        }
         client.onSessionClose = { [weak self] reason in
             Task { @MainActor [weak self] in
                 self?.onSessionClose?(reason)
@@ -302,7 +391,12 @@ package final class WifiConnection: ObservableObject, Identifiable {
     }
 
     private func tickSnapshotsAndRekey(_ live: SatelliteClient) {
-        lastHeartbeatAck = live.heartbeatAckSnapshot()
+        let ack = live.heartbeatAckSnapshot()
+        lastHeartbeatAck = ack
+        let nextOther = ack?.otherSlots ?? 0
+        if nextOther != otherSlots {
+            otherSlots = nextOther
+        }
         let needsRekey = counterNeedsRepush(live.sendCounter)
         if needsRekey, !rekeyRequested {
             rekeyRequested = true
@@ -343,85 +437,27 @@ package final class WifiConnection: ObservableObject, Identifiable {
         slotTable.clearApplied()
         slotTable.hostAudio = .none
         mouseControlGranted = false
+        mouseControlDenyReason = nil
+        pointerRefused = false
+        otherSlots = 0
         hostAudio = .none
         hooks = SessionHooks()
         latencyOneWayMs = nil
         latencySamples = 0
         state = endState
     }
-
-    // MARK: - Reconcile state
-
-    func setLastAppliedEpoch(_ epoch: Int) {
-        lastAppliedEpoch = epoch
-    }
-
-    func setMouseControlGranted(_ granted: Bool) {
-        mouseControlGranted = granted
-    }
-
-    /// The probe's word reaches the pads' descriptors too: an audio cap rides
-    /// only where the host carries the direction.
-    func setHostAudio(_ verdict: HostAudioVerdict) {
-        hostAudio = verdict
-        editSlots { $0.hostAudio = verdict }
-    }
-
-    func setReconcileInFlight(_ inFlight: Bool) {
-        reconcileInFlight = inFlight
-    }
-
-    func setSlotSyncInFlight(_ inFlight: Bool) {
-        isRegisteringController = inFlight
-    }
-
-    // MARK: - Streams (controller callback threads)
-
-    nonisolated func sendReport(_ report: GamepadReport, controllerIndex: Int) {
-        guard let live = clientRef.get() else { return }
-        live.sendReport(controllerIndex: controllerIndex, report: report)
-    }
-
-    nonisolated func sendMotion(_ sample: MotionSample, timestampDeltaUs: UInt32, controllerIndex: Int) {
-        guard let live = clientRef.get() else { return }
-        live.sendMotion(controllerIndex: controllerIndex, sample: sample, timestampDeltaUs: timestampDeltaUs)
-    }
-
-    nonisolated func sendBattery(level: UInt8, status: BatteryStatus, controllerIndex: Int) {
-        guard let live = clientRef.get() else { return }
-        live.sendBattery(controllerIndex: controllerIndex, level: level, status: status)
-    }
-
-    nonisolated func sendTouchpad(sample: TouchpadSample, eventTimeMs: UInt32, scrollV: Int16 = 0, controllerIndex: Int) {
-        guard let live = clientRef.get() else { return }
-        live.sendTouchpad(controllerIndex: controllerIndex, sample: sample, eventTimeMs: eventTimeMs, scrollV: scrollV)
-    }
-
-    /// One pad's mic lane, from the capture thread; nothing while no session
-    /// or for an index beyond the cap. The sequence advances only for a
-    /// packet that goes out.
-    nonisolated func sendMicAudio(opus: Data, controllerIndex: Int) {
-        guard let live = clientRef.get(), micSeqs.indices.contains(controllerIndex) else { return }
-        let seq = UInt16(truncatingIfNeeded: micSeqs[controllerIndex].incrementAndGet() - 1)
-        live.sendMicAudio(AudioFrame(controllerIndex: UInt8(truncatingIfNeeded: controllerIndex), seq: seq, opus: opus))
-    }
 }
 
 /// Lock-guarded holder for the live client: written on the main actor,
 /// read on the controller callback threads.
-final class ClientRef: @unchecked Sendable {
-    private var value: SatelliteClient?
-    private var lock = TrackedLock(os_unfair_lock_s(), "connection.client")
+final class ClientRef: Sendable {
+    private let box = LockedBox<SatelliteClient?>(nil, name: "connection.client")
 
     func get() -> SatelliteClient? {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
+        box.get()
     }
 
     func set(_ newValue: SatelliteClient?) {
-        lock.lock()
-        defer { lock.unlock() }
-        value = newValue
+        box.set(newValue)
     }
 }

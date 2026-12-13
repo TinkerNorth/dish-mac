@@ -37,7 +37,7 @@ struct MoonlightTls {
     var verifyLeaf: @Sendable (Data) -> Bool
 }
 
-final class MoonlightHttpTransport {
+final class MoonlightHttpTransport: Sendable {
     static let plainTimeout: TimeInterval = 5
     /// Wider than the plain half: every call pays for its own handshake.
     static let tlsTimeout: TimeInterval = 10

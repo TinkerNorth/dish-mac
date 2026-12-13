@@ -24,8 +24,8 @@ final class AppModelSetupTests: XCTestCase {
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
     private let pad = GameControllerInput.Slot(id: "pad", name: "DualSense", capabilities: .none, battery: nil, family: .dualSense)
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -33,10 +33,10 @@ final class AppModelSetupTests: XCTestCase {
         model.input.slots = [pad]
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// A sweep that hears nothing, slow enough for a test to see it run.

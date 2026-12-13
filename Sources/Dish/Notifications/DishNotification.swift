@@ -13,7 +13,7 @@ import Foundation
 /// `action` callback uses the same "label + handler" shape.
 ///
 /// **Pattern position:** pure value type. The publisher
-/// (`DishNotificationCenter`) is an `ObservableObject` injected into the
+/// (`DishNotificationCenter`) is an `@Observable` source injected into the
 /// SwiftUI environment; emit sites call `add(...)` directly.
 ///
 /// Field rationale:

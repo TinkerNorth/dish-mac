@@ -15,6 +15,7 @@
 
 import Foundation
 import XCTest
+@testable import DishEngine
 
 /// Facade tying the REST and UDP servers together — this is the surface
 /// integration tests program against.
@@ -40,14 +41,10 @@ final class FakeSatellite {
     private let rest: FakeSatelliteRest
     private(set) var ports: Ports?
 
-    private static let instanceLock = NSLock()
-    private static var instanceCount = 0
+    private static let instanceCounter = AtomicInt()
 
     private static func nextInstanceNumber() -> Int {
-        instanceLock.lock()
-        defer { instanceLock.unlock() }
-        instanceCount += 1
-        return instanceCount
+        Int(instanceCounter.incrementAndGet())
     }
 
     init(operatorPin: String = "1234", machineId: String? = nil) throws {

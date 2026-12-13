@@ -43,7 +43,7 @@ struct SupportPage: View {
                     .padding(.horizontal, DishSpace.s8)
                     .background(RoundedRectangle(cornerRadius: DishSize.chipRadius).fill(DishTheme.pulse))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DishWashButtonStyle())
             Text(state.callToActionNote)
                 .font(DishFont.caption)
                 .foregroundColor(DishTheme.muted)
@@ -75,7 +75,7 @@ struct SupportPage: View {
             }
             .settingsCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
     }
 
     private func fact(_ label: String, _ value: String) -> some View {

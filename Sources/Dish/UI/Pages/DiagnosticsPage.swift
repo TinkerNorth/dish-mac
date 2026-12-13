@@ -10,8 +10,8 @@ import SwiftUI
 /// on, not a second measurement. The source ticks while the page shows.
 struct DiagnosticsPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.pasteboard) private var pasteboard
     @State private var copied = false
 

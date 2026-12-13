@@ -27,8 +27,8 @@ private let allPaddleNames = Set(sdlPaddles.map(\.name))
 @MainActor
 final class GameControllerPaddlesTests: XCTestCase {
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
     }
 

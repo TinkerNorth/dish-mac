@@ -40,9 +40,9 @@ package struct FinishedCapture: Equatable {
 
 /// The two clocks a report at rest is placed by: the uptime the capture's
 /// thread stamps it on, and the wall clock the file is written in.
-struct CaptureClocks {
-    let uptimeNs: () -> UInt64
-    let wallMs: () -> Int64
+struct CaptureClocks: Sendable {
+    let uptimeNs: @Sendable () -> UInt64
+    let wallMs: @Sendable () -> Int64
 
     static let live = CaptureClocks(uptimeNs: { DispatchTime.now().uptimeNanoseconds }, wallMs: wallClockMs)
 }

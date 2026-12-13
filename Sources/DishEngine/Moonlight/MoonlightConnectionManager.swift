@@ -16,6 +16,7 @@
 import Combine
 import DishCore
 import Foundation
+import Observation
 
 /// What the manager tells the app, as data; the app words each case.
 package enum MoonlightConnectionEvent: Equatable {
@@ -113,23 +114,97 @@ typealias MoonlightPairingIdentity = MoonlightClientIdentity & MoonlightSignatur
 
 /// The published state is written here and by the manager's own extensions, never from outside the engine.
 @MainActor
-package final class MoonlightConnectionManager: ObservableObject {
-    @Published var connections: [String: MoonlightConnection] = [:]
-    @Published package var discoveredHosts: [MoonlightHost] = []
-    @Published package private(set) var isScanning = false
+@Observable
+package final class MoonlightConnectionManager {
+    var connections: [String: MoonlightConnection] = [:] {
+        didSet { connectionsSubject.send(connections) }
+    }
+
+    package var discoveredHosts: [MoonlightHost] = [] {
+        didSet { discoveredHostsSubject.send(discoveredHosts) }
+    }
+
+    package private(set) var isScanning = false {
+        didSet { isScanningSubject.send(isScanning) }
+    }
+
     /// Hosts that answered a mutual-TLS call in this process: the only proof
     /// a pairing stands, so a row can say Paired and not merely Remembered.
-    @Published package var verifiedHostIds: Set<String> = []
+    package var verifiedHostIds: Set<String> = [] {
+        didSet { verifiedHostIdsSubject.send(verifiedHostIds) }
+    }
+
     /// Hosts this device holds a session open for.
-    @Published package var sessionHostIds: Set<String> = []
-    @Published package var pairingInFlight: Set<String> = []
-    @Published var rememberedHosts: [RememberedMoonlightHost] = []
+    package var sessionHostIds: Set<String> = [] {
+        didSet { sessionHostIdsSubject.send(sessionHostIds) }
+    }
+
+    package var pairingInFlight: Set<String> = [] {
+        didSet { pairingInFlightSubject.send(pairingInFlight) }
+    }
+
+    var rememberedHosts: [RememberedMoonlightHost] = [] {
+        didSet { rememberedHostsSubject.send(rememberedHosts) }
+    }
+
     /// What each host last said about itself, for the diagnostics.
-    @Published var hostFacts: [String: MoonlightServerInfo] = [:]
+    var hostFacts: [String: MoonlightServerInfo] = [:] {
+        didSet { hostFactsSubject.send(hostFacts) }
+    }
+
     /// The apps each host listed the last time a probe read them: what the
     /// app picker offers.
-    @Published package var hostApps: [String: [MoonlightApp]] = [:]
-    package let events = PassthroughSubject<MoonlightConnectionEvent, Never>()
+    package var hostApps: [String: [MoonlightApp]] = [:] {
+        didSet { hostAppsSubject.send(hostApps) }
+    }
+
+    @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[String: MoonlightConnection], Never>([:])
+    @ObservationIgnored private let discoveredHostsSubject = CurrentValueSubject<[MoonlightHost], Never>([])
+    @ObservationIgnored private let isScanningSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let verifiedHostIdsSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored private let sessionHostIdsSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored private let pairingInFlightSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored private let rememberedHostsSubject = CurrentValueSubject<[RememberedMoonlightHost], Never>([])
+    @ObservationIgnored private let hostFactsSubject = CurrentValueSubject<[String: MoonlightServerInfo], Never>([:])
+    @ObservationIgnored private let hostAppsSubject = CurrentValueSubject<[String: [MoonlightApp]], Never>([:])
+
+    var connectionsPublisher: AnyPublisher<[String: MoonlightConnection], Never> {
+        connectionsSubject.eraseToAnyPublisher()
+    }
+
+    var discoveredHostsPublisher: AnyPublisher<[MoonlightHost], Never> {
+        discoveredHostsSubject.eraseToAnyPublisher()
+    }
+
+    var isScanningPublisher: AnyPublisher<Bool, Never> {
+        isScanningSubject.eraseToAnyPublisher()
+    }
+
+    var verifiedHostIdsPublisher: AnyPublisher<Set<String>, Never> {
+        verifiedHostIdsSubject.eraseToAnyPublisher()
+    }
+
+    var sessionHostIdsPublisher: AnyPublisher<Set<String>, Never> {
+        sessionHostIdsSubject.eraseToAnyPublisher()
+    }
+
+    var pairingInFlightPublisher: AnyPublisher<Set<String>, Never> {
+        pairingInFlightSubject.eraseToAnyPublisher()
+    }
+
+    var rememberedHostsPublisher: AnyPublisher<[RememberedMoonlightHost], Never> {
+        rememberedHostsSubject.eraseToAnyPublisher()
+    }
+
+    var hostFactsPublisher: AnyPublisher<[String: MoonlightServerInfo], Never> {
+        hostFactsSubject.eraseToAnyPublisher()
+    }
+
+    var hostAppsPublisher: AnyPublisher<[String: [MoonlightApp]], Never> {
+        hostAppsSubject.eraseToAnyPublisher()
+    }
+
+    @ObservationIgnored package let events = PassthroughSubject<MoonlightConnectionEvent, Never>()
 
     let store: MoonlightHostStore
     let gateway: MoonlightHostGateway
@@ -139,7 +214,7 @@ package final class MoonlightConnectionManager: ObservableObject {
     let discover: () async -> [MoonlightHost]
     let random: (Int) -> Data
     let nonce: () -> String
-    lazy var uniqueId: String = store.uniqueId()
+    @ObservationIgnored lazy var uniqueId: String = store.uniqueId()
     var desired: [String: [MoonlightPadRequest]] = [:]
     /// Bumped by forget, per host: a probe or a pairing notes the one it
     /// started under and writes nothing once it has moved.

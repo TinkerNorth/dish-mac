@@ -17,8 +17,9 @@ public enum ProtocolConstants {
     /// 0x000C into the POINTER frame and added the feedback return paths;
     /// version 3 added HAPTIC_AUDIO with no frame change; version 4 put the
     /// extended-buttons word behind the INPUT report and added the
-    /// `extendedButtons` cap.
-    public static let protocolVersion = 4
+    /// `extendedButtons` cap; version 5 adds session-scoped MSG_POINTER
+    /// (0x0016), MSG_POINTER_REFUSED (0x0017) and `disabledByHost`.
+    public static let protocolVersion = 5
 
     /// The oldest version this client still speaks end to end. A session
     /// settled on 1 streams the 16-byte TOUCHPAD frame and gets no feedback
@@ -43,6 +44,12 @@ public enum ProtocolConstants {
     /// the INPUT report (contract §Extended buttons).
     public static func settledSpeaksV4(_ settledVersion: Int) -> Bool {
         settledVersion >= 4
+    }
+
+    /// Whether a settled session speaks protocol 5 (session-scoped
+    /// MSG_POINTER 0x0016, MSG_POINTER_REFUSED 0x0017 and `disabledByHost`).
+    public static func settledSpeaksV5(_ settledVersion: Int) -> Bool {
+        settledVersion >= 5
     }
 
     /// The MSG_INPUT payload a settled session sends: 13 bytes before
@@ -101,6 +108,12 @@ public enum ProtocolConstants {
     /// s→c (version 3): ctrlIdx(1) + seq(u16 BE) + one 20 ms Opus packet of
     /// the DualSense haptics lanes. Gated on `hapticAudio`.
     public static let msgHapticAudio: UInt16 = 0x0015
+    /// c→s (version 5): session-scoped pointer frame with NO ctrlIdx:
+    /// 18-byte TouchpadReportV2 directly (`Encoders.sessionPointerPayload`).
+    public static let msgPointer: UInt16 = 0x0016
+    /// s→c (version 5): 1-byte `uint8_t state` (`1` = active/refused by UIPI,
+    /// `0` = cleared).
+    public static let msgPointerRefused: UInt16 = 0x0017
 
     // MARK: - Wire sizes (contract §Crypto / §UDP messages)
 
@@ -161,6 +174,8 @@ public enum ProtocolConstants {
     public static let playerLedsPayloadBytes = 2
     /// MSG_MIC_LED payload: ctrlIdx(1) + state(1).
     public static let micLedPayloadBytes = 2
+    /// MSG_POINTER_REFUSED payload: state(1) — 1 refused, 0 cleared.
+    public static let pointerRefusedPayloadBytes = 1
 
     // MARK: - Datagram ceiling (contract §Crypto)
 
@@ -269,6 +284,7 @@ public enum ProtocolConstants {
     // MARK: - Host-feature deny reasons (protocol constants, never localized)
 
     public static let hostDenyNotSupported = "notSupported"
+    public static let hostDenyDisabledByHost = "disabledByHost"
     public static let hostDenyBackendUnavailable = "backendUnavailable"
     public static let hostDenyDenied = "denied"
 }

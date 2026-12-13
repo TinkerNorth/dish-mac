@@ -66,7 +66,7 @@ struct DestinationRow: View {
             .clipShape(RoundedRectangle(cornerRadius: DishSize.chipRadius))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
     }
 
     private func pickThis() {

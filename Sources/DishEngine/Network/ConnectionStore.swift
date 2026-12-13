@@ -23,24 +23,57 @@ import Foundation
 /// main actor may be writing. Ports dish-linux `Network/ConnectionStore`.
 final class ConnectionStore {
 
+    /// Thread-safe TOFU cert pin vault backed by `UserDefaults` + `NSLock`,
+    /// shared across TLS delegate queues and the main actor.
+    final class CertPinVault: MoonlightPinRegistry, @unchecked Sendable {
+        private let defaults: UserDefaults
+        private let prefix = "cert_pin:"
+        private let lock = NSLock()
+
+        init(defaults: UserDefaults) {
+            self.defaults = defaults
+        }
+
+        func certPin(host: String) -> String? {
+            lock.lock()
+            defer { lock.unlock() }
+            return defaults.string(forKey: prefix + host)
+        }
+
+        func setCertPin(host: String, fingerprintHex: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            if fingerprintHex.isEmpty {
+                defaults.removeObject(forKey: prefix + host)
+            } else {
+                defaults.set(fingerprintHex, forKey: prefix + host)
+            }
+        }
+
+        func forgetCertPin(host: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            defaults.removeObject(forKey: prefix + host)
+        }
+    }
+
     private let defaults: UserDefaults
     private let keyStore: KeyStore
     /// The pairing keys as the manager reads them, off the main actor.
     let keyReader: PairingKeyReader
+    /// Thread-safe TOFU pin accessor for TLS delegate callbacks.
+    let pinVault: CertPinVault
     private let deviceIdKey = "deviceId"
     private let wifiListKey = "wifi_list"
     /// Legacy pairing-key prefix — pre-G17 builds kept keys in UserDefaults.
     /// Still recognized for the one-time migration; never written anymore.
     private let legacySharedKeyPrefix = "wifi_shared_key:"
-    private let certPinPrefix = "cert_pin:"
-    /// Guards the pin accessors only (see class comment). The remembered-list
-    /// accessors stay main-thread-only like before.
-    private let pinLock = NSLock()
 
     init(defaults: UserDefaults = .standard, keyStore: KeyStore = KeychainKeyStore()) {
         self.defaults = defaults
         self.keyStore = keyStore
         keyReader = PairingKeyReader(keyStore: keyStore)
+        pinVault = CertPinVault(defaults: defaults)
         migrateLegacyKeys()
     }
 
@@ -263,27 +296,14 @@ final class ConnectionStore {
     /// is normalized away at write time, so nil is the only "never pinned"
     /// signal (`tofuVerdict` treats an empty stored pin as a real pin).
     func certPin(host: String) -> String? {
-        pinLock.lock()
-        defer { pinLock.unlock() }
-        return defaults.string(forKey: certPinPrefix + host)
+        pinVault.certPin(host: host)
     }
 
     func setCertPin(host: String, fingerprintHex: String) {
-        pinLock.lock()
-        defer { pinLock.unlock() }
-        // Writing an empty pin clears instead — keeps "nil = never pinned"
-        // the single source of truth, matching the dish-linux store's
-        // observable behavior (QSettings can't tell "" from absent).
-        if fingerprintHex.isEmpty {
-            defaults.removeObject(forKey: certPinPrefix + host)
-        } else {
-            defaults.set(fingerprintHex, forKey: certPinPrefix + host)
-        }
+        pinVault.setCertPin(host: host, fingerprintHex: fingerprintHex)
     }
 
     func forgetCertPin(host: String) {
-        pinLock.lock()
-        defer { pinLock.unlock() }
-        defaults.removeObject(forKey: certPinPrefix + host)
+        pinVault.forgetCertPin(host: host)
     }
 }

@@ -12,7 +12,7 @@ import Foundation
 /// local network comes with the way to System Settings, opened through the
 /// scene's `open`.
 @MainActor
-final class FailureNotifier: ObservableObject {
+final class FailureNotifier {
     private var subscription: AnyCancellable?
 
     func bind(failures: AnyPublisher<ConnectionFailure, Never>, center: DishNotificationCenter, open: @escaping (URL) -> Void) {

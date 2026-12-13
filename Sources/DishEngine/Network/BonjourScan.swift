@@ -142,10 +142,11 @@ enum BonjourScan {
             }
             pending += 1
             lock.unlock()
+            let snapshot = txt
             resolveEndpoint(result.endpoint) { [weak self] host in
                 guard let self else { return }
                 if let host {
-                    let made = make(name, host, txt)
+                    let made = make(name, host, snapshot)
                     lock.lock()
                     found[made.id] = made.found
                     lock.unlock()
@@ -178,19 +179,14 @@ enum BonjourScan {
         /// A throwaway `NWConnection` purely to resolve the service endpoint to
         /// an address, reported exactly once: the state handler, a refusal on
         /// its path, or the hard deadline, whichever fires first.
-        private func resolveEndpoint(_ endpoint: NWEndpoint, completion: @escaping (String?) -> Void) {
+        private func resolveEndpoint(_ endpoint: NWEndpoint, completion: @escaping @Sendable (String?) -> Void) {
             let conn = NWConnection(to: endpoint, using: BonjourScan.resolveParameters())
             lock.lock()
             connections.append(conn)
             lock.unlock()
-            let reportLock = NSLock()
-            var reported = false
-            func reportOnce(_ ip: String?) {
-                reportLock.lock()
-                let first = !reported
-                reported = true
-                reportLock.unlock()
-                guard first else { return }
+            let reported = AtomicBool(false)
+            let reportOnce: @Sendable (String?) -> Void = { ip in
+                guard !reported.getAndSet(true) else { return }
                 conn.cancel()
                 completion(ip)
             }

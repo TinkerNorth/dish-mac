@@ -19,8 +19,8 @@ final class InputPathsRecordTests: XCTestCase {
     private var host: FakePathHost!
     private let processor = GamepadInputProcessor()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         reader = FakeHidPadReader()
@@ -28,9 +28,9 @@ final class InputPathsRecordTests: XCTestCase {
         host = FakePathHost()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// The bundled data: the N64 pad expects an OUT endpoint.

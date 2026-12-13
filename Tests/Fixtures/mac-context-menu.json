@@ -1,0 +1,853 @@
+{
+ "decision": "D-49",
+ "rules": [
+  "Empty cards (C0, P0) have no context menu.",
+  "At most 3 groups separated by dividers and at most 5 items in total.",
+  "Open is always alone in the first group.",
+  "Every item uses Apple HIG title case (D-61).",
+  "A destructive item (Unbind or Forget) sits alone in the last group."
+ ],
+ "controller": [
+  {
+   "id": "C0",
+   "title": "No controllers yet",
+   "groups": null
+  },
+  {
+   "id": "C1",
+   "title": "Not bound",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Bind"
+    ]
+   ]
+  },
+  {
+   "id": "C2",
+   "title": "Buttons and sticks only",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C3",
+   "title": "Bluetooth to a Moonlight host",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C4",
+   "title": "Everything working",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C5",
+   "title": "Limit by the emulated type",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C6",
+   "title": "Limit by a Moonlight host",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C7",
+   "title": "Limit by a Bluetooth host",
+   "groups": null
+  },
+  {
+   "id": "C8",
+   "title": "The on-screen controller",
+   "groups": null
+  },
+  {
+   "id": "C9",
+   "title": "The phone lends its touchpad",
+   "groups": null
+  },
+  {
+   "id": "C10",
+   "title": "Touchpad as the PC's mouse",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C11",
+   "title": "Steam Controller trackpads",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C12",
+   "title": "Fixable here: the read path",
+   "groups": null
+  },
+  {
+   "id": "C13",
+   "title": "Fixable here: permission and output",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "See All",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C14",
+   "title": "Fixable on the PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "See All",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C15",
+   "title": "Layout guessed, or can't be read",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Check Buttons",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C16",
+   "title": "Checking the PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C17",
+   "title": "Applying binding",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C18",
+   "title": "Waiting for the PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C19",
+   "title": "Updating on the PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C20",
+   "title": "The PC is full",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Bind Elsewhere",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C21",
+   "title": "Couldn't bind",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Try Again",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C22",
+   "title": "Controller not connected",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C23",
+   "title": "Controller not responding",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C24",
+   "title": "Most complex",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "See Why",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C25",
+   "title": "Low battery",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C26",
+   "title": "Fixable here: the microphone's permission",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Allow",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C27",
+   "title": "Fixable on the PC: the microphone off",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C28",
+   "title": "Fixable on the PC: an older Satellite",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C29",
+   "title": "Fixable on the PC: motion stopped",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "See Why",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C30",
+   "title": "Fixable on the PC: mouse control off",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C31",
+   "title": "Fixable here: one feature needs Direct",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Use Direct",
+     "Configure Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C32",
+   "title": "Held on a Bluetooth host",
+   "groups": null
+  }
+ ],
+ "pc": [
+  {
+   "id": "P0",
+   "title": "No PCs yet",
+   "groups": null
+  },
+  {
+   "id": "P1",
+   "title": "Found",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Pair"
+    ]
+   ]
+  },
+  {
+   "id": "P2",
+   "title": "Pairing",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Cancel"
+    ]
+   ]
+  },
+  {
+   "id": "P3",
+   "title": "Ready",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Connect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P4",
+   "title": "Connecting",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Cancel"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P5",
+   "title": "Online, nothing bound",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P6",
+   "title": "Streaming one pad",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P7",
+   "title": "Multiple devices and pointer sources",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P8",
+   "title": "A Moonlight host",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P9",
+   "title": "A Bluetooth host",
+   "groups": null
+  },
+  {
+   "id": "P10",
+   "title": "Stopped responding",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Reconnect",
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P11",
+   "title": "Connection lost",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Reconnect Now",
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P12",
+   "title": "Offline",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P13",
+   "title": "Needs pairing",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Pair Again"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P14",
+   "title": "Security identity changed",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Pair Again"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P15",
+   "title": "Update needed",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "How to Update"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P16",
+   "title": "Session ended",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Connect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P17",
+   "title": "Mouse control off on the PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P18",
+   "title": "Most complex",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P19",
+   "title": "This phone as the mouse",
+   "groups": null
+  },
+  {
+   "id": "P20",
+   "title": "Two pads from this device",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P21",
+   "title": "Full, slots held elsewhere",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P22",
+   "title": "A pad's touchpad as the mouse",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P23",
+   "title": "Dish update needed",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Update Dish"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P24",
+   "title": "PC is busy",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Try Again"
+    ]
+   ]
+  },
+  {
+   "id": "P25",
+   "title": "Mouse control not supported",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P26",
+   "title": "Pairing (confirm on PC)",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Cancel"
+    ]
+   ]
+  },
+  {
+   "id": "P27",
+   "title": "Zero-pad mouse needs Satellite 2.5",
+   "groups": null
+  },
+  {
+   "id": "P28",
+   "title": "Session ended (Moonlight takeover)",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Connect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  },
+  {
+   "id": "P29",
+   "title": "Connection lost (disconnected on PC)",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Reconnect Now",
+     "Disconnect"
+    ],
+    [
+     "Forget"
+    ]
+   ]
+  }
+ ]
+}

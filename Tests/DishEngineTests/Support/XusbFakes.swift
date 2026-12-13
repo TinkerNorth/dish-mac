@@ -46,11 +46,13 @@ enum XusbFixtures {
 
     /// A wired 360 pad's four interfaces as its device's IORegistry entries
     /// list them: the pad, the headset, the two others XUSB defines.
-    static let interfaces: [[String: Any]] = [(3, 0xFD, 0x13), (0, 0x5D, 0x01), (1, 0x5D, 0x03), (2, 0x5D, 0x02)].map { triple in
-        [
-            UsbInterfaceKey.interfaceNumber: triple.0, UsbInterfaceKey.interfaceClass: 0xFF,
-            UsbInterfaceKey.interfaceSubclass: triple.1, UsbInterfaceKey.interfaceProtocol: triple.2
-        ]
+    static var interfaces: [[String: Any]] {
+        [(3, 0xFD, 0x13), (0, 0x5D, 0x01), (1, 0x5D, 0x03), (2, 0x5D, 0x02)].map { triple in
+            [
+                UsbInterfaceKey.interfaceNumber: triple.0, UsbInterfaceKey.interfaceClass: 0xFF,
+                UsbInterfaceKey.interfaceSubclass: triple.1, UsbInterfaceKey.interfaceProtocol: triple.2
+            ]
+        }
     }
 }
 

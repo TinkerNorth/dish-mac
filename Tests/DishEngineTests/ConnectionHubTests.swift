@@ -21,8 +21,8 @@ final class ConnectionHubTests: XCTestCase {
     private var wifi: WifiConnectionManager!
     private var hub: ConnectionHub!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -30,9 +30,9 @@ final class ConnectionHubTests: XCTestCase {
         hub = ConnectionHub(wifi: wifi, store: store)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func server(_ suffix: String) -> DiscoveredServer {
@@ -112,20 +112,21 @@ final class ConnectionHubTests: XCTestCase {
         hub.bind(slotId: slotId, connectionId: sat.id, capabilities: .none, family: .other)
     }
 
-    func testASatelliteCarriesFourPadsOnTheLowestFreeIndicesAndRefusesAFifth() {
+    func testASatelliteCarriesSixteenPadsOnTheLowestFreeIndicesAndRefusesASeventeenth() {
         let sat = server("20")
         let conn = pooled(sat)
-        for slotId in ["a", "b", "c", "d"] {
+        let slots = (0 ..< 16).map { "p\($0)" }
+        for slotId in slots {
             XCTAssertTrue(bind(slotId, to: sat))
         }
-        XCTAssertEqual(["a", "b", "c", "d"].map(conn.controllerIndex(of:)), [0, 1, 2, 3])
-        XCTAssertEqual(hub.summary(sat.id)?.boundSlotIds, ["a", "b", "c", "d"])
+        XCTAssertEqual(slots.map(conn.controllerIndex(of:)), Array(0 ..< 16))
+        XCTAssertEqual(hub.summary(sat.id)?.boundSlotIds, slots)
         XCTAssertEqual(hub.summary(sat.id)?.hasRoomForAnotherSlot, false)
 
-        XCTAssertFalse(bind("e", to: sat), "a fifth pad is refused")
-        XCTAssertNil(hub.bindings["e"])
-        XCTAssertNil(conn.controllerIndex(of: "e"))
-        XCTAssertEqual(conn.boundSlotIds.count, 4, "nobody was evicted")
+        XCTAssertFalse(bind("overflow", to: sat), "a seventeenth pad is refused")
+        XCTAssertNil(hub.bindings["overflow"])
+        XCTAssertNil(conn.controllerIndex(of: "overflow"))
+        XCTAssertEqual(conn.boundSlotIds.count, 16, "nobody was evicted")
     }
 
     func testUnbindingFreesTheIndexAndTheNextPadTakesTheLowestFreeOne() {
@@ -183,7 +184,7 @@ final class ConnectionHubTests: XCTestCase {
         let sat = server("26")
         let conn = pooled(sat)
         var indexAtPublish: Int?
-        let watch = hub.$bindings.dropFirst().sink { _ in indexAtPublish = conn.controllerIndex(of: "a") }
+        let watch = hub.bindingsPublisher.dropFirst().sink { _ in indexAtPublish = conn.controllerIndex(of: "a") }
         bind("a", to: sat)
         watch.cancel()
         XCTAssertEqual(indexAtPublish, 0, "the satellite took the pad before the table published")

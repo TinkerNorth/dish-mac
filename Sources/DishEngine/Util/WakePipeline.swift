@@ -23,7 +23,7 @@ struct WakePipeline {
     let wake: WakeStateController
 
     init(hub: ConnectionHub, processor: GamepadInputProcessor, keepAwake: KeepAwakePreferenceStore, inhibitor: WakeInhibitor) {
-        let streamingCount = Composer(hub.$bindings, hub.$connections, initial: 0, transform: streamingSlotCount)
+        let streamingCount = Composer(hub.bindingsPublisher, hub.connectionsPublisher, initial: 0, transform: streamingSlotCount)
         let activity = ControllerActivitySource(
             lastInputMs: { Int64(processor.lastInputMs.get()) },
             timeoutMs: { Int64(keepAwake.state.idleTimeoutMinutes) * 60000 },

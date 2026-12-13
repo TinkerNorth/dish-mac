@@ -76,6 +76,16 @@ extension SatelliteClient {
         }
     }
 
+    /// Forward a session-scoped pointer sample (MSG_POINTER 0x0016, protocol 5):
+    /// 18-byte TouchpadReportV2 directly with no `ctrlIdx`. Dropped silently
+    /// when the settled session does not speak protocol 5.
+    func sendSessionPointer(sample: TouchpadSample, eventTimeMs: UInt32, scrollV: Int16 = 0) {
+        guard ProtocolConstants.settledSpeaksV5(settledProtocolVersion) else { return }
+        sendEncrypted(msgType: ProtocolConstants.msgPointer, payloadCount: ProtocolConstants.pointerPayloadBytes) { out in
+            Encoders.writeSessionPointerPayload(sample: sample, eventTimeMs: eventTimeMs, scrollV: scrollV, into: out)
+        }
+    }
+
     // MARK: - Microphone
 
     /// One 20 ms Opus packet from the pad's microphone (MSG_MIC_AUDIO 0x0012).

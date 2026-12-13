@@ -18,6 +18,7 @@ final class BundleSessionTests: XCTestCase {
 
     func testTheTouchpadAndPointerFramesShareOneType() {
         XCTAssertEqual(wireSentKind(ProtocolConstants.msgTouchpad), .pointer)
+        XCTAssertEqual(wireSentKind(ProtocolConstants.msgPointer), .pointer)
     }
 
     func testAReceivedTypeIsNotASentKind() {
@@ -35,7 +36,8 @@ final class BundleSessionTests: XCTestCase {
             (ProtocolConstants.msgMicLed, .micLed),
             (ProtocolConstants.msgSpeakerAudio, .speaker),
             (ProtocolConstants.msgHapticAudio, .haptic),
-            (ProtocolConstants.msgSessionClose, .sessionClose)
+            (ProtocolConstants.msgSessionClose, .sessionClose),
+            (ProtocolConstants.msgPointerRefused, .pointerRefused)
         ]
         for (type, kind) in expected {
             XCTAssertEqual(wireReceivedKind(type), kind, "type \(type)")

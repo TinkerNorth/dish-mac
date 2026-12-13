@@ -8,7 +8,7 @@ import SwiftUI
 /// queue and animates entries and exits with the brand fade and slide.
 struct NotificationOverlay: View {
 
-    @EnvironmentObject var center: DishNotificationCenter
+    @Environment(DishNotificationCenter.self) var center
 
     var body: some View {
         VStack(spacing: 8) {
@@ -82,7 +82,7 @@ struct NotificationToast: View {
                         .foregroundColor(DishTheme.muted)
                         .padding(4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DishWashButtonStyle())
                 .help(words.dismiss)
             }
         }

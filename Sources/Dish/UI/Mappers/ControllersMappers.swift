@@ -68,18 +68,37 @@ struct MicToggleState: Equatable {
 
 func controllersPageState(
     slots: [ControllerSlot],
+    surface: ControllerSurfaceFacts,
+    words: L10n = .app
+) -> ControllersPageState {
+    let cards = slots.map { controllerCard($0, surface.telemetry, path: surface.inputPaths[$0.id], words: words) }
+    let offers = surface.directOffers.map { directOfferCard($0, words: words) }
+    let nothing = cards.isEmpty && offers.isEmpty
+    return ControllersPageState(
+        registering: surface.controllerRegistering,
+        content: nothing ? .empty(title: words.noControllersConnected, body: words.plugOneIn) : .cards(cards),
+        offers: offers,
+        footer: telemetryFooter(surface.telemetry, words: words)
+    )
+}
+
+func controllersPageState(
+    slots: [ControllerSlot],
     facts: ShellFacts,
     registering: Bool = false,
     words: L10n = .app
 ) -> ControllersPageState {
-    let cards = slots.map { controllerCard($0, facts.telemetry, path: facts.inputPaths[$0.id], words: words) }
-    let offers = facts.directOffers.map { directOfferCard($0, words: words) }
-    let nothing = cards.isEmpty && offers.isEmpty
-    return ControllersPageState(
-        registering: registering,
-        content: nothing ? .empty(title: words.noControllersConnected, body: words.plugOneIn) : .cards(cards),
-        offers: offers,
-        footer: telemetryFooter(facts.telemetry, words: words)
+    controllersPageState(
+        slots: slots,
+        surface: ControllerSurfaceFacts(
+            telemetry: facts.telemetry,
+            forwarding: facts.forwarding,
+            inputPaths: facts.inputPaths,
+            directOffers: facts.directOffers,
+            controllerRegistering: registering,
+            wake: facts.wake
+        ),
+        words: words
     )
 }
 
@@ -127,7 +146,7 @@ func deviceChips(_ slot: ControllerSlot, words: L10n = .app) -> [CapabilityChipS
     let touchpad = presenceChip(id: "touchpad", present: caps.hasTouchpad, yes: words.touchpad, no: words.noTouchpad)
     let lightbar = caps.hasLightbar ? presenceChip(id: "lightbar", present: true, yes: words.lightbar, no: words.lightbar) : nil
     let battery = slot.battery.map { batteryChip($0, words: words) }
-    return [gyro, touchpad] + [lightbar, battery].compactMap { $0 }
+    return [gyro, touchpad] + [lightbar, battery].compactMap(\.self)
 }
 
 private func presenceChip(id: String, present: Bool, yes: String, no: String) -> CapabilityChipState {

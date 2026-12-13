@@ -13,12 +13,28 @@ struct CrashReportPageState: Equatable {
 }
 
 func crashReportPageState(
+    facts: CrashReportFacts,
+    home: String = NSHomeDirectory(),
+    system: String = ProcessInfo.processInfo.operatingSystemVersionString
+) -> CrashReportPageState {
+    let report = crashReportText(facts.crashLogText, appVersion: facts.appVersion, home: home, system: system)
+    return CrashReportPageState(report: report, issueURL: crashIssueURL(report))
+}
+
+func crashReportPageState(
     facts: ShellFacts,
     home: String = NSHomeDirectory(),
     system: String = ProcessInfo.processInfo.operatingSystemVersionString
 ) -> CrashReportPageState {
-    let report = crashReportText(facts.crashLogText, appVersion: facts.update.currentVersion, home: home, system: system)
-    return CrashReportPageState(report: report, issueURL: crashIssueURL(report))
+    crashReportPageState(
+        facts: CrashReportFacts(
+            crashLogPresent: facts.crashLogPresent,
+            crashLogText: facts.crashLogText,
+            appVersion: facts.update.currentVersion
+        ),
+        home: home,
+        system: system
+    )
 }
 
 /// The report as the user sees it and as the issue is prefilled: the log as

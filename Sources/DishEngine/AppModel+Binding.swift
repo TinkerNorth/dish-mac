@@ -27,7 +27,7 @@ package struct BindingFacts: Equatable {
 package extension AppModel {
 
     internal func observeBindingFacts() {
-        $slots
+        slotsSubject
             .sink { [weak self] slots in self?.refreshCandidate(slots: slots) }
             .store(in: &cancellables)
     }
@@ -203,11 +203,11 @@ package extension AppModel {
         let rejected = wifi.slotRegistrationFailed
             .filter { $0 == slotId }
             .map { _ in ApplyEvent.hostRejected }
-        let linkUp = hub.$connections
+        let linkUp = hub.connectionsPublisher
             .compactMap { rows in rows.first { $0.id == connectionId }?.live }
             .filter(sessionIsUp)
             .map { _ in ApplyEvent.putSent }
-        let padLeft = input.$slots
+        let padLeft = input.slotsPublisher
             .filter { slots in !slots.contains { $0.id == slotId } }
             .map { _ in ApplyEvent.padGone }
         let confirmed = confirmations(slotId, on: connectionId)
@@ -218,7 +218,7 @@ package extension AppModel {
     /// connection object the pool holds for it; another pad's confirmation
     /// on the same satellite is not this one's.
     private func confirmations(_ slotId: String, on connectionId: String) -> AnyPublisher<ApplyEvent, Never> {
-        wifi.$connections
+        wifi.connectionsPublisher
             .map { pool in pool[connectionId] }
             .removeDuplicates { $0 === $1 }
             .map { conn in confirmedSlot(slotId, on: conn) }

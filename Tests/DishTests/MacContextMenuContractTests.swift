@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+
+import DishCore
+import DishEngine
+import Foundation
+import XCTest
+@testable import Dish
+
+/// Verifies Dish 1.0 Mac native contracts:
+/// - D-49 & D-61: every Mac context-menu state (`C0`–`C32` and `P0`–`P29`) matches
+///   `Tests/Fixtures/mac-context-menu.json` byte-for-byte in groups, order, and Title Case.
+/// - D-51: single-Tab-stop roving grid navigation and type-select.
+/// - D-65: reactive rail auto-collapse formula.
+/// - D-69: live session pill (`S0`–`S9`) multi-PC worst-first ordering & grouped reconnect.
+/// - D-71 / D-79: `MenuBarExtra` `Stop streaming` visibility & pseudolocale fixture load.
+final class MacContextMenuContractTests: XCTestCase {
+
+    private struct ContractDocument: Decodable {
+        struct Entry: Decodable {
+            let id: String
+            let title: String
+            let groups: [[String]]?
+        }
+
+        let decision: String
+        let controller: [Entry]
+        let pc: [Entry]
+    }
+
+    private func fixtureURL(_ name: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures")
+            .appendingPathComponent(name)
+    }
+
+    private func loadContract() throws -> ContractDocument {
+        let data = try Data(contentsOf: fixtureURL("mac-context-menu.json"))
+        return try JSONDecoder().decode(ContractDocument.self, from: data)
+    }
+
+    private func controllerSpec(for id: String) -> ControllerCardCommandSpec? {
+        switch id {
+        case "C0", "C7", "C8", "C9", "C12", "C32":
+            return nil
+        case "C1":
+            return ControllerCardCommandSpec(bound: false, keyAction: .bind)
+        case "C2", "C3", "C4", "C5", "C6", "C10", "C11", "C16", "C17", "C18", "C19",
+             "C22", "C23", "C25", "C27", "C28", "C30":
+            return ControllerCardCommandSpec(bound: true)
+        case "C13", "C14":
+            return ControllerCardCommandSpec(bound: true, fix: .seeAll)
+        case "C15":
+            return ControllerCardCommandSpec(bound: true, fix: .checkButtons)
+        case "C20":
+            return ControllerCardCommandSpec(bound: true, keyAction: .bindElsewhere)
+        case "C21":
+            return ControllerCardCommandSpec(bound: true, keyAction: .tryAgain)
+        case "C24", "C29":
+            return ControllerCardCommandSpec(bound: true, fix: .seeWhy)
+        case "C26":
+            return ControllerCardCommandSpec(bound: true, fix: .allow)
+        case "C31":
+            return ControllerCardCommandSpec(bound: true, fix: .useDirect)
+        default:
+            XCTFail("Unhandled controller state \(id)")
+            return nil
+        }
+    }
+
+    private func pcSpec(for id: String) -> PcCardCommandSpec? {
+        switch id {
+        case "P0", "P9", "P19", "P27":
+            return nil
+        case "P1":
+            return PcCardCommandSpec(primary: .pair, canDisconnect: false, isPaired: false)
+        case "P2", "P26":
+            return PcCardCommandSpec(primary: .cancel, canDisconnect: false, isPaired: false)
+        case "P3", "P16", "P28":
+            return PcCardCommandSpec(primary: .connect, canDisconnect: false, isPaired: true)
+        case "P4":
+            return PcCardCommandSpec(primary: .cancel, canDisconnect: false, isPaired: true)
+        case "P5", "P6", "P7", "P8", "P17", "P18", "P20", "P21", "P22", "P25":
+            return PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
+        case "P10":
+            return PcCardCommandSpec(primary: .reconnect, canDisconnect: true, isPaired: true)
+        case "P11", "P29":
+            return PcCardCommandSpec(primary: .reconnectNow, canDisconnect: true, isPaired: true)
+        case "P12":
+            return PcCardCommandSpec(primary: nil, canDisconnect: false, isPaired: true)
+        case "P13", "P14":
+            return PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, isPaired: true)
+        case "P15":
+            return PcCardCommandSpec(primary: .howToUpdate, canDisconnect: false, isPaired: true)
+        case "P23":
+            return PcCardCommandSpec(primary: .updateDish, canDisconnect: false, isPaired: true)
+        case "P24":
+            return PcCardCommandSpec(primary: .tryAgain, canDisconnect: false, isPaired: false)
+        default:
+            XCTFail("Unhandled PC state \(id)")
+            return nil
+        }
+    }
+
+    func testEveryControllerStateMatchesMacContextMenuContract() throws {
+        let contract = try loadContract()
+        XCTAssertEqual(contract.decision, "D-49")
+        XCTAssertEqual(contract.controller.count, 33, "C0 through C32")
+        for entry in contract.controller {
+            let spec = controllerSpec(for: entry.id)
+            if let expected = entry.groups {
+                let unwrapped = try XCTUnwrap(spec, "\(entry.id) must produce a command spec")
+                let groups = controllerCardCommandGroups(unwrapped, words: .app)
+                let actual = groups.map { $0.items.map(\.title) }
+                XCTAssertEqual(actual, expected, "\(entry.id) (\(entry.title)) mismatch")
+                XCTAssertLessThanOrEqual(groups.count, 3, "\(entry.id): at most 3 groups")
+                XCTAssertLessThanOrEqual(groups.flatMap(\.items).count, 5, "\(entry.id): at most 5 items")
+                XCTAssertEqual(actual.first, ["Open"], "\(entry.id): Open alone in first group")
+                let accessibility = accessibilityCardCommands(from: groups)
+                XCTAssertFalse(accessibility.contains { $0.kind == .open }, "\(entry.id): VoiceOver omits Open")
+            } else {
+                XCTAssertNil(spec, "\(entry.id) has no Mac context menu")
+            }
+        }
+    }
+
+    func testEveryPcStateMatchesMacContextMenuContract() throws {
+        let contract = try loadContract()
+        XCTAssertEqual(contract.pc.count, 30, "P0 through P29")
+        for entry in contract.pc {
+            let spec = pcSpec(for: entry.id)
+            if let expected = entry.groups {
+                let unwrapped = try XCTUnwrap(spec, "\(entry.id) must produce a command spec")
+                let groups = pcCardCommandGroups(unwrapped, words: .app)
+                let actual = groups.map { $0.items.map(\.title) }
+                XCTAssertEqual(actual, expected, "\(entry.id) (\(entry.title)) mismatch")
+                XCTAssertLessThanOrEqual(groups.count, 3, "\(entry.id): at most 3 groups")
+                XCTAssertLessThanOrEqual(groups.flatMap(\.items).count, 5, "\(entry.id): at most 5 items")
+                XCTAssertEqual(actual.first, ["Open"], "\(entry.id): Open alone in first group")
+                let accessibility = accessibilityCardCommands(from: groups)
+                XCTAssertFalse(accessibility.contains { $0.kind == .open }, "\(entry.id): VoiceOver omits Open")
+            } else {
+                XCTAssertNil(spec, "\(entry.id) has no Mac context menu")
+            }
+        }
+    }
+
+    func testPseudolocaleFixtureLoadsAsValidXcstrings() throws {
+        let data = try Data(contentsOf: fixtureURL("Dish_macOS_en_XA.xcstrings"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(json["strings"] as? [String: Any])
+        XCTAssertGreaterThan(strings.count, 100)
+    }
+
+    func testRovingGridNavigationAndTypeSelect() {
+        XCTAssertEqual(rovingNextIndex(current: 0, direction: .right, count: 4, columns: 2), 1)
+        XCTAssertEqual(rovingNextIndex(current: 0, direction: .down, count: 4, columns: 2), 2)
+        XCTAssertEqual(rovingNextIndex(current: 3, direction: .left, count: 4, columns: 2), 2)
+        XCTAssertEqual(rovingNextIndex(current: 2, direction: .up, count: 4, columns: 2), 0)
+        XCTAssertEqual(rovingNextIndex(current: 3, direction: .right, count: 4, columns: 2), 3, "never wraps")
+        XCTAssertEqual(rovingNextIndex(current: 0, direction: .left, count: 4, columns: 2), 0, "never wraps")
+        XCTAssertEqual(rovingTypeSelectIndex(prefix: "sw", names: ["DualSense", "Switch Pro", "Xbox Series"]), 1)
+        XCTAssertNil(rovingTypeSelectIndex(prefix: "z", names: ["DualSense"]))
+    }
+
+    func testReactiveRailAutoCollapseFormula() {
+        XCTAssertFalse(railAutoCollapseNeeded(windowWidth: 1040, cardWidth: 340))
+        XCTAssertTrue(railAutoCollapseNeeded(windowWidth: 900, cardWidth: 340))
+    }
+
+    func testMenuBarShowsStopStreamingOnlyWhileLive() {
+        let idle = menuBarState(connections: [], slots: [], words: .app)
+        XCTAssertFalse(idle.showsStopStreaming)
+        let pc = ConnectionSummary(id: "pc1", name: "Den", live: .connected, boundSlotId: "p1")
+        let pad = ControllerSlot(id: "p1", name: "DualSense", boundConnectionId: "pc1", boundStatus: pc)
+        let live = menuBarState(connections: [pc], slots: [pad], words: .app)
+        XCTAssertTrue(live.showsStopStreaming)
+    }
+
+    func testLiveSessionPillOrdersWorstFirstAndGroupsReconnect() throws {
+        let healthy = ConnectionSummary(id: "ok", name: "Studio", live: .connected, boundSlotId: "p1", latencyMs: 2.0)
+        let unstable = ConnectionSummary(id: "warn", name: "Den", live: .unstable, boundSlotId: "p2")
+        let lost = ConnectionSummary(id: "lost", name: "Loft", live: .connecting, boundSlotId: "p3")
+        let pill = try XCTUnwrap(streamingPill(wake: WakeState(streamingSlotCount: 3), connections: [healthy, unstable, lost], words: .app))
+        XCTAssertTrue(pill.hasTrouble)
+        XCTAssertEqual(pill.rows.map(\.id), ["lost", "warn", "ok"], "worst session first: lost -> unstable -> healthy")
+        XCTAssertEqual(pill.reconnectGroupLabel, L10n.app.reconnectNPcs(2))
+    }
+}

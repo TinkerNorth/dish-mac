@@ -84,7 +84,7 @@ package extension AppModel {
 
     internal func observeSetup() {
         shellFacts.connections.localNetworkPrimed = store.onboarding.localNetworkPrimed
-        Publishers.CombineLatest(input.$slots, hub.$connections)
+        Publishers.CombineLatest(input.slotsPublisher, hub.connectionsPublisher)
             .sink { [weak self] pads, rows in self?.followSetup(padIds: pads.map(\.id), rows: rows) }
             .store(in: &cancellables)
     }

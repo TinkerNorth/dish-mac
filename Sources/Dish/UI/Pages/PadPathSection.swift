@@ -81,7 +81,7 @@ struct PadPathSection: View {
                         .foregroundColor(DishTheme.primary)
                         .underline()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DishWashButtonStyle())
             }
         }
     }
@@ -104,7 +104,7 @@ struct PadPathSection: View {
     }
 
     private func pickBinding(_ picker: PathPickerState) -> Binding<InputSource> {
-        Binding(get: { picker.selected }, set: actions.pick)
+        Binding(get: { picker.selected }, set: { actions.pick($0) })
     }
 
     private func useDirect() {

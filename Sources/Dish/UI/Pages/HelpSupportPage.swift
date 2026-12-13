@@ -10,14 +10,14 @@ import SwiftUI
 /// Mac unless the user pastes it.
 struct HelpSupportPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     @Environment(\.pasteboard) private var pasteboard
     @Environment(\.openURL) private var openURL
     @State private var copied = false
     let deviceKey: String
 
     private var state: HelpSupportPageState {
-        helpSupportPageState(deviceKey: deviceKey, facts: model.shellFacts)
+        helpSupportPageState(deviceKey: deviceKey, capture: model.supportCaptureFacts)
     }
 
     var body: some View {

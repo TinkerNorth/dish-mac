@@ -19,7 +19,7 @@ import Foundation
 /// validate. Trust is enforced by TOFU cert-pinning via the
 /// `TofuPinningDelegate` installed at init — first contact pins, a mismatch
 /// aborts the exchange, which surfaces here as unreachable (status 0).
-final class HTTPClient {
+final class HTTPClient: Sendable {
 
     private let session: URLSession
 

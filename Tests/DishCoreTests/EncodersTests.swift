@@ -283,4 +283,15 @@ final class EncodersTests: XCTestCase {
         XCTAssertNil(LightbarCommand.parse(Data([0, 10, 20])))
         XCTAssertNil(LightbarCommand.parse(Data()))
     }
+
+    // MARK: - MSG_POINTER_REFUSED (0x0017) parse
+
+    func testPointerRefusedParsesOnlyStrictOneByteZeroOrOne() {
+        XCTAssertEqual(PointerRefusedCommand.parse(Data([0])), PointerRefusedCommand(refused: false))
+        XCTAssertEqual(PointerRefusedCommand.parse(Data([1])), PointerRefusedCommand(refused: true))
+        XCTAssertNil(PointerRefusedCommand.parse(Data()), "length 0 rejected")
+        XCTAssertNil(PointerRefusedCommand.parse(Data([1, 0])), "length 2 rejected")
+        XCTAssertNil(PointerRefusedCommand.parse(Data([2])), "state > 1 rejected")
+        XCTAssertNil(PointerRefusedCommand.parse(Data([0xFF])), "state 0xFF rejected")
+    }
 }

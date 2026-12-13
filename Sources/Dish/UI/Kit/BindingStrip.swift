@@ -51,7 +51,7 @@ struct BindingStrip<Action: Equatable>: View {
             } label: {
                 CapabilityChip(text: chip.text, look: chip.look, help: chip.help)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DishWashButtonStyle())
         } else {
             CapabilityChip(text: chip.text, look: chip.look, help: chip.help)
         }

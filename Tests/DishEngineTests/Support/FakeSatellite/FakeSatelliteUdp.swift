@@ -13,7 +13,7 @@
 import Foundation
 import Network
 
-final class FakeSatelliteUdp {
+final class FakeSatelliteUdp: @unchecked Sendable {
 
     private let store: FakeSatelliteStore
     private let queue = DispatchQueue(label: "fake-satellite.udp")

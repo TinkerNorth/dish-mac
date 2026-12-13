@@ -18,8 +18,8 @@ final class MoonlightManagerPairingTests: MoonlightManagerTestCase {
     private var referenceHost: ReferenceMoonlightHost!
     private let pins = LockedBox<[String]>([])
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         guard let client = InMemoryMoonlightIdentity(), let hostIdentity = InMemoryMoonlightIdentity() else {
             throw XCTSkip("no RSA keys on this runner")
         }

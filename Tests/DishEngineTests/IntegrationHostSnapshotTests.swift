@@ -27,8 +27,8 @@ final class IntegrationHostSnapshotTests: XCTestCase {
     private let keyHex = String(repeating: "1f", count: 32)
     private static let document = #"{"format":"satellite-connection-diagnostics.v1","satellite":{"version":"2.3.0"}}"#
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
@@ -40,13 +40,13 @@ final class IntegrationHostSnapshotTests: XCTestCase {
         store.setSharedKey(keyHex, for: server.id)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for id in manager.connections.keys {
             manager.disconnect(id: id)
         }
         satellite.stop()
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var server: DiscoveredServer {
@@ -166,7 +166,7 @@ final class IntegrationHostSnapshotTests: XCTestCase {
         try await connectAndAwaitLive()
         let facts = try XCTUnwrap(manager.capabilitiesFacts(server.id))
         XCTAssertEqual(facts.serverVersion, "2.3.0")
-        XCTAssertEqual(facts.protocolVersion, 4)
+        XCTAssertEqual(facts.protocolVersion, 5)
         XCTAssertEqual(facts.controllerAudio, HostAudioBlock(enabled: false, mic: false, speaker: false, hapticAudio: false))
         XCTAssertEqual(facts.catalogVersion, 2)
     }

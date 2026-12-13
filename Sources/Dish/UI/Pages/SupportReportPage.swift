@@ -12,7 +12,7 @@ import SwiftUI
 /// person presses Send in their mail app.
 struct SupportReportPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     @Environment(\.diagnosticsMailer) private var mailer
     @Environment(\.pasteboard) private var pasteboard
     @State private var form: SupportReportForm
@@ -27,7 +27,7 @@ struct SupportReportPage: View {
     }
 
     private var state: SupportReportPageState {
-        supportReportPageState(form: form, facts: model.shellFacts, mail: model.diagnosticsMailFacts)
+        supportReportPageState(form: form, facts: model.supportReportFacts, mail: model.diagnosticsMailFacts)
     }
 
     var body: some View {

@@ -32,6 +32,8 @@ struct SatelliteSlot: Equatable {
 /// converges whatever an edit changed.
 struct SatelliteSlotTable: Equatable {
     private(set) var slots: [String: SatelliteSlot] = [:]
+    /// The receiver's dynamic slot ceiling (up to 16 on Satellite, D-66).
+    var capacity = ProtocolConstants.maxControllersPerConnection
     /// How many times the satellite confirmed each slot plugged, this session
     /// or an earlier one: each is a fresh pad on its side, so the audio lanes
     /// start over. Kept across a detach, so a count never rewinds.
@@ -53,7 +55,7 @@ struct SatelliteSlotTable: Equatable {
     }
 
     var hasRoom: Bool {
-        SatelliteSlots.lowestFreeIndex(taken: takenIndices) != nil
+        SatelliteSlots.lowestFreeIndex(taken: takenIndices, capacity: capacity) != nil
     }
 
     private var takenIndices: Set<Int> {
@@ -79,7 +81,7 @@ struct SatelliteSlotTable: Equatable {
     // MARK: - Edits
 
     /// A bound slot keeps its index and takes the new facts; a new one takes
-    /// the lowest free index. Nil when the satellite already carries four.
+    /// the lowest free index within `capacity`. Nil when the satellite is full.
     @discardableResult
     mutating func attach(_ slotId: String, controllerType: Int, capabilities: ControllerCapabilities, family: PadFamily) -> Int? {
         guard let bound = slots[slotId] else {
@@ -99,7 +101,7 @@ struct SatelliteSlotTable: Equatable {
         capabilities: ControllerCapabilities,
         family: PadFamily
     ) -> Int? {
-        guard let index = SatelliteSlots.lowestFreeIndex(taken: takenIndices) else { return nil }
+        guard let index = SatelliteSlots.lowestFreeIndex(taken: takenIndices, capacity: capacity) else { return nil }
         slots[slotId] = SatelliteSlot(controllerIndex: index, controllerType: controllerType, capabilities: capabilities, family: family)
         return index
     }

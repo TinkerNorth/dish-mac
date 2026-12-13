@@ -97,18 +97,19 @@ final class PackageGraphTests: XCTestCase {
         return found
     }
 
-    func testCoreKernelAndAtomicsDependOnNothing() {
+    func testCoreKernelAtomicsAndTokensDependOnNothing() {
         XCTAssertNil(block("DishCore")?.dependencies)
         XCTAssertNil(block("DishKernel")?.dependencies)
         XCTAssertNil(block("DishAtomics")?.dependencies)
+        XCTAssertNil(block("DishTokens")?.dependencies)
     }
 
     func testTheEngineDependsOnCoreKernelAndAtomicsOnly() {
         XCTAssertEqual(block("DishEngine")?.dependencies, ["DishCore", "DishKernel", "DishAtomics"])
     }
 
-    func testTheAppDependsOnTheEngineCoreKernelAndTheCrashUploader() {
-        XCTAssertEqual(block("Dish")?.dependencies, ["DishEngine", "DishCore", "DishKernel", "DishCrashUpload"])
+    func testTheAppDependsOnTheEngineCoreKernelCrashUploaderAndTokens() {
+        XCTAssertEqual(block("Dish")?.dependencies, ["DishEngine", "DishCore", "DishKernel", "DishCrashUpload", "DishTokens"])
     }
 
     /// The bench drives the engine's own objects and nothing the app adds.
@@ -145,7 +146,9 @@ final class PackageGraphTests: XCTestCase {
         XCTAssertEqual(suppressing, ["LegacyFileKeychain"])
     }
 
-    func testTheLanguageModeStaysSwiftFive() throws {
-        XCTAssertTrue(try RepoFiles.read("Package.swift").contains("swiftLanguageModes: [.v5]"))
+    func testTheLanguageModeAndPlatformFloorStaySwiftSixAndMacOS14() throws {
+        let manifest = try RepoFiles.read("Package.swift")
+        XCTAssertTrue(manifest.contains("swiftLanguageModes: [.v6]"), "Package.swift must stay in Swift 6 language mode (D-64)")
+        XCTAssertTrue(manifest.contains("platforms: [.macOS(.v14)]"), "Package.swift must target macOS 14+ (D-64)")
     }
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Combine
 import DishEngine
+import Observation
 import SwiftUI
 
 /// The navigation machine at the app layer: it applies events, runs the
@@ -10,15 +10,16 @@ import SwiftUI
 /// completion persist), and hands `NavigationSplitView` and
 /// `NavigationStack` their bindings.
 @MainActor
-final class NavigationStore: ObservableObject {
+@Observable
+final class NavigationStore {
 
-    @Published private(set) var state: NavigationState
+    private(set) var state: NavigationState
 
-    private let preferences: UiPreferenceStore
-    private let onboarding: OnboardingPreferenceStore
-    private let activateWindow: () -> Void
+    @ObservationIgnored private let preferences: UiPreferenceStore
+    @ObservationIgnored private let onboarding: OnboardingPreferenceStore
+    @ObservationIgnored private let activateWindow: @MainActor () -> Void
 
-    init(preferences: UiPreferenceStore, onboarding: OnboardingPreferenceStore, activateWindow: @escaping () -> Void) {
+    init(preferences: UiPreferenceStore, onboarding: OnboardingPreferenceStore, activateWindow: @escaping @MainActor () -> Void) {
         self.preferences = preferences
         self.onboarding = onboarding
         self.activateWindow = activateWindow

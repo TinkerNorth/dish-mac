@@ -22,8 +22,8 @@ final class ConnectionHubMemoryTests: XCTestCase {
     private let den = DiscoveredServer(name: "Den", ip: "192.0.2.10", udpPort: 9876, machineId: "den")
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -39,9 +39,9 @@ final class ConnectionHubMemoryTests: XCTestCase {
         wifi.register(WifiConnection(id: den.id, server: den, tickIntervalNs: .max))
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var memory: [RememberedSatelliteBinding] {

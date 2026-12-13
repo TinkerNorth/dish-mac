@@ -23,8 +23,8 @@ final class XusbPadReaderTests: XCTestCase {
     private var scheduler: ManualPathScheduler!
     private let published = LockedBox<[GamepadReport]>([])
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
@@ -33,9 +33,9 @@ final class XusbPadReaderTests: XCTestCase {
         scheduler = ManualPathScheduler()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// The bridge with the reader started and the bus watching.

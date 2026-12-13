@@ -55,7 +55,7 @@ struct ControllerCard: View {
                     Button(action: checkButtons) {
                         CapabilityChip(text: layout.text, look: layout.look, help: layout.help)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(DishWashButtonStyle())
                     .accessibilityHint(layout.help)
                 }
                 if let mic = state.mic {

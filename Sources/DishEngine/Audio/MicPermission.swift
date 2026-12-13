@@ -36,8 +36,11 @@ package final class MicPermissionGate: StateSource<Bool> {
 
     /// Asks once; the answer lands on the main actor.
     package func request() {
-        ask { [weak self] granted in
-            Task { @MainActor [weak self] in self?.setState(granted) }
+        let deliver: @MainActor (Bool) -> Void = { [weak self] granted in
+            self?.setState(granted)
+        }
+        ask { granted in
+            Task { @MainActor in deliver(granted) }
         }
     }
 }

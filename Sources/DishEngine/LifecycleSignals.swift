@@ -31,8 +31,10 @@ package struct LifecycleSignals {
     }
 
     /// Signals that never fire, for an engine with no host app.
-    package static let none = LifecycleSignals(
-        willSleep: Empty().eraseToAnyPublisher(),
-        didWake: Empty().eraseToAnyPublisher()
-    )
+    package static var none: LifecycleSignals {
+        LifecycleSignals(
+            willSleep: Empty().eraseToAnyPublisher(),
+            didWake: Empty().eraseToAnyPublisher()
+        )
+    }
 }

@@ -167,6 +167,39 @@ public enum Encoders {
         storeLE16(scrollV, into: out, at: 17)
     }
 
+    /// MSG_POINTER (0x0016, version 5): session-scoped pointer frame with NO
+    /// `ctrlIdx` byte — exact 18-byte `TouchpadReportV2` directly:
+    /// `fingerFlags(1) + buttons(1) + f0(id1 + x2 + y2) + f1(id1 + x2 + y2) +
+    /// eventTimeMs(u32 LE @ 12) + scrollV(i16 LE @ 16)`.
+    public static func sessionPointerPayload(
+        sample: TouchpadSample,
+        eventTimeMs: UInt32,
+        scrollV: Int16 = 0
+    ) -> Data {
+        payload(ProtocolConstants.pointerPayloadBytes) {
+            writeSessionPointerPayload(sample: sample, eventTimeMs: eventTimeMs, scrollV: scrollV, into: $0)
+        }
+    }
+
+    /// `sessionPointerPayload` written into the first 18 bytes of `out`.
+    public static func writeSessionPointerPayload(
+        sample: TouchpadSample,
+        eventTimeMs: UInt32,
+        scrollV: Int16 = 0,
+        into out: UnsafeMutableRawBufferPointer
+    ) {
+        out[0] = pointerFingerFlags(sample)
+        out[1] = pointerButtons(sample)
+        out[2] = sample.finger0.id
+        storeLE16(sample.finger0.x, into: out, at: 3)
+        storeLE16(sample.finger0.y, into: out, at: 5)
+        out[7] = sample.finger1.id
+        storeLE16(sample.finger1.x, into: out, at: 8)
+        storeLE16(sample.finger1.y, into: out, at: 10)
+        storeLE32(eventTimeMs, into: out, at: 12)
+        storeLE16(scrollV, into: out, at: 16)
+    }
+
     private static func pointerFingerFlags(_ sample: TouchpadSample) -> UInt8 {
         var flags: UInt8 = 0
         if sample.finger0.active {
@@ -226,6 +259,13 @@ public struct HeartbeatAck: Equatable, Sendable {
         self.activeCount = activeCount
         self.epoch = epoch
         self.bitmap = bitmap
+    }
+
+    /// Aggregate slots held by other clients, computed strictly from the ack
+    /// without violating Satellite's client privacy isolation (D-66):
+    /// `otherSlots = max(0, totalActiveControllers - popcount(activeBitmap))`.
+    public var otherSlots: Int {
+        max(0, Int(activeCount) - bitmap.nonzeroBitCount)
     }
 
     /// Parse the inner payload (after the 4-byte type+length header). Nil
@@ -291,5 +331,25 @@ public struct LightbarCommand: Equatable, Sendable {
     public static func parse(_ payload: Data) -> LightbarCommand? {
         guard payload.count >= ProtocolConstants.lightbarPayloadBytes else { return nil }
         return LightbarCommand(controllerIndex: payload.byte(0), r: payload.byte(1), g: payload.byte(2), b: payload.byte(3))
+    }
+}
+
+/// Decoded MSG_POINTER_REFUSED (0x0017, version 5): 1-byte `uint8_t state`
+/// where `1` means pointer injection is refused (e.g. Windows UIPI over an
+/// elevated foreground window) and `0` means cleared.
+public struct PointerRefusedCommand: Equatable, Sendable {
+    public var refused: Bool
+
+    public init(refused: Bool) {
+        self.refused = refused
+    }
+
+    /// Parse the strict 1-byte payload `uint8_t state` (`0` = cleared,
+    /// `1` = refused); nil on any length other than 1 or any state > 1.
+    public static func parse(_ payload: Data) -> PointerRefusedCommand? {
+        guard payload.count == ProtocolConstants.pointerRefusedPayloadBytes else { return nil }
+        let state = payload.byte(0)
+        guard state == 0 || state == 1 else { return nil }
+        return PointerRefusedCommand(refused: state == 1)
     }
 }

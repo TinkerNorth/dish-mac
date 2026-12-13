@@ -10,11 +10,11 @@ import SwiftUI
 /// defaults, and the pad's own motion switch.
 struct DeadZonesPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let slotId: String
 
     private var state: DeadzonePageState {
-        deadzonePageState(slotId: slotId, slots: model.slots, facts: model.shellFacts)
+        deadzonePageState(slotId: slotId, slots: model.slots, deadzones: model.deadzoneFacts)
     }
 
     var body: some View {
@@ -104,7 +104,7 @@ private struct DeadzoneCard: View {
     private var motion: some View {
         switch state.motion {
         case let .toggle(title, detail, on):
-            Toggle(isOn: Binding(get: { on }, set: actions.motion)) {
+            Toggle(isOn: Binding(get: { on }, set: { actions.motion($0) })) {
                 VStack(alignment: .leading, spacing: DishSpace.s1) {
                     Text(title)
                         .font(DishFont.detail)

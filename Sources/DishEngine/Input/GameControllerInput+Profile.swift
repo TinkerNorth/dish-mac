@@ -5,14 +5,6 @@ import DishCore
 import Foundation
 import GameController
 
-/// The d-pad's four buttons and the wire bits they are.
-private let directionPadButtons: [(KeyPath<GCControllerDirectionPad, GCControllerButtonInput>, WireButton)] = [
-    (\.up, .dpadUp),
-    (\.down, .dpadDown),
-    (\.left, .dpadLeft),
-    (\.right, .dpadRight)
-]
-
 /// The pads GameController adopts without an extended profile (the Switch
 /// Online N64 pad among them), read through `physicalInputProfile` with a
 /// core `ProfileLayout`.
@@ -151,8 +143,17 @@ extension GameControllerInput {
     }
 
     private nonisolated static func pressDirectionPad(_ dpad: GCControllerDirectionPad, into sample: inout ProfileSample) {
-        for (part, button) in directionPadButtons where dpad[keyPath: part].isPressed {
-            sample.press(.button(button))
+        if dpad.up.isPressed {
+            sample.press(.button(.dpadUp))
+        }
+        if dpad.down.isPressed {
+            sample.press(.button(.dpadDown))
+        }
+        if dpad.left.isPressed {
+            sample.press(.button(.dpadLeft))
+        }
+        if dpad.right.isPressed {
+            sample.press(.button(.dpadRight))
         }
     }
 }

@@ -27,8 +27,8 @@ final class AppModelMoonlightTests: XCTestCase {
         family: .dualSense
     )
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         gateway = ScriptedMoonlightGateway()
@@ -47,10 +47,10 @@ final class AppModelMoonlightTests: XCTestCase {
         model = AppModel(store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()), defaults: defaults, moonlight: moonlight)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testABindingBecomesThePadTheHostIsAskedToCarryAndTheSlotRoutesToItsLink() async {

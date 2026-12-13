@@ -18,13 +18,14 @@ final class ImportBoundariesTests: XCTestCase {
         // CommonCrypto is Apple's C crypto, pure computation: the AES-ECB
         // block primitive the Moonlight pairing prescribes and CryptoKit lacks.
         Layer(directory: "Sources/DishCore", allowed: ["Foundation", "CryptoKit", "CommonCrypto"]),
-        Layer(directory: "Sources/DishKernel", allowed: ["Foundation", "Combine"]),
+        Layer(directory: "Sources/DishKernel", allowed: ["Foundation", "Combine", "Observation"]),
+        Layer(directory: "Sources/DishTokens", allowed: ["SwiftUI", "AppKit", "UIKit"]),
         Layer(
             directory: "Sources/DishEngine",
             allowed: [
-                "Foundation", "Combine", "CryptoKit", "Darwin", "Network", "dnssd", "SystemConfiguration", "GameController",
-                "CoreHaptics", "IOKit", "IOUSBHost", "Security", "os", "AudioToolbox", "CoreAudio", "AVFoundation", "CoreWLAN", "DishCore",
-                "DishKernel", "DishAtomics"
+                "Foundation", "Combine", "Observation", "CryptoKit", "Darwin", "Network", "dnssd", "SystemConfiguration",
+                "GameController", "CoreHaptics", "IOKit", "IOUSBHost", "Security", "os", "AudioToolbox", "CoreAudio",
+                "AVFoundation", "CoreWLAN", "DishCore", "DishKernel", "DishAtomics"
             ]
         ),
         Layer(directory: "Sources/DishCrashUpload", allowed: ["Foundation", "Sentry", "DishCore", "DishEngine"]),
@@ -32,7 +33,8 @@ final class ImportBoundariesTests: XCTestCase {
         Layer(
             directory: "Sources/Dish",
             allowed: [
-                "Foundation", "Combine", "SwiftUI", "AppKit", "UserNotifications", "DishCore", "DishEngine", "DishKernel", "DishCrashUpload"
+                "Foundation", "Combine", "Observation", "SwiftUI", "AppKit", "UserNotifications", "DishCore", "DishEngine",
+                "DishKernel", "DishCrashUpload", "DishTokens"
             ]
         ),
         Layer(directory: "Tests/Support/DishKernelProbes", allowed: ["Foundation", "Combine", "DishKernel"]),
@@ -64,9 +66,11 @@ final class ImportBoundariesTests: XCTestCase {
         for file in kit {
             let source = try RepoFiles.read(file)
             let imports = RepoFiles.imports(of: source)
-            XCTAssertEqual(imports.filter { !["Foundation", "SwiftUI"].contains($0) }, [], "\(file) reaches past values")
+            XCTAssertEqual(imports.filter { !["Foundation", "SwiftUI", "DishTokens"].contains($0) }, [], "\(file) reaches past values")
             XCTAssertFalse(source.contains("@EnvironmentObject"), "\(file) observes a model")
             XCTAssertFalse(source.contains("@ObservedObject"), "\(file) observes a model")
+            XCTAssertFalse(source.contains("@Environment(AppModel.self)"), "\(file) observes AppModel")
+            XCTAssertFalse(source.contains("@Bindable"), "\(file) binds an observable model")
         }
     }
 

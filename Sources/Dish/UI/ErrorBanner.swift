@@ -25,7 +25,7 @@ struct ErrorBanner: View {
                     .foregroundColor(DishTheme.muted)
                     .padding(4)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DishWashButtonStyle())
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)

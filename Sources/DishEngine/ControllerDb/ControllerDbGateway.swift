@@ -10,7 +10,7 @@ import DishCore
 import Foundation
 
 /// The check's one IO boundary; a test hands in a recorder.
-protocol ControllerDbGateway: AnyObject {
+protocol ControllerDbGateway: AnyObject, Sendable {
     func fetchManifest(etag: String?) async -> ManifestReply
     /// Nil for no answer or any status but 200.
     func fetchFile(_ path: String) async -> Data?

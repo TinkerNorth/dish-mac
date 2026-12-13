@@ -17,17 +17,17 @@ final class DiscoveryScanTests: XCTestCase {
 
     private let basement = DiscoveredServer(name: "Basement", ip: "10.0.0.7", machineId: "m-basement")
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         events = []
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: defaultsName)
         bag = []
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func makeManager(lan: ScriptedLAN) -> WifiConnectionManager {

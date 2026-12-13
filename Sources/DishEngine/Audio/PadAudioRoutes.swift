@@ -84,11 +84,11 @@ package final class PadAudioFunctionSource: StateSource<[PadAudioFunction]> {
     }
 
     override package func start() {
-        MainActor.assumeIsolated { listen() }
+        listen()
     }
 
     override package func stop() {
-        MainActor.assumeIsolated { unlisten() }
+        unlisten()
     }
 
     private var devicesAddress = AudioObjectPropertyAddress(

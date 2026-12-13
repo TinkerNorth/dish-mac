@@ -27,8 +27,8 @@ final class AppModelConnectionsTests: XCTestCase {
     private let den = DiscoveredServer(name: "Den", ip: "192.0.2.10", machineId: "den")
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -62,11 +62,11 @@ final class AppModelConnectionsTests: XCTestCase {
         return WifiConnectionManager.ScanResult(broadcast: [], mdns: [])
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         bag.removeAll()
         model = nil
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {

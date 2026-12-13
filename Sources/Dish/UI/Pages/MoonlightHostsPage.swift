@@ -11,7 +11,7 @@ import SwiftUI
 /// added by address in an inline form. Forget asks first.
 struct MoonlightHostsPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     @State private var draft = ""
     @State private var adding = false
 
@@ -19,7 +19,7 @@ struct MoonlightHostsPage: View {
         let inputs = MoonlightHostsInputs(
             connections: model.connections,
             slots: model.slots,
-            facts: model.shellFacts.connections,
+            facts: model.connectionsFacts,
             pin: model.moonlightPin
         )
         return moonlightHostsPageState(inputs, draft: draft)

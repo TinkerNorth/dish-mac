@@ -31,8 +31,8 @@ final class InputPathsSteamTests: XCTestCase {
     private var paths: InputPaths!
     private let processor = GamepadInputProcessor()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         reader = FakeHidPadReader()
@@ -44,9 +44,9 @@ final class InputPathsSteamTests: XCTestCase {
         paths.start(processor: processor)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// GameController's settle says no, as it does for every Valve pad today.

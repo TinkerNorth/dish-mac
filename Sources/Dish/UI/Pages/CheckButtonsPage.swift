@@ -10,11 +10,11 @@ import SwiftUI
 /// the whole table under the prompt. The engine listens while the page shows.
 struct CheckButtonsPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let slotId: String
 
     private var state: CheckButtonsPageState {
-        checkButtonsPageState(slotId: slotId, facts: model.shellFacts)
+        checkButtonsPageState(slotId: slotId, buttonCheck: model.buttonCheckFacts)
     }
 
     var body: some View {

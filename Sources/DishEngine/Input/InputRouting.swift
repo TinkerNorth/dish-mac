@@ -40,39 +40,30 @@ struct RoutingSnapshot {
 /// bindings, the pool or a switch change; read by the main actor's battery
 /// and release sends, by the Moonlight feedback and by the tests. No report
 /// reads it: each pad's feed holds its own route.
-final class RoutingTable: @unchecked Sendable {
-    private var snapshot = RoutingSnapshot()
-    private var lock = TrackedLock(os_unfair_lock_s(), "routing.table")
+final class RoutingTable: Sendable {
+    private let box = LockedBox(RoutingSnapshot(), name: "routing.table")
 
     func get(_ slotId: String) -> Route? {
-        lock.lock()
-        defer { lock.unlock() }
-        return snapshot.bySlot[slotId]
+        box.get().bySlot[slotId]
     }
 
     func boundSlot(of pad: SatellitePadKey) -> BoundSlotRoute? {
-        lock.lock()
-        defer { lock.unlock() }
-        return snapshot.bySatellitePad[pad]
+        box.get().bySatellitePad[pad]
     }
 
     func current() -> RoutingSnapshot {
-        lock.lock()
-        defer { lock.unlock() }
-        return snapshot
+        box.get()
     }
 
     func set(_ next: RoutingSnapshot) {
-        lock.lock()
-        defer { lock.unlock() }
-        snapshot = next
+        box.set(next)
     }
 }
 
 /// From the main actor's routing to the hot path: one snapshot fills the
 /// table and gives every pad's feed its resolved route, so a report reads
 /// no table and takes no lock on its way to the wire.
-final class InputRouting: @unchecked Sendable {
+final class InputRouting: Sendable {
     let table = RoutingTable()
 
     /// Publishes `snapshot` to the table and to every feed, a satellite pad

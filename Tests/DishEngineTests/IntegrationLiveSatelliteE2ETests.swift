@@ -40,8 +40,8 @@ final class IntegrationLiveSatelliteE2ETests: XCTestCase {
     private var udpPort = 9876
     private var adminPort = 9877
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         let env = ProcessInfo.processInfo.environment
         try XCTSkipUnless(
             env["DISH_E2E_LIVE"] == "1",
@@ -62,7 +62,7 @@ final class IntegrationLiveSatelliteE2ETests: XCTestCase {
             .store(in: &bag)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         if let manager {
             for id in manager.connections.keys {
                 manager.disconnect(id: id)
@@ -72,7 +72,7 @@ final class IntegrationLiveSatelliteE2ETests: XCTestCase {
             defaults.removePersistentDomain(forName: defaultsName)
         }
         bag.removeAll()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var server: DiscoveredServer {

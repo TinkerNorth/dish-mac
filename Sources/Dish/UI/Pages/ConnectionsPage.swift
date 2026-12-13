@@ -11,15 +11,15 @@ import SwiftUI
 /// in when discovery is dead. Forget asks first.
 struct ConnectionsPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     @State private var draft = ""
 
     private var state: ConnectionsPageState {
         let inputs = ConnectionsInputs(
             connections: model.connections,
             slots: model.slots,
-            facts: model.shellFacts.connections,
+            facts: model.connectionsFacts,
             openPairing: model.openPairing
         )
         return connectionsPageState(inputs, draft: draft)
@@ -63,7 +63,7 @@ struct ConnectionsPage: View {
 /// FOUND: the sweep's empty states, or a row per satellite it heard.
 private struct FoundSection: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let state: FoundSectionState
 
     var body: some View {
@@ -128,7 +128,7 @@ struct PrimingCard: View {
 /// opens under it.
 struct FoundRow: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let state: FoundRowState
 
     var body: some View {
@@ -178,7 +178,7 @@ private struct DoorRow: View {
             .contentShape(Rectangle())
             .settingsCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
     }
 }
 

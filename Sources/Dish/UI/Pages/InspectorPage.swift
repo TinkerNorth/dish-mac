@@ -11,14 +11,14 @@ import SwiftUI
 /// it on the way out, the mic meter with it.
 struct InspectorPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     let slotId: String
 
     private let words = L10n.app
 
     private var state: InspectorPageState {
-        inspectorPageState(slotId: slotId, slots: model.slots, facts: model.shellFacts, micPermitted: model.micPermitted)
+        inspectorPageState(slotId: slotId, slots: model.slots, facts: model.inspectorPageFacts, micPermitted: model.micPermitted)
     }
 
     var body: some View {
@@ -60,7 +60,7 @@ struct InspectorPage: View {
     }
 
     private func helpSupport() {
-        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.shellFacts.inputPaths)))
+        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.inputPathFacts)))
     }
 
     // MARK: - Live input

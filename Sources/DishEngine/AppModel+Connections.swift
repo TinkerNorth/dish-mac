@@ -72,20 +72,19 @@ package extension AppModel {
 
     internal func observeConnectionsFacts() {
         let satellites = Publishers.Merge4(
-            wifi.$discoveredServers.map { _ in () },
-            wifi.$isScanning.map { _ in () },
-            wifi.$pairingInFlight.map { _ in () },
-            wifi.$localNetworkDenied.map { _ in () }
+            wifi.discoveredServersPublisher.map { _ in () },
+            wifi.isScanningPublisher.map { _ in () },
+            wifi.pairingInFlightPublisher.map { _ in () },
+            wifi.localNetworkDeniedPublisher.map { _ in () }
         )
         let hosts = Publishers.Merge4(
-            moonlight.$discoveredHosts.map { _ in () },
-            moonlight.$isScanning.map { _ in () },
-            moonlight.$pairingInFlight.map { _ in () },
-            moonlight.$hostApps.map { _ in () }
+            moonlight.discoveredHostsPublisher.map { _ in () },
+            moonlight.isScanningPublisher.map { _ in () },
+            moonlight.pairingInFlightPublisher.map { _ in () },
+            moonlight.hostAppsPublisher.map { _ in () }
         )
-        let rows = Publishers.Merge(hub.$connections.map { _ in () }, moonlight.$rememberedHosts.map { _ in () })
+        let rows = Publishers.Merge(hub.connectionsPublisher.map { _ in () }, moonlight.rememberedHostsPublisher.map { _ in () })
         Publishers.Merge3(satellites, hosts, rows)
-            .afterMutationSettles()
             .sink { [weak self] in self?.refreshConnectionsFacts() }
             .store(in: &cancellables)
     }

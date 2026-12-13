@@ -13,8 +13,9 @@ public enum CrashUploadPolicy {
     /// The fleet's key for the switch, kept so a report of one client's
     /// preferences reads like another's.
     public static let enabledKey = "crashlytics_collection_enabled"
-    /// On by default, as on every other client; the policy says so.
-    public static let defaultEnabled = true
+    /// Off by default (opt-in per D-72): no crash report leaves the Mac without
+    /// explicit user consent.
+    public static let defaultEnabled = false
     public static let product = "dish-mac"
 
     public static func shouldArm(dsn: String?, userEnabled: Bool) -> Bool {

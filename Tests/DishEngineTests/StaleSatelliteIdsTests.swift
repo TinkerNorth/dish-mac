@@ -143,7 +143,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store)
         var emissions: [Set<String>] = []
         var bag = Set<AnyCancellable>()
-        wifi.$staleSatelliteIds
+        wifi.staleSatelliteIdsPublisher
             .sink { emissions.append($0) }
             .store(in: &bag)
 
@@ -167,7 +167,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         _ hub: ConnectionHub,
         _ id: String,
         equals target: LinkState,
-        file: StaticString = #file,
+        file: StaticString = #filePath,
         line: UInt = #line
     ) {
         let deadline = Date().addingTimeInterval(1.0)

@@ -27,13 +27,14 @@ import IOKit.hidsystem
 import os
 
 /// GameController's answer for one device, asked on the main actor.
-struct GameControllerProbe: @unchecked Sendable {
+struct GameControllerProbe: Sendable {
     /// Whether the framework will vend a controller for the device.
     let supports: @MainActor () -> Bool
 
     /// `GCController.supportsHIDDevice` over a device the reader holds.
     static func live(_ device: IOHIDDevice) -> GameControllerProbe {
-        GameControllerProbe { GCController.supportsHIDDevice(device) }
+        let box = LockedBox(device, name: "hid.probe")
+        return GameControllerProbe { GCController.supportsHIDDevice(box.get()) }
     }
 }
 

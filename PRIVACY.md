@@ -30,9 +30,9 @@ describing another.
   dish.tinkernorth.com ten seconds after launch and every six hours, and the
   newer controller list only when there is one (section 2.4). A diagnostics
   file reaches us only if you mail it yourself (section 2.5). With "Share crash reports" on
-  (the default), an official release build that crashes sends one anonymous
-  report to Sentry; section 3 says exactly what it holds, and the switch
-  stops the very next one. There is no analytics SDK, no telemetry, no
+  (off by default — opt-in), an official release build that crashes sends one
+  anonymous report to Sentry; section 3 says exactly what it holds, and turning
+  the switch off stops the very next one. There is no analytics SDK, no telemetry, no
   advertising identifier, no usage reporting and no account. Every other
   outbound connection goes to the satellite you chose, by its local address.
 - **A controller's own microphone** (a DualSense's or DualShock 4's, over
@@ -143,8 +143,8 @@ last completed check and a version you chose to skip stay in your preferences
 **The controller database check** goes to `dish.tinkernorth.com`, the
 TinkerNorth website; section 2.4 describes it.
 
-**A crash report** reaches us through Sentry only if you leave "Share crash
-reports" on; section 3 describes it. **A diagnostics file** reaches us only
+**A crash report** reaches us through Sentry only if you turn "Share crash
+reports" on (it is off by default); section 3 describes it. **A diagnostics file** reaches us only
 if you mail it yourself; section 2.5 describes it.
 
 Beyond the website's static files there is no TinkerNorth server for this
@@ -301,11 +301,11 @@ on to Dish's own handler, so the local log is written whether the switch is
 on or off.
 
 **What is uploaded, and when.** Settings has a *Share crash reports* switch,
-on by default. With it on, an official release build that crashes sends one
-report to [Sentry](https://sentry.io), a crash-reporting service operated by
-Functional Software, Inc. (San Francisco, USA), which processes it on our
-behalf. The report is produced by the Sentry SDK for Apple platforms, which
-the app arms only after reading your preference, and contains:
+off by default (opt-in). With it on, an official release build that crashes
+sends one report to [Sentry](https://sentry.io), a crash-reporting service
+operated by Functional Software, Inc. (San Francisco, USA), which processes it
+on our behalf. The report is produced by the Sentry SDK for Apple platforms,
+which the app arms only after reading your preference, and contains:
 
 - the stack of the crashing thread and the list of loaded modules with their
   versions, so we can see where it failed;
@@ -321,10 +321,12 @@ not use it. Sentry retains crash data for 90 days, then deletes it. We use
 Sentry's US region, so the data is stored in the United States. See Sentry's
 [privacy policy](https://sentry.io/privacy/) for its role as a processor.
 
-**Opting out.** Turn *Share crash reports* off. The switch closes the SDK
-immediately and puts Dish's own handlers back as they were, so it stops the
-very next report, not just later ones, and the choice persists in your
-preferences. Opting out never costs you the local log above.
+**Opting in and out.** *Share crash reports* is off by default; turn it on only
+if you want crashes uploaded, and turn it off again at any time. Turning
+*Share crash reports* off closes the SDK immediately and puts Dish's own
+handlers back as they were, so it stops the very next report, not just later
+ones, and the choice persists in your preferences. Leaving it off never costs
+you the local log above.
 
 **Where the SDK keeps its state.** With the switch on, the SDK keeps its run
 state and any report it has not yet sent under
@@ -378,8 +380,9 @@ The app runs unsandboxed and asks for no other permission than these.
   no request for the controller list then leaves your Mac, and deleting
   `~/Library/Application Support/Dish/controllers-v1/` returns the app to
   the list it shipped with.
-- **Switch off "Share crash reports"** in Settings; the SDK closes at once
-  and the next crash writes only the local log.
+- **Leave "Share crash reports" off** (the default), or switch it off in
+  Settings; the SDK closes at once and the next crash writes only the local
+  log.
 - **Discard a crash log** from the "Crash report" row in Settings, or delete
   `~/Library/Logs/Dish/crash.log` yourself; that report is never sent for you.
 - **Quit from the menu-bar item**, or switch off "Keep running in the

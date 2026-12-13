@@ -94,27 +94,20 @@ final class KeychainKeyStore: KeyStore {
 
 /// In-memory store for tests and headless CI (PLAN D3): same contract, no
 /// Keychain dependency, thread-safe.
-final class InMemoryKeyStore: KeyStore, @unchecked Sendable {
-    private var keys: [String: String] = [:]
-    private let lock = NSLock()
+final class InMemoryKeyStore: KeyStore, Sendable {
+    private let box = LockedBox<[String: String]>([:], name: "keystore.memory")
 
     func pairingKeyHex(for id: String) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        return keys[id]
+        box.get()[id]
     }
 
     @discardableResult
     func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        keys[id] = keyHex
+        box.mutate { $0[id] = keyHex }
         return true
     }
 
     func removePairingKey(for id: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        keys.removeValue(forKey: id)
+        box.mutate { _ = $0.removeValue(forKey: id) }
     }
 }

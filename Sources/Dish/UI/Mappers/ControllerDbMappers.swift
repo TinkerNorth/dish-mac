@@ -93,7 +93,7 @@ func verificationChip(_ verification: ControllerVerification, words: L10n = .app
 /// IOKit's answer.
 func lastWriteText(_ write: DirectWriteVerdict?, locale: Locale = .current, timeZone: TimeZone = .current, words: L10n = .app) -> String {
     guard let write else { return words.noneYet }
-    let report = String(format: "0x%02x", UInt32(write.reportId))
+    let report = String(format: "0x%02x", locale: Locale(identifier: "en_US_POSIX"), UInt32(write.reportId))
     let route = writeRouteText(write.route, words: words)
     let time = eventTimeText(write.atMs, locale: locale, timeZone: timeZone)
     guard let error = write.error else { return words.writeWent(report, route, time) }

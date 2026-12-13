@@ -8,6 +8,7 @@ import XCTest
 
 /// The wake controller against a fake inhibitor: the IOKit one needs a
 /// display the CI host has not got.
+@MainActor
 final class WakeStateControllerTests: XCTestCase {
 
     final class FakeInhibitor: WakeInhibitor {
@@ -35,8 +36,8 @@ final class WakeStateControllerTests: XCTestCase {
     private var fake: FakeInhibitor!
     private var controller: WakeStateController!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         wake = StateSource(initial: WakeState())
         fake = FakeInhibitor()
         controller = WakeStateController(upstream: wake.statePublisher, inhibitor: fake, reason: "test reason")

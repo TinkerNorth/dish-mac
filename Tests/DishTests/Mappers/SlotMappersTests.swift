@@ -7,18 +7,29 @@ import XCTest
 
 final class SlotMappersTests: XCTestCase {
 
-    private func server(_ live: LinkState, boundTo slotIds: [String] = []) -> ConnectionSummary {
-        ConnectionSummary(id: "c-\(live)", name: "Desk", live: live, boundSlotId: slotIds.first, boundSlotIds: slotIds)
+    private func server(_ live: LinkState, boundTo slotIds: [String] = [], maxControllers: Int = 16) -> ConnectionSummary {
+        ConnectionSummary(
+            id: "c-\(live)",
+            name: "Desk",
+            live: live,
+            boundSlotId: slotIds.first,
+            boundSlotIds: slotIds,
+            maxControllers: maxControllers
+        )
     }
 
     private let slot = ControllerSlot(id: "pad", name: "DualSense")
 
-    func testASatelliteStaysBindableUntilItCarriesFourOtherPads() {
+    func testASatelliteStaysBindableUntilItReachesItsDynamicCapacity() {
         let free = server(.ready)
-        let mine = server(.connected, boundTo: ["a", "b", "c", "pad"])
-        let three = server(.unstable, boundTo: ["a", "b", "c"])
-        let full = server(.saved, boundTo: ["a", "b", "c", "d"])
-        XCTAssertEqual(bindableConnections(for: slot, in: [free, mine, three, full]), [free, mine, three])
+        let mine = server(.connected, boundTo: ["a", "b", "c", "pad"], maxControllers: 4)
+        let three = server(.unstable, boundTo: ["a", "b", "c"], maxControllers: 4)
+        let fullFour = server(.saved, boundTo: ["a", "b", "c", "d"], maxControllers: 4)
+        let sixteenWithFour = server(.connected, boundTo: ["a", "b", "c", "d"], maxControllers: 16)
+        XCTAssertEqual(
+            bindableConnections(for: slot, in: [free, mine, three, fullFour, sixteenWithFour]),
+            [free, mine, three, sixteenWithFour]
+        )
     }
 
     func testAMoonlightHostStaysBindableUntilItCarriesFourPads() {

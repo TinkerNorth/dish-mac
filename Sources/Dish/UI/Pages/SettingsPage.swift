@@ -5,32 +5,32 @@ import DishCore
 import DishEngine
 import SwiftUI
 
-/// Settings, in the desktops' order: Setup & help, Appearance and Forwarded
-/// features on the left, the rest on the right once the page is wide enough
-/// for two columns. Each switch is a global preference: Dish forwards
-/// input, it does not remap it.
+/// Settings in canonical 9-section order (D-72):
+/// 1. This device · 2. Appearance · 3. Forwarded features · 4. Power and screen ·
+/// 5. Platform and input · 6. Updates and controller database · 7. Setup and help ·
+/// 8. Diagnostics and support · 9. About and Support Dish (Support Dish last).
 struct SettingsPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
 
     private var state: SettingsPageState {
-        settingsPageState(facts: model.shellFacts)
+        settingsPageState(facts: model.settingsPageFacts)
     }
 
     var body: some View {
+        let state = state
         ScrollView {
             TwoColumnLayout(breakpoint: DishSize.wideBreakpoint, leading: Self.leftColumn, spacing: DishSpace.page) {
-                SetupAndHelpSection(openSetup: openSetup, push: push)
+                ThisDeviceSection(state: state)
                 AppearanceSection(state: state)
                 ForwardedFeaturesSection(state: state)
-                ControllerTuningSection(state: state)
-                WindowSection(state: state)
-                PowerSection(state: state)
-                DiagnosticsSection(state: state, push: push)
-                UpdatesSection(state: state)
-                ControllerDbSection(state: state)
-                AboutSection(state: state, push: push, select: select)
+                PowerAndScreenSection(state: state)
+                PlatformAndInputSection()
+                UpdatesAndControllerDbSection(state: state)
+                SetupAndHelpSection(state: state, openSetup: openSetup, push: push)
+                DiagnosticsAndSupportSection(state: state, push: push)
+                AboutAndSupportDishSection(state: state, push: push)
             }
             .padding(DishSpace.page)
         }
@@ -38,8 +38,8 @@ struct SettingsPage: View {
         .onDisappear { model.pageDisappeared(.settings) }
     }
 
-    /// Setup & help, Appearance and Forwarded features.
-    private static let leftColumn = 3
+    /// Sections 1–5 on the left, 6–9 on the right at wide widths.
+    private static let leftColumn = 5
 
     private func push(_ page: Page) {
         navigation.send(.push(page))
@@ -47,10 +47,6 @@ struct SettingsPage: View {
 
     private func openSetup() {
         navigation.send(.openSetup(seedSlotId: nil))
-    }
-
-    private func select(_ destination: Destination) {
-        navigation.send(.select(destination))
     }
 }
 
@@ -73,7 +69,7 @@ struct SettingsFootnote: View {
 
     var body: some View {
         Text(text)
-            .font(DishFont.caption)
+            .dishFont(.caption)
             .foregroundColor(DishTheme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }

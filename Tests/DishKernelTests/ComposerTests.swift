@@ -26,6 +26,7 @@ private func sumOfFour(_ first: Int, _ second: Int, _ third: Int, _ fourth: Int)
     first + second + third + fourth
 }
 
+@MainActor
 final class ComposerTests: XCTestCase {
 
     func testDerivesEagerlyFromTheUpstreamsCurrentValues() {

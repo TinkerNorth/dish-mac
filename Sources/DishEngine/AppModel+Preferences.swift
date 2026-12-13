@@ -9,22 +9,30 @@ import Foundation
 /// controller pages read too, as `ShellFacts.forwarding`): each store's
 /// state, mirrored so a page reads one published value.
 package struct PreferenceFacts: Equatable {
+    package var deviceName = Host.current().localizedName ?? "This Mac"
     package var theme = ThemeMode.system
+    package var textSize = TextSizeMode.default
     package var lightbar = LightbarMode.followGame
     package var runInBackground = true
     package var keepAwake = KeepAwakePreferences()
-    package var crashReportsShared = true
+    package var crashReportsShared = CrashUploadPolicy.defaultEnabled
     /// This build carries a reporting address, so the switch can send.
     package var crashUploadPossible = false
     package var updateChecksEnabled = true
 
     package init(
+        deviceName: String = Host.current().localizedName ?? "This Mac",
         theme: ThemeMode = .system,
+        textSize: TextSizeMode = .default,
         keepAwake: KeepAwakePreferences = KeepAwakePreferences(),
+        crashReportsShared: Bool = CrashUploadPolicy.defaultEnabled,
         crashUploadPossible: Bool = false
     ) {
+        self.deviceName = deviceName
         self.theme = theme
+        self.textSize = textSize
         self.keepAwake = keepAwake
+        self.crashReportsShared = crashReportsShared
         self.crashUploadPossible = crashUploadPossible
     }
 }
@@ -32,6 +40,23 @@ package struct PreferenceFacts: Equatable {
 /// Settings' intents: every store setter a page may reach, and the update
 /// check's two actions. A page never holds a store.
 package extension AppModel {
+
+    func setDeviceName(_ name: String) {
+        device.setDeviceName(name)
+        wifi.deviceName = device.state
+    }
+
+    func setTextSize(_ size: TextSizeMode) {
+        textSize.setTextSize(size)
+    }
+
+    func makeTextBigger() {
+        textSize.setTextSize(.large)
+    }
+
+    func makeTextSmaller() {
+        textSize.setTextSize(.default)
+    }
 
     func setThemeMode(_ mode: ThemeMode) {
         theme.setMode(mode)
@@ -93,9 +118,7 @@ extension AppModel {
     func observePreferences() {
         shellFacts.preferences.crashUploadPossible = crashReporting.uploadPossible
         observePreferenceStores()
-        settings.objectWillChange
-            .afterMutationSettles()
-            .map { _ in () }
+        settings.changes
             .prepend(())
             .sink { [weak self] in self?.refreshLightbar() }
             .store(in: &cancellables)
@@ -105,6 +128,15 @@ extension AppModel {
     }
 
     private func observePreferenceStores() {
+        device.statePublisher
+            .sink { [weak self] name in
+                self?.shellFacts.preferences.deviceName = name
+                self?.wifi.deviceName = name
+            }
+            .store(in: &cancellables)
+        textSize.statePublisher
+            .sink { [weak self] size in self?.shellFacts.preferences.textSize = size }
+            .store(in: &cancellables)
         theme.statePublisher
             .sink { [weak self] mode in self?.shellFacts.preferences.theme = mode }
             .store(in: &cancellables)

@@ -21,8 +21,8 @@ final class FeedbackBenchRunnerTests: XCTestCase {
     private var outcomes: PadOutcomesStore!
     private var runner: FeedbackBenchRunner!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         log = BenchLog()
         feedback = PadFeedback(actuators: log.actuators)
         scheduler = ManualPathScheduler()

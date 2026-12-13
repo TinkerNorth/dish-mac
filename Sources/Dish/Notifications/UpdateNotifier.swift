@@ -7,7 +7,7 @@ import Foundation
 
 /// Words the update checker's notices as banners.
 @MainActor
-final class UpdateNotifier: ObservableObject {
+final class UpdateNotifier {
     private var subscription: AnyCancellable?
 
     func bind(checker: UpdateChecker, center: DishNotificationCenter) {

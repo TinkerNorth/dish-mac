@@ -79,7 +79,7 @@ extension AppModel {
         paths.support.statePublisher
             .sink { [weak self] facts in self?.shellFacts.supportCapture = facts }
             .store(in: &cancellables)
-        input.$slots
+        input.slotsPublisher
             .sink { [weak paths] slots in paths?.slotsChanged(slots.map(\.id)) }
             .store(in: &cancellables)
         diagnostics.useInputPaths(paths.facts(forSlot:), tick: paths.sampleRawRatesNow)

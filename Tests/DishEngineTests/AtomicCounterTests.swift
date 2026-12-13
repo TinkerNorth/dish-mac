@@ -93,10 +93,34 @@ final class AtomicIntBoolTests: XCTestCase {
         let counter = AtomicInt(0)
         XCTAssertEqual(counter.incrementAndGet(), 1)
         XCTAssertEqual(counter.incrementAndGet(), 2)
-        XCTAssertEqual(counter.get(), 2)
-        counter.set(0)
+        XCTAssertEqual(counter.decrementAndGet(), 1)
+        XCTAssertEqual(counter.decrementAndGet(), 0)
         XCTAssertEqual(counter.get(), 0)
+        counter.set(5)
+        XCTAssertEqual(counter.get(), 5)
+        XCTAssertEqual(counter.decrementAndGet(), 4)
+        counter.set(0)
         XCTAssertEqual(counter.incrementAndGet(), 1)
+    }
+
+    func testAtomicIntConcurrentIncrementAndDecrementBalancesToZero() {
+        let counter = AtomicInt(0)
+        let iters = 25000
+        let group = DispatchGroup()
+        for _ in 0 ..< 4 {
+            DispatchQueue.global().async(group: group) {
+                for _ in 0 ..< iters {
+                    _ = counter.incrementAndGet()
+                }
+            }
+            DispatchQueue.global().async(group: group) {
+                for _ in 0 ..< iters {
+                    _ = counter.decrementAndGet()
+                }
+            }
+        }
+        group.wait()
+        XCTAssertEqual(counter.get(), 0, "balanced atomic fetch-add and fetch-sub must never lose an update")
     }
 
     func testAtomicIntInitialValue() {

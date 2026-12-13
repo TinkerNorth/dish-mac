@@ -33,7 +33,7 @@ struct RailItem<Glyph: View>: View {
             .background(background)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
         .help(collapsed ? label : "")
         .accessibilityLabel(label)
     }

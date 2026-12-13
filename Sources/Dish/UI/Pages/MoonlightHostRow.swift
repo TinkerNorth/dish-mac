@@ -10,7 +10,7 @@ import SwiftUI
 /// card while it pairs.
 struct MoonlightHostRow: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let state: MoonlightHostRowState
 
     var body: some View {
@@ -91,7 +91,7 @@ struct MoonlightAppPicker: View {
     private static let pickerWidth: CGFloat = 220
 
     private var selection: Binding<String> {
-        Binding(get: picked, set: pick)
+        Binding(get: { picked() }, set: { pick($0) })
     }
 
     var body: some View {

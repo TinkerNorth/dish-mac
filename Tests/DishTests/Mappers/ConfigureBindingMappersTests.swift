@@ -31,7 +31,8 @@ final class ConfigureBindingMappersTests: XCTestCase {
         address: "192.0.2.10",
         live: .connected,
         boundSlotId: "a",
-        boundSlotIds: ["a", "b", "c", "d"]
+        boundSlotIds: ["a", "b", "c", "d"],
+        maxControllers: 4
     )
 
     private func page(_ facts: ShellFacts, slots: [ControllerSlot] = [Fix.pad()]) -> ConfigureBindingPageState {

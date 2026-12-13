@@ -31,8 +31,8 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
     private let typedWrong = LockedBox<Bool>(false)
     private let xbox = MoonlightAnnouncedPad(type: MoonlightControllerType.xbox, capabilities: 0x03, supportedButtons: 0xF7FF)
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         guard let keychain = FakeSatelliteThrowawayKeychain.shared,
               let client = MoonlightIdentityStore.loadOrCreate(keychain: keychain),
               let hostKeychain = FakeSatelliteThrowawayKeychain.another(),
@@ -74,14 +74,14 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
         manager.publishRemembered()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         manager?.applyDesired([:])
         fake?.stop()
         bag.removeAll()
         if let suite {
             defaults.removePersistentDomain(forName: suite)
         }
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - The journey

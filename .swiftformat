@@ -3,7 +3,7 @@
 # reformatting, SwiftLint handles lint rules and smells.
 
 # Target Swift version
---swiftversion 5.9
+--swiftversion 6.0
 
 # Scope
 --exclude .build,.swiftpm,Dish.app

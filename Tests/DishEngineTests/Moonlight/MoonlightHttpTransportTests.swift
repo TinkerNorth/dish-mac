@@ -74,9 +74,10 @@ final class MoonlightHttpTransportTests: XCTestCase {
         server.answer("/serverinfo", status: 200, body: "<root><PairStatus>1</PairStatus></root>")
         _ = try server.start(identity: hostSecIdentity, requireClientCertificate: true)
         let seen = LockedBox<[Data]>([])
+        let expectedDer = hostIdentity.certificateDER
         let tls = MoonlightTls(identity: clientSecIdentity) { leaf in
             seen.mutate { $0.append(leaf) }
-            return leaf == hostIdentity.certificateDER
+            return leaf == expectedDer
         }
         let first = await transport.get(request("/serverinfo", tls: true), tls: tls, timeout: 10)
         XCTAssertEqual(first.status, 200)

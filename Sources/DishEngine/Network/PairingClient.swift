@@ -23,7 +23,7 @@ import Foundation
 /// `TofuPinningDelegate` hands the peer cert to the composition root's
 /// `PinVerifier`, which pins on first contact and aborts on mismatch — the
 /// classifier then reports `.unreachable`, exactly like a dropped connection.
-final class PairingClient {
+final class PairingClient: Sendable {
 
     private struct Request: Encodable {
         let deviceId: String

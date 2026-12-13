@@ -10,6 +10,53 @@ import DishCore
 import DishKernel
 import Foundation
 
+/// This Mac's display name as shown to PCs during pairing and live sessions (D-72).
+@MainActor
+package final class DevicePreferenceStore: StateSource<String> {
+    static let deviceNameKey = "device_name"
+
+    private let defaults: UserDefaults
+    private let fallbackName: String
+
+    package init(defaults: UserDefaults = .standard, fallbackName: String = Host.current().localizedName ?? "This Mac") {
+        self.defaults = defaults
+        self.fallbackName = fallbackName
+        let stored = defaults.string(forKey: Self.deviceNameKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        super.init(initial: stored.isEmpty ? fallbackName : stored)
+    }
+
+    package func setDeviceName(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = trimmed.isEmpty ? fallbackName : trimmed
+        guard resolved != state else { return }
+        if trimmed.isEmpty {
+            defaults.removeObject(forKey: Self.deviceNameKey)
+        } else {
+            defaults.set(trimmed, forKey: Self.deviceNameKey)
+        }
+        setState(resolved)
+    }
+}
+
+/// Dish's own Text size preference on macOS (`Default` or `Large`, D-25).
+@MainActor
+package final class TextSizePreferenceStore: StateSource<TextSizeMode> {
+    static let textSizeKey = "text_size"
+
+    private let defaults: UserDefaults
+
+    package init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init(initial: TextSizeMode.fromStorage(defaults.string(forKey: Self.textSizeKey)))
+    }
+
+    package func setTextSize(_ size: TextSizeMode) {
+        guard size != state else { return }
+        defaults.set(size.rawValue, forKey: Self.textSizeKey)
+        setState(size)
+    }
+}
+
 /// Which appearance the user chose.
 @MainActor
 package final class ThemePreferenceStore: StateSource<ThemeMode> {

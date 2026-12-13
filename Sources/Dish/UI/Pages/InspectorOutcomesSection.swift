@@ -8,7 +8,7 @@ import SwiftUI
 /// the answers ride the diagnostics file.
 struct InspectorOutcomesSection: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let slotId: String
     let state: OutcomesState
 

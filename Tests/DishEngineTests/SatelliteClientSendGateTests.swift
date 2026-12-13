@@ -88,22 +88,23 @@ final class SatelliteClientSendGateTests: XCTestCase {
     }
 
     func testTheGateAdmitsOneHolderAtATime() {
+        final class CounterBox: @unchecked Sendable {
+            var value = 0
+        }
         let gate = SendGate()
-        let tally = UnsafeMutablePointer<Int>.allocate(capacity: 1)
-        tally.initialize(to: 0)
-        defer { tally.deallocate() }
+        let tally = CounterBox()
         let group = DispatchGroup()
         for _ in 0 ..< Self.senders {
             group.enter()
             Thread {
                 for _ in 0 ..< 20000 {
-                    gate.hold { tally.pointee += 1 }
+                    gate.hold { tally.value += 1 }
                 }
                 group.leave()
             }.start()
         }
         XCTAssertEqual(group.wait(timeout: .now() + 20), .success)
-        XCTAssertEqual(tally.pointee, Self.senders * 20000)
+        XCTAssertEqual(tally.value, Self.senders * 20000)
         XCTAssertFalse(gate.isTaken)
     }
 

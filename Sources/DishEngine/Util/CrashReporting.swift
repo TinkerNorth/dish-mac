@@ -16,9 +16,9 @@ package protocol CrashUploader: AnyObject {
 }
 
 /// The Share crash reports switch and the uploader it drives, as on the
-/// other clients: on by default under the fleet's key, persisted, and the
-/// stored value handed to the uploader before anything could be sent. The
-/// local crash log is not behind it.
+/// other clients: off by default (opt-in) under the fleet's key, persisted,
+/// and the stored value handed to the uploader before anything could be sent.
+/// The local crash log is not behind it.
 @MainActor
 package final class CrashReportingController: StateSource<Bool> {
     private let defaults: UserDefaults

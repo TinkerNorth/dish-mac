@@ -8,8 +8,8 @@ import SwiftUI
 /// redacted text, a copy, a prefilled issue in the browser, or the bin.
 struct CrashReportPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.pasteboard) private var pasteboard
     @Environment(\.openURL) private var openURL
     @State private var copied = false
@@ -17,7 +17,7 @@ struct CrashReportPage: View {
     private let words = L10n.app
 
     private var state: CrashReportPageState {
-        crashReportPageState(facts: model.shellFacts)
+        crashReportPageState(facts: model.crashReportFacts)
     }
 
     var body: some View {

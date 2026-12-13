@@ -13,8 +13,8 @@ import XCTest
 @MainActor
 final class GameControllerProfileTests: XCTestCase {
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
     }
 

@@ -87,12 +87,9 @@ package extension AppModel {
         report(failure)
     }
 
-    /// The card redraws with every attempt, and closes when its attempt
-    /// ends: a session took over, or the attempt was cancelled. The emitted
-    /// value is read, not the property: `@Published` delivers before the
-    /// write lands.
+    /// Closes the card when its attempt ends: a session took over, or the
+    /// attempt was cancelled.
     private func followPairing(_ attempts: [String: PairingAttempt]) {
-        objectWillChange.send()
         guard let target = pairingTarget, attempts[target.id] == nil else { return }
         pairingTarget = nil
     }

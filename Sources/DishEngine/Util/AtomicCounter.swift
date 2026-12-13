@@ -59,6 +59,11 @@ final class AtomicInt: @unchecked Sendable {
         Int(word.fetchAdd(1)) + 1
     }
 
+    /// Returns the post-decrement value.
+    func decrementAndGet() -> Int {
+        Int(word.fetchAdd(-1)) - 1
+    }
+
     func set(_ newValue: Int) {
         word.store(Int64(newValue))
     }

@@ -70,7 +70,9 @@ enum LANDiscovery {
 
             var ipBytes = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
             _ = inet_ntop(AF_INET, &from.sin_addr, &ipBytes, socklen_t(INET_ADDRSTRLEN))
-            let ip = String(cString: ipBytes)
+            guard let ip = String(bytes: ipBytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, encoding: .utf8) else {
+                continue
+            }
             if seen.contains(ip) {
                 continue
             }

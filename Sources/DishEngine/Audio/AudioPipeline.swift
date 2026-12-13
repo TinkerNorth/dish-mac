@@ -54,7 +54,7 @@ final class AudioPipeline {
         functions = dependencies.functions
         permission = dependencies.permission
         engine = ControllerAudioEngine(ports: dependencies.ports)
-        routes = Composer(input.$slots, functions.statePublisher, initial: [:], transform: audioRoutes)
+        routes = Composer(input.slotsPublisher, functions.statePublisher, initial: [:], transform: audioRoutes)
         indicator = Composer(engine.statePublisher, initial: .hidden, transform: micIndicatorState)
         observeBindings(wifi: wifi, slotPreferences: slotPreferences)
         observeClaims()
@@ -99,8 +99,8 @@ final class AudioPipeline {
     /// not the properties: `@Published` delivers before the write lands.
     private func observeBindings(wifi: WifiConnectionManager, slotPreferences: SlotPreferenceStore) {
         let gates = Publishers.CombineLatest3(slotPreferences.statePublisher, mutes.statePublisher, permission.statePublisher)
-        let triggers = Publishers.CombineLatest(hub.$connections, gates)
-        Publishers.CombineLatest4(hub.$bindings, wifi.$connections, routes.statePublisher, triggers)
+        let triggers = Publishers.CombineLatest(hub.connectionsPublisher, gates)
+        Publishers.CombineLatest4(hub.bindingsPublisher, wifi.connectionsPublisher, routes.statePublisher, triggers)
             .sink { [weak self] bindings, pool, routes, rest in
                 let (preferences, mutes, permitted) = rest.1
                 self?.engine.apply(
@@ -121,7 +121,7 @@ final class AudioPipeline {
     /// the pad's USB audio enumerates after its HID did. Settled, so the
     /// hub's bindings already hold the emitted value.
     private func observeClaims() {
-        Publishers.CombineLatest3(input.$slots, routes.statePublisher, hub.$bindings)
+        Publishers.CombineLatest3(input.slotsPublisher, routes.statePublisher, hub.bindingsPublisher)
             .afterMutationSettles()
             .sink { [weak self] pads, routes, bindings in
                 guard let self else { return }
@@ -137,7 +137,7 @@ final class AudioPipeline {
     /// cap alone, so an endpoint the Mac cannot open is not promised. The
     /// table ignores a word that changes nothing, so this converges.
     private func observeRefusals(wifi: WifiConnectionManager) {
-        Publishers.CombineLatest3(engine.statePublisher, hub.$bindings, wifi.$connections)
+        Publishers.CombineLatest3(engine.statePublisher, hub.bindingsPublisher, wifi.connectionsPublisher)
             .sink { states, bindings, pool in
                 for (slotId, connectionId) in bindings {
                     guard let conn = pool[connectionId] else { continue }
@@ -150,7 +150,7 @@ final class AudioPipeline {
 
     /// A pad that left takes its mute with it.
     private func observeDepartures() {
-        input.$slots
+        input.slotsPublisher
             .sink { [weak self] pads in self?.mutes.retainOnly(Set(pads.map(\.id))) }
             .store(in: &cancellables)
     }

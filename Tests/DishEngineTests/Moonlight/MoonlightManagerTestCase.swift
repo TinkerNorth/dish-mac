@@ -39,8 +39,8 @@ class MoonlightManagerTestCase: XCTestCase {
 
     /// XCTest runs `setUpWithError` before `setUp`, so the seams are built
     /// here and a suite that narrows them overrides this after calling up.
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         store = MoonlightHostStore(defaults: defaults)
@@ -55,10 +55,10 @@ class MoonlightManagerTestCase: XCTestCase {
         makeManager()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         bag.removeAll()
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func makeManager() {

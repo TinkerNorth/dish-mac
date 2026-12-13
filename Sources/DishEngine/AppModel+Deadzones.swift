@@ -14,7 +14,7 @@ package extension AppModel {
     /// delivers before the write lands, and recording a slot is what hands
     /// a pad its zones before its first report.
     internal func observeDeadzones() {
-        Publishers.CombineLatest(input.$slots, deadzonePreferences.statePublisher)
+        Publishers.CombineLatest(input.slotsPublisher, deadzonePreferences.statePublisher)
             .sink { [weak self] slots, stored in self?.applyDeadzones(slots: slots, stored: stored) }
             .store(in: &cancellables)
     }

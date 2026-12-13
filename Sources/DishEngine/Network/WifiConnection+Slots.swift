@@ -50,7 +50,7 @@ extension WifiConnection {
 
     /// Each time the satellite confirms the slot plugged, from now on.
     func applyCountPublisher(of slotId: String) -> AnyPublisher<Int, Never> {
-        $slotTable
+        slotTablePublisher
             .map { $0.applyCount(of: slotId) }
             .removeDuplicates()
             .eraseToAnyPublisher()

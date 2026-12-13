@@ -24,7 +24,7 @@ func inputPathLines(_ path: SlotInputPath?, words: L10n = .app) -> [FactLine] {
     let rate = path.rawReportHz.map { FactLine(key: words.reportsFromThePad, value: words.hertz($0)) }
     let player = path.playerNumber.map { FactLine(key: words.playerWord, value: "\($0)") }
     let drops = path.keepsDisconnecting ? FactLine(key: words.disconnects, value: words.padKeepsDropping) : nil
-    return opening + [rate, player, drops].compactMap { $0 }
+    return opening + [rate, player, drops].compactMap(\.self)
 }
 
 func inputSourceText(_ source: InputSource, words: L10n = .app) -> String {
@@ -228,7 +228,7 @@ func cardMenu(_ path: SlotInputPath?, words: L10n = .app) -> [CardMenuItemState]
 
 /// A Home node's path line: "Player 1 · Direct · Dish reads this model itself".
 func padNodePathLine(_ state: PadPathState) -> String {
-    ([state.player].compactMap { $0 } + [state.path, state.reason]).joined(separator: " · ")
+    ([state.player].compactMap(\.self) + [state.path, state.reason]).joined(separator: " · ")
 }
 
 // MARK: - An offer to read a pad directly

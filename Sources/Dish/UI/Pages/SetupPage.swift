@@ -13,15 +13,15 @@ import SwiftUI
 /// stops the walk in the page.
 struct SetupPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     let seedSlotId: String?
 
     private var state: SetupPageState {
         setupPageState(SetupInputs(
             slots: model.slots,
             connections: model.connections,
-            facts: model.shellFacts,
+            facts: model.setupPageFacts,
             openPairing: model.openPairing
         ))
     }
@@ -35,7 +35,7 @@ struct SetupPage: View {
             } message: {
                 Text(state.leave.message)
             }
-            .onChange(of: state.guarded, perform: armGuard)
+            .onChange(of: state.guarded) { _, guarded in armGuard(guarded) }
             .onAppear { model.pageAppeared(.setup(seedSlotId: seedSlotId)) }
             .onDisappear { model.pageDisappeared(.setup(seedSlotId: seedSlotId)) }
     }

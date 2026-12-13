@@ -6,7 +6,7 @@ import DishAtomics
 /// A 64-bit word several threads read and write without a lock. It is a
 /// view: the owner allocates the storage, keeps its address for the word's
 /// whole life and frees it in its own `deinit`.
-struct AtomicWord {
+struct AtomicWord: @unchecked Sendable {
     let address: UnsafeMutablePointer<Int64>
 
     /// One word of fresh storage, holding `initial`.

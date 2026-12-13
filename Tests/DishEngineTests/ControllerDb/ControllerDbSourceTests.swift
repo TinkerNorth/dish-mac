@@ -19,8 +19,8 @@ final class ControllerDbSourceTests: XCTestCase {
     private var preferences: ControllerDbPreferenceStore!
     private var nowMs: Int64 = 1_763_586_000_000
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         directory = scratchDirectory()
@@ -28,10 +28,10 @@ final class ControllerDbSourceTests: XCTestCase {
         preferences = ControllerDbPreferenceStore(defaults: defaults)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func source(bundledVersion: Int = 1) throws -> ControllerDbSource {

@@ -42,11 +42,20 @@ enum DeadzoneMotionState: Equatable {
     case unavailable(String)
 }
 
-func deadzonePageState(slotId: String, slots: [ControllerSlot], facts: ShellFacts, words: L10n = .app) -> DeadzonePageState {
+func deadzonePageState(
+    slotId: String,
+    slots: [ControllerSlot],
+    deadzones: [String: DeadzoneSetting],
+    words: L10n = .app
+) -> DeadzonePageState {
     let slot = slots.first { $0.id == slotId }
-    let content: DeadzoneContent = slot.map { .pad(deadzoneCard($0, zones: facts.deadzones[$0.id] ?? .defaults, words: words)) }
+    let content: DeadzoneContent = slot.map { .pad(deadzoneCard($0, zones: deadzones[$0.id] ?? .defaults, words: words)) }
         ?? .missing(title: words.noControllersConnected, body: words.connectAControllerForDeadZones)
     return DeadzonePageState(content: content, footnote: words.overridesArePerDevice)
+}
+
+func deadzonePageState(slotId: String, slots: [ControllerSlot], facts: ShellFacts, words: L10n = .app) -> DeadzonePageState {
+    deadzonePageState(slotId: slotId, slots: slots, deadzones: facts.deadzones, words: words)
 }
 
 func deadzoneCard(_ slot: ControllerSlot, zones: DeadzoneSetting, words: L10n = .app) -> DeadzoneCardState {

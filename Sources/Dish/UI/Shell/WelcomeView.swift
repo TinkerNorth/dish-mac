@@ -9,7 +9,7 @@ import SwiftUI
 /// goes on into the setup walk.
 struct WelcomeView: View {
 
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.openURL) private var openURL
     @State private var page = 0
 

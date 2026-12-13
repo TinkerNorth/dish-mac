@@ -21,8 +21,8 @@ final class AppModelInputPathTests: XCTestCase {
     private var reader: FakeHidPadReader!
     private var model: AppModel!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         reader = FakeHidPadReader()
@@ -34,10 +34,10 @@ final class AppModelInputPathTests: XCTestCase {
         )
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func arriveN64() throws -> HidPadLane {

@@ -80,8 +80,8 @@ final class SupportCaptureServiceTests: XCTestCase {
     /// Uptime 10 s and 1_763_586_000_000 on the wall clock, read together.
     private static let clocks = CaptureClocks(uptimeNs: { 10_000_000_000 }, wallMs: { 1_763_586_000_000 })
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         capture = FakeHidReportCapture()
         scheduler = ManualPathScheduler()
         service = SupportCaptureService(capture: capture, scheduler: scheduler, clocks: Self.clocks)

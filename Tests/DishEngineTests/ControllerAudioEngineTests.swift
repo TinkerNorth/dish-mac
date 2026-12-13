@@ -16,8 +16,8 @@ final class ControllerAudioEngineTests: XCTestCase {
     var engine: ControllerAudioEngine!
     var connection: WifiConnection!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         ports = FakeAudioPorts()
         engine = ControllerAudioEngine(ports: ports)
         let server = DiscoveredServer(name: "Desk", ip: "10.0.0.1", udpPort: 9876, pairPort: 9443, httpPort: 9443, machineId: "desk")

@@ -12,9 +12,9 @@ extension AppModel {
 
     /// Settled, so the pads, the pool and the hosts read are the emitted ones.
     func observeBindingMemory() {
-        let pads = input.$slots.map { _ in () }
-        let satellites = wifi.$connections.map { _ in () }
-        let hosts = moonlight.$rememberedHosts.map { _ in () }
+        let pads = input.slotsPublisher.map { _ in () }
+        let satellites = wifi.connectionsPublisher.map { _ in () }
+        let hosts = moonlight.rememberedHostsPublisher.map { _ in () }
         Publishers.Merge3(pads, satellites, hosts)
             .afterMutationSettles()
             .sink { [weak self] in self?.restoreStandingBindings() }

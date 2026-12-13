@@ -5,24 +5,25 @@ import AppKit
 import DishCore
 import DishCrashUpload
 import DishEngine
+import DishTokens
 import SwiftUI
 
 @main
 struct DishApp: App {
 
-    @StateObject private var model = AppModel(
+    @State private var model = AppModel(
         lifecycle: appKitLifecycleSignals(workspace: NSWorkspace.shared.notificationCenter),
         appVersion: bundleVersion(Bundle.main),
         crashLog: CrashLog.standard(),
         crashUploader: SentryCrashUploader(dsn: crashReportingAddress(Bundle.main), appVersion: bundleVersion(Bundle.main))
     )
-    @StateObject private var notifications = DishNotificationCenter()
-    @StateObject private var failureNotifier = FailureNotifier()
-    @StateObject private var moonlightNotifier = MoonlightNotifier()
-    @StateObject private var updateNotifier = UpdateNotifier()
-    @StateObject private var lidNotifier = LidNotifier()
-    @StateObject private var padNotifier = PadNotifier()
-    @StateObject private var navigation = NavigationStore(
+    @State private var notifications = DishNotificationCenter()
+    private let failureNotifier = FailureNotifier()
+    private let moonlightNotifier = MoonlightNotifier()
+    private let updateNotifier = UpdateNotifier()
+    private let lidNotifier = LidNotifier()
+    private let padNotifier = PadNotifier()
+    @State private var navigation = NavigationStore(
         preferences: UiPreferenceStore(defaults: .standard),
         onboarding: OnboardingPreferenceStore(defaults: .standard),
         activateWindow: activateDish
@@ -41,13 +42,18 @@ struct DishApp: App {
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
 
+    private var dishTextSize: DishTextSize {
+        model.preferenceFacts.textSize == .large ? .large : .default
+    }
+
     var body: some Scene {
         Window(L10n.app.appName, id: DishWindow.main) {
             ShellView(licenseNotice: licenseNotice)
-                .preferredColorScheme(colorScheme(for: model.shellFacts.preferences.theme))
-                .environmentObject(model)
-                .environmentObject(navigation)
-                .environmentObject(notifications)
+                .preferredColorScheme(colorScheme(for: model.preferenceFacts.theme))
+                .environment(\.dishTextSize, dishTextSize)
+                .environment(model)
+                .environment(navigation)
+                .environment(notifications)
                 .environment(\.pasteboard, .system)
                 .environment(\.diagnosticsMailer, .system)
                 .frame(minWidth: DishSize.windowMinWidth, minHeight: DishSize.windowMinHeight)
@@ -57,12 +63,12 @@ struct DishApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: DishSize.windowDefaultWidth, height: DishSize.windowDefaultHeight)
         .commands {
-            ShellCommands(navigation: navigation, show: show)
+            ShellCommands(model: model, navigation: navigation, show: show)
         }
 
         MenuBarExtra {
             MenuBarMenu(show: show)
-                .environmentObject(model)
+                .environment(model)
         } label: {
             Image(systemName: "gamecontroller")
         }
@@ -74,7 +80,12 @@ struct DishApp: App {
         updateNotifier.bind(checker: model.updates, center: notifications)
         lidNotifier.bind(lidPausedStreaming: model.lidPausedStreaming, center: notifications)
         padNotifier.bind(keepsDisconnecting: model.padKeepsDisconnecting, center: notifications)
-        delegate.bind(background: model.background, announcer: BackgroundAnnouncer())
+        delegate.bind(
+            background: model.background,
+            announcer: BackgroundAnnouncer(),
+            liveStreamNames: { [weak model] in liveStreamingPcNames(model) },
+            stopStreaming: { [weak model] in model?.stopAllStreaming() }
+        )
     }
 
     private func quitMoonlightApp(_ host: MoonlightHost) {
@@ -86,6 +97,15 @@ struct DishApp: App {
         openWindow(id: DishWindow.main)
         navigation.send(.external(request))
     }
+}
+
+@MainActor
+private func liveStreamingPcNames(_ model: AppModel?) -> [String] {
+    guard let model else { return [] }
+    let liveIds = Set(model.slots.compactMap(\.boundConnectionId))
+    return model.connections
+        .filter { liveIds.contains($0.id) && ($0.live == .connected || $0.live == .unstable) }
+        .map { connectionTitle($0) }
 }
 
 /// Opens a link or a System Settings pane, for a toast's button.
@@ -119,17 +139,24 @@ func bundleVersion(_ bundle: Bundle) -> String {
     return isValidVersion(short) ? short : "0.0.0"
 }
 
-/// The close-to-background rule at the AppKit seam: with the preference on,
-/// closing the last window leaves Dish running behind the menu-bar item, and
-/// the first time it says so.
+/// The close-to-background and live-Quit confirmation rules at the AppKit seam (D-71).
 final class DishAppDelegate: NSObject, NSApplicationDelegate {
     private var background: BackgroundPreferenceStore?
     private var announcer: (any BackgroundAnnouncing)?
+    private var liveStreamNames: (@MainActor () -> [String])?
+    private var stopStreaming: (@MainActor () -> Void)?
 
     @MainActor
-    func bind(background: BackgroundPreferenceStore, announcer: any BackgroundAnnouncing) {
+    func bind(
+        background: BackgroundPreferenceStore,
+        announcer: any BackgroundAnnouncing,
+        liveStreamNames: @escaping @MainActor () -> [String] = { [] },
+        stopStreaming: @escaping @MainActor () -> Void = {}
+    ) {
         self.background = background
         self.announcer = announcer
+        self.liveStreamNames = liveStreamNames
+        self.stopStreaming = stopStreaming
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
@@ -141,6 +168,28 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
                 background.setNoticeShown(true)
             }
             return action == .quit
+        }
+    }
+
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            let liveNames = liveStreamNames?() ?? []
+            guard !liveNames.isEmpty else { return .terminateNow }
+            let words = L10n.app
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = words.quitWhileStreamingTitle
+            alert.informativeText = liveNames.count == 1
+                ? words.quitWhileStreamingSingle(liveNames[0])
+                : words.quitWhileStreamingMany(liveNames.count)
+            alert.addButton(withTitle: words.quit)
+            alert.addButton(withTitle: words.cancel)
+            let response = alert.runModal()
+            if response == .alertFirstButtonReturn {
+                stopStreaming?()
+                return .terminateNow
+            }
+            return .terminateCancel
         }
     }
 }

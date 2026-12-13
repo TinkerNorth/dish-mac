@@ -10,7 +10,7 @@ import SwiftUI
 /// Satellite when nothing answered.
 struct SetupDestinationStepView: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     @Environment(\.openURL) private var openURL
     let step: SetupDestinationStep
 

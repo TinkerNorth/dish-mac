@@ -10,8 +10,8 @@ import SwiftUI
 /// the third saves the file where they pick.
 struct DiagnosticsMailSection: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.diagnosticsMailer) private var mailer
     @State private var failed = false
 

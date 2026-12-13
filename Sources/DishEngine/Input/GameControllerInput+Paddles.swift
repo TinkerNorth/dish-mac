@@ -4,16 +4,6 @@
 import DishCore
 import GameController
 
-/// The extended-buttons bit each of an Xbox Elite's paddles is, by the P1 to
-/// P4 labels on its back, as SDL3's Apple backend (`SDL_mfijoystick.m`)
-/// maps them.
-private let paddleButtons: [(KeyPath<GCXboxGamepad, GCControllerButtonInput?>, UInt32)] = [
-    (\.paddleButton1, ProtocolConstants.extButtonRightPaddle1),
-    (\.paddleButton2, ProtocolConstants.extButtonRightPaddle2),
-    (\.paddleButton3, ProtocolConstants.extButtonLeftPaddle1),
-    (\.paddleButton4, ProtocolConstants.extButtonLeftPaddle2)
-]
-
 /// An Xbox Elite's back paddles, read with the pad's report into the
 /// protocol 4 extended-buttons word.
 extension GameControllerInput {
@@ -22,11 +12,18 @@ extension GameControllerInput {
     /// a fixed array and builds nothing.
     typealias PaddleInputs = [(input: GCControllerButtonInput, bit: UInt32)]
 
-    /// The paddles an Xbox profile names, all four or none.
+    /// The paddles an Xbox profile names, all four or none (P1–P4 mapped as
+    /// SDL3's Apple backend `SDL_mfijoystick.m` maps them).
     static func paddleInputs(_ pad: GCExtendedGamepad) -> PaddleInputs {
         guard let xbox = pad as? GCXboxGamepad else { return [] }
-        let named = paddleButtons.compactMap { paddle, bit in xbox[keyPath: paddle].map { (input: $0, bit: bit) } }
-        return named.count == paddleButtons.count ? named : []
+        let pairs: [(GCControllerButtonInput?, UInt32)] = [
+            (xbox.paddleButton1, ProtocolConstants.extButtonRightPaddle1),
+            (xbox.paddleButton2, ProtocolConstants.extButtonRightPaddle2),
+            (xbox.paddleButton3, ProtocolConstants.extButtonLeftPaddle1),
+            (xbox.paddleButton4, ProtocolConstants.extButtonLeftPaddle2)
+        ]
+        let named = pairs.compactMap { paddle, bit in paddle.map { (input: $0, bit: bit) } }
+        return named.count == pairs.count ? named : []
     }
 
     /// The paddles held, as the extended-buttons word.

@@ -290,7 +290,7 @@ func pairedSection(_ satellites: [ConnectionSummary], _ inputs: ConnectionsInput
 
 func pairedCard(_ summary: ConnectionSummary, _ inputs: ConnectionsInputs, words: L10n = .app) -> PairedCardState {
     let title = connectionTitle(summary)
-    let chips = [tierChip(summary.kind, words: words)] + [compatChip(summary.compat, words: words)].compactMap { $0 }
+    let chips = [tierChip(summary.kind, words: words)] + [compatChip(summary.compat, words: words)].compactMap(\.self)
     return PairedCardState(
         id: summary.id,
         glyph: brandIconState(for: summary.live),

@@ -52,11 +52,11 @@ final class LifecyclePolicyTickTests: XCTestCase {
         return (conn, client)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         conn?.markDisconnected()
         conn = nil
         client = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - Faltering (gap G15)
@@ -346,18 +346,18 @@ final class LifecycleRetryPolicyTests: XCTestCase {
         Self.server.id
     }
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         manager.clearRetry(id)
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testScheduleRetryWalksTheBackoffCurve() {

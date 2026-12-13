@@ -10,7 +10,7 @@ import Foundation
 /// dead zones in an atomic word, hands the route over through a mailbox, and
 /// reads what the pad last sent from the record under its seqlock. A report
 /// takes no lock and builds nothing.
-final class PadFeed {
+final class PadFeed: @unchecked Sendable {
     let deviceId: String
     let record = PadRecord()
     /// The pad's dead zones, packed: written by the main actor.

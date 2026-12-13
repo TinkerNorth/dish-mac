@@ -11,11 +11,11 @@ import SwiftUI
 /// pinned under them.
 struct ControllersPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
 
     private var state: ControllersPageState {
-        controllersPageState(slots: model.slots, facts: model.shellFacts, registering: model.shellFacts.controllerRegistering)
+        controllersPageState(slots: model.slots, surface: model.controllerSurfaceFacts)
     }
 
     var body: some View {
@@ -68,7 +68,7 @@ struct ControllersPage: View {
     }
 
     private func helpSupport(_ slotId: String) {
-        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.shellFacts.inputPaths)))
+        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.inputPathFacts)))
     }
 
     private func checkButtons(_ slotId: String) {
@@ -76,7 +76,7 @@ struct ControllersPage: View {
     }
 
     private func configure(_ slotId: String) {
-        navigation.send(.push(.configureBinding(slotId: slotId)))
+        navigation.send(.push(.controller(slotId: slotId)))
     }
 
     private func deadZones(_ slotId: String) {

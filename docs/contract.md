@@ -3,7 +3,7 @@
 The protocol contract (REST surface, UDP streams, crypto, liveness,
 identity) lives in ONE place: **`satellite/docs/contract.md`** in the
 [TinkerNorth/satellite](https://github.com/TinkerNorth/satellite) repo. This
-client offers protocol 4 and still speaks 1; this file only records the
+client offers protocol 5 and still speaks 1; this file only records the
 macOS-side mapping. When code and contract disagree, the contract wins.
 
 ## Where the contract lands in this app
@@ -17,7 +17,7 @@ URLSession, and stores.
 |---|---|
 | HKDF session key, `hmacProof`, packet AEAD (dir-nonce, AAD = token) | `Sources/DishCore/Wire/SessionCrypto.swift` (cross-repo pinned vectors: `Tests/DishCoreTests/SessionCryptoVectorTests.swift`) |
 | Packet framing (`token(4)‖counter(4)` header, `msgType‖msgLen‖payload` inner frame) | `Sources/DishCore/Wire/PacketCodec.swift` |
-| Stream payload codecs — input(13, or 17 with the extended-buttons word on a session settled on 4), motion(17), battery(3), touchpad(16 incl. `eventTimeMs`) up; `HeartbeatAck` / `RumbleCommand` / `LightbarCommand` down | `Sources/DishCore/Wire/Encoders.swift` |
+| Stream payload codecs — input(13, or 17 with the extended-buttons word on a session settled on 4+), motion(17), battery(3), touchpad(16 incl. `eventTimeMs`), pointer(19 on v2–v4, or session-scoped 18-byte `MSG_POINTER` `0x0016` on v5) up; `HeartbeatAck` / `RumbleCommand` / `LightbarCommand` / `PointerRefusedCommand` (`0x0017`) down | `Sources/DishCore/Wire/Encoders.swift` |
 | Protocol constants (v1 opcodes, deleted topology opcodes absent-with-comment, caps, the extended-button bits, apply results, touchpad modes, cadences/sizes) | `Sources/DishCore/ProtocolConstants.swift` |
 | Reconcile rules (epoch/bitmap drift → GET → benign-adopt vs re-PUT) + `counterNeedsRepush` re-key threshold | `Sources/DishCore/Reducers/Reconcile.swift` |
 | Close-notify 0x000F reason → follow-up action policy | `Sources/DishCore/Reducers/CloseNotify.swift` |
@@ -30,7 +30,7 @@ URLSession, and stores.
 | Authed REST routes (session PUT/GET/DELETE, per-slot PUT/DELETE, self-unpair; `X-Device-Id` + `X-Hmac-Proof` headers) | `Sources/DishEngine/Network/HTTPClient.swift` |
 | Pairing paths A + B (`POST /api/pair`, `GET /api/pair/status` poll) + outcome classification | `Sources/DishEngine/Network/PairingClient.swift`; the approval verdicts and the poll's next step in `Sources/DishCore/Reducers/ReversePairing.swift` |
 | Session lifecycle: declarative PUT, HKDF key handoff, proactive re-key | `Sources/DishEngine/Network/WifiConnectionManager+Session.swift` |
-| `controllers[]` with `ctrlIdx`: up to four pads per session, each on the lowest free index while bound; the live per-slot converge (`PUT`/`DELETE …/controllers/{idx}`) of exactly the indices an edit changed | `Sources/DishCore/Reducers/SatelliteSlots.swift`; `SatelliteSlotTable.swift`, `WifiConnection+Slots.swift` and `WifiConnectionManager+Slots.swift` in `Sources/DishEngine/Network/` |
+| `controllers[]` with `ctrlIdx`: up to 16 pads per session, each on the lowest free index while bound; the live per-slot converge (`PUT`/`DELETE …/controllers/{idx}`) of exactly the indices an edit changed | `Sources/DishCore/Reducers/SatelliteSlots.swift`; `SatelliteSlotTable.swift`, `WifiConnection+Slots.swift` and `WifiConnectionManager+Slots.swift` in `Sources/DishEngine/Network/` |
 | Connect/pair flows, terminal-401 key drop + stale marker, forget → self-unpair, identity-changed UX | `Sources/DishEngine/Network/WifiConnectionManager.swift` + `WifiConnectionManager+Pairing.swift` (path A) + `WifiConnectionManager+Approval.swift` (path B); the card's state in `PairingAttempts.swift` |
 | UDP data plane: socket, per-direction counters from 1, replay guard, heartbeat timer, receive loop | `Sources/DishEngine/Network/SatelliteClient.swift` + `SatelliteClient+IO.swift` |
 | Per-session liveness (2 s heartbeat, alive tick, enriched-ack snapshot, close-reason surfacing) | `Sources/DishEngine/Network/WifiConnection.swift` |
@@ -40,6 +40,7 @@ URLSession, and stores.
 | Discovery: legacy UDP `:9879` beacon (fallback) | `Sources/DishEngine/Network/LANDiscovery.swift` |
 | Versioning: the offer, the 409 range, the settled version that keys the frames, the compat chip | `Sources/DishCore/Reducers/ProtocolNegotiation.swift`, applied by `lowerOfferOrFail` and `adoptGrant` in `Sources/DishEngine/Network/WifiConnectionManager+Session.swift` |
 | 0x000C POINTER frame (version 2) beside the 16-byte TOUCHPAD frame | `Sources/DishCore/Wire/Encoders.swift` (`pointerPayload`), chosen by the settled version in `SatelliteClient.sendTouchpad` |
+| Session-scoped pointer stream (version 5): `MSG_POINTER` (`0x0016`, 18-byte `TouchpadReportV2` with no `ctrlIdx`) up, `MSG_POINTER_REFUSED` (`0x0017`, strict 1-byte `uint8_t state` `0`/`1`) down, and `hostFeatures.mouseControl.reason = "disabledByHost"` distinct from `"notSupported"` | `Sources/DishCore/ProtocolConstants.swift`, `Sources/DishCore/Wire/Encoders.swift` (`sessionPointerPayload`, `PointerRefusedCommand`), `Sources/DishEngine/Network/RestModels.swift`, `Sources/DishEngine/Network/SatelliteClient.swift` + `SatelliteClient+IO.swift`, `Sources/DishEngine/Network/WifiConnection+Protocol.swift` |
 | INPUT 0x0001 extended-buttons word (version 4, 17 bytes; SDL's names, `extButton*`) and the `extendedButtons` cap, a claim the pad sources the word | `GamepadReport.extButtons` and `Encoders.writeInputPayload` in `Sources/DishCore/Wire/`, keyed on the settled version in `SatelliteClient.sendReport`; the word filled by `SteamController.swift`, `SteamTriton.swift` and `SwitchReport.swift` (the Pro's Capture) in `Sources/DishCore/DirectInput/`, and by `GameControllerInput+Paddles.swift` (an Xbox Elite's paddles) in `Sources/DishEngine/Input/`; the claim from `DirectModel.hasExtendedButtons`, or a GameController pad's paddles, through `ControllerCapabilities.hasExtendedButtons` in `Sources/DishEngine/Network/DescriptorCaps.swift` |
 | RUMBLE 0x0009 (`ctrlIdx(1) + strong(2 BE) + weak(2 BE) + durationMs(2 BE)`) and LIGHTBAR 0x000D (`ctrlIdx(1) + R + G + B`) return paths, each resolved to the slot bound at that connection's controller index and gated on its own switch, so Rumble off leaves the light bar alone and a pad without the hardware ignores the packet | `RumbleCommand` and `LightbarCommand` in `Sources/DishCore/Wire/Encoders.swift`; `ReturnPathRouter.swift`, `PadFeedback.swift` and `RumbleActuator.swift` (one `CHHapticEngine` per side, its player kept while the level repeats) in `Sources/DishEngine/Input/` |
 | TRIGGER_EFFECTS 0x0010 and PLAYER_LEDS 0x0011 return paths | `Sources/DishCore/Wire/FeedbackCommands.swift`, `Sources/DishEngine/Input/DualSenseTriggerEffect.swift`, `Sources/DishEngine/Input/GameControllerInput+ReturnPath.swift` |
@@ -54,7 +55,7 @@ URLSession, and stores.
 | The pad's USB audio function (Core Audio HAL), its match to a pad by family, Opus through AudioToolbox, the HAL output and input units, the microphone permission | `Sources/DishEngine/Audio/` (`PadAudioDevices`, `PadAudioRoutes`, `OpusCodec`, `AudioUnits`, `MicPermission`), driven by `ControllerAudioEngine` and wired by `AudioPipeline` |
 
 Test double: `Tests/DishEngineTests/Support/FakeSatellite/` is an in-process
-satellite that accepts a configurable protocol range (1...4 by default, like
+satellite that accepts a configurable protocol range (1...5 by default, like
 the real one), settles and echoes the offer, decodes both 0x000C shapes and
 INPUT by length (the extended-buttons word from 17 bytes, 0 below), and
 injects every return path (REST + UDP, independent CryptoKit crypto asserted

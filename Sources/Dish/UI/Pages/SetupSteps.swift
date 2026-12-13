@@ -9,7 +9,7 @@ import SwiftUI
 /// in the walk's draft; nothing here writes.
 struct SetupStepView: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let content: SetupStepContent
 
     var body: some View {
@@ -84,7 +84,7 @@ private struct SetupPadRowView: View {
             .clipShape(RoundedRectangle(cornerRadius: DishSize.chipRadius))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
     }
 
     private func pickThis() {
@@ -130,7 +130,7 @@ private struct SetupTypeStepView: View {
 
 private struct SetupSessionStepView: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let step: SetupSessionStep
 
     var body: some View {
