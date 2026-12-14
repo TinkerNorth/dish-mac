@@ -167,12 +167,12 @@ final class ViewPurityTests: XCTestCase {
         }
     }
 
-    /// V14 (ported from iOS): only `DiagnosticsPage` reads the monolithic
-    /// `model.shellFacts`; every other view reads its narrow `@Observable`
-    /// `*Facts` slice so telemetry ticks never re-evaluate unrelated screens.
+    /// V14 (D-82): zero views read the monolithic `model.shellFacts`; every
+    /// view (including `DiagnosticsPage` sections) reads narrow `@Observable`
+    /// `*Facts` slices so unrelated ticks never trigger whole-page layout.
     func testOnlyDiagnosticsReadsTheWholeFacts() throws {
         let regex = try NSRegularExpression(pattern: #"\bmodel\.shellFacts\b"#)
-        for file in try viewFiles where file != "Sources/Dish/UI/Pages/DiagnosticsPage.swift" {
+        for file in try viewFiles {
             let offenders = try RepoFiles.offendingLines(in: file) { Self.isCode($0) && Self.matches(regex, $0) }
             XCTAssertEqual(offenders, [], "V14: \(file) must read a narrow *Facts slice instead of model.shellFacts")
         }

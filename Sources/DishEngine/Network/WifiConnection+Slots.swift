@@ -78,6 +78,11 @@ extension WifiConnection {
         editSlots { $0.detach(slotId) }
     }
 
+    /// Migrates a bound slot across a Standard <-> Direct twin ID swap without dropping its index.
+    func renameSlot(from oldId: String, to newId: String, capabilities: ControllerCapabilities, family: PadFamily) {
+        editSlots { $0.renameSlot(from: oldId, to: newId, capabilities: capabilities, family: family) }
+    }
+
     /// The satellite confirmed the slot plugged.
     func markSlotApplied(_ slotId: String) {
         editSlots { $0.markApplied(slotId) }

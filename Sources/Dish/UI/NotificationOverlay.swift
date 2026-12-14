@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishEngine
+import DishTokens
 import SwiftUI
 
 /// The toast strip at the bottom of the window. Reads the notification
@@ -87,12 +88,20 @@ struct NotificationToast: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
-        .background(DishTheme.surface)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(DishTheme.outline, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .shadow(color: DishTheme.shadow, radius: 6, x: 0, y: 3)
-        .frame(maxWidth: 460)
+        .padding(.vertical, DishSpace.s4)
+        .padding(.horizontal, DishSpace.s6)
+        .background(DishTheme.surfaceFloating)
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.floatingRadius, style: .continuous)
+                .stroke(DishTheme.outlineStrong, lineWidth: DishSize.hairline)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: DishSize.floatingRadius, style: .continuous))
+        .shadow(
+            color: DishTheme.shadow,
+            radius: DishShadow.floating.radius,
+            x: DishShadow.floating.x,
+            y: DishShadow.floating.y
+        )
+        .frame(maxWidth: DishSize.floatingBarMaxWidth)
     }
 }

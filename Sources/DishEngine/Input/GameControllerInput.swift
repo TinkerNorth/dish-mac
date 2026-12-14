@@ -42,6 +42,9 @@ final class GameControllerInput {
         didSet { slotsSubject.send(slots) }
     }
 
+    @ObservationIgnored var batchDepth = 0
+    @ObservationIgnored var stagedSlots: [Slot] = []
+
     @ObservationIgnored private let slotsSubject = CurrentValueSubject<[Slot], Never>([])
 
     var slotsPublisher: AnyPublisher<[Slot], Never> {
@@ -251,7 +254,7 @@ final class GameControllerInput {
             touchpad.secondary.valueChangedHandler = nil
             touchpad.button.valueChangedHandler = nil
         }
-        slots.removeAll { $0.id == id }
+        mutateSlots { $0.removeAll { $0.id == id } }
         processor.remove(deviceId: id)
         paths.gameControllerDetached(id: id, name: controller.vendorName ?? controller.productCategory)
         fileController(nil, for: id)

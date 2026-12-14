@@ -22,19 +22,59 @@ extension GameControllerInput: InputPathHost {
         )
     }
 
+    var isInSlotBatch: Bool {
+        batchDepth > 0
+    }
+
+    var currentSlots: [Slot] {
+        batchDepth > 0 ? stagedSlots : slots
+    }
+
+    func slot(id: String) -> Slot? {
+        currentSlots.first { $0.id == id }
+    }
+
+    func mutateSlots(_ change: (inout [Slot]) -> Void) {
+        if batchDepth > 0 {
+            change(&stagedSlots)
+        } else {
+            change(&slots)
+        }
+    }
+
+    func performSlotBatch(_ work: () -> Void) {
+        if batchDepth == 0 {
+            stagedSlots = slots
+        }
+        batchDepth += 1
+        do {
+            defer { batchDepth -= 1 }
+            work()
+        }
+        if batchDepth == 0 {
+            let committed = stagedSlots
+            stagedSlots = []
+            if committed != slots {
+                slots = committed
+            }
+        }
+    }
+
     /// A slot already listed keeps its name and battery.
     func upsertSlot(_ slot: Slot) {
-        guard let index = slots.firstIndex(where: { $0.id == slot.id }) else {
-            slots.append(slot)
-            return
+        mutateSlots { list in
+            guard let index = list.firstIndex(where: { $0.id == slot.id }) else {
+                list.append(slot)
+                return
+            }
+            list[index].capabilities = slot.capabilities
+            list[index].family = slot.family
         }
-        slots[index].capabilities = slot.capabilities
-        slots[index].family = slot.family
     }
 
     /// A pad that drives its own rumble report takes the slot's rumble.
     func showDirectSlot(_ slot: Slot, lane: HidPadLane) {
-        let fresh = !slots.contains { $0.id == slot.id }
+        let fresh = !currentSlots.contains { $0.id == slot.id }
         lane.use(feed: processor.feed(for: slot.id))
         upsertSlot(slot)
         let ownRumble = lane.candidate.model?.drivesItsOwnRumble == true
@@ -44,8 +84,8 @@ extension GameControllerInput: InputPathHost {
     }
 
     func hideDirectSlot(_ slotId: String) {
-        guard slots.contains(where: { $0.id == slotId }) else { return }
-        slots.removeAll { $0.id == slotId }
+        guard currentSlots.contains(where: { $0.id == slotId }) else { return }
+        mutateSlots { $0.removeAll { $0.id == slotId } }
         processor.remove(deviceId: slotId)
         padActuators.fileOutput(nil, for: slotId)
         cancelBatteryTimers(slotId)
@@ -54,7 +94,7 @@ extension GameControllerInput: InputPathHost {
     /// A carrier shown again is attached again, through the same path a
     /// fresh controller takes.
     func showCarrierSlot(_ gameControllerId: String, _ shown: Bool) {
-        let showing = slots.contains { $0.id == gameControllerId }
+        let showing = currentSlots.contains { $0.id == gameControllerId }
         guard shown != showing, let controller = controllersById[gameControllerId] else { return }
         if shown {
             attach(controller)
@@ -64,7 +104,7 @@ extension GameControllerInput: InputPathHost {
     }
 
     private func hideCarrier(_ id: String) {
-        slots.removeAll { $0.id == id }
+        mutateSlots { $0.removeAll { $0.id == id } }
         processor.remove(deviceId: id)
         cancelBatteryTimers(id)
         lastBatteryStatusRaw.removeValue(forKey: id)
@@ -81,7 +121,7 @@ extension GameControllerInput: InputPathHost {
     /// The pad's own report lands on its card, and the wire hears the lower
     /// of it and the Mac's at once.
     func directBatteryChanged(_ slotId: String, _ battery: PadBattery) {
-        guard slots.contains(where: { $0.id == slotId }) else { return }
+        guard currentSlots.contains(where: { $0.id == slotId }) else { return }
         showBattery(batteryReading(battery), onSlot: slotId)
         sendDirectBattery(slotId, own: battery)
     }
@@ -110,7 +150,7 @@ extension GameControllerInput: InputPathHost {
 
     /// A pad that left while the Mac's battery was read sends nothing.
     private func publishDirectBattery(_ slotId: String, own: PadBattery?, host: PadBattery) {
-        guard slots.contains(where: { $0.id == slotId }) else { return }
+        guard currentSlots.contains(where: { $0.id == slotId }) else { return }
         let sent = lowestBattery(pad: own, host: host)
         processor.publishBattery(deviceId: slotId, level: sent.level, statusRaw: sent.status.rawValue)
     }

@@ -108,6 +108,16 @@ package final class AppModel {
     package internal(set) var setupFacts: SetupWizardState?
     package internal(set) var controllerRegistering = false
     package internal(set) var inputPathFacts: [String: SlotInputPath] = [:]
+    /// Scroll-grid-safe input-path facts (1 Hz raw rate / write jitter stripped).
+    package internal(set) var inputPathGridFacts: [String: SlotInputPath] = [:]
+    /// Resolved twin-slot alias chain (`oldSlotId -> latestSlotId`) across Standard <-> Direct swaps.
+    package internal(set) var slotAliases: [String: String] = [:]
+    /// Hardware-stable identity per visible slot ID.
+    package internal(set) var slotIdentities: [String: LogicalPadIdentity] = [:]
+    /// Remembered per-PC emulated controller type for D-005 `"Last used on <PC>"` recall.
+    package internal(set) var lastUsedEmulateTypes: [SlotKey: Int] = [:]
+    /// Reference depth for active unified Controller/Binding views across twin slot swaps.
+    var bindingDraftAppearDepth = 0
     package internal(set) var directOfferFacts: [DirectOffer] = []
     package internal(set) var buttonCheckFacts: ButtonCheckFacts?
     package internal(set) var supportCaptureFacts: SupportCaptureFacts?
@@ -416,7 +426,11 @@ extension AppModel {
         bindings: [String: String],
         facts: SlotFactsSnapshot
     ) {
-        hub.keepPresent(Set(gcSlots.map(\.id)))
+        if !input.isInSlotBatch {
+            guard gcSlots == input.slots, bindings == hub.bindings else { return }
+            hub.keepPresent(Set(input.slots.map(\.id)))
+            guard bindings == hub.bindings else { return }
+        }
         var facts = facts
         facts.catalogs = wifi.catalogs
         facts.probes = wifi.capabilities

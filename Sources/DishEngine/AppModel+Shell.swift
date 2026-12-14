@@ -88,7 +88,7 @@ package struct ControllerSurfaceFacts: Equatable {
     }
 }
 
-/// Narrow slice for Controller detail & Binding editor pages.
+/// Narrow slice for Controller detail & unified binding view.
 package struct BindingPageFacts: Equatable {
     package var binding = BindingFacts()
     package var forwarding = ForwardingFlags()
@@ -96,6 +96,8 @@ package struct BindingPageFacts: Equatable {
     package var directOffers: [DirectOffer] = []
     package var controllerRegistering = false
     package var deadzones: [String: DeadzoneSetting] = [:]
+    package var slotAliases: [String: String] = [:]
+    package var lastUsedEmulateTypes: [SlotKey: Int] = [:]
 
     package init(
         binding: BindingFacts = BindingFacts(),
@@ -103,7 +105,9 @@ package struct BindingPageFacts: Equatable {
         inputPaths: [String: SlotInputPath] = [:],
         directOffers: [DirectOffer] = [],
         controllerRegistering: Bool = false,
-        deadzones: [String: DeadzoneSetting] = [:]
+        deadzones: [String: DeadzoneSetting] = [:],
+        slotAliases: [String: String] = [:],
+        lastUsedEmulateTypes: [SlotKey: Int] = [:]
     ) {
         self.binding = binding
         self.forwarding = forwarding
@@ -111,6 +115,23 @@ package struct BindingPageFacts: Equatable {
         self.directOffers = directOffers
         self.controllerRegistering = controllerRegistering
         self.deadzones = deadzones
+        self.slotAliases = slotAliases
+        self.lastUsedEmulateTypes = lastUsedEmulateTypes
+    }
+
+    package func resolveSlotId(_ slotId: String, slots: [ControllerSlot]) -> String {
+        if slots.contains(where: { $0.id == slotId }) {
+            return slotId
+        }
+        var current = slotId
+        var seen: Set<String> = [current]
+        while let next = slotAliases[current], seen.insert(next).inserted {
+            current = next
+            if slots.contains(where: { $0.id == current }) {
+                return current
+            }
+        }
+        return current
     }
 }
 
@@ -221,10 +242,26 @@ package struct SupportReportFacts: Equatable {
 
 package extension AppModel {
 
-    /// Combined snapshot of every slice — read ONLY by `DiagnosticsPage` (V14).
+    /// Combined snapshot of every slice for engine diagnostics / tests; views read scoped slices.
     var shellFacts: ShellFacts {
         get { buildShellFacts() }
         set { applyShellFacts(newValue) }
+    }
+
+    /// Resolves any retired twin slot ID to the controller's live visible slot ID.
+    func resolveCurrentSlotId(_ slotId: String) -> String {
+        if slots.contains(where: { $0.id == slotId }) || input.slot(id: slotId) != nil {
+            return slotId
+        }
+        var current = slotId
+        var seen: Set<String> = [current]
+        while let next = slotAliases[current], seen.insert(next).inserted {
+            current = next
+            if slots.contains(where: { $0.id == current }) || input.slot(id: current) != nil {
+                return current
+            }
+        }
+        return current
     }
 
     var shellChromeFacts: ShellChromeFacts {
@@ -233,6 +270,18 @@ package extension AppModel {
             update: updateFacts,
             preferences: preferenceFacts,
             controllerRegistering: controllerRegistering
+        )
+    }
+
+    /// Scroll-safe grid facts isolated from 4 Hz `telemetryFacts` and 1 Hz raw-rate jitter.
+    var controllerGridFacts: ControllerSurfaceFacts {
+        ControllerSurfaceFacts(
+            telemetry: InputTelemetry(),
+            forwarding: forwardingFacts,
+            inputPaths: inputPathGridFacts,
+            directOffers: directOfferFacts,
+            controllerRegistering: controllerRegistering,
+            wake: wakeFacts
         )
     }
 
@@ -251,10 +300,12 @@ package extension AppModel {
         BindingPageFacts(
             binding: bindingFacts,
             forwarding: forwardingFacts,
-            inputPaths: inputPathFacts,
+            inputPaths: inputPathGridFacts,
             directOffers: directOfferFacts,
             controllerRegistering: controllerRegistering,
-            deadzones: deadzoneFacts
+            deadzones: deadzoneFacts,
+            slotAliases: slotAliases,
+            lastUsedEmulateTypes: lastUsedEmulateTypes
         )
     }
 

@@ -39,6 +39,7 @@ struct HomeControllerCardModel: Identifiable {
     let boundConnectionId: String?
     let boundPcName: String?
     let isStreaming: Bool
+    let hasMotion: Bool
 }
 
 struct HomeEmptyVisual: Equatable {
@@ -121,6 +122,18 @@ func telemetryFooter(_ telemetry: InputTelemetry, words: L10n = .app) -> Telemet
     )
 }
 
+func homeControllerLiveRates(
+    slotId: String,
+    hasMotion: Bool,
+    telemetry: InputTelemetry,
+    words: L10n = .app
+) -> (padRate: String, motionRate: String?) {
+    let rates = telemetry.pads[slotId]
+    let padHz = rateText(rates?.reportHz ?? 0)
+    let motionHz = hasMotion ? rateText(rates?.motionHz ?? 0) : nil
+    return (padHz, motionHz)
+}
+
 func homeControllerCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n = .app) -> HomeControllerCardModel {
     let path = inputs.surface.inputPaths[slot.id]
     let diagnosis = controllerDiagnosis(slot, path: path, inputs: inputs, words: words)
@@ -160,7 +173,8 @@ func homeControllerCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n 
         commandSpec: diagnosis.commandSpec,
         boundConnectionId: slot.boundConnectionId,
         boundPcName: boundPc,
-        isStreaming: isStreaming
+        isStreaming: isStreaming,
+        hasMotion: slot.capabilities.hasMotion
     )
 }
 

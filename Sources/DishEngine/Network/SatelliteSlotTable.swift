@@ -112,6 +112,21 @@ struct SatelliteSlotTable: Equatable {
         slots.removeValue(forKey: slotId)?.controllerIndex
     }
 
+    /// Migrates a live bound slot across a Standard <-> Direct twin slot ID swap
+    /// while preserving its assigned controller index and apply count (D-82).
+    mutating func renameSlot(from oldId: String, to newId: String, capabilities: ControllerCapabilities, family: PadFamily) {
+        guard oldId != newId, var slot = slots.removeValue(forKey: oldId) else { return }
+        slot.capabilities = capabilities
+        slot.family = family
+        slots[newId] = slot
+        if let count = applyCounts.removeValue(forKey: oldId) {
+            applyCounts[newId] = max(applyCounts[newId] ?? 0, count)
+        }
+        if let flags = slotFlags.removeValue(forKey: oldId) {
+            slotFlags[newId] = flags
+        }
+    }
+
     mutating func setControllerType(_ type: Int, for slotId: String) {
         slots[slotId]?.controllerType = type
     }

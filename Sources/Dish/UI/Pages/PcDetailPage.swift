@@ -43,7 +43,7 @@ struct PcDetailPage: View {
 
     private func loadedBody(_ detail: PcDetailLoadedState) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                 overviewCard(detail)
                 slotsCard(detail)
                 capabilitiesCard(detail)
@@ -53,6 +53,7 @@ struct PcDetailPage: View {
                 actionsSection(detail)
             }
             .dishReadingColumn()
+            .padding(.bottom, DishSize.floatingClearance)
         }
         .focusedSceneValue(\.focusedCardTarget, sceneTarget(for: detail))
         .confirmationDialog(detail.forgetConfirm.title, isPresented: $showingForget, titleVisibility: .visible) {

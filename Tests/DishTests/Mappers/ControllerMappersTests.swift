@@ -114,4 +114,60 @@ final class ControllerMappersTests: XCTestCase {
         XCTAssertEqual(dialog.message, L10n.app.unbindLiveBody("DualSense", "Den PC"))
         XCTAssertEqual(dialog.confirm, L10n.app.unbindMenu)
     }
+
+    // MARK: - D-82 Unified Controller & Binding Flow + Twin Alias Resolution
+
+    func testUnifiedStateResolvesTwinSlotAliasBuildsDestinationRowsAndLastUsedBadge() throws {
+        var pad = fullDualSenseFixture()
+        pad = ControllerSlot(
+            id: "hid:057e:2009",
+            name: "Switch Pro",
+            boundConnectionId: "pc-1",
+            boundStatus: pad.boundStatus,
+            capabilities: pad.capabilities,
+            emulation: pad.emulation,
+            family: .nintendo
+        )
+        var facts = BindingPageFacts()
+        facts.slotAliases = ["gc:switch-1": "hid:057e:2009"]
+        facts.lastUsedEmulateTypes = [SlotKey(connectionId: "pc-1", slotId: "hid:057e:2009"): 1]
+        facts.forwarding.motion = false
+
+        let state = try controllerPageState(
+            ControllerDetailInputs(
+                slotId: "gc:switch-1",
+                slots: [pad],
+                connections: [XCTUnwrap(pad.boundStatus)],
+                facts: facts,
+                micPermitted: true
+            ),
+            words: .app
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected unified loaded state across twin alias")
+        }
+        XCTAssertEqual(detail.id, "hid:057e:2009")
+        XCTAssertEqual(detail.thisControllerTitle, L10n.app.thisController)
+        let dest = try XCTUnwrap(detail.destination.satellites.first)
+        XCTAssertEqual(dest.kindLabel, L10n.app.satellite)
+        XCTAssertEqual(dest.borderColor, DishTheme.primary)
+        XCTAssertEqual(dest.checkmarkGlyph, "checkmark.circle.fill")
+        let ds4Row = try XCTUnwrap(detail.emulate?.options.first { $0.id == 1 })
+        XCTAssertEqual(ds4Row.badge, L10n.app.lastUsedOn("Living Room PC"))
+        let motionSwitch = try XCTUnwrap(detail.functions.switches.first { $0.key == .motion })
+        XCTAssertEqual(motionSwitch.offInSettingsLabel, L10n.app.offInSettings)
+        XCTAssertEqual(motionSwitch.goToSettingsLabel, L10n.app.goToSettings)
+    }
+
+    func testTelemetryLeafHelpersIsolateRateFormattingAndStrokeColors() {
+        var telemetry = InputTelemetry()
+        telemetry.pads["pad-1"] = PadRates(reportHz: 250, motionHz: 100)
+        telemetry.reporting = ["pad-1"]
+        let homeRates = homeControllerLiveRates(slotId: "pad-1", hasMotion: true, telemetry: telemetry, words: .app)
+        XCTAssertEqual(homeRates.padRate, "250 Hz")
+        XCTAssertEqual(homeRates.motionRate, "100 Hz")
+        XCTAssertEqual(controllerCardLinkText(slotId: "pad-1", family: .dualSense, telemetry: telemetry), "DualSense · 250 Hz")
+        XCTAssertEqual(controllerCardStrokeColor(slotId: "pad-1", telemetry: telemetry), DishTheme.primary)
+        XCTAssertEqual(controllerCardStrokeColor(slotId: "other", telemetry: telemetry), DishTheme.cardStroke)
+    }
 }

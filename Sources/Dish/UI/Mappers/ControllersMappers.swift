@@ -25,6 +25,8 @@ enum ControllersContent: Equatable {
 struct ControllerCardState: Equatable, Identifiable {
     let id: String
     let name: String
+    let family: PadFamily
+    let hasMotion: Bool
     let dot: Color
     /// The family (GameController keeps the transport to itself) and the
     /// measured report rate.
@@ -112,6 +114,8 @@ func controllerCard(
     return ControllerCardState(
         id: slot.id,
         name: slot.name,
+        family: slot.family,
+        hasMotion: slot.capabilities.hasMotion,
         dot: slotDotColor(slot),
         link: padLinkLine(slot.family, reportHz: rates?.reportHz ?? 0),
         binding: cardBinding(slot, words: words),
@@ -173,4 +177,26 @@ func micToggle(_ slot: ControllerSlot, words: L10n = .app) -> MicToggleState? {
 
 func motionRateText(_ hz: Int, words: L10n = .app) -> String? {
     hz > 0 ? words.motionHz(hz) : nil
+}
+
+func controllerCardLinkText(
+    slotId: String,
+    family: PadFamily,
+    telemetry: InputTelemetry
+) -> String {
+    padLinkLine(family, reportHz: telemetry.pads[slotId]?.reportHz ?? 0)
+}
+
+func controllerCardMotionText(
+    slotId: String,
+    hasMotion: Bool,
+    telemetry: InputTelemetry,
+    words: L10n = .app
+) -> String? {
+    guard hasMotion else { return nil }
+    return motionRateText(telemetry.pads[slotId]?.motionHz ?? 0, words: words)
+}
+
+func controllerCardStrokeColor(slotId: String, telemetry: InputTelemetry) -> Color {
+    telemetry.reporting.contains(slotId) ? DishTheme.primary : DishTheme.cardStroke
 }

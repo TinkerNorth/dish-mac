@@ -16,6 +16,7 @@ public enum DishColor {
     public static let background = Color(dishDark: DishHexColor(0x060818), light: DishHexColor(0xF2F4F8))
     public static let surface = Color(dishDark: DishHexColor(0x0C1027), light: DishHexColor(0xFFFFFF))
     public static let surfaceDim = Color(dishDark: DishHexColor(0x131A3A), light: DishHexColor(0xE7ECF6))
+    public static let surfaceFloating = Color(dishDark: DishHexColor(0x131A3A), light: DishHexColor(0xFFFFFF))
     public static let controlFill = Color(dishDark: DishHexColor(0x33384E), light: DishHexColor(0xE7ECF6))
     public static let onSurface = Color(dishDark: DishHexColor(0xE6ECFF), light: DishHexColor(0x0C1430))
     /// Increase Contrast (D-60)
@@ -110,7 +111,7 @@ public enum DishColor {
         light: DishHexColor(0x197B39, alpha: 0.16)
     )
     public static let sessionPillText = Color(dishDark: DishHexColor(0xE6ECFF), light: DishHexColor(0x0C1430))
-    public static let micChipLive = Color(dishDark: DishHexColor(0xFF6B5C), light: DishHexColor(0xC0392B))
+    public static let micChipLive = Color(dishDark: DishHexColor(0xFF6B5C), light: DishHexColor(0x9C271B))
 }
 
 /// Dish's own text-size setting on the Mac (D-25), where macOS provides no Dynamic Type.
@@ -212,6 +213,7 @@ public enum DishRadius {
     public static let tile: CGFloat = 10
     #endif
     public static let dialog: CGFloat = 10
+    public static let floating: CGFloat = 24
     public static let pill: CGFloat = 999
     public static let bar: CGFloat = 2
 }
@@ -264,6 +266,7 @@ public enum DishLayout {
     public static let windowDefaultHeight: CGFloat = 660
     public static let desktopCardWidth: CGFloat = 340
     public static let setupColumn: CGFloat = 600
+    public static let floatingBarMaxWidth: CGFloat = 520
 }
 
 /// A shadow (D-39): its colour follows the appearance; x, y and blur in points. SwiftUI's

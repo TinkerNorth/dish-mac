@@ -20,10 +20,8 @@ enum Page: Hashable {
     case crashReport
     case licenses
     case moonlightHosts
-    /// Immediate M-2 controller detail page (D-70).
+    /// Unified single-page Controller & Binding view (D-82).
     case controller(slotId: String)
-    /// Drafted M-2 binding editor: Destination + Emulate as only (D-70).
-    case bindingEditor(slotId: String)
     /// Unified Satellite + Moonlight PC detail page (D-70).
     case pcDetail(connectionId: String)
     case deadZones(slotId: String)
@@ -45,7 +43,7 @@ func homeDestination(of page: Page) -> Destination {
     switch page {
     case .diagnostics, .inspector, .crashReport, .licenses, .help, .supportReport, .support: .settings
     case .moonlightHosts, .pcDetail: .connections
-    case .bindingEditor, .setup: .home
+    case .setup: .home
     case .controller, .deadZones, .checkButtons, .helpSupport: .controllers
     }
 }
@@ -103,6 +101,8 @@ enum NavigationEvent: Equatable {
     case setupEnded(SetupEnding)
     /// A satellite's pairing card opened, on the walk or on Connections.
     case pairingCardOpened
+    /// Twin-slot swap migrated a visible controller's slot ID on the stack.
+    case rebindSlotId(from: String, to: String)
 }
 
 enum NavigationEffect: Equatable {
@@ -191,7 +191,35 @@ func reduceNavigation(_ state: NavigationState, _ event: NavigationEvent) -> Nav
     case let .welcome(exit): welcomeLeft(state, exit)
     case let .setupEnded(ending): setupLeft(state, ending)
     case .pairingCardOpened: pairingShown(state)
+    case let .rebindSlotId(from, to): rebindSlotId(state, from: from, to: to)
     }
+}
+
+private func rebindSlotId(_ state: NavigationState, from oldId: String, to newId: String) -> NavigationStep {
+    guard oldId != newId else { return NavigationStep(state: state, effects: []) }
+    var changed = false
+    let rebound = state.path.map { page -> Page in
+        switch page {
+        case .controller(oldId):
+            changed = true
+            return .controller(slotId: newId)
+        case .deadZones(oldId):
+            changed = true
+            return .deadZones(slotId: newId)
+        case .inspector(oldId):
+            changed = true
+            return .inspector(slotId: newId)
+        case .checkButtons(oldId):
+            changed = true
+            return .checkButtons(slotId: newId)
+        default:
+            return page
+        }
+    }
+    guard changed else { return NavigationStep(state: state, effects: []) }
+    var next = state
+    next.path = rebound
+    return NavigationStep(state: next, effects: [])
 }
 
 private func guarded(_ state: NavigationState, _ move: NavigationMove) -> NavigationStep {

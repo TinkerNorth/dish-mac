@@ -39,7 +39,8 @@ struct SettingsPage: View {
                 DiagnosticsAndSupportSection(state: state, push: push)
                 AboutAndSupportDishSection(state: state, push: push)
             }
-            .padding(.vertical, DishSpace.page)
+            .padding(.top, DishSpace.page)
+            .padding(.bottom, DishSize.floatingClearance)
         }
         .onAppear { model.pageAppeared(.settings) }
         .onDisappear { model.pageDisappeared(.settings) }

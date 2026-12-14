@@ -45,7 +45,7 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertEqual(rumble.help, "Turned off for this controller. Click to turn it on for this controller.")
         XCTAssertEqual(
             try chip("Touchpad", in: chips).help,
-            "Touchpad detected — forwarding to the host is on Click to turn it off for this controller."
+            "Touchpad detected: forwarding to the host is on Click to turn it off for this controller."
         )
     }
 
@@ -238,6 +238,6 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertEqual(trackpads.switch, .touchpad)
         let asPad = try chip("Trackpads", in: capabilityChips(for: steamSlot(.twoPads, SlotPreferences(touchpad: .pad)), ForwardingFlags()))
         XCTAssertTrue(asPad.on)
-        XCTAssertEqual(asPad.help, "Trackpads detected — forwarding to the host is on Click to turn it off for this controller.")
+        XCTAssertEqual(asPad.help, "Trackpads detected: forwarding to the host is on Click to turn it off for this controller.")
     }
 }

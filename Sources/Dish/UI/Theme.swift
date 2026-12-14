@@ -11,6 +11,7 @@ enum DishTheme {
     static let background = DishColor.background
     static let surface = DishColor.surface
     static let surfaceDim = DishColor.surfaceDim
+    static let surfaceFloating = DishColor.surfaceFloating
     static let primary = DishColor.primary
     static let primaryDark = DishColor.primaryStrong
     static let onPrimary = DishColor.onPrimary
@@ -18,6 +19,7 @@ enum DishTheme {
     static let muted = DishColor.muted
     static let mutedStrong = DishColor.mutedStrong
     static let outline = DishColor.outline
+    static let outlineStrong = DishColor.outlineStrong
     static let success = DishColor.success
     static let error = DishColor.error
     static let warning = DishColor.warning
@@ -108,12 +110,16 @@ enum DishSize {
     static let wideBreakpoint: CGFloat = 1040
     static let bindingTwoColumnBreakpoint: CGFloat = 720
     static let hairline: CGFloat = 1
+    static let selectedStroke: CGFloat = 1.5
     static let statusDot = DishTokens.DishSize.statusDot
     static let glyphMd = DishTokens.DishSize.glyphMd
     static let buttonSpinner: CGFloat = 12
     static let chipRadius = DishRadius.chip
     static let tileRadius = DishRadius.tile
     static let cardRadius = DishRadius.card
+    static let floatingRadius = DishRadius.floating
+    static let floatingBarMaxWidth = DishLayout.floatingBarMaxWidth
+    static let floatingClearance: CGFloat = 88
     static let slotMeterHeight: CGFloat = 6
     static let chipDash: CGFloat = 3
     static let overlayWidth: CGFloat = 380
@@ -247,6 +253,31 @@ extension View {
         frame(maxWidth: DishSize.setupColumn, alignment: .leading)
             .padding(DishSpace.page)
             .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    /// Observes rendered width without wrapping content in a root `GeometryReader`
+    /// on macOS 15+, falling back cleanly on macOS 14 (D-82).
+    @ViewBuilder
+    func onMeasuredWidthChange(_ action: @escaping (CGFloat) -> Void) -> some View {
+        if #available(macOS 15.0, *) {
+            onGeometryChange(for: CGFloat.self, of: \.size.width) { _, width in
+                action(width)
+            }
+        } else {
+            background(LegacyWidthObserver(onChange: action))
+        }
+    }
+}
+
+private struct LegacyWidthObserver: View {
+    let onChange: (CGFloat) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear { onChange(geo.size.width) }
+                .onChange(of: geo.size.width) { _, width in onChange(width) }
+        }
     }
 }
 

@@ -25,7 +25,7 @@ struct HomePage: View {
             HomeInputs(
                 slots: model.slots,
                 connections: model.connections,
-                surface: model.controllerSurfaceFacts,
+                surface: model.controllerGridFacts,
                 pairingInFlight: model.connectionsFacts.pairingInFlight,
                 micPermitted: model.micPermitted
             ),
@@ -53,13 +53,14 @@ struct HomePage: View {
         let state = state
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+                LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                     controllersSection(state)
                     pcsSection(state)
                 }
                 .dishGridColumn()
+                .padding(.bottom, DishSize.floatingClearance)
             }
-            TelemetryFooter(rates: state.footer.rates, total: state.footer.total)
+            LiveTelemetryFooter()
         }
         .focusedValue(\.focusedCardTarget, focusedTarget(in: state))
         .confirmationDialog(
@@ -126,7 +127,10 @@ struct HomePage: View {
                             onOpen: { openController(card.id) },
                             onFix: { runControllerFix(card) },
                             onKeyAction: { runControllerKeyAction(card) },
-                            onConfigure: { openBindingEditor(card.id) }
+                            onConfigure: { openController(card.id) },
+                            ratesContent: { colWidth in
+                                HomeControllerRatesLeaf(slotId: card.id, hasMotion: card.hasMotion, columnWidth: colWidth)
+                            }
                         )
                         .cardCommands(groups) { runControllerCommand($0, card: card) }
                     }
@@ -195,10 +199,6 @@ struct HomePage: View {
         navigation.send(.push(.controller(slotId: slotId)))
     }
 
-    private func openBindingEditor(_ slotId: String) {
-        navigation.send(.push(.bindingEditor(slotId: slotId)))
-    }
-
     private func openPc(_ connectionId: String) {
         navigation.send(.push(.pcDetail(connectionId: connectionId)))
     }
@@ -214,7 +214,7 @@ struct HomePage: View {
 
     private func runControllerKeyAction(_ card: HomeControllerCardModel) {
         switch card.commandSpec.keyAction {
-        case .bind, .bindElsewhere, .tryAgain: openBindingEditor(card.id)
+        case .bind, .bindElsewhere, .tryAgain: openController(card.id)
         case nil: break
         }
     }
@@ -225,7 +225,7 @@ struct HomePage: View {
         case .allow: model.setSlotSwitch(.mic, on: true, slotId: card.id)
         case .useDirect: _ = model.pickInputPath(slotId: card.id, .direct)
         case .checkButtons: navigation.send(.push(.checkButtons(slotId: card.id)))
-        case .bind, .bindElsewhere, .tryAgain, .configureBinding: openBindingEditor(card.id)
+        case .bind, .bindElsewhere, .tryAgain, .configureBinding: openController(card.id)
         case .unbind: requestUnbind(card)
         default: break
         }

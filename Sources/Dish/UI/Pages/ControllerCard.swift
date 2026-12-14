@@ -39,9 +39,7 @@ struct ControllerCard: View {
                         .foregroundColor(DishTheme.muted)
                 }
                 Spacer(minLength: DishSpace.s4)
-                Text(state.link)
-                    .dishFont(.mono)
-                    .foregroundColor(DishTheme.muted)
+                ControllerCardLinkLeaf(slotId: state.id, family: state.family)
                 binding
                 if !state.menu.isEmpty {
                     menu
@@ -64,11 +62,7 @@ struct ControllerCard: View {
                         .help(mic.help)
                         .accessibilityLabel(mic.help)
                 }
-                if let motion = state.motionRate {
-                    Text(motion)
-                        .dishFont(.mono, tabular: true)
-                        .foregroundColor(DishTheme.muted)
-                }
+                ControllerCardMotionLeaf(slotId: state.id, hasMotion: state.hasMotion)
             }
             if let path = state.path {
                 PadPathSection(state: path, actions: pathActions)
@@ -78,8 +72,9 @@ struct ControllerCard: View {
         }
         .padding(DishSpace.s6)
         .background(DishTheme.surface)
-        .overlay(RoundedRectangle(cornerRadius: DishSize.cardRadius).stroke(state.stroke, lineWidth: DishSize.hairline))
-        .animation(.easeOut(duration: 0.2), value: state.stroke)
+        .overlay {
+            ControllerCardReportingBorderLeaf(slotId: state.id)
+        }
         .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius))
     }
 

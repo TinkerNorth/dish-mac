@@ -307,7 +307,7 @@ final class CapabilityMappersTests: XCTestCase {
         slot.boundConnectionId = nil
         slot.boundStatus = nil
         let chip = try XCTUnwrap(capabilityChips(for: slot, ForwardingFlags()).first)
-        XCTAssertEqual(chip.help, "Motion detected — forwarding to the host is on Click to turn it off for this controller.")
+        XCTAssertEqual(chip.help, "Motion detected: forwarding to the host is on Click to turn it off for this controller.")
         XCTAssertFalse(chip.warning)
     }
 

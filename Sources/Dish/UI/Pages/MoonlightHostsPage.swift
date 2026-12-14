@@ -28,7 +28,7 @@ struct MoonlightHostsPage: View {
     var body: some View {
         let state = state
         ScrollView {
-            VStack(alignment: .leading, spacing: DishSpace.s8) {
+            LazyVStack(alignment: .leading, spacing: DishSpace.s8) {
                 ScanHeader(
                     title: state.foundTitle,
                     scanTitle: state.scan.title,
@@ -43,6 +43,7 @@ struct MoonlightHostsPage: View {
                 MoonlightList(state: state.list, addByAddress: openForm)
             }
             .dishGridColumn()
+            .padding(.bottom, DishSize.floatingClearance)
         }
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
         .onAppear { model.pageAppeared(.moonlightHosts) }

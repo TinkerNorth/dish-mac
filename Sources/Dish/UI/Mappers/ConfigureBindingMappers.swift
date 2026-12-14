@@ -60,6 +60,7 @@ struct DestinationSectionState: Equatable {
     /// Nil while there is somewhere to bind to.
     let empty: EmptyHostsState?
     let manage: String
+    let addPcLabel: String
 }
 
 struct EmptyHostsState: Equatable {
@@ -71,10 +72,18 @@ struct DestinationRowState: Equatable, Identifiable {
     let id: String
     let title: String
     let subtitle: String
+    let kindLabel: String
+    let latencyText: String?
+    let slotsText: String?
     let chip: ChipState
     let dot: Color
     let selected: Bool
-    let look: SelectionLook
+    let borderColor: Color
+    let fillColor: Color
+    let checkmarkGlyph: String
+    let checkmarkColor: Color
+    let moonlightStatus: String?
+    let moonlightApp: AppPickerState?
 }
 
 /// A pickable row's radio glyph, its ink and the row's fill, by whether it is picked.
@@ -103,12 +112,23 @@ struct FunctionSwitchState: Equatable, Identifiable {
     let title: String
     let detail: String
     let on: Bool
+    let offInSettingsLabel: String?
+    let goToSettingsLabel: String?
 
-    init(_ key: SlotSwitch, _ title: String, _ detail: String, on: Bool) {
+    init(
+        _ key: SlotSwitch,
+        _ title: String,
+        _ detail: String,
+        on: Bool,
+        offInSettingsLabel: String? = nil,
+        goToSettingsLabel: String? = nil
+    ) {
         self.key = key
         self.title = title
         self.detail = detail
         self.on = on
+        self.offInSettingsLabel = offInSettingsLabel
+        self.goToSettingsLabel = goToSettingsLabel
     }
 
     var id: String {
@@ -120,6 +140,22 @@ struct TouchpadPickState: Equatable {
     let title: String
     let options: [TouchpadPickOption]
     let selected: TouchpadPick
+    let offInSettingsLabel: String?
+    let goToSettingsLabel: String?
+
+    init(
+        title: String,
+        options: [TouchpadPickOption],
+        selected: TouchpadPick,
+        offInSettingsLabel: String? = nil,
+        goToSettingsLabel: String? = nil
+    ) {
+        self.title = title
+        self.options = options
+        self.selected = selected
+        self.offInSettingsLabel = offInSettingsLabel
+        self.goToSettingsLabel = goToSettingsLabel
+    }
 }
 
 struct EmulateSectionState: Equatable {
@@ -147,7 +183,7 @@ struct BindingBarState: Equatable {
     /// Present while the page opened on a binding.
     let unbind: String?
     let hint: String
-    let cancel: String
+    let cancel: String?
     let apply: String
     let applyEnabled: Bool
 }
@@ -208,10 +244,13 @@ func destinationSection(
     _ slot: ControllerSlot,
     draft: BindingDraft,
     connections: [ConnectionSummary],
+    moonlight: MoonlightFacts? = nil,
     words: L10n = .app
 ) -> DestinationSectionState {
     let offered = bindableConnections(for: slot, in: connections)
-    let rows = offered.map { destinationRow($0, selected: draft.current.connectionId == $0.id, words: words) }
+    let rows = offered.map {
+        destinationRow($0, selected: draft.current.connectionId == $0.id, moonlight: moonlight, words: words)
+    }
     let satellites = zip(offered, rows).filter { $0.0.kind != .moonlight }.map(\.1)
     let hosts = zip(offered, rows).filter { $0.0.kind == .moonlight }.map(\.1)
     let empty = offered.isEmpty ? EmptyHostsState(title: words.noHostsFound, message: words.pairAHostThenBind(slot.name)) : nil
@@ -221,23 +260,44 @@ func destinationSection(
         moonlightTitle: words.moonlightHosts,
         moonlight: hosts,
         empty: empty,
-        manage: words.manageDestinations
+        manage: words.manageDestinations,
+        addPcLabel: words.addAPc
     )
 }
 
-private func destinationRow(_ summary: ConnectionSummary, selected: Bool, words: L10n) -> DestinationRowState {
+private func destinationRow(
+    _ summary: ConnectionSummary,
+    selected: Bool,
+    moonlight: MoonlightFacts?,
+    words: L10n
+) -> DestinationRowState {
+    let title = connectionTitle(summary)
     let subtitle = switch summary.kind {
     case .satellite, .bluetooth: connectionAddressLine(summary)
     case .moonlight: words.moonlightHostAt(summary.address)
     }
+    let latency = showsLatency(summary.live)
+        ? summary.latencyMs.map { words.latencyMs(Int($0.rounded())) }
+        : nil
+    let phase = moonlight?.phases[summary.id]
+    let selectedMoonlight = selected && summary.kind == .moonlight
+    let pickedApp = selectedMoonlight ? moonlight.flatMap { appPicker(summary.id, host: title, facts: $0, words: words) } : nil
     return DestinationRowState(
         id: summary.id,
-        title: connectionTitle(summary),
+        title: title,
         subtitle: subtitle,
+        kindLabel: summary.kind == .moonlight ? words.moonlightKind : words.satellite,
+        latencyText: latency,
+        slotsText: words.nOfN(summary.boundSlotIds.count, summary.maxControllers),
         chip: ChipState(text: linkStateText(summary.live, words: words), color: linkDotColor(summary.live)),
         dot: linkDotColor(summary.live),
         selected: selected,
-        look: selectionLook(selected: selected)
+        borderColor: selected ? DishTheme.primary : DishTheme.outlineStrong,
+        fillColor: selected ? DishTheme.chipFill : DishTheme.surface,
+        checkmarkGlyph: selected ? "checkmark.circle.fill" : "circle",
+        checkmarkColor: selected ? DishTheme.primary : DishTheme.muted,
+        moonlightStatus: selectedMoonlight ? moonlightStatusLine(summary, phase: phase, words: words) : nil,
+        moonlightApp: pickedApp
     )
 }
 
@@ -245,25 +305,70 @@ private func destinationRow(_ summary: ConnectionSummary, selected: Bool, words:
 
 /// A switch for each feature the pad has; the touchpad's pick offers the
 /// mouse only where the destination grants it.
-func functionsSection(_ candidate: ControllerSlot, words: L10n = .app) -> FunctionsSectionState {
-    let caps = candidate.capabilities
-    let choice = candidate.preferences
-    let rows: [(present: Bool, row: FunctionSwitchState)] = [
-        (caps.hasMotion, FunctionSwitchState(.motion, words.motion, words.motionSwitchDetail, on: choice.motion)),
-        (caps.hasRumble, FunctionSwitchState(.rumble, words.rumble, words.rumbleSwitchDetail, on: choice.rumble)),
-        (caps.hasMic, FunctionSwitchState(.mic, words.microphone, words.micCarriesYourVoice, on: choice.mic)),
-        (caps.hasSpeaker, FunctionSwitchState(.speaker, words.controllerSound, words.hostAudioPlaysOnThePad, on: choice.speaker))
-    ]
-    let switches = rows.filter(\.present).map(\.row)
-    let touchpad = caps.hasTouchpad
+func functionsSection(_ candidate: ControllerSlot, global: ForwardingFlags? = nil, words: L10n = .app) -> FunctionsSectionState {
+    let switches = buildFunctionSwitches(candidate, global: global, words: words)
+    let touchEnabled = global?.touchpad ?? true
+    let touchpad = candidate.capabilities.hasTouchpad
         ? TouchpadPickState(
             title: touchpadPickTitle(candidate, words: words),
             options: touchpadPickOptions(candidate, words: words),
-            selected: choice.touchpad
+            selected: candidate.preferences.touchpad,
+            offInSettingsLabel: touchEnabled ? nil : words.offInSettings,
+            goToSettingsLabel: touchEnabled ? nil : words.goToSettings
         )
         : nil
     let nothing = switches.isEmpty && touchpad == nil ? words.nothingToTune : nil
     return FunctionsSectionState(title: words.functionsSection, switches: switches, touchpad: touchpad, nothing: nothing)
+}
+
+private func buildFunctionSwitches(
+    _ candidate: ControllerSlot,
+    global: ForwardingFlags?,
+    words: L10n
+) -> [FunctionSwitchState] {
+    let caps = candidate.capabilities
+    let choice = candidate.preferences
+    var switches: [FunctionSwitchState] = []
+    if caps.hasMotion {
+        switches.append(functionSwitch(
+            .motion, words.motion, words.motionSwitchDetail, on: choice.motion, globalOn: global?.motion, words: words
+        ))
+    }
+    if caps.hasRumble {
+        switches.append(functionSwitch(
+            .rumble, words.rumble, words.rumbleSwitchDetail, on: choice.rumble, globalOn: global?.rumble, words: words
+        ))
+    }
+    if caps.hasMic {
+        switches.append(functionSwitch(
+            .mic, words.microphone, words.micCarriesYourVoice, on: choice.mic, globalOn: global?.mic, words: words
+        ))
+    }
+    if caps.hasSpeaker {
+        switches.append(functionSwitch(
+            .speaker, words.controllerSound, words.hostAudioPlaysOnThePad, on: choice.speaker, globalOn: global?.speaker, words: words
+        ))
+    }
+    return switches
+}
+
+private func functionSwitch(
+    _ key: SlotSwitch,
+    _ title: String,
+    _ detail: String,
+    on: Bool,
+    globalOn: Bool?,
+    words: L10n
+) -> FunctionSwitchState {
+    let allowed = globalOn ?? true
+    return FunctionSwitchState(
+        key,
+        title,
+        detail,
+        on: on,
+        offInSettingsLabel: allowed ? nil : words.offInSettings,
+        goToSettingsLabel: allowed ? nil : words.goToSettings
+    )
 }
 
 /// The draft event a function switch sends.
@@ -317,75 +422,8 @@ func bindingBar(_ draft: BindingDraft, progress: ApplyProgress, words: L10n = .a
     )
 }
 
-// MARK: - The apply overlay
-
 private func destinationName(_ draft: BindingDraft?, _ inputs: BindingInputs) -> String {
     let id = draft?.current.connectionId
     let summary = inputs.connections.first { $0.id == id }
     return summary.map(connectionTitle) ?? id ?? ""
-}
-
-/// The overlay's steps and outcome for a run: nil while none runs or waits
-/// to be dismissed.
-func applyOverlay(_ progress: ApplyProgress, pad: String, host: String, words: L10n = .app) -> ApplyOverlayState? {
-    switch progress {
-    case .idle: nil
-    case .running(.binding): overlay(steps: (.active, .pending), result: nil, cancel: words.cancel, close: nil, words: words)
-    case .running(.applyingOnHost): overlay(steps: (.done, .active), result: nil, cancel: nil, close: nil, words: words)
-    case .done: overlay(
-            steps: (.done, .done),
-            result: landedLine(pad: pad, host: host, words: words),
-            cancel: nil,
-            close: words.done,
-            words: words
-        )
-    case let .failed(failure): failedOverlay(failure, pad: pad, host: host, words: words)
-    }
-}
-
-private func landedLine(pad: String, host: String, words: L10n) -> ApplyResultLine {
-    ApplyResultLine(text: words.controllerBound(pad, host), color: DishTheme.success)
-}
-
-private func failedOverlay(_ failure: ApplyFailure, pad: String, host: String, words: L10n) -> ApplyOverlayState {
-    let line = ApplyResultLine(text: failureLine(failure, pad: pad, host: host, words: words), color: DishTheme.error)
-    return overlay(steps: failedSteps(failure), result: line, cancel: nil, close: words.close, words: words)
-}
-
-private func overlay(
-    steps: (ApplyStepPhase, ApplyStepPhase),
-    result: ApplyResultLine?,
-    cancel: String?,
-    close: String?,
-    words: L10n
-) -> ApplyOverlayState {
-    ApplyOverlayState(
-        eyebrow: words.applyingEyebrow,
-        heading: words.applyingBinding,
-        message: words.sendingEachSetting,
-        steps: [
-            ApplyStepRow(id: 0, title: words.binding, phase: steps.0),
-            ApplyStepRow(id: 1, title: words.applyingOnTheHost, phase: steps.1)
-        ],
-        result: result,
-        cancel: cancel,
-        close: close
-    )
-}
-
-/// The step that was running when the run failed is the one that failed.
-private func failedSteps(_ failure: ApplyFailure) -> (ApplyStepPhase, ApplyStepPhase) {
-    switch failure {
-    case .cancelled, .padGone: (.failed, .pending)
-    case .hostUnreachable, .rejected: (.done, .failed)
-    }
-}
-
-func failureLine(_ failure: ApplyFailure, pad: String, host: String, words: L10n = .app) -> String {
-    switch failure {
-    case .hostUnreachable: words.couldNotReach(host)
-    case .rejected: words.refusedTheBinding(host)
-    case .padGone: words.noLongerAvailable(pad)
-    case .cancelled: words.applyCancelled
-    }
 }

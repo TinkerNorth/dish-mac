@@ -32,47 +32,78 @@ package extension AppModel {
             .store(in: &cancellables)
     }
 
-    internal func openBindingDraft(slotId: String) {
-        shellFacts.binding.draft = BindingDraft(slotId: slotId, original: currentChoice(slotId))
+    internal func openBindingDraft(slotId: String, allowPreselect: Bool = true) {
+        let resolvedId = resolveCurrentSlotId(slotId)
+        bindingDraftAppearDepth += 1
+        if allowPreselect,
+           let existing = bindingFacts.draft,
+           resolveCurrentSlotId(existing.slotId) == resolvedId
+        {
+            refreshCandidate(slots: slots)
+            return
+        }
+        resetBindingDraft(slotId: resolvedId, allowPreselect: allowPreselect)
+    }
+
+    internal func resetBindingDraft(slotId: String, allowPreselect: Bool) {
+        let original = currentChoice(slotId)
+        let initial = smartInitialChoice(for: original, slotId: slotId, allowPreselect: allowPreselect)
+        bindingFacts.draft = BindingDraft(slotId: slotId, original: original, initial: initial)
         settleEndedApply()
         refreshCandidate(slots: slots)
     }
 
     /// Another page's draft becomes the one the candidate and the apply read.
     internal func adoptBindingDraft(_ draft: BindingDraft?) {
-        shellFacts.binding.draft = draft
+        bindingFacts.draft = draft
         refreshCandidate(slots: slots)
     }
 
-    internal func closeBindingDraft() {
-        shellFacts.binding.draft = nil
-        shellFacts.binding.candidate = nil
+    internal func closeBindingDraft(force: Bool = false) {
+        if force {
+            bindingDraftAppearDepth = 0
+        } else {
+            bindingDraftAppearDepth = max(0, bindingDraftAppearDepth - 1)
+            guard bindingDraftAppearDepth == 0 else { return }
+        }
+        bindingFacts.draft = nil
+        bindingFacts.candidate = nil
         settleEndedApply()
     }
 
     func editBinding(_ event: BindingDraftEvent) {
-        guard let draft = shellFacts.binding.draft else { return }
-        shellFacts.binding.draft = reduce(draft, event)
+        guard let draft = bindingFacts.draft else { return }
+        var next = reduce(draft, event)
+        if case let .chooseDestination(connectionId) = event,
+           let remembered = rememberedEmulateType(connectionId: connectionId, slotId: draft.slotId)
+        {
+            next = reduce(next, .chooseType(remembered))
+        }
+        bindingFacts.draft = next
         refreshCandidate(slots: slots)
     }
 
     func applyBinding(_ draft: BindingDraft) {
-        guard canApply(draft), let connectionId = draft.current.connectionId, !applyInFlight(shellFacts.binding.progress) else { return }
-        let attached = input.slots.contains { $0.id == draft.slotId }
+        let resolvedId = resolveCurrentSlotId(draft.slotId)
+        let resolvedDraft = draft.replacingSlotId(resolvedId)
+        guard canApply(resolvedDraft), let connectionId = resolvedDraft.current.connectionId,
+              !applyInFlight(bindingFacts.progress) else { return }
+        let attached = input.currentSlots.contains { $0.id == resolvedId }
         guard attached else { return advanceApply(.padGone) }
         let path = applyPath(connectionId)
-        let boundHere = hub.bindings[draft.slotId] == connectionId
-        shellFacts.binding.replaced = currentChoice(draft.slotId)
-        write(draft.current, slotId: draft.slotId)
+        let boundHere = hub.bindings[resolvedId] == connectionId
+        bindingFacts.replaced = currentChoice(resolvedId)
+        write(resolvedDraft.current, slotId: resolvedId)
         advanceApply(.started(path))
-        follow(path, slotId: draft.slotId, connectionId: connectionId, boundHere: boundHere)
+        follow(path, slotId: resolvedId, connectionId: connectionId, boundHere: boundHere)
     }
 
     /// Honoured only while the binding waits for its link: what was there
     /// before the apply is written back.
     func cancelApply() {
-        guard applyCancellable(shellFacts.binding.progress), let replaced = shellFacts.binding.replaced,
-              let slotId = shellFacts.binding.draft?.slotId else { return }
+        guard applyCancellable(bindingFacts.progress), let replaced = bindingFacts.replaced,
+              let rawSlotId = bindingFacts.draft?.slotId else { return }
+        let slotId = resolveCurrentSlotId(rawSlotId)
         bindingWatch.end()
         write(replaced, slotId: slotId)
         advanceApply(.cancelled)
@@ -82,19 +113,21 @@ package extension AppModel {
         advanceApply(.dismissed)
     }
 
-    /// The page's Unbind: the pad lets go and the draft starts over from no binding.
+    /// The page's Unbind: the pad lets go and the draft clears back to no destination.
     func unbindFromDraft() {
-        guard let slotId = shellFacts.binding.draft?.slotId else { return }
+        guard let rawSlotId = bindingFacts.draft?.slotId else { return }
+        let slotId = resolveCurrentSlotId(rawSlotId)
         unbind(slotId: slotId)
-        openBindingDraft(slotId: slotId)
+        resetBindingDraft(slotId: slotId, allowPreselect: false)
     }
 
     // MARK: - The draft's seed and candidate
 
     internal func currentChoice(_ slotId: String) -> BindingChoice {
-        let switches = slotPreferences.preferences(for: slotId)
-        let connectionId = hub.bindings[slotId]
-        let type = connectionId.flatMap { wifi.typeOverrides.typeFor(SlotKey(connectionId: $0, slotId: slotId)) }
+        let resolvedId = resolveCurrentSlotId(slotId)
+        let switches = slotPreferences.preferences(for: resolvedId)
+        let connectionId = hub.bindings[resolvedId]
+        let type = connectionId.flatMap { wifi.typeOverrides.typeFor(SlotKey(connectionId: $0, slotId: resolvedId)) }
         return BindingChoice(
             connectionId: connectionId,
             emulatedType: type,
@@ -106,11 +139,38 @@ package extension AppModel {
         )
     }
 
-    private func refreshCandidate(slots: [ControllerSlot]) {
-        let draft = shellFacts.binding.draft
-        let pad = draft.flatMap { draft in input.slots.first { $0.id == draft.slotId } }
-        guard let draft, let pad else { return shellFacts.binding.candidate = nil }
-        shellFacts.binding.candidate = candidateSlot(pad, draft.current, slots: slots)
+    private func smartInitialChoice(for original: BindingChoice, slotId: String, allowPreselect: Bool) -> BindingChoice {
+        guard allowPreselect, original.connectionId == nil else { return original }
+        let candidates = connections.filter { conn in
+            (conn.live == .connected || conn.live == .ready) && destinationHasRoom(conn, for: slotId)
+        }
+        guard candidates.count == 1, let single = candidates.first else { return original }
+        var preselected = original
+        preselected.connectionId = single.id
+        preselected.emulatedType = rememberedEmulateType(connectionId: single.id, slotId: slotId)
+        return preselected
+    }
+
+    private func destinationHasRoom(_ conn: ConnectionSummary, for slotId: String) -> Bool {
+        conn.kind == .moonlight || conn.boundSlotIds.contains(slotId) || conn.boundSlotIds.count < conn.maxControllers
+    }
+
+    private func rememberedEmulateType(connectionId: String, slotId: String) -> Int? {
+        let key = SlotKey(connectionId: connectionId, slotId: slotId)
+        return lastUsedEmulateTypes[key] ?? wifi.typeOverrides.typeFor(key)
+    }
+
+    internal func refreshCandidate(slots: [ControllerSlot]) {
+        let draft = bindingFacts.draft
+        let pad = draft.flatMap { openDraft in
+            let resolved = resolveCurrentSlotId(openDraft.slotId)
+            return input.slot(id: resolved)
+        }
+        guard let draft, let pad else {
+            bindingFacts.candidate = nil
+            return
+        }
+        bindingFacts.candidate = candidateSlot(pad, draft.current, slots: slots)
     }
 
     /// The pad as the choice would bind it: the slot's own facts, the
@@ -147,7 +207,11 @@ package extension AppModel {
     private func write(_ choice: BindingChoice, slotId: String) {
         writeSwitches(choice, slotId: slotId)
         guard let connectionId = choice.connectionId else { return unbind(slotId: slotId) }
-        writeType(choice.emulatedType, key: SlotKey(connectionId: connectionId, slotId: slotId))
+        let key = SlotKey(connectionId: connectionId, slotId: slotId)
+        writeType(choice.emulatedType, key: key)
+        if let type = choice.emulatedType {
+            lastUsedEmulateTypes[key] = type
+        }
         let boundHere = hub.bindings[slotId] == connectionId
         if boundHere {
             setEmulatedType(slotId: slotId, type: choice.emulatedType)
@@ -208,7 +272,10 @@ package extension AppModel {
             .filter(sessionIsUp)
             .map { _ in ApplyEvent.putSent }
         let padLeft = input.slotsPublisher
-            .filter { slots in !slots.contains { $0.id == slotId } }
+            .filter { [weak self] slots in
+                let targetId = self?.resolveCurrentSlotId(slotId) ?? slotId
+                return !slots.contains { $0.id == targetId }
+            }
             .map { _ in ApplyEvent.padGone }
         let confirmed = confirmations(slotId, on: connectionId)
         return [confirmed, rejected.eraseToAnyPublisher(), linkUp.eraseToAnyPublisher(), padLeft.eraseToAnyPublisher()]

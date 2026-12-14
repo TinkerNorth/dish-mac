@@ -15,7 +15,7 @@ package extension AppModel {
     /// Open the walk, pre-answered with `slotId` when that pad is attached;
     /// a pre-answered walk opens on Destination, which looks for hosts.
     func startSetup(seed slotId: String?) {
-        closeBindingDraft()
+        closeBindingDraft(force: true)
         let seed = slotId.flatMap(setupDraft)
         shellFacts.setup = SetupWizardState(seed: seed, hostKind: seed.flatMap { hostKind(of: $0) })
         adoptBindingDraft(seed)

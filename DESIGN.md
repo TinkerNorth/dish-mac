@@ -27,6 +27,7 @@ colour scheme with `preferredColorScheme`, and the tokens follow it.
 | `DishTheme.background` | `#060818` | `#F2F4F8` | Window body |
 | `DishTheme.surface` | `#0C1027` | `#FFFFFF` | Cards and rows |
 | `DishTheme.surfaceDim` | `#131A3A` | `#E7ECF6` | Recessed picker rows and icon tiles |
+| `DishTheme.surfaceFloating` | `#131A3A` | `#FFFFFF` | Floating bars, banners, and session chrome (D-82) |
 | `DishTheme.primary` | `#4FE3FF` | `#0D748E` | The accent (D-2 light contrast) |
 | `DishTheme.primaryDark` | `#2C93AD` | `#0A5E73` | Pressed and disabled accent |
 | `DishTheme.onPrimary` | `#060818` | `#FFFFFF` | Text on the accent |
@@ -34,6 +35,7 @@ colour scheme with `preferredColorScheme`, and the tokens follow it.
 | `DishTheme.muted` | `#93A0C8` | `#5A6680` | Secondary text and resting dots |
 | `DishTheme.mutedStrong` | `#7E8CB4` | `#4B566E` | Secondary labels needing higher contrast |
 | `DishTheme.outline` | accent @ 18 % | accent @ 20 % | Dividers and outlined chips (Increase Contrast D-60 lifts stroke alpha) |
+| `DishTheme.outlineStrong` | `#6C7799` | `#7E889D` | Interactive card borders and resting selection strokes |
 | `DishTheme.success` | `#22C55E` | `#197B39` | Live, charging, success toasts (D-2) |
 | `DishTheme.error` | `#FF6B5C` | `#C0392B` | Errors, a near-empty battery (D-2) |
 | `DishTheme.warning` | `#F59E0B` | `#916019` | Warnings, a low battery (D-2) |
@@ -54,7 +56,7 @@ Fills derived from the palette, named so no view multiplies an alpha itself:
 | `DishTheme.railActiveFill` | accent @ 14 % | accent @ 14 % | The rail item of the destination on screen |
 | `DishTheme.pillFill` | `#22C55E` @ 16 % | `#197B39` @ 16 % | The shell's live session pill (`DishColor.sessionPillFill`, D-69) |
 | `DishTheme.pillText` | `#E6ECFF` | `#0C1430` | Foreground text inside the live session pill (`DishColor.sessionPillText`) |
-| `DishTheme.micChipLive` | `#FF6B5C` | `#C0392B` | Live microphone mute chip accent |
+| `DishTheme.micChipLive` | `#FF6B5C` | `#9C271B` | Live microphone mute chip accent |
 | `DishTheme.scrim` | `#060818` @ 80 % | `#060818` @ 56 % | The wash under an in-page overlay |
 
 The one hue beyond the accent, kept for donations (`pulse`):
@@ -140,12 +142,16 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.wideBreakpoint` | 1040 | Two-column Settings content-pane breakpoint (D-80 Law 5) |
 | `DishSize.bindingTwoColumnBreakpoint` | 720 | Two-column BindingEditor content-pane breakpoint (D-80 Law 5) |
 | `DishSize.hairline` | 1 | A divider or a kit component's stroke |
+| `DishSize.selectedStroke` | 1.5 | Active selection border stroke on interactive picker rows (D-82) |
 | `DishSize.statusDot` | 8 | Standard status indicator dot diameter |
 | `DishSize.glyphMd` | 20 | Medium icon glyph size |
 | `DishSize.buttonSpinner` | 12 | A spinner inside a button or beside an eyebrow |
 | `DishSize.chipRadius` | 6 | A chip's, the pill's and a rail item's corner (`DishRadius.chip`) |
 | `DishSize.tileRadius` | 6 | Card icon tile corner (`DishRadius.tile`) |
 | `DishSize.cardRadius` | 18 | A card's corner (`DishRadius.card`) |
+| `DishSize.floatingRadius` | 24 | Floating bottom bar and toast corner (`DishRadius.floating`, D-82) |
+| `DishSize.floatingBarMaxWidth` | 520 | Floating bottom bar and toast maximum width (`DishLayout.floatingBarMaxWidth`, D-82) |
+| `DishSize.floatingClearance` | 88 | Comfortable bottom scroll inset below final content so floating chrome never clips |
 | `DishSize.slotMeterHeight` | 6 | Adaptive slot-meter track height (D-75) |
 | `DishSize.chipDash` | 3 | The dashed outline of a capability the pad lacks |
 | `DishSize.overlayWidth` | 380 | Minimum width of in-page overlays and the live-session popover |

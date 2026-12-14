@@ -22,7 +22,7 @@ final class ConnectionHub {
     }
 
     /// slotId -> connectionId
-    private(set) var bindings: [String: String] = [:] {
+    var bindings: [String: String] = [:] {
         didSet { bindingsSubject.send(bindings) }
     }
 
@@ -46,15 +46,15 @@ final class ConnectionHub {
         var verifiedIds: Set<String> = []
     }
 
-    private let wifi: WifiConnectionManager
+    let wifi: WifiConnectionManager
     private let store: ConnectionStore
-    private let moonlight: MoonlightConnectionManager?
+    let moonlight: MoonlightConnectionManager?
     /// The satellite bindings kept across restarts; a Moonlight host's live
     /// in its manager's store.
-    private let memory: BindingMemoryStore
+    let memory: BindingMemoryStore
     /// The pads whose standing binding was already tried while they stay
     /// attached, so a refused one is not retried by every emission.
-    private var restoreTried: Set<String> = []
+    var restoreTried: Set<String> = []
     private var cancellables = Set<AnyCancellable>()
     private var perConnCancellables: [String: AnyCancellable] = [:]
     private var perHostCancellables: [String: AnyCancellable] = [:]
@@ -172,7 +172,7 @@ final class ConnectionHub {
     ///
     /// Mirrors the Android `staleSatelliteIds` derivation in
     /// `SatelliteConnectionManager.kt`.
-    private func rebuild(pool: [String: WifiConnection]? = nil) {
+    func rebuild(pool: [String: WifiConnection]? = nil) {
         let pool = pool ?? wifi.connections
         let remembered = Dictionary(uniqueKeysWithValues: store.remembered().map { ($0.id, $0) })
         let discoveredIds = Set(wifi.discoveredServers.map(\.id))
@@ -409,7 +409,7 @@ extension ConnectionHub {
     /// One record per pad, of one kind: a satellite's in `wifi_binding_list`,
     /// a host's in `moonlight_binding_list`, so a pad that moved between the
     /// kinds is never restored to both.
-    private func remember(slotId: String, connectionId: String) {
+    func remember(slotId: String, connectionId: String) {
         let pick = wifi.typeOverrides.typeFor(SlotKey(connectionId: connectionId, slotId: slotId))
         if Self.isMoonlight(connectionId) {
             rememberOnHost(slotId: slotId, hostId: connectionId, pick: pick)

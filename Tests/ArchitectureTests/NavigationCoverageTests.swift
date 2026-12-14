@@ -56,8 +56,8 @@ final class NavigationCoverageTests: XCTestCase {
     func testTheSweepSeesEveryDestinationAndPage() throws {
         XCTAssertEqual(try destinations, ["home", "controllers", "connections", "settings"])
         let seenPages = try pages
-        XCTAssertTrue(seenPages.contains("controller"), "the sweep must read ControllerPage")
-        XCTAssertTrue(seenPages.contains("bindingEditor"), "the sweep must read BindingEditorPage")
+        XCTAssertTrue(seenPages.contains("controller"), "the sweep must read unified ControllerPage")
+        XCTAssertFalse(seenPages.contains("bindingEditor"), "bindingEditor is unified into ControllerPage (D-82)")
         XCTAssertTrue(seenPages.contains("pcDetail"), "the sweep must read PcDetailPage")
         XCTAssertTrue(seenPages.contains("support"), "the sweep must read SupportPage")
     }

@@ -105,7 +105,7 @@ final class SlotMappersTests: XCTestCase {
         let caps = ControllerCapabilities(hasMotion: true)
         XCTAssertEqual(
             capabilityChips(caps, ForwardingFlags(motion: true)),
-            [CapabilityChipModel(label: "Gyro", on: true, available: true, help: "Motion detected — forwarding to the host is on")]
+            [CapabilityChipModel(label: "Gyro", on: true, available: true, help: "Motion detected: forwarding to the host is on")]
         )
         XCTAssertEqual(
             capabilityChips(caps, ForwardingFlags(motion: false)),

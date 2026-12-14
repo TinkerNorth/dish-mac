@@ -40,7 +40,7 @@ struct ControllerTileVisual {
 }
 
 /// 340 pt deterministic Mac controller content tile (minHeight 198 pt Default / 224 pt Large).
-struct HomeControllerCard: View {
+struct HomeControllerCard<RatesContent: View>: View {
 
     let visual: ControllerTileVisual
     let buttonsFocusable: Bool
@@ -48,6 +48,7 @@ struct HomeControllerCard: View {
     let onFix: () -> Void
     let onKeyAction: () -> Void
     let onConfigure: () -> Void
+    @ViewBuilder let ratesContent: (CGFloat) -> RatesContent
 
     @Environment(\.dishTextSize) private var textSize
 
@@ -211,28 +212,7 @@ struct HomeControllerCard: View {
                 .foregroundColor(DishTheme.muted)
                 .frame(width: labelCol, alignment: .leading)
                 .lineLimit(1)
-            HStack(spacing: DishSpace.s2) {
-                Image(systemName: "gamecontroller")
-                    .dishFont(.caption)
-                    .foregroundColor(DishTheme.muted)
-                Text(visual.padRate)
-                    .dishFont(.monoDetail, tabular: true)
-                    .foregroundColor(DishTheme.onSurface)
-                    .lineLimit(1)
-            }
-            .frame(minWidth: labelCol, alignment: .leading)
-            if let motionRate = visual.motionRate {
-                HStack(spacing: DishSpace.s2) {
-                    Image(systemName: "gyroscope")
-                        .dishFont(.caption)
-                        .foregroundColor(DishTheme.muted)
-                    Text(motionRate)
-                        .dishFont(.monoDetail, tabular: true)
-                        .foregroundColor(DishTheme.onSurface)
-                        .lineLimit(1)
-                }
-                .frame(minWidth: labelCol, alignment: .leading)
-            }
+            ratesContent(labelCol)
             Spacer(minLength: 0)
         }
         .frame(minHeight: factHeight)
@@ -290,6 +270,59 @@ struct HomeControllerCard: View {
             }
         }
         .frame(minHeight: targetHeight)
+    }
+}
+
+extension HomeControllerCard where RatesContent == HomeControllerRatesRow {
+    init(
+        visual: ControllerTileVisual,
+        buttonsFocusable: Bool,
+        onOpen: @escaping () -> Void,
+        onFix: @escaping () -> Void,
+        onKeyAction: @escaping () -> Void,
+        onConfigure: @escaping () -> Void
+    ) {
+        self.visual = visual
+        self.buttonsFocusable = buttonsFocusable
+        self.onOpen = onOpen
+        self.onFix = onFix
+        self.onKeyAction = onKeyAction
+        self.onConfigure = onConfigure
+        ratesContent = { colWidth in
+            HomeControllerRatesRow(padRate: visual.padRate, motionRate: visual.motionRate, columnWidth: colWidth)
+        }
+    }
+}
+
+/// Pure Kit rate badges for `HomeControllerCard`, also driven by `HomeControllerRatesLeaf` (D-82).
+struct HomeControllerRatesRow: View {
+    let padRate: String
+    let motionRate: String?
+    let columnWidth: CGFloat
+
+    var body: some View {
+        HStack(spacing: DishSpace.s2) {
+            Image(systemName: "gamecontroller")
+                .dishFont(.caption)
+                .foregroundColor(DishTheme.muted)
+            Text(padRate)
+                .dishFont(.monoDetail, tabular: true)
+                .foregroundColor(DishTheme.onSurface)
+                .lineLimit(1)
+        }
+        .frame(minWidth: columnWidth, alignment: .leading)
+        if let motionRate {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: "gyroscope")
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+                Text(motionRate)
+                    .dishFont(.monoDetail, tabular: true)
+                    .foregroundColor(DishTheme.onSurface)
+                    .lineLimit(1)
+            }
+            .frame(minWidth: columnWidth, alignment: .leading)
+        }
     }
 }
 

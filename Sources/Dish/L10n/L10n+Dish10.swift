@@ -463,4 +463,26 @@ extension L10n {
     var aboutAndSupportDishSection: String {
         catalog.text("About and Support Dish")
     }
+
+    // MARK: - Unified Controller & Binding Flow (D-82)
+
+    var addAPc: String {
+        catalog.text("Add a PC")
+    }
+
+    var thisController: String {
+        catalog.text("This controller")
+    }
+
+    var offInSettings: String {
+        catalog.text("Off in Settings")
+    }
+
+    var goToSettings: String {
+        catalog.text("Go to Settings")
+    }
+
+    var moonlightKind: String {
+        catalog.text("Moonlight")
+    }
 }

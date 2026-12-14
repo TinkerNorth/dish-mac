@@ -41,7 +41,7 @@ extension GameControllerInput {
         let id = slotId(for: controller)
         let gate = admit(controller, id: id)
         let feed = processor.feed(for: id)
-        let firstSight = !slots.contains { $0.id == id }
+        let firstSight = !currentSlots.contains { $0.id == id }
         recordSlot(id: id, controller: controller, capabilities: Self.profileCapabilities(controller), family: Self.family(of: controller))
         if firstSight {
             Self.logProfile(subject: id, choice: choice, resolved: resolved, adopted: true)

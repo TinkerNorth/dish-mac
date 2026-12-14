@@ -187,8 +187,10 @@ extension GameControllerInput {
 
     /// An unchanged reading is not written back, so the slots do not republish.
     func showBattery(_ reading: BatteryReading, onSlot slotId: String) {
-        guard let index = slots.firstIndex(where: { $0.id == slotId }), slots[index].battery != reading else { return }
-        slots[index].battery = reading
+        mutateSlots { list in
+            guard let index = list.firstIndex(where: { $0.id == slotId }), list[index].battery != reading else { return }
+            list[index].battery = reading
+        }
     }
 
     /// A controller's own battery for the wire, `level` in 0...1: none when

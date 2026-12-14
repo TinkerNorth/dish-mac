@@ -71,37 +71,37 @@
         }
       }
     },
-    "%@ detected — forwarding to the host is on": {
+    "%@ detected: forwarding to the host is on": {
       "comment": "Chip tooltip; the argument is the feature name.",
       "localizations": {
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ otkriven — prosljeđivanje hostu je uključeno"
+            "value": "%@ otkriven: prosljeđivanje hostu je uključeno"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ erkannt — Weiterleitung an den Host ist an"
+            "value": "%@ erkannt: Weiterleitung an den Host ist an"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ detectado — el reenvío al host está activado"
+            "value": "%@ detectado: el reenvío al host está activado"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ détecté — la transmission vers l'hôte est activée"
+            "value": "%@ détecté : la transmission vers l'hôte est activée"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ detectado — o encaminhamento para o host está ligado"
+            "value": "%@ detectado: o encaminhamento para o host está ligado"
           }
         }
       }
@@ -3271,6 +3271,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adicionar controle"
+          }
+        }
+      }
+    },
+    "Add a PC": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj računar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir una PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar um PC"
           }
         }
       }
@@ -12207,6 +12241,40 @@
         }
       }
     },
+    "Go to Settings": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idi na Postavke"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu den Einstellungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a Ajustes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aller aux Réglages"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir para Ajustes"
+          }
+        }
+      }
+    },
     "Grab it from dish.tinkernorth.com, run the installer, and Dish will find it automatically.": {
       "comment": "The first-run welcome: install satellite body (one sentence of a paragraph).",
       "localizations": {
@@ -16045,6 +16113,40 @@
         }
       }
     },
+    "Moonlight": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moonlight"
+          }
+        }
+      }
+    },
     "Moonlight host": {
       "localizations": {
         "bs": {
@@ -19319,6 +19421,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desligado"
+          }
+        }
+      }
+    },
+    "Off in Settings": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isključeno u Postavkama"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Einstellungen aus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado en Ajustes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé dans Réglages"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativado nos Ajustes"
           }
         }
       }
@@ -28709,6 +28845,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta compilação não traz endereço para relatórios de falha, então nada é enviado, seja qual for a posição do botão."
+          }
+        }
+      }
+    },
+    "This controller": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ovaj kontroler"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Controller"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este control"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette manette"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este controle"
           }
         }
       }

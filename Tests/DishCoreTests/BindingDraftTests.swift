@@ -89,4 +89,34 @@ final class BindingDraftTests: XCTestCase {
         XCTAssertFalse(fresh.mic)
         XCTAssertTrue(fresh.speaker)
     }
+
+    func testSmartInitialPreselectionKeepsOriginalSeparateAndIsCleanUntilEdited() {
+        let original = BindingChoice()
+        let preselected = BindingChoice(connectionId: "den", emulatedType: 1)
+        let smart = BindingDraft(slotId: "pad", original: original, initial: preselected)
+        XCTAssertNil(smart.original.connectionId)
+        XCTAssertEqual(smart.current.connectionId, "den")
+        XCTAssertEqual(smart.current.emulatedType, 1)
+        XCTAssertFalse(isDirty(smart))
+        XCTAssertTrue(canApply(smart))
+        let changed = reduce(smart, .chooseDestination("loft"))
+        XCTAssertTrue(isDirty(changed))
+        let reset = reduce(changed, .reset)
+        XCTAssertEqual(reset.current, preselected)
+        XCTAssertFalse(isDirty(reset))
+    }
+
+    func testReplacingSlotIdAndSyncingSwitchesPreserveDraftState() {
+        let dirty = reduce(draft, .chooseDestination("loft"))
+        let rebound = dirty.replacingSlotId("hid:057e:2009")
+        XCTAssertEqual(rebound.slotId, "hid:057e:2009")
+        XCTAssertEqual(rebound.current.connectionId, "loft")
+        XCTAssertEqual(rebound.original.connectionId, "den")
+        XCTAssertTrue(isDirty(rebound))
+        let synced = rebound.syncingSwitches(motion: false, rumble: false, touchpad: .mouse, mic: true, speaker: false)
+        XCTAssertFalse(synced.original.motion)
+        XCTAssertFalse(synced.initial.motion)
+        XCTAssertFalse(synced.current.motion)
+        XCTAssertTrue(isDirty(synced))
+    }
 }

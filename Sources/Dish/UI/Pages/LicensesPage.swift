@@ -10,7 +10,7 @@ struct LicensesPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DishSpace.s5) {
+            LazyVStack(alignment: .leading, spacing: DishSpace.s5) {
                 switch state {
                 case let .missing(title, body):
                     EmptyStateCard(title: title, message: body)
@@ -25,6 +25,7 @@ struct LicensesPage: View {
             }
             .textSelection(.enabled)
             .dishReadingColumn()
+            .padding(.bottom, DishSize.floatingClearance)
         }
     }
 }

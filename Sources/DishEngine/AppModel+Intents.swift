@@ -56,40 +56,56 @@ package extension AppModel {
     /// in, become the descriptor's claims, and its family picks the catalog
     /// type it is emulated as.
     func bind(slotId: String, connectionId: String) {
-        let pad = input.slots.first { $0.id == slotId }
-        let capabilities = (pad?.capabilities ?? .none).withAudio(audio.routes.state[slotId]?.function)
-        hub.bind(slotId: slotId, connectionId: connectionId, capabilities: capabilities, family: pad?.family ?? .other)
+        let resolvedId = resolveCurrentSlotId(slotId)
+        let pad = input.slot(id: resolvedId)
+        let capabilities = (pad?.capabilities ?? .none).withAudio(audio.routes.state[resolvedId]?.function)
+        hub.bind(slotId: resolvedId, connectionId: connectionId, capabilities: capabilities, family: pad?.family ?? .other)
+    }
+
+    func undoUnbindAndBind(slotId: String, connectionId: String) {
+        let resolvedId = resolveCurrentSlotId(slotId)
+        bind(slotId: resolvedId, connectionId: connectionId)
+        if setupFacts == nil, bindingDraftAppearDepth > 0,
+           let draft = bindingFacts.draft, resolveCurrentSlotId(draft.slotId) == resolvedId
+        {
+            resetBindingDraft(slotId: resolvedId, allowPreselect: false)
+        }
     }
 
     func unbind(slotId: String) {
-        hub.unbind(slotId: slotId)
+        hub.unbind(slotId: resolveCurrentSlotId(slotId))
     }
 
     /// Flip one of a controller's own switches; the global one in Settings
-    /// still outranks it.
+    /// still outranks it. Also synchronizes any open controller draft (outside
+    /// setup) so a subsequent Bind/Apply never reverts immediate M-2 toggles.
     func setSlotSwitch(_ feature: SlotSwitch, on: Bool, slotId: String) {
+        let resolvedId = resolveCurrentSlotId(slotId)
         switch feature {
-        case .motion: slotPreferences.setMotion(on, for: slotId)
-        case .rumble: slotPreferences.setRumble(on, for: slotId)
-        case .touchpad: slotPreferences.setTouchpad(on, for: slotId)
+        case .motion: slotPreferences.setMotion(on, for: resolvedId)
+        case .rumble: slotPreferences.setRumble(on, for: resolvedId)
+        case .touchpad: slotPreferences.setTouchpad(on, for: resolvedId)
         case .mic:
-            slotPreferences.setMic(on, for: slotId)
+            slotPreferences.setMic(on, for: resolvedId)
             if on {
                 audio.requestMicrophoneLeave()
             }
-        case .speaker: slotPreferences.setSpeaker(on, for: slotId)
+        case .speaker: slotPreferences.setSpeaker(on, for: resolvedId)
         }
+        syncImmediateSwitchesToDraft(slotId: resolvedId)
     }
 
     /// The touchpad's pick: the pad render, the host's mouse, or off. A
     /// pick that changes the session's desire re-PUTs the session.
     func setTouchpadPick(_ pick: TouchpadPick, slotId: String) {
-        slotPreferences.setTouchpadPick(pick, for: slotId)
+        let resolvedId = resolveCurrentSlotId(slotId)
+        slotPreferences.setTouchpadPick(pick, for: resolvedId)
+        syncImmediateSwitchesToDraft(slotId: resolvedId)
     }
 
     /// Mute or unmute one controller's microphone; muted sends nothing.
     func setMicMuted(_ muted: Bool, slotId: String) {
-        audio.mutes.setMuted(muted, for: slotId)
+        audio.mutes.setMuted(muted, for: resolveCurrentSlotId(slotId))
     }
 
     /// The header chip's click: every live microphone mutes together, every
@@ -100,7 +116,29 @@ package extension AppModel {
 
     /// Emulate the bound pad as `type`, or as its own family again for nil.
     func setEmulatedType(slotId: String, type: Int?) {
-        let pad = input.slots.first { $0.id == slotId }
-        hub.setEmulatedType(slotId: slotId, type: type, family: pad?.family ?? .other)
+        let resolvedId = resolveCurrentSlotId(slotId)
+        let pad = input.slot(id: resolvedId)
+        if let cid = hub.bindings[resolvedId] {
+            let key = SlotKey(connectionId: cid, slotId: resolvedId)
+            if let type {
+                lastUsedEmulateTypes[key] = type
+            } else {
+                lastUsedEmulateTypes.removeValue(forKey: key)
+            }
+        }
+        hub.setEmulatedType(slotId: resolvedId, type: type, family: pad?.family ?? .other)
+    }
+
+    private func syncImmediateSwitchesToDraft(slotId: String) {
+        guard setupFacts == nil, let draft = bindingFacts.draft, resolveCurrentSlotId(draft.slotId) == slotId else { return }
+        let switches = slotPreferences.preferences(for: slotId)
+        bindingFacts.draft = draft.syncingSwitches(
+            motion: switches.motion,
+            rumble: switches.rumble,
+            touchpad: switches.touchpad,
+            mic: switches.mic,
+            speaker: switches.speaker
+        )
+        refreshCandidate(slots: slots)
     }
 }

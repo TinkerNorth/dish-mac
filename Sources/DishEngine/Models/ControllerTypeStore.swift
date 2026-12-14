@@ -42,4 +42,19 @@ package final class ControllerTypeStore: StateSource<[SlotKey: Int]> {
             current.filter { $0.key.connectionId != connectionId }
         }
     }
+
+    /// Twin-slot swaps keep any per-PC emulated type override on the new slot ID.
+    package func migrateSlot(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId else { return }
+        updateState { current in
+            var next = current
+            let matching = next.filter { $0.key.slotId == oldSlotId }
+            guard !matching.isEmpty else { return current }
+            for (key, type) in matching {
+                next.removeValue(forKey: key)
+                next[SlotKey(connectionId: key.connectionId, slotId: newSlotId)] = type
+            }
+            return next
+        }
+    }
 }

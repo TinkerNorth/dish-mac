@@ -33,15 +33,14 @@ struct ShellView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                shell
-                if navigation.state.showingWelcome {
-                    WelcomeView()
-                }
+        ZStack {
+            shell
+            if navigation.state.showingWelcome {
+                WelcomeView()
             }
-            .onAppear { updateWindowWidth(geo.size.width) }
-            .onChange(of: geo.size.width) { _, width in updateWindowWidth(width) }
+        }
+        .onMeasuredWidthChange { width in
+            updateWindowWidth(width)
         }
     }
 
@@ -98,7 +97,6 @@ struct ShellView: View {
         case .licenses: LicensesPage(state: licensesState).shellPage()
         case .moonlightHosts: MoonlightHostsPage().shellPage()
         case let .controller(slotId): ControllerPage(slotId: slotId).shellPage()
-        case let .bindingEditor(slotId): BindingEditorPage(slotId: slotId).shellPage()
         case let .pcDetail(connectionId): PcDetailPage(connectionId: connectionId).shellPage()
         case let .deadZones(slotId): DeadZonesPage(slotId: slotId).shellPage()
         case let .setup(seedSlotId): SetupPage(seedSlotId: seedSlotId).shellPage()

@@ -5,11 +5,12 @@ import DishCore
 import DishEngine
 import SwiftUI
 
-/// Immediate M-2 controller detail page (D-70): connection/battery/input path,
-/// family-accurate Steam 2015 (4-pick) / 2026 (3-pick) / PS touchpad picker,
-/// immediate per-controller switches (zero Save button, zero leave guard),
-/// 12-feature F1–F3 matrix, tuning/diagnostics links, and binding summary with
-/// Configure binding & split live-confirm / idle-Undo-toast Unbind (D-71).
+/// Unified single-page Controller & Binding view (D-82):
+/// Header + inline Input path (`Standard` | `Direct`), full-width bordered
+/// `Destination` + `Emulate as` beside live 12-feature `What carries` matrix,
+/// separated `THIS CONTROLLER` immediate M-2 switches & tuning, and pinned
+/// `BindingBar` (`Unbind` / `Discard` / filled `Bind` or `Apply`) with
+/// twin-slot alias tracking across `Standard <-> Direct` swaps.
 struct ControllerPage: View {
 
     @Environment(AppModel.self) var model
@@ -28,6 +29,7 @@ struct ControllerPage: View {
                 slots: model.slots,
                 connections: model.connections,
                 facts: model.bindingPageFacts,
+                moonlight: model.connectionsFacts.moonlight,
                 micPermitted: model.micPermitted
             ),
             words: words
@@ -42,7 +44,31 @@ struct ControllerPage: View {
         })
     }
 
+    private var leaveAsked: Binding<Bool> {
+        Binding(get: { navigation.state.pendingLeaveGuard != nil }, set: dismissedLeaveDialog)
+    }
+
     var body: some View {
+        let state = state
+        content(for: state)
+            .overlay {
+                if case let .loaded(detail) = state, let overlay = detail.overlay {
+                    ApplyOverlay(state: overlay, cancel: model.cancelApply) {
+                        closeOverlay(detail)
+                    }
+                }
+            }
+            .onChange(of: dirtyFlag(for: state)) { _, dirty in navigation.send(.guardLeave(dirty)) }
+            .onChange(of: model.bindingPageFacts.slotAliases) { _, aliases in syncTwinSlotId(aliases) }
+            .onAppear {
+                model.pageAppeared(.controller(slotId: slotId))
+                syncTwinSlotId(model.bindingPageFacts.slotAliases)
+            }
+            .onDisappear { model.pageDisappeared(.controller(slotId: slotId)) }
+    }
+
+    @ViewBuilder
+    private func content(for state: ControllerPageState) -> some View {
         switch state {
         case let .missing(title, message):
             EmptyStateCard(title: title, message: message)
@@ -54,26 +80,39 @@ struct ControllerPage: View {
     }
 
     private func loadedBody(_ detail: ControllerDetailLoadedState) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DishSpace.sectionGap) {
-                headerCard(detail)
-                bindingCard(detail)
-                immediateControlsCard(detail)
-                if let path = detail.path {
-                    pathCard(path, slotId: detail.id, deviceKey: detail.helpSupportDeviceKey)
-                }
-                matrixCard(detail)
-                toolsCard(detail)
+        VStack(spacing: 0) {
+            if let banner = detail.errorBanner {
+                ErrorBanner(message: banner, onDismiss: model.dismissApply)
+                    .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
+                    .padding(.horizontal, DishSpace.page)
+                    .padding(.top, DishSpace.s4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .dishReadingColumn()
+            ScrollView {
+                VStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+                    headerCard(detail)
+                    if let path = detail.path {
+                        pathCard(path, slotId: detail.id, deviceKey: detail.helpSupportDeviceKey)
+                    }
+                    bindingColumns(detail)
+                    thisController(detail)
+                }
+                .dishGridColumn()
+                .padding(.bottom, DishSpace.page)
+            }
+            Divider()
+            BindingBar(state: detail.bar, actions: barActions(detail))
         }
         .focusedSceneValue(\.focusedCardTarget, sceneTarget(for: detail))
+        .confirmationDialog(detail.leave.title, isPresented: leaveAsked, titleVisibility: .visible) {
+            Button(detail.leave.discard, role: .destructive) { navigation.send(.leaveGuard(.leave)) }
+            Button(detail.leave.keep, role: .cancel) { navigation.send(.leaveGuard(.stay)) }
+        } message: {
+            Text(detail.leave.message)
+        }
         .confirmationDialog(unbindDialogTitle(pendingUnbind), isPresented: unbindPresented, titleVisibility: .visible) {
             if let unbind = pendingUnbind {
-                Button(unbind.confirm, role: .destructive) {
-                    pendingUnbind = nil
-                    model.unbind(slotId: unbind.slotId)
-                }
+                Button(unbind.confirm, role: .destructive) { confirmUnbind(unbind) }
                 Button(unbind.cancel, role: .cancel) { pendingUnbind = nil }
             }
         } message: {
@@ -111,89 +150,6 @@ struct ControllerPage: View {
         )
     }
 
-    private func bindingCard(_ detail: ControllerDetailLoadedState) -> some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            SectionHeader(title: words.binding)
-            HStack {
-                VStack(alignment: .leading, spacing: DishSpace.s1) {
-                    Text(detail.binding.destinationName)
-                        .dishFont(.heading)
-                        .foregroundColor(DishTheme.onSurface)
-                    Text(detail.binding.emulatedAs)
-                        .dishFont(.caption)
-                        .foregroundColor(DishTheme.muted)
-                }
-                Spacer(minLength: DishSpace.s4)
-                Button(detail.binding.configureLabel) {
-                    navigation.send(.push(.bindingEditor(slotId: detail.id)))
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DishTheme.primary)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                if detail.binding.isBound {
-                    Button(detail.binding.unbindLabel, role: .destructive) {
-                        requestUnbind(detail)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                }
-            }
-        }
-        .padding(DishSpace.s6)
-        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
-        .overlay(
-            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
-                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
-        )
-    }
-
-    private func immediateControlsCard(_ detail: ControllerDetailLoadedState) -> some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            SectionHeader(title: detail.functions.title)
-            ForEach(detail.functions.switches) { row in
-                Toggle(isOn: Binding(get: { row.on }, set: { model.setSlotSwitch(row.key, on: $0, slotId: detail.id) })) {
-                    VStack(alignment: .leading, spacing: DishSpace.s1) {
-                        Text(row.title)
-                            .dishFont(.body)
-                            .foregroundColor(DishTheme.onSurface)
-                        Text(row.detail)
-                            .dishFont(.caption)
-                            .foregroundColor(DishTheme.muted)
-                    }
-                }
-                .toggleStyle(.switch)
-            }
-            if let touchpad = detail.functions.touchpad {
-                VStack(alignment: .leading, spacing: DishSpace.s3) {
-                    Text(touchpad.title)
-                        .dishFont(.body)
-                        .foregroundColor(DishTheme.onSurface)
-                    Picker(
-                        touchpad.title,
-                        selection: Binding(get: { touchpad.selected }, set: { model.setTouchpadPick($0, slotId: detail.id) })
-                    ) {
-                        ForEach(touchpad.options) { option in
-                            Text(option.label).tag(option.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                }
-            }
-            if let nothing = detail.functions.nothing {
-                Text(nothing)
-                    .dishFont(.detail)
-                    .foregroundColor(DishTheme.muted)
-            }
-        }
-        .padding(DishSpace.s6)
-        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
-        .overlay(
-            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
-                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
-        )
-    }
-
     private func pathCard(_ path: PadPathState, slotId: String, deviceKey: String?) -> some View {
         PadPathSection(
             state: path,
@@ -215,57 +171,87 @@ struct ControllerPage: View {
         )
     }
 
-    private func matrixCard(_ detail: ControllerDetailLoadedState) -> some View {
-        VStack(alignment: .leading, spacing: DishSpace.s3) {
-            SectionHeader(title: detail.matrixTitle)
-            ForEach(detail.matrix) { row in
-                HStack {
-                    Text(row.label)
-                        .dishFont(.detail)
-                        .foregroundColor(DishTheme.onSurface)
-                    Spacer(minLength: DishSpace.s4)
-                    Text(row.verdict)
-                        .dishFont(.caption)
-                        .foregroundColor(row.color)
+    private func bindingColumns(_ detail: ControllerDetailLoadedState) -> some View {
+        TwoColumnLayout(
+            breakpoint: DishSize.bindingTwoColumnBreakpoint,
+            leading: 1,
+            spacing: DishSpace.sectionGap,
+            singleColumnMaxWidth: DishSize.contentMaxReading,
+            maxGridWidth: DishSize.contentMaxGrid,
+            horizontalPadding: 0
+        ) {
+            VStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+                DestinationSection(
+                    state: detail.destination,
+                    pick: { model.editBinding(.chooseDestination($0)) },
+                    manage: { navigation.send(.select(.connections)) },
+                    pickApp: { hostId, appId in model.pickMoonlightApp(hostId, appId: appId) }
+                )
+                if let emulate = detail.emulate {
+                    EmulateSelectionSection(state: emulate) {
+                        model.editBinding(.chooseType($0))
+                    }
                 }
-                .help(row.help)
             }
+            ControllerMatrixCard(
+                title: detail.matrixTitle,
+                summary: detail.matrixSummary,
+                rows: detail.matrix
+            )
         }
-        .padding(DishSpace.s6)
-        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
-        .overlay(
-            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
-                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+    }
+
+    private func thisController(_ detail: ControllerDetailLoadedState) -> some View {
+        ThisControllerSection(
+            sectionTitle: detail.thisControllerTitle,
+            detail: detail,
+            setSwitch: { feature, on in model.setSlotSwitch(feature, on: on, slotId: detail.id) },
+            setTouchpad: { pick in model.setTouchpadPick(pick, slotId: detail.id) },
+            goToSettings: { navigation.send(.select(.settings)) },
+            openDeadZones: { navigation.send(.push(.deadZones(slotId: detail.id))) },
+            openInspector: { navigation.send(.push(.inspector(slotId: detail.id))) },
+            openCheckButtons: { navigation.send(.push(.checkButtons(slotId: detail.id))) },
+            openHelpSupport: { key in navigation.send(.push(.helpSupport(deviceKey: key))) }
         )
     }
 
-    private func toolsCard(_ detail: ControllerDetailLoadedState) -> some View {
-        FlowLayout(spacing: DishSpace.s4) {
-            Button(detail.deadZonesLabel) {
-                navigation.send(.push(.deadZones(slotId: detail.id)))
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-            Button(detail.inspectorLabel) {
-                navigation.send(.push(.inspector(slotId: detail.id)))
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-            if let check = detail.checkButtonsLabel {
-                Button(check) {
-                    navigation.send(.push(.checkButtons(slotId: detail.id)))
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-            }
-            if let key = detail.helpSupportDeviceKey {
-                Button(detail.helpSupportLabel) {
-                    navigation.send(.push(.helpSupport(deviceKey: key)))
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-            }
+    private func barActions(_ detail: ControllerDetailLoadedState) -> BindingBar.Actions {
+        BindingBar.Actions(
+            unbind: { requestUnbind(detail) },
+            cancel: { model.editBinding(.reset) },
+            apply: { model.applyBinding(detail.draft) }
+        )
+    }
+
+    private func dirtyFlag(for state: ControllerPageState) -> Bool {
+        guard case let .loaded(detail) = state else { return false }
+        return detail.dirty
+    }
+
+    private func syncTwinSlotId(_ aliases: [String: String]) {
+        let resolved = resolveAliasChain(slotId, aliases: aliases)
+        if resolved != slotId {
+            navigation.send(.rebindSlotId(from: slotId, to: resolved))
         }
+    }
+
+    private func dismissedLeaveDialog(_ shown: Bool) {
+        if !shown, navigation.state.pendingLeaveGuard != nil {
+            navigation.send(.leaveGuard(.stay))
+        }
+    }
+
+    private func closeOverlay(_ detail: ControllerDetailLoadedState) {
+        let landed = detail.popsOnClose
+        model.dismissApply()
+        if landed {
+            navigation.send(.pop)
+        }
+    }
+
+    private func confirmUnbind(_ unbind: UnbindConfirmation) {
+        pendingUnbind = nil
+        model.unbindFromDraft()
     }
 
     private func requestUnbind(_ detail: ControllerDetailLoadedState) {
@@ -278,11 +264,11 @@ struct ControllerPage: View {
             )
             return
         }
-        let previousConnection = detail.binding.boundConnectionId
-        model.unbind(slotId: detail.id)
+        let previousConnection = detail.draft.original.connectionId
+        model.unbindFromDraft()
         if let previousConnection {
             let undo = DishNotification.Action(label: words.undo) {
-                model.bind(slotId: detail.id, connectionId: previousConnection)
+                model.undoUnbindAndBind(slotId: detail.id, connectionId: previousConnection)
             }
             notifications.info(title: words.unboundToast(detail.name), action: undo, key: "unbind.\(detail.id)")
         }
@@ -295,8 +281,6 @@ struct ControllerPage: View {
             case .allow: model.setSlotSwitch(.mic, on: true, slotId: detail.id)
             case .useDirect: _ = model.pickInputPath(slotId: detail.id, .direct)
             case .checkButtons: navigation.send(.push(.checkButtons(slotId: detail.id)))
-            case .bind, .bindElsewhere, .tryAgain, .configureBinding:
-                navigation.send(.push(.bindingEditor(slotId: detail.id)))
             case .unbind: requestUnbind(detail)
             default: break
             }

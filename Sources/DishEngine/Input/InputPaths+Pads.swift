@@ -15,6 +15,9 @@ extension InputPaths {
     func hidPadArrived(_ arrival: HidPadArrival) {
         let candidate = arrival.candidate
         pads[arrival.slotId] = PathPad(arrival: arrival, name: candidate.name, gate: arrival.lane.gate)
+        if candidate.vendorId == DirectVendor.nintendo {
+            assignNintendoUnit(forPad: arrival.slotId, productId: candidate.productId)
+        }
         arrival.lane.useRemap(remapTable(for: candidate, in: remaps.state))
         scheduler.after(ms: Self.devcapsDelayMs) { [weak self] in self?.logDevcaps(arrival) }
         let byModel = candidate.model?.rule == .byModel
@@ -59,6 +62,7 @@ extension InputPaths {
 
     private func leaveToGameController(_ arrival: HidPadArrival) {
         pads.removeValue(forKey: arrival.slotId)
+        nintendoPadUnits.removeValue(forKey: arrival.slotId)
         reader.release(slotId: arrival.slotId)
         Self.log.info("DIRECT released id=\(arrival.slotId, privacy: .public): GameController reads it")
     }
@@ -83,6 +87,7 @@ extension InputPaths {
         guard let name = pads[slotId]?.arrival?.candidate.name else { return }
         reduce(slotId, .disconnected)
         pads.removeValue(forKey: slotId)
+        nintendoPadUnits.removeValue(forKey: slotId)
         rawRates.removeValue(forKey: slotId)
         rawHz.removeValue(forKey: slotId)
         lastWrites.removeValue(forKey: slotId)
@@ -137,6 +142,7 @@ extension InputPaths {
         let gate = makeGate(key: id)
         if let model = directModel(gameControllerCategory: category) {
             carriers[id] = PathCarrier(productId: model.productId, name: name, gate: gate, hasRumble: hasRumble)
+            assignNintendoUnit(forCarrier: id, productId: model.productId)
             scheduler.after(ms: CarrierFallbackRule.settleMs) { [weak self] in self?.carrierWindowClosed(id, gate: gate) }
             refreshOutputs()
             raiseCarrierAttention(id)
@@ -156,6 +162,7 @@ extension InputPaths {
 
     func gameControllerDetached(id: String, name: String) {
         if let carrier = carriers.removeValue(forKey: id) {
+            nintendoCarrierUnits.removeValue(forKey: id)
             let visible = carrier.gate.routed == .standard
             carrier.gate.route(nil)
             retireFallbackPad(id)

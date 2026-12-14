@@ -15,14 +15,14 @@ struct ControllersPage: View {
     @Environment(NavigationStore.self) var navigation
 
     private var state: ControllersPageState {
-        controllersPageState(slots: model.slots, surface: model.controllerSurfaceFacts)
+        controllersPageState(slots: model.slots, surface: model.controllerGridFacts)
     }
 
     var body: some View {
         let state = state
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: DishSpace.s5) {
+                LazyVStack(alignment: .leading, spacing: DishSpace.s5) {
                     if state.registering {
                         DishSpinner(size: DishSize.buttonSpinner)
                     }
@@ -32,8 +32,9 @@ struct ControllersPage: View {
                     }
                 }
                 .dishGridColumn()
+                .padding(.bottom, DishSize.floatingClearance)
             }
-            TelemetryFooter(rates: state.footer.rates, total: state.footer.total)
+            LiveTelemetryFooter()
         }
         .onAppear { model.pageAppeared(.controllers) }
         .onDisappear { model.pageDisappeared(.controllers) }

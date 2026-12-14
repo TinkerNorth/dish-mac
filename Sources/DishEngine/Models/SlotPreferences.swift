@@ -147,6 +147,18 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
         update(slotId) { $0.speaker = enabled }
     }
 
+    /// Twin-slot swaps carry controller-level switches across input-path changes.
+    package func migrate(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId, let carried = state[oldSlotId] else { return }
+        updateState { current in
+            var all = current
+            all.removeValue(forKey: oldSlotId)
+            all[newSlotId] = carried
+            return all
+        }
+        write(state)
+    }
+
     private func update(_ slotId: String, _ change: (inout SlotPreferences) -> Void) {
         var next = preferences(for: slotId)
         change(&next)

@@ -263,6 +263,19 @@ package final class DeadzonePreferenceStore: StateSource<[String: DeadzoneSettin
         }
     }
 
+    /// Twin-slot swaps carry dead-zone curves across input-path changes.
+    package func migrate(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId, let carried = state[oldSlotId] else { return }
+        defaults.removeObject(forKey: Self.keyPrefix + oldSlotId)
+        defaults.set(carried.storedJson, forKey: Self.keyPrefix + newSlotId)
+        updateState { current in
+            var next = current
+            next.removeValue(forKey: oldSlotId)
+            next[newSlotId] = carried
+            return next
+        }
+    }
+
     private static func read(_ defaults: UserDefaults) -> [String: DeadzoneSetting] {
         let stored = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix(keyPrefix) }
         var all: [String: DeadzoneSetting] = [:]
@@ -433,6 +446,14 @@ struct BindingMemoryStore {
 
     func forgetSatellite(_ satelliteId: String) {
         write(bindings().filter { $0.satelliteId != satelliteId })
+    }
+
+    func migrate(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId else { return }
+        let existing = bindings()
+        guard var carried = existing.first(where: { $0.slotId == oldSlotId }) else { return }
+        carried.slotId = newSlotId
+        write(existing.filter { $0.slotId != oldSlotId && $0.slotId != newSlotId } + [carried])
     }
 
     private func write(_ bindings: [RememberedSatelliteBinding]) {

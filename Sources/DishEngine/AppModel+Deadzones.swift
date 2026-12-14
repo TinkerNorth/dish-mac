@@ -28,18 +28,20 @@ package extension AppModel {
     }
 
     func setStickDeadzone(percent: Int, slotId: String) {
-        let current = deadzonePreferences.zones(for: slotId)
-        deadzonePreferences.setZones(current.withStickPercent(percent), for: slotId)
+        let resolvedId = resolveCurrentSlotId(slotId)
+        let current = deadzonePreferences.zones(for: resolvedId)
+        deadzonePreferences.setZones(current.withStickPercent(percent), for: resolvedId)
     }
 
     func setTriggerDeadzone(percent: Int, slotId: String) {
-        let current = deadzonePreferences.zones(for: slotId)
-        deadzonePreferences.setZones(current.withTriggerPercent(percent), for: slotId)
+        let resolvedId = resolveCurrentSlotId(slotId)
+        let current = deadzonePreferences.zones(for: resolvedId)
+        deadzonePreferences.setZones(current.withTriggerPercent(percent), for: resolvedId)
     }
 
     /// The pad's tuning is forgotten; the defaults apply again.
     func resetDeadzones(slotId: String) {
-        deadzonePreferences.reset(slotId)
+        deadzonePreferences.reset(resolveCurrentSlotId(slotId))
     }
 }
 

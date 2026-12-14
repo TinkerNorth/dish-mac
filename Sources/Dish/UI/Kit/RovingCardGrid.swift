@@ -16,6 +16,13 @@ func desktopCardGridColumns(
     return max(1, Int(floor((availableWidth + cardGap) / unit)))
 }
 
+private func makeDesktopCardColumns(_ count: Int) -> [GridItem] {
+    Array(
+        repeating: GridItem(.fixed(DishSize.desktopCardWidth), spacing: DishSpace.cardGap, alignment: .top),
+        count: max(1, count)
+    )
+}
+
 /// Pure arrow-key navigation across a desktop card grid (D-51):
 /// Left/Right move linearly across rows (mirrored in RTL); Up/Down move
 /// within the same column or land on the last card when the bottom row is
@@ -86,6 +93,7 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
     @State private var currentId: Item.ID?
     @State private var typeBuffer = ""
     @State private var gridColumns = 2
+    @State private var columns: [GridItem] = makeDesktopCardColumns(2)
 
     private var effectiveCurrentId: Item.ID? {
         if let currentId, items.contains(where: { $0.id == currentId }) {
@@ -96,10 +104,6 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
 
     var body: some View {
         let activeId = effectiveCurrentId
-        let columns = Array(
-            repeating: GridItem(.fixed(DishSize.desktopCardWidth), spacing: DishSpace.cardGap, alignment: .top),
-            count: max(1, gridColumns)
-        )
         LazyVGrid(columns: columns, alignment: .leading, spacing: DishSpace.cardGap) {
             ForEach(items) { item in
                 let isCurrent = item.id == activeId
@@ -110,13 +114,9 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
                     .contentShape(.focusEffect, .rect(cornerRadius: DishSize.cardRadius, style: .continuous))
             }
         }
-        .background(
-            GeometryReader { geo in
-                Color.clear
-                    .onAppear { updateColumns(for: geo.size.width) }
-                    .onChange(of: geo.size.width) { _, width in updateColumns(for: width) }
-            }
-        )
+        .onMeasuredWidthChange { width in
+            updateColumns(for: width)
+        }
         .onMoveCommand(perform: handleMove)
         .onKeyPress(keys: [.return, .space]) { _ in
             guard let id = effectiveCurrentId, let item = items.first(where: { $0.id == id }) else { return .ignored }
@@ -156,6 +156,7 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
         let count = desktopCardGridColumns(availableWidth: width)
         if count != gridColumns {
             gridColumns = count
+            columns = makeDesktopCardColumns(count)
         }
     }
 

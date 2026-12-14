@@ -6,101 +6,34 @@ import SwiftUI
 
 /// Diagnostics: what the app sees right now. Each satellite session's own
 /// account of itself, each controller down to the wire, and the flight
-/// recorder. Read-only: every figure is one the rest of the app already acts
-/// on, not a second measurement. The source ticks while the page shows.
+/// recorder. Scoped leaf sections isolate `@Observable` updates so neither
+/// `DiagnosticsPage` nor sibling sections invalidate on unrelated ticks (D-82).
 struct DiagnosticsPage: View {
 
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
-    @Environment(\.pasteboard) private var pasteboard
-    @State private var copied = false
 
     private let words = L10n.app
 
-    private var state: DiagnosticsPageState {
-        diagnosticsPageState(facts: model.shellFacts)
-    }
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: DishSpace.s8) {
                 Text(words.diagnosticsDetail)
                     .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 DiagnosticsMailSection()
-                cardsSection(words.controllerDatabase, .cards([state.controllerDb]))
-                cardsSection(words.hosts, state.hosts)
-                cardsSection(words.controllers, state.pads)
-                if let others = state.otherDevices {
-                    otherDevicesSection(others)
-                }
-                eventsSection
+                DiagnosticsControllerDbSection(inspect: inspect)
+                DiagnosticsHostsSection(inspect: inspect)
+                DiagnosticsPadsSection(inspect: inspect)
+                DiagnosticsOtherDevicesSection(inspect: inspect, helpSupport: helpSupport)
+                DiagnosticsEventsSection()
             }
             .dishReadingColumn()
+            .padding(.bottom, DishSize.floatingClearance)
         }
         .onAppear { model.pageAppeared(.diagnostics) }
         .onDisappear { model.pageDisappeared(.diagnostics) }
-    }
-
-    private func cardsSection(_ title: String, _ cards: DiagnosticsCards) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: title)
-            switch cards {
-            case let .empty(note):
-                emptyNote(note)
-            case let .cards(cards):
-                ForEach(cards) { card in
-                    DiagnosticsCard(state: card, inspectLabel: words.inspectInput, inspect: inspect)
-                }
-            }
-        }
-    }
-
-    /// The game devices GameController leaves out, under Android's note.
-    private func otherDevicesSection(_ others: OtherInputDevicesState) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: others.title)
-            emptyNote(others.note)
-            ForEach(others.cards) { card in
-                DiagnosticsCard(state: card, inspectLabel: words.inspectInput, inspect: inspect)
-                if let key = card.supportKey {
-                    Button(words.helpSupportThisController) { helpSupport(key) }
-                        .buttonStyle(DishOutlinedButtonStyle())
-                }
-            }
-        }
-    }
-
-    /// The newest lines, newest first; Copy takes all of them, oldest first.
-    private var eventsSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                SectionHeader(title: words.events)
-                Spacer()
-                if copied {
-                    Text(words.eventsCopied)
-                        .dishFont(.caption)
-                        .foregroundColor(DishTheme.success)
-                }
-                Button(words.copy, action: copyEvents)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(!state.canCopy)
-            }
-            ForEach(state.events) { event in
-                Text(event.text)
-                    .dishFont(.mono)
-                    .foregroundColor(DishTheme.onSurface)
-                    .textSelection(.enabled)
-            }
-        }
-    }
-
-    private func emptyNote(_ text: String) -> some View {
-        Text(text)
-            .dishFont(.detail)
-            .foregroundColor(DishTheme.muted)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func inspect(_ slotId: String) {
@@ -110,9 +43,124 @@ struct DiagnosticsPage: View {
     private func helpSupport(_ deviceKey: String) {
         navigation.send(.push(.helpSupport(deviceKey: deviceKey)))
     }
+}
 
-    private func copyEvents() {
-        pasteboard.copy(diagnosticsTranscript(facts: model.shellFacts))
-        copied = true
+private struct DiagnosticsControllerDbSection: View {
+    @Environment(AppModel.self) var model
+    let inspect: (String) -> Void
+    private let words = L10n.app
+
+    var body: some View {
+        let card = diagnosticsControllerDbCard(model.controllerDbFacts, words: words)
+        DiagnosticsCardsGroup(title: words.controllerDatabase, cards: .cards([card]), inspect: inspect)
+    }
+}
+
+private struct DiagnosticsHostsSection: View {
+    @Environment(AppModel.self) var model
+    let inspect: (String) -> Void
+    private let words = L10n.app
+
+    var body: some View {
+        let cards = diagnosticsHostCards(model.diagnosticsSnapshot.hosts, words: words)
+        DiagnosticsCardsGroup(title: words.hosts, cards: cards, inspect: inspect)
+    }
+}
+
+private struct DiagnosticsPadsSection: View {
+    @Environment(AppModel.self) var model
+    let inspect: (String) -> Void
+    private let words = L10n.app
+
+    var body: some View {
+        let cards = diagnosticsPadCards(model.diagnosticsSnapshot, words: words)
+        DiagnosticsCardsGroup(title: words.controllers, cards: cards, inspect: inspect)
+    }
+}
+
+private struct DiagnosticsOtherDevicesSection: View {
+    @Environment(AppModel.self) var model
+    let inspect: (String) -> Void
+    let helpSupport: (String) -> Void
+    private let words = L10n.app
+
+    var body: some View {
+        let others = otherInputDevicesState(model.diagnosticsSnapshot.inputDevices, words: words)
+        if let others {
+            VStack(alignment: .leading, spacing: DishSpace.s4) {
+                SectionHeader(title: others.title)
+                Text(others.note)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(others.cards) { card in
+                    DiagnosticsCard(state: card, inspectLabel: words.inspectInput, inspect: inspect)
+                    if let key = card.supportKey {
+                        Button(words.helpSupportThisController) { helpSupport(key) }
+                            .buttonStyle(DishOutlinedButtonStyle())
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct DiagnosticsEventsSection: View {
+    @Environment(AppModel.self) var model
+    @Environment(\.pasteboard) private var pasteboard
+    @State private var copied = false
+    private let words = L10n.app
+
+    var body: some View {
+        let events = model.diagnosticsEvents
+        let lines = diagnosticsEventLines(events, words: words)
+        let canCopy = !events.isEmpty
+        LazyVStack(alignment: .leading, spacing: DishSpace.s3) {
+            HStack(spacing: DishSpace.s5) {
+                SectionHeader(title: words.events)
+                Spacer()
+                if copied {
+                    Text(words.eventsCopied)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.success)
+                }
+                Button(words.copy) {
+                    pasteboard.copy(eventsTranscript(events, words: words))
+                    copied = true
+                }
+                .buttonStyle(DishOutlinedButtonStyle())
+                .disabled(!canCopy)
+            }
+            ForEach(lines) { event in
+                Text(event.text)
+                    .dishFont(.mono)
+                    .foregroundColor(DishTheme.onSurface)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+private struct DiagnosticsCardsGroup: View {
+    let title: String
+    let cards: DiagnosticsCards
+    let inspect: (String) -> Void
+    private let words = L10n.app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s4) {
+            SectionHeader(title: title)
+            switch cards {
+            case let .empty(note):
+                Text(note)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            case let .cards(list):
+                ForEach(list) { card in
+                    DiagnosticsCard(state: card, inspectLabel: words.inspectInput, inspect: inspect)
+                }
+            }
+        }
     }
 }

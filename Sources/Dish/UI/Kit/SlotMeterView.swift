@@ -53,24 +53,15 @@ struct SlotMeterView: View {
     }
 
     private var proportionalBar: some View {
-        GeometryReader { geo in
-            let totalWidth = geo.size.width
-            let yoursWidth = totalWidth * CGFloat(clampedYours) / CGFloat(safeMax)
-            let elsewhereWidth = totalWidth * CGFloat(clampedElsewhere) / CGFloat(safeMax)
-            ZStack(alignment: .leading) {
-                Capsule(style: .continuous)
-                    .fill(DishTheme.surfaceDim)
-                    .overlay(Capsule(style: .continuous).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
-                HStack(spacing: 0) {
-                    if clampedYours > 0 {
-                        Rectangle().fill(DishTheme.primary).frame(width: yoursWidth)
-                    }
-                    if clampedElsewhere > 0 {
-                        Rectangle().fill(DishTheme.mutedStrong).frame(width: elsewhereWidth)
-                    }
-                }
-                .clipShape(Capsule(style: .continuous))
+        ZStack(alignment: .leading) {
+            Capsule(style: .continuous)
+                .fill(DishTheme.surfaceDim)
+                .overlay(Capsule(style: .continuous).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
+            ProportionalSlotMeterLayout(yours: clampedYours, elsewhere: clampedElsewhere, maxSlots: safeMax) {
+                Rectangle().fill(DishTheme.primary)
+                Rectangle().fill(DishTheme.mutedStrong)
             }
+            .clipShape(Capsule(style: .continuous))
         }
         .frame(height: DishSize.slotMeterHeight)
     }
@@ -87,5 +78,33 @@ struct SlotMeterView: View {
 
     private func pipStroke(for index: Int) -> Color {
         index < clampedYours + clampedElsewhere ? .clear : DishTheme.outline
+    }
+}
+
+private struct ProportionalSlotMeterLayout: Layout {
+    let yours: Int
+    let elsewhere: Int
+    let maxSlots: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: proposal.width ?? DishSize.overlayWidth, height: DishSize.slotMeterHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let safeMax = CGFloat(max(DishSize.hairline, CGFloat(maxSlots)))
+        let yoursWidth = bounds.width * CGFloat(yours) / safeMax
+        let elsewhereWidth = bounds.width * CGFloat(elsewhere) / safeMax
+        if !subviews.isEmpty {
+            subviews[0].place(
+                at: bounds.origin,
+                proposal: ProposedViewSize(width: yoursWidth, height: bounds.height)
+            )
+        }
+        if subviews.count > 1 {
+            subviews[1].place(
+                at: CGPoint(x: bounds.minX + yoursWidth, y: bounds.minY),
+                proposal: ProposedViewSize(width: elsewhereWidth, height: bounds.height)
+            )
+        }
     }
 }

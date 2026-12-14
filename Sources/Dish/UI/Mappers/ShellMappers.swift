@@ -155,7 +155,6 @@ func pushedPageTitle(_ page: Page, words: L10n = .app) -> String {
     case .licenses: words.openSourceLicenses
     case .moonlightHosts: words.moonlightHosts
     case .controller: words.controllerDetails
-    case .bindingEditor: words.configureBinding
     case .pcDetail: words.pcDetails
     case .deadZones: words.deadZonesAndMotion
     case .setup: words.setUpDish
@@ -353,7 +352,7 @@ func shellSubline(_ navigation: NavigationState, connections: [ConnectionSummary
     case .setup: return .note(words.nothingIsChangedUntilTheLastStep)
     case .help: return .note(words.helpSubline)
     case .support: return .note(words.donationsKeepItFree)
-    case .diagnostics, .inspector, .crashReport, .moonlightHosts, .controller, .bindingEditor, .pcDetail,
+    case .diagnostics, .inspector, .crashReport, .moonlightHosts, .controller, .pcDetail,
          .deadZones, .checkButtons, .helpSupport, .supportReport, nil:
         return status
     }

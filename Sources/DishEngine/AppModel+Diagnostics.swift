@@ -24,6 +24,8 @@ package enum ObservedPage: Equatable {
     /// Home and Controllers tick the live rates while they show.
     case home
     case controllers
+    /// Unified controller detail & binding page opens a draft; leaving drops it.
+    case controller(slotId: String)
     /// Configure binding opens a draft of the pad's binding; leaving drops it.
     case configureBinding(slotId: String)
     /// The setup walk opens, pre-answered with a pad or not; leaving drops it.
@@ -50,6 +52,7 @@ package extension AppModel {
         case .connections: scanIfPrimed()
         case .moonlightHosts: scanMoonlightHosts()
         case .home, .controllers: telemetry.show()
+        case let .controller(slotId): openBindingDraft(slotId: slotId)
         case let .configureBinding(slotId): openBindingDraft(slotId: slotId)
         case let .setup(seedSlotId): startSetup(seed: seedSlotId)
         case let .checkButtons(slotId): input.paths.beginButtonCheck(slotId: slotId)
@@ -68,7 +71,7 @@ package extension AppModel {
         case .connections: leftConnections()
         case .moonlightHosts: leftMoonlightHosts()
         case .home, .controllers: telemetry.hide()
-        case .configureBinding: closeBindingDraft()
+        case .controller, .configureBinding: closeBindingDraft()
         case .setup: endSetup()
         case .checkButtons: input.paths.buttonCheck.end()
         case .helpSupport: input.paths.support.end()

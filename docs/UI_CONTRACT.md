@@ -42,8 +42,8 @@ is an action, not a destination, and sends `openSetup(nil)`. Pushed pages today:
 controller inspector (pushed from Diagnostics), the crash report and the open
 source licenses (pushed from Settings), Moonlight hosts (pushed from
 Connections; a PIN a host mints elsewhere shows it with `external(.showPage)`),
-Configure binding (`Page.configureBinding(slotId:)`, pushed from a Home row
-or a Controllers card onto the destination that asked, home `Home`), Dead
+Controller & binding (`Page.controller(slotId:)`, pushed from a Home row
+or a Controllers card onto the destination that asked, home `Controllers`), Dead
 zones & motion (`Page.deadZones(slotId:)`, pushed from a Controllers card),
 Set up Dish (`Page.setup(seedSlotId:)`, always on Home's stack through
 `openSetup`), Help & FAQ (`Page.help`, pushed from Settings ▸ Setup &
@@ -89,7 +89,7 @@ never draws its own title bar.
 ### The leave guard
 
 A page with a draft arms the guard (`guardLeave(true)`) while it shows:
-Configure binding, whenever its draft differs from what it opened with,
+the unified Controller & binding page (`Page.controller(slotId:)`), whenever its draft differs from what it opened with,
 asking "Leave without applying?" (Discard / Keep editing), and the setup
 walk once it is past its first page (`setupLeaveGuarded`), asking "Leave
 setup?" (Discard / Keep setting up). Any
@@ -258,7 +258,7 @@ name, address and port as data; `connectionTitle` and
 
 ## The controller pages
 
-Home, Controllers, Configure binding, Dead zones, Check the buttons and
+Home, Controllers, unified Controller & binding (`Page.controller(slotId:)`), Dead zones, Check the buttons and
 Help support this controller are drawn from the model's slots and
 connections and from seven parts of `ShellFacts`: the
 global switches (`forwarding`), the stored dead zones (`deadzones`), the
@@ -281,7 +281,7 @@ on screen (`buttonCheck`) and the support capture on screen
   of 4" on a satellite and a Moonlight host alike, the link chip); under it the
   `BindingStrip`: the emulated type as a fact, then the controller's chips,
   the switches among them clickable in place (`SlotChipAction`), the mic's
-  word and lamp, and Edit › into `Page.configureBinding`. A pad with no
+  word and lamp, and Edit › into `Page.controller(slotId:)`. A pad with no
   binding is a ghost "Bind…" card that opens the setup walk answered with
   that pad (`openSetup(seedSlotId:)`); "Set up a controller", under the rows
   whenever there are any, and the empty state's "Set up Dish ›" open it from
@@ -325,19 +325,22 @@ on screen (`buttonCheck`) and the support capture on screen
   disconnecting" warning toast per burst (`PadNotifier`, from
   `padKeepsDisconnecting`), and its Diagnostics card says so on a
   Disconnects line under the path, beside its Player line.
-- **Configure binding** ([`ConfigureBindingMappers.swift`](../Sources/Dish/UI/Mappers/ConfigureBindingMappers.swift)):
-  `pageAppeared(.configureBinding(slotId:))` opens a `BindingDraft` (DishCore)
-  seeded from the binding, the type pick and the controller's switches, and
-  the engine keeps the *candidate*, the pad as the draft would bind it, which
-  the type picker and "What carries" read. Every control sends
-  `editBinding(_:)`; nothing is written until `applyBinding(draft)`, which
-  writes the switches, the type and the binding together and follows the run
-  as `ApplyProgress`: a Moonlight binding is a durable intent and is done at
-  once; a satellite in session takes the PUT at once ("Applying on the
-  host"); one without a session is reached for and waits ("Binding",
-  cancellable with `cancelApply()`, which writes back what was there); the
-  host has 8 s to confirm or refuse. The overlay's Done pops the page; a
-  failure stays with the draft intact. `pageDisappeared` drops the draft.
+- **Controller & binding** ([`ControllerMappers.swift`](../Sources/Dish/UI/Mappers/ControllerMappers.swift)):
+  `pageAppeared(.controller(slotId:))` opens a `BindingDraft` (DishCore)
+  seeded from the binding (or smart single-ready-PC preselection when unbound),
+  the type pick and the controller's switches, and the engine keeps the
+  *candidate*, the pad as the draft would bind it, which the type picker and
+  "What carries" read. Inline input path (`Standard` / `Direct`), bordered
+  destination & emulate selection rows, and immediate controller switches live
+  on this single page; `applyBinding(draft)` writes the binding and type
+  and follows the run as `ApplyProgress`: a Moonlight binding is a durable
+  intent and is done at once; a satellite in session takes the PUT at once
+  ("Applying on the host"); one without a session is reached for and waits
+  ("Binding", cancellable with `cancelApply()`, which writes back what was
+  there); the host has 8 s to confirm or refuse. The overlay's Done pops the
+  page; a failure stays with the draft intact. `pageDisappeared` drops the
+  draft, while twin-slot swaps across `Standard <-> Direct` preserve bindings
+  and migrate the active slot ID in place.
 - **Dead zones & motion** ([`DeadZonesMappers.swift`](../Sources/Dish/UI/Mappers/DeadZonesMappers.swift)):
   the pad's stick and trigger flats as `SliderRow`s over 0 to 30 % with
   their readouts, `setStickDeadzone` / `setTriggerDeadzone` on every move,
@@ -425,7 +428,7 @@ Destination comes up, `apply` on Review's next). The model keeps it in
 `pageAppeared(.setup)`, `pickSetupPad`, `pickSetupDestination`, `editSetup`,
 `setupNext`, `setupBack`, `startSetupOver`, `endSetup` on leaving) and mirrors
 its draft into the binding facts, so the type picker, "What carries" and the
-one write are Configure binding's own: Review's Bind is `applyBinding`, shown
+one write are the unified Controller & binding view's own: Review's Bind is `applyBinding`, shown
 by the same `ApplyOverlay`, whose Done sends `setupEnded(.applied)`.
 
 - The pips (`StepPips`) are pinned above, the footer below: ‹ Back, Cancel

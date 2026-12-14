@@ -36,17 +36,50 @@ public struct BindingChoice: Equatable, Sendable {
         self.mic = mic
         self.speaker = speaker
     }
+
+    mutating func setSwitches(motion: Bool, rumble: Bool, touchpad: TouchpadPick, mic: Bool, speaker: Bool) {
+        self.motion = motion
+        self.rumble = rumble
+        self.touchpad = touchpad
+        self.mic = mic
+        self.speaker = speaker
+    }
 }
 
 public struct BindingDraft: Equatable, Sendable {
     public let slotId: String
     public internal(set) var original: BindingChoice
+    /// Baseline for `isDirty` (equals `original` when bound; equals any smart
+    /// pre-selection when opened unbound so opening does not arm leave guard).
+    public internal(set) var initial: BindingChoice
     public internal(set) var current: BindingChoice
 
-    public init(slotId: String, original: BindingChoice) {
+    public init(slotId: String, original: BindingChoice, initial: BindingChoice? = nil) {
         self.slotId = slotId
         self.original = original
-        current = original
+        let start = initial ?? original
+        self.initial = start
+        current = start
+    }
+
+    public func replacingSlotId(_ newSlotId: String) -> BindingDraft {
+        var next = BindingDraft(slotId: newSlotId, original: original, initial: initial)
+        next.current = current
+        return next
+    }
+
+    public func syncingSwitches(
+        motion: Bool,
+        rumble: Bool,
+        touchpad: TouchpadPick,
+        mic: Bool,
+        speaker: Bool
+    ) -> BindingDraft {
+        var next = self
+        next.original.setSwitches(motion: motion, rumble: rumble, touchpad: touchpad, mic: mic, speaker: speaker)
+        next.initial.setSwitches(motion: motion, rumble: rumble, touchpad: touchpad, mic: mic, speaker: speaker)
+        next.current.setSwitches(motion: motion, rumble: rumble, touchpad: touchpad, mic: mic, speaker: speaker)
+        return next
     }
 }
 
@@ -76,8 +109,10 @@ public func reduce(_ draft: BindingDraft, _ event: BindingDraftEvent) -> Binding
     case let .setTouchpad(pick): next.current.touchpad = pick
     case let .setMic(on): next.current.mic = on
     case let .setSpeaker(on): next.current.speaker = on
-    case .reset: next.current = draft.original
-    case .applied: next.original = draft.current
+    case .reset: next.current = draft.initial
+    case .applied:
+        next.original = draft.current
+        next.initial = draft.current
     }
     return next
 }
@@ -92,7 +127,7 @@ private func chosen(_ choice: BindingChoice, destination id: String) -> BindingC
 
 /// The draft differs from what the page opened with: leaving asks first.
 public func isDirty(_ draft: BindingDraft) -> Bool {
-    draft.current != draft.original
+    draft.current != draft.initial
 }
 
 /// A draft that names a destination can be applied, changed or not: a

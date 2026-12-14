@@ -5,80 +5,8 @@ import DishCore
 import DishEngine
 import SwiftUI
 
-/// The editor's sections: the pad, where it goes, what it carries there by
-/// its own switches and the type it plugs in as, beside the "What carries"
-/// table. Every control sends a draft event; nothing here writes.
-struct BindingSections: View {
-
-    struct Actions {
-        let edit: (BindingDraftEvent) -> Void
-        let manageDestinations: () -> Void
-    }
-
-    let state: BindingEditorState
-    let actions: Actions
-
-    /// The editing column on the left, "What carries" on the right.
-    private static let editingColumns = 1
-
-    var body: some View {
-        TwoColumnLayout(
-            breakpoint: DishSize.bindingTwoColumnBreakpoint,
-            leading: Self.editingColumns,
-            spacing: DishSpace.s8,
-            singleColumnMaxWidth: DishSize.contentMaxReading,
-            maxGridWidth: DishSize.contentMaxGrid,
-            horizontalPadding: DishSpace.page
-        ) {
-            VStack(alignment: .leading, spacing: DishSpace.s8) {
-                BindingSection(title: state.input.title) {
-                    Text(state.input.name)
-                        .dishFont(.body)
-                        .foregroundColor(DishTheme.onSurface)
-                    Text(state.input.detail)
-                        .dishFont(.caption)
-                        .foregroundColor(DishTheme.muted)
-                }
-                DestinationSection(state: state.destination, pick: pick, manage: actions.manageDestinations)
-                FunctionsSection(state: state.functions, edit: actions.edit)
-                emulateSection
-            }
-            CarriesSection(state: state.carries)
-        }
-    }
-
-    @ViewBuilder
-    private var emulateSection: some View {
-        if let emulate = state.emulate {
-            BindingSection(title: emulate.title) {
-                Picker(emulate.title, selection: typeSelection(emulate)) {
-                    ForEach(emulate.options) { option in
-                        Text(option.label).tag(option.id)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                Text(emulate.detail)
-                    .dishFont(.caption)
-                    .foregroundColor(DishTheme.muted)
-            }
-        }
-    }
-
-    private func typeSelection(_ emulate: EmulateSectionState) -> Binding<Int?> {
-        Binding(get: { emulate.selected }, set: chooseType)
-    }
-
-    private func chooseType(_ type: Int?) {
-        actions.edit(.chooseType(type))
-    }
-
-    private func pick(_ connectionId: String) {
-        actions.edit(.chooseDestination(connectionId))
-    }
-}
-
-/// A section's eyebrow over its body.
+/// Shared binding section primitives (`BindingSection`, `FunctionsSection`,
+/// `CarriesSection`, `BindingBar`) used by `ControllerPage` and `SetupPage`.
 struct BindingSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
@@ -201,11 +129,15 @@ struct BindingBar: View {
                 .foregroundColor(DishTheme.muted)
                 .lineLimit(1)
             Spacer()
-            Button(state.cancel, action: actions.cancel)
-                .buttonStyle(DishOutlinedButtonStyle())
-                .keyboardShortcut(.cancelAction)
+            if let cancel = state.cancel {
+                Button(cancel, action: actions.cancel)
+                    .buttonStyle(DishOutlinedButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+            }
             Button(state.apply, action: actions.apply)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
                 .disabled(!state.applyEnabled)
                 .keyboardShortcut(.defaultAction)
         }
