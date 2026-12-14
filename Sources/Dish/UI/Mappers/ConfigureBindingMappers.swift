@@ -60,7 +60,7 @@ struct DestinationSectionState: Equatable {
     /// Nil while there is somewhere to bind to.
     let empty: EmptyHostsState?
     let manage: String
-    let addPcLabel: String
+    let customConnection: String
 }
 
 struct EmptyHostsState: Equatable {
@@ -260,8 +260,8 @@ func destinationSection(
         moonlightTitle: words.moonlightHosts,
         moonlight: hosts,
         empty: empty,
-        manage: words.manageDestinations,
-        addPcLabel: words.addAPc
+        manage: words.manageConnections,
+        customConnection: words.customConnection
     )
 }
 

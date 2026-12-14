@@ -128,6 +128,14 @@ package final class MoonlightConnectionManager {
         didSet { isScanningSubject.send(isScanning) }
     }
 
+    package private(set) var isDiscoveryActive = false {
+        didSet { isDiscoveryActiveSubject.send(isDiscoveryActive) }
+    }
+
+    package private(set) var localNetworkDenied = false {
+        didSet { localNetworkDeniedSubject.send(localNetworkDenied) }
+    }
+
     /// Hosts that answered a mutual-TLS call in this process: the only proof
     /// a pairing stands, so a row can say Paired and not merely Remembered.
     package var verifiedHostIds: Set<String> = [] {
@@ -161,6 +169,8 @@ package final class MoonlightConnectionManager {
     @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[String: MoonlightConnection], Never>([:])
     @ObservationIgnored private let discoveredHostsSubject = CurrentValueSubject<[MoonlightHost], Never>([])
     @ObservationIgnored private let isScanningSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let isDiscoveryActiveSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let localNetworkDeniedSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let verifiedHostIdsSubject = CurrentValueSubject<Set<String>, Never>([])
     @ObservationIgnored private let sessionHostIdsSubject = CurrentValueSubject<Set<String>, Never>([])
     @ObservationIgnored private let pairingInFlightSubject = CurrentValueSubject<Set<String>, Never>([])
@@ -178,6 +188,14 @@ package final class MoonlightConnectionManager {
 
     var isScanningPublisher: AnyPublisher<Bool, Never> {
         isScanningSubject.eraseToAnyPublisher()
+    }
+
+    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> {
+        isDiscoveryActiveSubject.eraseToAnyPublisher()
+    }
+
+    var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> {
+        localNetworkDeniedSubject.eraseToAnyPublisher()
     }
 
     var verifiedHostIdsPublisher: AnyPublisher<Set<String>, Never> {
@@ -211,7 +229,9 @@ package final class MoonlightConnectionManager {
     /// Nil until the keychain has minted one; a pairing before that fails as noIdentity.
     private(set) var identity: MoonlightPairingIdentity?
     let edges: MoonlightSessionEdges
-    let discover: () async -> [MoonlightHost]
+    let discoverOutcome: () async -> BonjourScan.Outcome<MoonlightHost>
+    let startContinuousBrowse: ((@escaping @Sendable ([MoonlightHost], Bool) -> Void) -> DiscoveryBrowseHandle)?
+    let probeIntervalNs: UInt64
     let random: (Int) -> Data
     let nonce: () -> String
     @ObservationIgnored lazy var uniqueId: String = store.uniqueId()
@@ -222,13 +242,21 @@ package final class MoonlightConnectionManager {
     var pairingGenerations: [String: Int] = [:]
     var attempts: [String: MoonlightSessionAttempt] = [:]
     private var chain: Task<Void, Never>?
+    var scanTask: Task<Void, Never>?
+    var continuousTask: Task<Void, Never>?
+    var continuousHandle: DiscoveryBrowseHandle?
+    var continuousActive = false
+    var liveMdnsHosts: [MoonlightHost] = []
 
     init(
         store: MoonlightHostStore,
         gateway: MoonlightHostGateway,
         identity: MoonlightPairingIdentity?,
         edges: MoonlightSessionEdges = LiveMoonlightSessionEdges(),
-        discover: @escaping () async -> [MoonlightHost] = { await MoonlightDiscovery.discover() },
+        discover: (() async -> [MoonlightHost])? = nil,
+        discoverOutcome: (() async -> BonjourScan.Outcome<MoonlightHost>)? = nil,
+        startContinuousBrowse: ((@escaping @Sendable ([MoonlightHost], Bool) -> Void) -> DiscoveryBrowseHandle)? = nil,
+        probeIntervalNs: UInt64 = WifiConnectionManager.DiscoveryPaths.defaultProbeIntervalNs,
         random: @escaping (Int) -> Data = { count in Data((0 ..< count).map { _ in UInt8.random(in: .min ... .max) }) },
         nonce: @escaping () -> String = { UUID().uuidString }
     ) {
@@ -236,7 +264,18 @@ package final class MoonlightConnectionManager {
         self.gateway = gateway
         self.identity = identity
         self.edges = edges
-        self.discover = discover
+        if let discoverOutcome {
+            self.discoverOutcome = discoverOutcome
+        } else if let discover {
+            self.discoverOutcome = {
+                let hosts = await discover()
+                return BonjourScan.Outcome(found: hosts, localNetworkDenied: false)
+            }
+        } else {
+            self.discoverOutcome = { await MoonlightDiscovery.discoverOutcome() }
+        }
+        self.startContinuousBrowse = startContinuousBrowse
+        self.probeIntervalNs = probeIntervalNs
         self.random = random
         self.nonce = nonce
         rememberedHosts = store.hosts()
@@ -272,24 +311,29 @@ package final class MoonlightConnectionManager {
         await chain?.value
     }
 
-    // MARK: - Discovery
-
-    /// Browse for hosts and MERGE the answer into what is already known: one
-    /// mDNS miss must not erase every host that was only ever discovered,
-    /// and a binding pointing at one with it.
-    func startDiscovery() {
-        guard !isScanning else { return }
-        isScanning = true
-        let discover = discover
-        Task { @MainActor [weak self] in
-            let found = await discover()
-            self?.finishScan(found)
+    func setDiscoveryScanning(_ scanning: Bool) {
+        if isScanning != scanning {
+            isScanning = scanning
         }
     }
 
-    private func finishScan(_ found: [MoonlightHost]) {
-        discoveredHosts = discoveredHosts.filter { old in !found.contains { $0.id == old.id } } + found
-        isScanning = false
+    func setDiscoveryActiveState(_ active: Bool) {
+        if isDiscoveryActive != active {
+            isDiscoveryActive = active
+        }
+    }
+
+    func setLocalNetworkDenied(_ denied: Bool) {
+        if localNetworkDenied != denied {
+            localNetworkDenied = denied
+        }
+    }
+
+    func setDiscoveredIfChanged(_ list: [MoonlightHost]) {
+        let sorted = list.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        if discoveredHosts != sorted {
+            discoveredHosts = sorted
+        }
     }
 
     /// Probe a typed address on the default port and add the host when it
@@ -318,7 +362,7 @@ package final class MoonlightConnectionManager {
     }
 
     func mergeDiscovered(_ host: MoonlightHost) {
-        discoveredHosts = discoveredHosts.filter { $0.id != host.id } + [host]
+        setDiscoveredIfChanged(discoveredHosts.filter { $0.id != host.id } + [host])
     }
 
     // MARK: - The pool
@@ -357,10 +401,14 @@ package final class MoonlightConnectionManager {
     }
 
     func markVerified(_ hostId: String) {
-        verifiedHostIds.insert(hostId)
+        if !verifiedHostIds.contains(hostId) {
+            verifiedHostIds.insert(hostId)
+        }
     }
 
     func noteFacts(_ hostId: String, _ info: MoonlightServerInfo) {
-        hostFacts[hostId] = info
+        if hostFacts[hostId] != info {
+            hostFacts[hostId] = info
+        }
     }
 }

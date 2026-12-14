@@ -22,7 +22,7 @@ struct PcDetailPage: View {
         pcDetailPageState(
             PcDetailInputs(
                 connectionId: connectionId,
-                connections: model.connections,
+                connections: model.connections + model.discoveredConnections,
                 slots: model.slots,
                 connectionsFacts: model.connectionsFacts
             ),
@@ -266,10 +266,10 @@ struct PcDetailPage: View {
 
     private func runPrimary(_ detail: PcDetailLoadedState) {
         switch detail.primaryAction {
-        case .pair, .pairAgain: model.beginPairing(serverId: detail.id)
+        case .pair, .pairAgain: model.pairConnection(detail.id)
         case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(detail.id)
         case .cancel:
-            model.cancelPairing(detail.id)
+            model.cancelConnectionPairing(detail.id)
             model.disconnect(detail.id)
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case nil: break
@@ -278,10 +278,10 @@ struct PcDetailPage: View {
 
     private func runCommand(_ command: CardCommandKind, detail: PcDetailLoadedState) {
         switch command {
-        case .pair, .pairAgain: model.beginPairing(serverId: detail.id)
+        case .pair, .pairAgain: model.pairConnection(detail.id)
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(detail.id)
         case .cancel:
-            model.cancelPairing(detail.id)
+            model.cancelConnectionPairing(detail.id)
             model.disconnect(detail.id)
         case .disconnect: model.disconnect(detail.id)
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))

@@ -154,6 +154,7 @@ final class AppModelSetupTests: XCTestCase {
     // MARK: - Explaining the Local Network prompt
 
     func testThePageOpenScanWaitsUntilThePromptIsExplained() {
+        model.windowAppeared()
         XCTAssertFalse(model.shellFacts.connections.localNetworkPrimed)
         model.pageAppeared(.connections)
         XCTAssertFalse(model.wifi.isScanning, "no prompt before the card has said why")
@@ -171,12 +172,14 @@ final class AppModelSetupTests: XCTestCase {
     func testTheExplanationIsRememberedAcrossALaunch() {
         model.primeLocalNetwork()
         model = makeModel()
+        model.windowAppeared()
         XCTAssertTrue(model.shellFacts.connections.localNetworkPrimed)
         model.pageAppeared(.connections)
         XCTAssertTrue(model.wifi.isScanning, "a primed page scans as it opens")
     }
 
     func testTheWalksDestinationScansOnlyOnceThePromptIsExplained() {
+        model.windowAppeared()
         model.pageAppeared(.setup(seedSlotId: pad.id))
         XCTAssertFalse(model.wifi.isScanning)
         model.setupBack()
@@ -189,10 +192,72 @@ final class AppModelSetupTests: XCTestCase {
         model.primeLocalNetwork()
         model = makeModel()
         model.input.slots = [pad]
+        model.windowAppeared()
+        XCTAssertTrue(model.wifi.isDiscoveryActive)
+        XCTAssertTrue(model.wifi.isScanning, "primed foreground window looks for hosts")
         model.pageAppeared(.setup(seedSlotId: nil))
         model.pickSetupPad(pad.id)
-        XCTAssertFalse(model.wifi.isScanning)
         model.setupNext()
-        XCTAssertTrue(model.wifi.isScanning, "entering Destination looks for hosts")
+        XCTAssertTrue(model.wifi.isDiscoveryActive)
+        XCTAssertTrue(model.wifi.isScanning, "entering Destination keeps looking for hosts")
+    }
+
+    func testStreamingSetupWalkPausesOnInputAndResumesOnDestination() async {
+        model.primeLocalNetwork()
+        let gateway = ScriptedMoonlightGateway()
+        gateway.answerPlain("/serverinfo", .init(status: 200, body: MoonlightManagerTestCase.pairedInfo))
+        gateway.answerSecure("/serverinfo", .init(status: 200, body: MoonlightManagerTestCase.pairedInfo))
+        gateway.answerSecure("/applist", .init(status: 200, body: MoonlightManagerTestCase.appList))
+        gateway.answerSecure("/launch", .init(status: 200, body: MoonlightManagerTestCase.launchOk))
+        gateway.answerSecure("/cancel", .init(status: 200, body: MoonlightManagerTestCase.cancelled))
+        let hosts = MoonlightHostStore(defaults: defaults)
+        var record = RememberedMoonlightHost(host: host, paired: true)
+        record.uniqueId = "abc"
+        record.lastAppId = "1"
+        hosts.put(record)
+        moonlight = MoonlightConnectionManager(
+            store: hosts,
+            gateway: gateway,
+            identity: InMemoryMoonlightIdentity(),
+            edges: FakeMoonlightEdges(),
+            discover: { [] }
+        )
+        model = AppModel(
+            store: store,
+            defaults: defaults,
+            moonlight: moonlight,
+            discovery: WifiConnectionManager.DiscoveryPaths(scan: Self.aQuietLAN)
+        )
+        let pad2 = GameControllerInput.Slot(id: "pad2", name: "Xbox", capabilities: .none, battery: nil, family: .xbox)
+        model.input.slots = [pad, pad2]
+        model.windowAppeared()
+        model.bind(slotId: pad2.id, connectionId: host.id)
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline, !model.hasLiveStream || model.wifi.isScanning {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(model.hasLiveStream)
+        XCTAssertFalse(model.wifi.isDiscoveryActive)
+
+        model.pageAppeared(.setup(seedSlotId: nil))
+        model.pickSetupPad(pad.id)
+        XCTAssertFalse(model.wifi.isDiscoveryActive)
+        XCTAssertFalse(model.wifi.isScanning, "Input pauses discovery while streaming")
+        model.setupNext()
+        XCTAssertTrue(model.wifi.isDiscoveryActive)
+        XCTAssertTrue(model.wifi.isScanning, "entering Destination resumes looking for hosts even while streaming")
+    }
+
+    func testClosedWindowNeverRunsForegroundDiscoveryEvenOnConnectionsOrSetupDestination() {
+        model.markLocalNetworkPrimed()
+        model.pageAppeared(.connections)
+        XCTAssertFalse(model.canRunForegroundDiscovery)
+        XCTAssertFalse(model.wifi.isDiscoveryActive)
+        XCTAssertFalse(model.moonlight.isDiscoveryActive)
+
+        model.pageAppeared(.setup(seedSlotId: pad.id))
+        XCTAssertFalse(model.canRunForegroundDiscovery)
+        XCTAssertFalse(model.wifi.isDiscoveryActive)
+        XCTAssertFalse(model.moonlight.isDiscoveryActive)
     }
 }

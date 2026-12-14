@@ -233,6 +233,17 @@ final class NavigationMachineTests: XCTestCase {
         XCTAssertEqual(step(walking, .pairingCardOpened), NavigationStep(state: walking, effects: []), "the walk draws the card itself")
     }
 
+    func testMoonlightPinStaysInlineInSetupAndOpensMoonlightHostsElsewhere() {
+        let fromHome = step(root, .moonlightPinOpened)
+        XCTAssertEqual(fromHome.state.destination, .connections)
+        XCTAssertEqual(fromHome.state.path, [.moonlightHosts])
+        XCTAssertEqual(fromHome.effects, [.activateWindow])
+
+        let walking = step(step(root, .openSetup(seedSlotId: nil)).state, .guardLeave(true)).state
+        let inSetup = step(walking, .moonlightPinOpened)
+        XCTAssertEqual(inSetup, NavigationStep(state: walking, effects: []), "Setup keeps the Moonlight PIN inline")
+    }
+
     func testHelpIsPushedOntoSettings() {
         XCTAssertEqual(homeDestination(of: .help), .settings)
         let shown = step(root, .external(.showPage(.help)))

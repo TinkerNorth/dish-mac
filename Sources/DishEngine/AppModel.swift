@@ -67,6 +67,7 @@ package final class AppModel {
     }
 
     package private(set) var connections: [ConnectionSummary] = []
+    package private(set) var discoveredConnections: [ConnectionSummary] = []
     /// Each bound slot's switches in force: the store's, with a Steam
     /// Controller's trackpad pick resolved against its model and its binding
     /// as the slot list was last rebuilt. The routing table reads these, so
@@ -80,6 +81,8 @@ package final class AppModel {
     package internal(set) var pairingTarget: DiscoveredServer?
     /// The Moonlight host that minted a PIN for the user to type into it; its row shows the card.
     package internal(set) var moonlightPin: MoonlightPinPrompt?
+    /// Modal-free unified Custom connection overlay presentation (D-83).
+    package internal(set) var customConnectionSheet = CustomConnectionSheetState()
     /// The most recent failure, until the app clears it.
     package internal(set) var lastFailure: ConnectionFailure?
     /// Every failure as it happens, for a banner.
@@ -147,6 +150,10 @@ package final class AppModel {
     private let recorder: DiagnosticsRecorder
     /// Whether the lid closed on a stream, across one sleep.
     let lidWatch: LidWatch
+    @ObservationIgnored var foregroundWindowVisible = false
+    @ObservationIgnored var systemAsleep = false
+    @ObservationIgnored var appHidden = false
+    @ObservationIgnored var activeDiscoverySurfaces: Set<DiscoverySurface> = []
     @ObservationIgnored var cancellables = Set<AnyCancellable>()
 
     /// The app's entry point: production stores, the host's lifecycle
@@ -160,7 +167,12 @@ package final class AppModel {
     ) {
         let store = ConnectionStore()
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
-        let moonlight = MoonlightConnectionManager(store: MoonlightHostStore(), gateway: gateway, identity: nil)
+        let moonlight = MoonlightConnectionManager(
+            store: MoonlightHostStore(),
+            gateway: gateway,
+            identity: nil,
+            startContinuousBrowse: { MoonlightDiscovery.browseContinuously(onUpdate: $0) }
+        )
         self.init(
             store: store,
             lifecycle: lifecycle,
@@ -273,8 +285,11 @@ package final class AppModel {
         observeEvents()
         observePairing()
         observeShellFacts()
+        observeDiscoveryLifecycle()
         installLifecycleHandling(lifecycle)
-        wifi.autoReconnectAll()
+        if store.onboarding.localNetworkPrimed {
+            wifi.autoReconnectAll()
+        }
     }
 }
 
@@ -436,9 +451,39 @@ extension AppModel {
         facts.probes = wifi.capabilities
         facts.moonlightHostTypes = Dictionary(uniqueKeysWithValues: moonlight.rememberedHosts.map { ($0.id, $0.emulatedType) })
         facts.preferences = effectivePreferences(gcSlots: gcSlots, bindings: bindings, facts: facts)
-        slots = composeSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: facts)
-        self.connections = connections
-        boundPreferences = boundSlotPreferences(facts.preferences, bindings: bindings)
+        let nextSlots = composeSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: facts)
+        if slots != nextSlots {
+            slots = nextSlots
+        }
+        if self.connections != connections {
+            self.connections = connections
+        }
+        let nextDiscovered = hub.discoveredConnections
+        if discoveredConnections != nextDiscovered {
+            discoveredConnections = nextDiscovered
+        }
+        let nextPreferences = boundSlotPreferences(facts.preferences, bindings: bindings)
+        if boundPreferences != nextPreferences {
+            boundPreferences = nextPreferences
+        }
         pushTrackpadPicks(facts.preferences)
+    }
+
+    private func observeDiscoveryLifecycle() {
+        hub.discoveredConnectionsPublisher
+            .sink { [weak self] rows in
+                guard let self, discoveredConnections != rows else { return }
+                discoveredConnections = rows
+            }
+            .store(in: &cancellables)
+        streamingCount.statePublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+        wifi.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+        moonlight.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
     }
 }

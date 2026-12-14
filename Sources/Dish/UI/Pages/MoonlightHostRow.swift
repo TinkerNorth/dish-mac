@@ -124,7 +124,7 @@ struct MoonlightAppPicker: View {
 /// user types it into the host's own page, and the card waits on that. It
 /// goes when the host paired or refused; Cancel ends the exchange with
 /// nothing written, and New code mints another.
-private struct MoonlightPinCard: View {
+struct MoonlightPinCard: View {
     let state: MoonlightPinCardState
     let cancel: () -> Void
     let newCode: () -> Void

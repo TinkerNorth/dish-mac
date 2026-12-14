@@ -130,12 +130,8 @@ final class ConnectionStore {
             collapseLegacyGhosts(server, stableId: id)
         }
 
-        var list = remembered()
-        let oldIp = list.first { $0.id == id }?.ip
-        migratePinOnAddressChange(oldIp: oldIp, newIp: server.ip)
-
-        list.removeAll { $0.id == id }
-        list.append(RememberedWifi(
+        let list = remembered()
+        let entry = RememberedWifi(
             id: id,
             name: server.name,
             ip: server.ip,
@@ -143,8 +139,17 @@ final class ConnectionStore {
             pairPort: server.pairPort,
             httpPort: server.httpPort,
             machineId: server.machineId
-        ))
-        persist(list)
+        )
+        if list.first(where: { $0.id == id }) == entry {
+            return
+        }
+        let oldIp = list.first { $0.id == id }?.ip
+        migratePinOnAddressChange(oldIp: oldIp, newIp: server.ip)
+
+        var updated = list
+        updated.removeAll { $0.id == id }
+        updated.append(entry)
+        persist(updated)
     }
 
     /// Re-point remembered rows from a fresh discovery scan: a satellite whose

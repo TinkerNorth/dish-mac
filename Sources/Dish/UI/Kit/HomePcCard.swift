@@ -245,7 +245,7 @@ struct HomeEmptyPcCard: View {
                 Spacer(minLength: 0)
                 Button(action: action) {
                     HStack(spacing: DishSpace.s3) {
-                        Image(systemName: "magnifyingglass")
+                        Image(systemName: "plus")
                         Text(actionLabel)
                             .lineLimit(1)
                     }

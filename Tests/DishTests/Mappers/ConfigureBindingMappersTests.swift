@@ -78,7 +78,8 @@ final class ConfigureBindingMappersTests: XCTestCase {
                 message: "Pair a Satellite or a Moonlight host on Connections, then come back to bind DualSense."
             )
         )
-        XCTAssertEqual(section.manage, "Manage destinations ›")
+        XCTAssertEqual(section.manage, "Manage connections")
+        XCTAssertEqual(section.customConnection, "Custom connection")
     }
 
     func testTheFunctionsFollowThePadsHardwareAndTheDraft() {

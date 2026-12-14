@@ -126,7 +126,8 @@ final class PairingClient: Sendable {
         clientPin: String = "",
         protocolVersion: Int = ProtocolConstants.protocolVersion
     ) async -> PairResponse {
-        guard let url = URL(string: "https://\(ip):\(port)/api/pair") else {
+        let urlHost = ip.contains(":") && !ip.hasPrefix("[") ? "[\(ip)]" : ip
+        guard let url = URL(string: "https://\(urlHost):\(port)/api/pair") else {
             return PairResponse(ok: false, error: "bad url")
         }
         var req = URLRequest(url: url)

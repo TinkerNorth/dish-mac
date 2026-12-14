@@ -25,8 +25,10 @@ struct HomePage: View {
             HomeInputs(
                 slots: model.slots,
                 connections: model.connections,
+                discovered: model.discoveredConnections,
                 surface: model.controllerGridFacts,
                 pairingInFlight: model.connectionsFacts.pairingInFlight,
+                connectionsFacts: model.connectionsFacts,
                 micPermitted: model.micPermitted
             ),
             words: words
@@ -141,16 +143,21 @@ struct HomePage: View {
 
     private func pcsSection(_ state: HomePageState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
-            SectionHeader(title: state.pcsSectionTitle)
-            if state.pcs.isEmpty {
-                HomeEmptyPcCard(
-                    title: state.emptyPc.title,
-                    hint: state.emptyPc.hint,
-                    actionLabel: state.emptyPc.action
-                ) {
+            HStack(spacing: DishSpace.s4) {
+                SectionHeader(title: state.pcsSectionTitle)
+                Spacer()
+                Button(state.manageConnectionsTitle) {
                     navigation.send(.select(.connections))
-                    model.startScan()
                 }
+                .buttonStyle(DishOutlinedButtonStyle())
+            }
+            if state.pcs.isEmpty {
+                HomeEmptyPcArea(
+                    state: state,
+                    openConnections: { navigation.send(.select(.connections)) },
+                    openCustomConnection: { model.openCustomConnection() },
+                    primeLocalNetwork: model.primeLocalNetwork
+                )
             } else {
                 RovingCardGrid(
                     items: state.pcs,
@@ -253,10 +260,10 @@ struct HomePage: View {
 
     private func runPcPrimaryAction(_ card: HomePcCardModel) {
         switch card.commandSpec.primary {
-        case .pair, .pairAgain: model.beginPairing(serverId: card.id)
+        case .pair, .pairAgain: model.pairConnection(card.id)
         case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(card.id)
         case .cancel:
-            model.cancelPairing(card.id)
+            model.cancelConnectionPairing(card.id)
             model.disconnect(card.id)
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case nil: break
@@ -266,10 +273,10 @@ struct HomePage: View {
     private func runPcCommand(_ command: CardCommandKind, card: HomePcCardModel) {
         switch command {
         case .open: openPc(card.id)
-        case .pair, .pairAgain: model.beginPairing(serverId: card.id)
+        case .pair, .pairAgain: model.pairConnection(card.id)
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(card.id)
         case .cancel:
-            model.cancelPairing(card.id)
+            model.cancelConnectionPairing(card.id)
             model.disconnect(card.id)
         case .disconnect: model.disconnect(card.id)
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
@@ -282,5 +289,62 @@ struct HomePage: View {
     private func confirmForget(_ id: String) {
         pendingForget = nil
         model.forget(id)
+    }
+}
+
+private struct HomeEmptyPcArea: View {
+    @Environment(\.openURL) private var openURL
+    let state: HomePageState
+    let openConnections: () -> Void
+    let openCustomConnection: () -> Void
+    let primeLocalNetwork: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            banner
+            VStack(alignment: .leading, spacing: DishSpace.s4) {
+                HomeEmptyPcCard(
+                    title: state.emptyPc.title,
+                    hint: state.emptyPc.hint,
+                    actionLabel: state.emptyPc.action,
+                    action: openConnections
+                )
+                Button(state.customConnectionTitle, action: openCustomConnection)
+                    .buttonStyle(DishOutlinedButtonStyle())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var banner: some View {
+        switch state.emptyPcBanner {
+        case let .scanning(label):
+            VStack(alignment: .leading, spacing: DishSpace.s2) {
+                DishBar()
+                Text(label)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+            }
+        case let .priming(card):
+            EmptyStateCard(title: card.title, message: card.message) {
+                Button(card.action, action: primeLocalNetwork)
+                    .buttonStyle(DishOutlinedButtonStyle())
+                Button(state.customConnectionTitle, action: openCustomConnection)
+                    .buttonStyle(DishOutlinedButtonStyle())
+            }
+        case let .denied(title, message, link):
+            EmptyStateCard(title: title, message: message) {
+                Button(link.title) {
+                    if let url = link.url {
+                        openURL(url)
+                    }
+                }
+                .buttonStyle(DishOutlinedButtonStyle())
+                Button(state.customConnectionTitle, action: openCustomConnection)
+                    .buttonStyle(DishOutlinedButtonStyle())
+            }
+        case .none:
+            EmptyView()
+        }
     }
 }

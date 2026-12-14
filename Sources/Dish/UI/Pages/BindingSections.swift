@@ -8,12 +8,25 @@ import SwiftUI
 /// Shared binding section primitives (`BindingSection`, `FunctionsSection`,
 /// `CarriesSection`, `BindingBar`) used by `ControllerPage` and `SetupPage`.
 struct BindingSection<Content: View>: View {
+    struct HeaderButton {
+        let title: String
+        let action: () -> Void
+    }
+
     let title: String
+    var headerButton: HeaderButton?
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
-            SectionHeader(title: title)
+            HStack(spacing: DishSpace.s4) {
+                SectionHeader(title: title)
+                if let headerButton {
+                    Spacer()
+                    Button(headerButton.title, action: headerButton.action)
+                        .buttonStyle(DishOutlinedButtonStyle())
+                }
+            }
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)

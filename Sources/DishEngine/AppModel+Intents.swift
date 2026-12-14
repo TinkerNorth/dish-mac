@@ -50,6 +50,7 @@ package extension AppModel {
         markLocalNetworkPrimed()
         wifi.startDiscovery()
         moonlight.startDiscovery()
+        syncForegroundDiscovery()
     }
 
     /// The bound pad's detected capabilities, with its audio route folded

@@ -18,14 +18,14 @@ struct MoonlightHostsInputs {
 struct MoonlightHostsPageState: Equatable {
     let foundTitle: String
     let scan: ScanControlState
-    let addTitle: String
+    let customConnectionTitle: String
     let list: MoonlightListState
-    let addForm: AddHostFormState
     let forget: ForgetDialogState
 }
 
 enum MoonlightListState: Equatable {
-    case looking(EmptyStateModel)
+    case priming(PrimingCardState)
+    case looking(LookingForPcsState)
     case nothing(NothingFoundState)
     case rows([MoonlightHostRowState])
 }
@@ -80,24 +80,22 @@ struct MoonlightPinCardState: Equatable {
     let newCode: String
 }
 
-/// The inline form that adds a host mDNS does not reach.
-struct AddHostFormState: Equatable {
-    let heading: String
-    let message: String
-    let field: AddressFieldState
-    let cancel: String
-}
-
-func moonlightHostsPageState(_ inputs: MoonlightHostsInputs, draft: String, words: L10n = .app) -> MoonlightHostsPageState {
-    let rejected = inputs.facts.rejectedAddress == .moonlight
-    let addressError = rejected ? words.enterTheHostAddress : nil
-    let field = addressField(draft: draft, placeholder: words.moonlightAddressPlaceholder, error: addressError, words: words)
+func moonlightHostsPageState(_ inputs: MoonlightHostsInputs, words: L10n = .app) -> MoonlightHostsPageState {
+    let rows = moonlightRows(known: inputs.connections, discovered: inputs.facts.moonlight.discovered)
+    let isScanning = inputs.facts.moonlight.scanning
+    let discoveryActive = inputs.facts.discoveryActive
     return MoonlightHostsPageState(
-        foundTitle: words.found,
-        scan: scanControl(scanning: inputs.facts.moonlight.scanning, words: words),
-        addTitle: words.addByAddressEllipsis,
-        list: moonlightList(inputs, words: words),
-        addForm: addHostForm(field, words: words),
+        foundTitle: words.foundOnNetwork,
+        scan: scanControl(
+            scanning: isScanning,
+            discoveryActive: discoveryActive,
+            hasAnyPcs: !rows.isEmpty,
+            denied: inputs.facts.localNetworkDenied,
+            primed: inputs.facts.localNetworkPrimed,
+            words: words
+        ),
+        customConnectionTitle: words.customConnection,
+        list: moonlightList(inputs, rows: rows, words: words),
         forget: forgetDialog(
             inputs.facts.pendingForget,
             connections: inputs.connections,
@@ -108,20 +106,40 @@ func moonlightHostsPageState(_ inputs: MoonlightHostsInputs, draft: String, word
     )
 }
 
-func addHostForm(_ field: AddressFieldState, words: L10n = .app) -> AddHostFormState {
-    AddHostFormState(heading: words.addAHostByAddress, message: words.enterTheHostAddressOrName, field: field, cancel: words.cancel)
-}
-
-/// Empty is a real state, and it says so differently while a sweep runs.
-func moonlightList(_ inputs: MoonlightHostsInputs, words: L10n = .app) -> MoonlightListState {
-    let rows = moonlightRows(known: inputs.connections, discovered: inputs.facts.moonlight.discovered)
-    guard rows.isEmpty else { return .rows(rows.map { moonlightHostRow($0, inputs, words: words) }) }
-    guard !inputs.facts.moonlight.scanning else {
-        return .looking(EmptyStateModel(title: words.lookingForMoonlightHosts, message: words.scanningForGameStreamHosts))
+func moonlightList(
+    _ inputs: MoonlightHostsInputs,
+    rows: [MoonlightRow]? = nil,
+    words: L10n = .app
+) -> MoonlightListState {
+    let resolved = rows ?? moonlightRows(known: inputs.connections, discovered: inputs.facts.moonlight.discovered)
+    guard resolved.isEmpty else { return .rows(resolved.map { moonlightHostRow($0, inputs, words: words) }) }
+    if let priming = primingCard(inputs.facts, words: words) {
+        return .priming(priming)
     }
-    let card = EmptyStateModel(title: words.noMoonlightHostsFound, message: words.moonlightHostAppearsHere)
+    let isSearching = !inputs.facts.localNetworkDenied && (inputs.facts.moonlight.scanning || inputs.facts.discoveryActive)
+    if isSearching {
+        return .looking(LookingForPcsState(
+            title: words.lookingForPcsOnYourNetwork,
+            message: words.scanningOverMdnsAndBroadcast,
+            getApp: words.getSunshine,
+            getAppURL: URL(string: DishLinks.sunshine),
+            customAction: words.customConnection,
+            scanAction: words.scanAgain,
+            scanEnabled: !inputs.facts.moonlight.scanning
+        ))
+    }
+    let hint = inputs.facts.localNetworkDenied ? words.localNetworkDenied : nil
+    let card = EmptyStateModel(title: words.noMoonlightHostsFound, message: words.moonlightHostAppearsHere, hint: hint)
     let getApp = URL(string: DishLinks.sunshine)
-    return .nothing(NothingFoundState(card: card, getApp: words.getSunshine, getAppURL: getApp, secondary: words.addByAddressEllipsis))
+    var nothing = NothingFoundState(
+        card: card,
+        getApp: words.getSunshine,
+        getAppURL: getApp,
+        secondary: words.scanAgain,
+        customAction: words.customConnection
+    )
+    nothing.settings = localNetworkSettings(denied: inputs.facts.localNetworkDenied, words: words)
+    return .nothing(nothing)
 }
 
 func moonlightHostRow(_ row: MoonlightRow, _ inputs: MoonlightHostsInputs, words: L10n = .app) -> MoonlightHostRowState {
@@ -167,10 +185,10 @@ func moonlightActions(
     }
 }
 
-/// A host only a scan knows: not paired, and Pair now is its one action.
+/// A host only a scan knows: not paired, and Pair is its one action.
 func discoveredHostRow(_ host: MoonlightHost, _ inputs: MoonlightHostsInputs, words: L10n = .app) -> MoonlightHostRowState {
     let pairing = inputs.facts.moonlight.pairingInFlight.contains(host.id)
-    let pair = MoonlightActionState(kind: .pair, title: pairing ? words.pairing : words.pairNow, enabled: !pairing)
+    let pair = MoonlightActionState(kind: .pair, title: pairing ? words.pairing : words.pair, enabled: !pairing)
     return MoonlightHostRowState(
         id: host.id,
         title: moonlightHostTitle(host),

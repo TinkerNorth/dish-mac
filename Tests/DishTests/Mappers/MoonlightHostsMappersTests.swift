@@ -28,9 +28,13 @@ final class MoonlightHostsMappersTests: XCTestCase {
     private func inputs(
         _ connections: [ConnectionSummary] = [],
         moonlight: MoonlightFacts = MoonlightFacts(),
-        pin: MoonlightPinPrompt? = nil
+        pin: MoonlightPinPrompt? = nil,
+        primed: Bool = true,
+        denied: Bool = false
     ) -> MoonlightHostsInputs {
         var facts = ConnectionsFacts()
+        facts.localNetworkPrimed = primed
+        facts.localNetworkDenied = denied
         facts.moonlight = moonlight
         return MoonlightHostsInputs(connections: connections, slots: [], facts: facts, pin: pin)
     }
@@ -45,20 +49,47 @@ final class MoonlightHostsMappersTests: XCTestCase {
     // MARK: - Empty
 
     func testAnEmptyListLooksWhileTheSweepRuns() {
-        var scanning = MoonlightFacts()
-        scanning.scanning = true
-        XCTAssertEqual(moonlightList(inputs(moonlight: scanning)), .looking(EmptyStateModel(
-            title: "Looking for Moonlight hosts",
-            message: "Scanning your network for hosts advertising GameStream. They appear here as they answer."
+        var facts = ConnectionsFacts()
+        facts.localNetworkPrimed = true
+        facts.moonlight.scanning = true
+        let inputs = MoonlightHostsInputs(connections: [], slots: [], facts: facts, pin: nil)
+        XCTAssertEqual(moonlightList(inputs), .looking(LookingForPcsState(
+            title: "Looking for PCs on your network…",
+            message: "Scanning your network over mDNS and UDP broadcast. Hosts appear here as they answer.",
+            getApp: "Get Sunshine",
+            getAppURL: URL(string: "https://github.com/LizardByte/Sunshine"),
+            customAction: "Custom connection",
+            scanAction: "Scan again",
+            scanEnabled: false
         )))
     }
 
-    func testAnEmptyListAfterTheSweepOffersSunshineAndAnAddress() {
+    func testAnEmptyListAfterTheSweepOffersSunshineAndCustomConnection() {
         guard case let .nothing(nothing) = moonlightList(inputs()) else { return XCTFail("nothing found") }
         XCTAssertEqual(nothing.card.title, "No Moonlight hosts found")
-        XCTAssertEqual(nothing.getApp, "Get Sunshine ↗")
+        XCTAssertEqual(nothing.getApp, "Get Sunshine")
         XCTAssertEqual(nothing.getAppURL, URL(string: "https://github.com/LizardByte/Sunshine"))
-        XCTAssertEqual(nothing.secondary, "Add by address…")
+        XCTAssertEqual(nothing.secondary, "Scan again")
+        XCTAssertEqual(nothing.customAction, "Custom connection")
+    }
+
+    func testBeforeTheFirstScanEverTheListExplainsThePromptInstead() {
+        let state = moonlightList(inputs(primed: false))
+        XCTAssertEqual(state, .priming(PrimingCardState(
+            title: "macOS will ask to let Dish find satellites on your network",
+            message: "Dish finds and connects to satellites on your Wi-Fi. Allow local network access to scan.",
+            action: "Continue",
+            customAction: "Custom connection"
+        )))
+        XCTAssertEqual(moonlightHostsPageState(inputs(primed: false)).scan, scanControl(scanning: false, primed: false))
+    }
+
+    func testARefusedLocalNetworkShowsHintAndSystemSettings() {
+        guard case let .nothing(nothing) = moonlightList(inputs(denied: true)) else {
+            return XCTFail("expected nothing found with settings recovery")
+        }
+        XCTAssertEqual(nothing.card.hint, L10n.app.localNetworkDenied)
+        XCTAssertEqual(nothing.settings?.title, "Open System Settings")
     }
 
     // MARK: - A known host
@@ -86,9 +117,9 @@ final class MoonlightHostsMappersTests: XCTestCase {
         XCTAssertEqual(try onlyRow(inputs([summary(.ready)], moonlight: facts)).actions.map(\.enabled), [false, false])
     }
 
-    func testANeverPairedHostOffersPairNow() throws {
+    func testANeverPairedHostOffersPair() throws {
         let row = try onlyRow(inputs([summary(.stale)]))
-        XCTAssertEqual(row.actions, [MoonlightActionState(kind: .pair, title: "Pair now", enabled: true)])
+        XCTAssertEqual(row.actions, [MoonlightActionState(kind: .pair, title: "Pair", enabled: true)])
         XCTAssertEqual(row.statusLine, "Not paired yet")
     }
 
@@ -127,7 +158,7 @@ final class MoonlightHostsMappersTests: XCTestCase {
         facts.discovered = [pc]
         let row = try onlyRow(inputs(moonlight: facts))
         XCTAssertEqual(row.chips.map(\.text), [linkTierText(.moonlight), "Not paired"])
-        XCTAssertEqual(row.actions, [MoonlightActionState(kind: .pair, title: "Pair now", enabled: true)])
+        XCTAssertEqual(row.actions, [MoonlightActionState(kind: .pair, title: "Pair", enabled: true)])
         XCTAssertNil(row.menu)
         facts.pairingInFlight = [pc.id]
         XCTAssertEqual(
@@ -154,26 +185,26 @@ final class MoonlightHostsMappersTests: XCTestCase {
 
     // MARK: - The page
 
-    func testTheAddFormAsksForAnAddressAndSaysWhenNoneWasTyped() {
-        let state = moonlightHostsPageState(inputs(), draft: "")
-        XCTAssertEqual(state.addTitle, "Add by address…")
-        XCTAssertEqual(state.addForm.heading, "Add a host by address")
-        XCTAssertEqual(state.addForm.message, "Enter the host IP address or hostname. Dish uses the standard Moonlight ports.")
-        XCTAssertEqual(state.addForm.cancel, "Cancel")
-        XCTAssertFalse(state.addForm.field.canAdd)
-        XCTAssertNil(state.addForm.field.error)
-        var rejected = inputs()
-        var facts = rejected.facts
-        facts.rejectedAddress = .moonlight
-        rejected = MoonlightHostsInputs(connections: [], slots: [], facts: facts, pin: nil)
-        XCTAssertEqual(moonlightHostsPageState(rejected, draft: "").addForm.field.error, "Enter the host address")
-        XCTAssertTrue(moonlightHostsPageState(inputs(), draft: "pc.local").addForm.field.canAdd)
+    func testThePageOffersCustomConnectionAndQuietSearchingBarWhenHostsExist() {
+        var scanning = MoonlightFacts()
+        scanning.scanning = true
+        let active = moonlightHostsPageState(inputs([summary(.ready)], moonlight: scanning))
+        XCTAssertEqual(active.foundTitle, "Found on network")
+        XCTAssertEqual(active.customConnectionTitle, "Custom connection")
+        XCTAssertEqual(active.scan, ScanControlState(title: "Scanning…", enabled: false, showsBar: true, statusLabel: "Searching…"))
+        XCTAssertEqual(
+            moonlightHostsPageState(inputs()).scan,
+            scanControl(scanning: false)
+        )
     }
 
     func testThePageScansItsOwnHosts() {
         var facts = MoonlightFacts()
         facts.scanning = true
-        XCTAssertEqual(moonlightHostsPageState(inputs(moonlight: facts), draft: "").scan, scanControl(scanning: true))
-        XCTAssertEqual(moonlightHostsPageState(inputs(), draft: "").scan, scanControl(scanning: false))
+        XCTAssertEqual(
+            moonlightHostsPageState(inputs(moonlight: facts)).scan,
+            scanControl(scanning: true, hasAnyPcs: false)
+        )
+        XCTAssertEqual(moonlightHostsPageState(inputs()).scan, scanControl(scanning: false))
     }
 }

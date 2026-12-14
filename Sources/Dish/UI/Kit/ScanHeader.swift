@@ -19,6 +19,7 @@ struct ScanHeader: View {
     let scanTitle: String
     let scanEnabled: Bool
     let scanning: Bool
+    var statusLabel: String?
     let scan: () -> Void
     var extra: Extra?
 
@@ -36,7 +37,14 @@ struct ScanHeader: View {
                     .disabled(!scanEnabled)
             }
             if scanning {
-                DishBar()
+                VStack(alignment: .leading, spacing: DishSpace.s2) {
+                    DishBar()
+                    if let statusLabel {
+                        Text(statusLabel)
+                            .dishFont(.caption)
+                            .foregroundColor(DishTheme.muted)
+                    }
+                }
             }
         }
     }

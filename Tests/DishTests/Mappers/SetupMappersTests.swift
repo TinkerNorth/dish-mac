@@ -38,13 +38,21 @@ final class SetupMappersTests: XCTestCase {
         slots: [ControllerSlot] = [Fix.pad()],
         connections: [ConnectionSummary] = [Fix.loft, Fix.host],
         primed: Bool = true,
+        moonlightPin: MoonlightPinPrompt? = nil,
         configure: (inout ShellFacts) -> Void = { _ in }
     ) -> SetupPageState {
         var facts = ShellFacts()
         facts.setup = setup
         facts.connections.localNetworkPrimed = primed
         configure(&facts)
-        return setupPageState(SetupInputs(slots: slots, connections: connections, facts: facts, openPairing: nil))
+        let inputs = SetupInputs(
+            slots: slots,
+            connections: connections,
+            facts: facts,
+            openPairing: nil,
+            moonlightPin: moonlightPin
+        )
+        return setupPageState(inputs)
     }
 
     private func content(_ state: SetupPageState) throws -> SetupStepContent {
@@ -141,9 +149,12 @@ final class SetupMappersTests: XCTestCase {
         XCTAssertEqual(step.satellites.map(\.id), [Fix.loft.id])
         XCTAssertEqual(step.satellites.first?.selected, true, "the walk's pick is drawn")
         XCTAssertEqual(step.found.map(\.id), [desk.id])
-        XCTAssertEqual(step.found.first?.pairTitle, "Pair…")
+        XCTAssertEqual(step.found.first?.pairTitle, "Pair")
         XCTAssertEqual(step.moonlight.map(\.id), [Fix.host.id])
-        XCTAssertEqual(step.scan, ScanControlState(title: "Rescan", enabled: true, showsBar: false))
+        XCTAssertEqual(step.foundTitle, "Found on network")
+        XCTAssertEqual(step.customConnectionTitle, "Custom connection")
+        XCTAssertEqual(step.scan, ScanControlState(title: "Rescan", enabled: true, showsBar: false, statusLabel: nil))
+        XCTAssertNil(step.looking)
         XCTAssertNil(step.empty)
         XCTAssertNil(step.priming)
         XCTAssertEqual(step.footnote, "Pairing is one-time. After this, Dish reconnects to it by itself.")
@@ -153,17 +164,25 @@ final class SetupMappersTests: XCTestCase {
         let state = page(walked(to: .destination)) { $0.connections.scanning = true }
         guard case let .destination(step) = try content(state) else { return XCTFail("destination") }
         XCTAssertEqual(step.heading.subtitle, "Scanning your Wi-Fi for a Satellite host.")
-        XCTAssertEqual(step.scan, ScanControlState(title: "Scanning…", enabled: false, showsBar: true))
+        XCTAssertEqual(step.scan, ScanControlState(title: "Scanning…", enabled: false, showsBar: true, statusLabel: "Searching…"))
     }
 
-    func testDestinationWithNothingToPickOffersSatelliteAndARescan() throws {
+    func testDestinationWithNothingToPickShowsLoaderWhileDiscoveringAndCustomConnectionWhenStopped() throws {
+        let active = page(walked(to: .destination), connections: []) { $0.connections.discoveryActive = true }
+        guard case let .destination(lookingStep) = try content(active) else { return XCTFail("destination") }
+        XCTAssertEqual(lookingStep.looking?.title, "Looking for PCs on your network…")
+        XCTAssertEqual(lookingStep.looking?.customAction, "Custom connection")
+        XCTAssertEqual(lookingStep.looking?.scanAction, "Rescan")
+        XCTAssertNil(lookingStep.empty)
+
         guard case let .destination(step) = try content(page(walked(to: .destination), connections: [])) else {
             return XCTFail("destination")
         }
         let empty = try XCTUnwrap(step.empty)
         XCTAssertEqual(empty.card.title, "No PCs found yet")
-        XCTAssertEqual(empty.getApp, "Get Satellite ↗")
+        XCTAssertEqual(empty.getApp, "Get Satellite")
         XCTAssertEqual(empty.secondary, "Rescan")
+        XCTAssertEqual(empty.customAction, "Custom connection")
         XCTAssertNil(empty.settings)
         XCTAssertEqual(step.footnote, "Don’t see your PC? Install the free Satellite app on it.")
     }
@@ -172,7 +191,8 @@ final class SetupMappersTests: XCTestCase {
         guard case let .destination(step) = try content(page(walked(to: .destination), connections: [], primed: false)) else {
             return XCTFail("destination")
         }
-        XCTAssertEqual(step.priming?.action, "Show me the prompt")
+        XCTAssertEqual(step.priming?.action, "Continue")
+        XCTAssertEqual(step.priming?.customAction, "Custom connection")
         XCTAssertNil(step.empty, "nothing was looked for yet")
     }
 
@@ -181,6 +201,40 @@ final class SetupMappersTests: XCTestCase {
         guard case let .destination(step) = try content(state) else { return XCTFail("destination") }
         XCTAssertEqual(step.empty?.card.hint, L10n.app.localNetworkDenied)
         XCTAssertEqual(step.empty?.settings?.title, "Open System Settings")
+    }
+
+    func testDestinationSurfacesDiscoveredMoonlightHostsAndRendersPinInline() throws {
+        let apollo = MoonlightHost(name: "Apollo", address: "10.0.0.25")
+        let pin = MoonlightPinPrompt(host: apollo, pin: "4242")
+        let state = page(walked(to: .destination), connections: [], moonlightPin: pin) {
+            $0.connections.moonlight.discovered = [apollo]
+        }
+        guard case let .destination(step) = try content(state) else { return XCTFail("destination") }
+        XCTAssertTrue(step.showsMoonlightSection)
+        XCTAssertEqual(step.moonlightFound.map(\.id), [apollo.id])
+        XCTAssertEqual(step.moonlightFound.first?.actions, [MoonlightActionState(kind: .pair, title: "Pair", enabled: true)])
+        XCTAssertEqual(step.moonlightFound.first?.pin?.cells, ["4", "2", "4", "2"])
+        XCTAssertNil(step.moonlightPin, "PIN renders on the discovered Moonlight host row itself")
+        XCTAssertNil(step.empty)
+        XCTAssertNil(step.looking)
+
+        // When a Moonlight host added via Custom connection is already in connections, PIN renders inline in SetupDestinationStep.
+        let customSummary = ConnectionSummary(
+            id: apollo.id,
+            name: "Apollo",
+            address: "10.0.0.25",
+            live: .stale,
+            boundSlotId: nil,
+            kind: .moonlight
+        )
+        let customState = page(walked(to: .destination), connections: [customSummary], moonlightPin: pin) {
+            $0.connections.moonlight.discovered = [apollo]
+        }
+        guard case let .destination(customStep) = try content(customState) else { return XCTFail("destination") }
+        XCTAssertTrue(customStep.showsMoonlightSection)
+        XCTAssertTrue(customStep.moonlightFound.isEmpty)
+        XCTAssertEqual(customStep.moonlightPin?.hostId, apollo.id)
+        XCTAssertEqual(customStep.moonlightPin?.card.cells, ["4", "2", "4", "2"])
     }
 
     // MARK: - Type, Session, Feel

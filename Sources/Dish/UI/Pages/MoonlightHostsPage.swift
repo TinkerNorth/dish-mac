@@ -4,16 +4,14 @@
 import DishEngine
 import SwiftUI
 
-/// Moonlight hosts, pushed from Connections: the GameStream hosts (Sunshine,
-/// Apollo, Wolf) apart from the satellites, because they pair the other way
-/// round. A row carries a trust word, never a liveness light; the PIN the
-/// dish mints shows in the row that asked for it; a host mDNS misses is
-/// added by address in an inline form. Forget asks first.
+/// Moonlight hosts, pushed from Connections: GameStream hosts (Sunshine, Apollo,
+/// Wolf) apart from the satellites. A row carries a trust word, never a liveness
+/// light; the PIN the dish mints shows in the row that asked for it; the unified
+/// Custom connection form opens inline at the top. Forget asks first.
 struct MoonlightHostsPage: View {
 
     @Environment(AppModel.self) var model
-    @State private var draft = ""
-    @State private var adding = false
+    @State private var addingCustom = false
 
     private var state: MoonlightHostsPageState {
         let inputs = MoonlightHostsInputs(
@@ -22,7 +20,7 @@ struct MoonlightHostsPage: View {
             facts: model.connectionsFacts,
             pin: model.moonlightPin
         )
-        return moonlightHostsPageState(inputs, draft: draft)
+        return moonlightHostsPageState(inputs)
     }
 
     var body: some View {
@@ -34,13 +32,29 @@ struct MoonlightHostsPage: View {
                     scanTitle: state.scan.title,
                     scanEnabled: state.scan.enabled,
                     scanning: state.scan.showsBar,
+                    statusLabel: state.scan.statusLabel,
                     scan: model.scanMoonlightHosts,
-                    extra: ScanHeader.Extra(title: state.addTitle, action: openForm)
+                    extra: ScanHeader.Extra(title: state.customConnectionTitle, action: openForm)
                 )
-                if adding {
-                    AddHostForm(state: state.addForm, draft: $draft, submit: submit, cancel: closeForm, dismiss: model.clearAddressError)
+                if addingCustom {
+                    CustomConnectionFormCard(
+                        initialIsMoonlight: true,
+                        makeVisual: { isMoonlight, address, isSubmitting in
+                            customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
+                        },
+                        submit: { isMoonlight, address, udpPort in
+                            await submitCustomConnectionForm(model, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                        },
+                        onCancel: closeForm,
+                        onSuccess: closeForm
+                    )
                 }
-                MoonlightList(state: state.list, addByAddress: openForm)
+                MoonlightList(
+                    state: state.list,
+                    prime: model.primeLocalNetwork,
+                    openCustom: openForm,
+                    scan: model.scanMoonlightHosts
+                )
             }
             .dishGridColumn()
             .padding(.bottom, DishSize.floatingClearance)
@@ -51,90 +65,34 @@ struct MoonlightHostsPage: View {
     }
 
     private func openForm() {
-        adding = true
+        addingCustom = true
     }
 
     private func closeForm() {
-        adding = false
-        draft = ""
-        model.clearAddressError()
-    }
-
-    private func submit() {
-        if model.addByAddress(.moonlight, draft) {
-            closeForm()
-        }
+        addingCustom = false
     }
 }
 
 /// The hosts, or the sweep's empty states with their ways forward.
 private struct MoonlightList: View {
 
-    @Environment(\.openURL) private var openURL
     let state: MoonlightListState
-    let addByAddress: () -> Void
+    let prime: () -> Void
+    let openCustom: () -> Void
+    let scan: () -> Void
 
     var body: some View {
         switch state {
-        case let .looking(card):
-            EmptyStateCard(title: card.title, message: card.message, hint: card.hint)
+        case let .priming(card):
+            PrimingCard(state: card, prime: prime, custom: openCustom)
+        case let .looking(looking):
+            LookingCard(state: looking, custom: openCustom, scan: scan)
         case let .nothing(nothing):
-            EmptyStateCard(title: nothing.card.title, message: nothing.card.message, hint: nothing.card.hint) {
-                Button(nothing.getApp) { open(nothing.getAppURL) }
-                    .buttonStyle(DishOutlinedButtonStyle())
-                Button(nothing.secondary, action: addByAddress)
-                    .buttonStyle(DishOutlinedButtonStyle())
-            }
+            NothingFoundCard(state: nothing, secondary: scan, custom: openCustom)
         case let .rows(rows):
             ForEach(rows) { row in
                 MoonlightHostRow(state: row)
             }
         }
-    }
-
-    private func open(_ url: URL?) {
-        if let url {
-            openURL(url)
-        }
-    }
-}
-
-/// The discovery fallback, inline: mDNS does not cross every subnet, so a
-/// host can always be reached by typing where it lives.
-private struct AddHostForm: View {
-    let state: AddHostFormState
-    @Binding var draft: String
-    let submit: () -> Void
-    let cancel: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s5) {
-            Text(state.heading)
-                .dishFont(.body)
-                .foregroundColor(DishTheme.onSurface)
-            Text(state.message)
-                .dishFont(.detail)
-                .foregroundColor(DishTheme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            TextField(state.field.placeholder, text: $draft)
-                .textFieldStyle(.roundedBorder)
-                .dishFont(.detail)
-                .onSubmit(submit)
-            if let error = state.field.error {
-                ErrorBanner(message: error, onDismiss: dismiss)
-            }
-            HStack {
-                Spacer()
-                Button(state.cancel, action: cancel)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                Button(state.field.addTitle, action: submit)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(!state.field.canAdd)
-            }
-        }
-        .padding(DishSpace.s6)
-        .background(DishTheme.surfaceDim)
-        .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius))
     }
 }

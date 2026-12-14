@@ -22,7 +22,8 @@ struct SetupPage: View {
             slots: model.slots,
             connections: model.connections,
             facts: model.setupPageFacts,
-            openPairing: model.openPairing
+            openPairing: model.openPairing,
+            moonlightPin: model.moonlightPin
         ))
     }
 

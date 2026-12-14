@@ -10,23 +10,36 @@ import SwiftUI
 struct HomeInputs {
     let slots: [ControllerSlot]
     let connections: [ConnectionSummary]
+    let discovered: [ConnectionSummary]
     let surface: ControllerSurfaceFacts
     let pairingInFlight: Set<String>
+    let connectionsFacts: ConnectionsFacts
     var micPermitted = true
 
     init(
         slots: [ControllerSlot] = [],
         connections: [ConnectionSummary] = [],
+        discovered: [ConnectionSummary] = [],
         surface: ControllerSurfaceFacts = ControllerSurfaceFacts(),
         pairingInFlight: Set<String> = [],
+        connectionsFacts: ConnectionsFacts = ConnectionsFacts(),
         micPermitted: Bool = true
     ) {
         self.slots = slots
         self.connections = connections
+        self.discovered = discovered
         self.surface = surface
         self.pairingInFlight = pairingInFlight
+        self.connectionsFacts = connectionsFacts
         self.micPermitted = micPermitted
     }
+}
+
+enum HomeEmptyPcBanner: Equatable {
+    case priming(PrimingCardState)
+    case denied(title: String, message: String, settings: SettingsLinkState)
+    case scanning(String)
+    case none
 }
 
 /// Pure model for one 340 pt Mac controller card (C1–C31, mac.md).
@@ -57,6 +70,9 @@ struct TelemetryFooterState: Equatable {
 struct HomePageState {
     let controllersSectionTitle: String
     let pcsSectionTitle: String
+    let manageConnectionsTitle: String
+    let customConnectionTitle: String
+    let emptyPcBanner: HomeEmptyPcBanner
     let controllers: [HomeControllerCardModel]
     let pcs: [HomePcCardModel]
     let emptyController: HomeEmptyVisual
@@ -93,12 +109,16 @@ func unbindDialogTitle(_ unbind: UnbindConfirmation?) -> String {
 
 func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
     let controllers = inputs.slots.map { homeControllerCard($0, inputs: inputs, words: words) }
-    let pcs = inputs.connections.map {
+    let orderedPcs = inputs.connections + inputs.discovered
+    let pcs = orderedPcs.map {
         homePcCardModel($0, slots: inputs.slots, pairingInFlight: inputs.pairingInFlight.contains($0.id), words: words)
     }
     return HomePageState(
         controllersSectionTitle: words.controllers,
         pcsSectionTitle: words.pcsTitle,
+        manageConnectionsTitle: words.manageConnections,
+        customConnectionTitle: words.customConnection,
+        emptyPcBanner: homeEmptyPcBanner(orderedPcs: orderedPcs, facts: inputs.connectionsFacts, words: words),
         controllers: controllers,
         pcs: pcs,
         emptyController: HomeEmptyVisual(
@@ -109,10 +129,35 @@ func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
         emptyPc: HomeEmptyVisual(
             title: words.noPcsYet,
             hint: words.installSatelliteOrAddMoonlight,
-            action: words.findAPcMenu
+            action: words.addAConnection
         ),
         footer: telemetryFooter(inputs.surface.telemetry, words: words)
     )
+}
+
+private func homeEmptyPcBanner(
+    orderedPcs: [ConnectionSummary],
+    facts: ConnectionsFacts,
+    words: L10n
+) -> HomeEmptyPcBanner {
+    guard orderedPcs.isEmpty else { return .none }
+    if let priming = primingCard(facts, words: words) {
+        return .priming(priming)
+    }
+    if facts.localNetworkDenied {
+        return .denied(
+            title: words.noPcsYet,
+            message: words.localNetworkDenied,
+            settings: SettingsLinkState(
+                title: words.openSystemSettings,
+                url: URL(string: DishLinks.localNetworkSettings)
+            )
+        )
+    }
+    if facts.discoveryActive || facts.scanning {
+        return .scanning(words.lookingForPcsOnYourNetwork)
+    }
+    return .none
 }
 
 func telemetryFooter(_ telemetry: InputTelemetry, words: L10n = .app) -> TelemetryFooterState {

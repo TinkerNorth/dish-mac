@@ -49,10 +49,11 @@ package extension AppModel {
         case let .inspector(slotId): inspect(slotId: slotId)
         case .settings: showSettings()
         case .crashReport: refreshCrashLogPresence()
-        case .connections: scanIfPrimed()
-        case .moonlightHosts: scanMoonlightHosts()
-        case .home, .controllers: telemetry.show()
-        case let .controller(slotId): openBindingDraft(slotId: slotId)
+        case .connections: setDiscoverySurface(.connections, active: true)
+        case .moonlightHosts: showMoonlightHosts()
+        case .home: showHomeOrControllers(.home)
+        case .controllers: showHomeOrControllers(.controllers)
+        case let .controller(slotId): showControllerDetail(slotId)
         case let .configureBinding(slotId): openBindingDraft(slotId: slotId)
         case let .setup(seedSlotId): startSetup(seed: seedSlotId)
         case let .checkButtons(slotId): input.paths.beginButtonCheck(slotId: slotId)
@@ -68,15 +69,51 @@ package extension AppModel {
         case let .inspector(slotId): leaveInspector(slotId: slotId)
         case .settings: updates.clock.hide()
         case .crashReport: break
-        case .connections: leftConnections()
-        case .moonlightHosts: leftMoonlightHosts()
-        case .home, .controllers: telemetry.hide()
-        case .controller, .configureBinding: closeBindingDraft()
+        case .connections: leaveConnectionsPage()
+        case .moonlightHosts: leaveMoonlightHostsPage()
+        case .home: hideHomeOrControllers(.home)
+        case .controllers: hideHomeOrControllers(.controllers)
+        case .controller: hideControllerDetail()
+        case .configureBinding: closeBindingDraft()
         case .setup: endSetup()
         case .checkButtons: input.paths.buttonCheck.end()
         case .helpSupport: input.paths.support.end()
         case .supportReport: diagnostics.stop()
         }
+    }
+
+    private func showHomeOrControllers(_ surface: DiscoverySurface) {
+        telemetry.show()
+        setDiscoverySurface(surface, active: true)
+    }
+
+    private func hideHomeOrControllers(_ surface: DiscoverySurface) {
+        telemetry.hide()
+        setDiscoverySurface(surface, active: false)
+    }
+
+    private func showControllerDetail(_ slotId: String) {
+        openBindingDraft(slotId: slotId)
+        setDiscoverySurface(.controllerDetail, active: true)
+    }
+
+    private func hideControllerDetail() {
+        closeBindingDraft()
+        setDiscoverySurface(.controllerDetail, active: false)
+    }
+
+    private func leaveConnectionsPage() {
+        setDiscoverySurface(.connections, active: false)
+        leftConnections()
+    }
+
+    private func showMoonlightHosts() {
+        setDiscoverySurface(.moonlightHosts, active: true)
+    }
+
+    private func leaveMoonlightHostsPage() {
+        setDiscoverySurface(.moonlightHosts, active: false)
+        leftMoonlightHosts()
     }
 
     func discardCrashLog() {

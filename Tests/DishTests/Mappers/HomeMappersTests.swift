@@ -161,4 +161,82 @@ final class HomeMappersTests: XCTestCase {
         let s = surface(telemetry: InputTelemetry(eventsPerSecond: 250, sendsPerSecond: 248, totalSent: 9001))
         XCTAssertEqual(state(surface: s).footer, TelemetryFooterState(rates: "events/s 250   sends/s 248", total: "total 9,001"))
     }
+
+    // MARK: - D-83 Live Home surfacing, loaders, and distinct CTAs
+
+    func testHomeHeadersAndEmptyCardUseDistinctD83CtaGrammar() {
+        let home = state()
+        XCTAssertEqual(home.manageConnectionsTitle, "Manage connections")
+        XCTAssertEqual(home.emptyPc.action, "Add a connection")
+        XCTAssertEqual(home.customConnectionTitle, "Custom connection")
+    }
+
+    func testUnprimedEmptyHomeShowsContinuePrimerWithoutScanningLoader() {
+        var facts = ConnectionsFacts()
+        facts.localNetworkPrimed = false
+        facts.discoveryActive = true
+        let home = homePageState(HomeInputs(connectionsFacts: facts))
+        guard case let .priming(card) = home.emptyPcBanner else {
+            return XCTFail("expected inline Local Network primer before cold OS prompt")
+        }
+        XCTAssertEqual(card.action, "Continue")
+        XCTAssertEqual(card.customAction, "Custom connection")
+    }
+
+    func testDeniedEmptyHomeShowsSettingsRecoveryWithoutScanningLoader() {
+        var facts = ConnectionsFacts()
+        facts.localNetworkPrimed = true
+        facts.localNetworkDenied = true
+        facts.discoveryActive = true
+        let home = homePageState(HomeInputs(connectionsFacts: facts))
+        guard case let .denied(_, message, settings) = home.emptyPcBanner else {
+            return XCTFail("expected calm System Settings recovery on denial")
+        }
+        XCTAssertEqual(message, L10n.app.localNetworkDenied)
+        XCTAssertEqual(settings.title, "Open System Settings")
+    }
+
+    func testPrimedEmptyHomeShowsIndeterminateLoaderWhileForegroundDiscoveryRuns() {
+        var facts = ConnectionsFacts()
+        facts.localNetworkPrimed = true
+        facts.discoveryActive = true
+        let home = homePageState(HomeInputs(connectionsFacts: facts))
+        XCTAssertEqual(home.emptyPcBanner, .scanning("Looking for PCs on your network…"))
+    }
+
+    func testHomeSurfacesDiscoveredUnpairedSatellitesAndMoonlightHostsBelowPairedPcs() {
+        let pairedSat = Fix.den
+        let foundSat = ConnectionSummary(
+            id: "mid:sat-found",
+            name: "Living Room",
+            address: "10.0.0.12",
+            live: .found,
+            boundSlotId: nil,
+            kind: .satellite
+        )
+        let foundMoon = ConnectionSummary(
+            id: "moonlight:10.0.0.15",
+            name: "Apollo Box",
+            address: "10.0.0.15",
+            live: .found,
+            boundSlotId: nil,
+            kind: .moonlight
+        )
+        var facts = ConnectionsFacts()
+        facts.localNetworkPrimed = true
+        facts.discoveryActive = true
+        let home = homePageState(HomeInputs(
+            connections: [pairedSat],
+            discovered: [foundSat, foundMoon],
+            connectionsFacts: facts
+        ))
+        XCTAssertEqual(home.emptyPcBanner, .none, "settled Home with 1+ PCs keeps no jumping loader")
+        XCTAssertEqual(home.pcs.map(\.id), [pairedSat.id, foundSat.id, foundMoon.id])
+        XCTAssertEqual(home.pcs[1].visual.statusText, L10n.app.found)
+        XCTAssertEqual(home.pcs[1].visual.action?.title, L10n.app.pair)
+        XCTAssertEqual(home.pcs[1].commandSpec.primary, .pair)
+        XCTAssertEqual(home.pcs[2].visual.statusText, L10n.app.found)
+        XCTAssertEqual(home.pcs[2].visual.action?.title, L10n.app.pair)
+        XCTAssertEqual(home.pcs[2].commandSpec.primary, .pair)
+    }
 }

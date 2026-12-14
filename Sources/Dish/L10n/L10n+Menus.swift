@@ -10,8 +10,12 @@ extension L10n {
         catalog.text("Add a Controller")
     }
 
-    var findAPcMenu: String {
-        catalog.text("Find a PC")
+    var manageConnectionsMenu: String {
+        catalog.text("Manage Connections")
+    }
+
+    var customConnectionMenu: String {
+        catalog.text("Custom Connection")
     }
 
     var openMenu: String {

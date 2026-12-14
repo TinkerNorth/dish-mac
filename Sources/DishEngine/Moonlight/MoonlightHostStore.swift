@@ -133,7 +133,11 @@ final class MoonlightHostStore {
     func put(_ host: RememberedMoonlightHost) {
         lock.lock()
         defer { lock.unlock() }
-        writeHosts(readHosts().filter { $0.id != host.id } + [host])
+        let current = readHosts()
+        if current.first(where: { $0.id == host.id }) == host {
+            return
+        }
+        writeHosts(current.filter { $0.id != host.id } + [host])
     }
 
     func removeHost(id: String) {

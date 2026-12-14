@@ -13,7 +13,9 @@ func appKitLifecycleSignals(workspace: NotificationCenter, application: Notifica
     LifecycleSignals(
         willSleep: voidPublisher(workspace, NSWorkspace.willSleepNotification),
         didWake: voidPublisher(workspace, NSWorkspace.didWakeNotification),
-        willTerminate: voidPublisher(application, NSApplication.willTerminateNotification)
+        willTerminate: voidPublisher(application, NSApplication.willTerminateNotification),
+        didHide: voidPublisher(application, NSApplication.didHideNotification),
+        didUnhide: voidPublisher(application, NSApplication.didUnhideNotification)
     )
 }
 

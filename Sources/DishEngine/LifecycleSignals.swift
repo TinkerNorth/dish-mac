@@ -19,15 +19,21 @@ package struct LifecycleSignals {
     /// The app is about to quit: what Dish changed on a pad is given back
     /// while the process still runs.
     package let willTerminate: AnyPublisher<Void, Never>
+    package let didHide: AnyPublisher<Void, Never>
+    package let didUnhide: AnyPublisher<Void, Never>
 
     package init(
         willSleep: AnyPublisher<Void, Never>,
         didWake: AnyPublisher<Void, Never>,
-        willTerminate: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
+        willTerminate: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        didHide: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        didUnhide: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
     ) {
         self.willSleep = willSleep
         self.didWake = didWake
         self.willTerminate = willTerminate
+        self.didHide = didHide
+        self.didUnhide = didUnhide
     }
 
     /// Signals that never fire, for an engine with no host app.

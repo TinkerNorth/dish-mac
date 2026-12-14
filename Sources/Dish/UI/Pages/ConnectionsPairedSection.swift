@@ -22,7 +22,7 @@ struct PairedSection: View {
 
 /// One remembered satellite: who and where it is, how its link stands,
 /// what it carries, and its one primary action with Forget behind ⋯. A
-/// revoked key's Pair… opens the pairing card under it.
+/// revoked key's Pair opens the pairing card under it.
 private struct PairedCard: View {
 
     @Environment(AppModel.self) var model

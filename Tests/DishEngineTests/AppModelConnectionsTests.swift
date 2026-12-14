@@ -88,6 +88,7 @@ final class AppModelConnectionsTests: XCTestCase {
     // MARK: - Scanning
 
     func testThePageOpensWithAScanThatSaysNothingOfAnEmptyNetwork() async {
+        model.windowAppeared()
         model.markLocalNetworkPrimed()
         model.pageAppeared(.connections)
         XCTAssertTrue(model.wifi.isScanning, "the page scans as it opens")
@@ -117,6 +118,12 @@ final class AppModelConnectionsTests: XCTestCase {
 
     func testTheMoonlightHostsPageScansOnlyItsHosts() {
         model.pageAppeared(.moonlightHosts)
+        XCTAssertFalse(model.wifi.isScanning, "unprimed page open does not sweep satellites or hosts")
+        XCTAssertFalse(model.moonlight.isScanning)
+
+        model.scanMoonlightHosts()
+        XCTAssertTrue(model.shellFacts.connections.localNetworkPrimed)
+        XCTAssertTrue(model.moonlight.isScanning)
         XCTAssertFalse(model.wifi.isScanning, "the satellites are not swept from this page")
     }
 
@@ -180,7 +187,7 @@ final class AppModelConnectionsTests: XCTestCase {
     func testASatelliteCardsButtonsReachTheManager() {
         rememberDen()
         model.perform(.pair, on: den.id)
-        XCTAssertEqual(model.pairingTarget?.id, den.id, "Pair… opens the card")
+        XCTAssertEqual(model.pairingTarget?.id, den.id, "Pair opens the card")
         model.cancelPairing(den.id)
         model.perform(.connect, on: den.id)
         XCTAssertNotEqual(model.wifi.connections[den.id]?.state, .idle, "Connect opens a session at the remembered address")

@@ -466,10 +466,6 @@ extension L10n {
 
     // MARK: - Unified Controller & Binding Flow (D-82)
 
-    var addAPc: String {
-        catalog.text("Add a PC")
-    }
-
     var thisController: String {
         catalog.text("This controller")
     }

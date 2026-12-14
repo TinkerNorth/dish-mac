@@ -12,6 +12,7 @@ import Foundation
 package struct ConnectionsFacts: Equatable {
     package var discovered: [DiscoveredServer] = []
     package var scanning = false
+    package var discoveryActive = false
     package var localNetworkDenied = false
     /// The scan that raises macOS's Local Network prompt has been explained and run once.
     package var localNetworkPrimed = false
@@ -77,14 +78,19 @@ package extension AppModel {
             wifi.pairingInFlightPublisher.map { _ in () },
             wifi.localNetworkDeniedPublisher.map { _ in () }
         )
-        let hosts = Publishers.Merge4(
+        let hosts = Publishers.Merge5(
             moonlight.discoveredHostsPublisher.map { _ in () },
             moonlight.isScanningPublisher.map { _ in () },
             moonlight.pairingInFlightPublisher.map { _ in () },
-            moonlight.hostAppsPublisher.map { _ in () }
+            moonlight.hostAppsPublisher.map { _ in () },
+            moonlight.localNetworkDeniedPublisher.map { _ in () }
+        )
+        let active = Publishers.Merge(
+            wifi.isDiscoveryActivePublisher.map { _ in () },
+            moonlight.isDiscoveryActivePublisher.map { _ in () }
         )
         let rows = Publishers.Merge(hub.connectionsPublisher.map { _ in () }, moonlight.rememberedHostsPublisher.map { _ in () })
-        Publishers.Merge3(satellites, hosts, rows)
+        Publishers.Merge4(satellites, hosts, active, rows)
             .sink { [weak self] in self?.refreshConnectionsFacts() }
             .store(in: &cancellables)
     }
@@ -94,7 +100,8 @@ package extension AppModel {
         var facts = shellFacts.connections
         facts.discovered = wifi.discoveredServers
         facts.scanning = wifi.isScanning
-        facts.localNetworkDenied = wifi.localNetworkDenied
+        facts.discoveryActive = wifi.isDiscoveryActive || moonlight.isDiscoveryActive
+        facts.localNetworkDenied = wifi.localNetworkDenied || moonlight.localNetworkDenied
         facts.pairingInFlight = wifi.pairingInFlight
         facts.moonlight = currentMoonlightFacts()
         facts.rememberedPads = currentRememberedPads()
@@ -132,8 +139,22 @@ package extension AppModel {
     }
 
     /// The Moonlight hosts page's Scan: its own browse, nothing of the satellites'.
+    /// The user asked, so the prompt it raises needs no more explaining.
     func scanMoonlightHosts() {
-        moonlight.startDiscovery()
+        markLocalNetworkPrimed()
+        if wifi.localNetworkDenied {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let denied = await wifi.discovery.checkDenied()
+                if !denied {
+                    wifi.clearLocalNetworkDenied()
+                }
+            }
+        }
+        moonlight.startDiscovery { [weak self] in
+            self?.report(.localNetworkDenied)
+        }
+        syncForegroundDiscovery()
     }
 
     // MARK: - A row's buttons
@@ -143,6 +164,24 @@ package extension AppModel {
         case .disconnect: disconnect(id)
         case .pair: beginPairing(serverId: id)
         case .connect: reconnect(id)
+        }
+    }
+
+    /// Route Pair / Pair again cleanly for either a Satellite or a Moonlight host.
+    func pairConnection(_ id: String) {
+        if ConnectionHub.isMoonlight(id) {
+            pairMoonlight(id)
+        } else {
+            beginPairing(serverId: id)
+        }
+    }
+
+    /// Cancel an active pairing flow for either a Satellite or a Moonlight host.
+    func cancelConnectionPairing(_ id: String) {
+        if ConnectionHub.isMoonlight(id) {
+            cancelMoonlightPairing(id)
+        } else {
+            cancelPairing(id)
         }
     }
 

@@ -21,16 +21,25 @@ final class ConnectionHub {
         didSet { connectionsSubject.send(connections) }
     }
 
+    private(set) var discoveredConnections: [ConnectionSummary] = [] {
+        didSet { discoveredConnectionsSubject.send(discoveredConnections) }
+    }
+
     /// slotId -> connectionId
     var bindings: [String: String] = [:] {
         didSet { bindingsSubject.send(bindings) }
     }
 
     @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
+    @ObservationIgnored private let discoveredConnectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
     @ObservationIgnored private let bindingsSubject = CurrentValueSubject<[String: String], Never>([:])
 
     var connectionsPublisher: AnyPublisher<[ConnectionSummary], Never> {
         connectionsSubject.eraseToAnyPublisher()
+    }
+
+    var discoveredConnectionsPublisher: AnyPublisher<[ConnectionSummary], Never> {
+        discoveredConnectionsSubject.eraseToAnyPublisher()
     }
 
     var bindingsPublisher: AnyPublisher<[String: String], Never> {
@@ -39,9 +48,10 @@ final class ConnectionHub {
 
     /// The Moonlight facts as last emitted: `@Published` delivers before the
     /// write lands, so the rows read these mirrors, never the properties.
-    private struct MoonlightRowFacts {
+    struct MoonlightRowFacts {
         var pool: [String: MoonlightConnection] = [:]
         var remembered: [RememberedMoonlightHost] = []
+        var discovered: [MoonlightHost] = []
         var discoveredIds: Set<String> = []
         var verifiedIds: Set<String> = []
     }
@@ -58,7 +68,7 @@ final class ConnectionHub {
     private var cancellables = Set<AnyCancellable>()
     private var perConnCancellables: [String: AnyCancellable] = [:]
     private var perHostCancellables: [String: AnyCancellable] = [:]
-    private var hosts = MoonlightRowFacts()
+    var hosts = MoonlightRowFacts()
 
     init(wifi: WifiConnectionManager, store: ConnectionStore, moonlight: MoonlightConnectionManager? = nil) {
         self.wifi = wifi
@@ -112,6 +122,7 @@ final class ConnectionHub {
             .store(in: &cancellables)
         moonlight.discoveredHostsPublisher
             .sink { [weak self] discovered in
+                self?.hosts.discovered = discovered
                 self?.hosts.discoveredIds = Set(discovered.map(\.id))
                 self?.rebuild()
             }
@@ -183,7 +194,15 @@ final class ConnectionHub {
             guard let server = conn?.server ?? remembered[id]?.toDiscovered() else { return nil }
             return satelliteSummary(id: id, server: server, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
         }
-        connections = (out + moonlightSummaries()).sorted { $0.recordName < $1.recordName }
+        let nextConnections = (out + moonlightSummaries()).sorted { $0.recordName < $1.recordName }
+        if connections != nextConnections {
+            connections = nextConnections
+        }
+        let knownIds = Set(nextConnections.map(\.id))
+        let nextDiscovered = buildDiscoveredSummaries(excluding: knownIds)
+        if discoveredConnections != nextDiscovered {
+            discoveredConnections = nextDiscovered
+        }
     }
 
     private func satelliteLinkState(
@@ -245,34 +264,6 @@ final class ConnectionHub {
         )
     }
 
-    /// One row per Moonlight host in the pool or the records.
-    private func moonlightSummaries() -> [ConnectionSummary] {
-        let records = Dictionary(uniqueKeysWithValues: hosts.remembered.map { ($0.id, $0) })
-        let ids = Set(hosts.pool.keys).union(records.keys)
-        return ids.compactMap { id in
-            let conn = hosts.pool[id]
-            guard let host = conn?.host ?? records[id]?.host else { return nil }
-            return MoonlightDesire.summary(
-                host: host,
-                phase: conn?.phase ?? .idle,
-                roundTripMs: conn?.controlRoundTripMs,
-                paired: records[id]?.paired ?? false,
-                verified: hosts.verifiedIds.contains(id),
-                discovered: hosts.discoveredIds.contains(id),
-                boundSlotIds: bindings.filter { $0.value == id }.keys.sorted()
-            )
-        }
-    }
-
-    func summary(_ id: String) -> ConnectionSummary? {
-        connections.first { $0.id == id }
-    }
-
-    static func isMoonlight(_ connectionId: String) -> Bool {
-        connectionId.hasPrefix(MoonlightHostStore.idPrefix)
-    }
-
-    /// Every slot bound to a satellite, in the order of the indices it holds there.
     private func satelliteSlotIds(_ id: String, conn: WifiConnection?) -> [String] {
         let bound = bindings.filter { $0.value == id }.keys.sorted()
         let index = { (slotId: String) in conn?.controllerIndex(of: slotId) ?? ProtocolConstants.maxControllersPerConnection }

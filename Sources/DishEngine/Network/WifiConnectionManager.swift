@@ -64,6 +64,10 @@ package final class WifiConnectionManager {
         didSet { isScanningSubject.send(isScanning) }
     }
 
+    package private(set) var isDiscoveryActive = false {
+        didSet { isDiscoveryActiveSubject.send(isDiscoveryActive) }
+    }
+
     /// Whether macOS refused this app the local network during the last scan.
     package private(set) var localNetworkDenied = false {
         didSet { localNetworkDeniedSubject.send(localNetworkDenied) }
@@ -88,6 +92,7 @@ package final class WifiConnectionManager {
     @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[String: WifiConnection], Never>([:])
     @ObservationIgnored private let discoveredServersSubject = CurrentValueSubject<[DiscoveredServer], Never>([])
     @ObservationIgnored private let isScanningSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let isDiscoveryActiveSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let localNetworkDeniedSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let pairingInFlightSubject = CurrentValueSubject<Set<String>, Never>([])
     @ObservationIgnored private let anyControllerRegisteringSubject = CurrentValueSubject<Bool, Never>(false)
@@ -103,6 +108,10 @@ package final class WifiConnectionManager {
 
     var isScanningPublisher: AnyPublisher<Bool, Never> {
         isScanningSubject.eraseToAnyPublisher()
+    }
+
+    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> {
+        isDiscoveryActiveSubject.eraseToAnyPublisher()
     }
 
     var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> {
@@ -144,6 +153,14 @@ package final class WifiConnectionManager {
     /// In-flight path-A PIN submissions by connection id, so an approval
     /// landing first can stop the one it beat.
     var pinSubmissions: [String: Task<Void, Never>] = [:]
+    var activeScanTask: Task<Void, Never>?
+    var continuousBroadcastTask: Task<Void, Never>?
+    var continuousMdnsHandle: DiscoveryBrowseHandle?
+    var continuousActive = false
+    var liveBroadcastServers: [DiscoveredServer] = []
+    var liveMdnsServers: [DiscoveredServer] = []
+    var liveMdnsDenied = false
+    var liveBroadcastDenied = false
     /// Each satellite's pairing as the card shows it.
     package let pairingAttempts = PairingAttempts()
     /// Per-connection reconnect throttle on the backoff curve.
@@ -267,10 +284,31 @@ package final class WifiConnectionManager {
         return true
     }
 
-    func publishScan(_ servers: [DiscoveredServer], localNetworkDenied denied: Bool = false) {
-        discoveredServers = servers
-        localNetworkDenied = denied
-        isScanning = false
+    func setDiscoveryActive(_ active: Bool) {
+        guard isDiscoveryActive != active else { return }
+        isDiscoveryActive = active
+    }
+
+    func setScanning(_ scanning: Bool) {
+        guard isScanning != scanning else { return }
+        isScanning = scanning
+    }
+
+    func publishScan(_ servers: [DiscoveredServer], localNetworkDenied denied: Bool = false, finishSweep: Bool = true) {
+        let sorted = servers.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        if discoveredServers != sorted {
+            discoveredServers = sorted
+        }
+        setLocalNetworkDenied(denied)
+        if finishSweep, isScanning {
+            isScanning = false
+        }
+    }
+
+    func setLocalNetworkDenied(_ denied: Bool) {
+        if localNetworkDenied != denied {
+            localNetworkDenied = denied
+        }
     }
 
     // MARK: - Stale markers

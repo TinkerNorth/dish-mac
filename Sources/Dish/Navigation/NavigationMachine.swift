@@ -101,6 +101,8 @@ enum NavigationEvent: Equatable {
     case setupEnded(SetupEnding)
     /// A satellite's pairing card opened, on the walk or on Connections.
     case pairingCardOpened
+    /// A Moonlight host minted a PIN: inline in Setup, or on Moonlight hosts elsewhere.
+    case moonlightPinOpened
     /// Twin-slot swap migrated a visible controller's slot ID on the stack.
     case rebindSlotId(from: String, to: String)
 }
@@ -191,6 +193,7 @@ func reduceNavigation(_ state: NavigationState, _ event: NavigationEvent) -> Nav
     case let .welcome(exit): welcomeLeft(state, exit)
     case let .setupEnded(ending): setupLeft(state, ending)
     case .pairingCardOpened: pairingShown(state)
+    case .moonlightPinOpened: moonlightPinShown(state)
     case let .rebindSlotId(from, to): rebindSlotId(state, from: from, to: to)
     }
 }
@@ -338,5 +341,14 @@ private func setupLeft(_ state: NavigationState, _ ending: SetupEnding) -> Navig
 /// the card lives on Connections.
 private func pairingShown(_ state: NavigationState) -> NavigationStep {
     guard case .setup = state.path.last else { return guarded(state, .select(.connections)) }
+    return NavigationStep(state: state, effects: [])
+}
+
+/// The walk draws a Moonlight PIN card in its own Destination step; anywhere
+/// else the card lives on Moonlight hosts.
+private func moonlightPinShown(_ state: NavigationState) -> NavigationStep {
+    guard case .setup = state.path.last else {
+        return guarded(state, .external(.showPage(.moonlightHosts)))
+    }
     return NavigationStep(state: state, effects: [])
 }

@@ -209,6 +209,7 @@ package final class WifiConnection: Identifiable {
     }
 
     func updateServer(_ server: DiscoveredServer) {
+        guard self.server != server else { return }
         self.server = server
     }
 

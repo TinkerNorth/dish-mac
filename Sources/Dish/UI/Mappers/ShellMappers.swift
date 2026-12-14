@@ -79,6 +79,7 @@ struct ShellState: Equatable {
     let pill: StreamingPillState?
     let mic: MicChipState?
     let subline: ShellSubline
+    let customConnection: CustomConnectionSheetState
 }
 
 /// What the shell reads beyond the navigation state (narrow slice — V14).
@@ -87,17 +88,20 @@ struct ShellInputs {
     let connections: [ConnectionSummary]
     let slots: [ControllerSlot]
     let mic: MicIndicatorState
+    let customConnection: CustomConnectionSheetState
 
     init(
         chrome: ShellChromeFacts = ShellChromeFacts(),
         connections: [ConnectionSummary] = [],
         slots: [ControllerSlot] = [],
-        mic: MicIndicatorState = .hidden
+        mic: MicIndicatorState = .hidden,
+        customConnection: CustomConnectionSheetState = CustomConnectionSheetState()
     ) {
         self.chrome = chrome
         self.connections = connections
         self.slots = slots
         self.mic = mic
+        self.customConnection = customConnection
     }
 }
 
@@ -115,7 +119,8 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
         showsBack: !navigation.path.isEmpty,
         pill: streamingPill(wake: inputs.chrome.wake, connections: inputs.connections, slots: inputs.slots, words: words),
         mic: shellMicChip(inputs.mic, words: words),
-        subline: shellSubline(navigation, connections: inputs.connections, words: words)
+        subline: shellSubline(navigation, connections: inputs.connections, words: words),
+        customConnection: inputs.customConnection
     )
 }
 

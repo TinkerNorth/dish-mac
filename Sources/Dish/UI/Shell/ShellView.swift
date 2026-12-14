@@ -23,7 +23,8 @@ struct ShellView: View {
                 chrome: model.shellChromeFacts,
                 connections: model.connections,
                 slots: model.slots,
-                mic: model.micIndicator
+                mic: model.micIndicator,
+                customConnection: model.customConnectionSheet
             )
         )
     }
@@ -38,7 +39,21 @@ struct ShellView: View {
             if navigation.state.showingWelcome {
                 WelcomeView()
             }
+            if state.customConnection.isPresented {
+                CustomConnectionOverlay(
+                    initialIsMoonlight: state.customConnection.proto == .moonlight,
+                    makeVisual: { isMoonlight, address, isSubmitting in
+                        customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
+                    },
+                    submit: { isMoonlight, address, udpPort in
+                        await submitCustomConnectionForm(model, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                    },
+                    onCancel: model.dismissCustomConnection
+                )
+            }
         }
+        .onAppear { model.windowAppeared() }
+        .onDisappear { model.windowDisappeared() }
         .onMeasuredWidthChange { width in
             updateWindowWidth(width)
         }
@@ -151,7 +166,7 @@ struct ShellView: View {
 
     private func showMoonlightPin(_ hostId: String?) {
         if hostId != nil {
-            navigation.send(.external(.showPage(.moonlightHosts)))
+            navigation.send(.moonlightPinOpened)
         }
     }
 }

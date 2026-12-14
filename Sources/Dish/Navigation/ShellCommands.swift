@@ -4,9 +4,9 @@
 import DishEngine
 import SwiftUI
 
-/// The macOS menu bar (D-25, D-50, D-61, D-63):
+/// The macOS menu bar (D-25, D-50, D-61, D-63, D-83):
 /// - App › Settings (`⌘,`) inside the single window
-/// - File › Add a Controller (`⌘N`), Find a PC, Open (`⌘O`)
+/// - File › Add a Controller (`⌘N`), Manage Connections, Custom Connection, Open (`⌘O`)
 /// - View › Home..Settings (`⌘1`–`⌘4`), Back (`⌘[`), Make Text Bigger (`⌘+`), Make Text Smaller (`⌘−`)
 /// - Controller › fixed-title card commands enabled when the focused controller offers them
 /// - PC › fixed-title card commands (incl. Cancel `⌘.`) enabled when the focused PC offers them
@@ -15,6 +15,7 @@ struct ShellCommands: Commands {
     let model: AppModel
     let navigation: NavigationStore
     let show: (ExternalRequest) -> Void
+    var openCustom: (() -> Void)?
     @FocusedValue(\.focusedCardTarget) private var focusedCard
 
     private let words = L10n.app
@@ -27,9 +28,15 @@ struct ShellCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button(words.addAControllerMenu) { navigation.send(.openSetup(seedSlotId: nil)) }
                 .keyboardShortcut("n", modifiers: .command)
-            Button(words.findAPcMenu) {
+            Button(words.manageConnectionsMenu) {
                 show(.showDestination(.connections))
-                model.startScan()
+            }
+            Button(words.customConnectionMenu) {
+                if let openCustom {
+                    openCustom()
+                } else {
+                    model.openCustomConnection()
+                }
             }
             Divider()
             Button(words.openMenu) { run(.open) }

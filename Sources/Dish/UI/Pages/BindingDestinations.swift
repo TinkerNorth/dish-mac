@@ -10,13 +10,21 @@ struct DestinationSection: View {
     let state: DestinationSectionState
     let pick: (String) -> Void
     let manage: () -> Void
+    var custom: (() -> Void)?
     var pickApp: ((String, String) -> Void)?
 
     var body: some View {
-        BindingSection(title: state.title) {
+        BindingSection(
+            title: state.title,
+            headerButton: BindingSection.HeaderButton(title: state.manage, action: manage)
+        ) {
             if let empty = state.empty {
                 EmptyStateCard(title: empty.title, message: empty.message) {
-                    addPcButton
+                    manageButton
+                    if let custom {
+                        Button(state.customConnection, action: custom)
+                            .buttonStyle(DishOutlinedButtonStyle())
+                    }
                 }
             }
             ForEach(state.satellites) { row in
@@ -29,9 +37,6 @@ struct DestinationSection: View {
                 ForEach(state.moonlight) { row in
                     destinationItem(row)
                 }
-            }
-            if state.empty == nil {
-                addPcButton
             }
         }
     }
@@ -53,11 +58,9 @@ struct DestinationSection: View {
         }
     }
 
-    private var addPcButton: some View {
-        Button(action: manage) {
-            Label(state.addPcLabel, systemImage: "plus")
-        }
-        .buttonStyle(DishOutlinedButtonStyle())
+    private var manageButton: some View {
+        Button(state.manage, action: manage)
+            .buttonStyle(DishOutlinedButtonStyle())
     }
 }
 

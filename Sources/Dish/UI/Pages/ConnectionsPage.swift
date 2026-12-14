@@ -4,16 +4,14 @@
 import DishEngine
 import SwiftUI
 
-/// Connections: the inventory of satellites. It scans as it opens; FOUND
-/// lists what the sweep heard with a Pair… button whose card opens under the
-/// row; a row leads to the Moonlight hosts page; PAIRED holds a card per
-/// remembered satellite with what it carries; an address field is the way
-/// in when discovery is dead. Forget asks first.
+/// Connections: the inventory of satellites. Continuous discovery keeps
+/// FOUND current while foregrounded; an inline Custom connection card at the top
+/// supports both Satellite and Moonlight. Forget asks first.
 struct ConnectionsPage: View {
 
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
-    @State private var draft = ""
+    @State private var addingCustom = false
 
     private var state: ConnectionsPageState {
         let inputs = ConnectionsInputs(
@@ -22,7 +20,7 @@ struct ConnectionsPage: View {
             facts: model.connectionsFacts,
             openPairing: model.openPairing
         )
-        return connectionsPageState(inputs, draft: draft)
+        return connectionsPageState(inputs)
     }
 
     var body: some View {
@@ -34,13 +32,27 @@ struct ConnectionsPage: View {
                     scanTitle: state.scan.title,
                     scanEnabled: state.scan.enabled,
                     scanning: state.scan.showsBar,
-                    scan: model.startScan
+                    statusLabel: state.scan.statusLabel,
+                    scan: model.startScan,
+                    extra: ScanHeader.Extra(title: state.customConnectionTitle, action: openCustomForm)
                 )
-                FoundSection(state: state.found)
+                if addingCustom {
+                    CustomConnectionFormCard(
+                        initialIsMoonlight: false,
+                        makeVisual: { isMoonlight, address, isSubmitting in
+                            customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
+                        },
+                        submit: { isMoonlight, address, udpPort in
+                            await submitCustomConnectionForm(model, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                        },
+                        onCancel: closeCustomForm,
+                        onSuccess: closeCustomForm
+                    )
+                }
+                FoundSection(state: state.found, openCustom: openCustomForm)
                 DoorRow(state: state.moonlightDoor, open: openMoonlightHosts)
                 SectionHeader(title: state.pairedTitle)
                 PairedSection(state: state.paired)
-                AddressRow(state: state.address, draft: $draft, submit: submitAddress, dismiss: model.clearAddressError)
             }
             .dishGridColumn()
             .padding(.bottom, DishSize.floatingClearance)
@@ -54,10 +66,12 @@ struct ConnectionsPage: View {
         navigation.send(.push(.moonlightHosts))
     }
 
-    private func submitAddress() {
-        if model.addByAddress(.satellite, draft) {
-            draft = ""
-        }
+    private func openCustomForm() {
+        addingCustom = true
+    }
+
+    private func closeCustomForm() {
+        addingCustom = false
     }
 }
 
@@ -66,15 +80,16 @@ private struct FoundSection: View {
 
     @Environment(AppModel.self) var model
     let state: FoundSectionState
+    let openCustom: () -> Void
 
     var body: some View {
         switch state {
         case let .priming(card):
-            PrimingCard(state: card, prime: model.primeLocalNetwork)
-        case let .looking(card):
-            EmptyStateCard(title: card.title, message: card.message, hint: card.hint)
+            PrimingCard(state: card, prime: model.primeLocalNetwork, custom: openCustom)
+        case let .looking(looking):
+            LookingCard(state: looking, custom: openCustom, scan: model.startScan)
         case let .nothing(nothing):
-            NothingFoundCard(state: nothing, secondary: model.startScan)
+            NothingFoundCard(state: nothing, secondary: model.startScan, custom: openCustom)
         case let .rows(rows):
             ForEach(rows) { row in
                 FoundRow(state: row)
@@ -83,20 +98,69 @@ private struct FoundSection: View {
     }
 }
 
+/// Live scanning empty-state card with labelled DishBar and actions (D-83.3).
+struct LookingCard: View {
+
+    @Environment(\.openURL) private var openURL
+    let state: LookingForPcsState
+    let custom: () -> Void
+    let scan: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s4) {
+            DishBar()
+            EmptyStateCard(title: state.title, message: state.message) {
+                Button {
+                    open(state.getAppURL)
+                } label: {
+                    HStack(spacing: DishSpace.s2) {
+                        Text(state.getApp)
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                }
+                .buttonStyle(DishOutlinedButtonStyle())
+                Button(state.customAction, action: custom)
+                    .buttonStyle(DishOutlinedButtonStyle())
+                Button(state.scanAction, action: scan)
+                    .buttonStyle(DishOutlinedButtonStyle())
+                    .disabled(!state.scanEnabled)
+            }
+        }
+    }
+
+    private func open(_ url: URL?) {
+        if let url {
+            openURL(url)
+        }
+    }
+}
+
 /// An empty list after a sweep, with its ways forward: the app to install,
-/// the page's own second action, and System Settings once macOS refused.
+/// the page's own second action, Custom connection, and System Settings once macOS refused.
 struct NothingFoundCard: View {
 
     @Environment(\.openURL) private var openURL
     let state: NothingFoundState
     let secondary: () -> Void
+    var custom: (() -> Void)?
 
     var body: some View {
         EmptyStateCard(title: state.card.title, message: state.card.message, hint: state.card.hint) {
-            Button(state.getApp) { open(state.getAppURL) }
-                .buttonStyle(DishOutlinedButtonStyle())
+            Button {
+                open(state.getAppURL)
+            } label: {
+                HStack(spacing: DishSpace.s2) {
+                    Text(state.getApp)
+                    Image(systemName: "arrow.up.right.square")
+                }
+            }
+            .buttonStyle(DishOutlinedButtonStyle())
             Button(state.secondary, action: secondary)
                 .buttonStyle(DishOutlinedButtonStyle())
+            if let customTitle = state.customAction, let custom {
+                Button(customTitle, action: custom)
+                    .buttonStyle(DishOutlinedButtonStyle())
+            }
             if let link = state.settings {
                 Button(link.title) { open(link.url) }
                     .buttonStyle(DishOutlinedButtonStyle())
@@ -111,16 +175,21 @@ struct NothingFoundCard: View {
     }
 }
 
-/// Why macOS is about to ask, before the first scan ever; the button runs
-/// the scan that makes it ask.
+/// Why macOS is about to ask, before the first scan ever; Continue runs
+/// the scan that makes it ask alongside a Custom connection escape hatch.
 struct PrimingCard: View {
     let state: PrimingCardState
     let prime: () -> Void
+    var custom: (() -> Void)?
 
     var body: some View {
         EmptyStateCard(title: state.title, message: state.message) {
             Button(state.action, action: prime)
                 .buttonStyle(DishOutlinedButtonStyle())
+            if let customTitle = state.customAction, let custom {
+                Button(customTitle, action: custom)
+                    .buttonStyle(DishOutlinedButtonStyle())
+            }
         }
     }
 }
@@ -181,30 +250,5 @@ private struct DoorRow: View {
             .settingsCard()
         }
         .buttonStyle(DishWashButtonStyle())
-    }
-}
-
-/// The satellite field at the foot of the page: IPv4, optionally with a port.
-private struct AddressRow: View {
-    let state: AddressFieldState
-    @Binding var draft: String
-    let submit: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            HStack(spacing: DishSpace.s4) {
-                TextField(state.placeholder, text: $draft)
-                    .textFieldStyle(.roundedBorder)
-                    .dishFont(.detail)
-                    .onSubmit(submit)
-                Button(state.addTitle, action: submit)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(!state.canAdd)
-            }
-            if let error = state.error {
-                ErrorBanner(message: error, onDismiss: dismiss)
-            }
-        }
     }
 }

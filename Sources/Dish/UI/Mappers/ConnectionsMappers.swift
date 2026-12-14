@@ -75,24 +75,41 @@ struct ConnectionsInputs {
 
 struct ConnectionsPageState: Equatable {
     let foundTitle: String
+    let customConnectionTitle: String
     let scan: ScanControlState
     let found: FoundSectionState
     let moonlightDoor: DoorRowState
     let pairedTitle: String
     let paired: PairedSectionState
-    let address: AddressFieldState
     let forget: ForgetDialogState
 }
 
-/// The section header's Scan button and the bar under it while a scan runs.
+/// The section header's Scan button and the bar under it while discovery runs.
 struct ScanControlState: Equatable {
     let title: String
     let enabled: Bool
     let showsBar: Bool
+    var statusLabel: String?
 }
 
-func scanControl(scanning: Bool, words: L10n = .app) -> ScanControlState {
-    ScanControlState(title: scanning ? words.scanning : words.scan, enabled: !scanning, showsBar: scanning)
+func scanControl(
+    scanning: Bool,
+    discoveryActive: Bool = false,
+    hasAnyPcs: Bool = false,
+    denied: Bool = false,
+    primed: Bool = true,
+    idleTitle: String? = nil,
+    words: L10n = .app
+) -> ScanControlState {
+    let label = idleTitle ?? words.scanAgain
+    let activelySearching = primed && !denied && (scanning || discoveryActive)
+    let showHeaderBar = activelySearching && hasAnyPcs
+    return ScanControlState(
+        title: scanning ? words.scanning : label,
+        enabled: !scanning,
+        showsBar: showHeaderBar,
+        statusLabel: showHeaderBar ? words.searchingEllipsis : nil
+    )
 }
 
 /// An empty list's card, with the refusal under it when macOS is the reason.
@@ -102,13 +119,24 @@ struct EmptyStateModel: Equatable {
     var hint: String?
 }
 
-/// An empty list after a scan: the card and its two ways forward, and the
-/// way to System Settings when macOS refused the network.
+/// Live empty-state loader card while foreground LAN discovery searches (D-83.3).
+struct LookingForPcsState: Equatable {
+    let title: String
+    let message: String
+    let getApp: String
+    let getAppURL: URL?
+    let customAction: String
+    let scanAction: String
+    let scanEnabled: Bool
+}
+
+/// An empty list after a scan: the card and its ways forward, plus Settings on refusal.
 struct NothingFoundState: Equatable {
     let card: EmptyStateModel
     let getApp: String
     let getAppURL: URL?
     let secondary: String
+    var customAction: String?
     var settings: SettingsLinkState?
 }
 
@@ -118,18 +146,18 @@ struct SettingsLinkState: Equatable {
     let url: URL?
 }
 
-/// Android's explain-then-ask card: why macOS is about to ask, and the
-/// button that runs the scan that makes it.
+/// Explain-then-ask card: why macOS is about to ask, and Continue + Custom connection (D-67, D-83).
 struct PrimingCardState: Equatable {
     let title: String
     let message: String
     let action: String
+    var customAction: String?
 }
 
 enum FoundSectionState: Equatable {
     /// Before the first scan ever: the prompt explained first.
     case priming(PrimingCardState)
-    case looking(EmptyStateModel)
+    case looking(LookingForPcsState)
     case nothing(NothingFoundState)
     case rows([FoundRowState])
 }
@@ -194,27 +222,29 @@ struct RowMenuState: Equatable {
     let forget: String
 }
 
-/// A typed-address field: what it asks for, whether Add can run, and why
-/// the last entry did not read.
-struct AddressFieldState: Equatable {
-    let placeholder: String
-    let addTitle: String
-    let canAdd: Bool
-    let error: String?
-}
-
-func connectionsPageState(_ inputs: ConnectionsInputs, draft: String, words: L10n = .app) -> ConnectionsPageState {
+func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> ConnectionsPageState {
     let satellites = inputs.connections.filter { $0.kind == .satellite }
-    let rejected = inputs.facts.rejectedAddress == .satellite
-    let addressError = rejected ? words.invalidAddress : nil
+    let found = foundSection(inputs, known: satellites, words: words)
+    let hasFoundRows = switch found {
+    case .rows: true
+    default: false
+    }
+    let hasAnyPcs = !satellites.isEmpty || hasFoundRows
     return ConnectionsPageState(
-        foundTitle: words.found,
-        scan: scanControl(scanning: inputs.facts.scanning, words: words),
-        found: foundSection(inputs, known: satellites, words: words),
+        foundTitle: words.foundOnNetwork,
+        customConnectionTitle: words.customConnection,
+        scan: scanControl(
+            scanning: inputs.facts.scanning,
+            discoveryActive: inputs.facts.discoveryActive,
+            hasAnyPcs: hasAnyPcs,
+            denied: inputs.facts.localNetworkDenied,
+            primed: inputs.facts.localNetworkPrimed,
+            words: words
+        ),
+        found: found,
         moonlightDoor: DoorRowState(title: words.moonlightHosts, subtitle: words.streamToASunshinePc),
         pairedTitle: words.pairedTitle,
         paired: pairedSection(satellites, inputs, words: words),
-        address: addressField(draft: draft, placeholder: words.addByAddressPlaceholder, error: addressError, words: words),
         forget: forgetDialog(
             inputs.facts.pendingForget,
             connections: inputs.connections,
@@ -225,27 +255,36 @@ func connectionsPageState(_ inputs: ConnectionsInputs, draft: String, words: L10
     )
 }
 
-func addressField(draft: String, placeholder: String, error: String?, words: L10n = .app) -> AddressFieldState {
-    let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    return AddressFieldState(placeholder: placeholder, addTitle: words.add, canAdd: !typed.isEmpty, error: error)
-}
-
 // MARK: - FOUND
 
-/// The copy never claims to be searching once the sweep has finished.
 func foundSection(_ inputs: ConnectionsInputs, known: [ConnectionSummary], words: L10n = .app) -> FoundSectionState {
     let found = foundServers(inputs.facts.discovered, known: known)
     guard found.isEmpty else { return .rows(found.map { foundRow($0, inputs, words: words) }) }
     if let priming = primingCard(inputs.facts, words: words) {
         return .priming(priming)
     }
-    guard !inputs.facts.scanning else {
-        return .looking(EmptyStateModel(title: words.lookingForSatellites, message: words.scanningOverMdnsAndBroadcast))
+    let isSearching = !inputs.facts.localNetworkDenied && (inputs.facts.scanning || inputs.facts.discoveryActive)
+    if isSearching, known.isEmpty {
+        return .looking(LookingForPcsState(
+            title: words.lookingForPcsOnYourNetwork,
+            message: words.scanningOverMdnsAndBroadcast,
+            getApp: words.getSatellite,
+            getAppURL: URL(string: DishLinks.satellite),
+            customAction: words.customConnection,
+            scanAction: words.scanAgain,
+            scanEnabled: !inputs.facts.scanning
+        ))
     }
     let hint = inputs.facts.localNetworkDenied ? words.localNetworkDenied : nil
     let card = EmptyStateModel(title: words.noSatellitesFound, message: words.satelliteShowsUpHere, hint: hint)
     let getApp = URL(string: DishLinks.satellite)
-    var nothing = NothingFoundState(card: card, getApp: words.getSatellite, getAppURL: getApp, secondary: words.scanAgain)
+    var nothing = NothingFoundState(
+        card: card,
+        getApp: words.getSatellite,
+        getAppURL: getApp,
+        secondary: words.scanAgain,
+        customAction: words.customConnection
+    )
     nothing.settings = localNetworkSettings(denied: inputs.facts.localNetworkDenied, words: words)
     return .nothing(nothing)
 }
@@ -253,7 +292,12 @@ func foundSection(_ inputs: ConnectionsInputs, known: [ConnectionSummary], words
 /// Nil once the scan that raises the prompt has been explained and run.
 func primingCard(_ facts: ConnectionsFacts, words: L10n = .app) -> PrimingCardState? {
     guard !facts.localNetworkPrimed else { return nil }
-    return PrimingCardState(title: words.macosWillAskForTheNetwork, message: words.allowLocalNetworkToScan, action: words.showMeThePrompt)
+    return PrimingCardState(
+        title: words.macosWillAskForTheNetwork,
+        message: words.allowLocalNetworkToScan,
+        action: words.continueAction,
+        customAction: words.customConnection
+    )
 }
 
 /// Privacy & Security › Local Network, offered only once macOS has refused.
@@ -269,7 +313,7 @@ func foundRow(_ server: DiscoveredServer, _ inputs: ConnectionsInputs, words: L1
         title: serverTitle(server),
         detail: foundServerDetail(server, words: words),
         chips: [tierChip(.satellite, words: words), linkChip(.found, words: words)],
-        pairTitle: pairing ? words.pairing : words.pairEllipsis,
+        pairTitle: pairing ? words.pairing : words.pair,
         pairEnabled: !pairing,
         pairing: openCard(on: server.id, inputs.openPairing)
     )
@@ -317,13 +361,13 @@ func satelliteActions(_ summary: ConnectionSummary, pairing: Bool, words: L10n =
     case .connecting:
         [SatelliteActionState(kind: .connect, title: words.connecting, enabled: false, working: true)]
     case .stale:
-        [SatelliteActionState(kind: .pair, title: pairing ? words.pairing : words.pairEllipsis, enabled: !pairing, working: pairing)]
+        [SatelliteActionState(kind: .pair, title: pairing ? words.pairing : words.pair, enabled: !pairing, working: pairing)]
     case .found, .saved, .ready:
         [SatelliteActionState(kind: .connect, title: pairing ? words.pairing : words.connect, enabled: !pairing, working: pairing)]
     }
 }
 
-/// "<pad> — as <type>" per pad the host carries; the type belongs to the
+/// "<pad> · as <type>" per pad the host carries; the type belongs to the
 /// binding, so it prints here and never on the pad.
 func carrying(_ summary: ConnectionSummary, slots: [ControllerSlot], words: L10n = .app) -> CarryingState {
     let lines = summary.boundSlotIds.map { id in carriedLine(id, slots: slots, words: words) }

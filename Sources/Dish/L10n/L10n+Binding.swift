@@ -31,10 +31,6 @@ extension L10n {
         catalog.format("Pair a Satellite or a Moonlight host on Connections, then come back to bind %@.", pad)
     }
 
-    var manageDestinations: String {
-        catalog.text("Manage destinations ›")
-    }
-
     // MARK: - Configure binding: the switches
 
     var motionSwitchDetail: String {

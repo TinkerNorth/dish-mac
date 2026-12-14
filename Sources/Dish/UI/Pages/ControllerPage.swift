@@ -185,6 +185,7 @@ struct ControllerPage: View {
                     state: detail.destination,
                     pick: { model.editBinding(.chooseDestination($0)) },
                     manage: { navigation.send(.select(.connections)) },
+                    custom: { model.openCustomConnection() },
                     pickApp: { hostId, appId in model.pickMoonlightApp(hostId, appId: appId) }
                 )
                 if let emulate = detail.emulate {

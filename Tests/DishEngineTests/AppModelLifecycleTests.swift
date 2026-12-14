@@ -220,7 +220,15 @@ final class AppModelLifecycleTests: XCTestCase {
         XCTAssertEqual(model.wifi.retry[server.id]?.suppressed, true)
     }
 
-    func testWakeScansForSatellitesAndHostsAndAnEmptyLanSaysNothing() async {
+    func testWakeDoesNotScanWhenLocalNetworkIsUnprimed() async {
+        didWake.send(())
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(lan.scans, 0, "D-67: wake must never trigger a cold Local Network prompt while unprimed")
+        XCTAssertEqual(lan.browses, 0)
+    }
+
+    func testWakeScansForSatellitesAndHostsWhenPrimedAndAnEmptyLanSaysNothing() async {
+        model.markLocalNetworkPrimed()
         didWake.send(())
 
         let scanned = await waitUntil { self.lan.scans == 1 && self.lan.browses == 1 && !self.model.wifi.isScanning }

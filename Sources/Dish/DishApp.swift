@@ -64,7 +64,7 @@ struct DishApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: initialSize.width, height: initialSize.height)
         .commands {
-            ShellCommands(model: model, navigation: navigation, show: show)
+            ShellCommands(model: model, navigation: navigation, show: show, openCustom: openCustomConnection)
         }
 
         MenuBarExtra {
@@ -97,6 +97,12 @@ struct DishApp: App {
     private func show(_ request: ExternalRequest) {
         openWindow(id: DishWindow.main)
         navigation.send(.external(request))
+    }
+
+    private func openCustomConnection() {
+        openWindow(id: DishWindow.main)
+        activateDish()
+        model.openCustomConnection()
     }
 }
 
