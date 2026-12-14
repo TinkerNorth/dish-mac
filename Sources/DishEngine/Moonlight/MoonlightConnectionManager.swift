@@ -240,6 +240,9 @@ package final class MoonlightConnectionManager {
     /// started under and writes nothing once it has moved.
     var epochs: [String: Int] = [:]
     var pairingGenerations: [String: Int] = [:]
+    var pairingTasks: [String: Task<Bool, Never>] = [:]
+    var customPairingTask: Task<Bool, Never>?
+    var customPairingHostId: String?
     var attempts: [String: MoonlightSessionAttempt] = [:]
     private var chain: Task<Void, Never>?
     var scanTask: Task<Void, Never>?

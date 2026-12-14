@@ -118,7 +118,6 @@ final class L10nTests: XCTestCase {
             XCTAssertFalse(local.customAddressSatelliteIpv6Error.contains("!"), code)
             XCTAssertFalse(local.pair.contains("…"), code)
             XCTAssertFalse(local.getSatellite.contains("↗"), code)
-            XCTAssertFalse(local.getSunshine.contains("↗"), code)
         }
     }
 }

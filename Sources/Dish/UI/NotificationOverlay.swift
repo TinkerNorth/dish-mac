@@ -74,7 +74,8 @@ struct NotificationToast: View {
                     action.handler()
                     onDismiss()
                 }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             if notification.dismissible {
                 Button(action: onDismiss) {

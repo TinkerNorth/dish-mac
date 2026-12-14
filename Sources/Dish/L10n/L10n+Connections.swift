@@ -47,16 +47,20 @@ extension L10n {
         catalog.text("A PC shows up here once the free Satellite app is running on it and both machines are on the same network.")
     }
 
+    var localNetworkAccessIsOff: String {
+        catalog.text("Local Network access is off")
+    }
+
+    var noNewPcsFound: String {
+        catalog.text("No new PCs found")
+    }
+
     var getSatellite: String {
         catalog.text("Get Satellite")
     }
 
     var moonlightHosts: String {
         catalog.text("Moonlight hosts")
-    }
-
-    var streamToASunshinePc: String {
-        catalog.text("Stream to a PC running Sunshine, Apollo or Wolf instead of a satellite.")
     }
 
     var nothingPairedYet: String {

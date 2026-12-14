@@ -98,13 +98,16 @@ package extension AppModel {
         follow(path, slotId: resolvedId, connectionId: connectionId, boundHere: boundHere)
     }
 
-    /// Honoured only while the binding waits for its link: what was there
-    /// before the apply is written back.
+    /// Honoured throughout an in-flight apply: stops watching, cancels any
+    /// resend task, writes back what was there (or unbinds a newly created
+    /// binding), and transitions to `.failed(.cancelled)`.
     func cancelApply() {
         guard applyCancellable(bindingFacts.progress), let replaced = bindingFacts.replaced,
               let rawSlotId = bindingFacts.draft?.slotId else { return }
         let slotId = resolveCurrentSlotId(rawSlotId)
         bindingWatch.end()
+        applyResendTask?.cancel()
+        applyResendTask = nil
         write(replaced, slotId: slotId)
         advanceApply(.cancelled)
     }
@@ -224,7 +227,10 @@ package extension AppModel {
         slotPreferences.setMotion(choice.motion, for: slotId)
         slotPreferences.setRumble(choice.rumble, for: slotId)
         slotPreferences.setTouchpadPick(choice.touchpad, for: slotId)
-        setSlotSwitch(.mic, on: choice.mic, slotId: slotId)
+        slotPreferences.setMic(choice.mic, for: slotId)
+        if choice.mic {
+            audio.requestMicrophoneLeave()
+        }
         slotPreferences.setSpeaker(choice.speaker, for: slotId)
     }
 
@@ -254,8 +260,16 @@ package extension AppModel {
     /// so the descriptor is sent again for the host to confirm; a new
     /// binding's attach sends it by itself.
     private func resendWhereBound(_ slotId: String, on connectionId: String, boundHere: Bool) {
+        applyResendTask?.cancel()
+        applyResendTask = nil
         guard boundHere, let conn = wifi.get(connectionId) else { return }
-        Task { await wifi.resendSlot(slotId, on: conn) }
+        applyResendTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await wifi.resendSlot(slotId, on: conn)
+            if !Task.isCancelled {
+                applyResendTask = nil
+            }
+        }
     }
 
     private func reachForHost(_ connectionId: String) {
@@ -300,6 +314,8 @@ package extension AppModel {
         let ended = applyInFlight(before) && !applyInFlight(next)
         if ended {
             bindingWatch.end()
+            applyResendTask?.cancel()
+            applyResendTask = nil
         }
         let landed = next == .done && before != .done
         if landed {

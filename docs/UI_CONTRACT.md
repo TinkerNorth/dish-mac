@@ -117,14 +117,12 @@ blockers (Connection lost, Controller unplugged) are not modal: a
 `Sources/Dish`; "Applying binding…" is an in-page overlay (`ApplyOverlay`),
 not a modal.
 
-Everything else that would have been a sheet is an **inline card inside the
-row that started it**: the satellite pairing card under its FOUND row or
-PAIRED card, the Moonlight PIN card inside its host's row, the "Add a host by
-address" form under the Moonlight hosts header. A card is drawn from the
-row's state (the row carries its card's state, or nil), and closes when that
-state goes; leaving the page ends what the card waits on
-(`pageDisappeared(.connections)` closes the pairing card,
-`pageDisappeared(.moonlightHosts)` ends the Moonlight pairing).
+Everything else that would have been a sheet is an **inline card or form inside the
+page that started it**: the satellite pairing card under its section, the
+Moonlight PIN card inside its section, and the unified "Custom connection" form.
+A card is drawn from the page's state and closes when that state goes; leaving
+Connections ends what any open card waits on (`pageDisappeared(.connections)`
+closes both the satellite pairing card and the Moonlight PIN pairing).
 
 ## Pages
 
@@ -223,38 +221,26 @@ shell's root or pushed switch.
 
 ## The Connections pages
 
-Both pages are drawn from `ShellFacts.connections` (`ConnectionsFacts`: what
-the last scans heard and whether one runs, the pairings in flight, the
-Moonlight hosts' phases, apps and picks, the Forget waiting for its answer
-and the address field that last refused), the model's connection rows and
-slots, and the open pairing card or PIN. The engine vends a connection's
-name, address and port as data; `connectionTitle` and
-`connectionAddressLine` word them.
+Connections ([`ConnectionsMappers.swift`](../Sources/Dish/UI/Mappers/ConnectionsMappers.swift))
+and PC details ([`PcDetailMappers.swift`](../Sources/Dish/UI/Mappers/PcDetailMappers.swift))
+unify Satellite PCs and Moonlight hosts under `Paired` and `Found on network`
+from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
+`model.discoveredConnections`, and the open pairing card or PIN.
 
 - **Connections** ([`ConnectionsMappers.swift`](../Sources/Dish/UI/Mappers/ConnectionsMappers.swift)):
-  `pageAppeared(.connections)` runs the page-open scan once the Local Network
-  prompt has been explained (`ConnectionsFacts.localNetworkPrimed`, the
-  `local_network_primed` key): before the first scan ever, FOUND is
-  Android's explain-then-ask card, "macOS will ask to let Dish find
-  satellites on your network" with "Show me the prompt"
-  (`primeLocalNetwork`, which runs the scan that makes macOS ask; the Scan
-  button primes too). The page-open scan is quiet: the empty state says what
-  a scan did not find (the local-network refusal as its hint, with "Open
-  System Settings" on Privacy & Security › Local Network through `openURL`),
-  and only the Scan button's sweep raises the toast, whose refusal carries
-  the same button. FOUND is
-  looking, nothing found (Get Satellite ↗, Scan again) or rows with Pair…;
-  a "Moonlight hosts ›" row pushes `Page.moonlightHosts`; PAIRED is a card
-  per remembered satellite with its chips (tier, protocol, link), the
-  read-only CARRYING manifest, one action by the link's state
-  (`satelliteActions`, dispatched by `perform(_:on:)`) and Forget behind ⋯;
-  the add-by-address field is `addByAddress(.satellite, _)`.
-- **Moonlight hosts** ([`MoonlightHostsMappers.swift`](../Sources/Dish/UI/Mappers/MoonlightHostsMappers.swift)):
-  its own scan, the trust word (Paired, Remembered, Not paired), the
-  controllers count and the tier, the app picker (`pickMoonlightApp`), the
-  session's way out (`moonlightRowActions`, dispatched by
-  `perform(_:onHost:)`), Forget behind ⋯ for a host the records know, the
-  inline add form (`addByAddress(.moonlight, _)`) and the PIN card.
+  Page chrome owns `Custom connection` and `Scan again` outside cards.
+  Active Local Network priming (`Continue`) or denial (`Open System Settings`)
+  renders as a semantic blocker card. When empty and permitted, the page draws
+  an unboxed zero-state discovery canvas (`Looking for PCs on your network…`
+  or `No PCs found yet`). When populated, `Paired` and `Found on network`
+  render unified `HomePcCard` grids for both Satellites and Moonlight hosts
+  (pushing `Page.pcDetail(connectionId:)` on open), alongside inline satellite
+  pairing and Moonlight PIN cards.
+- **PC details** ([`PcDetailMappers.swift`](../Sources/Dish/UI/Mappers/PcDetailMappers.swift)):
+  Unified detail page for any Satellite or Moonlight PC, showing status,
+  TOFU fingerprint, slot meter (`yours` / `elsewhere`), bound controllers,
+  capabilities, Moonlight app picker (`pickMoonlightApp`), actions, and Forget
+  confirmation.
 
 ## The controller pages
 
@@ -336,8 +322,9 @@ on screen (`buttonCheck`) and the support capture on screen
   and follows the run as `ApplyProgress`: a Moonlight binding is a durable
   intent and is done at once; a satellite in session takes the PUT at once
   ("Applying on the host"); one without a session is reached for and waits
-  ("Binding", cancellable with `cancelApply()`, which writes back what was
-  there); the host has 8 s to confirm or refuse. The overlay's Done pops the
+  ("Binding"). Both in-flight phases are cancellable with `cancelApply()`, which
+  ends watching, cancels any resend task, and writes back what was there;
+  the host has 8 s to confirm or refuse. The overlay's Done pops the
   page; a failure stays with the draft intact. `pageDisappeared` drops the
   draft, while twin-slot swaps across `Standard <-> Direct` preserve bindings
   and migrate the active slot ID in place.

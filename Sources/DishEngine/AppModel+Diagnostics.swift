@@ -17,10 +17,8 @@ package enum ObservedPage: Equatable {
     /// The crash report reads the log as it opens.
     case crashReport
     /// Connections scans as it opens, once the Local Network prompt has been
-    /// explained; leaving it closes its pairing card.
+    /// explained; leaving it closes its pairing card and ends any active Moonlight PIN.
     case connections
-    /// Moonlight hosts scans as it opens; leaving it ends the pairing its PIN card waits on.
-    case moonlightHosts
     /// Home and Controllers tick the live rates while they show.
     case home
     case controllers
@@ -50,7 +48,6 @@ package extension AppModel {
         case .settings: showSettings()
         case .crashReport: refreshCrashLogPresence()
         case .connections: setDiscoverySurface(.connections, active: true)
-        case .moonlightHosts: showMoonlightHosts()
         case .home: showHomeOrControllers(.home)
         case .controllers: showHomeOrControllers(.controllers)
         case let .controller(slotId): showControllerDetail(slotId)
@@ -70,7 +67,6 @@ package extension AppModel {
         case .settings: updates.clock.hide()
         case .crashReport: break
         case .connections: leaveConnectionsPage()
-        case .moonlightHosts: leaveMoonlightHostsPage()
         case .home: hideHomeOrControllers(.home)
         case .controllers: hideHomeOrControllers(.controllers)
         case .controller: hideControllerDetail()
@@ -105,15 +101,8 @@ package extension AppModel {
     private func leaveConnectionsPage() {
         setDiscoverySurface(.connections, active: false)
         leftConnections()
-    }
-
-    private func showMoonlightHosts() {
-        setDiscoverySurface(.moonlightHosts, active: true)
-    }
-
-    private func leaveMoonlightHostsPage() {
-        setDiscoverySurface(.moonlightHosts, active: false)
-        leftMoonlightHosts()
+        cancelActiveMoonlightPin()
+        cancelCustomConnection()
     }
 
     func discardCrashLog() {

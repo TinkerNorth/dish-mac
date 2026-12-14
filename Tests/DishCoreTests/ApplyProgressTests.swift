@@ -49,13 +49,14 @@ final class ApplyProgressTests: XCTestCase {
         XCTAssertEqual(reduceApply(.idle, .padGone), .failed(.padGone), "a pad gone before the start fails the start")
     }
 
-    func testCancelIsHonouredOnlyBeforeThePut() {
+    func testCancelIsHonouredThroughoutInFlightApply() {
         XCTAssertEqual(reduceApply(waiting, .cancelled), .failed(.cancelled))
-        XCTAssertEqual(reduceApply(onHost, .cancelled), onHost, "the REST round trip cannot be half applied")
+        XCTAssertEqual(reduceApply(onHost, .cancelled), .failed(.cancelled))
         XCTAssertTrue(applyCancellable(waiting))
-        XCTAssertFalse(applyCancellable(onHost))
+        XCTAssertTrue(applyCancellable(onHost))
         XCTAssertFalse(applyCancellable(.idle))
         XCTAssertFalse(applyCancellable(.done))
+        XCTAssertFalse(applyCancellable(.failed(.cancelled)))
     }
 
     func testAnEndedRunIgnoresLateWords() {

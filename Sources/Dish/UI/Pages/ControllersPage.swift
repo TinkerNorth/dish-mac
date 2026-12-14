@@ -28,7 +28,7 @@ struct ControllersPage: View {
                     }
                     content(state.content)
                     ForEach(state.offers) { offer in
-                        DirectOfferCard(state: offer, pick: pickPath)
+                        DirectOfferCard(state: offer, pick: pickPath, retry: model.retryDirectClaim)
                     }
                 }
                 .dishGridColumn()

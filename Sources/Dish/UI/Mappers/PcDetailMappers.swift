@@ -71,6 +71,7 @@ func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetail
         return .missing(title: words.noPcsYet, message: words.installSatelliteOrAddMoonlight)
     }
     let pairingInFlight = inputs.connectionsFacts.pairingInFlight.contains(summary.id)
+        || inputs.connectionsFacts.moonlight.pairingInFlight.contains(summary.id)
     let card = homePcCardModel(summary, slots: inputs.slots, pairingInFlight: pairingInFlight, words: words)
     let capacity = max(1, summary.maxControllers)
     let yours = summary.boundSlotIds.count

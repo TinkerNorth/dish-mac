@@ -52,7 +52,8 @@ struct CrashReportPage: View {
     private var actions: some View {
         HStack(spacing: DishSpace.s4) {
             Button(words.copy, action: copyReport)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             if copied {
                 Text(words.reportCopied)
                     .dishFont(.caption)
@@ -60,10 +61,16 @@ struct CrashReportPage: View {
             }
             Spacer()
             Button(words.discard, action: discard)
-                .buttonStyle(DishOutlinedButtonStyle())
-            Button(words.reportOnGitHub, action: openIssue)
-                .buttonStyle(DishOutlinedButtonStyle())
-                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            Button(action: openIssue) {
+                Text(words.reportOnGitHub)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .keyboardShortcut(.defaultAction)
         }
     }
 

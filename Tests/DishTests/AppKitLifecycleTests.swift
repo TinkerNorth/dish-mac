@@ -65,4 +65,14 @@ final class AppKitLifecycleTests: XCTestCase {
         application.post(name: NSApplication.willTerminateNotification, object: nil)
         XCTAssertEqual(willTerminate(), 1)
     }
+
+    func testDidBecomeActiveNotificationFiresFromApplicationsCenter() {
+        let application = NotificationCenter()
+        let signals = appKitLifecycleSignals(workspace: workspace, application: application)
+        let didBecomeActive = count(signals.didBecomeActive)
+        workspace.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(didBecomeActive(), 0, "workspace never posts app activation")
+        application.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(didBecomeActive(), 1)
+    }
 }

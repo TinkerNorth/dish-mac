@@ -30,7 +30,8 @@ struct DiagnosticsCard: View {
                 }
                 if let slotId = state.inspects {
                     Button(inspectLabel) { inspect(slotId) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
             }
             ForEach(state.lines) { line in

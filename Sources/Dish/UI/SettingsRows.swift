@@ -140,15 +140,18 @@ struct UpdateStatusRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             FlowLayout(spacing: DishSpace.s4) {
                 Button(words.checkForUpdates, action: check)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .disabled(!state.canCheck)
                 if let releasePage = state.releasePage {
                     Button(words.openReleasePage) { openURL(releasePage) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 if state.offersSkip {
                     Button(words.skipThisVersion, action: skip)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
             }
         }

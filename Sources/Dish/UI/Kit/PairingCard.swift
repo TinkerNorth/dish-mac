@@ -66,18 +66,23 @@ struct PairingCard: View {
         HStack {
             Spacer()
             Button(state.cancelTitle, action: cancel)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             Button(action: pair) {
                 if state.showsPairSpinner {
                     HStack(spacing: DishSpace.s3) {
                         DishSpinner(size: DishSize.buttonSpinner)
                         Text(state.pairTitle)
+                            .foregroundColor(DishTheme.onPrimary)
                     }
                 } else {
                     Text(state.pairTitle)
+                        .foregroundColor(DishTheme.onPrimary)
                 }
             }
-            .buttonStyle(DishOutlinedButtonStyle())
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             .disabled(!state.pairEnabled)
         }
     }
@@ -130,7 +135,8 @@ private struct PairingRequestSection: View {
             Spacer(minLength: 0)
             if let newCodeTitle = request.newCodeTitle {
                 Button(newCodeTitle, action: newCode)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             if let hint = request.hint {
                 Text(hint)

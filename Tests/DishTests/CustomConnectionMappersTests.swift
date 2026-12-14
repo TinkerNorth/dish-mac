@@ -13,11 +13,13 @@ final class CustomConnectionMappersTests: XCTestCase {
         XCTAssertEqual(satIdle.title, "Custom connection")
         XCTAssertEqual(satIdle.connectLabel, "Connect")
         XCTAssertFalse(satIdle.canSubmit)
+        XCTAssertTrue(satIdle.canCancel)
         XCTAssertTrue(satIdle.showsUdpSection)
 
         let satBusy = customConnectionFormVisual(proto: .satellite, draftAddress: "192.168.1.20", isSubmitting: true)
         XCTAssertEqual(satBusy.connectLabel, "Connecting…")
         XCTAssertFalse(satBusy.canSubmit)
+        XCTAssertTrue(satBusy.canCancel, "D-84.1: Cancel stays enabled while submitting")
 
         let moonlight = customConnectionFormVisual(proto: .moonlight, draftAddress: "den-pc.local", isSubmitting: false)
         XCTAssertTrue(moonlight.canSubmit)
@@ -50,14 +52,20 @@ final class CustomConnectionMappersTests: XCTestCase {
             customConnectionErrorText(.unreachable(host: "Den PC", proto: .satellite, detail: "")),
             "Den PC didn’t answer. Check that Satellite is running and on the same network."
         )
+        XCTAssertNil(customConnectionErrorText(.cancelled))
+        XCTAssertEqual(customConnectionSubmitResult(.cancelled), .cancelled)
+        XCTAssertEqual(customConnectionSubmitResult(.connectedOrUpdated), .succeeded)
+        XCTAssertEqual(customConnectionSubmitResult(.openedPairing), .succeeded)
     }
 
     func testMacFileMenusAndButtonsFollowD83CasingAndEllipsisRules() {
         let words = L10n.app
         XCTAssertEqual(words.manageConnectionsMenu, "Manage Connections")
         XCTAssertEqual(words.customConnectionMenu, "Custom Connection")
+        XCTAssertEqual(words.scanAgainMenu, "Scan Again")
         XCTAssertFalse(words.manageConnectionsMenu.contains("…"))
         XCTAssertFalse(words.customConnectionMenu.contains("…"))
+        XCTAssertFalse(words.scanAgainMenu.contains("…"))
         XCTAssertEqual(words.addAConnection, "Add a connection")
         XCTAssertFalse(words.addAConnection.contains("…"))
         XCTAssertEqual(words.manageConnections, "Manage connections")
@@ -71,8 +79,6 @@ final class CustomConnectionMappersTests: XCTestCase {
         XCTAssertFalse(words.pair.contains("…"))
         XCTAssertEqual(words.getSatellite, "Get Satellite")
         XCTAssertFalse(words.getSatellite.contains("↗"))
-        XCTAssertEqual(words.getSunshine, "Get Sunshine")
-        XCTAssertFalse(words.getSunshine.contains("↗"))
         XCTAssertEqual(words.padAsType("DualSense", "Xbox"), "DualSense · as Xbox")
         XCTAssertFalse(words.padAsType("DualSense", "Xbox").contains("—"))
     }

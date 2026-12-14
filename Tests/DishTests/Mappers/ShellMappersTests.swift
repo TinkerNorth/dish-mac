@@ -53,7 +53,6 @@ final class ShellMappersTests: XCTestCase {
         )
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.crashReport])), "Crash report")
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.licenses])), "Open source licenses")
-        XCTAssertEqual(pageTitle(NavigationState(destination: .connections, path: [.moonlightHosts])), "Moonlight hosts")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.controller(slotId: "a")])), "Controller details")
         XCTAssertEqual(pageTitle(NavigationState(destination: .connections, path: [.pcDetail(connectionId: "a")])), "PC details")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.deadZones(slotId: "a")])), "Dead zones & motion")
@@ -145,8 +144,9 @@ final class ShellMappersTests: XCTestCase {
         if case .note = shellSubline(NavigationState(destination: .settings, path: [.diagnostics]), connections: []) {
             XCTFail("Diagnostics carries the dashboard's line")
         }
-        if case .note = shellSubline(NavigationState(destination: .connections, path: [.moonlightHosts]), connections: []) {
-            XCTFail("Moonlight hosts carries the dashboard's line")
+        let pcDetail = NavigationState(destination: .connections, path: [.pcDetail(connectionId: "moonlight:10.0.0.5")])
+        if case .note = shellSubline(pcDetail, connections: []) {
+            XCTFail("PC detail carries the dashboard's line")
         }
     }
 }

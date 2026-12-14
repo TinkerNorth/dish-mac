@@ -97,11 +97,19 @@ struct SupportReportPage: View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
             FlowLayout(spacing: DishSpace.s4) {
                 Button(previewToggleText(showing: preview != nil)) { togglePreview(state) }
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .disabled(!state.canContinue)
-                Button(state.continueLabel) { continueInMail(state) }
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(!state.canContinue)
+                Button {
+                    continueInMail(state)
+                } label: {
+                    Text(state.continueLabel)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .disabled(!state.canContinue)
             }
             if let preparing = state.preparing {
                 Text(preparing)

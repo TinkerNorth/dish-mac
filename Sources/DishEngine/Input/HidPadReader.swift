@@ -89,11 +89,17 @@ protocol HidPadReading: AnyObject, Sendable {
     /// The active controller data changed: a pad that arrives from now on
     /// is classified against it.
     func useServedModels(_ served: ServedDirectModels)
+    /// Checks TCC Input Monitoring permission without prompting.
+    func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void)
 }
 
 extension HidPadReading {
     /// A reader that takes no served row hears the change and does nothing.
     func useServedModels(_: ServedDirectModels) {}
+
+    func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void) {
+        completion(nil)
+    }
 }
 
 /// Reads nothing: the composition root's default outside the app.
@@ -170,6 +176,12 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
 
     func useServedModels(_ served: ServedDirectModels) {
         perform { [self] in self.served = served }
+    }
+
+    func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void) {
+        accessQueue.async {
+            completion(Self.inputMonitoringAccess())
+        }
     }
 
     /// The thread's whole life: the manager scheduled on its run loop, then

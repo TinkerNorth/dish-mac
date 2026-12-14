@@ -154,6 +154,10 @@ package final class AppModel {
     @ObservationIgnored var systemAsleep = false
     @ObservationIgnored var appHidden = false
     @ObservationIgnored var activeDiscoverySurfaces: Set<DiscoverySurface> = []
+    @ObservationIgnored var localNetworkRecheckTask: Task<Void, Never>?
+    @ObservationIgnored var customConnectionTask: Task<CustomConnectionOutcome, Never>?
+    @ObservationIgnored var customConnectionAttemptId: UUID?
+    @ObservationIgnored var applyResendTask: Task<Void, Never>?
     @ObservationIgnored var cancellables = Set<AnyCancellable>()
 
     /// The app's entry point: production stores, the host's lifecycle

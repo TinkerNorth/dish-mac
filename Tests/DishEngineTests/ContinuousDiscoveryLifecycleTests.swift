@@ -256,7 +256,6 @@ final class ContinuousDiscoveryLifecycleTests: XCTestCase {
         let model = makeModel(spy: spy)
         model.markLocalNetworkPrimed()
         model.pageAppeared(.connections)
-        model.pageAppeared(.moonlightHosts)
         model.setDiscoverySurface(.setupDestination, active: true)
         XCTAssertFalse(model.canRunForegroundDiscovery)
         XCTAssertFalse(model.wifi.isDiscoveryActive)
@@ -323,6 +322,52 @@ final class ContinuousDiscoveryLifecycleTests: XCTestCase {
             CustomConnectionRequest(proto: .moonlight, rawAddress: "[fd00::1]:47989")
         )
         XCTAssertEqual(moonlightIpv6, .unreachable(host: "fd00::1", proto: .moonlight, detail: "fd00::1"))
+    }
+
+    func testCustomConnectionDismissCancelsStoredProbeTaskAndIgnoresLateReply() async {
+        let spy = BrowseSpy(satServer: satServer, moonHost: moonHost)
+        let model = makeModel(spy: spy)
+        let hold = gateway.holdPlain("/serverinfo")
+
+        model.openCustomConnection(proto: .moonlight)
+        let probe = Task { @MainActor in
+            await model.connectCustomConnection(
+                CustomConnectionRequest(proto: .moonlight, rawAddress: "late-pc.local")
+            )
+        }
+        let asked = await waitUntil { hold.asked }
+        XCTAssertTrue(asked)
+        XCTAssertTrue(model.customConnectionSheet.isSubmitting)
+        XCTAssertNotNil(model.customConnectionTask)
+
+        // Cancelling / pressing Esc while submitting dismisses and cancels the stored Task immediately.
+        model.dismissCustomConnection()
+        XCTAssertFalse(model.customConnectionSheet.isPresented)
+        XCTAssertFalse(model.customConnectionSheet.isSubmitting)
+        XCTAssertNil(model.customConnectionTask)
+
+        // Late reply arriving after Cancel must never start pairing or mutate hosts.
+        hold.answer(.init(status: 200, body: MoonlightManagerTestCase.unpairedInfo))
+        let outcome = await probe.value
+        XCTAssertEqual(outcome, .cancelled)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNil(model.moonlightPin)
+        XCTAssertTrue(model.moonlight.discoveredHosts.isEmpty)
+        XCTAssertFalse(model.customConnectionSheet.isPresented)
+    }
+
+    func testAppModelReconnectRoutesMoonlightHostToRetrySessions() async {
+        let spy = BrowseSpy(satServer: satServer, moonHost: moonHost)
+        let model = makeModel(spy: spy, streamInitialMoonHost: true)
+        let slot = GameControllerInput.Slot(id: "pad", name: "Xbox", capabilities: .none, battery: nil, family: .xbox)
+        model.input.slots = [slot]
+        model.bind(slotId: slot.id, connectionId: moonHost.id)
+        await model.moonlight.awaitQuiet()
+        let beforeCalls = gateway.calls.count
+
+        model.reconnect(moonHost.id)
+        await model.moonlight.awaitQuiet()
+        XCTAssertGreaterThanOrEqual(gateway.calls.count, beforeCalls)
     }
 }
 

@@ -115,6 +115,7 @@ enum DishSize {
     static let glyphMd = DishTokens.DishSize.glyphMd
     static let buttonSpinner: CGFloat = 12
     static let chipRadius = DishRadius.chip
+    static let controlRadius = DishRadius.control
     static let tileRadius = DishRadius.tile
     static let cardRadius = DishRadius.card
     static let floatingRadius = DishRadius.floating
@@ -399,49 +400,6 @@ private struct DishCardButtonLabel: View {
     }
 
     private var washColor: Color {
-        guard isEnabled else { return .clear }
-        if configuration.isPressed {
-            return DishTheme.pressedFill
-        }
-        if hovered {
-            return DishTheme.hoverWash
-        }
-        return .clear
-    }
-}
-
-/// The outlined button. Disabled state drops to `DishMotion.disabledOpacity`.
-struct DishOutlinedButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        DishOutlinedButtonLabel(configuration: configuration)
-    }
-}
-
-private struct DishOutlinedButtonLabel: View {
-    let configuration: ButtonStyleConfiguration
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovered = false
-
-    var body: some View {
-        configuration.label
-            .dishFont(.body)
-            .foregroundColor(DishTheme.primary)
-            .padding(.vertical, DishSpace.s3)
-            .padding(.horizontal, DishSpace.s6)
-            .background(
-                RoundedRectangle(cornerRadius: DishSize.chipRadius, style: .continuous)
-                    .stroke(DishTheme.primary, lineWidth: DishSize.hairline)
-                    .background(
-                        RoundedRectangle(cornerRadius: DishSize.chipRadius, style: .continuous)
-                            .fill(fillColor)
-                    )
-            )
-            .opacity(isEnabled ? 1.0 : DishMotion.disabledOpacity)
-            .animation(.easeInOut(duration: DishMotion.instant), value: isEnabled)
-            .onHover { hovered = $0 }
-    }
-
-    private var fillColor: Color {
         guard isEnabled else { return .clear }
         if configuration.isPressed {
             return DishTheme.pressedFill

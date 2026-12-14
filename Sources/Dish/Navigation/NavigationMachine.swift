@@ -19,7 +19,6 @@ enum Page: Hashable {
     case inspector(slotId: String)
     case crashReport
     case licenses
-    case moonlightHosts
     /// Unified single-page Controller & Binding view (D-82).
     case controller(slotId: String)
     /// Unified Satellite + Moonlight PC detail page (D-70).
@@ -42,7 +41,7 @@ enum Page: Hashable {
 func homeDestination(of page: Page) -> Destination {
     switch page {
     case .diagnostics, .inspector, .crashReport, .licenses, .help, .supportReport, .support: .settings
-    case .moonlightHosts, .pcDetail: .connections
+    case .pcDetail: .connections
     case .setup: .home
     case .controller, .deadZones, .checkButtons, .helpSupport: .controllers
     }
@@ -101,7 +100,7 @@ enum NavigationEvent: Equatable {
     case setupEnded(SetupEnding)
     /// A satellite's pairing card opened, on the walk or on Connections.
     case pairingCardOpened
-    /// A Moonlight host minted a PIN: inline in Setup, or on Moonlight hosts elsewhere.
+    /// A Moonlight host minted a PIN: inline in Setup, or on Connections elsewhere.
     case moonlightPinOpened
     /// Twin-slot swap migrated a visible controller's slot ID on the stack.
     case rebindSlotId(from: String, to: String)
@@ -345,10 +344,12 @@ private func pairingShown(_ state: NavigationState) -> NavigationStep {
 }
 
 /// The walk draws a Moonlight PIN card in its own Destination step; anywhere
-/// else the card lives on Moonlight hosts.
+/// else the card lives on Connections.
 private func moonlightPinShown(_ state: NavigationState) -> NavigationStep {
-    guard case .setup = state.path.last else {
-        return guarded(state, .external(.showPage(.moonlightHosts)))
+    switch state.path.last {
+    case .setup:
+        NavigationStep(state: state, effects: [])
+    default:
+        guarded(state, .external(.showDestination(.connections)))
     }
-    return NavigationStep(state: state, effects: [])
 }

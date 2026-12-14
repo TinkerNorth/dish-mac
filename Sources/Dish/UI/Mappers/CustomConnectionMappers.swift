@@ -26,6 +26,7 @@ func customConnectionFormVisual(
         connectLabel: isSubmitting ? words.connecting : words.connect,
         cancelLabel: words.cancel,
         canSubmit: !trimmed.isEmpty && !isSubmitting,
+        canCancel: true,
         showsUdpSection: proto == .satellite,
         isSubmitting: isSubmitting
     )
@@ -51,20 +52,34 @@ func submitCustomConnectionForm(
     address: String,
     udpPort: String,
     words: L10n = .app
-) async -> String? {
+) async -> CustomConnectionSubmitResult {
     let req = CustomConnectionRequest(
         proto: isMoonlight ? .moonlight : .satellite,
         rawAddress: address,
         rawUdpPort: udpPort
     )
     let outcome = await model.connectCustomConnection(req)
-    return customConnectionErrorText(outcome, words: words)
+    return customConnectionSubmitResult(outcome, words: words)
+}
+
+func customConnectionSubmitResult(
+    _ outcome: CustomConnectionOutcome,
+    words: L10n = .app
+) -> CustomConnectionSubmitResult {
+    switch outcome {
+    case .connectedOrUpdated, .openedPairing:
+        .succeeded
+    case .cancelled:
+        .cancelled
+    default:
+        .failed(customConnectionErrorText(outcome, words: words) ?? "")
+    }
 }
 
 /// Specific inline error sentence for validation failures and host probe failures (D-83).
 func customConnectionErrorText(_ outcome: CustomConnectionOutcome, words: L10n = .app) -> String? {
     switch outcome {
-    case .connectedOrUpdated, .openedPairing:
+    case .connectedOrUpdated, .openedPairing, .cancelled:
         return nil
     case let .validationFailed(error):
         switch error {

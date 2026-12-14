@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Pure model for one 340 pt Mac PC card (P1–P29, mac.md) driving both
 /// visual rendering and D-49/D-50/D-52 commands from one source of truth.
-struct HomePcCardModel: Identifiable {
+struct HomePcCardModel: Identifiable, Equatable {
     let id: String
     let name: String
     let statusSummary: String

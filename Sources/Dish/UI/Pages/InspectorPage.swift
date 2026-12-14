@@ -134,9 +134,11 @@ struct InspectorPage: View {
                 note(words.stickTestsReadRaw)
                 HStack(spacing: 8) {
                     Button(words.driftTestButton) { model.startStickTest(.drift) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     Button(words.rangeTestButton) { model.startStickTest(.range) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 .disabled(!state.stickTestsEnabled)
                 if let status = state.stickTestStatus {
@@ -171,7 +173,8 @@ struct InspectorPage: View {
             FlowLayout(spacing: DishSpace.s4) {
                 ForEach(row.tests) { button in
                     Button(button.title) { model.runFeedbackTest(button.test, slotId: slotId) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
             }
         }
@@ -213,7 +216,8 @@ struct InspectorPage: View {
         HStack(spacing: 8) {
             rowLabel(row.label)
             Button(words.playTone, action: play)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!row.enabled)
             if let note = row.note {
                 Text(note)
@@ -248,10 +252,12 @@ struct InspectorPage: View {
         switch button {
         case .stop:
             Button(words.stopWord) { model.stopMicMeter(slotId: slotId) }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         case let .start(enabled):
             Button(words.testMicrophone) { model.startMicMeter(slotId: slotId) }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!enabled)
         }
     }

@@ -59,7 +59,8 @@ struct WelcomeView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let download = state.download {
                 Button(download.title) { open(download.url) }
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         }
     }
@@ -68,15 +69,22 @@ struct WelcomeView: View {
         HStack(spacing: DishSpace.s4) {
             if let back = state.back {
                 Button(back, action: goBack)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             Spacer()
             Button(state.skip, action: skip)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .keyboardShortcut(.cancelAction)
-            Button(state.primary, action: primary)
-                .buttonStyle(DishOutlinedButtonStyle())
-                .keyboardShortcut(.defaultAction)
+            Button(action: primary) {
+                Text(state.primary)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .keyboardShortcut(.defaultAction)
         }
     }
 

@@ -91,10 +91,12 @@ struct PadPathSection: View {
         switch action {
         case let .useDirect(title):
             Button(title, action: useDirect)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         case let .helpSupport(title):
             Button(title, action: actions.helpSupport)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         case let .hint(text):
             Text(text)
                 .dishFont(.caption)

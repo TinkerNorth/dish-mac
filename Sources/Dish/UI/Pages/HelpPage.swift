@@ -16,7 +16,8 @@ struct HelpPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DishSpace.s8) {
                 Button(state.walkThrough, action: walkThrough)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 ForEach(state.sections) { section in
                     VStack(alignment: .leading, spacing: DishSpace.s4) {
                         SectionHeader(title: section.title)
@@ -29,7 +30,8 @@ struct HelpPage: View {
                     SectionHeader(title: state.linksTitle)
                     ForEach(state.links) { link in
                         Button(link.title) { open(link.url) }
-                            .buttonStyle(DishOutlinedButtonStyle())
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     }
                 }
             }

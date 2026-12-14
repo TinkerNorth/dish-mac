@@ -15,7 +15,13 @@ final class InteractionFeedbackTests: XCTestCase {
     }
 
     func testNoPlainOrBorderlessButtonStyleAnywhere() throws {
-        let forbidden = [".buttonStyle(.plain)", ".buttonStyle(.borderless)", "PlainButtonStyle()", "BorderlessButtonStyle()"]
+        let forbidden = [
+            ".buttonStyle(.plain)",
+            ".buttonStyle(.borderless)",
+            "PlainButtonStyle()",
+            "BorderlessButtonStyle()",
+            "DishOutlinedButtonStyle"
+        ]
         for file in dishFiles {
             let offenders = try RepoFiles.offendingLines(in: file) { line in
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -25,7 +31,7 @@ final class InteractionFeedbackTests: XCTestCase {
             XCTAssertEqual(
                 offenders,
                 [],
-                "Use DishWashButtonStyle, DishCardButtonStyle, DishOutlinedButtonStyle, or bordered styles for visible press/hover feedback"
+                "Use native bordered / borderedProminent, DishWashButtonStyle, or DishCardButtonStyle (D-84)"
             )
         }
     }

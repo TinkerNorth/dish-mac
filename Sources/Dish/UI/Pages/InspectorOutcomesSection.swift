@@ -24,9 +24,11 @@ struct InspectorOutcomesSection: View {
                         .foregroundColor(DishTheme.onSurface)
                     HStack(spacing: 8) {
                         Button(words.itWorked) { model.answerTestOutcome(slotId: slotId, worked: true) }
-                            .buttonStyle(DishOutlinedButtonStyle())
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                         Button(words.itDidNotWork) { model.answerTestOutcome(slotId: slotId, worked: false) }
-                            .buttonStyle(DishOutlinedButtonStyle())
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     }
                 }
                 if let hint = state.hint {

@@ -89,7 +89,7 @@ package extension AppModel {
     /// else the PIN prompt follows.
     func pairMoonlight(_ hostId: String) {
         guard let host = moonlight.hostFor(hostId) else { return }
-        Task { @MainActor [moonlight] in _ = await moonlight.pairHost(host) }
+        moonlight.startPairing(host)
     }
 
     func cancelMoonlightPairing(_ hostId: String) {
@@ -108,8 +108,8 @@ package extension AppModel {
         return true
     }
 
-    /// Leaving the Moonlight hosts page ends the pairing its PIN card waits on.
-    func leftMoonlightHosts() {
+    /// Leaving a surface that holds the Moonlight PIN card ends the pairing it waits on.
+    func cancelActiveMoonlightPin() {
         guard let prompt = moonlightPin else { return }
         cancelMoonlightPairing(prompt.host.id)
     }

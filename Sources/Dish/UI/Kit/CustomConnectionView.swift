@@ -3,6 +3,12 @@
 
 import SwiftUI
 
+enum CustomConnectionSubmitResult: Equatable {
+    case succeeded
+    case cancelled
+    case failed(String)
+}
+
 /// Pure visual configuration rendered by `CustomConnectionFormCard` & `CustomConnectionOverlay`.
 struct CustomConnectionFormVisual: Equatable {
     let title: String
@@ -18,6 +24,7 @@ struct CustomConnectionFormVisual: Equatable {
     let connectLabel: String
     let cancelLabel: String
     let canSubmit: Bool
+    let canCancel: Bool
     let showsUdpSection: Bool
     let isSubmitting: Bool
 }
@@ -27,9 +34,86 @@ struct CustomConnectionFormCard: View {
 
     let initialIsMoonlight: Bool
     let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
-    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> String?
+    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
     let onCancel: () -> Void
     var onSuccess: (() -> Void)?
+
+    var body: some View {
+        CustomConnectionFormSession(
+            initialIsMoonlight: initialIsMoonlight,
+            makeVisual: makeVisual,
+            submit: submit,
+            onCancel: onCancel,
+            onSuccess: onSuccess
+        )
+        .padding(DishSpace.s6)
+        .background(DishTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+        )
+    }
+}
+
+/// Modal-free Custom connection overlay card over `DishTheme.scrim` (`ShellView`, D-80 / D-83).
+struct CustomConnectionOverlay: View {
+
+    let initialIsMoonlight: Bool
+    let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
+    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            DishTheme.scrim
+            ViewThatFits(in: .vertical) {
+                card(scrollable: false)
+                card(scrollable: true)
+            }
+            .padding(DishSpace.page)
+        }
+        .onExitCommand(perform: onCancel)
+    }
+
+    private func card(scrollable: Bool) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            if scrollable {
+                ScrollView {
+                    session
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                session
+            }
+        }
+        .padding(DishSpace.s8)
+        .frame(minWidth: DishSize.overlayWidth, maxWidth: DishSize.sheetMaxWidth, alignment: .leading)
+        .background(DishTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+        )
+    }
+
+    private var session: some View {
+        CustomConnectionFormSession(
+            initialIsMoonlight: initialIsMoonlight,
+            makeVisual: makeVisual,
+            submit: submit,
+            onCancel: onCancel,
+            onSuccess: nil
+        )
+    }
+}
+
+private struct CustomConnectionFormSession: View {
+    let initialIsMoonlight: Bool
+    let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
+    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
+    let onCancel: () -> Void
+    let onSuccess: (() -> Void)?
 
     @State private var isMoonlight: Bool
     @State private var address = ""
@@ -37,13 +121,14 @@ struct CustomConnectionFormCard: View {
     @State private var advancedExpanded = false
     @State private var isSubmitting = false
     @State private var errorMessage: String?
+    @State private var submitTask: Task<Void, Never>?
 
     init(
-        initialIsMoonlight: Bool = false,
+        initialIsMoonlight: Bool,
         makeVisual: @escaping (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual,
-        submit: @escaping @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> String?,
+        submit: @escaping @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult,
         onCancel: @escaping () -> Void,
-        onSuccess: (() -> Void)? = nil
+        onSuccess: (() -> Void)?
     ) {
         self.initialIsMoonlight = initialIsMoonlight
         self.makeVisual = makeVisual
@@ -66,124 +151,40 @@ struct CustomConnectionFormCard: View {
             advancedExpanded: $advancedExpanded,
             errorMessage: errorMessage,
             dismissError: { errorMessage = nil },
-            onCancel: onCancel,
+            onCancel: handleCancel,
             onSubmit: handleSubmit
         )
-        .padding(DishSpace.s6)
-        .background(DishTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
-                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
-        )
+        .onDisappear {
+            submitTask?.cancel()
+            submitTask = nil
+        }
+    }
+
+    private func handleCancel() {
+        submitTask?.cancel()
+        submitTask = nil
+        isSubmitting = false
+        onCancel()
     }
 
     private func handleSubmit() {
+        submitTask?.cancel()
         isSubmitting = true
         errorMessage = nil
         let pickedMoonlight = isMoonlight
         let typedAddress = address
         let typedUdp = udpPort
-        Task { @MainActor in
-            let err = await submit(pickedMoonlight, typedAddress, typedUdp)
+        submitTask = Task { @MainActor in
+            let result = await submit(pickedMoonlight, typedAddress, typedUdp)
+            guard !Task.isCancelled else { return }
             isSubmitting = false
-            if let err {
-                errorMessage = err
-            } else {
+            submitTask = nil
+            switch result {
+            case .succeeded:
                 onSuccess?()
-            }
-        }
-    }
-}
-
-/// Modal-free Custom connection overlay card over `DishTheme.scrim` (`ShellView`, D-80 / D-83).
-struct CustomConnectionOverlay: View {
-
-    let initialIsMoonlight: Bool
-    let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
-    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> String?
-    let onCancel: () -> Void
-
-    @State private var isMoonlight: Bool
-    @State private var address = ""
-    @State private var udpPort = ""
-    @State private var advancedExpanded = false
-    @State private var isSubmitting = false
-    @State private var errorMessage: String?
-
-    init(
-        initialIsMoonlight: Bool = false,
-        makeVisual: @escaping (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual,
-        submit: @escaping @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> String?,
-        onCancel: @escaping () -> Void
-    ) {
-        self.initialIsMoonlight = initialIsMoonlight
-        self.makeVisual = makeVisual
-        self.submit = submit
-        self.onCancel = onCancel
-        _isMoonlight = State(initialValue: initialIsMoonlight)
-    }
-
-    private var visual: CustomConnectionFormVisual {
-        makeVisual(isMoonlight, address, isSubmitting)
-    }
-
-    var body: some View {
-        ZStack {
-            DishTheme.scrim
-            ViewThatFits(in: .vertical) {
-                card(scrollable: false)
-                card(scrollable: true)
-            }
-            .padding(DishSpace.page)
-        }
-    }
-
-    private func card(scrollable: Bool) -> some View {
-        VStack(alignment: .leading, spacing: DishSpace.s5) {
-            if scrollable {
-                ScrollView {
-                    formContent
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                formContent
-            }
-        }
-        .padding(DishSpace.s8)
-        .frame(minWidth: DishSize.overlayWidth, maxWidth: DishSize.sheetMaxWidth, alignment: .leading)
-        .background(DishTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
-                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
-        )
-    }
-
-    private var formContent: some View {
-        CustomConnectionFormBody(
-            visual: visual,
-            isMoonlight: $isMoonlight,
-            address: $address,
-            udpPort: $udpPort,
-            advancedExpanded: $advancedExpanded,
-            errorMessage: errorMessage,
-            dismissError: { errorMessage = nil },
-            onCancel: onCancel,
-            onSubmit: handleSubmit
-        )
-    }
-
-    private func handleSubmit() {
-        isSubmitting = true
-        errorMessage = nil
-        let pickedMoonlight = isMoonlight
-        let typedAddress = address
-        let typedUdp = udpPort
-        Task { @MainActor in
-            let err = await submit(pickedMoonlight, typedAddress, typedUdp)
-            isSubmitting = false
-            if let err {
+            case .cancelled:
+                break
+            case let .failed(err):
                 errorMessage = err
             }
         }
@@ -256,8 +257,10 @@ private struct CustomConnectionFormBody: View {
             HStack(spacing: DishSpace.s4) {
                 Spacer()
                 Button(visual.cancelLabel, action: onCancel)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(visual.isSubmitting)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                    .disabled(!visual.canCancel)
+                    .keyboardShortcut(.cancelAction)
                 Button(action: onSubmit) {
                     HStack(spacing: DishSpace.s2) {
                         if visual.isSubmitting {
@@ -265,10 +268,12 @@ private struct CustomConnectionFormBody: View {
                                 .controlSize(.small)
                         }
                         Text(visual.connectLabel)
+                            .foregroundColor(DishTheme.onPrimary)
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!visual.canSubmit)
             }
         }

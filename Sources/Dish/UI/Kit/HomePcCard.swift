@@ -5,8 +5,8 @@ import DishTokens
 import SwiftUI
 
 /// Visual inputs for a 340 pt Mac PC card (P1–P29, mac.md).
-struct PcTileVisual {
-    struct ActionVisual {
+struct PcTileVisual: Equatable {
+    struct ActionVisual: Equatable {
         let title: String
         let prominent: Bool
     }

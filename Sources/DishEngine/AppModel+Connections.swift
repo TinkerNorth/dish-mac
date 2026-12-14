@@ -5,9 +5,9 @@ import Combine
 import DishCore
 import Foundation
 
-/// What the Connections and Moonlight hosts pages draw beyond the rows: what
-/// the last scan heard and whether one runs, which satellites are pairing,
-/// the Moonlight hosts' own facts, and the two questions the pages ask (a
+/// What the Connections page draws beyond the rows: what the last scan heard
+/// and whether one runs, which satellites and Moonlight hosts are pairing,
+/// the Moonlight hosts' own facts, and the two questions the page asks (a
 /// Forget waiting for its answer, an address that did not read).
 package struct ConnectionsFacts: Equatable {
     package var discovered: [DiscoveredServer] = []
@@ -51,6 +51,7 @@ package enum AddressField: Equatable {
 /// What a paired satellite's card offers besides Forget.
 package enum SatelliteRowAction: Equatable {
     case disconnect
+    case cancel
     case pair
     case connect
 }
@@ -131,6 +132,15 @@ package extension AppModel {
 
     // MARK: - Scanning
 
+    var isScanningConnections: Bool {
+        connectionsFacts.scanning || connectionsFacts.moonlight.scanning
+    }
+
+    /// Scans both Satellite and Moonlight hosts on the local network.
+    func scanAllConnections() {
+        startScan()
+    }
+
     /// The scan a page runs as it opens: both kinds at once, and quiet about
     /// an empty or refused network, which the page's empty state says.
     func scanAsThePageOpens() {
@@ -138,30 +148,14 @@ package extension AppModel {
         moonlight.startDiscovery()
     }
 
-    /// The Moonlight hosts page's Scan: its own browse, nothing of the satellites'.
-    /// The user asked, so the prompt it raises needs no more explaining.
-    func scanMoonlightHosts() {
-        markLocalNetworkPrimed()
-        if wifi.localNetworkDenied {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let denied = await wifi.discovery.checkDenied()
-                if !denied {
-                    wifi.clearLocalNetworkDenied()
-                }
-            }
-        }
-        moonlight.startDiscovery { [weak self] in
-            self?.report(.localNetworkDenied)
-        }
-        syncForegroundDiscovery()
-    }
-
     // MARK: - A row's buttons
 
     func perform(_ action: SatelliteRowAction, on id: String) {
         switch action {
         case .disconnect: disconnect(id)
+        case .cancel:
+            cancelPairing(id)
+            disconnect(id)
         case .pair: beginPairing(serverId: id)
         case .connect: reconnect(id)
         }
@@ -185,8 +179,12 @@ package extension AppModel {
         }
     }
 
-    /// Connect a remembered satellite at its freshest known address.
+    /// Connect a remembered satellite at its freshest known address, or retry Moonlight sessions.
     func reconnect(_ id: String) {
+        if ConnectionHub.isMoonlight(id) {
+            retryMoonlightSessions()
+            return
+        }
         guard let server = pairableServer(id) else { return }
         connect(server)
     }

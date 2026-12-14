@@ -21,11 +21,14 @@ struct DiagnosticsMailSection: View {
         VStack(alignment: .leading, spacing: 8) {
             FlowLayout(spacing: DishSpace.s4) {
                 Button(words.reportAProblem, action: reportAProblem)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(words.askAQuestion, action: askAQuestion)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(words.saveDiagnostics, action: save)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             Text(words.emailDiagnosticsDetail)
                 .dishFont(.caption)

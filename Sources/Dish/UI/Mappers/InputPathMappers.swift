@@ -248,12 +248,14 @@ struct DirectOfferCardState: Equatable, Identifiable {
 enum DirectOfferAction: Equatable, Identifiable {
     case useDirect(String)
     case openSettings(SettingsLinkState)
+    case tryAgain(String)
     case stopReading(String)
 
     var id: String {
         switch self {
         case .useDirect: "useDirect"
         case .openSettings: "openSettings"
+        case .tryAgain: "tryAgain"
         case .stopReading: "stopReading"
         }
     }
@@ -299,7 +301,7 @@ private func refusedCard(_ offer: DirectOffer, _ refusal: ClaimRefusal, words: L
             title: offer.name,
             message: words.allowDishUnderInputMonitoring,
             hint: words.macOSHasNotLetDishReadIt,
-            actions: [.openSettings(settings), .stopReading(words.stopReadingDirectly)]
+            actions: [.openSettings(settings), .tryAgain(words.tryAgain), .stopReading(words.stopReadingDirectly)]
         )
     case .busy:
         return DirectOfferCardState(

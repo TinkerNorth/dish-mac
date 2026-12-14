@@ -18,6 +18,10 @@ extension L10n {
         catalog.text("Custom Connection")
     }
 
+    var scanAgainMenu: String {
+        catalog.text("Scan Again")
+    }
+
     var openMenu: String {
         catalog.text("Open")
     }

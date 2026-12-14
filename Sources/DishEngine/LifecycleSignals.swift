@@ -21,19 +21,22 @@ package struct LifecycleSignals {
     package let willTerminate: AnyPublisher<Void, Never>
     package let didHide: AnyPublisher<Void, Never>
     package let didUnhide: AnyPublisher<Void, Never>
+    package let didBecomeActive: AnyPublisher<Void, Never>
 
     package init(
         willSleep: AnyPublisher<Void, Never>,
         didWake: AnyPublisher<Void, Never>,
         willTerminate: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didHide: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
-        didUnhide: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
+        didUnhide: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        didBecomeActive: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
     ) {
         self.willSleep = willSleep
         self.didWake = didWake
         self.willTerminate = willTerminate
         self.didHide = didHide
         self.didUnhide = didUnhide
+        self.didBecomeActive = didBecomeActive
     }
 
     /// Signals that never fire, for an engine with no host app.

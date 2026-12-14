@@ -61,14 +61,17 @@ struct CheckButtonsPage: View {
             FlowLayout(spacing: DishSpace.s4) {
                 if let skip = walk.skip {
                     Button(skip, action: model.skipButtonCheckStep)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 if let again = walk.checkAgain {
                     Button(again, action: model.restartButtonCheck)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 Button(walk.reset, action: model.resetButtonCheck)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         }
     }

@@ -97,7 +97,8 @@ private struct DiagnosticsOtherDevicesSection: View {
                     DiagnosticsCard(state: card, inspectLabel: words.inspectInput, inspect: inspect)
                     if let key = card.supportKey {
                         Button(words.helpSupportThisController) { helpSupport(key) }
-                            .buttonStyle(DishOutlinedButtonStyle())
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     }
                 }
             }
@@ -128,7 +129,8 @@ private struct DiagnosticsEventsSection: View {
                     pasteboard.copy(eventsTranscript(events, words: words))
                     copied = true
                 }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!canCopy)
             }
             ForEach(lines) { event in

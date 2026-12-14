@@ -58,7 +58,8 @@ struct ControllerCard: View {
                 }
                 if let mic = state.mic {
                     Button(mic.title, action: toggleMic)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                         .help(mic.help)
                         .accessibilityLabel(mic.help)
                 }
@@ -68,7 +69,8 @@ struct ControllerCard: View {
                 PadPathSection(state: path, actions: pathActions)
             }
             Button(state.deadZones, action: openDeadZones)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         }
         .padding(DishSpace.s6)
         .background(DishTheme.surface)
@@ -83,13 +85,15 @@ struct ControllerCard: View {
         switch state.binding {
         case let .bound(title):
             Button(title, action: configure)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         case let .unbound(label, action):
             Text(label)
                 .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             Button(action, action: configure)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         }
     }
 

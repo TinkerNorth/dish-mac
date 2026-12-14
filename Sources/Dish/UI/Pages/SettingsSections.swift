@@ -168,7 +168,8 @@ struct UpdatesAndControllerDbSection: View {
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                 Button(words.checkNow, action: model.checkControllerUpdatesNow)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .disabled(!state.controllerDb.canCheck)
             }
             .settingsCard()
@@ -273,7 +274,6 @@ enum DishLinks {
     static let koFi = "https://ko-fi.com/tinkernorth"
     static let buyMeACoffee = "https://buymeacoffee.com/tinkernorth"
     static let satellite = "https://dish.tinkernorth.com/downloads/satellite"
-    static let sunshine = "https://github.com/LizardByte/Sunshine"
     static let github = "https://github.com/TinkerNorth"
     static let localNetworkSettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"
     static let inputMonitoringSettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"

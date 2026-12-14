@@ -216,6 +216,58 @@ final class AppModelBindingTests: XCTestCase {
         model.wifi.disconnect(id: server.id)
     }
 
+    func testCancellingDuringApplyingOnHostUnbindsNewlyCreatedBindingAndIgnoresLateReply() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await liveSatellite(satellite)
+        open()
+        model.editBinding(.chooseDestination(server.id))
+        model.editBinding(.setRumble(false))
+        try model.applyBinding(XCTUnwrap(facts.draft))
+        XCTAssertEqual(facts.progress, .running(.applyingOnHost))
+        XCTAssertEqual(model.hub.bindings[pad.id], server.id)
+
+        model.cancelApply()
+        XCTAssertEqual(facts.progress, .failed(.cancelled))
+        XCTAssertNil(model.hub.bindings[pad.id], "newly created binding is unbound on cancel")
+        XCTAssertNil(model.wifi.get(server.id)?.controllerIndex(of: pad.id))
+        XCTAssertTrue(model.slotPreferences.preferences(for: pad.id).rumble, "switches revert to replaced state")
+        XCTAssertEqual(facts.draft.map(isDirty), true, "the draft remains editable")
+
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(facts.progress, .failed(.cancelled), "bindingWatch stopped listening")
+        model.wifi.disconnect(id: server.id)
+    }
+
+    func testCancellingReapplyDuringApplyingOnHostCancelsResendTaskAndRestoresReplacedChoice() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await liveSatellite(satellite)
+        model.bind(slotId: pad.id, connectionId: server.id)
+        model.setEmulatedType(slotId: pad.id, type: 1)
+        let applied = await waitUntil { self.model.wifi.get(server.id)?.isSlotApplied(self.pad.id) == true }
+        XCTAssertTrue(applied)
+
+        open()
+        model.editBinding(.chooseType(2))
+        model.editBinding(.setMotion(false))
+        try model.applyBinding(XCTUnwrap(facts.draft))
+        XCTAssertEqual(facts.progress, .running(.applyingOnHost))
+        let resendTask = model.applyResendTask
+
+        model.cancelApply()
+        XCTAssertEqual(facts.progress, .failed(.cancelled))
+        XCTAssertTrue(resendTask?.isCancelled ?? true)
+        XCTAssertNil(model.applyResendTask)
+        XCTAssertEqual(model.hub.bindings[pad.id], server.id)
+        XCTAssertEqual(model.wifi.typeOverrides.typeFor(SlotKey(connectionId: server.id, slotId: pad.id)), 1)
+        XCTAssertTrue(model.slotPreferences.preferences(for: pad.id).motion)
+
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(facts.progress, .failed(.cancelled))
+        model.wifi.disconnect(id: server.id)
+    }
+
     func testAPadThatLeftFailsTheApply() throws {
         rememberHost()
         open()

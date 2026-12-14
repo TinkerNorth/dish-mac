@@ -70,7 +70,7 @@ struct TelemetryFooterState: Equatable {
 struct HomePageState {
     let controllersSectionTitle: String
     let pcsSectionTitle: String
-    let manageConnectionsTitle: String
+    let manageConnectionsTitle: String?
     let customConnectionTitle: String
     let emptyPcBanner: HomeEmptyPcBanner
     let controllers: [HomeControllerCardModel]
@@ -110,13 +110,19 @@ func unbindDialogTitle(_ unbind: UnbindConfirmation?) -> String {
 func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
     let controllers = inputs.slots.map { homeControllerCard($0, inputs: inputs, words: words) }
     let orderedPcs = inputs.connections + inputs.discovered
+    let moonlightPairingInFlight = inputs.connectionsFacts.moonlight.pairingInFlight
     let pcs = orderedPcs.map {
-        homePcCardModel($0, slots: inputs.slots, pairingInFlight: inputs.pairingInFlight.contains($0.id), words: words)
+        homePcCardModel(
+            $0,
+            slots: inputs.slots,
+            pairingInFlight: inputs.pairingInFlight.contains($0.id) || moonlightPairingInFlight.contains($0.id),
+            words: words
+        )
     }
     return HomePageState(
         controllersSectionTitle: words.controllers,
         pcsSectionTitle: words.pcsTitle,
-        manageConnectionsTitle: words.manageConnections,
+        manageConnectionsTitle: orderedPcs.isEmpty ? nil : words.manageConnections,
         customConnectionTitle: words.customConnection,
         emptyPcBanner: homeEmptyPcBanner(orderedPcs: orderedPcs, facts: inputs.connectionsFacts, words: words),
         controllers: controllers,

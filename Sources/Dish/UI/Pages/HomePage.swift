@@ -146,10 +146,13 @@ struct HomePage: View {
             HStack(spacing: DishSpace.s4) {
                 SectionHeader(title: state.pcsSectionTitle)
                 Spacer()
-                Button(state.manageConnectionsTitle) {
-                    navigation.send(.select(.connections))
+                if let manageTitle = state.manageConnectionsTitle {
+                    Button(manageTitle) {
+                        navigation.send(.select(.connections))
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
-                .buttonStyle(DishOutlinedButtonStyle())
             }
             if state.pcs.isEmpty {
                 HomeEmptyPcArea(
@@ -159,31 +162,44 @@ struct HomePage: View {
                     primeLocalNetwork: model.primeLocalNetwork
                 )
             } else {
-                RovingCardGrid(
-                    items: state.pcs,
-                    rotorTitle: state.pcsSectionTitle,
-                    itemName: \.name,
-                    rotorLabel: \.statusSummary,
-                    onOpen: { openPc($0.id) },
-                    onFocusChange: { id in
-                        focusedPcId = id
-                        if id != nil {
-                            focusedControllerId = nil
-                        }
-                    },
-                    card: { card, isCurrent in
-                        let groups = pcCardCommandGroups(card.commandSpec, words: words)
-                        HomePcCard(
-                            visual: card.visual,
-                            buttonsFocusable: isCurrent,
-                            onOpen: { openPc(card.id) },
-                            onAction: { runPcPrimaryAction(card) }
-                        )
-                        .cardCommands(groups) { runPcCommand($0, card: card) }
-                    }
-                )
+                pcsGrid(state)
             }
         }
+    }
+
+    private func pcsGrid(_ state: HomePageState) -> some View {
+        RovingCardGrid(
+            items: state.pcs,
+            rotorTitle: state.pcsSectionTitle,
+            itemName: \.name,
+            rotorLabel: \.statusSummary,
+            onOpen: { openPc($0.id) },
+            onFocusChange: { id in
+                focusedPcId = id
+                if id != nil {
+                    focusedControllerId = nil
+                }
+            },
+            card: { card, isCurrent in
+                let groups = pcCardCommandGroups(card.commandSpec, words: words)
+                HomePcCard(
+                    visual: card.visual,
+                    buttonsFocusable: isCurrent,
+                    onOpen: { openPc(card.id) },
+                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) }
+                )
+                .cardCommands(groups) {
+                    runPcCommand($0, card: card, model: model, navigation: navigation) {
+                        pendingForget = forgetPcConfirmation(
+                            id: card.id,
+                            name: card.name,
+                            boundSlotNames: card.boundSlotNames,
+                            words: words
+                        )
+                    }
+                }
+            }
+        )
     }
 
     private func focusedTarget(in state: HomePageState) -> FocusedCardTarget? {
@@ -195,8 +211,15 @@ struct HomePage: View {
         }
         if let id = focusedPcId, let card = state.pcs.first(where: { $0.id == id }) {
             let groups = pcCardCommandGroups(card.commandSpec, words: words)
-            return FocusedCardTarget(id: id, kind: .pc, groups: groups, canOpen: true) {
-                runPcCommand($0, card: card)
+            return FocusedCardTarget(id: id, kind: .pc, groups: groups, canOpen: true) { command in
+                runPcCommand(command, card: card, model: model, navigation: navigation) {
+                    pendingForget = forgetPcConfirmation(
+                        id: card.id,
+                        name: card.name,
+                        boundSlotNames: card.boundSlotNames,
+                        words: words
+                    )
+                }
             }
         }
         return nil
@@ -258,34 +281,6 @@ struct HomePage: View {
         model.unbind(slotId: slotId)
     }
 
-    private func runPcPrimaryAction(_ card: HomePcCardModel) {
-        switch card.commandSpec.primary {
-        case .pair, .pairAgain: model.pairConnection(card.id)
-        case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(card.id)
-        case .cancel:
-            model.cancelConnectionPairing(card.id)
-            model.disconnect(card.id)
-        case .howToUpdate, .updateDish: navigation.send(.select(.settings))
-        case nil: break
-        }
-    }
-
-    private func runPcCommand(_ command: CardCommandKind, card: HomePcCardModel) {
-        switch command {
-        case .open: openPc(card.id)
-        case .pair, .pairAgain: model.pairConnection(card.id)
-        case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(card.id)
-        case .cancel:
-            model.cancelConnectionPairing(card.id)
-            model.disconnect(card.id)
-        case .disconnect: model.disconnect(card.id)
-        case .howToUpdate, .updateDish: navigation.send(.select(.settings))
-        case .forget:
-            pendingForget = forgetPcConfirmation(id: card.id, name: card.name, boundSlotNames: card.boundSlotNames, words: words)
-        default: break
-        }
-    }
-
     private func confirmForget(_ id: String) {
         pendingForget = nil
         model.forget(id)
@@ -310,7 +305,8 @@ private struct HomeEmptyPcArea: View {
                     action: openConnections
                 )
                 Button(state.customConnectionTitle, action: openCustomConnection)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         }
     }
@@ -327,21 +323,33 @@ private struct HomeEmptyPcArea: View {
             }
         case let .priming(card):
             EmptyStateCard(title: card.title, message: card.message) {
-                Button(card.action, action: primeLocalNetwork)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                Button(action: primeLocalNetwork) {
+                    Text(card.action)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(state.customConnectionTitle, action: openCustomConnection)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         case let .denied(title, message, link):
             EmptyStateCard(title: title, message: message) {
-                Button(link.title) {
+                Button {
                     if let url = link.url {
                         openURL(url)
                     }
+                } label: {
+                    Text(link.title)
+                        .foregroundColor(DishTheme.onPrimary)
                 }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(state.customConnectionTitle, action: openCustomConnection)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         case .none:
             EmptyView()

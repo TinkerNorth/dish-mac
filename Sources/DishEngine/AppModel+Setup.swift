@@ -28,7 +28,7 @@ package extension AppModel {
         shellFacts.setup = nil
         closeBindingDraft()
         leftConnections()
-        leftMoonlightHosts()
+        cancelActiveMoonlightPin()
         activeDiscoverySurfaces.remove(.setupInput)
         activeDiscoverySurfaces.remove(.setupDestination)
         syncForegroundDiscovery()

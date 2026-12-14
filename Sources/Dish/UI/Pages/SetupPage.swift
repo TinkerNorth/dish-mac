@@ -144,20 +144,27 @@ struct SetupFooter: View {
     var body: some View {
         HStack(spacing: DishSpace.s4) {
             Button(state.back, action: actions.back)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!state.backEnabled)
             Button(state.cancel, action: actions.cancel)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .keyboardShortcut(.cancelAction)
             Text(state.hint)
                 .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .lineLimit(1)
             Spacer()
-            Button(state.primary, action: actions.primary)
-                .buttonStyle(DishOutlinedButtonStyle())
-                .disabled(!state.primaryEnabled)
-                .keyboardShortcut(.defaultAction)
+            Button(action: actions.primary) {
+                Text(state.primary)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .disabled(!state.primaryEnabled)
+            .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: DishSize.setupColumn, alignment: .leading)
         .padding(.horizontal, DishSpace.page)

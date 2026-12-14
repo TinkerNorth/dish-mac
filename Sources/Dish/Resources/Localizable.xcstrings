@@ -2820,41 +2820,6 @@
         }
       }
     },
-    "A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network." : {
-      "comment" : "Moonlight hosts: the empty list's line after a sweep; its Add by address… button says the rest.",
-      "localizations" : {
-        "bs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PC se pojavi ovdje čim na njemu radi Sunshine, Apollo ili Wolf i obje mašine su na istoj mreži."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein PC erscheint hier, sobald Sunshine, Apollo oder Wolf darauf läuft und beide Rechner im selben Netzwerk sind."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un PC aparece aquí en cuanto ejecuta Sunshine, Apollo o Wolf y ambas máquinas están en la misma red."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un PC apparaît ici dès que Sunshine, Apollo ou Wolf y tourne et que les deux machines sont sur le même réseau."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um PC aparece aqui assim que o Sunshine, o Apollo ou o Wolf estiver rodando nele e as duas máquinas estiverem na mesma rede."
-          }
-        }
-      }
-    },
     "A PC shows up here once the free Satellite app is running on it and both machines are on the same network." : {
       "comment" : "Connections: the empty FOUND list's line after a sweep.",
       "localizations" : {
@@ -12266,41 +12231,6 @@
         }
       }
     },
-    "Get Sunshine" : {
-      "comment" : "Moonlight hosts: opens the Sunshine project page in the browser.",
-      "localizations" : {
-        "bs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preuzmi Sunshine"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sunshine holen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obtener Sunshine"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obtenir Sunshine"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obter o Sunshine"
-          }
-        }
-      }
-    },
     "GitHub Sponsors" : {
       "comment" : "Support Dish: a way to give, by its service's name.",
       "localizations" : {
@@ -15547,6 +15477,47 @@
         }
       }
     },
+    "Local Network access is off" : {
+      "comment" : "Connections blocker title when macOS denies local network access.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pristup lokalnoj mreži je isključen"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugriff auf Lokales Netzwerk ist aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local Network access is off"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso a la red local está desactivado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès au réseau local est désactivé"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O acesso à Rede Local está desativado"
+          }
+        }
+      }
+    },
     "Looking for PCs on your network…" : {
       "localizations" : {
         "bs" : {
@@ -17598,41 +17569,6 @@
         }
       }
     },
-    "No Moonlight hosts found" : {
-      "comment" : "Moonlight hosts: the list's title once a sweep heard nothing.",
-      "localizations" : {
-        "bs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nema pronađenih Moonlight hostova"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Moonlight-Hosts gefunden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se encontró ningún host de Moonlight"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun hôte Moonlight trouvé"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nenhum host Moonlight encontrado"
-          }
-        }
-      }
-    },
     "No PCs found yet" : {
       "comment" : "The setup walk: no pcs found yet.",
       "localizations" : {
@@ -18186,6 +18122,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sem dados de movimento deste controle."
+          }
+        }
+      }
+    },
+    "No new PCs found" : {
+      "comment" : "Connections: quiet line under Found on network when paired PCs exist and no new PCs answered.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nema novih pronađenih PC-a"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine neuen PCs gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No new PCs found"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron nuevos PC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun nouveau PC trouvé"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum novo PC encontrado"
           }
         }
       }
@@ -24998,6 +24975,47 @@
         }
       }
     },
+    "Scan Again" : {
+      "comment" : "File menu: Title Case item that scans the local network for PCs (D-84).",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skeniraj ponovo"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut suchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan Again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar de nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancer la recherche"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar de novo"
+          }
+        }
+      }
+    },
     "Scan again" : {
       "comment" : "Connections: the empty FOUND list's button that sweeps the network again.",
       "localizations" : {
@@ -26941,41 +26959,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salvo para este modelo de controle — vale já no próximo relatório, sem precisar reconectar."
-          }
-        }
-      }
-    },
-    "Stream to a PC running Sunshine, Apollo or Wolf instead of a satellite." : {
-      "comment" : "Connections: the line under the Moonlight hosts row.",
-      "localizations" : {
-        "bs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Strimujte na PC s pokrenutim Sunshineom, Apollom ili Wolfom umjesto na satelit."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Streame auf einen PC mit Sunshine, Apollo oder Wolf statt auf einen Satelliten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transmite a un PC con Sunshine, Apollo o Wolf en lugar de a un satélite."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diffusez vers un PC équipé de Sunshine, Apollo ou Wolf plutôt que vers un satellite."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transmita para um PC com Sunshine, Apollo ou Wolf em vez de um satélite."
           }
         }
       }

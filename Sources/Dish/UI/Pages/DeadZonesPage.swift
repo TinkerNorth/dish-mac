@@ -82,7 +82,8 @@ private struct DeadzoneCard: View {
                 Spacer()
                 CapabilityChip(text: state.gyro.text, look: state.gyro.look)
                 Button(state.reset, action: actions.reset)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .help(state.resetHelp)
                     .accessibilityLabel(state.resetHelp)
             }

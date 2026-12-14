@@ -23,7 +23,8 @@ struct DestinationSection: View {
                     manageButton
                     if let custom {
                         Button(state.customConnection, action: custom)
-                            .buttonStyle(DishOutlinedButtonStyle())
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     }
                 }
             }
@@ -60,7 +61,8 @@ struct DestinationSection: View {
 
     private var manageButton: some View {
         Button(state.manage, action: manage)
-            .buttonStyle(DishOutlinedButtonStyle())
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
     }
 }
 

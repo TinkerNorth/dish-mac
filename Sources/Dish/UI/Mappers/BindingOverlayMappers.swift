@@ -11,7 +11,7 @@ func applyOverlay(_ progress: ApplyProgress, pad: String, host: String, words: L
     switch progress {
     case .idle: nil
     case .running(.binding): overlay(steps: (.active, .pending), result: nil, cancel: words.cancel, close: nil, words: words)
-    case .running(.applyingOnHost): overlay(steps: (.done, .active), result: nil, cancel: nil, close: nil, words: words)
+    case .running(.applyingOnHost): overlay(steps: (.done, .active), result: nil, cancel: words.cancel, close: nil, words: words)
     case .done: overlay(
             steps: (.done, .done),
             result: landedLine(pad: pad, host: host, words: words),

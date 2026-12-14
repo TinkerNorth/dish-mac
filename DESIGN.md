@@ -147,6 +147,7 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.glyphMd` | 20 | Medium icon glyph size |
 | `DishSize.buttonSpinner` | 12 | A spinner inside a button or beside an eyebrow |
 | `DishSize.chipRadius` | 6 | A chip's, the pill's and a rail item's corner (`DishRadius.chip`) |
+| `DishSize.controlRadius` | 6 | Native push-button control corner (`DishRadius.control`, D-84) |
 | `DishSize.tileRadius` | 6 | Card icon tile corner (`DishRadius.tile`) |
 | `DishSize.cardRadius` | 18 | A card's corner (`DishRadius.card`) |
 | `DishSize.floatingRadius` | 24 | Floating bottom bar and toast corner (`DishRadius.floating`, D-82) |
@@ -185,7 +186,8 @@ Also in `Theme.swift`:
 - `StatusDot(color:)`, the 8 pt dot beside a glyph.
 - `DishWashButtonStyle`, interactive hover/press wash style for row, icon, and pill buttons.
 - `DishCardButtonStyle`, interactive card surface style with hover/press wash.
-- `DishOutlinedButtonStyle`, the outlined button; disabled drops to `DishMotion.disabledOpacity`.
+
+Interactive push buttons use native AppKit `.bordered` and `.borderedProminent` with `DishSize.controlRadius` (D-84).
 
 The shell's own pieces live in `Sources/Dish/UI/Kit` and follow the kit
 rules in [docs/UI_CONTRACT.md](docs/UI_CONTRACT.md): `ShellHeader` (with

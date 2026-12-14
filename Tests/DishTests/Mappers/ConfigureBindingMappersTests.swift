@@ -149,7 +149,7 @@ final class ConfigureBindingMappersTests: XCTestCase {
         XCTAssertNil(waiting.close)
         let onHost = try XCTUnwrap(applyOverlay(.running(.applyingOnHost), pad: "DualSense", host: "Den"))
         XCTAssertEqual(onHost.steps.map(\.phase), [.done, .active])
-        XCTAssertNil(onHost.cancel, "the REST round trip offers no escape")
+        XCTAssertEqual(onHost.cancel, "Cancel", "D-84.1: Cancel stays enabled throughout in-flight apply")
         let done = try XCTUnwrap(applyOverlay(.done, pad: "DualSense", host: "Den"))
         XCTAssertEqual(done.result, ApplyResultLine(text: "Controller bound — DualSense is live on Den.", color: DishTheme.success))
         XCTAssertEqual(done.close, "Done")

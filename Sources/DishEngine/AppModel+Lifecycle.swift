@@ -10,7 +10,6 @@ package enum DiscoverySurface: Hashable {
     case controllers
     case controllerDetail
     case connections
-    case moonlightHosts
     case setupInput
     case setupDestination
 }
@@ -57,7 +56,6 @@ package extension AppModel {
         }
         let allowWhileStreaming = activeDiscoverySurfaces.contains(.connections)
             || activeDiscoverySurfaces.contains(.setupDestination)
-            || activeDiscoverySurfaces.contains(.moonlightHosts)
         if streamingCount.state > 0, !allowWhileStreaming {
             return false
         }
@@ -99,6 +97,53 @@ package extension AppModel {
         lifecycle.didUnhide
             .sink { [weak self] in self?.setAppHidden(false) }
             .store(in: &cancellables)
+        lifecycle.didBecomeActive
+            .sink { [weak self] in self?.handleDidBecomeActive() }
+            .store(in: &cancellables)
+    }
+
+    internal func handleDidBecomeActive() {
+        input.paths.recheckInputMonitoring()
+        recheckLocalNetworkDenialRecovery()
+    }
+
+    private func recheckLocalNetworkDenialRecovery() {
+        guard connectionsFacts.localNetworkPrimed,
+              wifi.localNetworkDenied || moonlight.localNetworkDenied else
+        {
+            return
+        }
+        let checkWifi = wifi.localNetworkDenied
+        let checkMoonlight = moonlight.localNetworkDenied
+        localNetworkRecheckTask?.cancel()
+        localNetworkRecheckTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let wifiStillDenied = await wifi.discovery.checkDenied()
+            guard !Task.isCancelled else { return }
+            let moonOutcome: BonjourScan.Outcome? = checkMoonlight && !wifiStillDenied
+                ? await moonlight.discoverOutcome()
+                : nil
+            guard !Task.isCancelled else { return }
+            var recovered = false
+            if checkWifi, !wifiStillDenied {
+                wifi.clearLocalNetworkDenied()
+                wifi.autoReconnectAll()
+                recovered = true
+            }
+            if checkMoonlight, !wifiStillDenied, let moonOutcome, !moonOutcome.localNetworkDenied {
+                moonlight.setLocalNetworkDenied(false)
+                moonlight.retrySessions()
+                recovered = true
+            }
+            if recovered {
+                syncForegroundDiscovery()
+                if canRunForegroundDiscovery {
+                    wifi.startDiscovery(trigger: .wake)
+                    moonlight.startDiscovery()
+                }
+            }
+            localNetworkRecheckTask = nil
+        }
     }
 
     /// The 2015 Steam Controller's quiet settings outlive Dish until the pad

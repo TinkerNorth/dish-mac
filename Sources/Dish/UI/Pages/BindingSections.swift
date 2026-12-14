@@ -24,7 +24,8 @@ struct BindingSection<Content: View>: View {
                 if let headerButton {
                     Spacer()
                     Button(headerButton.title, action: headerButton.action)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
             }
             content
@@ -135,7 +136,8 @@ struct BindingBar: View {
         HStack(spacing: DishSpace.s4) {
             if let unbind = state.unbind {
                 Button(unbind, role: .destructive, action: actions.unbind)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             Text(state.hint)
                 .dishFont(.caption)
@@ -144,13 +146,14 @@ struct BindingBar: View {
             Spacer()
             if let cancel = state.cancel {
                 Button(cancel, action: actions.cancel)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .keyboardShortcut(.cancelAction)
             }
             Button(state.apply, action: actions.apply)
                 .buttonStyle(.borderedProminent)
                 .tint(DishTheme.primary)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!state.applyEnabled)
                 .keyboardShortcut(.defaultAction)
         }

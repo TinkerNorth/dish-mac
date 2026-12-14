@@ -384,15 +384,9 @@ private func setupSatelliteFoundRows(_ inputs: SetupInputs, facts: ConnectionsFa
 
 private func setupMoonlightFoundRows(_ inputs: SetupInputs, words: L10n) -> [MoonlightHostRowState] {
     let facts = inputs.facts.connections
-    let moonlightInputs = MoonlightHostsInputs(
-        connections: inputs.connections,
-        slots: inputs.slots,
-        facts: facts,
-        pin: inputs.moonlightPin
-    )
     return moonlightRows(known: inputs.connections, discovered: facts.moonlight.discovered).compactMap { row in
         guard case let .discovered(host) = row else { return nil }
-        return discoveredHostRow(host, moonlightInputs, words: words)
+        return discoveredHostRow(host, pairingInFlight: facts.moonlight.pairingInFlight, pin: inputs.moonlightPin, words: words)
     }
 }
 

@@ -30,10 +30,12 @@ struct ScanHeader: View {
                 Spacer()
                 if let extra {
                     Button(extra.title, action: extra.action)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 Button(scanTitle, action: scan)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .disabled(!scanEnabled)
             }
             if scanning {

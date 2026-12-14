@@ -14,12 +14,58 @@ import Foundation
 extension MoonlightConnectionManager {
     static let pinRange = 10000
 
+    @discardableResult
+    func startPairing(_ host: MoonlightHost) -> Task<Bool, Never> {
+        if pairingTasks[host.id] != nil {
+            cancelPairing(hostId: host.id)
+        }
+        let generation = pairingGenerations[host.id, default: 0]
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return false }
+            let paired = await pairHost(host)
+            if pairingGenerations[host.id, default: 0] == generation {
+                pairingTasks.removeValue(forKey: host.id)
+                if customPairingHostId == host.id {
+                    customPairingHostId = nil
+                    customPairingTask = nil
+                }
+            }
+            return paired
+        }
+        pairingTasks[host.id] = task
+        return task
+    }
+
+    func startCustomPairing(_ host: MoonlightHost) {
+        _ = cancelCustomPairing()
+        customPairingHostId = host.id
+        customPairingTask = startPairing(host)
+    }
+
+    @discardableResult
+    func cancelCustomPairing() -> String? {
+        let hostId = customPairingHostId
+        customPairingHostId = nil
+        customPairingTask?.cancel()
+        customPairingTask = nil
+        if let hostId {
+            cancelPairing(hostId: hostId)
+        }
+        return hostId
+    }
+
     func pairHost(_ host: MoonlightHost) async -> Bool {
-        pairingInFlight.insert(host.id)
-        defer { pairingInFlight.remove(host.id) }
         let epoch = epochOf(host.id)
         let generation = pairingGenerations[host.id, default: 0]
+        pairingInFlight.insert(host.id)
+        defer {
+            if pairingGenerations[host.id, default: 0] == generation {
+                pairingInFlight.remove(host.id)
+            }
+        }
+        guard !Task.isCancelled else { return false }
         let answering = await answeringNow(host)
+        guard stillPairing(host.id, epoch: epoch, generation: generation) else { return false }
         let trusted = await isPaired(answering)
         guard stillPairing(host.id, epoch: epoch, generation: generation) else { return false }
         if trusted {
@@ -31,14 +77,22 @@ extension MoonlightConnectionManager {
         return await pair(answering, epoch: epoch, generation: generation)
     }
 
-    /// Ends a pairing in flight for the user: whatever the host answers
-    /// afterwards, nothing is written or announced.
+    /// Ends a pairing in flight for the user: cancels any tracked task,
+    /// clears pending state, and ignores any late host response.
     func cancelPairing(hostId: String) {
         pairingGenerations[hostId, default: 0] += 1
+        pairingTasks[hostId]?.cancel()
+        pairingTasks.removeValue(forKey: hostId)
+        pairingInFlight.remove(hostId)
+        if customPairingHostId == hostId {
+            customPairingHostId = nil
+            customPairingTask?.cancel()
+            customPairingTask = nil
+        }
     }
 
     private func stillPairing(_ hostId: String, epoch: Int, generation: Int) -> Bool {
-        !forgottenSince(hostId, epoch) && pairingGenerations[hostId, default: 0] == generation
+        !Task.isCancelled && !forgottenSince(hostId, epoch) && pairingGenerations[hostId, default: 0] == generation
     }
 
     /// The host with the uniqueid it answers with now, the machine a pairing
@@ -117,16 +171,24 @@ extension MoonlightConnectionManager {
         case let .refused(failure): return .refused(failure)
         case let .proven(proved): der = proved
         }
+        guard !Task.isCancelled else { return cancelledPhaseOutcome(phase: 1, kind: .noCertificate) }
         if let failure = await phaseTwo(endpoint, pairing: &pairing) {
             return .refused(failure)
         }
+        guard !Task.isCancelled else { return cancelledPhaseOutcome(phase: 2, kind: .noChallengeResponse) }
         if let failure = await phaseThree(endpoint, pairing: &pairing, identity: identity) {
             return .refused(failure)
         }
+        guard !Task.isCancelled else { return cancelledPhaseOutcome(phase: 3, kind: .noPairingSecret) }
         if let failure = await phaseFour(endpoint, pairing: &pairing) {
             return .refused(failure)
         }
+        guard !Task.isCancelled else { return cancelledPhaseOutcome(phase: 4, kind: .notConfirmed) }
         return await phaseFive(endpoint, certificateDER: der)
+    }
+
+    private func cancelledPhaseOutcome(phase: Int, kind: MoonlightPairingFailure.Kind) -> PhaseOutcome {
+        .refused(MoonlightPairingFailure(phase: phase, kind: kind, httpStatus: 0, hostSaid: ""))
     }
 
     /// Phase 1 waits on a human, not on the network: the host answers once

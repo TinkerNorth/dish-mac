@@ -30,6 +30,11 @@ package extension AppModel {
     func pickInputPath(slotId: String, _ source: InputSource) -> Bool {
         input.paths.pick(slotId: resolveCurrentSlotId(slotId), source)
     }
+
+    /// Retries claiming Direct on an opt-in pad whose previous claim was refused.
+    func retryDirectClaim(slotId: String) {
+        input.paths.retryClaim(slotId: resolveCurrentSlotId(slotId))
+    }
 }
 
 extension AppModel {

@@ -165,10 +165,13 @@ final class HomeMappersTests: XCTestCase {
     // MARK: - D-83 Live Home surfacing, loaders, and distinct CTAs
 
     func testHomeHeadersAndEmptyCardUseDistinctD83CtaGrammar() {
-        let home = state()
-        XCTAssertEqual(home.manageConnectionsTitle, "Manage connections")
-        XCTAssertEqual(home.emptyPc.action, "Add a connection")
-        XCTAssertEqual(home.customConnectionTitle, "Custom connection")
+        let empty = state()
+        XCTAssertNil(empty.manageConnectionsTitle, "D-84.3: hide Manage connections when pcs are empty")
+        XCTAssertEqual(empty.emptyPc.action, "Add a connection")
+        XCTAssertEqual(empty.customConnectionTitle, "Custom connection")
+
+        let populated = state(connections: [Fix.den])
+        XCTAssertEqual(populated.manageConnectionsTitle, "Manage connections")
     }
 
     func testUnprimedEmptyHomeShowsContinuePrimerWithoutScanningLoader() {
@@ -238,5 +241,23 @@ final class HomeMappersTests: XCTestCase {
         XCTAssertEqual(home.pcs[2].visual.statusText, L10n.app.found)
         XCTAssertEqual(home.pcs[2].visual.action?.title, L10n.app.pair)
         XCTAssertEqual(home.pcs[2].commandSpec.primary, .pair)
+    }
+
+    func testHomeShowsCancelOnMoonlightHostWhilePairingInFlight() throws {
+        let moon = ConnectionSummary(
+            id: "moonlight:10.0.0.15",
+            name: "Apollo Box",
+            address: "10.0.0.15",
+            live: .stale,
+            boundSlotId: nil,
+            kind: .moonlight
+        )
+        var facts = ConnectionsFacts()
+        facts.moonlight.pairingInFlight = [moon.id]
+        let home = homePageState(HomeInputs(connections: [moon], connectionsFacts: facts))
+        let card = try XCTUnwrap(home.pcs.first)
+        XCTAssertEqual(card.visual.statusText, L10n.app.pairingEllipsis)
+        XCTAssertEqual(card.visual.action?.title, L10n.app.cancel)
+        XCTAssertEqual(card.commandSpec.primary, .cancel)
     }
 }

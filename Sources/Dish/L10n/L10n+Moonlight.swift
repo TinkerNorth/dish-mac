@@ -5,19 +5,7 @@ import Foundation
 
 extension L10n {
 
-    // MARK: - The Moonlight hosts page
-
-    var noMoonlightHostsFound: String {
-        catalog.text("No Moonlight hosts found")
-    }
-
-    var moonlightHostAppearsHere: String {
-        catalog.text("A PC appears here once Sunshine, Apollo or Wolf is running on it and both machines are on the same network.")
-    }
-
-    var getSunshine: String {
-        catalog.text("Get Sunshine")
-    }
+    // MARK: - Moonlight host rows and trust
 
     var moonlightHostKind: String {
         catalog.text("Moonlight host (Sunshine, Apollo or Wolf)")

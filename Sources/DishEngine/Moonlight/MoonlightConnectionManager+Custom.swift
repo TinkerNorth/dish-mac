@@ -10,6 +10,7 @@ extension MoonlightConnectionManager {
         case connectedOrUpdated
         case pairingStarted
         case unreachable(address: String)
+        case cancelled
     }
 
     /// Probes a custom Moonlight host (`host[:httpPort]`), updating any already
@@ -18,8 +19,9 @@ extension MoonlightConnectionManager {
         let httpsPort: UInt16 = httpPort >= 5 ? httpPort &- 5 : MoonlightProtocol.httpsPort
         let probeEndpoint = MoonlightEndpoint(address: address, httpPort: httpPort, httpsPort: httpsPort)
         guard let info = await plainServerInfo(probeEndpoint) else {
-            return .unreachable(address: address)
+            return Task.isCancelled ? .cancelled : .unreachable(address: address)
         }
+        guard !Task.isCancelled else { return .cancelled }
         let host = MoonlightHost(
             name: info.hostname.isEmpty ? address : info.hostname,
             address: address,
@@ -45,7 +47,8 @@ extension MoonlightConnectionManager {
         mergeDiscovered(host)
         rememberInterest(host)
         keepFirstUniqueId(host.id, info)
-        Task { @MainActor [weak self] in _ = await self?.pairHost(host) }
+        guard !Task.isCancelled else { return .cancelled }
+        startCustomPairing(host)
         return .pairingStarted
     }
 

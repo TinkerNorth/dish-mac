@@ -38,6 +38,9 @@ struct ShellCommands: Commands {
                     model.openCustomConnection()
                 }
             }
+            Button(words.scanAgainMenu, action: model.scanAllConnections)
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(model.isScanningConnections)
             Divider()
             Button(words.openMenu) { run(.open) }
                 .keyboardShortcut("o", modifiers: .command)

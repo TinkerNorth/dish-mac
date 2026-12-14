@@ -113,4 +113,49 @@ final class PcDetailMappersTests: XCTestCase {
         XCTAssertEqual(picker.selection, "101")
         XCTAssertEqual(picker.options.map(\.title), ["Desktop"])
     }
+
+    func testMoonlightDetailReflectsPairingCancelAndStreamingActions() {
+        let host = ConnectionSummary(
+            id: "ml-1",
+            name: "Gaming PC",
+            address: "192.0.2.30",
+            live: .stale,
+            boundSlotId: nil,
+            kind: .moonlight
+        )
+        var pairingFacts = ConnectionsFacts()
+        pairingFacts.moonlight.pairingInFlight = ["ml-1"]
+        let pairingState = pcDetailPageState(
+            PcDetailInputs(connectionId: "ml-1", connections: [host], slots: [], connectionsFacts: pairingFacts),
+            words: .app
+        )
+        guard case let .loaded(pairingDetail) = pairingState else {
+            return XCTFail("expected loaded Moonlight PC detail while pairing")
+        }
+        XCTAssertEqual(pairingDetail.statusText, L10n.app.pairingEllipsis)
+        XCTAssertEqual(pairingDetail.primaryLabel, L10n.app.cancel)
+        XCTAssertEqual(pairingDetail.primaryAction, .cancel)
+
+        let pad = ControllerSlot(id: "pad-1", name: "DualSense", boundConnectionId: "ml-1", family: .dualSense)
+        let streaming = ConnectionSummary(
+            id: "ml-1",
+            name: "Gaming PC",
+            address: "192.0.2.30",
+            live: .connected,
+            boundSlotId: "pad-1",
+            kind: .moonlight,
+            boundSlotIds: ["pad-1"]
+        )
+        let streamingState = pcDetailPageState(
+            PcDetailInputs(connectionId: "ml-1", connections: [streaming], slots: [pad], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(streamingDetail) = streamingState else {
+            return XCTFail("expected loaded Moonlight PC detail while streaming")
+        }
+        XCTAssertTrue(streamingDetail.canDisconnect)
+        XCTAssertTrue(streamingDetail.isPaired)
+        XCTAssertEqual(streamingDetail.boundPads.map(\.name), ["DualSense"])
+        XCTAssertTrue(streamingDetail.forgetConfirm.message.contains("DualSense"))
+    }
 }

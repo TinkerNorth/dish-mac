@@ -12,6 +12,7 @@ extension WifiConnectionManager {
         case needsPairing(DiscoveredServer)
         case ipv6Unsupported
         case unreachable(detail: String)
+        case cancelled
     }
 
     /// Probes a custom Satellite endpoint (`host[:port]` + optional `udpPort`),
@@ -27,8 +28,9 @@ extension WifiConnectionManager {
             return .ipv6Unsupported
         }
         guard let resolvedIp = await resolveAddressForSatellite(host: host, isIpv6: isIpv6) else {
-            return .unreachable(detail: "Could not resolve \(host)")
+            return Task.isCancelled ? .cancelled : .unreachable(detail: "Could not resolve \(host)")
         }
+        guard !Task.isCancelled else { return .cancelled }
         let existing = matchingRememberedSatellite(ip: resolvedIp, udpPort: udpPort)
         let candidate = DiscoveredServer(
             name: existing?.name.isEmpty == false ? (existing?.name ?? host) : host,
@@ -41,6 +43,7 @@ extension WifiConnectionManager {
         )
         if let existing {
             let keyCount = await store.keyReader.pairingKeyHex(for: existing.id)?.count ?? 0
+            guard !Task.isCancelled else { return .cancelled }
             if keyCount == 64 {
                 return await probeKnownSatellite(candidate: candidate)
             }
@@ -61,6 +64,7 @@ extension WifiConnectionManager {
             pin: "",
             protocolVersion: ProtocolConstants.protocolVersion
         )
+        guard !Task.isCancelled else { return .cancelled }
         guard probe.reachable || probe.httpStatus > 0 else {
             return .unreachable(detail: probe.error ?? "Server unreachable")
         }
@@ -85,9 +89,11 @@ extension WifiConnectionManager {
             pin: "",
             protocolVersion: offered
         )
+        guard !Task.isCancelled else { return .cancelled }
         switch PairingClient.classify(pair) {
         case let .success(sharedKey):
             await adoptPairedKey(sharedKey, conn: conn, server: candidate)
+            guard !Task.isCancelled else { return .cancelled }
             return .connectedOrUpdated
         case .authRequired, .pendingApproval:
             return .needsPairing(candidate)

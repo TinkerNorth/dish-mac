@@ -220,12 +220,75 @@ extension InputPaths {
     /// connected pad of the model, since the choice is the model's.
     func pick(slotId: String, _ source: InputSource) -> Bool {
         guard let key = machineKey(forSlot: slotId), let pad = pads[key], pad.machine.canPick(source) else { return false }
-        let model = pad.arrival.map(\.candidate.hardwareId)
-        let sameModel = pads.filter { $0.value.arrival.map(\.candidate.hardwareId) == model && model != nil }.keys.sorted()
-        for each in sameModel.isEmpty ? [key] : sameModel {
+        for each in sameModelLanes(of: key) {
             reduce(each, .userPicked(source))
         }
         return true
+    }
+
+    /// Retries claiming Direct on opt-in lanes already waiting in `.forwarding(.direct)`
+    /// (for instance after a user grants Input Monitoring and clicks Try again).
+    func retryClaim(slotId: String) {
+        guard let key = machineKey(forSlot: slotId), let pad = pads[key] else { return }
+        if pad.machine.phase == .offered {
+            _ = pick(slotId: slotId, .direct)
+            return
+        }
+        guard pad.machine.phase == .forwarding(.direct) else { return }
+        var retried = false
+        for each in sameModelLanes(of: key) where readsOnClaim(each) && pads[each]?.machine.phase == .forwarding(.direct) {
+            refusals.removeValue(forKey: each)
+            reader.claim(slotId: each)
+            retried = true
+        }
+        if retried {
+            refreshOutputs()
+            publishFacts()
+        }
+    }
+
+    /// Re-checks Input Monitoring permission when an opt-in pad is blocked by `.inputMonitoring`
+    /// and retries those claims once macOS reports access has been granted.
+    func recheckInputMonitoring() {
+        let hasRefusal = refusals.contains { key, refusal in
+            refusal == .inputMonitoring && pads[key]?.machine.phase == .forwarding(.direct)
+        }
+        guard hasRefusal else { return }
+        let capturedRelay = relay
+        reader.checkInputMonitoringAccess { access in
+            guard access == .granted else { return }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    capturedRelay.paths?.retryInputMonitoringRefusedClaims()
+                }
+            } else {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        capturedRelay.paths?.retryInputMonitoringRefusedClaims()
+                    }
+                }
+            }
+        }
+    }
+
+    func retryInputMonitoringRefusedClaims() {
+        let keys = refusals
+            .filter { $0.value == .inputMonitoring && pads[$0.key]?.machine.phase == .forwarding(.direct) }
+            .map(\.key)
+            .sorted()
+        guard !keys.isEmpty else { return }
+        for key in keys where readsOnClaim(key) {
+            refusals.removeValue(forKey: key)
+            reader.claim(slotId: key)
+        }
+        refreshOutputs()
+        publishFacts()
+    }
+
+    private func sameModelLanes(of key: String) -> [String] {
+        let model = pads[key]?.arrival.map(\.candidate.hardwareId)
+        let sameModel = pads.filter { $0.value.arrival.map(\.candidate.hardwareId) == model && model != nil }.keys.sorted()
+        return sameModel.isEmpty ? [key] : sameModel
     }
 
     private func armCheckTicks() {

@@ -28,7 +28,8 @@ struct MoonlightHostRow: View {
                 Spacer()
                 ForEach(state.actions) { action in
                     Button(action.title) { model.perform(action.kind, onHost: state.id) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                         .disabled(!action.enabled)
                 }
                 if let menu = state.menu {
@@ -150,9 +151,11 @@ struct MoonlightPinCard: View {
                     .foregroundColor(DishTheme.muted)
                 Spacer()
                 Button(state.cancel, action: cancel)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(state.newCode, action: newCode)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         }
         .padding(DishSpace.s6)

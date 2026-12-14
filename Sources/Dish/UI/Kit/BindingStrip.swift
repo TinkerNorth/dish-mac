@@ -37,7 +37,8 @@ struct BindingStrip<Action: Equatable>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(editTitle, action: edit)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .help(editHelp)
                 .accessibilityLabel(editHelp)
         }

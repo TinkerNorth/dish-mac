@@ -110,7 +110,6 @@ struct ShellView: View {
         case let .inspector(slotId): InspectorPage(slotId: slotId).shellPage()
         case .crashReport: CrashReportPage().shellPage()
         case .licenses: LicensesPage(state: licensesState).shellPage()
-        case .moonlightHosts: MoonlightHostsPage().shellPage()
         case let .controller(slotId): ControllerPage(slotId: slotId).shellPage()
         case let .pcDetail(connectionId): PcDetailPage(connectionId: connectionId).shellPage()
         case let .deadZones(slotId): DeadZonesPage(slotId: slotId).shellPage()

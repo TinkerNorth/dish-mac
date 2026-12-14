@@ -104,12 +104,18 @@ struct ApplyOverlay: View {
             Spacer()
             if let cancelTitle = state.cancel {
                 Button(cancelTitle, action: cancel)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             if let closeTitle = state.close {
-                Button(closeTitle, action: close)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .keyboardShortcut(.defaultAction)
+                Button(action: close) {
+                    Text(closeTitle)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .keyboardShortcut(.defaultAction)
             }
         }
     }

@@ -6,417 +6,263 @@ import DishEngine
 import Foundation
 import SwiftUI
 
-// MARK: - A connection's words
-
-/// A connection's display name: its advertised name, or its address when it
-/// has none.
-func connectionTitle(_ summary: ConnectionSummary) -> String {
-    summary.name.isEmpty ? summary.address : summary.name
-}
-
-/// The address line, numeric and untranslated: a satellite's IP and UDP
-/// port, a Moonlight host's address and the protocol's name.
-func connectionAddressLine(_ summary: ConnectionSummary) -> String {
-    switch summary.kind {
-    case .satellite, .bluetooth: summary.udpPort.map { "\(summary.address) • UDP \($0)" } ?? summary.address
-    case .moonlight: "\(summary.address) • Moonlight"
-    }
-}
-
-/// The one-way latency while a session is up and has an ack to show for it.
-func latencyText(_ summary: ConnectionSummary, words: L10n = .app) -> String? {
-    guard showsLatency(summary.live), let latencyMs = summary.latencyMs else { return nil }
-    return String(format: "%.1f ms", locale: words.catalog.locale, latencyMs)
-}
-
-// MARK: - Chips
-
-/// A chip's word, its colour token, and the line its hover shows.
-struct ChipState: Equatable {
-    let text: String
-    let color: Color
-    var help = ""
-}
-
-func tierChip(_ kind: ConnectionKind, words: L10n = .app) -> ChipState {
-    ChipState(text: linkTierText(kind, words: words), color: linkTierColor(kind), help: linkTierHelp(kind, words: words))
-}
-
-func linkChip(_ state: LinkState, words: L10n = .app) -> ChipState {
-    ChipState(text: linkStateText(state, words: words), color: linkChipColor(state))
-}
-
-/// The desktops' tones: live in the success colour, every state that waits
-/// on something in the warning colour, a reachable paired host in the accent.
-func linkChipColor(_ state: LinkState) -> Color {
-    switch state {
-    case .connected: DishTheme.success
-    case .connecting, .unstable, .stale: DishTheme.warning
-    case .ready: DishTheme.primary
-    case .found, .saved: DishTheme.muted
-    }
-}
-
-/// Nothing for a satellite that is current or not negotiated with yet.
-func compatChip(_ compat: ProtocolCompat, words: L10n = .app) -> ChipState? {
-    protocolCompatText(compat, words: words).map { ChipState(text: $0, color: protocolCompatColor(compat)) }
-}
-
-// MARK: - The Connections page
-
-/// What the page is drawn from: the rows, the pads that ride them, the
-/// scans' facts and the pairing card open on a row.
+/// What the Connections page is drawn from: unified Satellite + Moonlight rows,
+/// discovered hosts, bound controllers, discovery facts, and any active inline pairing.
 struct ConnectionsInputs {
     let connections: [ConnectionSummary]
     let slots: [ControllerSlot]
     let facts: ConnectionsFacts
     let openPairing: OpenPairing?
+    var discoveredConnections: [ConnectionSummary] = []
+    var moonlightPin: MoonlightPinPrompt?
+}
+
+struct ConnectionsScanAction: Equatable {
+    let title: String
+    let enabled: Bool
+}
+
+enum ConnectionsBlocker: Equatable {
+    case priming(title: String, message: String, action: String, tone: Color)
+    case denied(title: String, message: String, settings: SettingsLinkState, tone: Color)
+
+    var tone: Color {
+        switch self {
+        case let .priming(_, _, _, tone), let .denied(_, _, _, tone): tone
+        }
+    }
+}
+
+struct ConnectionsZeroCanvasState: Equatable {
+    let isScanning: Bool
+    let title: String
+    let message: String
+    let getApp: String
+    let getAppURL: URL?
+}
+
+struct ConnectionsEmptyFoundLineState: Equatable {
+    let text: String
+    let getApp: String
+    let getAppURL: URL?
+}
+
+struct ConnectionsPairedSectionState: Equatable {
+    let title: String
+    let cards: [HomePcCardModel]
+    let openPairing: OpenPairing?
+    let moonlightPin: ActiveMoonlightPinState?
+}
+
+struct ConnectionsFoundSectionState: Equatable {
+    let title: String
+    let isSearching: Bool
+    let searchingLabel: String
+    let cards: [HomePcCardModel]
+    let emptyLine: ConnectionsEmptyFoundLineState?
+    let openPairing: OpenPairing?
+    let moonlightPin: ActiveMoonlightPinState?
 }
 
 struct ConnectionsPageState: Equatable {
-    let foundTitle: String
     let customConnectionTitle: String
-    let scan: ScanControlState
-    let found: FoundSectionState
-    let moonlightDoor: DoorRowState
+    let scan: ConnectionsScanAction
     let pairedTitle: String
-    let paired: PairedSectionState
+    let foundTitle: String
+    let paired: ConnectionsPairedSectionState?
+    let found: ConnectionsFoundSectionState?
+    let blocker: ConnectionsBlocker?
+    let zeroCanvas: ConnectionsZeroCanvasState?
+    let orphanMoonlightPin: ActiveMoonlightPinState?
     let forget: ForgetDialogState
-}
 
-/// The section header's Scan button and the bar under it while discovery runs.
-struct ScanControlState: Equatable {
-    let title: String
-    let enabled: Bool
-    let showsBar: Bool
-    var statusLabel: String?
-}
-
-func scanControl(
-    scanning: Bool,
-    discoveryActive: Bool = false,
-    hasAnyPcs: Bool = false,
-    denied: Bool = false,
-    primed: Bool = true,
-    idleTitle: String? = nil,
-    words: L10n = .app
-) -> ScanControlState {
-    let label = idleTitle ?? words.scanAgain
-    let activelySearching = primed && !denied && (scanning || discoveryActive)
-    let showHeaderBar = activelySearching && hasAnyPcs
-    return ScanControlState(
-        title: scanning ? words.scanning : label,
-        enabled: !scanning,
-        showsBar: showHeaderBar,
-        statusLabel: showHeaderBar ? words.searchingEllipsis : nil
-    )
-}
-
-/// An empty list's card, with the refusal under it when macOS is the reason.
-struct EmptyStateModel: Equatable {
-    let title: String
-    let message: String
-    var hint: String?
-}
-
-/// Live empty-state loader card while foreground LAN discovery searches (D-83.3).
-struct LookingForPcsState: Equatable {
-    let title: String
-    let message: String
-    let getApp: String
-    let getAppURL: URL?
-    let customAction: String
-    let scanAction: String
-    let scanEnabled: Bool
-}
-
-/// An empty list after a scan: the card and its ways forward, plus Settings on refusal.
-struct NothingFoundState: Equatable {
-    let card: EmptyStateModel
-    let getApp: String
-    let getAppURL: URL?
-    let secondary: String
-    var customAction: String?
-    var settings: SettingsLinkState?
-}
-
-/// A button that opens a pane of System Settings.
-struct SettingsLinkState: Equatable {
-    let title: String
-    let url: URL?
-}
-
-/// Explain-then-ask card: why macOS is about to ask, and Continue + Custom connection (D-67, D-83).
-struct PrimingCardState: Equatable {
-    let title: String
-    let message: String
-    let action: String
-    var customAction: String?
-}
-
-enum FoundSectionState: Equatable {
-    /// Before the first scan ever: the prompt explained first.
-    case priming(PrimingCardState)
-    case looking(LookingForPcsState)
-    case nothing(NothingFoundState)
-    case rows([FoundRowState])
-}
-
-struct FoundRowState: Equatable, Identifiable {
-    let id: String
-    let title: String
-    let detail: String
-    let chips: [ChipState]
-    let pairTitle: String
-    let pairEnabled: Bool
-    let pairing: OpenPairing?
-}
-
-/// A row that opens another page.
-struct DoorRowState: Equatable {
-    let title: String
-    let subtitle: String
-}
-
-enum PairedSectionState: Equatable {
-    case empty(EmptyStateModel)
-    case cards([PairedCardState])
-}
-
-struct PairedCardState: Equatable, Identifiable {
-    let id: String
-    let glyph: BrandIconState
-    let dot: Color
-    let title: String
-    let address: String
-    let latency: String?
-    let chips: [ChipState]
-    let carrying: CarryingState
-    let actions: [SatelliteActionState]
-    let menu: RowMenuState
-    let pairing: OpenPairing?
-}
-
-/// The read-only manifest of the pads a host carries: a line per pad, or
-/// the line that says none is bound.
-struct CarryingState: Equatable {
-    let title: String
-    let lines: [String]
-    let emptyLine: String?
-}
-
-struct SatelliteActionState: Equatable, Identifiable {
-    let kind: SatelliteRowAction
-    let title: String
-    let enabled: Bool
-    let working: Bool
-
-    var id: String {
-        title
+    func card(withId id: String) -> HomePcCardModel? {
+        if let card = paired?.cards.first(where: { $0.id == id }) {
+            return card
+        }
+        return found?.cards.first { $0.id == id }
     }
-}
-
-/// The row's ⋯ menu: its accessible name and the one destructive item.
-struct RowMenuState: Equatable {
-    let label: String
-    let forget: String
 }
 
 func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> ConnectionsPageState {
-    let satellites = inputs.connections.filter { $0.kind == .satellite }
-    let found = foundSection(inputs, known: satellites, words: words)
-    let hasFoundRows = switch found {
-    case .rows: true
-    default: false
-    }
-    let hasAnyPcs = !satellites.isEmpty || hasFoundRows
+    let facts = inputs.facts
+    let discovered = unifiedDiscoveredSummaries(inputs)
+    let pairedCards = connectionsPcCards(inputs.connections, inputs: inputs, words: words)
+    let foundCards = connectionsPcCards(discovered, inputs: inputs, words: words)
+    let anyScanning = facts.scanning || facts.moonlight.scanning
+    let permitted = facts.localNetworkPrimed && !facts.localNetworkDenied
+    let isSearching = permitted && (anyScanning || facts.discoveryActive)
+    let blocker = connectionsBlocker(facts, hasFound: !foundCards.isEmpty, words: words)
+    let pin = activeMoonlightPin(inputs.moonlightPin, words: words)
+    let pairedIds = Set(pairedCards.map(\.id))
+    let foundIds = Set(foundCards.map(\.id))
+
     return ConnectionsPageState(
-        foundTitle: words.foundOnNetwork,
         customConnectionTitle: words.customConnection,
-        scan: scanControl(
-            scanning: inputs.facts.scanning,
-            discoveryActive: inputs.facts.discoveryActive,
-            hasAnyPcs: hasAnyPcs,
-            denied: inputs.facts.localNetworkDenied,
-            primed: inputs.facts.localNetworkPrimed,
+        scan: ConnectionsScanAction(title: anyScanning ? words.scanning : words.scanAgain, enabled: !anyScanning),
+        pairedTitle: words.pairedTitle,
+        foundTitle: words.foundOnNetwork,
+        paired: pairedSection(pairedCards, pairedIds: pairedIds, pairing: inputs.openPairing, pin: pin, words: words),
+        found: foundSection(
+            foundCards,
+            foundIds: foundIds,
+            hasPaired: !pairedCards.isEmpty,
+            blocker: blocker,
+            isSearching: isSearching,
+            pairing: inputs.openPairing,
+            pin: pin,
             words: words
         ),
-        found: found,
-        moonlightDoor: DoorRowState(title: words.moonlightHosts, subtitle: words.streamToASunshinePc),
-        pairedTitle: words.pairedTitle,
-        paired: pairedSection(satellites, inputs, words: words),
+        blocker: blocker,
+        zeroCanvas: zeroStateCanvas(
+            pairedEmpty: pairedCards.isEmpty,
+            foundEmpty: foundCards.isEmpty,
+            blocker: blocker,
+            isSearching: isSearching,
+            words: words
+        ),
+        orphanMoonlightPin: pin.flatMap { pairedIds.contains($0.hostId) || foundIds.contains($0.hostId) ? nil : $0 },
         forget: forgetDialog(
-            inputs.facts.pendingForget,
+            facts.pendingForget,
             connections: inputs.connections,
             slots: inputs.slots,
-            remembered: inputs.facts.rememberedPads,
+            remembered: facts.rememberedPads,
             words: words
         )
     )
 }
 
-// MARK: - FOUND
+private func connectionsPcCards(
+    _ summaries: [ConnectionSummary],
+    inputs: ConnectionsInputs,
+    words: L10n
+) -> [HomePcCardModel] {
+    summaries.map { summary in
+        let pairing = inputs.facts.pairingInFlight.contains(summary.id)
+            || inputs.facts.moonlight.pairingInFlight.contains(summary.id)
+        return homePcCardModel(summary, slots: inputs.slots, pairingInFlight: pairing, words: words)
+    }
+}
 
-func foundSection(_ inputs: ConnectionsInputs, known: [ConnectionSummary], words: L10n = .app) -> FoundSectionState {
-    let found = foundServers(inputs.facts.discovered, known: known)
-    guard found.isEmpty else { return .rows(found.map { foundRow($0, inputs, words: words) }) }
-    if let priming = primingCard(inputs.facts, words: words) {
-        return .priming(priming)
+private func unifiedDiscoveredSummaries(_ inputs: ConnectionsInputs) -> [ConnectionSummary] {
+    let knownIds = Set(inputs.connections.map(\.id))
+    if !inputs.discoveredConnections.isEmpty {
+        return inputs.discoveredConnections.filter { !knownIds.contains($0.id) }
     }
-    let isSearching = !inputs.facts.localNetworkDenied && (inputs.facts.scanning || inputs.facts.discoveryActive)
-    if isSearching, known.isEmpty {
-        return .looking(LookingForPcsState(
-            title: words.lookingForPcsOnYourNetwork,
-            message: words.scanningOverMdnsAndBroadcast,
-            getApp: words.getSatellite,
-            getAppURL: URL(string: DishLinks.satellite),
-            customAction: words.customConnection,
-            scanAction: words.scanAgain,
-            scanEnabled: !inputs.facts.scanning
-        ))
+    let sat = foundServers(inputs.facts.discovered, known: inputs.connections).map {
+        ConnectionSummary(
+            id: $0.id,
+            name: serverTitle($0),
+            address: $0.ip,
+            udpPort: $0.udpPort,
+            live: .found,
+            boundSlotId: nil,
+            boundSlotIds: []
+        )
     }
-    let hint = inputs.facts.localNetworkDenied ? words.localNetworkDenied : nil
-    let card = EmptyStateModel(title: words.noSatellitesFound, message: words.satelliteShowsUpHere, hint: hint)
-    let getApp = URL(string: DishLinks.satellite)
-    var nothing = NothingFoundState(
-        card: card,
+    let moon = inputs.facts.moonlight.discovered
+        .filter { !knownIds.contains($0.id) }
+        .map {
+            ConnectionSummary(
+                id: $0.id,
+                name: moonlightHostTitle($0),
+                address: $0.address,
+                live: .found,
+                boundSlotId: nil,
+                kind: .moonlight,
+                boundSlotIds: []
+            )
+        }
+    return (sat + moon).sorted { $0.recordName < $1.recordName }
+}
+
+private func connectionsBlocker(_ facts: ConnectionsFacts, hasFound: Bool, words: L10n) -> ConnectionsBlocker? {
+    guard !hasFound else { return nil }
+    if !facts.localNetworkPrimed {
+        return .priming(
+            title: words.macosWillAskForTheNetwork,
+            message: words.allowLocalNetworkToScan,
+            action: words.continueAction,
+            tone: DishTheme.primary
+        )
+    }
+    if facts.localNetworkDenied {
+        return .denied(
+            title: words.localNetworkAccessIsOff,
+            message: words.localNetworkDenied,
+            settings: SettingsLinkState(
+                title: words.openSystemSettings,
+                url: URL(string: DishLinks.localNetworkSettings)
+            ),
+            tone: DishTheme.warning
+        )
+    }
+    return nil
+}
+
+private func zeroStateCanvas(
+    pairedEmpty: Bool,
+    foundEmpty: Bool,
+    blocker: ConnectionsBlocker?,
+    isSearching: Bool,
+    words: L10n
+) -> ConnectionsZeroCanvasState? {
+    guard pairedEmpty, foundEmpty, blocker == nil else { return nil }
+    return ConnectionsZeroCanvasState(
+        isScanning: isSearching,
+        title: isSearching ? words.lookingForPcsOnYourNetwork : words.noPcsFoundYet,
+        message: isSearching ? words.scanningOverMdnsAndBroadcast : words.aPcShowsUpHere,
         getApp: words.getSatellite,
-        getAppURL: getApp,
-        secondary: words.scanAgain,
-        customAction: words.customConnection
-    )
-    nothing.settings = localNetworkSettings(denied: inputs.facts.localNetworkDenied, words: words)
-    return .nothing(nothing)
-}
-
-/// Nil once the scan that raises the prompt has been explained and run.
-func primingCard(_ facts: ConnectionsFacts, words: L10n = .app) -> PrimingCardState? {
-    guard !facts.localNetworkPrimed else { return nil }
-    return PrimingCardState(
-        title: words.macosWillAskForTheNetwork,
-        message: words.allowLocalNetworkToScan,
-        action: words.continueAction,
-        customAction: words.customConnection
+        getAppURL: URL(string: DishLinks.satellite)
     )
 }
 
-/// Privacy & Security › Local Network, offered only once macOS has refused.
-func localNetworkSettings(denied: Bool, words: L10n = .app) -> SettingsLinkState? {
-    guard denied else { return nil }
-    return SettingsLinkState(title: words.openSystemSettings, url: URL(string: DishLinks.localNetworkSettings))
-}
-
-func foundRow(_ server: DiscoveredServer, _ inputs: ConnectionsInputs, words: L10n = .app) -> FoundRowState {
-    let pairing = inputs.facts.pairingInFlight.contains(server.id)
-    return FoundRowState(
-        id: server.id,
-        title: serverTitle(server),
-        detail: foundServerDetail(server, words: words),
-        chips: [tierChip(.satellite, words: words), linkChip(.found, words: words)],
-        pairTitle: pairing ? words.pairing : words.pair,
-        pairEnabled: !pairing,
-        pairing: openCard(on: server.id, inputs.openPairing)
+private func pairedSection(
+    _ cards: [HomePcCardModel],
+    pairedIds: Set<String>,
+    pairing: OpenPairing?,
+    pin: ActiveMoonlightPinState?,
+    words: L10n
+) -> ConnectionsPairedSectionState? {
+    guard !cards.isEmpty else { return nil }
+    return ConnectionsPairedSectionState(
+        title: words.pairedTitle,
+        cards: cards,
+        openPairing: pairing.flatMap { pairedIds.contains($0.server.id) ? $0 : nil },
+        moonlightPin: pin.flatMap { pairedIds.contains($0.hostId) ? $0 : nil }
     )
 }
 
-private func openCard(on id: String, _ open: OpenPairing?) -> OpenPairing? {
-    open?.server.id == id ? open : nil
-}
-
-// MARK: - PAIRED
-
-func pairedSection(_ satellites: [ConnectionSummary], _ inputs: ConnectionsInputs, words: L10n = .app) -> PairedSectionState {
-    guard !satellites.isEmpty else {
-        return .empty(EmptyStateModel(title: words.nothingPairedYet, message: words.pairASatelliteAndDishSavesIt))
-    }
-    return .cards(satellites.map { pairedCard($0, inputs, words: words) })
-}
-
-func pairedCard(_ summary: ConnectionSummary, _ inputs: ConnectionsInputs, words: L10n = .app) -> PairedCardState {
-    let title = connectionTitle(summary)
-    let chips = [tierChip(summary.kind, words: words)] + [compatChip(summary.compat, words: words)].compactMap(\.self)
-    return PairedCardState(
-        id: summary.id,
-        glyph: brandIconState(for: summary.live),
-        dot: linkDotColor(summary.live),
-        title: title,
-        address: connectionAddressLine(summary),
-        latency: latencyText(summary, words: words),
-        chips: chips + [linkChip(summary.live, words: words)],
-        carrying: carrying(summary, slots: inputs.slots, words: words),
-        actions: satelliteActions(summary, pairing: inputs.facts.pairingInFlight.contains(summary.id), words: words),
-        menu: RowMenuState(label: words.moreActionsFor(title), forget: words.forget),
-        pairing: openCard(on: summary.id, inputs.openPairing)
+private func foundSection(
+    _ cards: [HomePcCardModel],
+    foundIds: Set<String>,
+    hasPaired: Bool,
+    blocker: ConnectionsBlocker?,
+    isSearching: Bool,
+    pairing: OpenPairing?,
+    pin: ActiveMoonlightPinState?,
+    words: L10n
+) -> ConnectionsFoundSectionState? {
+    guard blocker == nil, !cards.isEmpty || hasPaired else { return nil }
+    let emptyLine = cards.isEmpty && !isSearching
+        ? ConnectionsEmptyFoundLineState(
+            text: words.noNewPcsFound,
+            getApp: words.getSatellite,
+            getAppURL: URL(string: DishLinks.satellite)
+        )
+        : nil
+    return ConnectionsFoundSectionState(
+        title: words.foundOnNetwork,
+        isSearching: isSearching,
+        searchingLabel: words.searchingEllipsis,
+        cards: cards,
+        emptyLine: emptyLine,
+        openPairing: pairing.flatMap { foundIds.contains($0.server.id) ? $0 : nil },
+        moonlightPin: pin.flatMap { foundIds.contains($0.hostId) ? $0 : nil }
     )
 }
 
-/// One primary action by the link's state: a live link disconnects, a
-/// revoked key pairs again (Connect would only fail), anything else
-/// connects; pairing in flight and a session opening read as one working
-/// state.
-func satelliteActions(_ summary: ConnectionSummary, pairing: Bool, words: L10n = .app) -> [SatelliteActionState] {
-    switch summary.live {
-    case .connected, .unstable:
-        [SatelliteActionState(kind: .disconnect, title: words.disconnect, enabled: true, working: false)]
-    case .connecting:
-        [SatelliteActionState(kind: .connect, title: words.connecting, enabled: false, working: true)]
-    case .stale:
-        [SatelliteActionState(kind: .pair, title: pairing ? words.pairing : words.pair, enabled: !pairing, working: pairing)]
-    case .found, .saved, .ready:
-        [SatelliteActionState(kind: .connect, title: pairing ? words.pairing : words.connect, enabled: !pairing, working: pairing)]
-    }
-}
-
-/// "<pad> · as <type>" per pad the host carries; the type belongs to the
-/// binding, so it prints here and never on the pad.
-func carrying(_ summary: ConnectionSummary, slots: [ControllerSlot], words: L10n = .app) -> CarryingState {
-    let lines = summary.boundSlotIds.map { id in carriedLine(id, slots: slots, words: words) }
-    return CarryingState(title: words.carrying, lines: lines, emptyLine: lines.isEmpty ? words.nothingBoundYet : nil)
-}
-
-private func carriedLine(_ slotId: String, slots: [ControllerSlot], words: L10n) -> String {
-    let slot = slots.first { $0.id == slotId }
-    let name = slot?.name ?? slotId
-    guard let type = slot?.emulation?.current?.label else { return name }
-    return words.padAsType(name, type)
-}
-
-// MARK: - Forget asks first
-
-/// The confirmation a Forget raises; hidden while nothing waits on it.
-struct ForgetDialogState: Equatable {
-    let shown: Bool
-    let title: String
-    let message: String
-    let confirm: String
-    let cancel: String
-}
-
-/// It names every pad it drops, one per line, the ones bound now and the
-/// ones remembered for a pad that is away: "some bindings will be lost" is
-/// not a confirmation. A Moonlight host keeps its own record of this device,
-/// and the words say so.
-func forgetDialog(
-    _ pendingId: String?,
-    connections: [ConnectionSummary],
-    slots: [ControllerSlot],
-    remembered: [String: [String]] = [:],
-    words: L10n = .app
-) -> ForgetDialogState {
-    let summary = connections.first { $0.id == pendingId }
-    guard let summary else {
-        return ForgetDialogState(shown: false, title: "", message: "", confirm: words.forget, cancel: words.cancel)
-    }
-    let name = connectionTitle(summary)
-    let lead = summary.kind == .moonlight ? words.forgetMoonlightHelp(name) : words.pairingKeyIsDeleted
-    let bound = summary.boundSlotIds.map { id in slots.first { $0.id == id }?.name ?? id }
-    let pads = bound + (remembered[summary.id] ?? [])
-    let dropped = pads.isEmpty ? [] : [words.bindingsRideOnIt(pads.count)] + pads.map { "· \($0)" }
-    return ForgetDialogState(
-        shown: true,
-        title: words.forgetQuestion(name),
-        message: ([lead] + dropped).joined(separator: "\n"),
-        confirm: words.forget,
-        cancel: words.cancel
-    )
+private func activeMoonlightPin(_ prompt: MoonlightPinPrompt?, words: L10n) -> ActiveMoonlightPinState? {
+    guard let prompt, let card = pinCard(on: prompt.host.id, prompt, words: words) else { return nil }
+    return ActiveMoonlightPinState(hostId: prompt.host.id, card: card)
 }
