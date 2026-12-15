@@ -153,7 +153,7 @@ struct SupportReportPage: View {
 
     /// The picker shows the suggestion resolved; a pick replaces it.
     private func controllerBinding(_ state: SupportReportPageState) -> Binding<ReportControllerChoice> {
-        Binding(get: { state.controllerSelection }, set: pickController)
+        Binding(get: { state.controllerSelection }, set: { pickController($0) })
     }
 
     private func pickController(_ choice: ReportControllerChoice) {

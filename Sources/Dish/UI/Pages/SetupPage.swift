@@ -87,7 +87,7 @@ struct SetupPage: View {
 
     /// The guard's question is up while a move it holds waits for an answer.
     private var leaveAsked: Binding<Bool> {
-        Binding(get: { navigation.state.pendingLeaveGuard != nil }, set: dismissedQuestion)
+        Binding(get: { navigation.state.pendingLeaveGuard != nil }, set: { dismissedQuestion($0) })
     }
 
     private func dismissedQuestion(_ shown: Bool) {

@@ -30,7 +30,7 @@ struct SliderRow: View {
     }
 
     private var position: Binding<Double> {
-        Binding(get: { Double(value) }, set: moved)
+        Binding(get: { Double(value) }, set: { moved($0) })
     }
 
     private func moved(_ position: Double) {

@@ -45,7 +45,7 @@ struct ControllerPage: View {
     }
 
     private var leaveAsked: Binding<Bool> {
-        Binding(get: { navigation.state.pendingLeaveGuard != nil }, set: dismissedLeaveDialog)
+        Binding(get: { navigation.state.pendingLeaveGuard != nil }, set: { dismissedLeaveDialog($0) })
     }
 
     var body: some View {

@@ -120,7 +120,7 @@ private struct SetupTypeStepView: View {
     }
 
     private func typeSelection(_ emulate: EmulateSectionState) -> Binding<Int?> {
-        Binding(get: { emulate.selected }, set: chooseType)
+        Binding(get: { emulate.selected }, set: { chooseType($0) })
     }
 
     private func chooseType(_ type: Int?) {
