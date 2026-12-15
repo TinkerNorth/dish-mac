@@ -33,7 +33,7 @@ final class NavigationStoreTests: XCTestCase {
         NavigationStore(
             preferences: UiPreferenceStore(defaults: defaults),
             onboarding: OnboardingPreferenceStore(defaults: defaults),
-            activateWindow: countActivation
+            activateWindow: { @MainActor in self.countActivation() }
         )
     }
 
