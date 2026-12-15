@@ -6,7 +6,7 @@
 /// reader has not taken; a take moves the newest one out, so each object is
 /// owned by the slot or by the reader and never by both. The reader's check
 /// for mail is one relaxed load.
-final class Mailbox<Value: AnyObject> {
+final class Mailbox<Value: AnyObject>: Sendable {
     private let slot = AtomicWord.allocate()
 
     deinit {

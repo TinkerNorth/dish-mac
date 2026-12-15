@@ -10,7 +10,7 @@ import Foundation
 /// Which discovery path surfaced a satellite. mDNS / Bonjour is the modern
 /// path; `broadcast` is the legacy UDP beacon; `both` means it answered on
 /// each. Not on the wire — assigned client-side by the discovery merge.
-package enum DiscoverySource: String, Codable, Hashable {
+package enum DiscoverySource: String, Codable, Hashable, Sendable {
     case broadcast
     case mdns
     case both
@@ -19,7 +19,7 @@ package enum DiscoverySource: String, Codable, Hashable {
     case manual
 }
 
-package struct DiscoveredServer: Codable, Hashable, Identifiable {
+package struct DiscoveredServer: Codable, Hashable, Identifiable, Sendable {
     package var name = ""
     package var ip = ""
     package var udpPort = 9876

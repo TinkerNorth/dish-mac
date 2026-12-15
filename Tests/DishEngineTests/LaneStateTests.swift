@@ -79,7 +79,7 @@ final class LaneStateTests: XCTestCase {
         XCTAssertNil(PadBattery(packed: 0))
     }
 
-    private func race(_ body: @escaping (Int) -> Void) {
+    private func race(_ body: @escaping @Sendable (Int) -> Void) {
         let group = DispatchGroup()
         let start = DispatchSemaphore(value: 0)
         for thread in 0 ..< Self.threads {

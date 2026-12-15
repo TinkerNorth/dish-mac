@@ -12,7 +12,7 @@ import DishCore
 import Foundation
 
 /// A Moonlight host (Sunshine, Apollo, Wolf) as discovery or the user named it.
-package struct MoonlightHost: Equatable {
+package struct MoonlightHost: Equatable, Sendable {
     package var name: String
     package var address: String
     package var httpPort: UInt16 = MoonlightProtocol.httpPort

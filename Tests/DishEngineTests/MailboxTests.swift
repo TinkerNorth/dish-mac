@@ -81,7 +81,7 @@ final class MailboxTests: XCTestCase {
     }
 }
 
-private final class Parcel {
+private final class Parcel: Sendable {
     let value: Int
 
     init(_ value: Int) {
