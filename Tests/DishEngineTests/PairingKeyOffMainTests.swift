@@ -159,6 +159,18 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
         keys.removePairingKey(for: id)
     }
 
+    func certPin(for host: String) -> String? {
+        keys.certPin(for: host)
+    }
+
+    func setCertPin(_ fingerprintHex: String, for host: String) -> Bool {
+        keys.setCertPin(fingerprintHex, for: host)
+    }
+
+    func removeCertPin(for host: String) {
+        keys.removeCertPin(for: host)
+    }
+
     private func waitForTheAnswer() {
         waitingBox.mutate { $0 += 1 }
         defer { waitingBox.mutate { $0 -= 1 } }

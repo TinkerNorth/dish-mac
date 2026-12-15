@@ -119,7 +119,6 @@ final class NoSuppressionsTests: XCTestCase {
         "Sources/DishEngine/Moonlight/MoonlightUdp.swift:UdpControlTransport",
         "Sources/DishEngine/Moonlight/MoonlightUdp.swift:MoonlightMediaPinger",
         "Sources/DishEngine/Network/BonjourScan.swift:Collector",
-        "Sources/DishEngine/Network/ConnectionStore.swift:CertPinVault",
         "Sources/DishEngine/Network/LocalNetworkProbe.swift:Probe",
         "Sources/DishEngine/Network/SatelliteClient.swift:SatelliteClient",
         "Sources/DishEngine/Network/SendGate.swift:SendGate",

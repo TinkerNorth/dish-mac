@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Pairing-key storage seam (PLAN D3 / gap G17). The 32-byte pairing key is
-// the long-lived trust root of the whole protocol — it must not live in
-// UserDefaults (world-readable plist on disk). Production uses the macOS
-// Keychain; tests and headless CI inject the in-memory implementation.
-// `ConnectionStore` owns the one-time UserDefaults → KeyStore migration.
+// Pairing-key and TOFU cert-pin storage seam (PLAN D3 / gap G17). The 32-byte
+// pairing key is the long-lived trust root of the whole protocol, and TOFU TLS
+// certificate pins anchor host identity — neither belongs in UserDefaults
+// (world-readable plist on disk). Production uses the macOS Keychain; tests
+// and headless CI inject the in-memory implementation. `ConnectionStore` owns
+// the one-time UserDefaults → KeyStore migration.
 
 import Foundation
 import os
 import Security
 
-/// Storage for per-satellite pairing keys (64-char hex), keyed by the stable
-/// satellite id (`mid:<machineId>` / legacy `wifi:<ip>:<port>`).
+/// Storage for per-satellite pairing keys (64-char hex, keyed by stable
+/// satellite id `mid:<machineId>` / legacy `wifi:<ip>:<port>`) and TOFU TLS
+/// certificate fingerprints (SHA-256 hex, keyed by host or `moonlight:<addr>`).
 ///
 /// Implementations must be safe to call from any thread: the manager reads
-/// through `PairingKeyReader`'s queue, the store writes on the main actor,
-/// tests call from XCTest queues.
+/// pairing keys through `PairingKeyReader`'s queue, TLS delegates verify cert
+/// pins on `URLSession` / `NWConnection` queues, the store writes on the main
+/// actor, and tests call from XCTest queues.
 protocol KeyStore: Sendable {
     /// The stored key, or nil when absent (or unreadable).
     func pairingKeyHex(for id: String) -> String?
@@ -27,22 +30,65 @@ protocol KeyStore: Sendable {
     func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool
     /// Drop a key. Removing an absent key is a no-op.
     func removePairingKey(for id: String)
+
+    /// The stored TOFU TLS certificate fingerprint (SHA-256 hex), or nil when
+    /// absent (or unreadable).
+    func certPin(for host: String) -> String?
+    /// Persist (insert or replace) a TOFU cert pin. Returns false when the
+    /// backing store refused the write — callers that DELETE a fallback copy
+    /// must only do so on success.
+    @discardableResult
+    func setCertPin(_ fingerprintHex: String, for host: String) -> Bool
+    /// Drop a TOFU cert pin. Removing an absent pin is a no-op.
+    func removeCertPin(for host: String)
 }
 
 /// Keychain-backed production store: one `kSecClassGenericPassword` item per
-/// satellite, service-scoped so the items are recognizably ours in Keychain
-/// Access. Uses the login keychain (no data-protection flag): the app is not
-/// sandboxed/entitled. An item's access list names the builds that may read
-/// it by code hash, so any other build's read waits on macOS's prompt.
+/// satellite key or host pin, service-scoped so the items are recognizably ours
+/// in Keychain Access. Uses the login keychain (no data-protection flag): the
+/// app is not sandboxed/entitled. An item's access list names the builds that
+/// may read it by code hash, so any other build's read waits on macOS's prompt.
 final class KeychainKeyStore: KeyStore {
 
-    /// `kSecAttrService` value for every item this store owns.
+    /// `kSecAttrService` value for per-satellite pairing keys.
     static let service = "com.tinkernorth.dish.pairing-key"
+    /// `kSecAttrService` value for TOFU TLS certificate pins.
+    static let certPinService = "com.tinkernorth.dish.cert-pin"
 
     private static let log = Logger(subsystem: "com.tinkernorth.dish", category: "keystore")
 
     func pairingKeyHex(for id: String) -> String? {
-        var query = baseQuery(for: id)
+        readValue(service: Self.service, account: id)
+    }
+
+    @discardableResult
+    func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool {
+        writeValue(keyHex, service: Self.service, account: id)
+    }
+
+    func removePairingKey(for id: String) {
+        removeValue(service: Self.service, account: id)
+    }
+
+    func certPin(for host: String) -> String? {
+        readValue(service: Self.certPinService, account: host)
+    }
+
+    @discardableResult
+    func setCertPin(_ fingerprintHex: String, for host: String) -> Bool {
+        guard !fingerprintHex.isEmpty else {
+            removeValue(service: Self.certPinService, account: host)
+            return true
+        }
+        return writeValue(fingerprintHex, service: Self.certPinService, account: host)
+    }
+
+    func removeCertPin(for host: String) {
+        removeValue(service: Self.certPinService, account: host)
+    }
+
+    private func readValue(service: String, account: String) -> String? {
+        var query = baseQuery(service: service, account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -53,20 +99,21 @@ final class KeychainKeyStore: KeyStore {
             }
             return nil
         }
-        guard let data = item as? Data, let hex = String(data: data, encoding: .utf8),
-              !hex.isEmpty else { return nil }
-        return hex
+        guard let data = item as? Data, let value = String(data: data, encoding: .utf8),
+              !value.isEmpty else { return nil }
+        return value
     }
 
     @discardableResult
-    func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool {
-        let payload = Data(keyHex.utf8)
-        var add = baseQuery(for: id)
+    private func writeValue(_ value: String, service: String, account: String) -> Bool {
+        let payload = Data(value.utf8)
+        let query = baseQuery(service: service, account: account)
+        var add = query
         add[kSecValueData as String] = payload
         var status = SecItemAdd(add as CFDictionary, nil)
         if status == errSecDuplicateItem {
             status = SecItemUpdate(
-                baseQuery(for: id) as CFDictionary,
+                query as CFDictionary,
                 [kSecValueData as String: payload] as CFDictionary
             )
         }
@@ -76,18 +123,18 @@ final class KeychainKeyStore: KeyStore {
         return status == errSecSuccess
     }
 
-    func removePairingKey(for id: String) {
-        let status = SecItemDelete(baseQuery(for: id) as CFDictionary)
+    private func removeValue(service: String, account: String) {
+        let status = SecItemDelete(baseQuery(service: service, account: account) as CFDictionary)
         if status != errSecSuccess, status != errSecItemNotFound {
             Self.log.error("keychain delete failed (\(status, privacy: .public))")
         }
     }
 
-    private func baseQuery(for id: String) -> [String: Any] {
+    private func baseQuery(service: String, account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: id
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
         ]
     }
 }
@@ -95,19 +142,44 @@ final class KeychainKeyStore: KeyStore {
 /// In-memory store for tests and headless CI (PLAN D3): same contract, no
 /// Keychain dependency, thread-safe.
 final class InMemoryKeyStore: KeyStore, Sendable {
-    private let box = LockedBox<[String: String]>([:], name: "keystore.memory")
+    private struct Storage {
+        var pairingKeys: [String: String] = [:]
+        var certPins: [String: String] = [:]
+    }
+
+    private let box = LockedBox(Storage(), name: "keystore.memory")
 
     func pairingKeyHex(for id: String) -> String? {
-        box.get()[id]
+        box.get().pairingKeys[id]
     }
 
     @discardableResult
     func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool {
-        box.mutate { $0[id] = keyHex }
+        box.mutate { $0.pairingKeys[id] = keyHex }
         return true
     }
 
     func removePairingKey(for id: String) {
-        box.mutate { _ = $0.removeValue(forKey: id) }
+        box.mutate { _ = $0.pairingKeys.removeValue(forKey: id) }
+    }
+
+    func certPin(for host: String) -> String? {
+        box.get().certPins[host]
+    }
+
+    @discardableResult
+    func setCertPin(_ fingerprintHex: String, for host: String) -> Bool {
+        box.mutate { storage in
+            if fingerprintHex.isEmpty {
+                storage.certPins.removeValue(forKey: host)
+            } else {
+                storage.certPins[host] = fingerprintHex
+            }
+        }
+        return true
+    }
+
+    func removeCertPin(for host: String) {
+        box.mutate { _ = $0.certPins.removeValue(forKey: host) }
     }
 }
