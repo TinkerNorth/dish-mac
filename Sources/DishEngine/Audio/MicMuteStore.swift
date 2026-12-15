@@ -41,4 +41,15 @@ package final class MicMuteStore: StateSource<Set<String>> {
     package func retainOnly(_ slotIds: Set<String>) {
         updateState { $0.intersection(slotIds) }
     }
+
+    /// Twin-slot swaps keep mute state across input-path changes.
+    package func migrate(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId, state.contains(oldSlotId) else { return }
+        updateState { current in
+            var next = current
+            next.remove(oldSlotId)
+            next.insert(newSlotId)
+            return next
+        }
+    }
 }

@@ -10,6 +10,7 @@
 import CryptoKit
 import Foundation
 import Network
+@testable import DishEngine
 
 enum FakeSatelliteScriptFailure: Error {
     case badURL
@@ -20,7 +21,7 @@ enum FakeSatelliteScriptFailure: Error {
 /// REST script client. When `pinnedDER` is set (https transport), the server
 /// leaf certificate must byte-match it or the request fails and
 /// `certificateMismatches` increments — the imposter-test observable.
-final class FakeSatelliteRestScriptClient: NSObject, URLSessionDelegate {
+final class FakeSatelliteRestScriptClient: NSObject, URLSessionDelegate, @unchecked Sendable {
 
     struct Reply {
         let status: Int
@@ -52,13 +53,10 @@ final class FakeSatelliteRestScriptClient: NSObject, URLSessionDelegate {
     private let scheme: String
     private let port: UInt16
     private let pinnedDER: Data?
-    private let mismatchLock = NSLock()
-    private var mismatches = 0
+    private let mismatches = AtomicInt()
 
     var certificateMismatches: Int {
-        mismatchLock.lock()
-        defer { mismatchLock.unlock() }
-        return mismatches
+        Int(mismatches.get())
     }
 
     private lazy var session: URLSession = {
@@ -131,9 +129,7 @@ final class FakeSatelliteRestScriptClient: NSObject, URLSessionDelegate {
         }
         let leafDER = SecCertificateCopyData(leaf) as Data
         if let pinnedDER, leafDER != pinnedDER {
-            mismatchLock.lock()
-            mismatches += 1
-            mismatchLock.unlock()
+            _ = mismatches.incrementAndGet()
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
@@ -142,7 +138,7 @@ final class FakeSatelliteRestScriptClient: NSObject, URLSessionDelegate {
 }
 
 /// Raw UDP script client with a bounded-wait inbox (no polling sleeps).
-final class FakeSatelliteUdpScriptClient {
+final class FakeSatelliteUdpScriptClient: @unchecked Sendable {
 
     struct DownFrame {
         let opcode: UInt16

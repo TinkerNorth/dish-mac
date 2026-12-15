@@ -58,7 +58,7 @@ extension MoonlightConnectionManager {
             return .forgotten
         }
         markVerified(host.id)
-        if let apps {
+        if let apps, hostApps[host.id] != apps {
             hostApps[host.id] = apps
         }
         return MoonlightProbe(

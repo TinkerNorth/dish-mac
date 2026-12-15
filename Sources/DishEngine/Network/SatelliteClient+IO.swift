@@ -256,6 +256,9 @@ extension SatelliteClient {
         case ProtocolConstants.msgMicLed:
             guard let led = MicLedCommand.parse(inner.payload) else { return }
             receiveHandlers.micLed?(led)
+        case ProtocolConstants.msgPointerRefused:
+            guard let refused = PointerRefusedCommand.parse(inner.payload) else { return }
+            receiveHandlers.pointerRefused?(refused)
         case ProtocolConstants.msgSessionClose:
             guard let byte = inner.payload.first else { return }
             // Latch the reason and mark dead NOW: the session is already gone

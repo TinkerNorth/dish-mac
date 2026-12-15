@@ -10,7 +10,7 @@ struct LicensesPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DishSpace.s5) {
+            LazyVStack(alignment: .leading, spacing: DishSpace.s5) {
                 switch state {
                 case let .missing(title, body):
                     EmptyStateCard(title: title, message: body)
@@ -19,13 +19,13 @@ struct LicensesPage: View {
                         LicenseBlockView(block: item.block)
                     }
                     Text(footer)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                 }
             }
             .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(DishSpace.page)
+            .dishReadingColumn()
+            .padding(.bottom, DishSize.floatingClearance)
         }
     }
 }
@@ -37,17 +37,17 @@ private struct LicenseBlockView: View {
         switch block {
         case let .heading(level, text):
             Text(text)
-                .font(licenseHeadingFont(level))
+                .dishFont(licenseHeadingRole(level))
                 .foregroundColor(DishTheme.onSurface)
                 .padding(.top, DishSpace.s4)
         case let .paragraph(text):
             Text(text)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.onSurface)
                 .fixedSize(horizontal: false, vertical: true)
         case let .code(text):
             Text(text)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
                 .padding(DishSpace.s5)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,7 +57,7 @@ private struct LicenseBlockView: View {
             HStack(alignment: .top, spacing: DishSpace.s4) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { cell in
                     Text(cell.element)
-                        .font(licenseCellFont(header: header))
+                        .dishFont(licenseCellRole(header: header))
                         .foregroundColor(licenseCellColor(header: header))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)

@@ -28,7 +28,7 @@ struct BindingStrip<Action: Equatable>: View {
         HStack(alignment: .top, spacing: DishSpace.s5) {
             Text(title)
                 .textCase(.uppercase)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             FlowLayout(spacing: DishSpace.s2) {
                 ForEach(chips) { chip in
@@ -37,7 +37,8 @@ struct BindingStrip<Action: Equatable>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(editTitle, action: edit)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .help(editHelp)
                 .accessibilityLabel(editHelp)
         }
@@ -51,7 +52,7 @@ struct BindingStrip<Action: Equatable>: View {
             } label: {
                 CapabilityChip(text: chip.text, look: chip.look, help: chip.help)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DishWashButtonStyle())
         } else {
             CapabilityChip(text: chip.text, look: chip.look, help: chip.help)
         }

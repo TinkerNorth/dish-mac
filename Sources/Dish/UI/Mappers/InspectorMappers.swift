@@ -111,7 +111,7 @@ func pointerText(_ touch: TouchReadout?, words: L10n = .app) -> String? {
 }
 
 private func signedStep(_ step: Int16) -> String {
-    String(format: "%+lld", Int64(step))
+    String(format: "%+lld", locale: Locale(identifier: "en_US_POSIX"), Int64(step))
 }
 
 func wholeNumber(_ value: Float, locale: Locale) -> String {
@@ -343,7 +343,7 @@ enum MicTestButton: Equatable {
 func inspectorPageState(
     slotId: String,
     slots: [ControllerSlot],
-    facts: ShellFacts,
+    facts: InspectorPageFacts,
     micPermitted: Bool,
     locale: Locale = .current,
     words: L10n = .app
@@ -363,6 +363,29 @@ func inspectorPageState(
         benches: slot.map { inspectorBenches($0, running: facts.benchRuns[slotId], micPermitted: micPermitted, words: words) },
         path: padPathState(facts.inputPaths[slotId], words: words),
         outcomes: outcomesState(slotId: slotId, outcomes: facts.outcomes, words: words)
+    )
+}
+
+func inspectorPageState(
+    slotId: String,
+    slots: [ControllerSlot],
+    facts: ShellFacts,
+    micPermitted: Bool,
+    locale: Locale = .current,
+    words: L10n = .app
+) -> InspectorPageState {
+    inspectorPageState(
+        slotId: slotId,
+        slots: slots,
+        facts: InspectorPageFacts(
+            inspection: facts.inspection,
+            inputPaths: facts.inputPaths,
+            outcomes: facts.outcomes,
+            benchRuns: facts.benchRuns
+        ),
+        micPermitted: micPermitted,
+        locale: locale,
+        words: words
     )
 }
 

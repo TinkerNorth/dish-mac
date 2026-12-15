@@ -22,8 +22,8 @@ final class MouseModeLiveTests: XCTestCase {
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
@@ -37,13 +37,13 @@ final class MouseModeLiveTests: XCTestCase {
         store.setSharedKey(keyHex, for: server.id)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for id in manager.connections.keys {
             manager.disconnect(id: id)
         }
         satellite.stop()
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var server: DiscoveredServer {

@@ -3,10 +3,9 @@
 
 import SwiftUI
 
-/// The rail: Home, Controllers and Connections at the top; the Set up action
-/// between the groups; Support Dish and Settings pinned to the footer over
-/// the version label. Collapsed, it is an icon strip whose items name
-/// themselves in their tooltips.
+/// The 4-place rail (D-63): Home, Controllers and Connections at the top;
+/// the Set up action between the groups; Settings pinned to the footer over
+/// the version label. Support Dish lives last inside Settings (D-72).
 struct RailView: View {
 
     let state: ShellState
@@ -29,7 +28,7 @@ struct RailView: View {
             }
             if !state.railCollapsed {
                 Text(state.version)
-                    .font(DishFont.monoChip)
+                    .dishFont(.monoDetail)
                     .foregroundColor(DishTheme.muted)
                     .padding(.leading, DishSpace.s5)
                     .padding(.top, DishSpace.s6)
@@ -51,7 +50,7 @@ struct RailView: View {
 }
 
 /// A rail item's picture: the brand glyphs for the three top destinations,
-/// the pulse heart for Support Dish, the gear for Settings.
+/// and the gear for Settings.
 struct RailGlyphView: View {
     let glyph: RailGlyph
 
@@ -60,14 +59,10 @@ struct RailGlyphView: View {
         case .dish: BrandIcon(kind: .dish, state: .default, size: DishSize.railGlyph)
         case .pad: BrandIcon(kind: .pad, state: .default, size: DishSize.railGlyph)
         case .satellite: BrandIcon(kind: .satellite, state: .default, size: DishSize.railGlyph)
-        case .heart: symbol("heart.fill", colour: DishTheme.pulse)
-        case .gear: symbol("gearshape.fill", colour: DishTheme.brandGlyph)
+        case .gear:
+            Image(systemName: "gearshape.fill")
+                .dishFont(.body)
+                .foregroundColor(DishTheme.brandGlyph)
         }
-    }
-
-    private func symbol(_ name: String, colour: Color) -> some View {
-        Image(systemName: name)
-            .font(DishFont.icon)
-            .foregroundColor(colour)
     }
 }

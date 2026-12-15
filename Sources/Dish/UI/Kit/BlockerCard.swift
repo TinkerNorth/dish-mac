@@ -26,10 +26,10 @@ struct BlockerCard: View {
                     .padding(.top, DishSpace.s2)
                 VStack(alignment: .leading, spacing: DishSpace.s2) {
                     Text(state.title)
-                        .font(DishFont.title)
+                        .dishFont(.title)
                         .foregroundColor(DishTheme.onSurface)
                     Text(state.message)
-                        .font(DishFont.detail)
+                        .dishFont(.detail)
                         .foregroundColor(DishTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -37,10 +37,16 @@ struct BlockerCard: View {
             HStack(spacing: DishSpace.s4) {
                 Spacer()
                 Button(state.exit, action: exit)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                Button(state.startOver, action: startOver)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                Button(action: startOver) {
+                    Text(state.startOver)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(DishSpace.s8)

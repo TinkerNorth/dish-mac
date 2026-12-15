@@ -8,7 +8,7 @@ import Foundation
 /// Words the Moonlight hosts' events as banners. A host that holds another
 /// device's app offers to close it from the banner.
 @MainActor
-final class MoonlightNotifier: ObservableObject {
+final class MoonlightNotifier {
     private var subscription: AnyCancellable?
 
     func bind(

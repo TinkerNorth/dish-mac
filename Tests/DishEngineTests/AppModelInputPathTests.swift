@@ -21,8 +21,8 @@ final class AppModelInputPathTests: XCTestCase {
     private var reader: FakeHidPadReader!
     private var model: AppModel!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         reader = FakeHidPadReader()
@@ -34,10 +34,10 @@ final class AppModelInputPathTests: XCTestCase {
         )
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func arriveN64() throws -> HidPadLane {
@@ -155,5 +155,69 @@ final class AppModelInputPathTests: XCTestCase {
         model.setTouchpadPick(.pad, slotId: Self.steam)
         XCTAssertEqual(model.slots.first { $0.id == Self.steam }?.preferences.touchpad, .pad)
         XCTAssertEqual(lane.trackpadPick, .pad, "the lane hears the pick without a report in between")
+    }
+
+    // MARK: - D-82 Twin-slot swap & grid-fact rate isolation
+
+    func testTwinSlotMigrationPreservesBindingOverridesPreferencesDeadzonesMutesAndDraft() {
+        let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "pc-1")
+        model.moonlight.store.put(RememberedMoonlightHost(host: host, paired: true))
+        model.moonlight.publishRemembered()
+
+        let gcId = "gc:switch-pro:1"
+        let directId = "hid:057e:2009"
+        let gcSlot = GameControllerInput.Slot(
+            id: gcId,
+            name: "Pro Controller",
+            capabilities: ControllerCapabilities(hasMotion: true),
+            family: .nintendo
+        )
+        let directSlot = GameControllerInput.Slot(
+            id: directId,
+            name: "Pro Controller",
+            capabilities: ControllerCapabilities(hasMotion: true, hasRumble: true),
+            family: .nintendo
+        )
+        model.input.slots = [gcSlot]
+        model.bind(slotId: gcId, connectionId: host.id)
+        XCTAssertEqual(model.hub.bindings[gcId], host.id)
+        model.setEmulatedType(slotId: gcId, type: 2)
+        model.setSlotSwitch(.motion, on: false, slotId: gcId)
+        model.setStickDeadzone(percent: 14, slotId: gcId)
+        model.setMicMuted(true, slotId: gcId)
+        model.pageAppeared(.controller(slotId: gcId))
+
+        let identity = LogicalPadIdentity(vendorId: 0x057E, productId: 0x2009, unitKey: "0")
+        model.input.performSlotBatch {
+            model.input.mutateSlots { $0 = [directSlot] }
+            model.handleTwinSlotMigrated(from: gcId, to: directId, identity: identity)
+        }
+        // Drain one main run-loop turn so any Combine `afterMutationSettles()` observers
+        // (AudioPipeline claims, binding memory) also verify the migrated slot ID.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        XCTAssertNil(model.hub.bindings[gcId])
+        XCTAssertEqual(model.hub.bindings[directId], host.id)
+        XCTAssertEqual(model.wifi.typeOverrides.typeFor(SlotKey(connectionId: host.id, slotId: directId)), 2)
+        XCTAssertFalse(model.slotPreferences.preferences(for: directId).motion)
+        XCTAssertEqual(model.deadzonePreferences.zones(for: directId).stickPercent, 14)
+        XCTAssertTrue(model.audio.mutes.isMuted(directId))
+        XCTAssertEqual(model.bindingPageFacts.binding.draft?.slotId, directId)
+        XCTAssertEqual(model.resolveCurrentSlotId(gcId), directId)
+        XCTAssertEqual(model.bindingPageFacts.lastUsedEmulateTypes[SlotKey(connectionId: host.id, slotId: directId)], 2)
+        model.pageDisappeared(.controller(slotId: directId))
+    }
+
+    func testGridFactsStripRawReportHzJitterToPreventGridRebuilds() throws {
+        let lane = try arriveN64()
+        model.input.paths.publishFacts()
+        let before = model.inputPathGridFacts[Self.n64]
+        XCTAssertNotNil(before)
+        XCTAssertNil(before?.rawReportHz)
+        for _ in 0 ..< 25 {
+            feedReport(DirectFixtures.n64Idle, to: lane)
+        }
+        model.input.paths.sampleRawRatesNow()
+        XCTAssertEqual(model.inputPathGridFacts[Self.n64], before)
     }
 }

@@ -10,7 +10,7 @@ import DishCore
 import DishKernel
 import Foundation
 
-final class ControllerDbCache: Repository, @unchecked Sendable {
+final class ControllerDbCache: Repository, Sendable {
     typealias Key = String
     typealias Value = Data
 

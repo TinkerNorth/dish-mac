@@ -54,6 +54,12 @@ public struct SetupWizardState: Equatable, Sendable {
         draft = seed
         self.hostKind = seed == nil ? nil : hostKind
     }
+
+    public func replacingDraftSlotId(_ newSlotId: String) -> SetupWizardState {
+        var next = self
+        next.draft = draft?.replacingSlotId(newSlotId)
+        return next
+    }
 }
 
 public enum SetupWizardEvent: Equatable, Sendable {

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// G17: pairing keys live behind the KeyStore seam — Keychain in production,
-// in-memory for tests/CI — with a one-time migration out of UserDefaults.
+// G17: pairing keys and TOFU cert pins live behind the KeyStore seam —
+// Keychain in production, in-memory for tests/CI — with a one-time migration
+// out of UserDefaults.
 
 import XCTest
 @testable import DishEngine
@@ -42,6 +43,28 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(store.pairingKeyHex(for: "wifi:1.2.3.4:9876"), "bb")
     }
 
+    func testInMemoryCertPinRoundTripAndIsolationFromPairingKeys() {
+        let store = InMemoryKeyStore()
+        XCTAssertNil(store.certPin(for: "10.0.0.1"))
+        XCTAssertTrue(store.setCertPin("pin-1", for: "10.0.0.1"))
+        XCTAssertTrue(store.setCertPin("pin-2", for: "moonlight:10.0.0.1"))
+        XCTAssertTrue(store.setPairingKeyHex("key-1", for: "10.0.0.1"))
+        XCTAssertEqual(store.certPin(for: "10.0.0.1"), "pin-1")
+        XCTAssertEqual(store.certPin(for: "moonlight:10.0.0.1"), "pin-2")
+        XCTAssertEqual(store.pairingKeyHex(for: "10.0.0.1"), "key-1")
+
+        // Overwrite and empty-string normalization.
+        XCTAssertTrue(store.setCertPin("pin-1-updated", for: "10.0.0.1"))
+        XCTAssertEqual(store.certPin(for: "10.0.0.1"), "pin-1-updated")
+        XCTAssertTrue(store.setCertPin("", for: "10.0.0.1"))
+        XCTAssertNil(store.certPin(for: "10.0.0.1"))
+        XCTAssertEqual(store.pairingKeyHex(for: "10.0.0.1"), "key-1")
+
+        store.removeCertPin(for: "moonlight:10.0.0.1")
+        XCTAssertNil(store.certPin(for: "moonlight:10.0.0.1"))
+        store.removeCertPin(for: "moonlight:10.0.0.1")
+    }
+
     // MARK: - KeychainKeyStore (skips when the environment refuses Keychain writes)
 
     func testKeychainRoundTripWhenAvailable() throws {
@@ -60,6 +83,30 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(store.pairingKeyHex(for: id), "cafe02")
         store.removePairingKey(for: id)
         XCTAssertNil(store.pairingKeyHex(for: id))
+    }
+
+    func testKeychainCertPinRoundTripAndServiceIsolationWhenAvailable() throws {
+        let store = KeychainKeyStore()
+        let account = "dish-test-host:\(UUID().uuidString)"
+        defer {
+            store.removeCertPin(for: account)
+            store.removePairingKey(for: account)
+        }
+
+        guard store.setCertPin("pin-cafe01", for: account) else {
+            throw XCTSkip("Keychain refused the write in this environment (headless CI?)")
+        }
+        XCTAssertEqual(store.certPin(for: account), "pin-cafe01")
+        XCTAssertNil(store.pairingKeyHex(for: account), "cert pin service must stay isolated from pairing keys")
+
+        XCTAssertTrue(store.setPairingKeyHex("key-beef01", for: account))
+        XCTAssertTrue(store.setCertPin("pin-cafe02", for: account))
+        XCTAssertEqual(store.certPin(for: account), "pin-cafe02")
+        XCTAssertEqual(store.pairingKeyHex(for: account), "key-beef01")
+
+        store.removeCertPin(for: account)
+        XCTAssertNil(store.certPin(for: account))
+        XCTAssertEqual(store.pairingKeyHex(for: account), "key-beef01")
     }
 
     // MARK: - UserDefaults → KeyStore migration (ConnectionStore.init)
@@ -109,17 +156,6 @@ final class KeyStoreTests: XCTestCase {
 
     /// A refused KeyStore write must NOT delete the only copy of the key.
     func testMigrationKeepsDefaultsCopyWhenKeyStoreRefuses() {
-        final class RefusingKeyStore: KeyStore {
-            func pairingKeyHex(for id: String) -> String? {
-                nil
-            }
-
-            func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool {
-                false
-            }
-
-            func removePairingKey(for id: String) {}
-        }
         let (defaults, name) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set("11aa", forKey: "wifi_shared_key:mid:m-4")
@@ -127,4 +163,98 @@ final class KeyStoreTests: XCTestCase {
         _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())
         XCTAssertEqual(defaults.string(forKey: "wifi_shared_key:mid:m-4"), "11aa")
     }
+
+    // MARK: - UserDefaults → KeyStore cert pin migration (ConnectionStore.init)
+
+    func testLegacyDefaultsCertPinsMigrateIntoKeyStore() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("aabbcc", forKey: "cert_pin:10.0.0.1")
+        defaults.set("ddeeff", forKey: "cert_pin:moonlight:10.0.0.2")
+
+        let keyStore = InMemoryKeyStore()
+        let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
+
+        XCTAssertEqual(store.certPin(host: "10.0.0.1"), "aabbcc")
+        XCTAssertEqual(store.certPin(host: "moonlight:10.0.0.2"), "ddeeff")
+        XCTAssertEqual(keyStore.certPin(for: "10.0.0.1"), "aabbcc")
+        XCTAssertEqual(keyStore.certPin(for: "moonlight:10.0.0.2"), "ddeeff")
+        XCTAssertNil(defaults.object(forKey: "cert_pin:10.0.0.1"))
+        XCTAssertNil(defaults.object(forKey: "cert_pin:moonlight:10.0.0.2"))
+    }
+
+    func testCertPinMigrationNeverDowngradesExistingKeyStoreEntry() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("stale-pin", forKey: "cert_pin:10.0.0.2")
+
+        let keyStore = InMemoryKeyStore()
+        keyStore.setCertPin("fresh-pin", for: "10.0.0.2")
+        let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
+
+        XCTAssertEqual(store.certPin(host: "10.0.0.2"), "fresh-pin")
+        XCTAssertNil(defaults.object(forKey: "cert_pin:10.0.0.2"))
+    }
+
+    func testCertPinMigrationDropsEmptyOrInvalidLegacyEntries() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("", forKey: "cert_pin:10.0.0.3")
+        defaults.set(42, forKey: "cert_pin:10.0.0.4")
+        defaults.set("orphan", forKey: "cert_pin:")
+
+        let keyStore = InMemoryKeyStore()
+        let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
+
+        XCTAssertNil(store.certPin(host: "10.0.0.3"))
+        XCTAssertNil(store.certPin(host: "10.0.0.4"))
+        XCTAssertNil(store.certPin(host: ""))
+        XCTAssertNil(defaults.object(forKey: "cert_pin:10.0.0.3"))
+        XCTAssertNil(defaults.object(forKey: "cert_pin:10.0.0.4"))
+        XCTAssertNil(defaults.object(forKey: "cert_pin:"))
+    }
+
+    func testCertPinMigrationIsIdempotentAcrossRelaunches() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("112233", forKey: "cert_pin:10.0.0.5")
+
+        let keyStore = InMemoryKeyStore()
+        _ = ConnectionStore(defaults: defaults, keyStore: keyStore)
+        let second = ConnectionStore(defaults: defaults, keyStore: keyStore)
+
+        XCTAssertEqual(second.certPin(host: "10.0.0.5"), "112233")
+        XCTAssertNil(defaults.object(forKey: "cert_pin:10.0.0.5"))
+    }
+
+    func testCertPinMigrationKeepsDefaultsCopyWhenKeyStoreRefuses() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("445566", forKey: "cert_pin:10.0.0.6")
+
+        _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())
+        XCTAssertEqual(defaults.string(forKey: "cert_pin:10.0.0.6"), "445566")
+    }
+}
+
+private final class RefusingKeyStore: KeyStore {
+    func pairingKeyHex(for id: String) -> String? {
+        nil
+    }
+
+    func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool {
+        false
+    }
+
+    func removePairingKey(for id: String) {}
+
+    func certPin(for host: String) -> String? {
+        nil
+    }
+
+    func setCertPin(_ fingerprintHex: String, for host: String) -> Bool {
+        false
+    }
+
+    func removeCertPin(for host: String) {}
 }

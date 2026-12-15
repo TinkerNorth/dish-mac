@@ -36,79 +36,213 @@ struct CoreAudioPorts: AudioPortFactory {
     }
 }
 
-/// A single-producer, single-consumer ring of interleaved samples, in whole
-/// 20 ms windows. The decode queue writes, the device's IO thread reads;
-/// the lock is held for a copy only. It carries the fleet's cushion: play
-/// starts once two windows are queued, and an underrun waits for two again.
+/// A preallocated, lock-free single-producer, single-consumer ring of
+/// interleaved samples, in whole 20 ms windows. The decode queue writes, the
+/// device's IO thread reads with zero locks and zero heap allocations. It
+/// carries the fleet's cushion: play starts once two windows are queued, and
+/// an underrun waits for two again.
 final class WindowRing: @unchecked Sendable {
     static let startThresholdFrames = 2
 
-    private var samples: [Float]
-    private var readIndex = 0
-    private var writeIndex = 0
-    private var available = 0
+    private let storage: UnsafeMutablePointer<Float>
+    private let capacity: Int
+    private let readPos = AtomicWord.allocate(0)
+    private let writePos = AtomicWord.allocate(0)
+    private let discardBefore = AtomicWord.allocate(0)
+    private let underrunCount = AtomicWord.allocate(0)
+    /// Owned solely by the consumer (Core Audio IO thread) while running.
     private var playing = false
-    private(set) var underruns = 0
-    private var lock = TrackedLock(os_unfair_lock_s(), "audio.ring")
     private let windowSamples: Int
+    private let channels: Int
     let capacityWindows: Int
 
-    init(channels: Int, capacityWindows: Int = 8) {
+    init(channels: Int, capacityWindows: Int = 16) {
+        self.channels = channels
         windowSamples = AudioWire.samplesPerChannel * channels
         self.capacityWindows = capacityWindows
-        samples = [Float](repeating: 0, count: windowSamples * capacityWindows)
+        capacity = windowSamples * capacityWindows
+        storage = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
+        storage.initialize(repeating: 0, count: capacity)
     }
 
-    /// One window in; the oldest is dropped when the ring is full.
+    deinit {
+        storage.deallocate()
+        readPos.deallocate()
+        writePos.deallocate()
+        discardBefore.deallocate()
+        underrunCount.deallocate()
+    }
+
+    var underruns: Int {
+        Int(underrunCount.load())
+    }
+
+    /// Producer (decode queue): one window in; drops incoming window when full
+    /// so the producer never mutates `readPos` underneath the IO thread.
     func write(_ window: [Float]) {
         guard window.count == windowSamples else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        if available + windowSamples > samples.count {
-            readIndex = (readIndex + windowSamples) % samples.count
-            available -= windowSamples
+        let written = writePos.loadRelaxed()
+        let read = readPos.load()
+        let available = Int(written - read)
+        guard available + windowSamples <= capacity else { return }
+        let start = Int(written % Int64(capacity))
+        let first = min(windowSamples, capacity - start)
+        window.withUnsafeBufferPointer { source in
+            guard let base = source.baseAddress else { return }
+            storage.advanced(by: start).update(from: base, count: first)
+            if first < windowSamples {
+                storage.update(from: base.advanced(by: first), count: windowSamples - first)
+            }
         }
-        for index in 0 ..< windowSamples {
-            samples[(writeIndex + index) % samples.count] = window[index]
-        }
-        writeIndex = (writeIndex + windowSamples) % samples.count
-        available += windowSamples
-        if !playing, available >= Self.startThresholdFrames * windowSamples {
-            playing = true
-        }
+        writePos.store(written + Int64(windowSamples))
     }
 
-    /// `count` samples out, silence while cushioning or empty.
+    /// Consumer (IO thread): `count` samples out, silence while cushioning or empty.
     func read(into buffer: UnsafeMutablePointer<Float>, count: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard playing, available >= count else {
-            if playing {
-                playing = false
-                underruns += 1
-            }
+        guard let start = prepareRead(samples: count) else {
             buffer.update(repeating: 0, count: count)
             return
         }
-        for index in 0 ..< count {
-            buffer[index] = samples[(readIndex + index) % samples.count]
+        let offset = Int(start % Int64(capacity))
+        let first = min(count, capacity - offset)
+        buffer.update(from: storage.advanced(by: offset), count: first)
+        if first < count {
+            buffer.advanced(by: first).update(from: storage, count: count - first)
         }
-        readIndex = (readIndex + count) % samples.count
-        available -= count
+        readPos.store(start + Int64(count))
+    }
+
+    /// Consumer (IO thread): reads `frames` stereo frames directly into a
+    /// destination buffer of `destChannels` starting at `channelOffset`. Zero
+    /// locks and zero heap allocations; leaves destination untouched on silence.
+    func readInterleaved(into buffer: UnsafeMutablePointer<Float>, frames: Int, destChannels: Int, channelOffset: Int) {
+        let count = frames * channels
+        guard count > 0, let start = prepareRead(samples: count) else { return }
+        var ringIndex = Int(start % Int64(capacity))
+        for frame in 0 ..< frames {
+            let dest = frame * destChannels + channelOffset
+            for channel in 0 ..< channels {
+                buffer[dest + channel] = storage[ringIndex]
+                ringIndex += 1
+                if ringIndex == capacity {
+                    ringIndex = 0
+                }
+            }
+        }
+        readPos.store(start + Int64(count))
+    }
+
+    private func prepareRead(samples count: Int) -> Int64? {
+        var read = readPos.loadRelaxed()
+        let discard = discardBefore.load()
+        if read < discard {
+            read = discard
+            readPos.store(read)
+            playing = false
+        }
+        let written = writePos.load()
+        let available = Int(written - read)
+        if !playing {
+            guard available >= Self.startThresholdFrames * windowSamples else { return nil }
+            playing = true
+        }
+        guard available >= count else {
+            playing = false
+            underrunCount.fetchAddRelaxed(1)
+            return nil
+        }
+        return read
     }
 
     var queuedWindows: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return available / windowSamples
+        let read = max(readPos.load(), discardBefore.load())
+        let written = writePos.load()
+        return max(0, Int(written - read)) / windowSamples
     }
 
+    /// Wait-free discard safe while the IO thread is running.
     func clear() {
-        lock.lock()
-        defer { lock.unlock() }
-        readIndex = 0
-        writeIndex = 0
-        available = 0
+        let target = writePos.load()
+        while true {
+            let current = discardBefore.load()
+            if current >= target {
+                break
+            }
+            if discardBefore.compareExchange(expected: current, desired: target) {
+                break
+            }
+        }
+    }
+
+    /// Full reset called on the producer queue only while the output is stopped.
+    func resetWhileStopped() {
+        readPos.store(0)
+        writePos.store(0)
+        discardBefore.store(0)
         playing = false
+    }
+}
+
+/// Preallocated lock-free SPSC sample ring for Core Audio microphone capture.
+/// The Core Audio RT input thread pushes with zero locks and zero allocations;
+/// the capture queue pops whole 20 ms windows.
+final class MicSampleRing: @unchecked Sendable {
+    private let storage: UnsafeMutablePointer<Float>
+    private let capacity: Int
+    private let windowSamples: Int
+    private let readPos = AtomicWord.allocate(0)
+    private let writePos = AtomicWord.allocate(0)
+
+    init(windowSamples: Int = AudioWire.samplesPerChannel, capacityWindows: Int = 16) {
+        self.windowSamples = windowSamples
+        capacity = windowSamples * capacityWindows
+        storage = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
+        storage.initialize(repeating: 0, count: capacity)
+    }
+
+    deinit {
+        storage.deallocate()
+        readPos.deallocate()
+        writePos.deallocate()
+    }
+
+    /// Producer (Core Audio RT input thread): copies up to `frames` mono
+    /// samples without locking or allocating. Returns total queued samples.
+    @discardableResult
+    func push(_ samples: UnsafePointer<Float>, frames: Int) -> Int {
+        guard frames > 0 else { return 0 }
+        let written = writePos.loadRelaxed()
+        let read = readPos.load()
+        let available = Int(written - read)
+        let take = min(frames, capacity - available)
+        guard take > 0 else { return available }
+        let start = Int(written % Int64(capacity))
+        let first = min(take, capacity - start)
+        storage.advanced(by: start).update(from: samples, count: first)
+        if first < take {
+            storage.update(from: samples.advanced(by: first), count: take - first)
+        }
+        writePos.store(written + Int64(take))
+        return available + take
+    }
+
+    /// Consumer (capture queue): copies one full window into `destination` if
+    /// available, advancing `readPos` with release semantics.
+    func popWindow(into destination: inout [Float]) -> Bool {
+        guard destination.count == windowSamples else { return false }
+        let read = readPos.loadRelaxed()
+        let written = writePos.load()
+        guard Int(written - read) >= windowSamples else { return false }
+        let start = Int(read % Int64(capacity))
+        let first = min(windowSamples, capacity - start)
+        destination.withUnsafeMutableBufferPointer { target in
+            guard let base = target.baseAddress else { return }
+            base.update(from: storage.advanced(by: start), count: first)
+            if first < windowSamples {
+                base.advanced(by: first).update(from: storage, count: windowSamples - first)
+            }
+        }
+        readPos.store(read + Int64(windowSamples))
+        return true
     }
 }

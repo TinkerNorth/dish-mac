@@ -14,10 +14,25 @@ enum MoonlightDiscovery {
     static let defaultTimeoutMs = 4000
 
     static func discover(timeoutMs: Int = defaultTimeoutMs) async -> [MoonlightHost] {
-        let outcome = await BonjourScan.discover(serviceType: serviceType, txtKeys: [], timeoutMs: timeoutMs) { name, host, _ in
+        await discoverOutcome(timeoutMs: timeoutMs).found
+    }
+
+    static func discoverOutcome(timeoutMs: Int = defaultTimeoutMs) async -> BonjourScan.Outcome<MoonlightHost> {
+        async let mdns = BonjourScan.discover(serviceType: serviceType, txtKeys: [], timeoutMs: timeoutMs) { name, host, _ in
             let found = MoonlightHost(name: name.isEmpty ? host : name, address: host)
             return (found.id, found)
         }
-        return outcome.found
+        async let refused = LocalNetworkProbe.isDenied()
+        let (outcome, gatewayDenied) = await (mdns, refused)
+        return BonjourScan.Outcome(found: outcome.found, localNetworkDenied: outcome.localNetworkDenied || gatewayDenied)
+    }
+
+    static func browseContinuously(
+        onUpdate: @escaping @Sendable ([MoonlightHost], Bool) -> Void
+    ) -> DiscoveryBrowseHandle {
+        BonjourScan.browseContinuously(serviceType: serviceType, txtKeys: [], onUpdate: onUpdate) { name, host, _ in
+            let found = MoonlightHost(name: name.isEmpty ? host : name, address: host)
+            return (found.id, found)
+        }
     }
 }

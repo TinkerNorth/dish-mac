@@ -13,6 +13,7 @@
 import Combine
 import DishCore
 import Foundation
+import Observation
 
 /// The live session as the connection drives it: the control session in production.
 protocol MoonlightLiveSession: MoonlightPadSending {
@@ -25,19 +26,36 @@ protocol MoonlightLiveSession: MoonlightPadSending {
 extension MoonlightControlSession: MoonlightLiveSession {}
 
 @MainActor
-final class MoonlightConnection: ObservableObject, Identifiable {
+@Observable
+final class MoonlightConnection: Identifiable {
     /// ENet's retransmits and pings, and the protocol's own keepalive, are
     /// paced from this clock.
     static let tickIntervalMs = 50
 
     let id: String
-    @Published private(set) var host: MoonlightHost
-    @Published private(set) var machine = MoonlightSessionMachineState()
-    @Published private(set) var pads: [MoonlightPadTable.Pad] = []
+    private(set) var host: MoonlightHost {
+        didSet { changed.send() }
+    }
+
+    private(set) var machine = MoonlightSessionMachineState() {
+        didSet { changed.send() }
+    }
+
+    private(set) var pads: [MoonlightPadTable.Pad] = [] {
+        didSet { changed.send() }
+    }
+
     /// The app the session settled on, so a later binding can say what it
     /// is joining instead of guessing from the remembered pick.
-    @Published private(set) var sessionAppId: String?
-    @Published private(set) var sessionAppName: String?
+    private(set) var sessionAppId: String? {
+        didSet { changed.send() }
+    }
+
+    private(set) var sessionAppName: String? {
+        didSet { changed.send() }
+    }
+
+    @ObservationIgnored let changed = PassthroughSubject<Void, Never>()
     /// The hot path, read on the controller threads.
     nonisolated let link: MoonlightPadLink
 
@@ -193,14 +211,22 @@ final class MoonlightConnection: ObservableObject, Identifiable {
 
     private func startTicking(_ session: MoonlightLiveSession) {
         ticker?.cancel()
-        let timer = DispatchSource.makeTimerSource(queue: tickQueue)
+        ticker = Self.makeTickTimer(queue: tickQueue, intervalMs: Self.tickIntervalMs, session: session)
+    }
+
+    private nonisolated static func makeTickTimer(
+        queue: DispatchQueue,
+        intervalMs: Int,
+        session: MoonlightLiveSession
+    ) -> DispatchSourceTimer {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(
-            deadline: .now() + .milliseconds(Self.tickIntervalMs),
-            repeating: .milliseconds(Self.tickIntervalMs),
+            deadline: .now() + .milliseconds(intervalMs),
+            repeating: .milliseconds(intervalMs),
             leeway: .milliseconds(5)
         )
         timer.setEventHandler { session.tick() }
-        ticker = timer
         timer.resume()
+        return timer
     }
 }

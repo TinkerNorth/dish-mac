@@ -50,7 +50,7 @@ extension WifiConnection {
 
     /// Each time the satellite confirms the slot plugged, from now on.
     func applyCountPublisher(of slotId: String) -> AnyPublisher<Int, Never> {
-        $slotTable
+        slotTablePublisher
             .map { $0.applyCount(of: slotId) }
             .removeDuplicates()
             .eraseToAnyPublisher()
@@ -76,6 +76,11 @@ extension WifiConnection {
     /// The belief updates at once; a failed DELETE self-heals via reconcile.
     func detachSlot(_ slotId: String) {
         editSlots { $0.detach(slotId) }
+    }
+
+    /// Migrates a bound slot across a Standard <-> Direct twin ID swap without dropping its index.
+    func renameSlot(from oldId: String, to newId: String, capabilities: ControllerCapabilities, family: PadFamily) {
+        editSlots { $0.renameSlot(from: oldId, to: newId, capabilities: capabilities, family: family) }
     }
 
     /// The satellite confirmed the slot plugged.

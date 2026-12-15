@@ -25,34 +25,45 @@ enum LANDiscovery {
         return bindRet >= 0
     }
 
-    /// Blocking — call from a background queue. The loop exits when the
-    /// deadline is reached; each recv has a 300ms timeout so a quiet network
-    /// doesn't hang us past `timeoutMs`.
-    static func discover(
-        port: Int = defaultPort,
-        timeoutMs: Int = defaultTimeoutMs
-    ) -> [DiscoveredServer] {
+    private static func configureReceiveSocket(port: Int) -> Int32? {
         let sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        guard sock >= 0 else { return [] }
-        defer { close(sock) }
-
+        guard sock >= 0 else { return nil }
         var reuse: Int32 = 1
         _ = setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
         // macOS requires SO_REUSEPORT as well for multiple listeners (plus it's
         // harmless if we're the only one).
         _ = setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, &reuse, socklen_t(MemoryLayout<Int32>.size))
-
-        guard bindAnyAddress(sock, port: port) else { return [] }
-
-        var rtv = timeval(tv_sec: 0, tv_usec: 300_000)
+        guard bindAnyAddress(sock, port: port) else {
+            close(sock)
+            return nil
+        }
+        var rtv = timeval(tv_sec: 0, tv_usec: 100_000)
         _ = setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &rtv, socklen_t(MemoryLayout<timeval>.size))
+        return sock
+    }
+
+    private static func senderIp(from addr: inout sockaddr_in) -> String? {
+        var ipBytes = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        _ = inet_ntop(AF_INET, &addr.sin_addr, &ipBytes, socklen_t(INET_ADDRSTRLEN))
+        return String(bytes: ipBytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, encoding: .utf8)
+    }
+
+    /// Blocking — call from a background queue. The loop exits when cancelled
+    /// or when the deadline is reached; each recv has a 100ms timeout so
+    /// cancellation and quiet networks close the socket immediately.
+    static func discover(
+        port: Int = defaultPort,
+        timeoutMs: Int = defaultTimeoutMs
+    ) -> [DiscoveredServer] {
+        guard !Task.isCancelled, let sock = configureReceiveSocket(port: port) else { return [] }
+        defer { close(sock) }
 
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000.0)
         var seen = Set<String>()
         var result: [DiscoveredServer] = []
         var buf = [UInt8](repeating: 0, count: 1024)
 
-        while Date() < deadline {
+        while !Task.isCancelled, Date() < deadline {
             var from = sockaddr_in()
             var fl = socklen_t(MemoryLayout<sockaddr_in>.size)
             let bytesRead = buf.withUnsafeMutableBufferPointer { bp -> Int in
@@ -62,25 +73,36 @@ enum LANDiscovery {
                     }
                 }
             }
-            if bytesRead <= 0 {
+            if Task.isCancelled {
+                break
+            }
+            guard bytesRead > 0,
+                  let str = String(bytes: buf[0 ..< bytesRead], encoding: .utf8),
+                  str.contains("\"service\":\"satellite\""),
+                  let ip = senderIp(from: &from),
+                  seen.insert(ip).inserted,
+                  let server = parseBeacon(json: str, ip: ip) else
+            {
                 continue
             }
-            guard let str = String(bytes: buf[0 ..< bytesRead], encoding: .utf8),
-                  str.contains("\"service\":\"satellite\"") else { continue }
-
-            var ipBytes = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            _ = inet_ntop(AF_INET, &from.sin_addr, &ipBytes, socklen_t(INET_ADDRSTRLEN))
-            let ip = String(cString: ipBytes)
-            if seen.contains(ip) {
-                continue
-            }
-            seen.insert(ip)
-
-            if let server = parseBeacon(json: str, ip: ip) {
-                result.append(server)
-            }
+            result.append(server)
         }
         return result
+    }
+
+    /// Runs `discover` off the cooperative pool while forwarding structured Task cancellation.
+    static func discoverAsync(
+        port: Int = defaultPort,
+        timeoutMs: Int = defaultTimeoutMs
+    ) async -> [DiscoveredServer] {
+        let task = Task.detached(priority: .utility) {
+            discover(port: port, timeoutMs: timeoutMs)
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     /// The beacon JSON can contain extra fields (server version, etc.) so we

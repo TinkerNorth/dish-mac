@@ -6,6 +6,7 @@ import CoreHaptics
 import DishCore
 import Foundation
 import GameController
+import Observation
 import os
 
 /// MSG_BATTERY is a fixed 30 s cadence; the first sample waits for the
@@ -16,37 +17,12 @@ let kBatteryFirstReportDelaySec = 1
 /// is caught by this faster read-only poll.
 let kBatteryStateWatchIntervalSec = 3
 
-/// The wire button each required button is.
-private let requiredButtons: [(KeyPath<GCExtendedGamepad, GCControllerButtonInput>, WireButton)] = [
-    (\.buttonA, .faceA),
-    (\.buttonB, .faceB),
-    (\.buttonX, .faceX),
-    (\.buttonY, .faceY),
-    (\.leftShoulder, .leftShoulder),
-    (\.rightShoulder, .rightShoulder),
-    (\.buttonMenu, .start),
-    (\.dpad.up, .dpadUp),
-    (\.dpad.down, .dpadDown),
-    (\.dpad.left, .dpadLeft),
-    (\.dpad.right, .dpadRight)
-]
-
-/// The wire button each optional button is when the pad has it. XUSB has no
-/// Share button and no paddles: an Xbox Elite's paddles ride the
-/// extended-buttons word (`GameControllerInput+Paddles`), and the Share
-/// button stays unmapped.
-private let optionalButtons: [(KeyPath<GCExtendedGamepad, GCControllerButtonInput?>, WireButton)] = [
-    (\.buttonOptions, .back),
-    (\.buttonHome, .guide),
-    (\.leftThumbstickButton, .leftThumb),
-    (\.rightThumbstickButton, .rightThumb)
-]
-
 /// Bridges GameController.framework into the input processor: one full
 /// report per value change, plus the motion, touchpad and battery streams,
 /// and the rumble and light-bar return paths.
 @MainActor
-final class GameControllerInput: ObservableObject {
+@Observable
+final class GameControllerInput {
 
     static let log = Logger(subsystem: "com.tinkernorth.dish", category: "GC")
 
@@ -62,7 +38,18 @@ final class GameControllerInput: ObservableObject {
         var trackpads: SteamTrackpads = .none
     }
 
-    @Published var slots: [Slot] = []
+    var slots: [Slot] = [] {
+        didSet { slotsSubject.send(slots) }
+    }
+
+    @ObservationIgnored var batchDepth = 0
+    @ObservationIgnored var stagedSlots: [Slot] = []
+
+    @ObservationIgnored private let slotsSubject = CurrentValueSubject<[Slot], Never>([])
+
+    var slotsPublisher: AnyPublisher<[Slot], Never> {
+        slotsSubject.eraseToAnyPublisher()
+    }
 
     nonisolated let processor = GamepadInputProcessor()
     /// Each pad's input source, and the Direct reader behind it.
@@ -77,7 +64,7 @@ final class GameControllerInput: ObservableObject {
     /// slot id, kept across a re-attach, so a pad's feed has one thread.
     private var handlerQueues: [String: DispatchQueue] = [:]
 
-    private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private nonisolated let observers = LockedBox<[NSObjectProtocol]>([], name: "gc.observers")
     private var controllerIds: [ObjectIdentifier: String] = [:]
     var controllersById: [String: GCController] = [:]
     /// What the feedback queue drives; touched only on that queue.
@@ -106,14 +93,17 @@ final class GameControllerInput: ObservableObject {
         padActuators = actuators
         feedback = PadFeedback(actuators: actuators.actuators, queue: actuators.queue)
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
+        let connectToken = center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
             guard let self, let controller = note.object as? GCController else { return }
-            Task { @MainActor in self.attach(controller) }
-        })
-        observers.append(center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
+            let box = LockedBox(controller, name: "gc.connect")
+            Task { @MainActor in self.attach(box.get()) }
+        }
+        let disconnectToken = center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
             guard let self, let controller = note.object as? GCController else { return }
-            Task { @MainActor in self.detach(controller) }
-        })
+            let box = LockedBox(controller, name: "gc.disconnect")
+            Task { @MainActor in self.detach(box.get()) }
+        }
+        observers.set([connectToken, disconnectToken])
         self.paths.host = self
         self.paths.start(processor: processor)
         for controller in connected {
@@ -122,7 +112,7 @@ final class GameControllerInput: ObservableObject {
     }
 
     deinit {
-        for observer in observers {
+        for observer in observers.get() {
             NotificationCenter.default.removeObserver(observer)
         }
     }
@@ -264,7 +254,7 @@ final class GameControllerInput: ObservableObject {
             touchpad.secondary.valueChangedHandler = nil
             touchpad.button.valueChangedHandler = nil
         }
-        slots.removeAll { $0.id == id }
+        mutateSlots { $0.removeAll { $0.id == id } }
         processor.remove(deviceId: id)
         paths.gameControllerDetached(id: id, name: controller.vendorName ?? controller.productCategory)
         fileController(nil, for: id)
@@ -336,13 +326,62 @@ final class GameControllerInput: ObservableObject {
 
     nonisolated static func heldButtons(_ pad: GCExtendedGamepad) -> WireButtonWord {
         var word = WireButtonWord()
-        for (input, button) in requiredButtons where pad[keyPath: input].isPressed {
-            word.insert(button)
-        }
-        for (input, button) in optionalButtons where pad[keyPath: input]?.isPressed == true {
-            word.insert(button)
-        }
+        collectPrimaryButtons(pad, into: &word)
+        collectDpadAndSystemButtons(pad, into: &word)
         return word
+    }
+
+    @inline(__always)
+    private nonisolated static func collectPrimaryButtons(_ pad: GCExtendedGamepad, into word: inout WireButtonWord) {
+        if pad.buttonA.isPressed {
+            word.insert(.faceA)
+        }
+        if pad.buttonB.isPressed {
+            word.insert(.faceB)
+        }
+        if pad.buttonX.isPressed {
+            word.insert(.faceX)
+        }
+        if pad.buttonY.isPressed {
+            word.insert(.faceY)
+        }
+        if pad.leftShoulder.isPressed {
+            word.insert(.leftShoulder)
+        }
+        if pad.rightShoulder.isPressed {
+            word.insert(.rightShoulder)
+        }
+        if pad.buttonMenu.isPressed {
+            word.insert(.start)
+        }
+    }
+
+    @inline(__always)
+    private nonisolated static func collectDpadAndSystemButtons(_ pad: GCExtendedGamepad, into word: inout WireButtonWord) {
+        if pad.dpad.up.isPressed {
+            word.insert(.dpadUp)
+        }
+        if pad.dpad.down.isPressed {
+            word.insert(.dpadDown)
+        }
+        if pad.dpad.left.isPressed {
+            word.insert(.dpadLeft)
+        }
+        if pad.dpad.right.isPressed {
+            word.insert(.dpadRight)
+        }
+        if pad.buttonOptions?.isPressed == true {
+            word.insert(.back)
+        }
+        if pad.buttonHome?.isPressed == true {
+            word.insert(.guide)
+        }
+        if pad.leftThumbstickButton?.isPressed == true {
+            word.insert(.leftThumb)
+        }
+        if pad.rightThumbstickButton?.isPressed == true {
+            word.insert(.rightThumb)
+        }
     }
 
     // MARK: - Identity

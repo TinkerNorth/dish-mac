@@ -39,4 +39,19 @@ package final class MotionBackendStatusStore: StateSource<[SlotKey: MotionBacken
             current.filter { $0.key.connectionId != connectionId }
         }
     }
+
+    /// Twin-slot swaps preserve recorded motion status across slot ID changes.
+    package func migrateSlot(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId else { return }
+        updateState { current in
+            let matching = current.filter { $0.key.slotId == oldSlotId }
+            guard !matching.isEmpty else { return current }
+            var next = current
+            for (key, status) in matching {
+                next.removeValue(forKey: key)
+                next[SlotKey(connectionId: key.connectionId, slotId: newSlotId)] = status
+            }
+            return next
+        }
+    }
 }

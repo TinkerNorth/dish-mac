@@ -17,18 +17,18 @@ final class FutureReaderTests: XCTestCase {
     private var directory: URL!
     private var gateway: RecordingControllerDbGateway!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         directory = scratchDirectory()
         gateway = RecordingControllerDbGateway()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// The check run once against the served set.

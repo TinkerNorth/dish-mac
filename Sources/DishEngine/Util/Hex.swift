@@ -35,7 +35,8 @@ private func hexNibble(_ char: UInt8) -> UInt8? {
 
 extension Data {
     var hexString: String {
-        map { String(format: "%02x", $0) }.joined()
+        let posix = Locale(identifier: "en_US_POSIX")
+        return map { String(format: "%02x", locale: posix, $0) }.joined()
     }
 }
 

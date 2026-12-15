@@ -18,8 +18,8 @@ final class MoonlightManagerPairingTests: MoonlightManagerTestCase {
     private var referenceHost: ReferenceMoonlightHost!
     private let pins = LockedBox<[String]>([])
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         guard let client = InMemoryMoonlightIdentity(), let hostIdentity = InMemoryMoonlightIdentity() else {
             throw XCTSkip("no RSA keys on this runner")
         }
@@ -192,5 +192,35 @@ final class MoonlightManagerPairingTests: MoonlightManagerTestCase {
         let paired = await manager.pairHost(host)
         XCTAssertFalse(paired)
         XCTAssertEqual(failures().map(\.kind), [.noIdentity])
+    }
+
+    func testCustomProbeStoresTrackedPairingTaskThatCancelPairingCancelsImmediately() async throws {
+        watchForPins()
+        let hold = gateway.holdPlain("/pair")
+        let outcome = await manager.probeAndConnectCustom(address: "10.0.0.55", httpPort: 47989)
+        XCTAssertEqual(outcome, .pairingStarted)
+
+        let asked = await waitUntil { hold.asked }
+        XCTAssertTrue(asked)
+        let hostId = try XCTUnwrap(manager.customPairingHostId)
+        let task = try XCTUnwrap(manager.customPairingTask)
+        XCTAssertNotNil(manager.pairingTasks[hostId])
+        XCTAssertFalse(task.isCancelled)
+        XCTAssertTrue(manager.pairingInFlight.contains(hostId))
+
+        manager.cancelPairing(hostId: hostId)
+        XCTAssertTrue(task.isCancelled)
+        XCTAssertNil(manager.customPairingTask)
+        XCTAssertNil(manager.customPairingHostId)
+        XCTAssertNil(manager.pairingTasks[hostId])
+        XCTAssertFalse(manager.pairingInFlight.contains(hostId))
+
+        hold.answer(.init(status: 200, body: "<root status_code=\"200\"><paired>0</paired></root>"))
+        let paired = await task.value
+        XCTAssertFalse(paired)
+        XCTAssertEqual(store.host(id: hostId)?.paired, false)
+        XCTAssertFalse(manager.verifiedHostIds.contains(hostId))
+        XCTAssertNil(gateway.provenPins[hostId])
+        XCTAssertEqual(seen.count, 1, "only the initial PIN prompt was emitted before cancellation")
     }
 }

@@ -1,176 +1,203 @@
 # dish-mac — Design tokens
 
-Every design value lives in [Sources/Dish/UI/Theme.swift](Sources/Dish/UI/Theme.swift):
+Every design value lives in [Sources/DishTokens/DishTokens.swift](Sources/DishTokens/DishTokens.swift)
+(generated verbatim from `dish-design/tokens/dist/apple/DishTokens.swift`) and is exposed
+to SwiftUI views through [Sources/Dish/UI/Theme.swift](Sources/Dish/UI/Theme.swift):
 the palette as `DishTheme`, the type scale as `DishFont`, the shell's measures
-as `DishSize` and the spacing scale as `DishSpace`. A view outside that file
+as `DishSize` and the spacing scale as `DishSpace`. A view outside `Theme.swift`
 writes no raw colour, derives no colour from a token, and sets no raw font
 size; a kit component (`Sources/Dish/UI/Kit`) sets no raw size either.
 `Tests/ArchitectureTests/ThemeTokenTests.swift` fails the build on any of
 them, and fails it again when a token below is missing from this page.
 
-Palette names follow the cross-repo schema (the TinkerNorth `BRAND.md`).
-When a value changes, change the matching token in dish-android, dish-linux,
-dish-windows and the Satellite web UI in the same breath.
+Palette names follow the Dish 1.0 cross-repo schema (`dish-design` D-2, D-25,
+D-53, D-60). When a value changes, regenerate `DishTokens.swift` from
+`dish-design` across every Dish client in the same breath.
 
 ## Palette (`DishTheme`)
 
-Cyan on deep space in the dark, the Linux client's light palette in the
-light. Every colour token is one `Color(dark:light:alpha:)`, resolved through
-`NSColor(name:dynamicProvider:)` at draw time, so a view never asks which
+Cyan on deep space in the dark, the Dish 1.0 light palette in the light, and
+macOS Increase Contrast variants resolved through `NSColor(name:dynamicProvider:)`
+at draw time (`DishColor` in `DishTokens.swift`). A view never asks which
 appearance is on: the Theme setting (System, Light, Dark) sets the window's
 colour scheme with `preferredColorScheme`, and the tokens follow it.
 
 | Token | Dark | Light | Role |
 |---|---|---|---|
-| `DishTheme.background` | `0x060818` | `0xF5F7FC` | Window body (`--tn-ink`) |
-| `DishTheme.surface` | `0x0C1027` | `0xFFFFFF` | Cards and rows (`--tn-night`) |
-| `DishTheme.surfaceDim` | `0x131A3A` | `0xE7ECF6` | Recessed picker rows (`--tn-deep`) |
-| `DishTheme.primary` | `0x4FE3FF` | `0x0E7C97` | The accent (`--tn-signal`) |
-| `DishTheme.primaryDark` | `0x2C93AD` | `0x0A5E73` | Pressed and disabled accent (`--tn-signal-dim`) |
-| `DishTheme.onPrimary` | `0x060818` | `0xFFFFFF` | Text on the accent |
-| `DishTheme.onSurface` | `0xE6ECFF` | `0x0C1430` | Body text (`--body-color`) |
-| `DishTheme.muted` | `0x93A0C8` | `0x5A6680` | Secondary text and resting dots (`--muted`) |
-| `DishTheme.outline` | accent @ 18 % | accent @ 18 % | Dividers and outlined chips |
-| `DishTheme.success` | `0x22C55E` | `0x1B873F` | Live, charging, success toasts |
-| `DishTheme.error` | `0xE74C3C` | `0xC0392B` | Errors, a near-empty battery |
-| `DishTheme.warning` | `0xF59E0B` | `0xB7791F` | Warnings, a low battery |
-| `DishTheme.cardStroke` | accent @ 12 % | accent @ 12 % | Card borders |
+| `DishTheme.background` | `#060818` | `#F2F4F8` | Window body |
+| `DishTheme.surface` | `#0C1027` | `#FFFFFF` | Cards and rows |
+| `DishTheme.surfaceDim` | `#131A3A` | `#E7ECF6` | Recessed picker rows and icon tiles |
+| `DishTheme.surfaceFloating` | `#131A3A` | `#FFFFFF` | Floating bars, banners, and session chrome (D-82) |
+| `DishTheme.primary` | `#4FE3FF` | `#0D748E` | The accent (D-2 light contrast) |
+| `DishTheme.primaryDark` | `#2C93AD` | `#0A5E73` | Pressed and disabled accent |
+| `DishTheme.onPrimary` | `#060818` | `#FFFFFF` | Text on the accent |
+| `DishTheme.onSurface` | `#E6ECFF` | `#0C1430` | Body text |
+| `DishTheme.muted` | `#93A0C8` | `#5A6680` | Secondary text and resting dots |
+| `DishTheme.mutedStrong` | `#7E8CB4` | `#4B566E` | Secondary labels needing higher contrast |
+| `DishTheme.outline` | accent @ 18 % | accent @ 20 % | Dividers and outlined chips (Increase Contrast D-60 lifts stroke alpha) |
+| `DishTheme.outlineStrong` | `#6C7799` | `#7E889D` | Interactive card borders and resting selection strokes |
+| `DishTheme.success` | `#22C55E` | `#197B39` | Live, charging, success toasts (D-2) |
+| `DishTheme.error` | `#FF6B5C` | `#C0392B` | Errors, a near-empty battery (D-2) |
+| `DishTheme.warning` | `#F59E0B` | `#916019` | Warnings, a low battery (D-2) |
+| `DishTheme.warningFill` | `#F59E0B` @ 16 % | `#916019` @ 16 % | Recessed warning container tint |
+| `DishTheme.cardStroke` | accent @ 12 % | accent @ 12 % | Card borders (`DishColor.outlineSubtle`) |
 
-Fills derived from the palette, named so no view multiplies an alpha itself
-("accent" and "error" mean that appearance's own value):
+Fills derived from the palette, named so no view multiplies an alpha itself:
 
 | Token | Dark | Light | Role |
 |---|---|---|---|
-| `DishTheme.pressedFill` | accent @ 12 % | accent @ 12 % | A pressed outlined button |
+| `DishTheme.hoverWash` | `#E6ECFF` @ 8 % | `#0C1430` @ 8 % | Hover feedback wash on interactive surfaces |
+| `DishTheme.pressedFill` | `#E6ECFF` @ 12 % | `#0C1430` @ 12 % | Pressed feedback wash on interactive surfaces and outlined buttons |
 | `DishTheme.chipFill` | accent @ 14 % | accent @ 14 % | A capability chip whose feature is on; every `StateChip` |
-| `DishTheme.errorFill` | error @ 12 % | error @ 12 % | The inline error strip |
-| `DishTheme.spinnerTrack` | accent @ 25 % | accent @ 25 % | The spinner's resting ring |
-| `DishTheme.barTrack` | accent @ 22 % | accent @ 22 % | The indeterminate bar's track |
-| `DishTheme.shadow` | black @ 35 % | `0x0C1430` @ 35 % | A toast's drop shadow |
+| `DishTheme.errorFill` | error @ 16 % | error @ 16 % | The inline error strip |
+| `DishTheme.spinnerTrack` | `#4FE3FF` @ 25 % | `#0D748E` @ 25 % | The spinner's resting ring |
+| `DishTheme.barTrack` | `#4FE3FF` @ 22 % | `#0D748E` @ 22 % | The indeterminate bar's track |
+| `DishTheme.shadow` | black @ 32 % | `#0C1430` @ 16 % | A toast's drop shadow (`DishShadow.floating`) |
 | `DishTheme.railActiveFill` | accent @ 14 % | accent @ 14 % | The rail item of the destination on screen |
-| `DishTheme.pillFill` | accent @ 14 % | accent @ 14 % | The shell's streaming pill |
-| `DishTheme.scrim` | black @ 45 % | `0x0C1430` @ 45 % | The wash under the "Applying binding…" overlay |
+| `DishTheme.pillFill` | `#22C55E` @ 16 % | `#197B39` @ 16 % | The shell's live session pill (`DishColor.sessionPillFill`, D-69) |
+| `DishTheme.pillText` | `#E6ECFF` | `#0C1430` | Foreground text inside the live session pill (`DishColor.sessionPillText`) |
+| `DishTheme.micChipLive` | `#FF6B5C` | `#9C271B` | Live microphone mute chip accent |
+| `DishTheme.scrim` | `#060818` @ 80 % | `#060818` @ 56 % | The wash under an in-page overlay |
 
-The one hue beyond the accent, kept for donations (the desktops' `pulse`):
+The one hue beyond the accent, kept for donations (`pulse`):
 
 | Token | Dark | Light | Role |
 |---|---|---|---|
-| `DishTheme.pulse` | `0xFF6FB5` | `0xC2417F` | The rail's Support Dish heart, the Support page's call to action and eyebrows |
+| `DishTheme.pulse` | `#FF6FB5` | `#B83B77` | The Support Dish call to action and eyebrows (D-2) |
 
 The brand glyphs (`BrandIcon`) use the brand book's colours, not the accent:
 
 | Token | Dark | Light | Role |
 |---|---|---|---|
-| `DishTheme.brandGlyph` | `0x8FCFE3` | `0x2F7E96` | Glyph fill |
-| `DishTheme.brandGlyphOff` | `0x8FCFE3` @ 40 % | `0x2F7E96` @ 40 % | Glyph fill in the "off" state |
-| `DishTheme.brandRuneOff` | `0x8FCFE3` @ 45 % | `0x2F7E96` @ 45 % | The Bluetooth rune in the "off" state |
+| `DishTheme.brandGlyph` | `#8FCFE3` | `#2F7E96` | Glyph fill |
+| `DishTheme.brandGlyphOff` | `#8FCFE3` @ 40 % | `#2F7E96` @ 40 % | Glyph fill in the "off" state |
+| `DishTheme.brandRuneOff` | `#8FCFE3` @ 45 % | `#2F7E96` @ 45 % | The Bluetooth rune in the "off" state |
 | `DishTheme.brandGlyphHighlight` | white @ 55 % | white @ 55 % | Glyph highlight |
 | `DishTheme.brandGlyphHighlightOff` | white @ 22 % | white @ 22 % | Glyph highlight in the "off" state |
-| `DishTheme.brandSlashCut` | `0x0F1620` | `0xF5F7FC` | The cut under an "off" slash, the window body's colour |
+| `DishTheme.brandSlashCut` | `#0F1620` | `#F2F4F8` | The cut under an "off" slash, matching the window body |
 
 ## Type scale (`DishFont`)
 
-| Token | Size / weight / design | Role |
-|---|---|---|
-| `DishFont.pinDigit` | 22 semibold monospaced | A PIN cell's digit on the pairing card |
-| `DishFont.pageTitle` | 20 bold | The shell header's page title |
-| `DishFont.title` | 17 semibold | The Support page's headline, a notice's first heading |
-| `DishFont.body` | 14 medium | A row's name, a toggle's title |
-| `DishFont.icon` | 14 | An icon-only button's glyph |
-| `DishFont.toastGlyph` | 14 semibold | A toast's leading glyph |
-| `DishFont.toastTitle` | 13 semibold | A toast's headline |
-| `DishFont.railLabel` | 13 | A rail item's label |
-| `DishFont.railLabelActive` | 13 semibold | The label of the rail item on screen |
-| `DishFont.detail` | 12 | Secondary copy, hints, text fields |
-| `DishFont.control` | 12 medium | Button labels, the bind picker's row names |
-| `DishFont.caption` | 11 | A row's second line, a toggle's explanation |
-| `DishFont.mono` | 11 monospaced | Section eyebrows, a toast's body |
-| `DishFont.micro` | 10 medium | Chip labels, the battery percentage |
-| `DishFont.microRegular` | 10 | The battery glyph, the bind picker's detail line |
-| `DishFont.monoChip` | 10 monospaced | A row's status chip |
-| `DishFont.closeGlyph` | 10 bold | The close cross on a banner |
+Backed by `DishTokens.DishFont` and `DishTokens.DishFont.Large` via the
+`\.dishTextSize` environment, `DishFont.scaled(_:for:tabular:weight:)`, and the
+`.dishFont(_:tabular:weight:)` view modifier (D-25, `⌘+` / `⌘−`). Every view
+uses `.dishFont(_:)` so all roles scale cleanly in `Large` mode without static
+non-scaling font tokens.
+
+| Role (`DishTypeRole`) | Default | Large | Use |
+|---|---|---|---|
+| `.display` | `title` bold | `largeTitle` bold | Hero display headings |
+| `.title` | `title2` semibold | `title` semibold | Page titles and notice headlines |
+| `.title3` | `title3` semibold | `title2` semibold | Card names and empty-state titles |
+| `.heading` | `headline` | `title3` bold | Active rail labels, toast titles, subheadings |
+| `.body` | `body` | `title3` | Row names, control labels, icon glyphs |
+| `.detail` | `callout` | `body` | Secondary copy, hints, text fields, fact values |
+| `.caption` | `subheadline` | `callout` | Row descriptions, chips, labels, close glyphs |
+| `.eyebrow` | `caption` mono semibold | `subheadline` mono semibold | Uppercase tracked section headers |
+| `.mono` | `callout` mono | `body` mono | Telemetry footer, logs, hashes, transcripts |
+| `.monoDetail` | `subheadline` mono | `callout` mono | Compact monospaced metadata, addresses, chips |
+| `.numeric` | `title` mono semibold tabular | `largeTitle` mono semibold tabular | PIN cell digits |
+| `.tileGlyph` | 20 pt | 24 pt | Card icon tile glyph |
 
 ## Measures (`DishSize`)
 
-The window's sizes and the rail's are the desktops' (`AppShell.qml`,
-`TokensBridge.h`), so the three desktop clients open the same shape.
+Window geometry, card geometry, ultrawide bounds, and rail geometry are backed by
+`DishTokens` (`DishLayout`, `DishRadius`, `DishSize`, D-40, D-65, D-80).
 
 | Token | Value | Role |
 |---|---|---|
 | `DishSize.railExpanded` | 236 | The labelled rail |
-| `DishSize.railCompact` | 52 | The collapsed rail, an icon strip |
+| `DishSize.railCompact` | 52 | The collapsed rail, an icon strip (auto-collapses monotonically per D-65, D-80) |
+| `DishSize.target` | 32 | Minimum interactive button target height (`DishTokens.DishSize.target`) |
 | `DishSize.railGlyph` | 18 | A rail glyph's cell |
-| `DishSize.railItemHeight` | 34 | A rail item's height |
+| `DishSize.railItemHeight` | 34 | Minimum rail item height |
 | `DishSize.railAccentBar` | 3 | The bar beside the rail item on screen |
 | `DishSize.badge` | 7 | The update dot on the Settings glyph |
-| `DishSize.windowDefaultWidth` | 980 | The window as it first opens |
-| `DishSize.windowDefaultHeight` | 640 | The window as it first opens |
-| `DishSize.windowMinWidth` | 900 | The smallest the window goes |
-| `DishSize.windowMinHeight` | 620 | The smallest the window goes |
-| `DishSize.wideBreakpoint` | 980 | Settings goes to two columns from this page width |
+| `DishSize.windowDefaultWidth` | 1040 | The window as it first opens (D-65, D-80) |
+| `DishSize.windowDefaultHeight` | 660 | Default launch height, clamped to `availableScreenHeight - 24` (D-80) |
+| `DishSize.windowMinWidth` | 640 | Resilient minimum window width for half-screen laptop tiling (D-80) |
+| `DishSize.windowMinHeight` | 560 | Resilient minimum window height (D-80) |
+| `DishSize.desktopCardWidth` | 340 | Deterministic desktop card width at every window width (D-40) |
+| `DishSize.contentMaxReading` | 680 | Canonical single-column reading and form column cap (D-80 Law 5) |
+| `DishSize.contentMaxGrid` | 1440 | Ultrawide max canvas cap for multi-column grids and 2-column Settings (D-80 Law 5) |
+| `DishSize.setupColumn` | 600 | Centered readable column for the 3-stage Setup walk (D-80 Law 5) |
+| `DishSize.sheetMaxWidth` | 560 | Modal overlay and popover maximum width cap (D-80 Law 4) |
+| `DishSize.controllerCardHeightDefault` | 198 | Minimum controller card height at Default text size |
+| `DishSize.controllerCardHeightLarge` | 224 | Minimum controller card height at Large text size |
+| `DishSize.pcCardHeightDefault` | 138 | Minimum PC card height at Default text size |
+| `DishSize.pcCardHeightLarge` | 156 | Minimum PC card height at Large text size |
+| `DishSize.cardTileDefault` | 32 | Card header icon tile side at Default text size |
+| `DishSize.cardTileLarge` | 40 | Card header icon tile side at Large text size |
+| `DishSize.cardTileGlyphLarge` | 24 | Card header icon tile glyph at Large text size |
+| `DishSize.cardLabelColDefault` | 80 | Card fact-row label column width at Default text size |
+| `DishSize.cardLabelColLarge` | 92 | Card fact-row label column width at Large text size |
+| `DishSize.cardIconButtonDefault` | 40 | Card inline icon action square at Default text size |
+| `DishSize.cardIconButtonLarge` | 48 | Card inline icon action square at Large text size |
+| `DishSize.cardTargetLarge` | 36 | Card primary button target height at Large text size |
+| `DishSize.cardDotLarge` | 10 | Card status dot diameter at Large text size |
+| `DishSize.cardFactRowDefault` | 20 | Minimum card fact row height at Default text size |
+| `DishSize.cardFactRowLarge` | 24 | Minimum card fact row height at Large text size |
+| `DishSize.cardBatteryColDefault` | 60 | Controller card battery column min width at Default text size |
+| `DishSize.cardBatteryColLarge` | 68 | Controller card battery column min width at Large text size |
+| `DishSize.wideBreakpoint` | 1040 | Two-column Settings content-pane breakpoint (D-80 Law 5) |
+| `DishSize.bindingTwoColumnBreakpoint` | 720 | Two-column BindingEditor content-pane breakpoint (D-80 Law 5) |
 | `DishSize.hairline` | 1 | A divider or a kit component's stroke |
+| `DishSize.selectedStroke` | 1.5 | Active selection border stroke on interactive picker rows (D-82) |
+| `DishSize.statusDot` | 8 | Standard status indicator dot diameter |
+| `DishSize.glyphMd` | 20 | Medium icon glyph size |
 | `DishSize.buttonSpinner` | 12 | A spinner inside a button or beside an eyebrow |
-| `DishSize.chipRadius` | 6 | A chip's, the pill's and a rail item's corner |
-| `DishSize.cardRadius` | 8 | A card's corner |
+| `DishSize.chipRadius` | 6 | A chip's, the pill's and a rail item's corner (`DishRadius.chip`) |
+| `DishSize.controlRadius` | 6 | Native push-button control corner (`DishRadius.control`, D-84) |
+| `DishSize.tileRadius` | 6 | Card icon tile corner (`DishRadius.tile`) |
+| `DishSize.cardRadius` | 18 | A card's corner (`DishRadius.card`) |
+| `DishSize.floatingRadius` | 24 | Floating bottom bar and toast corner (`DishRadius.floating`, D-82) |
+| `DishSize.floatingBarMaxWidth` | 520 | Floating bottom bar and toast maximum width (`DishLayout.floatingBarMaxWidth`, D-82) |
+| `DishSize.floatingClearance` | 88 | Comfortable bottom scroll inset below final content so floating chrome never clips |
+| `DishSize.slotMeterHeight` | 6 | Adaptive slot-meter track height (D-75) |
 | `DishSize.chipDash` | 3 | The dashed outline of a capability the pad lacks |
-| `DishSize.wireStroke` | 2 | The pad-to-host wire on Home |
-| `DishSize.wireDash` | 4 | The wire's dash while the link is not live |
-| `DishSize.wireGlyph` | 20 | The dish glyph riding the wire |
-| `DishSize.nodeMinWidth` | 200 | A pad or host node's narrowest width on Home |
-| `DishSize.overlayWidth` | 380 | The apply overlay's card |
+| `DishSize.overlayWidth` | 380 | Minimum width of in-page overlays and the live-session popover |
 | `DishSize.stepDot` | 8 | A step dot on the welcome and a pip in the setup walk |
-| `DishSize.welcomeColumn` | 460 | The welcome's text column, the desktops' width |
+| `DishSize.welcomeColumn` | 460 | The welcome's text column |
 | `DishSize.welcomeMark` | 64 | The mark on the welcome's first page |
-| `DishSize.helpColumn` | 640 | Help & FAQ's reading column, the desktops' width |
 | `DishSize.reportTextHeight` | 96 | The report's "What happened" field |
 | `DishSize.reportPreviewHeight` | 280 | The report's file preview, scrolled within itself |
 
 ## Spacing (`DishSpace`)
 
-| Token | Value |
-|---|---|
-| `DishSpace.s1` | 2 |
-| `DishSpace.s2` | 4 |
-| `DishSpace.s3` | 6 |
-| `DishSpace.s4` | 8 |
-| `DishSpace.s5` | 10 |
-| `DishSpace.s6` | 12 |
-| `DishSpace.s8` | 16 |
-| `DishSpace.page` | 24, a page's inset from the content column's edges |
+| Token | Value | Role |
+|---|---|---|
+| `DishSpace.s1` | 2 | Micro gap |
+| `DishSpace.s2` | 4 | Tight gap |
+| `DishSpace.s3` | 6 | Chip / badge gap |
+| `DishSpace.s4` | 8 | Compact stack spacing |
+| `DishSpace.s5` | 10 | Medium-compact spacing |
+| `DishSpace.s6` | 12 | Standard row padding / stack spacing |
+| `DishSpace.s8` | 16 | Card content / section item spacing |
+| `DishSpace.cardInset` | 16 | Card inner padding |
+| `DishSpace.cardGap` | 12 | Gap between cards in a 340 pt grid |
+| `DishSpace.sectionGap` | 20 | Gap between page sections |
+| `DishSpace.page` | 24 | A page's inset from the content column's edges (`DishSpace.pageInset`) |
 
 ## Components
 
 Also in `Theme.swift`:
 
-- `SectionHeader(title:)`, the tracked, upper-cased monospace eyebrow in the accent.
+- `SectionHeader(title:)`, the tracked, upper-cased monospace eyebrow in the accent with `.isHeader` accessibility trait.
 - `StatusDot(color:)`, the 8 pt dot beside a glyph.
-- `DishOutlinedButtonStyle`, the outlined button; disabled drops to 0.4 opacity.
+- `DishWashButtonStyle`, interactive hover/press wash style for row, icon, and pill buttons.
+- `DishCardButtonStyle`, interactive card surface style with hover/press wash.
+
+Interactive push buttons use native AppKit `.bordered` and `.borderedProminent` with `DishSize.controlRadius` (D-84).
 
 The shell's own pieces live in `Sources/Dish/UI/Kit` and follow the kit
 rules in [docs/UI_CONTRACT.md](docs/UI_CONTRACT.md): `ShellHeader` (with
-`StreamingPill` and `MicChip`), `RailItem`, `EmptyStateCard`,
-`TwoColumnLayout`, `PairingCard`, `PinCells`, `ScanHeader` and `StateChip`
-(a word on the chip tint, coloured by its state's token).
+`StreamingPill`, live session popover, and `MicChip`), `RailItem`,
+`HomeControllerCard`, `HomePcCard`, `RovingCardGrid`, `SlotMeterView`,
+`EmptyStateCard`, `TwoColumnLayout`, `PairingCard`, `PinCells`, `ScanHeader`
+and `StateChip`.
 
 Words are not design values but follow the same rule: a view reads them from
 `L10n` ([Sources/Dish/L10n](Sources/Dish/L10n)), never from a
 literal, and the derivations between model and view (a chip's text, a dot's
 colour, a battery glyph) are pure functions under
 [Sources/Dish/UI/Mappers](Sources/Dish/UI/Mappers), tested in `Tests/DishTests`.
-
-## How to use
-
-```swift
-import SwiftUI
-
-struct MyCard: View {
-    var body: some View {
-        Text(L10n.app.home)
-            .font(DishFont.body)
-            .foregroundColor(DishTheme.onSurface)
-            .padding(12)
-            .background(DishTheme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(DishTheme.cardStroke, lineWidth: 1))
-    }
-}
-```

@@ -19,6 +19,7 @@ struct ScanHeader: View {
     let scanTitle: String
     let scanEnabled: Bool
     let scanning: Bool
+    var statusLabel: String?
     let scan: () -> Void
     var extra: Extra?
 
@@ -29,14 +30,23 @@ struct ScanHeader: View {
                 Spacer()
                 if let extra {
                     Button(extra.title, action: extra.action)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 Button(scanTitle, action: scan)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .disabled(!scanEnabled)
             }
             if scanning {
-                DishBar()
+                VStack(alignment: .leading, spacing: DishSpace.s2) {
+                    DishBar()
+                    if let statusLabel {
+                        Text(statusLabel)
+                            .dishFont(.caption)
+                            .foregroundColor(DishTheme.muted)
+                    }
+                }
             }
         }
     }

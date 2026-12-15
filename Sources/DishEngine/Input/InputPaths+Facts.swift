@@ -144,18 +144,119 @@ extension InputPaths {
 
     /// Idempotent: every Direct lane's slot shown or hidden, every
     /// carrier's standing, input slot and gate set, every pad's output
-    /// carrier named.
+    /// carrier named. Batched so Standard <-> Direct swaps emit once and
+    /// preserve twin slot bindings before the slot list publishes.
     func refreshOutputs() {
-        for key in pads.keys.sorted() {
-            showOrHide(key)
+        let before = lastVisibleByIdentity
+        let work = {
+            for key in self.pads.keys.sorted() {
+                self.showOrHide(key)
+            }
+            self.standCarriers(windowClosed: false)
+            for id in self.carriers.keys.sorted() {
+                guard let carrier = self.carriers[id] else { continue }
+                let forwards = self.carrierForwards(id, carrier)
+                carrier.gate.route(forwards ? .standard : nil)
+                self.host?.showCarrierSlot(id, forwards)
+            }
+            let after = self.visibleSlotIdsByIdentity()
+            self.notifyTwinMigrations(before: before, after: after)
+            self.lastVisibleByIdentity = after
         }
-        standCarriers(windowClosed: false)
-        for id in carriers.keys.sorted() {
-            guard let carrier = carriers[id] else { continue }
-            let forwards = carrierForwards(id, carrier)
-            carrier.gate.route(forwards ? .standard : nil)
-            host?.showCarrierSlot(id, forwards)
+        if let host {
+            host.performSlotBatch(work)
+        } else {
+            work()
         }
+    }
+
+    private func visibleSlotIdsByIdentity() -> [LogicalPadIdentity: String] {
+        var visible: [LogicalPadIdentity: String] = [:]
+        for key in pads.keys.sorted() where showsDirectSlot(key) {
+            if let identity = padIdentity(forKey: key) {
+                visible[identity] = key
+            }
+        }
+        for id in carriers.keys.sorted() where showsInputSlot(id) {
+            if let carrier = carriers[id], let identity = carrierIdentity(forId: id, carrier: carrier) {
+                visible[identity] = id
+            }
+        }
+        return visible
+    }
+
+    private func notifyTwinMigrations(
+        before: [LogicalPadIdentity: String],
+        after: [LogicalPadIdentity: String]
+    ) {
+        for (identity, newId) in after {
+            guard let oldId = before[identity], oldId != newId else { continue }
+            onTwinSlotMigrated?(oldId, newId, identity)
+        }
+    }
+
+    func assignNintendoUnit(forPad key: String, productId: UInt16) {
+        if nintendoPadUnits[key] != nil {
+            return
+        }
+        let usedByPads = Set(
+            pads.compactMap { padKey, pad -> Int? in
+                guard padKey != key,
+                      let candidate = pad.arrival?.candidate,
+                      candidate.vendorId == DirectVendor.nintendo,
+                      candidate.productId == productId else { return nil }
+                return nintendoPadUnits[padKey]
+            }
+        )
+        let unpairedCarrierUnit = carriers.keys
+            .filter { carriers[$0]?.productId == productId }
+            .compactMap { nintendoCarrierUnits[$0] }
+            .filter { !usedByPads.contains($0) }
+            .min()
+        nintendoPadUnits[key] = unpairedCarrierUnit ?? allocateNintendoUnit(productId: productId)
+    }
+
+    func assignNintendoUnit(forCarrier id: String, productId: UInt16) {
+        if nintendoCarrierUnits[id] != nil {
+            return
+        }
+        let usedByCarriers = Set(
+            carriers.compactMap { carrierId, carrier -> Int? in
+                guard carrierId != id, carrier.productId == productId else { return nil }
+                return nintendoCarrierUnits[carrierId]
+            }
+        )
+        let unpairedPadUnit = pads.keys
+            .filter { padKey in
+                guard let candidate = pads[padKey]?.arrival?.candidate else { return false }
+                return candidate.vendorId == DirectVendor.nintendo && candidate.productId == productId
+            }
+            .compactMap { nintendoPadUnits[$0] }
+            .filter { !usedByCarriers.contains($0) }
+            .min()
+        nintendoCarrierUnits[id] = unpairedPadUnit ?? allocateNintendoUnit(productId: productId)
+    }
+
+    private func allocateNintendoUnit(productId: UInt16) -> Int {
+        let unit = nextNintendoUnit[productId, default: 0]
+        nextNintendoUnit[productId] = unit + 1
+        return unit
+    }
+
+    private func padIdentity(forKey key: String) -> LogicalPadIdentity? {
+        guard let candidate = pads[key]?.arrival?.candidate else { return nil }
+        if candidate.vendorId == DirectVendor.nintendo {
+            let unit = nintendoPadUnits[key] ?? 0
+            return LogicalPadIdentity(vendorId: candidate.vendorId, productId: candidate.productId, unitKey: "unit:\(unit)")
+        }
+        let ordinal = slotIdOrdinal(key)
+        let unitKey = candidate.usbDeviceId.map { "usb:\($0):slot:\(ordinal)" } ?? "slot:\(ordinal)"
+        return LogicalPadIdentity(vendorId: candidate.vendorId, productId: candidate.productId, unitKey: unitKey)
+    }
+
+    private func carrierIdentity(forId id: String, carrier: PathCarrier) -> LogicalPadIdentity? {
+        let unit = nintendoCarrierUnits[id] ?? 0
+        return LogicalPadIdentity(vendorId: DirectVendor.nintendo, productId: carrier.productId, unitKey: "unit:\(unit)")
     }
 
     private func showOrHide(_ key: String) {
@@ -239,6 +340,7 @@ extension InputPaths {
         facts.usbDeviceId = candidate.usbDeviceId
         facts.expectMismatches = attachMismatches(candidate, index: controllerIndex)
         facts.lastWrite = lastWrites[key]
+        facts.logicalIdentity = padIdentity(forKey: key)
         return facts
     }
 
@@ -252,6 +354,11 @@ extension InputPaths {
         facts?.hardwareId = pad.arrival?.candidate.hardwareId
         facts?.hardware = pad.arrival?.candidate.detail
         facts?.usbDeviceId = pad.arrival?.candidate.usbDeviceId
+        if let carrier = carriers[id] {
+            facts?.logicalIdentity = carrierIdentity(forId: id, carrier: carrier)
+        } else {
+            facts?.logicalIdentity = padIdentity(forKey: owner)
+        }
         return facts
     }
 }

@@ -5,6 +5,7 @@ import DishKernel
 import DishKernelProbes
 import XCTest
 
+@MainActor
 final class ControllerTests: XCTestCase {
 
     func testStartAppliesTheUpstreamsCurrentValue() {

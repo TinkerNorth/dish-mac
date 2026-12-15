@@ -37,8 +37,8 @@ final class MoonlightFeedbackRouterTests: XCTestCase {
     private var conn: MoonlightConnection!
     private var router: MoonlightFeedbackRouter!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         conn = MoonlightConnection(id: "moonlight:10.0.0.5", host: MoonlightHost(name: "PC", address: "10.0.0.5"))
         _ = conn.acquirePad("ds", as: playStation)
         route(rumble: true)

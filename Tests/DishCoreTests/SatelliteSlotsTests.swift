@@ -9,8 +9,8 @@ import XCTest
 
 final class SatelliteSlotsTests: XCTestCase {
 
-    func testASatelliteCarriesFourPadsLikeTheDesktops() {
-        XCTAssertEqual(SatelliteSlots.maxPerSatellite, 4)
+    func testASatelliteCarriesUpToSixteenPadsDynamically() {
+        XCTAssertEqual(SatelliteSlots.maxPerSatellite, 16)
     }
 
     func testTheFirstPadTakesIndexZero() {
@@ -21,13 +21,16 @@ final class SatelliteSlotsTests: XCTestCase {
         XCTAssertEqual(SatelliteSlots.lowestFreeIndex(taken: [0, 1]), 2)
         XCTAssertEqual(SatelliteSlots.lowestFreeIndex(taken: [0, 2, 3]), 1, "a freed index is reused first")
         XCTAssertEqual(SatelliteSlots.lowestFreeIndex(taken: [1, 2, 3]), 0)
+        XCTAssertEqual(SatelliteSlots.lowestFreeIndex(taken: [0, 1, 2, 3]), 4, "lifts the old 4-pad clamp up to 16")
     }
 
     func testAFullSatelliteHasNoFreeIndex() {
-        XCTAssertNil(SatelliteSlots.lowestFreeIndex(taken: [0, 1, 2, 3]))
+        XCTAssertNil(SatelliteSlots.lowestFreeIndex(taken: Set(0 ..< 16)))
+        XCTAssertNil(SatelliteSlots.lowestFreeIndex(taken: [0, 1, 2, 3], capacity: 4))
     }
 
     func testAnIndexBeyondTheCapNeverCountsAsHeld() {
-        XCTAssertEqual(SatelliteSlots.lowestFreeIndex(taken: [0, 1, 2, 7]), 3)
+        XCTAssertEqual(SatelliteSlots.lowestFreeIndex(taken: [0, 1, 2, 7], capacity: 4), 3)
+        XCTAssertEqual(SatelliteSlots.lowestFreeIndex(taken: [0, 1, 2, 20]), 3)
     }
 }

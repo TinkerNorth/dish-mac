@@ -7,7 +7,7 @@ import Foundation
 @testable import DishEngine
 
 /// Records what a control session sends; the test hands it the host's datagrams.
-final class FakeControlTransport: MoonlightControlTransport {
+final class FakeControlTransport: MoonlightControlTransport, @unchecked Sendable {
     var onDatagram: ((Data) -> Void)?
     private let lock = NSLock()
     private var sent: [Data] = []

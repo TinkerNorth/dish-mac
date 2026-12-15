@@ -13,12 +13,22 @@ import XCTest
 final class UpdateCheckerTests: XCTestCase {
 
     final class ScriptedGateway: ManifestGateway {
-        var results: [Result<Data, UpdateError>] = []
-        private(set) var fetches = 0
+        private let state = LockedBox<(results: [Result<Data, UpdateError>], fetches: Int)>(([], 0))
+
+        var results: [Result<Data, UpdateError>] {
+            get { state.get().results }
+            set { state.mutate { $0.results = newValue } }
+        }
+
+        var fetches: Int {
+            state.get().fetches
+        }
 
         func fetchManifest() async -> Result<Data, UpdateError> {
-            fetches += 1
-            return results.isEmpty ? .failure(.http) : results.removeFirst()
+            state.mutate { box in
+                box.fetches += 1
+                return box.results.isEmpty ? .failure(.http) : box.results.removeFirst()
+            }
         }
     }
 
@@ -29,18 +39,18 @@ final class UpdateCheckerTests: XCTestCase {
     private var now: Int64 = 1_700_000_000_000
     private var bag = Set<AnyCancellable>()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         prefs = UpdatePreferenceStore(defaults: defaults)
         gateway = ScriptedGateway()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
         bag.removeAll()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func makeChecker(version: String = "0.1.0") -> UpdateChecker {

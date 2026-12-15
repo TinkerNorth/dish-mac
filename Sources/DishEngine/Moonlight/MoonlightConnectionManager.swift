@@ -16,6 +16,7 @@
 import Combine
 import DishCore
 import Foundation
+import Observation
 
 /// What the manager tells the app, as data; the app words each case.
 package enum MoonlightConnectionEvent: Equatable {
@@ -113,47 +114,152 @@ typealias MoonlightPairingIdentity = MoonlightClientIdentity & MoonlightSignatur
 
 /// The published state is written here and by the manager's own extensions, never from outside the engine.
 @MainActor
-package final class MoonlightConnectionManager: ObservableObject {
-    @Published var connections: [String: MoonlightConnection] = [:]
-    @Published package var discoveredHosts: [MoonlightHost] = []
-    @Published package private(set) var isScanning = false
+@Observable
+package final class MoonlightConnectionManager {
+    var connections: [String: MoonlightConnection] = [:] {
+        didSet { connectionsSubject.send(connections) }
+    }
+
+    package var discoveredHosts: [MoonlightHost] = [] {
+        didSet { discoveredHostsSubject.send(discoveredHosts) }
+    }
+
+    package private(set) var isScanning = false {
+        didSet { isScanningSubject.send(isScanning) }
+    }
+
+    package private(set) var isDiscoveryActive = false {
+        didSet { isDiscoveryActiveSubject.send(isDiscoveryActive) }
+    }
+
+    package private(set) var localNetworkDenied = false {
+        didSet { localNetworkDeniedSubject.send(localNetworkDenied) }
+    }
+
     /// Hosts that answered a mutual-TLS call in this process: the only proof
     /// a pairing stands, so a row can say Paired and not merely Remembered.
-    @Published package var verifiedHostIds: Set<String> = []
+    package var verifiedHostIds: Set<String> = [] {
+        didSet { verifiedHostIdsSubject.send(verifiedHostIds) }
+    }
+
     /// Hosts this device holds a session open for.
-    @Published package var sessionHostIds: Set<String> = []
-    @Published package var pairingInFlight: Set<String> = []
-    @Published var rememberedHosts: [RememberedMoonlightHost] = []
+    package var sessionHostIds: Set<String> = [] {
+        didSet { sessionHostIdsSubject.send(sessionHostIds) }
+    }
+
+    package var pairingInFlight: Set<String> = [] {
+        didSet { pairingInFlightSubject.send(pairingInFlight) }
+    }
+
+    var rememberedHosts: [RememberedMoonlightHost] = [] {
+        didSet { rememberedHostsSubject.send(rememberedHosts) }
+    }
+
     /// What each host last said about itself, for the diagnostics.
-    @Published var hostFacts: [String: MoonlightServerInfo] = [:]
+    var hostFacts: [String: MoonlightServerInfo] = [:] {
+        didSet { hostFactsSubject.send(hostFacts) }
+    }
+
     /// The apps each host listed the last time a probe read them: what the
     /// app picker offers.
-    @Published package var hostApps: [String: [MoonlightApp]] = [:]
-    package let events = PassthroughSubject<MoonlightConnectionEvent, Never>()
+    package var hostApps: [String: [MoonlightApp]] = [:] {
+        didSet { hostAppsSubject.send(hostApps) }
+    }
+
+    @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[String: MoonlightConnection], Never>([:])
+    @ObservationIgnored private let discoveredHostsSubject = CurrentValueSubject<[MoonlightHost], Never>([])
+    @ObservationIgnored private let isScanningSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let isDiscoveryActiveSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let localNetworkDeniedSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let verifiedHostIdsSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored private let sessionHostIdsSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored private let pairingInFlightSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored private let rememberedHostsSubject = CurrentValueSubject<[RememberedMoonlightHost], Never>([])
+    @ObservationIgnored private let hostFactsSubject = CurrentValueSubject<[String: MoonlightServerInfo], Never>([:])
+    @ObservationIgnored private let hostAppsSubject = CurrentValueSubject<[String: [MoonlightApp]], Never>([:])
+
+    var connectionsPublisher: AnyPublisher<[String: MoonlightConnection], Never> {
+        connectionsSubject.eraseToAnyPublisher()
+    }
+
+    var discoveredHostsPublisher: AnyPublisher<[MoonlightHost], Never> {
+        discoveredHostsSubject.eraseToAnyPublisher()
+    }
+
+    var isScanningPublisher: AnyPublisher<Bool, Never> {
+        isScanningSubject.eraseToAnyPublisher()
+    }
+
+    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> {
+        isDiscoveryActiveSubject.eraseToAnyPublisher()
+    }
+
+    var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> {
+        localNetworkDeniedSubject.eraseToAnyPublisher()
+    }
+
+    var verifiedHostIdsPublisher: AnyPublisher<Set<String>, Never> {
+        verifiedHostIdsSubject.eraseToAnyPublisher()
+    }
+
+    var sessionHostIdsPublisher: AnyPublisher<Set<String>, Never> {
+        sessionHostIdsSubject.eraseToAnyPublisher()
+    }
+
+    var pairingInFlightPublisher: AnyPublisher<Set<String>, Never> {
+        pairingInFlightSubject.eraseToAnyPublisher()
+    }
+
+    var rememberedHostsPublisher: AnyPublisher<[RememberedMoonlightHost], Never> {
+        rememberedHostsSubject.eraseToAnyPublisher()
+    }
+
+    var hostFactsPublisher: AnyPublisher<[String: MoonlightServerInfo], Never> {
+        hostFactsSubject.eraseToAnyPublisher()
+    }
+
+    var hostAppsPublisher: AnyPublisher<[String: [MoonlightApp]], Never> {
+        hostAppsSubject.eraseToAnyPublisher()
+    }
+
+    @ObservationIgnored package let events = PassthroughSubject<MoonlightConnectionEvent, Never>()
 
     let store: MoonlightHostStore
     let gateway: MoonlightHostGateway
     /// Nil until the keychain has minted one; a pairing before that fails as noIdentity.
     private(set) var identity: MoonlightPairingIdentity?
     let edges: MoonlightSessionEdges
-    let discover: () async -> [MoonlightHost]
+    let discoverOutcome: () async -> BonjourScan.Outcome<MoonlightHost>
+    let startContinuousBrowse: ((@escaping @Sendable ([MoonlightHost], Bool) -> Void) -> DiscoveryBrowseHandle)?
+    let probeIntervalNs: UInt64
     let random: (Int) -> Data
     let nonce: () -> String
-    lazy var uniqueId: String = store.uniqueId()
+    @ObservationIgnored lazy var uniqueId: String = store.uniqueId()
     var desired: [String: [MoonlightPadRequest]] = [:]
     /// Bumped by forget, per host: a probe or a pairing notes the one it
     /// started under and writes nothing once it has moved.
     var epochs: [String: Int] = [:]
     var pairingGenerations: [String: Int] = [:]
+    var pairingTasks: [String: Task<Bool, Never>] = [:]
+    var customPairingTask: Task<Bool, Never>?
+    var customPairingHostId: String?
     var attempts: [String: MoonlightSessionAttempt] = [:]
     private var chain: Task<Void, Never>?
+    var scanTask: Task<Void, Never>?
+    var continuousTask: Task<Void, Never>?
+    var continuousHandle: DiscoveryBrowseHandle?
+    var continuousActive = false
+    var liveMdnsHosts: [MoonlightHost] = []
 
     init(
         store: MoonlightHostStore,
         gateway: MoonlightHostGateway,
         identity: MoonlightPairingIdentity?,
         edges: MoonlightSessionEdges = LiveMoonlightSessionEdges(),
-        discover: @escaping () async -> [MoonlightHost] = { await MoonlightDiscovery.discover() },
+        discover: (() async -> [MoonlightHost])? = nil,
+        discoverOutcome: (() async -> BonjourScan.Outcome<MoonlightHost>)? = nil,
+        startContinuousBrowse: ((@escaping @Sendable ([MoonlightHost], Bool) -> Void) -> DiscoveryBrowseHandle)? = nil,
+        probeIntervalNs: UInt64 = WifiConnectionManager.DiscoveryPaths.defaultProbeIntervalNs,
         random: @escaping (Int) -> Data = { count in Data((0 ..< count).map { _ in UInt8.random(in: .min ... .max) }) },
         nonce: @escaping () -> String = { UUID().uuidString }
     ) {
@@ -161,7 +267,18 @@ package final class MoonlightConnectionManager: ObservableObject {
         self.gateway = gateway
         self.identity = identity
         self.edges = edges
-        self.discover = discover
+        if let discoverOutcome {
+            self.discoverOutcome = discoverOutcome
+        } else if let discover {
+            self.discoverOutcome = {
+                let hosts = await discover()
+                return BonjourScan.Outcome(found: hosts, localNetworkDenied: false)
+            }
+        } else {
+            self.discoverOutcome = { await MoonlightDiscovery.discoverOutcome() }
+        }
+        self.startContinuousBrowse = startContinuousBrowse
+        self.probeIntervalNs = probeIntervalNs
         self.random = random
         self.nonce = nonce
         rememberedHosts = store.hosts()
@@ -197,24 +314,29 @@ package final class MoonlightConnectionManager: ObservableObject {
         await chain?.value
     }
 
-    // MARK: - Discovery
-
-    /// Browse for hosts and MERGE the answer into what is already known: one
-    /// mDNS miss must not erase every host that was only ever discovered,
-    /// and a binding pointing at one with it.
-    func startDiscovery() {
-        guard !isScanning else { return }
-        isScanning = true
-        let discover = discover
-        Task { @MainActor [weak self] in
-            let found = await discover()
-            self?.finishScan(found)
+    func setDiscoveryScanning(_ scanning: Bool) {
+        if isScanning != scanning {
+            isScanning = scanning
         }
     }
 
-    private func finishScan(_ found: [MoonlightHost]) {
-        discoveredHosts = discoveredHosts.filter { old in !found.contains { $0.id == old.id } } + found
-        isScanning = false
+    func setDiscoveryActiveState(_ active: Bool) {
+        if isDiscoveryActive != active {
+            isDiscoveryActive = active
+        }
+    }
+
+    func setLocalNetworkDenied(_ denied: Bool) {
+        if localNetworkDenied != denied {
+            localNetworkDenied = denied
+        }
+    }
+
+    func setDiscoveredIfChanged(_ list: [MoonlightHost]) {
+        let sorted = list.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        if discoveredHosts != sorted {
+            discoveredHosts = sorted
+        }
     }
 
     /// Probe a typed address on the default port and add the host when it
@@ -243,7 +365,7 @@ package final class MoonlightConnectionManager: ObservableObject {
     }
 
     func mergeDiscovered(_ host: MoonlightHost) {
-        discoveredHosts = discoveredHosts.filter { $0.id != host.id } + [host]
+        setDiscoveredIfChanged(discoveredHosts.filter { $0.id != host.id } + [host])
     }
 
     // MARK: - The pool
@@ -282,10 +404,14 @@ package final class MoonlightConnectionManager: ObservableObject {
     }
 
     func markVerified(_ hostId: String) {
-        verifiedHostIds.insert(hostId)
+        if !verifiedHostIds.contains(hostId) {
+            verifiedHostIds.insert(hostId)
+        }
     }
 
     func noteFacts(_ hostId: String, _ info: MoonlightServerInfo) {
-        hostFacts[hostId] = info
+        if hostFacts[hostId] != info {
+            hostFacts[hostId] = info
+        }
     }
 }

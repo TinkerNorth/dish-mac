@@ -32,7 +32,7 @@ import Foundation
 ///     mailbox and reads into its own buffer; loop flags, liveness, the
 ///     replay guard, the fd and the send counter are atomic words, and the
 ///     receive loop is joined (bounded) before the fd closes.
-final class SatelliteClient {
+final class SatelliteClient: @unchecked Sendable {
 
     // MARK: - Cadence (contract §Liveness)
 
@@ -180,6 +180,12 @@ final class SatelliteClient {
     var onMicLed: ((MicLedCommand) -> Void)? {
         get { handlerSet.get().micLed }
         set { updateHandlers { $0.micLed = newValue } }
+    }
+
+    /// Fired on the receive queue for every parsed MSG_POINTER_REFUSED (0x0017).
+    var onPointerRefused: ((PointerRefusedCommand) -> Void)? {
+        get { handlerSet.get().pointerRefused }
+        set { updateHandlers { $0.pointerRefused = newValue } }
     }
 
     /// Fired on the receive queue for an authenticated MSG_SESSION_CLOSE

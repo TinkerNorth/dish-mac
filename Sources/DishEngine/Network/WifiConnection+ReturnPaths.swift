@@ -48,20 +48,15 @@ struct PadAudioHandlers {
 /// Each pad's audio handlers by controller index: written on the main actor
 /// as a pad's audio binds and lets go, read on the receive queue once per
 /// frame, so the speaker of the pad on index 1 never plays index 0's lane.
-final class PadAudioTable: @unchecked Sendable {
-    private var handlers: [Int: PadAudioHandlers] = [:]
-    private var lock = TrackedLock(os_unfair_lock_s(), "connection.padAudio")
+final class PadAudioTable: Sendable {
+    private let box = LockedBox<[Int: PadAudioHandlers]>([:], name: "connection.padAudio")
 
     func set(_ pad: PadAudioHandlers?, for controllerIndex: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        handlers[controllerIndex] = pad
+        box.mutate { $0[controllerIndex] = pad }
     }
 
     func handlers(for controllerIndex: UInt8) -> PadAudioHandlers? {
-        lock.lock()
-        defer { lock.unlock() }
-        return handlers[Int(controllerIndex)]
+        box.get()[Int(controllerIndex)]
     }
 
     func speaker(_ frame: AudioFrame) {

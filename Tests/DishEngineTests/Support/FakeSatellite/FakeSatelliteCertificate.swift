@@ -21,6 +21,7 @@ import CryptoKit
 import Foundation
 import LegacyFileKeychain
 import Security
+@testable import DishEngine
 
 /// One instance's certificate + private key, with a lazy best-effort identity.
 final class FakeSatelliteIdentity {
@@ -283,19 +284,17 @@ private enum Asn1 {
 enum FakeSatelliteThrowawayKeychain {
 
     static var shared: SecKeychain? {
-        lock.lock()
-        defer { lock.unlock() }
-        if resolved {
-            return keychain
+        state.mutate { box in
+            if box.resolved {
+                return box.keychain
+            }
+            box.resolved = true
+            box.keychain = create()
+            return box.keychain
         }
-        resolved = true
-        keychain = create()
-        return keychain
     }
 
-    private static let lock = NSLock()
-    private static var resolved = false
-    private static var keychain: SecKeychain?
+    private static let state = LockedBox<(resolved: Bool, keychain: SecKeychain?)>((false, nil))
 
     /// A keychain of its own, for a test that needs two identities at once:
     /// a host's beside the dish's, each found under the one label.

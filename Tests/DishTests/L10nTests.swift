@@ -112,6 +112,12 @@ final class L10nTests: XCTestCase {
             XCTAssertTrue(local.onlineOfTotal(1, 3).contains("3"), code)
             XCTAssertTrue(local.percent(42).contains("42"), code)
             XCTAssertTrue(local.unreachable("timeout").contains("timeout"), code)
+            XCTAssertTrue(local.padAsType("DualSense", "Xbox").contains("DualSense"), code)
+            XCTAssertFalse(local.padAsType("DualSense", "Xbox").contains("—"), code)
+            XCTAssertFalse(local.customAddressSatelliteIpv6Error.contains("—"), code)
+            XCTAssertFalse(local.customAddressSatelliteIpv6Error.contains("!"), code)
+            XCTAssertFalse(local.pair.contains("…"), code)
+            XCTAssertFalse(local.getSatellite.contains("↗"), code)
         }
     }
 }

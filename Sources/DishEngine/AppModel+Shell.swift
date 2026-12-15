@@ -6,53 +6,33 @@ import DishCore
 import DishKernel
 import Foundation
 
-/// The facts the window's shell and its pages draw beyond the slot list:
-/// the streaming pill reads the keep-awake reach, the Settings rail item the
-/// update check, the Settings page the preferences, the update clock and
-/// whether an earlier run left a crash log, the crash report page that log,
-/// the Connections pages what the scans heard and what they ask, the
-/// controller pages the global switches, the stored dead zones, the live
-/// rates and the binding being configured, and the Diagnostics pages what
-/// the source, the flight recorder and the inspector read.
+/// The full shell snapshot read by `DiagnosticsPage` (and tests). Every other
+/// view reads its own narrow `*Facts` slice so `@Observable` tracks only what
+/// that view displays.
 package struct ShellFacts: Equatable {
     package var wake = WakeState()
     package var update = UpdateStatus()
-    /// When the last update check completed, against a clock that ticks
-    /// every minute while Settings shows.
     package var updateClock = UpdateCheckTime()
     package var preferences = PreferenceFacts()
     package var crashLogPresent = false
-    /// The crash log's text as last read, empty when there is none.
     package var crashLogText = ""
     package var diagnostics = DiagnosticsSnapshot()
-    /// The flight recorder's lines, oldest first.
     package var diagnosticsEvents: [DiagnosticsEvent] = []
-    /// The inspector's reading of the one controller it is armed on.
     package var inspection = InputInspection.disarmed
     package var connections = ConnectionsFacts()
     package var forwarding = ForwardingFlags()
     package var deadzones: [String: DeadzoneSetting] = [:]
     package var telemetry = InputTelemetry()
     package var binding = BindingFacts()
-    /// The setup walk on screen, nil while none is.
     package var setup: SetupWizardState?
-    /// A satellite is still registering a controller.
     package var controllerRegistering = false
-    /// Each visible slot's input path: Standard or Direct, why, the check.
     package var inputPaths: [String: SlotInputPath] = [:]
-    /// The opt-in models Dish could read directly, until a pad of one is read.
     package var directOffers: [DirectOffer] = []
-    /// The "Check the buttons" walk on screen, nil while none is.
     package var buttonCheck: ButtonCheckFacts?
-    /// The "Help support this controller" capture on screen, nil while none is.
     package var supportCapture: SupportCaptureFacts?
-    /// The controller data in force and its last check.
     package var controllerDb = ControllerDbStatus()
-    /// "Did it work?": the question waiting per pad and the answers.
     package var outcomes = PadOutcomes()
-    /// The feedback test each pad runs now; a pad runs one at a time.
     package var benchRuns: [String: FeedbackTest] = [:]
-    /// The report being prepared: each live host asked, the Mac's conditions read.
     package var reportPreparation = ReportPreparationState.idle
 
     package init(wake: WakeState = WakeState(), update: UpdateStatus = UpdateStatus(), crashLogPresent: Bool = false) {
@@ -62,20 +42,395 @@ package struct ShellFacts: Equatable {
     }
 }
 
+/// Narrow slice for the shell chrome (rail badge, header pill, text size, licenses).
+package struct ShellChromeFacts: Equatable {
+    package var wake = WakeState()
+    package var update = UpdateStatus()
+    package var preferences = PreferenceFacts()
+    package var controllerRegistering = false
+
+    package init(
+        wake: WakeState = WakeState(),
+        update: UpdateStatus = UpdateStatus(),
+        preferences: PreferenceFacts = PreferenceFacts(),
+        controllerRegistering: Bool = false
+    ) {
+        self.wake = wake
+        self.update = update
+        self.preferences = preferences
+        self.controllerRegistering = controllerRegistering
+    }
+}
+
+/// Narrow slice for Home and Controllers surfaces.
+package struct ControllerSurfaceFacts: Equatable {
+    package var telemetry = InputTelemetry()
+    package var forwarding = ForwardingFlags()
+    package var inputPaths: [String: SlotInputPath] = [:]
+    package var directOffers: [DirectOffer] = []
+    package var controllerRegistering = false
+    package var wake = WakeState()
+
+    package init(
+        telemetry: InputTelemetry = InputTelemetry(),
+        forwarding: ForwardingFlags = ForwardingFlags(),
+        inputPaths: [String: SlotInputPath] = [:],
+        directOffers: [DirectOffer] = [],
+        controllerRegistering: Bool = false,
+        wake: WakeState = WakeState()
+    ) {
+        self.telemetry = telemetry
+        self.forwarding = forwarding
+        self.inputPaths = inputPaths
+        self.directOffers = directOffers
+        self.controllerRegistering = controllerRegistering
+        self.wake = wake
+    }
+}
+
+/// Narrow slice for Controller detail & unified binding view.
+package struct BindingPageFacts: Equatable {
+    package var binding = BindingFacts()
+    package var forwarding = ForwardingFlags()
+    package var inputPaths: [String: SlotInputPath] = [:]
+    package var directOffers: [DirectOffer] = []
+    package var controllerRegistering = false
+    package var deadzones: [String: DeadzoneSetting] = [:]
+    package var slotAliases: [String: String] = [:]
+    package var lastUsedEmulateTypes: [SlotKey: Int] = [:]
+
+    package init(
+        binding: BindingFacts = BindingFacts(),
+        forwarding: ForwardingFlags = ForwardingFlags(),
+        inputPaths: [String: SlotInputPath] = [:],
+        directOffers: [DirectOffer] = [],
+        controllerRegistering: Bool = false,
+        deadzones: [String: DeadzoneSetting] = [:],
+        slotAliases: [String: String] = [:],
+        lastUsedEmulateTypes: [SlotKey: Int] = [:]
+    ) {
+        self.binding = binding
+        self.forwarding = forwarding
+        self.inputPaths = inputPaths
+        self.directOffers = directOffers
+        self.controllerRegistering = controllerRegistering
+        self.deadzones = deadzones
+        self.slotAliases = slotAliases
+        self.lastUsedEmulateTypes = lastUsedEmulateTypes
+    }
+
+    package func resolveSlotId(_ slotId: String, slots: [ControllerSlot]) -> String {
+        if slots.contains(where: { $0.id == slotId }) {
+            return slotId
+        }
+        var current = slotId
+        var seen: Set<String> = [current]
+        while let next = slotAliases[current], seen.insert(next).inserted {
+            current = next
+            if slots.contains(where: { $0.id == current }) {
+                return current
+            }
+        }
+        return current
+    }
+}
+
+/// Narrow slice for the 9-section Settings page.
+package struct SettingsPageFacts: Equatable {
+    package var preferences = PreferenceFacts()
+    package var forwarding = ForwardingFlags()
+    package var update = UpdateStatus()
+    package var updateClock = UpdateCheckTime()
+    package var crashLogPresent = false
+    package var controllerDb = ControllerDbStatus()
+    package var wake = WakeState()
+
+    package init(
+        preferences: PreferenceFacts = PreferenceFacts(),
+        forwarding: ForwardingFlags = ForwardingFlags(),
+        update: UpdateStatus = UpdateStatus(),
+        updateClock: UpdateCheckTime = UpdateCheckTime(),
+        crashLogPresent: Bool = false,
+        controllerDb: ControllerDbStatus = ControllerDbStatus(),
+        wake: WakeState = WakeState()
+    ) {
+        self.preferences = preferences
+        self.forwarding = forwarding
+        self.update = update
+        self.updateClock = updateClock
+        self.crashLogPresent = crashLogPresent
+        self.controllerDb = controllerDb
+        self.wake = wake
+    }
+}
+
+/// Narrow slice for the Setup wizard.
+package struct SetupPageFacts: Equatable {
+    package var setup: SetupWizardState?
+    package var connections = ConnectionsFacts()
+    package var binding = BindingFacts()
+    package var forwarding = ForwardingFlags()
+
+    package init(
+        setup: SetupWizardState? = nil,
+        connections: ConnectionsFacts = ConnectionsFacts(),
+        binding: BindingFacts = BindingFacts(),
+        forwarding: ForwardingFlags = ForwardingFlags()
+    ) {
+        self.setup = setup
+        self.connections = connections
+        self.binding = binding
+        self.forwarding = forwarding
+    }
+}
+
+/// Narrow slice for the Inspector page.
+package struct InspectorPageFacts: Equatable {
+    package var inspection = InputInspection.disarmed
+    package var inputPaths: [String: SlotInputPath] = [:]
+    package var outcomes = PadOutcomes()
+    package var benchRuns: [String: FeedbackTest] = [:]
+
+    package init(
+        inspection: InputInspection = .disarmed,
+        inputPaths: [String: SlotInputPath] = [:],
+        outcomes: PadOutcomes = PadOutcomes(),
+        benchRuns: [String: FeedbackTest] = [:]
+    ) {
+        self.inspection = inspection
+        self.inputPaths = inputPaths
+        self.outcomes = outcomes
+        self.benchRuns = benchRuns
+    }
+}
+
+/// Narrow slice for the Crash report page.
+package struct CrashReportFacts: Equatable {
+    package var crashLogPresent = false
+    package var crashLogText = ""
+    package var appVersion = ""
+
+    package init(crashLogPresent: Bool = false, crashLogText: String = "", appVersion: String = "") {
+        self.crashLogPresent = crashLogPresent
+        self.crashLogText = crashLogText
+        self.appVersion = appVersion
+    }
+}
+
+/// Narrow slice for the Support report page.
+package struct SupportReportFacts: Equatable {
+    package var diagnostics = DiagnosticsSnapshot()
+    package var diagnosticsEvents: [DiagnosticsEvent] = []
+    package var update = UpdateStatus()
+    package var controllerDb = ControllerDbStatus()
+    package var reportPreparation = ReportPreparationState.idle
+
+    package init(
+        diagnostics: DiagnosticsSnapshot = DiagnosticsSnapshot(),
+        diagnosticsEvents: [DiagnosticsEvent] = [],
+        update: UpdateStatus = UpdateStatus(),
+        controllerDb: ControllerDbStatus = ControllerDbStatus(),
+        reportPreparation: ReportPreparationState = .idle
+    ) {
+        self.diagnostics = diagnostics
+        self.diagnosticsEvents = diagnosticsEvents
+        self.update = update
+        self.controllerDb = controllerDb
+        self.reportPreparation = reportPreparation
+    }
+}
+
+package extension AppModel {
+
+    /// Combined snapshot of every slice for engine diagnostics / tests; views read scoped slices.
+    var shellFacts: ShellFacts {
+        get { buildShellFacts() }
+        set { applyShellFacts(newValue) }
+    }
+
+    /// Resolves any retired twin slot ID to the controller's live visible slot ID.
+    func resolveCurrentSlotId(_ slotId: String) -> String {
+        if slots.contains(where: { $0.id == slotId }) || input.slot(id: slotId) != nil {
+            return slotId
+        }
+        var current = slotId
+        var seen: Set<String> = [current]
+        while let next = slotAliases[current], seen.insert(next).inserted {
+            current = next
+            if slots.contains(where: { $0.id == current }) || input.slot(id: current) != nil {
+                return current
+            }
+        }
+        return current
+    }
+
+    var shellChromeFacts: ShellChromeFacts {
+        ShellChromeFacts(
+            wake: wakeFacts,
+            update: updateFacts,
+            preferences: preferenceFacts,
+            controllerRegistering: controllerRegistering
+        )
+    }
+
+    /// Scroll-safe grid facts isolated from 4 Hz `telemetryFacts` and 1 Hz raw-rate jitter.
+    var controllerGridFacts: ControllerSurfaceFacts {
+        ControllerSurfaceFacts(
+            telemetry: InputTelemetry(),
+            forwarding: forwardingFacts,
+            inputPaths: inputPathGridFacts,
+            directOffers: directOfferFacts,
+            controllerRegistering: controllerRegistering,
+            wake: wakeFacts
+        )
+    }
+
+    var controllerSurfaceFacts: ControllerSurfaceFacts {
+        ControllerSurfaceFacts(
+            telemetry: telemetryFacts,
+            forwarding: forwardingFacts,
+            inputPaths: inputPathFacts,
+            directOffers: directOfferFacts,
+            controllerRegistering: controllerRegistering,
+            wake: wakeFacts
+        )
+    }
+
+    var bindingPageFacts: BindingPageFacts {
+        BindingPageFacts(
+            binding: bindingFacts,
+            forwarding: forwardingFacts,
+            inputPaths: inputPathGridFacts,
+            directOffers: directOfferFacts,
+            controllerRegistering: controllerRegistering,
+            deadzones: deadzoneFacts,
+            slotAliases: slotAliases,
+            lastUsedEmulateTypes: lastUsedEmulateTypes
+        )
+    }
+
+    var settingsPageFacts: SettingsPageFacts {
+        SettingsPageFacts(
+            preferences: preferenceFacts,
+            forwarding: forwardingFacts,
+            update: updateFacts,
+            updateClock: updateClockFacts,
+            crashLogPresent: crashLogPresent,
+            controllerDb: controllerDbFacts,
+            wake: wakeFacts
+        )
+    }
+
+    var setupPageFacts: SetupPageFacts {
+        SetupPageFacts(setup: setupFacts, connections: connectionsFacts, binding: bindingFacts, forwarding: forwardingFacts)
+    }
+
+    var inspectorPageFacts: InspectorPageFacts {
+        InspectorPageFacts(
+            inspection: inspectionFacts,
+            inputPaths: inputPathFacts,
+            outcomes: outcomeFacts,
+            benchRuns: benchRunFacts
+        )
+    }
+
+    var crashReportFacts: CrashReportFacts {
+        CrashReportFacts(crashLogPresent: crashLogPresent, crashLogText: crashLogText, appVersion: updateFacts.currentVersion)
+    }
+
+    var supportReportFacts: SupportReportFacts {
+        SupportReportFacts(
+            diagnostics: diagnosticsSnapshot,
+            diagnosticsEvents: diagnosticsEvents,
+            update: updateFacts,
+            controllerDb: controllerDbFacts,
+            reportPreparation: reportPreparationFacts
+        )
+    }
+
+    /// True when at least one bound controller is live on a connected/unstable link.
+    var hasLiveStream: Bool {
+        slots.contains { slot in
+            guard let id = slot.boundConnectionId, let conn = connections.first(where: { $0.id == id }) else { return false }
+            return conn.live == .connected || conn.live == .unstable
+        }
+    }
+
+    /// Stop all active streaming sessions across Satellite and Moonlight (MenuBarExtra / Quit).
+    func stopAllStreaming() {
+        for conn in connections where conn.live == .connected || conn.live == .unstable || conn.live == .connecting {
+            disconnect(conn.id)
+        }
+    }
+}
+
 extension AppModel {
+
+    private func buildShellFacts() -> ShellFacts {
+        var facts = ShellFacts(wake: wakeFacts, update: updateFacts, crashLogPresent: crashLogPresent)
+        facts.updateClock = updateClockFacts
+        facts.preferences = preferenceFacts
+        facts.crashLogText = crashLogText
+        facts.diagnostics = diagnosticsSnapshot
+        facts.diagnosticsEvents = diagnosticsEvents
+        facts.inspection = inspectionFacts
+        facts.connections = connectionsFacts
+        facts.forwarding = forwardingFacts
+        facts.deadzones = deadzoneFacts
+        facts.telemetry = telemetryFacts
+        facts.binding = bindingFacts
+        facts.setup = setupFacts
+        facts.controllerRegistering = controllerRegistering
+        facts.inputPaths = inputPathFacts
+        facts.directOffers = directOfferFacts
+        facts.buttonCheck = buttonCheckFacts
+        facts.supportCapture = supportCaptureFacts
+        facts.controllerDb = controllerDbFacts
+        facts.outcomes = outcomeFacts
+        facts.benchRuns = benchRunFacts
+        facts.reportPreparation = reportPreparationFacts
+        return facts
+    }
+
+    private func applyShellFacts(_ next: ShellFacts) {
+        assignIfChanged(&wakeFacts, next.wake)
+        assignIfChanged(&updateFacts, next.update)
+        assignIfChanged(&updateClockFacts, next.updateClock)
+        assignIfChanged(&preferenceFacts, next.preferences)
+        assignIfChanged(&crashLogPresent, next.crashLogPresent)
+        assignIfChanged(&crashLogText, next.crashLogText)
+        assignIfChanged(&diagnosticsSnapshot, next.diagnostics)
+        assignIfChanged(&diagnosticsEvents, next.diagnosticsEvents)
+        assignIfChanged(&inspectionFacts, next.inspection)
+        assignIfChanged(&connectionsFacts, next.connections)
+        assignIfChanged(&forwardingFacts, next.forwarding)
+        assignIfChanged(&deadzoneFacts, next.deadzones)
+        assignIfChanged(&telemetryFacts, next.telemetry)
+        assignIfChanged(&bindingFacts, next.binding)
+        assignIfChanged(&setupFacts, next.setup)
+        assignIfChanged(&controllerRegistering, next.controllerRegistering)
+        assignIfChanged(&inputPathFacts, next.inputPaths)
+        assignIfChanged(&directOfferFacts, next.directOffers)
+        assignIfChanged(&buttonCheckFacts, next.buttonCheck)
+        assignIfChanged(&supportCaptureFacts, next.supportCapture)
+        assignIfChanged(&controllerDbFacts, next.controllerDb)
+        assignIfChanged(&outcomeFacts, next.outcomes)
+        assignIfChanged(&benchRunFacts, next.benchRuns)
+        assignIfChanged(&reportPreparationFacts, next.reportPreparation)
+    }
 
     func observeShellFacts() {
         refreshCrashLogPresence()
         wakeState.statePublisher
-            .sink { [weak self] wake in self?.shellFacts.wake = wake }
+            .sink { [weak self] wake in self?.wakeFacts = wake }
             .store(in: &cancellables)
         updates.statePublisher
-            .sink { [weak self] update in self?.shellFacts.update = update }
+            .sink { [weak self] update in self?.updateFacts = update }
             .store(in: &cancellables)
         observeConnectionsFacts()
         observeForwarding()
-        wifi.$anyControllerRegistering
-            .sink { [weak self] registering in self?.shellFacts.controllerRegistering = registering }
+        wifi.anyControllerRegisteringPublisher
+            .sink { [weak self] registering in self?.controllerRegistering = registering }
             .store(in: &cancellables)
         observeTelemetry()
         observeBindingFacts()
@@ -89,22 +444,20 @@ extension AppModel {
 
     /// The pages fold the global switches with each controller's own.
     private func observeForwarding() {
-        settings.objectWillChange
-            .afterMutationSettles()
-            .map { _ in () }
+        settings.changes
             .prepend(())
             .sink { [weak self] in self?.refreshForwarding() }
             .store(in: &cancellables)
     }
 
     private func refreshForwarding() {
-        shellFacts.forwarding = settings.flags
+        forwardingFacts = settings.flags
     }
 
     private func observeTelemetry() {
         telemetry.use(counts: { [weak self] in self?.inputCounts() ?? InputCounts() }, clockUs: uptimeUs)
         telemetry.statePublisher
-            .sink { [weak self] rates in self?.shellFacts.telemetry = rates }
+            .sink { [weak self] rates in self?.telemetryFacts = rates }
             .store(in: &cancellables)
     }
 
@@ -116,7 +469,13 @@ extension AppModel {
     /// The crash log is read again, for a page that shows whether it waits
     /// or what it says.
     func refreshCrashLogPresence() {
-        shellFacts.crashLogPresent = crashLog.exists
-        shellFacts.crashLogText = crashLog.read()
+        crashLogPresent = crashLog.exists
+        crashLogText = crashLog.read()
+    }
+}
+
+private func assignIfChanged<T: Equatable>(_ target: inout T, _ value: T) {
+    if target != value {
+        target = value
     }
 }

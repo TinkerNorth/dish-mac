@@ -135,7 +135,7 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
 final class MoonlightMediaPinger: @unchecked Sendable {
     static let intervalMs = 500
 
-    private final class Lane: @unchecked Sendable {
+    private final class Lane: Sendable {
         let connection: NWConnection
         init(address: String, port: UInt16) {
             connection = NWConnection(host: NWEndpoint.Host(address), port: NWEndpoint.Port(rawValue: port) ?? .any, using: .udp)
@@ -151,7 +151,7 @@ final class MoonlightMediaPinger: @unchecked Sendable {
 
     /// The lanes the SETUPs named; a port the host did not name gets none.
     init(address: String, videoPort: UInt16?, audioPort: UInt16?, payload: String) {
-        lanes = [videoPort, audioPort].compactMap { $0 }.map { Lane(address: address, port: $0) }
+        lanes = [videoPort, audioPort].compactMap(\.self).map { Lane(address: address, port: $0) }
         self.payload = payload
     }
 

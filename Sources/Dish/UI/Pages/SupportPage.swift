@@ -19,7 +19,7 @@ struct SupportPage: View {
                     optionRow(option)
                 }
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
     }
 
@@ -27,28 +27,29 @@ struct SupportPage: View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
             Text(state.eyebrow)
                 .textCase(.uppercase)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .tracking(1.3)
                 .foregroundColor(DishTheme.pulse)
             Text(state.headline)
-                .font(DishFont.title)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.onSurface)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 open(state.callToActionURL)
             } label: {
                 Label(state.callToAction, systemImage: "heart.fill")
-                    .font(DishFont.control)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onPrimary)
                     .padding(.vertical, DishSpace.s4)
                     .padding(.horizontal, DishSpace.s8)
                     .background(RoundedRectangle(cornerRadius: DishSize.chipRadius).fill(DishTheme.pulse))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DishWashButtonStyle())
             Text(state.callToActionNote)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
             Text(state.thanks)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
         }
     }
@@ -62,10 +63,10 @@ struct SupportPage: View {
                     RowText(title: option.name, detail: option.blurb)
                     Spacer()
                     Image(systemName: "arrow.up.right.square")
-                        .font(DishFont.icon)
+                        .dishFont(.body)
                         .foregroundColor(DishTheme.primary)
                 }
-                HStack(spacing: DishSpace.s8) {
+                FlowLayout(spacing: DishSpace.s8) {
                     if option.recommended {
                         eyebrow(state.recommendedLabel, colour: DishTheme.pulse)
                     }
@@ -75,14 +76,14 @@ struct SupportPage: View {
             }
             .settingsCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s1) {
             eyebrow(label, colour: DishTheme.muted)
             Text(value)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.onSurface)
         }
     }
@@ -90,7 +91,7 @@ struct SupportPage: View {
     private func eyebrow(_ text: String, colour: Color) -> some View {
         Text(text)
             .textCase(.uppercase)
-            .font(DishFont.monoChip)
+            .dishFont(.monoDetail)
             .tracking(1)
             .foregroundColor(colour)
     }

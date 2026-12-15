@@ -75,7 +75,7 @@ final class PadFeedback {
 /// game's newest light bar, player and trigger effect, and while a bench
 /// test holds one of them, the game's value waits for the test's end (the
 /// contract's bench, rules 2 and 3).
-final class FeedbackPad {
+final class FeedbackPad: @unchecked Sendable {
     let slotId: String
     private let queue: DispatchQueue
     private let actuators: FeedbackActuators

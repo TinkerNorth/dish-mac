@@ -4,205 +4,342 @@
 import DishEngine
 import SwiftUI
 
-/// Connections: the inventory of satellites. It scans as it opens; FOUND
-/// lists what the sweep heard with a Pair… button whose card opens under the
-/// row; a row leads to the Moonlight hosts page; PAIRED holds a card per
-/// remembered satellite with what it carries; an address field is the way
-/// in when discovery is dead. Forget asks first.
+/// Connections: unified Satellite PCs and Moonlight hosts under `Paired` and `Found on network`
+/// with page chrome owning Custom connection + Scan again, semantic blockers for Local Network
+/// priming/denial, and an unboxed zero-state discovery canvas (D-84).
 struct ConnectionsPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
-    @State private var draft = ""
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
+    @Environment(\.openURL) private var openURL
+
+    @State private var addingCustom = false
+    @State private var focusedPcId: String?
+
+    private let words = L10n.app
 
     private var state: ConnectionsPageState {
         let inputs = ConnectionsInputs(
             connections: model.connections,
             slots: model.slots,
-            facts: model.shellFacts.connections,
-            openPairing: model.openPairing
+            facts: model.connectionsFacts,
+            openPairing: model.openPairing,
+            discoveredConnections: model.discoveredConnections,
+            moonlightPin: model.moonlightPin
         )
-        return connectionsPageState(inputs, draft: draft)
+        return connectionsPageState(inputs, words: words)
     }
 
     var body: some View {
         let state = state
         ScrollView {
-            VStack(alignment: .leading, spacing: DishSpace.s8) {
-                ScanHeader(
-                    title: state.foundTitle,
-                    scanTitle: state.scan.title,
-                    scanEnabled: state.scan.enabled,
-                    scanning: state.scan.showsBar,
-                    scan: model.startScan
+            LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+                ConnectionsPageActionBar(
+                    customTitle: state.customConnectionTitle,
+                    scan: state.scan,
+                    openCustom: openCustomForm,
+                    scanAgain: model.scanAllConnections
                 )
-                FoundSection(state: state.found)
-                DoorRow(state: state.moonlightDoor, open: openMoonlightHosts)
-                SectionHeader(title: state.pairedTitle)
-                PairedSection(state: state.paired)
-                AddressRow(state: state.address, draft: $draft, submit: submitAddress, dismiss: model.clearAddressError)
+                if addingCustom {
+                    CustomConnectionFormCard(
+                        initialIsMoonlight: false,
+                        makeVisual: { isMoonlight, address, isSubmitting in
+                            customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
+                        },
+                        submit: { isMoonlight, address, udpPort in
+                            await submitCustomConnectionForm(model, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                        },
+                        onCancel: cancelCustomForm,
+                        onSuccess: finishCustomForm
+                    )
+                }
+                if let blocker = state.blocker {
+                    ConnectionsBlockerView(
+                        blocker: blocker,
+                        prime: model.primeLocalNetwork,
+                        openSettings: openExternalURL
+                    )
+                }
+                if let paired = state.paired {
+                    pairedSectionView(paired)
+                }
+                if let found = state.found {
+                    foundSectionView(found)
+                }
+                if let zero = state.zeroCanvas {
+                    ConnectionsZeroCanvasView(state: zero, openURL: openExternalURL)
+                }
+                if let pin = state.orphanMoonlightPin {
+                    MoonlightPinCard(
+                        state: pin.card,
+                        cancel: { model.cancelMoonlightPairing(pin.hostId) },
+                        newCode: { model.newMoonlightCode(pin.hostId) }
+                    )
+                }
             }
-            .padding(DishSpace.page)
+            .dishGridColumn()
+            .padding(.bottom, DishSize.floatingClearance)
         }
+        .focusedValue(\.focusedCardTarget, focusedTarget(in: state))
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
         .onAppear { model.pageAppeared(.connections) }
         .onDisappear { model.pageDisappeared(.connections) }
     }
 
-    private func openMoonlightHosts() {
-        navigation.send(.push(.moonlightHosts))
-    }
-
-    private func submitAddress() {
-        if model.addByAddress(.satellite, draft) {
-            draft = ""
-        }
-    }
-}
-
-/// FOUND: the sweep's empty states, or a row per satellite it heard.
-private struct FoundSection: View {
-
-    @EnvironmentObject var model: AppModel
-    let state: FoundSectionState
-
-    var body: some View {
-        switch state {
-        case let .priming(card):
-            PrimingCard(state: card, prime: model.primeLocalNetwork)
-        case let .looking(card):
-            EmptyStateCard(title: card.title, message: card.message, hint: card.hint)
-        case let .nothing(nothing):
-            NothingFoundCard(state: nothing, secondary: model.startScan)
-        case let .rows(rows):
-            ForEach(rows) { row in
-                FoundRow(state: row)
+    private func pairedSectionView(_ section: ConnectionsPairedSectionState) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            SectionHeader(title: section.title)
+            pcGrid(section.cards, rotorTitle: section.title)
+            if let pairing = section.openPairing {
+                PairingCardHost(server: pairing.server, attempt: pairing.attempt)
             }
-        }
-    }
-}
-
-/// An empty list after a sweep, with its ways forward: the app to install,
-/// the page's own second action, and System Settings once macOS refused.
-struct NothingFoundCard: View {
-
-    @Environment(\.openURL) private var openURL
-    let state: NothingFoundState
-    let secondary: () -> Void
-
-    var body: some View {
-        EmptyStateCard(title: state.card.title, message: state.card.message, hint: state.card.hint) {
-            Button(state.getApp) { open(state.getAppURL) }
-                .buttonStyle(DishOutlinedButtonStyle())
-            Button(state.secondary, action: secondary)
-                .buttonStyle(DishOutlinedButtonStyle())
-            if let link = state.settings {
-                Button(link.title) { open(link.url) }
-                    .buttonStyle(DishOutlinedButtonStyle())
+            if let pin = section.moonlightPin {
+                MoonlightPinCard(
+                    state: pin.card,
+                    cancel: { model.cancelMoonlightPairing(pin.hostId) },
+                    newCode: { model.newMoonlightCode(pin.hostId) }
+                )
             }
         }
     }
 
-    private func open(_ url: URL?) {
+    private func foundSectionView(_ section: ConnectionsFoundSectionState) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            VStack(alignment: .leading, spacing: DishSpace.s2) {
+                HStack(spacing: DishSpace.s4) {
+                    SectionHeader(title: section.title)
+                    if section.isSearching {
+                        Text(section.searchingLabel)
+                            .dishFont(.caption)
+                            .foregroundColor(DishTheme.muted)
+                    }
+                    Spacer()
+                }
+                if section.isSearching {
+                    DishBar()
+                }
+            }
+            if let emptyLine = section.emptyLine {
+                HStack(spacing: DishSpace.s4) {
+                    Text(emptyLine.text)
+                        .dishFont(.detail)
+                        .foregroundColor(DishTheme.muted)
+                    Button(emptyLine.getApp) {
+                        openExternalURL(emptyLine.getAppURL)
+                    }
+                    .buttonStyle(.link)
+                    .dishFont(.detail)
+                }
+            } else {
+                pcGrid(section.cards, rotorTitle: section.title)
+            }
+            if let pairing = section.openPairing {
+                PairingCardHost(server: pairing.server, attempt: pairing.attempt)
+            }
+            if let pin = section.moonlightPin {
+                MoonlightPinCard(
+                    state: pin.card,
+                    cancel: { model.cancelMoonlightPairing(pin.hostId) },
+                    newCode: { model.newMoonlightCode(pin.hostId) }
+                )
+            }
+        }
+    }
+
+    private func pcGrid(_ cards: [HomePcCardModel], rotorTitle: String) -> some View {
+        RovingCardGrid(
+            items: cards,
+            rotorTitle: rotorTitle,
+            itemName: \.name,
+            rotorLabel: \.statusSummary,
+            onOpen: { openPc($0.id) },
+            onFocusChange: { focusedPcId = $0 },
+            card: { card, isCurrent in
+                let groups = pcCardCommandGroups(card.commandSpec, words: words)
+                HomePcCard(
+                    visual: card.visual,
+                    buttonsFocusable: isCurrent,
+                    onOpen: { openPc(card.id) },
+                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) }
+                )
+                .cardCommands(groups) {
+                    runPcCommand($0, card: card, model: model, navigation: navigation) {
+                        model.requestForget(card.id)
+                    }
+                }
+            }
+        )
+    }
+
+    private func focusedTarget(in state: ConnectionsPageState) -> FocusedCardTarget? {
+        guard let id = focusedPcId,
+              let card = state.card(withId: id) else
+        {
+            return nil
+        }
+        let groups = pcCardCommandGroups(card.commandSpec, words: words)
+        return FocusedCardTarget(id: id, kind: .pc, groups: groups, canOpen: true) { command in
+            runPcCommand(command, card: card, model: model, navigation: navigation) {
+                model.requestForget(card.id)
+            }
+        }
+    }
+
+    private func openPc(_ connectionId: String) {
+        navigation.send(.push(.pcDetail(connectionId: connectionId)))
+    }
+
+    private func openCustomForm() {
+        addingCustom = true
+    }
+
+    private func cancelCustomForm() {
+        model.cancelCustomConnection()
+        addingCustom = false
+    }
+
+    private func finishCustomForm() {
+        addingCustom = false
+    }
+
+    private func openExternalURL(_ url: URL?) {
         if let url {
             openURL(url)
         }
     }
 }
 
-/// Why macOS is about to ask, before the first scan ever; the button runs
-/// the scan that makes it ask.
-struct PrimingCard: View {
-    let state: PrimingCardState
-    let prime: () -> Void
+private struct ConnectionsPageActionBar: View {
+    let customTitle: String
+    let scan: ConnectionsScanAction
+    let openCustom: () -> Void
+    let scanAgain: () -> Void
 
     var body: some View {
-        EmptyStateCard(title: state.title, message: state.message) {
-            Button(state.action, action: prime)
-                .buttonStyle(DishOutlinedButtonStyle())
+        HStack(spacing: DishSpace.s4) {
+            Spacer(minLength: 0)
+            Button(action: openCustom) {
+                HStack(spacing: DishSpace.s2) {
+                    Image(systemName: "plus")
+                    Text(customTitle)
+                }
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+
+            Button(action: scanAgain) {
+                HStack(spacing: DishSpace.s2) {
+                    Image(systemName: "arrow.clockwise")
+                    Text(scan.title)
+                }
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .disabled(!scan.enabled)
         }
     }
 }
 
-/// A satellite the sweep heard that nothing remembers yet; its pairing card
-/// opens under it.
-struct FoundRow: View {
-
-    @EnvironmentObject var model: AppModel
-    let state: FoundRowState
+private struct ConnectionsBlockerView: View {
+    let blocker: ConnectionsBlocker
+    let prime: () -> Void
+    let openSettings: (URL?) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
-            HStack(spacing: DishSpace.s5) {
-                BrandIcon(kind: .satellite, state: .default, size: ConnectionRowParts.glyphSize)
-                StatusDot(color: DishTheme.muted)
+            HStack(alignment: .top, spacing: DishSpace.s4) {
+                StatusDot(color: blocker.tone)
+                    .padding(.top, DishSpace.s2)
+                VStack(alignment: .leading, spacing: DishSpace.s2) {
+                    Text(title)
+                        .dishFont(.body)
+                        .foregroundColor(DishTheme.onSurface)
+                    Text(message)
+                        .dishFont(.detail)
+                        .foregroundColor(DishTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            actionButton
+        }
+        .padding(DishSpace.s6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DishTheme.surface)
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .stroke(blocker.tone, lineWidth: DishSize.hairline)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous))
+    }
+
+    private var title: String {
+        switch blocker {
+        case let .priming(title, _, _, _), let .denied(title, _, _, _): title
+        }
+    }
+
+    private var message: String {
+        switch blocker {
+        case let .priming(_, message, _, _), let .denied(_, message, _, _): message
+        }
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        switch blocker {
+        case let .priming(_, _, action, _):
+            Button(action: prime) {
+                Text(action)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        case let .denied(_, _, link, _):
+            Button {
+                openSettings(link.url)
+            } label: {
+                Text(link.title)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        }
+    }
+}
+
+private struct ConnectionsZeroCanvasView: View {
+    let state: ConnectionsZeroCanvasState
+    let openURL: (URL?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            BrandIcon(kind: .satellite, state: .default, size: DishSize.welcomeMark)
+            if state.isScanning {
+                DishBar()
+            }
+            VStack(alignment: .leading, spacing: DishSpace.s2) {
                 Text(state.title)
-                    .font(DishFont.body)
+                    .dishFont(.title3)
                     .foregroundColor(DishTheme.onSurface)
-                    .lineLimit(1)
-                Spacer()
-                Text(state.detail)
-                    .font(DishFont.monoChip)
+                Text(state.message)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
-                ChipRow(chips: state.chips)
-                Button(state.pairTitle, action: pair)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(!state.pairEnabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if let pairing = state.pairing {
-                PairingCardHost(server: pairing.server, attempt: pairing.attempt)
+            Button {
+                openURL(state.getAppURL)
+            } label: {
+                HStack(spacing: DishSpace.s1) {
+                    Text(state.getApp)
+                    Image(systemName: "arrow.up.right.square")
+                }
             }
+            .buttonStyle(.link)
+            .dishFont(.detail)
         }
-        .settingsCard()
-    }
-
-    private func pair() {
-        model.beginPairing(serverId: state.id)
-    }
-}
-
-/// A labelled doorway to another page.
-private struct DoorRow: View {
-    let state: DoorRowState
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack {
-                RowText(title: state.title, detail: state.subtitle)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(DishFont.icon)
-                    .foregroundColor(DishTheme.muted)
-            }
-            .contentShape(Rectangle())
-            .settingsCard()
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// The satellite field at the foot of the page: IPv4, optionally with a port.
-private struct AddressRow: View {
-    let state: AddressFieldState
-    @Binding var draft: String
-    let submit: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            HStack(spacing: DishSpace.s4) {
-                TextField(state.placeholder, text: $draft)
-                    .textFieldStyle(.roundedBorder)
-                    .font(DishFont.detail)
-                    .onSubmit(submit)
-                Button(state.addTitle, action: submit)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(!state.canAdd)
-            }
-            if let error = state.error {
-                ErrorBanner(message: error, onDismiss: dismiss)
-            }
-        }
+        .padding(.vertical, DishSpace.s6)
+        .frame(maxWidth: DishSize.contentMaxReading, alignment: .leading)
     }
 }

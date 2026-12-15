@@ -3,15 +3,16 @@
 
 import Foundation
 
-/// How a satellite's controller indices are handed out. A session carries
-/// up to four pads, the desktops' "slot n of 4" (the satellite itself
-/// allows sixteen); each bound pad holds the lowest index free when it
-/// bound, and keeps it until it lets go.
+/// How a satellite's controller indices are handed out. A session honours the
+/// receiver's dynamic `maxControllers` up to 16 (`D-66`); each bound pad holds
+/// the lowest index free when it bound, and keeps it until it lets go.
 public enum SatelliteSlots {
-    public static let maxPerSatellite = 4
+    public static let maxPerSatellite = ProtocolConstants.maxControllersPerConnection
 
-    /// The lowest index no bound pad holds, or nil when the satellite is full.
-    public static func lowestFreeIndex(taken: Set<Int>) -> Int? {
-        (0 ..< maxPerSatellite).first { !taken.contains($0) }
+    /// The lowest index no bound pad holds within `capacity` (clamped to
+    /// `0...maxPerSatellite`), or nil when the satellite is full.
+    public static func lowestFreeIndex(taken: Set<Int>, capacity: Int = maxPerSatellite) -> Int? {
+        let limit = min(max(capacity, 0), maxPerSatellite)
+        return (0 ..< limit).first { !taken.contains($0) }
     }
 }

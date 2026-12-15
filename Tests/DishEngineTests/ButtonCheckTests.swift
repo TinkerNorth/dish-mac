@@ -26,8 +26,8 @@ final class ButtonCheckTests: XCTestCase {
     private let host = FakePathHost()
     private let processor = GamepadInputProcessor()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         reader = FakeHidPadReader()
@@ -38,9 +38,9 @@ final class ButtonCheckTests: XCTestCase {
         paths.start(processor: processor)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// A generic pad GameController does not show, on the reader's own wiring.

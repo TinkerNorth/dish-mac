@@ -73,6 +73,8 @@ package struct SlotInputPath: Equatable {
     package var hardware: HidHardwareDetail?
     /// The IORegistry entry of the USB device that interface belongs to.
     package var usbDeviceId: UInt64?
+    /// Hardware-stable twin identity across Standard <-> Direct slot swaps.
+    package var logicalIdentity: LogicalPadIdentity?
 
     package init(source: InputSource, reason: InputSourceReason) {
         self.source = source
@@ -105,6 +107,14 @@ protocol InputPathHost: AnyObject {
     /// The controller a Direct pad's rumble and player lights ride, or none.
     func carryOutput(directSlotId: String, via gameControllerId: String?)
     func directBatteryChanged(_ slotId: String, _ battery: PadBattery)
+    /// Batches slot-list mutations during an output refresh so twin swaps never emit an empty frame.
+    func performSlotBatch(_ work: () -> Void)
+}
+
+extension InputPathHost {
+    func performSlotBatch(_ work: () -> Void) {
+        work()
+    }
 }
 
 /// A repeating main-actor timer.
@@ -183,6 +193,13 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
     private(set) var controllerIndex: ControllerIndex
     /// Each Direct lane's last write, taken from its mailbox on the ticks.
     var lastWrites: [String: DirectWriteVerdict] = [:]
+    /// Invoked inside a slot batch whenever a twin swap moves a controller from one visible slot ID to another.
+    var onTwinSlotMigrated: ((_ oldSlotId: String, _ newSlotId: String, _ identity: LogicalPadIdentity) -> Void)?
+    var lastVisibleByIdentity: [LogicalPadIdentity: String] = [:]
+    /// Monotonically assigned logical unit indices per Nintendo pad/carrier so unplugging Pad 0 never renumbers Pad 1.
+    var nintendoPadUnits: [String: Int] = [:]
+    var nintendoCarrierUnits: [String: Int] = [:]
+    var nextNintendoUnit: [UInt16: Int] = [:]
     var checkTimer: InputPathTimer?
     /// What the other threads' posts reach the paths through.
     let relay = PathsRelay()

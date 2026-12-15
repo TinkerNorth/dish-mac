@@ -8,7 +8,7 @@ extension L10n {
     // MARK: - The touchpad picker
 
     var pad: String {
-        catalog.text("Pad")
+        catalog.text("Touchpad")
     }
 
     var trackpads: String {

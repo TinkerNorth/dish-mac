@@ -9,7 +9,7 @@ import SwiftUI
 /// goes on into the setup walk.
 struct WelcomeView: View {
 
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.openURL) private var openURL
     @State private var page = 0
 
@@ -19,18 +19,25 @@ struct WelcomeView: View {
 
     var body: some View {
         let state = state
-        ZStack(alignment: .bottom) {
-            DishTheme.background
-                .ignoresSafeArea()
-            hero(state)
-                .frame(maxWidth: DishSize.welcomeColumn)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(spacing: DishSpace.page) {
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                ScrollView {
+                    hero(state)
+                        .frame(maxWidth: DishSize.welcomeColumn)
+                        .padding(DishSpace.page)
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                }
+            }
+            VStack(spacing: DishSpace.s6) {
                 StepPips(pips: state.dots)
                 bar(state)
             }
-            .padding(DishSpace.page)
+            .frame(maxWidth: DishSize.contentMaxReading)
+            .padding(.horizontal, DishSpace.page)
+            .padding(.vertical, DishSpace.s8)
+            .frame(maxWidth: .infinity)
         }
+        .background(DishTheme.background.ignoresSafeArea())
         .onExitCommand(perform: skip)
     }
 
@@ -41,17 +48,19 @@ struct WelcomeView: View {
             }
             SectionHeader(title: state.eyebrow)
             Text(state.title)
-                .font(DishFont.pageTitle)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.onSurface)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text(state.body)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let download = state.download {
                 Button(download.title) { open(download.url) }
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         }
     }
@@ -60,15 +69,22 @@ struct WelcomeView: View {
         HStack(spacing: DishSpace.s4) {
             if let back = state.back {
                 Button(back, action: goBack)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             Spacer()
             Button(state.skip, action: skip)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .keyboardShortcut(.cancelAction)
-            Button(state.primary, action: primary)
-                .buttonStyle(DishOutlinedButtonStyle())
-                .keyboardShortcut(.defaultAction)
+            Button(action: primary) {
+                Text(state.primary)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .keyboardShortcut(.defaultAction)
         }
     }
 

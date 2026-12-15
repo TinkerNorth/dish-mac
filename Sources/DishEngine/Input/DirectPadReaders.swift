@@ -42,4 +42,26 @@ final class DirectPadReaders: HidPadReading {
             reader.useServedModels(served)
         }
     }
+
+    func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void) {
+        Self.checkNext(in: readers, from: 0, completion: completion)
+    }
+
+    private static func checkNext(
+        in readers: [any HidPadReading],
+        from index: Int,
+        completion: @escaping @Sendable (InputMonitoringAccess?) -> Void
+    ) {
+        guard index < readers.count else {
+            completion(nil)
+            return
+        }
+        readers[index].checkInputMonitoringAccess { access in
+            if let access {
+                completion(access)
+            } else {
+                checkNext(in: readers, from: index + 1, completion: completion)
+            }
+        }
+    }
 }

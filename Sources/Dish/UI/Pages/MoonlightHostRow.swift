@@ -10,7 +10,7 @@ import SwiftUI
 /// card while it pairs.
 struct MoonlightHostRow: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let state: MoonlightHostRowState
 
     var body: some View {
@@ -18,7 +18,7 @@ struct MoonlightHostRow: View {
             header
             if let line = state.statusLine {
                 Text(line)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
             if let app = state.app {
@@ -28,7 +28,8 @@ struct MoonlightHostRow: View {
                 Spacer()
                 ForEach(state.actions) { action in
                     Button(action.title) { model.perform(action.kind, onHost: state.id) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                         .disabled(!action.enabled)
                 }
                 if let menu = state.menu {
@@ -45,22 +46,22 @@ struct MoonlightHostRow: View {
     private var header: some View {
         HStack(spacing: DishSpace.s5) {
             Image(systemName: "desktopcomputer")
-                .font(DishFont.title)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.muted)
                 .frame(width: ConnectionRowParts.glyphSize, height: ConnectionRowParts.glyphSize)
             StatusDot(color: state.dot)
             VStack(alignment: .leading, spacing: DishSpace.s1) {
                 Text(state.title)
-                    .font(DishFont.body)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onSurface)
                     .lineLimit(1)
                 Text(state.kindLine)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
             Spacer()
             Text(state.address)
-                .font(DishFont.monoChip)
+                .dishFont(.monoDetail, tabular: true)
                 .foregroundColor(DishTheme.muted)
             ChipRow(chips: state.chips)
         }
@@ -91,13 +92,13 @@ struct MoonlightAppPicker: View {
     private static let pickerWidth: CGFloat = 220
 
     private var selection: Binding<String> {
-        Binding(get: picked, set: pick)
+        Binding(get: { picked() }, set: { pick($0) })
     }
 
     var body: some View {
         HStack(spacing: DishSpace.s4) {
             Text(state.label)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
             Picker(state.label, selection: selection) {
                 ForEach(state.options) { option in
@@ -109,7 +110,7 @@ struct MoonlightAppPicker: View {
             .frame(maxWidth: Self.pickerWidth)
             if let note = state.note {
                 Text(note)
-                    .font(DishFont.microRegular)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
         }
@@ -124,7 +125,7 @@ struct MoonlightAppPicker: View {
 /// user types it into the host's own page, and the card waits on that. It
 /// goes when the host paired or refused; Cancel ends the exchange with
 /// nothing written, and New code mints another.
-private struct MoonlightPinCard: View {
+struct MoonlightPinCard: View {
     let state: MoonlightPinCardState
     let cancel: () -> Void
     let newCode: () -> Void
@@ -134,10 +135,10 @@ private struct MoonlightPinCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             Text(state.title)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             Text(state.prompt)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             PinCells(digits: state.cells, stroke: DishTheme.outline, ink: DishTheme.primary)
@@ -146,13 +147,15 @@ private struct MoonlightPinCard: View {
             HStack(spacing: DishSpace.s5) {
                 DishBar(width: Self.barWidth)
                 Text(state.waiting)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
                 Spacer()
                 Button(state.cancel, action: cancel)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(state.newCode, action: newCode)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         }
         .padding(DishSpace.s6)

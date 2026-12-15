@@ -2,11 +2,11 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // Lock-free loads, stores and read-modify-writes on words the engine
-// allocates, for the hot paths: macOS 13 has no Swift Synchronization module.
-// Each function is one C11 atomic operation (clang's builtins) on a naturally
-// aligned word at a stable address; the name says its memory order when it is
-// not the default: acquire for a load, release for a store, acquire-release
-// for the rest.
+// allocates, for the hot paths: macOS 14 has no Swift Synchronization module
+// (introduced in macOS 15). Each function is one C11 atomic operation (clang's
+// builtins) on a naturally aligned word at a stable address; the name says its
+// memory order when it is not the default: acquire for a load, release for a
+// store, acquire-release for the rest.
 
 #ifndef DISH_ATOMICS_H
 #define DISH_ATOMICS_H
@@ -56,12 +56,21 @@ static inline bool dish_atomic_compare_exchange_i32(int32_t *word, int32_t expec
     return __atomic_compare_exchange_n(word, &expected, desired, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
 }
 
+static inline int32_t dish_atomic_load_i32(const int32_t *word) {
+    return __atomic_load_n(word, __ATOMIC_ACQUIRE);
+}
+
 static inline int32_t dish_atomic_load_relaxed_i32(const int32_t *word) {
     return __atomic_load_n(word, __ATOMIC_RELAXED);
 }
 
 static inline void dish_atomic_store_i32(int32_t *word, int32_t value) {
     __atomic_store_n(word, value, __ATOMIC_RELEASE);
+}
+
+/// Adds `delta` and returns the value before it.
+static inline int32_t dish_atomic_fetch_add_i32(int32_t *word, int32_t delta) {
+    return __atomic_fetch_add(word, delta, __ATOMIC_ACQ_REL);
 }
 
 /// Orders the loads before it ahead of every load and store after it.

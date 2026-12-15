@@ -12,7 +12,7 @@ import SwiftUI
 /// person presses Send in their mail app.
 struct SupportReportPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     @Environment(\.diagnosticsMailer) private var mailer
     @Environment(\.pasteboard) private var pasteboard
     @State private var form: SupportReportForm
@@ -27,7 +27,7 @@ struct SupportReportPage: View {
     }
 
     private var state: SupportReportPageState {
-        supportReportPageState(form: form, facts: model.shellFacts, mail: model.diagnosticsMailFacts)
+        supportReportPageState(form: form, facts: model.supportReportFacts, mail: model.diagnosticsMailFacts)
     }
 
     var body: some View {
@@ -35,7 +35,7 @@ struct SupportReportPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DishSpace.s8) {
                 Text(state.intro)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 fields(state)
@@ -45,7 +45,7 @@ struct SupportReportPage: View {
                     previewBlock(preview)
                 }
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
         .onAppear { model.pageAppeared(.supportReport) }
         .onDisappear { model.pageDisappeared(.supportReport) }
@@ -63,7 +63,7 @@ struct SupportReportPage: View {
             .fixedSize()
             label(state.textLabel)
             TextEditor(text: $form.text)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .frame(minHeight: DishSize.reportTextHeight)
                 .overlay(RoundedRectangle(cornerRadius: DishSize.chipRadius).stroke(DishTheme.cardStroke, lineWidth: DishSize.hairline))
             label(state.controllerLabel)
@@ -82,12 +82,12 @@ struct SupportReportPage: View {
             SectionHeader(title: state.holdsTitle)
             ForEach(state.holds, id: \.self) { line in
                 Text(line)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.onSurface)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(state.never)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -95,28 +95,35 @@ struct SupportReportPage: View {
 
     private func actions(_ state: SupportReportPageState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
-            HStack(spacing: DishSpace.s4) {
+            FlowLayout(spacing: DishSpace.s4) {
                 Button(previewToggleText(showing: preview != nil)) { togglePreview(state) }
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .disabled(!state.canContinue)
-                Button(state.continueLabel) { continueInMail(state) }
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .disabled(!state.canContinue)
-                Spacer(minLength: 0)
+                Button {
+                    continueInMail(state)
+                } label: {
+                    Text(state.continueLabel)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .disabled(!state.canContinue)
             }
             if let preparing = state.preparing {
                 Text(preparing)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
             if failed {
                 Text(words.diagnosticsFileFailed)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.error)
             }
             if let noMail {
                 Text(noMail)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -127,7 +134,7 @@ struct SupportReportPage: View {
     private func previewBlock(_ text: String) -> some View {
         ScrollView {
             Text(text)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.onSurface)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -140,13 +147,13 @@ struct SupportReportPage: View {
 
     private func label(_ text: String) -> some View {
         Text(text)
-            .font(DishFont.caption)
+            .dishFont(.caption)
             .foregroundColor(DishTheme.muted)
     }
 
     /// The picker shows the suggestion resolved; a pick replaces it.
     private func controllerBinding(_ state: SupportReportPageState) -> Binding<ReportControllerChoice> {
-        Binding(get: { state.controllerSelection }, set: pickController)
+        Binding(get: { state.controllerSelection }, set: { pickController($0) })
     }
 
     private func pickController(_ choice: ReportControllerChoice) {

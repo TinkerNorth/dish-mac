@@ -30,8 +30,8 @@ final class InputPathsTests: XCTestCase {
     private var records: [InputPathRecord] = []
     private var bag = Set<AnyCancellable>()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         reader = FakeHidPadReader()
@@ -41,10 +41,10 @@ final class InputPathsTests: XCTestCase {
         paths = makePaths()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         bag.removeAll()
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func makePaths() -> InputPaths {

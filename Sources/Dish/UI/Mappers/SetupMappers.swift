@@ -12,8 +12,42 @@ import SwiftUI
 struct SetupInputs {
     let slots: [ControllerSlot]
     let connections: [ConnectionSummary]
-    let facts: ShellFacts
+    let facts: SetupPageFacts
     let openPairing: OpenPairing?
+    let moonlightPin: MoonlightPinPrompt?
+
+    init(
+        slots: [ControllerSlot],
+        connections: [ConnectionSummary],
+        facts: SetupPageFacts,
+        openPairing: OpenPairing?,
+        moonlightPin: MoonlightPinPrompt? = nil
+    ) {
+        self.slots = slots
+        self.connections = connections
+        self.facts = facts
+        self.openPairing = openPairing
+        self.moonlightPin = moonlightPin
+    }
+
+    init(
+        slots: [ControllerSlot],
+        connections: [ConnectionSummary],
+        facts: ShellFacts,
+        openPairing: OpenPairing?,
+        moonlightPin: MoonlightPinPrompt? = nil
+    ) {
+        self.slots = slots
+        self.connections = connections
+        self.facts = SetupPageFacts(
+            setup: facts.setup,
+            connections: facts.connections,
+            binding: facts.binding,
+            forwarding: facts.forwarding
+        )
+        self.openPairing = openPairing
+        self.moonlightPin = moonlightPin
+    }
 }
 
 /// The desktops' setup wizard: the stages and their pips, one step's
@@ -77,9 +111,15 @@ struct SetupPadRow: Equatable, Identifiable {
     let look: SelectionLook
 }
 
+struct ActiveMoonlightPinState: Equatable {
+    let hostId: String
+    let card: MoonlightPinCardState
+}
+
 struct SetupDestinationStep: Equatable {
     let heading: SetupHeading
     let foundTitle: String
+    let customConnectionTitle: String
     let scan: ScanControlState
     /// Before the first scan ever: why macOS is about to ask.
     let priming: PrimingCardState?
@@ -87,7 +127,12 @@ struct SetupDestinationStep: Equatable {
     let found: [FoundRowState]
     let moonlightTitle: String
     let moonlight: [DestinationRowState]
-    /// Nothing to pick and nothing heard.
+    let moonlightFound: [MoonlightHostRowState]
+    let moonlightPin: ActiveMoonlightPinState?
+    let showsMoonlightSection: Bool
+    /// Searching with no hosts known yet.
+    let looking: LookingForPcsState?
+    /// Nothing to pick and not scanning.
     let empty: NothingFoundState?
     let footnote: String
     let getApp: SettingsLinkState
@@ -291,6 +336,42 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
     let facts = inputs.facts.connections
     let slot = inputs.slots.first { $0.id == draft.slotId } ?? ControllerSlot(id: draft.slotId, name: draft.slotId)
     let paired = destinationSection(slot, draft: draft, connections: inputs.connections, words: words)
+    let found = setupSatelliteFoundRows(inputs, facts: facts, words: words)
+    let moonlightFound = setupMoonlightFoundRows(inputs, words: words)
+    let moonlightPin = setupInlineMoonlightPin(inputs, moonlightFound: moonlightFound, words: words)
+    let nothingToPick = paired.satellites.isEmpty && paired.moonlight.isEmpty && found.isEmpty && moonlightFound.isEmpty
+    let isSearching = facts.localNetworkPrimed && !facts.localNetworkDenied && (facts.scanning || facts.discoveryActive)
+    let showsMoonlight = !paired.moonlight.isEmpty || !moonlightFound.isEmpty || moonlightPin != nil
+    let subtitle = isSearching ? words.scanningYourWifiForASatellite : words.pickThePcThisControllerShouldDrive
+    return SetupDestinationStep(
+        heading: SetupHeading(title: words.whichPc, subtitle: subtitle),
+        foundTitle: words.foundOnNetwork,
+        customConnectionTitle: words.customConnection,
+        scan: scanControl(
+            scanning: facts.scanning,
+            discoveryActive: facts.discoveryActive,
+            hasAnyPcs: !nothingToPick,
+            denied: facts.localNetworkDenied,
+            primed: facts.localNetworkPrimed,
+            idleTitle: words.rescan,
+            words: words
+        ),
+        priming: primingCard(facts, words: words),
+        satellites: paired.satellites,
+        found: found,
+        moonlightTitle: paired.moonlightTitle,
+        moonlight: paired.moonlight,
+        moonlightFound: moonlightFound,
+        moonlightPin: moonlightPin,
+        showsMoonlightSection: showsMoonlight,
+        looking: nothingToPick && isSearching ? setupLookingCard(facts, words: words) : nil,
+        empty: nothingToPick && facts.localNetworkPrimed && !isSearching ? noPcsFound(facts, words: words) : nil,
+        footnote: found.isEmpty && moonlightFound.isEmpty ? words.dontSeeYourPc : words.pairingIsOneTime,
+        getApp: SettingsLinkState(title: words.getSatellite, url: URL(string: DishLinks.satellite))
+    )
+}
+
+private func setupSatelliteFoundRows(_ inputs: SetupInputs, facts: ConnectionsFacts, words: L10n) -> [FoundRowState] {
     let satellites = inputs.connections.filter { $0.kind == .satellite }
     let connectionsInputs = ConnectionsInputs(
         connections: inputs.connections,
@@ -298,23 +379,40 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
         facts: facts,
         openPairing: inputs.openPairing
     )
-    let found = foundServers(facts.discovered, known: satellites).map { foundRow($0, connectionsInputs, words: words) }
-    let nothingToPick = paired.satellites.isEmpty && paired.moonlight.isEmpty && found.isEmpty
-    let settled = facts.localNetworkPrimed && !facts.scanning
-    let nothing = nothingToPick && settled
-    let subtitle = facts.scanning ? words.scanningYourWifiForASatellite : words.pickThePcThisControllerShouldDrive
-    return SetupDestinationStep(
-        heading: SetupHeading(title: words.whichPc, subtitle: subtitle),
-        foundTitle: words.found,
-        scan: ScanControlState(title: facts.scanning ? words.scanning : words.rescan, enabled: !facts.scanning, showsBar: facts.scanning),
-        priming: primingCard(facts, words: words),
-        satellites: paired.satellites,
-        found: found,
-        moonlightTitle: paired.moonlightTitle,
-        moonlight: paired.moonlight,
-        empty: nothing ? noPcsFound(facts, words: words) : nil,
-        footnote: found.isEmpty ? words.dontSeeYourPc : words.pairingIsOneTime,
-        getApp: SettingsLinkState(title: words.getSatellite, url: URL(string: DishLinks.satellite))
+    return foundServers(facts.discovered, known: satellites).map { foundRow($0, connectionsInputs, words: words) }
+}
+
+private func setupMoonlightFoundRows(_ inputs: SetupInputs, words: L10n) -> [MoonlightHostRowState] {
+    let facts = inputs.facts.connections
+    return moonlightRows(known: inputs.connections, discovered: facts.moonlight.discovered).compactMap { row in
+        guard case let .discovered(host) = row else { return nil }
+        return discoveredHostRow(host, pairingInFlight: facts.moonlight.pairingInFlight, pin: inputs.moonlightPin, words: words)
+    }
+}
+
+private func setupInlineMoonlightPin(
+    _ inputs: SetupInputs,
+    moonlightFound: [MoonlightHostRowState],
+    words: L10n
+) -> ActiveMoonlightPinState? {
+    guard let prompt = inputs.moonlightPin,
+          !moonlightFound.contains(where: { $0.id == prompt.host.id }),
+          let card = pinCard(on: prompt.host.id, prompt, words: words) else
+    {
+        return nil
+    }
+    return ActiveMoonlightPinState(hostId: prompt.host.id, card: card)
+}
+
+private func setupLookingCard(_ facts: ConnectionsFacts, words: L10n) -> LookingForPcsState {
+    LookingForPcsState(
+        title: words.lookingForPcsOnYourNetwork,
+        message: words.scanningYourWifiForASatellite,
+        getApp: words.getSatellite,
+        getAppURL: URL(string: DishLinks.satellite),
+        customAction: words.customConnection,
+        scanAction: words.rescan,
+        scanEnabled: !facts.scanning
     )
 }
 
@@ -325,7 +423,8 @@ private func noPcsFound(_ facts: ConnectionsFacts, words: L10n) -> NothingFoundS
         card: card,
         getApp: words.getSatellite,
         getAppURL: URL(string: DishLinks.satellite),
-        secondary: words.rescan
+        secondary: words.rescan,
+        customAction: words.customConnection
     )
     nothing.settings = localNetworkSettings(denied: facts.localNetworkDenied, words: words)
     return nothing

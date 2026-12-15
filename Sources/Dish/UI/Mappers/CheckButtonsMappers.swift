@@ -42,8 +42,8 @@ struct RemapRowState: Equatable, Identifiable {
     let ink: Color
 }
 
-func checkButtonsPageState(slotId: String, facts: ShellFacts, words: L10n = .app) -> CheckButtonsPageState {
-    guard let check = facts.buttonCheck, check.slotId == slotId else { return CheckButtonsPageState(content: .waiting) }
+func checkButtonsPageState(slotId: String, buttonCheck: ButtonCheckFacts?, words: L10n = .app) -> CheckButtonsPageState {
+    guard let check = buttonCheck, check.slotId == slotId else { return CheckButtonsPageState(content: .waiting) }
     switch check.phase {
     case .missing:
         return CheckButtonsPageState(content: .missing(title: words.noControllersConnected, body: words.connectTheControllerToCheck))
@@ -52,6 +52,10 @@ func checkButtonsPageState(slotId: String, facts: ShellFacts, words: L10n = .app
     case let .walking(walk):
         return CheckButtonsPageState(content: .walking(checkButtonsWalk(walk, name: check.name, words: words)))
     }
+}
+
+func checkButtonsPageState(slotId: String, facts: ShellFacts, words: L10n = .app) -> CheckButtonsPageState {
+    checkButtonsPageState(slotId: slotId, buttonCheck: facts.buttonCheck, words: words)
 }
 
 func checkButtonsWalk(_ walk: RemapAssignState, name: String, words: L10n = .app) -> CheckButtonsWalkState {

@@ -30,18 +30,16 @@ struct ControllerCard: View {
             HStack(spacing: DishSpace.s4) {
                 StatusDot(color: state.dot)
                 Text(state.name)
-                    .font(DishFont.body)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onSurface)
                     .lineLimit(1)
                 if let player = state.path?.player {
                     Text(player)
-                        .font(DishFont.monoChip)
+                        .dishFont(.monoDetail)
                         .foregroundColor(DishTheme.muted)
                 }
                 Spacer(minLength: DishSpace.s4)
-                Text(state.link)
-                    .font(DishFont.mono)
-                    .foregroundColor(DishTheme.muted)
+                ControllerCardLinkLeaf(slotId: state.id, family: state.family)
                 binding
                 if !state.menu.isEmpty {
                     menu
@@ -55,31 +53,30 @@ struct ControllerCard: View {
                     Button(action: checkButtons) {
                         CapabilityChip(text: layout.text, look: layout.look, help: layout.help)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(DishWashButtonStyle())
                     .accessibilityHint(layout.help)
                 }
                 if let mic = state.mic {
                     Button(mic.title, action: toggleMic)
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                         .help(mic.help)
                         .accessibilityLabel(mic.help)
                 }
-                if let motion = state.motionRate {
-                    Text(motion)
-                        .font(DishFont.mono)
-                        .foregroundColor(DishTheme.muted)
-                }
+                ControllerCardMotionLeaf(slotId: state.id, hasMotion: state.hasMotion)
             }
             if let path = state.path {
                 PadPathSection(state: path, actions: pathActions)
             }
             Button(state.deadZones, action: openDeadZones)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         }
         .padding(DishSpace.s6)
         .background(DishTheme.surface)
-        .overlay(RoundedRectangle(cornerRadius: DishSize.cardRadius).stroke(state.stroke, lineWidth: DishSize.hairline))
-        .animation(.easeOut(duration: 0.2), value: state.stroke)
+        .overlay {
+            ControllerCardReportingBorderLeaf(slotId: state.id)
+        }
         .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius))
     }
 
@@ -88,13 +85,15 @@ struct ControllerCard: View {
         switch state.binding {
         case let .bound(title):
             Button(title, action: configure)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         case let .unbound(label, action):
             Text(label)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             Button(action, action: configure)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         }
     }
 
@@ -105,7 +104,7 @@ struct ControllerCard: View {
             }
         } label: {
             Image(systemName: "ellipsis.circle")
-                .font(DishFont.icon)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.primary)
         }
         .menuStyle(.borderlessButton)

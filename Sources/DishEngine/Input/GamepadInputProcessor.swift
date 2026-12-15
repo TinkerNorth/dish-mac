@@ -10,7 +10,7 @@ import Foundation
 /// makes a pad's feed when the pad attaches, keeps the dead zones and the
 /// routes the main actor resolved, and reads the records for the inspector
 /// and the telemetry. No framework imports and no sockets.
-final class GamepadInputProcessor: @unchecked Sendable {
+final class GamepadInputProcessor: Sendable {
 
     /// The XUSB button bits, identical across every Dish client.
     enum Buttons {

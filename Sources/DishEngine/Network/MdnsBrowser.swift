@@ -26,6 +26,15 @@ enum MdnsBrowser {
         }
     }
 
+    static func browseContinuously(
+        onUpdate: @escaping @Sendable ([DiscoveredServer], Bool) -> Void
+    ) -> DiscoveryBrowseHandle {
+        BonjourScan.browseContinuously(serviceType: serviceType, txtKeys: txtKeys, onUpdate: onUpdate) { name, host, txt in
+            let server = makeServer(name: name, host: host, txt: txt)
+            return (server.id, server)
+        }
+    }
+
     static func makeServer(name: String, host: String, txt: [String: String]) -> DiscoveredServer {
         DiscoveredServer(
             name: name.isEmpty ? host : name,

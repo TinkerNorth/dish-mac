@@ -91,7 +91,7 @@ final class LockLawTests: XCTestCase {
         let finished = AtomicBool(false)
         startMoonlightProducer(rig, group: group)
         startHostEvents(host, controller: rig.padNumbers[0], group: group)
-        group.notify(queue: .global()) { finished.set(true) }
+        group.notify(queue: .main) { finished.set(true) }
         var tick = 0
         let giveUp = Date().addingTimeInterval(LockLawRun.limitSeconds)
         while tick < LockLawRun.mainTicks || !finished.get(), Date() < giveUp {

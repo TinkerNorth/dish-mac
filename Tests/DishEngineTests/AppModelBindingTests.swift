@@ -26,8 +26,8 @@ final class AppModelBindingTests: XCTestCase {
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
     private let pad = GameControllerInput.Slot(id: "pad", name: "DualSense", capabilities: .none, battery: nil, family: .dualSense)
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -42,10 +42,10 @@ final class AppModelBindingTests: XCTestCase {
         model.input.slots = [pad]
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var facts: BindingFacts {
@@ -216,6 +216,58 @@ final class AppModelBindingTests: XCTestCase {
         model.wifi.disconnect(id: server.id)
     }
 
+    func testCancellingDuringApplyingOnHostUnbindsNewlyCreatedBindingAndIgnoresLateReply() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await liveSatellite(satellite)
+        open()
+        model.editBinding(.chooseDestination(server.id))
+        model.editBinding(.setRumble(false))
+        try model.applyBinding(XCTUnwrap(facts.draft))
+        XCTAssertEqual(facts.progress, .running(.applyingOnHost))
+        XCTAssertEqual(model.hub.bindings[pad.id], server.id)
+
+        model.cancelApply()
+        XCTAssertEqual(facts.progress, .failed(.cancelled))
+        XCTAssertNil(model.hub.bindings[pad.id], "newly created binding is unbound on cancel")
+        XCTAssertNil(model.wifi.get(server.id)?.controllerIndex(of: pad.id))
+        XCTAssertTrue(model.slotPreferences.preferences(for: pad.id).rumble, "switches revert to replaced state")
+        XCTAssertEqual(facts.draft.map(isDirty), true, "the draft remains editable")
+
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(facts.progress, .failed(.cancelled), "bindingWatch stopped listening")
+        model.wifi.disconnect(id: server.id)
+    }
+
+    func testCancellingReapplyDuringApplyingOnHostCancelsResendTaskAndRestoresReplacedChoice() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await liveSatellite(satellite)
+        model.bind(slotId: pad.id, connectionId: server.id)
+        model.setEmulatedType(slotId: pad.id, type: 1)
+        let applied = await waitUntil { self.model.wifi.get(server.id)?.isSlotApplied(self.pad.id) == true }
+        XCTAssertTrue(applied)
+
+        open()
+        model.editBinding(.chooseType(2))
+        model.editBinding(.setMotion(false))
+        try model.applyBinding(XCTUnwrap(facts.draft))
+        XCTAssertEqual(facts.progress, .running(.applyingOnHost))
+        let resendTask = model.applyResendTask
+
+        model.cancelApply()
+        XCTAssertEqual(facts.progress, .failed(.cancelled))
+        XCTAssertTrue(resendTask?.isCancelled ?? true)
+        XCTAssertNil(model.applyResendTask)
+        XCTAssertEqual(model.hub.bindings[pad.id], server.id)
+        XCTAssertEqual(model.wifi.typeOverrides.typeFor(SlotKey(connectionId: server.id, slotId: pad.id)), 1)
+        XCTAssertTrue(model.slotPreferences.preferences(for: pad.id).motion)
+
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(facts.progress, .failed(.cancelled))
+        model.wifi.disconnect(id: server.id)
+    }
+
     func testAPadThatLeftFailsTheApply() throws {
         rememberHost()
         open()
@@ -256,6 +308,47 @@ final class AppModelBindingTests: XCTestCase {
         model.settings.motionEnabled = false
         let drawn = await waitUntil { self.model.shellFacts.forwarding.motion == false }
         XCTAssertTrue(drawn, "the pages fold the global switches from the facts")
+    }
+
+    // MARK: - D-82 Unified flow: smart pre-selection, D-005 recall & immediate switches
+
+    func testSmartPreselectionPicksSingleReadyPcWithoutArmingLeaveGuard() throws {
+        rememberHost()
+        model.moonlight.mergeDiscovered(host)
+        XCTAssertEqual(model.hub.summary(host.id)?.live, .ready)
+        model.pageAppeared(.controller(slotId: pad.id))
+        let draft = try XCTUnwrap(facts.draft)
+        XCTAssertNil(draft.original.connectionId)
+        XCTAssertEqual(draft.current.connectionId, host.id)
+        XCTAssertFalse(isDirty(draft))
+        XCTAssertTrue(canApply(draft))
+        model.pageDisappeared(.controller(slotId: pad.id))
+    }
+
+    func testD005RemembersLastUsedEmulatedTypePerPcAcrossReopenAndSwitch() {
+        rememberHost()
+        rememberDen()
+        model.bind(slotId: pad.id, connectionId: host.id)
+        model.setEmulatedType(slotId: pad.id, type: 2)
+        XCTAssertEqual(model.lastUsedEmulateTypes[SlotKey(connectionId: host.id, slotId: pad.id)], 2)
+        model.unbind(slotId: pad.id)
+        model.pageAppeared(.controller(slotId: pad.id))
+        model.editBinding(.chooseDestination(den.id))
+        model.editBinding(.chooseDestination(host.id))
+        XCTAssertEqual(facts.draft?.current.emulatedType, 2)
+        model.pageDisappeared(.controller(slotId: pad.id))
+    }
+
+    func testImmediateFunctionSwitchWhileDraftOpenIsNotOverwrittenByApplyBinding() throws {
+        rememberHost()
+        model.bind(slotId: pad.id, connectionId: host.id)
+        model.pageAppeared(.controller(slotId: pad.id))
+        model.setSlotSwitch(.motion, on: false, slotId: pad.id)
+        let draft = try XCTUnwrap(facts.draft)
+        XCTAssertFalse(draft.current.motion)
+        model.applyBinding(draft)
+        XCTAssertFalse(model.slotPreferences.preferences(for: pad.id).motion)
+        model.pageDisappeared(.controller(slotId: pad.id))
     }
 }
 

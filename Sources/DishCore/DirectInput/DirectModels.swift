@@ -296,5 +296,5 @@ public func directModel(gameControllerCategory category: String) -> DirectModel?
 
 /// The fleet's `usb_path_choices` key: "vvvv:pppp" in lowercase hex.
 public func usbPathKey(vendorId: UInt16, productId: UInt16) -> String {
-    String(format: "%04x:%04x", UInt32(vendorId), UInt32(productId))
+    String(format: "%04x:%04x", locale: Locale(identifier: "en_US_POSIX"), UInt32(vendorId), UInt32(productId))
 }

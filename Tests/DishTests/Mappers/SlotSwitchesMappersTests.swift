@@ -45,7 +45,7 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertEqual(rumble.help, "Turned off for this controller. Click to turn it on for this controller.")
         XCTAssertEqual(
             try chip("Touchpad", in: chips).help,
-            "Touchpad detected — forwarding to the host is on Click to turn it off for this controller."
+            "Touchpad detected: forwarding to the host is on Click to turn it off for this controller."
         )
     }
 
@@ -193,7 +193,7 @@ final class SlotSwitchesMappersTests: XCTestCase {
     func testThePickerOffersTheMouseOnlyWithTheHostsWord() {
         var bound = slot()
         bound.boundConnectionId = "sat"
-        XCTAssertEqual(touchpadPickOptions(bound).map(\.label), ["Off", "Pad", "Mouse"])
+        XCTAssertEqual(touchpadPickOptions(bound).map(\.label), ["Off", "Touchpad", "Mouse"])
         XCTAssertEqual(touchpadPickOptions(bound).map(\.enabled), [true, true, false], "an unprobed host has not spoken")
         bound.hostProbe = probed(mouseControl: true)
         XCTAssertEqual(touchpadPickOptions(bound).map(\.enabled), [true, true, true])
@@ -212,15 +212,15 @@ final class SlotSwitchesMappersTests: XCTestCase {
     func testASteamControllersPickerIsTitledForItsTrackpadsAndListsItsModelsChoices() {
         let pad2015 = steamSlot(.rightStickByDefault)
         XCTAssertEqual(touchpadPickTitle(pad2015), "Trackpads")
-        XCTAssertEqual(touchpadPickOptions(pad2015).map(\.label), ["Right stick", "Pad", "Mouse", "Off"])
+        XCTAssertEqual(touchpadPickOptions(pad2015).map(\.label), ["Right stick", "Touchpad", "Mouse", "Off"])
         XCTAssertEqual(touchpadPickOptions(pad2015).map(\.enabled), [true, true, false, true], "the stick needs no host's word")
         XCTAssertEqual(
             touchpadPickOptions(steamSlot(.twoPads)).map(\.label),
-            ["Pad", "Mouse", "Off"],
+            ["Touchpad", "Mouse", "Off"],
             "a real right stick leaves no stick pick"
         )
         XCTAssertEqual(touchpadPickTitle(slot()), "Touchpad")
-        XCTAssertEqual(touchpadPickOptions(slot()).map(\.label), ["Off", "Pad", "Mouse"], "every other pad keeps today's picker")
+        XCTAssertEqual(touchpadPickOptions(slot()).map(\.label), ["Off", "Touchpad", "Mouse"], "every other pad keeps today's picker")
     }
 
     func testTheConfigurePageShowsASteamControllersPickInForceUnderTheTrackpadsTitle() {
@@ -238,6 +238,6 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertEqual(trackpads.switch, .touchpad)
         let asPad = try chip("Trackpads", in: capabilityChips(for: steamSlot(.twoPads, SlotPreferences(touchpad: .pad)), ForwardingFlags()))
         XCTAssertTrue(asPad.on)
-        XCTAssertEqual(asPad.help, "Trackpads detected — forwarding to the host is on Click to turn it off for this controller.")
+        XCTAssertEqual(asPad.help, "Trackpads detected: forwarding to the host is on Click to turn it off for this controller.")
     }
 }

@@ -15,17 +15,17 @@ struct ErrorBanner: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundColor(DishTheme.error)
             Text(message)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.onSurface)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(DishFont.closeGlyph)
+                    .dishFont(.caption, weight: .bold)
                     .foregroundColor(DishTheme.muted)
                     .padding(4)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DishWashButtonStyle())
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)

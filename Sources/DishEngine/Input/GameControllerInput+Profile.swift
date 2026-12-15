@@ -5,14 +5,6 @@ import DishCore
 import Foundation
 import GameController
 
-/// The d-pad's four buttons and the wire bits they are.
-private let directionPadButtons: [(KeyPath<GCControllerDirectionPad, GCControllerButtonInput>, WireButton)] = [
-    (\.up, .dpadUp),
-    (\.down, .dpadDown),
-    (\.left, .dpadLeft),
-    (\.right, .dpadRight)
-]
-
 /// The pads GameController adopts without an extended profile (the Switch
 /// Online N64 pad among them), read through `physicalInputProfile` with a
 /// core `ProfileLayout`.
@@ -49,7 +41,7 @@ extension GameControllerInput {
         let id = slotId(for: controller)
         let gate = admit(controller, id: id)
         let feed = processor.feed(for: id)
-        let firstSight = !slots.contains { $0.id == id }
+        let firstSight = !currentSlots.contains { $0.id == id }
         recordSlot(id: id, controller: controller, capabilities: Self.profileCapabilities(controller), family: Self.family(of: controller))
         if firstSight {
             Self.logProfile(subject: id, choice: choice, resolved: resolved, adopted: true)
@@ -151,8 +143,17 @@ extension GameControllerInput {
     }
 
     private nonisolated static func pressDirectionPad(_ dpad: GCControllerDirectionPad, into sample: inout ProfileSample) {
-        for (part, button) in directionPadButtons where dpad[keyPath: part].isPressed {
-            sample.press(.button(button))
+        if dpad.up.isPressed {
+            sample.press(.button(.dpadUp))
+        }
+        if dpad.down.isPressed {
+            sample.press(.button(.dpadDown))
+        }
+        if dpad.left.isPressed {
+            sample.press(.button(.dpadLeft))
+        }
+        if dpad.right.isPressed {
+            sample.press(.button(.dpadRight))
         }
     }
 }

@@ -42,8 +42,8 @@ is an action, not a destination, and sends `openSetup(nil)`. Pushed pages today:
 controller inspector (pushed from Diagnostics), the crash report and the open
 source licenses (pushed from Settings), Moonlight hosts (pushed from
 Connections; a PIN a host mints elsewhere shows it with `external(.showPage)`),
-Configure binding (`Page.configureBinding(slotId:)`, pushed from a Home row
-or a Controllers card onto the destination that asked, home `Home`), Dead
+Controller & binding (`Page.controller(slotId:)`, pushed from a Home row
+or a Controllers card onto the destination that asked, home `Controllers`), Dead
 zones & motion (`Page.deadZones(slotId:)`, pushed from a Controllers card),
 Set up Dish (`Page.setup(seedSlotId:)`, always on Home's stack through
 `openSetup`), Help & FAQ (`Page.help`, pushed from Settings ▸ Setup &
@@ -89,7 +89,7 @@ never draws its own title bar.
 ### The leave guard
 
 A page with a draft arms the guard (`guardLeave(true)`) while it shows:
-Configure binding, whenever its draft differs from what it opened with,
+the unified Controller & binding page (`Page.controller(slotId:)`), whenever its draft differs from what it opened with,
 asking "Leave without applying?" (Discard / Keep editing), and the setup
 walk once it is past its first page (`setupLeaveGuarded`), asking "Leave
 setup?" (Discard / Keep setting up). Any
@@ -117,14 +117,12 @@ blockers (Connection lost, Controller unplugged) are not modal: a
 `Sources/Dish`; "Applying binding…" is an in-page overlay (`ApplyOverlay`),
 not a modal.
 
-Everything else that would have been a sheet is an **inline card inside the
-row that started it**: the satellite pairing card under its FOUND row or
-PAIRED card, the Moonlight PIN card inside its host's row, the "Add a host by
-address" form under the Moonlight hosts header. A card is drawn from the
-row's state (the row carries its card's state, or nil), and closes when that
-state goes; leaving the page ends what the card waits on
-(`pageDisappeared(.connections)` closes the pairing card,
-`pageDisappeared(.moonlightHosts)` ends the Moonlight pairing).
+Everything else that would have been a sheet is an **inline card or form inside the
+page that started it**: the satellite pairing card under its section, the
+Moonlight PIN card inside its section, and the unified "Custom connection" form.
+A card is drawn from the page's state and closes when that state goes; leaving
+Connections ends what any open card waits on (`pageDisappeared(.connections)`
+closes both the satellite pairing card and the Moonlight PIN pairing).
 
 ## Pages
 
@@ -223,42 +221,30 @@ shell's root or pushed switch.
 
 ## The Connections pages
 
-Both pages are drawn from `ShellFacts.connections` (`ConnectionsFacts`: what
-the last scans heard and whether one runs, the pairings in flight, the
-Moonlight hosts' phases, apps and picks, the Forget waiting for its answer
-and the address field that last refused), the model's connection rows and
-slots, and the open pairing card or PIN. The engine vends a connection's
-name, address and port as data; `connectionTitle` and
-`connectionAddressLine` word them.
+Connections ([`ConnectionsMappers.swift`](../Sources/Dish/UI/Mappers/ConnectionsMappers.swift))
+and PC details ([`PcDetailMappers.swift`](../Sources/Dish/UI/Mappers/PcDetailMappers.swift))
+unify Satellite PCs and Moonlight hosts under `Paired` and `Found on network`
+from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
+`model.discoveredConnections`, and the open pairing card or PIN.
 
 - **Connections** ([`ConnectionsMappers.swift`](../Sources/Dish/UI/Mappers/ConnectionsMappers.swift)):
-  `pageAppeared(.connections)` runs the page-open scan once the Local Network
-  prompt has been explained (`ConnectionsFacts.localNetworkPrimed`, the
-  `local_network_primed` key): before the first scan ever, FOUND is
-  Android's explain-then-ask card, "macOS will ask to let Dish find
-  satellites on your network" with "Show me the prompt"
-  (`primeLocalNetwork`, which runs the scan that makes macOS ask; the Scan
-  button primes too). The page-open scan is quiet: the empty state says what
-  a scan did not find (the local-network refusal as its hint, with "Open
-  System Settings" on Privacy & Security › Local Network through `openURL`),
-  and only the Scan button's sweep raises the toast, whose refusal carries
-  the same button. FOUND is
-  looking, nothing found (Get Satellite ↗, Scan again) or rows with Pair…;
-  a "Moonlight hosts ›" row pushes `Page.moonlightHosts`; PAIRED is a card
-  per remembered satellite with its chips (tier, protocol, link), the
-  read-only CARRYING manifest, one action by the link's state
-  (`satelliteActions`, dispatched by `perform(_:on:)`) and Forget behind ⋯;
-  the add-by-address field is `addByAddress(.satellite, _)`.
-- **Moonlight hosts** ([`MoonlightHostsMappers.swift`](../Sources/Dish/UI/Mappers/MoonlightHostsMappers.swift)):
-  its own scan, the trust word (Paired, Remembered, Not paired), the
-  controllers count and the tier, the app picker (`pickMoonlightApp`), the
-  session's way out (`moonlightRowActions`, dispatched by
-  `perform(_:onHost:)`), Forget behind ⋯ for a host the records know, the
-  inline add form (`addByAddress(.moonlight, _)`) and the PIN card.
+  Page chrome owns `Custom connection` and `Scan again` outside cards.
+  Active Local Network priming (`Continue`) or denial (`Open System Settings`)
+  renders as a semantic blocker card. When empty and permitted, the page draws
+  an unboxed zero-state discovery canvas (`Looking for PCs on your network…`
+  or `No PCs found yet`). When populated, `Paired` and `Found on network`
+  render unified `HomePcCard` grids for both Satellites and Moonlight hosts
+  (pushing `Page.pcDetail(connectionId:)` on open), alongside inline satellite
+  pairing and Moonlight PIN cards.
+- **PC details** ([`PcDetailMappers.swift`](../Sources/Dish/UI/Mappers/PcDetailMappers.swift)):
+  Unified detail page for any Satellite or Moonlight PC, showing status,
+  TOFU fingerprint, slot meter (`yours` / `elsewhere`), bound controllers,
+  capabilities, Moonlight app picker (`pickMoonlightApp`), actions, and Forget
+  confirmation.
 
 ## The controller pages
 
-Home, Controllers, Configure binding, Dead zones, Check the buttons and
+Home, Controllers, unified Controller & binding (`Page.controller(slotId:)`), Dead zones, Check the buttons and
 Help support this controller are drawn from the model's slots and
 connections and from seven parts of `ShellFacts`: the
 global switches (`forwarding`), the stored dead zones (`deadzones`), the
@@ -281,7 +267,7 @@ on screen (`buttonCheck`) and the support capture on screen
   of 4" on a satellite and a Moonlight host alike, the link chip); under it the
   `BindingStrip`: the emulated type as a fact, then the controller's chips,
   the switches among them clickable in place (`SlotChipAction`), the mic's
-  word and lamp, and Edit › into `Page.configureBinding`. A pad with no
+  word and lamp, and Edit › into `Page.controller(slotId:)`. A pad with no
   binding is a ghost "Bind…" card that opens the setup walk answered with
   that pad (`openSetup(seedSlotId:)`); "Set up a controller", under the rows
   whenever there are any, and the empty state's "Set up Dish ›" open it from
@@ -325,19 +311,23 @@ on screen (`buttonCheck`) and the support capture on screen
   disconnecting" warning toast per burst (`PadNotifier`, from
   `padKeepsDisconnecting`), and its Diagnostics card says so on a
   Disconnects line under the path, beside its Player line.
-- **Configure binding** ([`ConfigureBindingMappers.swift`](../Sources/Dish/UI/Mappers/ConfigureBindingMappers.swift)):
-  `pageAppeared(.configureBinding(slotId:))` opens a `BindingDraft` (DishCore)
-  seeded from the binding, the type pick and the controller's switches, and
-  the engine keeps the *candidate*, the pad as the draft would bind it, which
-  the type picker and "What carries" read. Every control sends
-  `editBinding(_:)`; nothing is written until `applyBinding(draft)`, which
-  writes the switches, the type and the binding together and follows the run
-  as `ApplyProgress`: a Moonlight binding is a durable intent and is done at
-  once; a satellite in session takes the PUT at once ("Applying on the
-  host"); one without a session is reached for and waits ("Binding",
-  cancellable with `cancelApply()`, which writes back what was there); the
-  host has 8 s to confirm or refuse. The overlay's Done pops the page; a
-  failure stays with the draft intact. `pageDisappeared` drops the draft.
+- **Controller & binding** ([`ControllerMappers.swift`](../Sources/Dish/UI/Mappers/ControllerMappers.swift)):
+  `pageAppeared(.controller(slotId:))` opens a `BindingDraft` (DishCore)
+  seeded from the binding (or smart single-ready-PC preselection when unbound),
+  the type pick and the controller's switches, and the engine keeps the
+  *candidate*, the pad as the draft would bind it, which the type picker and
+  "What carries" read. Inline input path (`Standard` / `Direct`), bordered
+  destination & emulate selection rows, and immediate controller switches live
+  on this single page; `applyBinding(draft)` writes the binding and type
+  and follows the run as `ApplyProgress`: a Moonlight binding is a durable
+  intent and is done at once; a satellite in session takes the PUT at once
+  ("Applying on the host"); one without a session is reached for and waits
+  ("Binding"). Both in-flight phases are cancellable with `cancelApply()`, which
+  ends watching, cancels any resend task, and writes back what was there;
+  the host has 8 s to confirm or refuse. The overlay's Done pops the
+  page; a failure stays with the draft intact. `pageDisappeared` drops the
+  draft, while twin-slot swaps across `Standard <-> Direct` preserve bindings
+  and migrate the active slot ID in place.
 - **Dead zones & motion** ([`DeadZonesMappers.swift`](../Sources/Dish/UI/Mappers/DeadZonesMappers.swift)):
   the pad's stick and trigger flats as `SliderRow`s over 0 to 30 % with
   their readouts, `setStickDeadzone` / `setTriggerDeadzone` on every move,
@@ -425,7 +415,7 @@ Destination comes up, `apply` on Review's next). The model keeps it in
 `pageAppeared(.setup)`, `pickSetupPad`, `pickSetupDestination`, `editSetup`,
 `setupNext`, `setupBack`, `startSetupOver`, `endSetup` on leaving) and mirrors
 its draft into the binding facts, so the type picker, "What carries" and the
-one write are Configure binding's own: Review's Bind is `applyBinding`, shown
+one write are the unified Controller & binding view's own: Review's Bind is `applyBinding`, shown
 by the same `ApplyOverlay`, whose Done sends `setupEnded(.applied)`.
 
 - The pips (`StepPips`) are pinned above, the footer below: ‹ Back, Cancel

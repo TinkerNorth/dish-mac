@@ -10,6 +10,53 @@ import DishCore
 import DishKernel
 import Foundation
 
+/// This Mac's display name as shown to PCs during pairing and live sessions (D-72).
+@MainActor
+package final class DevicePreferenceStore: StateSource<String> {
+    static let deviceNameKey = "device_name"
+
+    private let defaults: UserDefaults
+    private let fallbackName: String
+
+    package init(defaults: UserDefaults = .standard, fallbackName: String = Host.current().localizedName ?? "This Mac") {
+        self.defaults = defaults
+        self.fallbackName = fallbackName
+        let stored = defaults.string(forKey: Self.deviceNameKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        super.init(initial: stored.isEmpty ? fallbackName : stored)
+    }
+
+    package func setDeviceName(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = trimmed.isEmpty ? fallbackName : trimmed
+        guard resolved != state else { return }
+        if trimmed.isEmpty {
+            defaults.removeObject(forKey: Self.deviceNameKey)
+        } else {
+            defaults.set(trimmed, forKey: Self.deviceNameKey)
+        }
+        setState(resolved)
+    }
+}
+
+/// Dish's own Text size preference on macOS (`Default` or `Large`, D-25).
+@MainActor
+package final class TextSizePreferenceStore: StateSource<TextSizeMode> {
+    static let textSizeKey = "text_size"
+
+    private let defaults: UserDefaults
+
+    package init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init(initial: TextSizeMode.fromStorage(defaults.string(forKey: Self.textSizeKey)))
+    }
+
+    package func setTextSize(_ size: TextSizeMode) {
+        guard size != state else { return }
+        defaults.set(size.rawValue, forKey: Self.textSizeKey)
+        setState(size)
+    }
+}
+
 /// Which appearance the user chose.
 @MainActor
 package final class ThemePreferenceStore: StateSource<ThemeMode> {
@@ -216,6 +263,19 @@ package final class DeadzonePreferenceStore: StateSource<[String: DeadzoneSettin
         }
     }
 
+    /// Twin-slot swaps carry dead-zone curves across input-path changes.
+    package func migrate(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId, let carried = state[oldSlotId] else { return }
+        defaults.removeObject(forKey: Self.keyPrefix + oldSlotId)
+        defaults.set(carried.storedJson, forKey: Self.keyPrefix + newSlotId)
+        updateState { current in
+            var next = current
+            next.removeValue(forKey: oldSlotId)
+            next[newSlotId] = carried
+            return next
+        }
+    }
+
     private static func read(_ defaults: UserDefaults) -> [String: DeadzoneSetting] {
         let stored = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix(keyPrefix) }
         var all: [String: DeadzoneSetting] = [:]
@@ -386,6 +446,14 @@ struct BindingMemoryStore {
 
     func forgetSatellite(_ satelliteId: String) {
         write(bindings().filter { $0.satelliteId != satelliteId })
+    }
+
+    func migrate(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId else { return }
+        let existing = bindings()
+        guard var carried = existing.first(where: { $0.slotId == oldSlotId }) else { return }
+        carried.slotId = newSlotId
+        write(existing.filter { $0.slotId != oldSlotId && $0.slotId != newSlotId } + [carried])
     }
 
     private func write(_ bindings: [RememberedSatelliteBinding]) {

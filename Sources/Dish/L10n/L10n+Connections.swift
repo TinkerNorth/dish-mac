@@ -23,8 +23,16 @@ extension L10n {
         catalog.text("Scan again")
     }
 
-    var lookingForSatellites: String {
-        catalog.text("Looking for satellites")
+    var foundOnNetwork: String {
+        catalog.text("Found on network")
+    }
+
+    var lookingForPcsOnYourNetwork: String {
+        catalog.text("Looking for PCs on your network…")
+    }
+
+    var searchingEllipsis: String {
+        catalog.text("Searching…")
     }
 
     var scanningOverMdnsAndBroadcast: String {
@@ -39,20 +47,20 @@ extension L10n {
         catalog.text("A PC shows up here once the free Satellite app is running on it and both machines are on the same network.")
     }
 
-    var getSatellite: String {
-        catalog.text("Get Satellite ↗")
+    var localNetworkAccessIsOff: String {
+        catalog.text("Local Network access is off")
     }
 
-    var pairEllipsis: String {
-        catalog.text("Pair…")
+    var noNewPcsFound: String {
+        catalog.text("No new PCs found")
+    }
+
+    var getSatellite: String {
+        catalog.text("Get Satellite")
     }
 
     var moonlightHosts: String {
         catalog.text("Moonlight hosts")
-    }
-
-    var streamToASunshinePc: String {
-        catalog.text("Stream to a PC running Sunshine, Apollo or Wolf instead of a satellite.")
     }
 
     var nothingPairedYet: String {
@@ -73,23 +81,71 @@ extension L10n {
 
     /// A manifest line: the pad, and the type the binding emulates it as.
     func padAsType(_ pad: String, _ type: String) -> String {
-        catalog.format("%@ — as %@", pad, type)
+        catalog.format("%@ · as %@", pad, type)
     }
 
     func moreActionsFor(_ name: String) -> String {
         catalog.format("More actions for %@", name)
     }
 
-    var addByAddressPlaceholder: String {
-        catalog.text("Add by IP — e.g. 192.168.1.50 or 192.168.1.50:9876")
+    var addAConnection: String {
+        catalog.text("Add a connection")
     }
 
-    var add: String {
-        catalog.text("Add")
+    var manageConnections: String {
+        catalog.text("Manage connections")
     }
 
-    var invalidAddress: String {
-        catalog.text("Enter an IPv4 address like 192.168.1.50 (optionally :port)")
+    var customConnection: String {
+        catalog.text("Custom connection")
+    }
+
+    var protocolLabel: String {
+        catalog.text("Protocol")
+    }
+
+    var hostOrIpPlaceholder: String {
+        catalog.text("192.168.1.20 or den-pc.local")
+    }
+
+    var customConnectionDefaultPortHint: String {
+        catalog.text("Default port 9443 for Satellite, 47989 for Moonlight")
+    }
+
+    var advancedSection: String {
+        catalog.text("Advanced")
+    }
+
+    var udpPortLabel: String {
+        catalog.text("UDP port")
+    }
+
+    var defaultUdpPortPlaceholder: String {
+        catalog.text("Default 9876")
+    }
+
+    var customAddressEmptyError: String {
+        catalog.text("Enter a host name or IP address.")
+    }
+
+    var customAddressUnbracketedIpv6Error: String {
+        catalog.text("Put IPv6 addresses in brackets when specifying a port, for example [fd00::1]:9443.")
+    }
+
+    var customAddressInvalidPortError: String {
+        catalog.text("Enter a port number from 1 to 65535.")
+    }
+
+    var customAddressInvalidHostError: String {
+        catalog.text("Enter a valid IP address or host name.")
+    }
+
+    var customAddressSatelliteIpv6Error: String {
+        catalog.text("Satellite requires an IPv4 address or local host name. Moonlight hosts support IPv6.")
+    }
+
+    func customConnectionNoAnswer(_ host: String, _ software: String) -> String {
+        catalog.format("%@ didn’t answer. Check that %@ is running and on the same network.", host, software)
     }
 
     var forget: String {

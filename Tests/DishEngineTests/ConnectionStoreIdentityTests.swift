@@ -214,11 +214,15 @@ final class ConnectionStoreIdentityTests: XCTestCase {
         XCTAssertNil(store.certPin(host: "10.1.1.1"))
         store.setCertPin(host: "10.1.1.1", fingerprintHex: "abcd")
         XCTAssertEqual(store.certPin(host: "10.1.1.1"), "abcd")
+        XCTAssertEqual(keyStore.certPin(for: "10.1.1.1"), "abcd")
+        XCTAssertNil(defaults.object(forKey: "cert_pin:10.1.1.1"), "cert pins must never be persisted to UserDefaults")
         store.forgetCertPin(host: "10.1.1.1")
         XCTAssertNil(store.certPin(host: "10.1.1.1"))
+        XCTAssertNil(keyStore.certPin(for: "10.1.1.1"))
         // Writing an empty pin clears (nil stays the only never-pinned signal).
         store.setCertPin(host: "10.1.1.1", fingerprintHex: "abcd")
         store.setCertPin(host: "10.1.1.1", fingerprintHex: "")
         XCTAssertNil(store.certPin(host: "10.1.1.1"))
+        XCTAssertNil(keyStore.certPin(for: "10.1.1.1"))
     }
 }

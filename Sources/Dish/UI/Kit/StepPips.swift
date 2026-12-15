@@ -24,18 +24,28 @@ struct StepPips: View {
     let pips: [StepPip]
 
     var body: some View {
-        HStack(spacing: DishSpace.s6) {
-            ForEach(pips) { pip in
-                HStack(spacing: DishSpace.s3) {
-                    dot(pip.phase)
-                    if let label = pip.label {
-                        Text(label)
-                            .font(pip.phase == .current ? DishFont.control : DishFont.detail)
-                            .foregroundColor(pip.phase == .upcoming ? DishTheme.muted : DishTheme.onSurface)
-                    }
-                }
-                .accessibilityElement(children: .combine)
+        if pips.allSatisfy({ $0.label == nil }) {
+            HStack(spacing: DishSpace.s6) {
+                items
             }
+        } else {
+            FlowLayout(spacing: DishSpace.s6) {
+                items
+            }
+        }
+    }
+
+    private var items: some View {
+        ForEach(pips) { pip in
+            HStack(spacing: DishSpace.s3) {
+                dot(pip.phase)
+                if let label = pip.label {
+                    Text(label)
+                        .dishFont(pip.phase == .current ? .body : .detail)
+                        .foregroundColor(pip.phase == .upcoming ? DishTheme.muted : DishTheme.onSurface)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 

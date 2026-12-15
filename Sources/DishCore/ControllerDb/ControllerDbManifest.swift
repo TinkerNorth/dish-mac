@@ -84,7 +84,8 @@ public func decodeControllerDbManifest(_ data: Data) -> Result<ControllerDbManif
 }
 
 public func sha256Hex(_ data: Data) -> String {
-    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    let posix = Locale(identifier: "en_US_POSIX")
+    return SHA256.hash(data: data).map { String(format: "%02x", locale: posix, $0) }.joined()
 }
 
 /// The exact bytes the manifest names: its size and its digest.

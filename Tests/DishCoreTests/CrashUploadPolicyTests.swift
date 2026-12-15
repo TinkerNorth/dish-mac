@@ -31,8 +31,8 @@ final class CrashUploadPolicyTests: XCTestCase {
         XCTAssertEqual(CrashUploadPolicy.release(version: "1.2.3"), "dish-mac@1.2.3")
     }
 
-    func testTheSwitchIsTheFleetsKeyAndOnByDefault() {
+    func testTheSwitchIsTheFleetsKeyAndOffByDefault() {
         XCTAssertEqual(CrashUploadPolicy.enabledKey, "crashlytics_collection_enabled")
-        XCTAssertTrue(CrashUploadPolicy.defaultEnabled)
+        XCTAssertFalse(CrashUploadPolicy.defaultEnabled)
     }
 }

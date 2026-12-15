@@ -12,7 +12,7 @@ func renderReport(_ report: MeasurementsReport) -> String {
         latencySection(report),
         lockSection(report)
     ]
-    return sections.flatMap { $0 }.joined(separator: "\n") + "\n"
+    return sections.flatMap(\.self).joined(separator: "\n") + "\n"
 }
 
 private func provenance(_ report: MeasurementsReport) -> String {

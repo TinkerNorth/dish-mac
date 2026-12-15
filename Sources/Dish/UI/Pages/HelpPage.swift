@@ -7,7 +7,7 @@ import SwiftUI
 /// the desktops' questions folded under their sections, and the links.
 struct HelpPage: View {
 
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.openURL) private var openURL
 
     private let state = helpPageState()
@@ -16,7 +16,8 @@ struct HelpPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DishSpace.s8) {
                 Button(state.walkThrough, action: walkThrough)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 ForEach(state.sections) { section in
                     VStack(alignment: .leading, spacing: DishSpace.s4) {
                         SectionHeader(title: section.title)
@@ -29,13 +30,12 @@ struct HelpPage: View {
                     SectionHeader(title: state.linksTitle)
                     ForEach(state.links) { link in
                         Button(link.title) { open(link.url) }
-                            .buttonStyle(DishOutlinedButtonStyle())
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     }
                 }
             }
-            .frame(maxWidth: DishSize.helpColumn, alignment: .leading)
-            .padding(DishSpace.page)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .dishReadingColumn()
         }
     }
 
@@ -57,14 +57,14 @@ private struct HelpEntryView: View {
     var body: some View {
         DisclosureGroup {
             Text(entry.answer)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, DishSpace.s2)
         } label: {
             Text(entry.question)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
         }
         .tint(DishTheme.primary)

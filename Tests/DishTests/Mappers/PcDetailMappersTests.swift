@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+
+import DishCore
+import DishEngine
+import SwiftUI
+import XCTest
+@testable import Dish
+
+/// PC detail (D-66, D-70, D-75): unified Satellite + Moonlight surface,
+/// dynamic 16-slot capacity and private `otherSlots` ("elsewhere"),
+/// Protocol v5 mouse-control deny reasons (`disabledByHost` vs `notSupported`),
+/// TOFU fingerprint, and Forget confirmation naming bound controllers.
+final class PcDetailMappersTests: XCTestCase {
+
+    func testMissingConnectionShowsEmptyState() {
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: "gone", connections: [], slots: [], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        XCTAssertEqual(state, .missing(title: L10n.app.noPcsYet, message: L10n.app.installSatelliteOrAddMoonlight))
+    }
+
+    func testSatelliteSixteenSlotsElsewhereMouseDeniedAndForgetConfirm() {
+        let ds = PickableType(id: 2, slug: "dualsense", name: "DualSense", shortName: "DualSense", description: "")
+        let pad1 = ControllerSlot(
+            id: "pad-1",
+            name: "DualSense",
+            boundConnectionId: "pc-1",
+            emulation: SlotEmulation(type: 2, isOverride: false, offered: [ds]),
+            family: .dualSense
+        )
+        let pc = ConnectionSummary(
+            id: "pc-1",
+            name: "Living Room PC",
+            address: "192.0.2.20",
+            live: .connected,
+            boundSlotId: "pad-1",
+            latencyMs: 3.4,
+            compat: .current,
+            kind: .satellite,
+            boundSlotIds: ["pad-1"],
+            maxControllers: 16,
+            otherSlots: 2,
+            mouseControlGranted: false,
+            mouseControlDenyReason: ProtocolConstants.hostDenyDisabledByHost,
+            hapticAudioAvailable: true,
+            tofuFingerprint: "AB:CD:EF:01"
+        )
+
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: "pc-1", connections: [pc], slots: [pad1], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded PC detail, got \(state)")
+        }
+        XCTAssertEqual(detail.maxSlots, 16)
+        XCTAssertEqual(detail.yoursSlots, 1)
+        XCTAssertEqual(detail.elsewhereSlots, 2)
+        XCTAssertEqual(detail.fingerprintValue, "AB:CD:EF:01")
+        XCTAssertEqual(detail.capabilities.mouseControlValue, L10n.app.disabledOnPc)
+        XCTAssertEqual(detail.capabilities.hapticAudioValue, L10n.app.allowed)
+        XCTAssertEqual(detail.boundPads.count, 1)
+        XCTAssertEqual(detail.boundPads.first?.slotText, L10n.app.slotNOfN(1, 16))
+        XCTAssertTrue(detail.forgetConfirm.message.contains("DualSense"))
+    }
+
+    func testMouseControlNotSupportedIsDistinctFromDisabledByHost() {
+        let pc = ConnectionSummary(
+            id: "pc-1",
+            name: "Linux Box",
+            live: .connected,
+            boundSlotId: nil,
+            mouseControlGranted: false,
+            mouseControlDenyReason: ProtocolConstants.hostDenyNotSupported
+        )
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: "pc-1", connections: [pc], slots: [], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded PC detail")
+        }
+        XCTAssertEqual(detail.capabilities.mouseControlValue, L10n.app.notSupported)
+        let card = homePcCardModel(pc, slots: [], pairingInFlight: false, words: .app)
+        XCTAssertEqual(card.visual.sessionValue, L10n.app.mouseControlNotSupported)
+    }
+
+    func testMoonlightDetailIncludesAppPickerAndFourSlotMax() throws {
+        let host = ConnectionSummary(
+            id: "ml-1",
+            name: "Gaming PC",
+            address: "192.0.2.30",
+            live: .ready,
+            boundSlotId: nil,
+            kind: .moonlight
+        )
+        var facts = ConnectionsFacts()
+        facts.moonlight.apps = ["ml-1": [MoonlightApp(id: "101", title: "Desktop", hdrSupported: false)]]
+        facts.moonlight.pickedApps = ["ml-1": "101"]
+
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: "ml-1", connections: [host], slots: [], connectionsFacts: facts),
+            words: .app
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded Moonlight PC detail")
+        }
+        XCTAssertTrue(detail.isMoonlight)
+        XCTAssertEqual(detail.maxSlots, 4)
+        let picker = try XCTUnwrap(detail.appPicker)
+        XCTAssertEqual(picker.selection, "101")
+        XCTAssertEqual(picker.options.map(\.title), ["Desktop"])
+    }
+
+    func testMoonlightDetailReflectsPairingCancelAndStreamingActions() {
+        let host = ConnectionSummary(
+            id: "ml-1",
+            name: "Gaming PC",
+            address: "192.0.2.30",
+            live: .stale,
+            boundSlotId: nil,
+            kind: .moonlight
+        )
+        var pairingFacts = ConnectionsFacts()
+        pairingFacts.moonlight.pairingInFlight = ["ml-1"]
+        let pairingState = pcDetailPageState(
+            PcDetailInputs(connectionId: "ml-1", connections: [host], slots: [], connectionsFacts: pairingFacts),
+            words: .app
+        )
+        guard case let .loaded(pairingDetail) = pairingState else {
+            return XCTFail("expected loaded Moonlight PC detail while pairing")
+        }
+        XCTAssertEqual(pairingDetail.statusText, L10n.app.pairingEllipsis)
+        XCTAssertEqual(pairingDetail.primaryLabel, L10n.app.cancel)
+        XCTAssertEqual(pairingDetail.primaryAction, .cancel)
+
+        let pad = ControllerSlot(id: "pad-1", name: "DualSense", boundConnectionId: "ml-1", family: .dualSense)
+        let streaming = ConnectionSummary(
+            id: "ml-1",
+            name: "Gaming PC",
+            address: "192.0.2.30",
+            live: .connected,
+            boundSlotId: "pad-1",
+            kind: .moonlight,
+            boundSlotIds: ["pad-1"]
+        )
+        let streamingState = pcDetailPageState(
+            PcDetailInputs(connectionId: "ml-1", connections: [streaming], slots: [pad], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(streamingDetail) = streamingState else {
+            return XCTFail("expected loaded Moonlight PC detail while streaming")
+        }
+        XCTAssertTrue(streamingDetail.canDisconnect)
+        XCTAssertTrue(streamingDetail.isPaired)
+        XCTAssertEqual(streamingDetail.boundPads.map(\.name), ["DualSense"])
+        XCTAssertTrue(streamingDetail.forgetConfirm.message.contains("DualSense"))
+    }
+}

@@ -29,13 +29,13 @@ package extension AppModel {
     /// known, and converges only when it changed, so a failed session is
     /// not re-attempted by every unrelated emission.
     internal func observeMoonlight() {
-        moonlight.$connections
+        moonlight.connectionsPublisher
             .sink { [weak self] pool in self?.moonlightFeedback.wire(pool) }
             .store(in: &cancellables)
-        let globalSwitches = settings.objectWillChange.afterMutationSettles().map { _ in () }.prepend(())
+        let globalSwitches = settings.changes.prepend(())
         let picks = Publishers.CombineLatest3(wifi.typeOverrides.statePublisher, slotPreferences.statePublisher, globalSwitches)
-        let hosts = Publishers.CombineLatest(moonlight.$rememberedHosts, moonlight.$connections)
-        Publishers.CombineLatest4(hub.$bindings, input.$slots, picks, hosts)
+        let hosts = Publishers.CombineLatest(moonlight.rememberedHostsPublisher, moonlight.connectionsPublisher)
+        Publishers.CombineLatest4(hub.bindingsPublisher, input.slotsPublisher, picks, hosts)
             .sink { [weak self] bindings, slots, picks, hosts in
                 self?.refreshDesiredPads(bindings: bindings, slots: slots, overrides: picks.0, preferences: picks.1, hosts: hosts)
             }
@@ -89,7 +89,7 @@ package extension AppModel {
     /// else the PIN prompt follows.
     func pairMoonlight(_ hostId: String) {
         guard let host = moonlight.hostFor(hostId) else { return }
-        Task { @MainActor [moonlight] in _ = await moonlight.pairHost(host) }
+        moonlight.startPairing(host)
     }
 
     func cancelMoonlightPairing(_ hostId: String) {
@@ -108,8 +108,8 @@ package extension AppModel {
         return true
     }
 
-    /// Leaving the Moonlight hosts page ends the pairing its PIN card waits on.
-    func leftMoonlightHosts() {
+    /// Leaving a surface that holds the Moonlight PIN card ends the pairing it waits on.
+    func cancelActiveMoonlightPin() {
         guard let prompt = moonlightPin else { return }
         cancelMoonlightPairing(prompt.host.id)
     }

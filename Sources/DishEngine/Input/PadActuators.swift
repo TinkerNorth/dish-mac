@@ -11,7 +11,7 @@ import GameController
 /// drives its own rumble. Owned by the feedback queue: filings hop to it and
 /// the actuators it hands out run on it, so nothing here waits on the main
 /// thread.
-final class PadActuators {
+final class PadActuators: @unchecked Sendable {
     let queue: DispatchQueue
     private var controllers: [String: GCController] = [:]
     private var rumblers: [String: RumbleActuator] = [:]
@@ -24,7 +24,8 @@ final class PadActuators {
 
     /// Files the slot's controller, or none once it goes, on the queue.
     func file(_ controller: GCController?, for slotId: String) {
-        queue.async { self.store(controller, for: slotId) }
+        let box = LockedBox(controller, name: "padActuators.file")
+        queue.async { self.store(box.get(), for: slotId) }
     }
 
     /// Files the output that takes the slot's rumble, or none, on the queue.

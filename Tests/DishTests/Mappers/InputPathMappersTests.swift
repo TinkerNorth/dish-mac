@@ -198,4 +198,18 @@ final class InputPathMappersTests: XCTestCase {
         path.playerNumber = nil
         XCTAssertEqual(try padNodePathLine(XCTUnwrap(padPathState(path))), "Direct · Dish reads this model itself")
     }
+
+    func testInputMonitoringRefusalOfferExposesSettingsTryAgainAndStopReading() {
+        let offer = DirectOffer(
+            id: "hid:28de:1302",
+            name: "Valve Steam Controller (2026)",
+            standing: .refused(.inputMonitoring)
+        )
+        let card = directOfferCard(offer)
+        XCTAssertEqual(card.actions, [
+            .openSettings(SettingsLinkState(title: "Open System Settings", url: URL(string: DishLinks.inputMonitoringSettings))),
+            .tryAgain("Try again"),
+            .stopReading("Stop reading directly")
+        ])
+    }
 }

@@ -8,7 +8,7 @@ import Foundation
 /// Says once, on the wake, that a closed lid put the Mac to sleep mid-stream:
 /// macOS gives an app no way to keep a lidded Mac awake on its own.
 @MainActor
-final class LidNotifier: ObservableObject {
+final class LidNotifier {
     private var subscription: AnyCancellable?
 
     func bind(lidPausedStreaming: AnyPublisher<Void, Never>, center: DishNotificationCenter) {

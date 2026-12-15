@@ -23,26 +23,26 @@ final class CrashReportingControllerTests: XCTestCase {
     private var defaults: UserDefaults!
     private var suite: String!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
-    func testOnByDefaultUnderTheFleetsKeyAndPersisted() {
+    func testOffByDefaultUnderTheFleetsKeyAndPersisted() {
         let controller = CrashReportingController(defaults: defaults)
-        XCTAssertTrue(controller.state)
-        controller.setEnabled(false)
-        XCTAssertFalse(controller.state)
-        XCTAssertEqual(defaults.object(forKey: "crashlytics_collection_enabled") as? Bool, false)
-        XCTAssertFalse(CrashReportingController(defaults: defaults).state, "the choice survives a relaunch")
+        XCTAssertFalse(controller.state, "crash reporting is opt-in by default (D-72)")
         controller.setEnabled(true)
-        XCTAssertTrue(CrashReportingController(defaults: defaults).state)
+        XCTAssertTrue(controller.state)
+        XCTAssertEqual(defaults.object(forKey: "crashlytics_collection_enabled") as? Bool, true)
+        XCTAssertTrue(CrashReportingController(defaults: defaults).state, "the choice survives a relaunch")
+        controller.setEnabled(false)
+        XCTAssertFalse(CrashReportingController(defaults: defaults).state)
     }
 
     func testTheStoredValueReachesTheUploaderBeforeAnythingElse() {
@@ -83,9 +83,9 @@ final class CrashReportingControllerTests: XCTestCase {
             ),
             crashUploader: uploader
         )
-        XCTAssertEqual(uploader.flips, [true], "on by default, and the SDK hears it at construction")
-        model.crashReporting.setEnabled(false)
-        XCTAssertEqual(uploader.flips, [true, false])
+        XCTAssertEqual(uploader.flips, [false], "opt-in by default (D-72), and the SDK hears it at construction")
+        model.crashReporting.setEnabled(true)
+        XCTAssertEqual(uploader.flips, [false, true])
         XCTAssertTrue(model.crashReporting.uploadPossible)
     }
 }

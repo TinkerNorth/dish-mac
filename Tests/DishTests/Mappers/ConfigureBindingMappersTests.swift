@@ -31,7 +31,8 @@ final class ConfigureBindingMappersTests: XCTestCase {
         address: "192.0.2.10",
         live: .connected,
         boundSlotId: "a",
-        boundSlotIds: ["a", "b", "c", "d"]
+        boundSlotIds: ["a", "b", "c", "d"],
+        maxControllers: 4
     )
 
     private func page(_ facts: ShellFacts, slots: [ControllerSlot] = [Fix.pad()]) -> ConfigureBindingPageState {
@@ -77,7 +78,8 @@ final class ConfigureBindingMappersTests: XCTestCase {
                 message: "Pair a Satellite or a Moonlight host on Connections, then come back to bind DualSense."
             )
         )
-        XCTAssertEqual(section.manage, "Manage destinations ›")
+        XCTAssertEqual(section.manage, "Manage connections")
+        XCTAssertEqual(section.customConnection, "Custom connection")
     }
 
     func testTheFunctionsFollowThePadsHardwareAndTheDraft() {
@@ -147,7 +149,7 @@ final class ConfigureBindingMappersTests: XCTestCase {
         XCTAssertNil(waiting.close)
         let onHost = try XCTUnwrap(applyOverlay(.running(.applyingOnHost), pad: "DualSense", host: "Den"))
         XCTAssertEqual(onHost.steps.map(\.phase), [.done, .active])
-        XCTAssertNil(onHost.cancel, "the REST round trip offers no escape")
+        XCTAssertEqual(onHost.cancel, "Cancel", "D-84.1: Cancel stays enabled throughout in-flight apply")
         let done = try XCTUnwrap(applyOverlay(.done, pad: "DualSense", host: "Den"))
         XCTAssertEqual(done.result, ApplyResultLine(text: "Controller bound — DualSense is live on Den.", color: DishTheme.success))
         XCTAssertEqual(done.close, "Done")

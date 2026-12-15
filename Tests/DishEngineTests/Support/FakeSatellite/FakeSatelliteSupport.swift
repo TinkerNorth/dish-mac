@@ -7,6 +7,7 @@
 import CryptoKit
 import Foundation
 import Network
+@testable import DishEngine
 
 /// Close-notify reasons (contract §UDP messages, opcode 0x000F).
 enum FakeSatelliteCloseReason: UInt8 {
@@ -210,7 +211,7 @@ final class FakeSatelliteStore {
         /// The range the fake accepts (contract §Versioning); the real
         /// satellite's is [1, 4].
         var supportedProtocolMin = 1
-        var supportedProtocol = 4
+        var supportedProtocol = 5
         /// The version the last accepted offer settled on, echoed back.
         var settledProtocolVersion = 1
         /// Every offer the range refused, in order.
@@ -292,21 +293,16 @@ enum FakeSatelliteNet {
 
     static func startAndAwaitReady(_ listener: NWListener, queue: DispatchQueue, timeout: TimeInterval = 5) throws -> UInt16 {
         let semaphore = DispatchSemaphore(value: 0)
-        let lock = NSLock()
-        var failure: String?
+        let failure = LockedBox<String?>(nil)
         listener.stateUpdateHandler = { state in
             switch state {
             case .ready:
                 semaphore.signal()
             case let .failed(error):
-                lock.lock()
-                failure = String(describing: error)
-                lock.unlock()
+                failure.set(String(describing: error))
                 semaphore.signal()
             case .cancelled:
-                lock.lock()
-                failure = failure ?? "cancelled"
-                lock.unlock()
+                failure.mutate { $0 = $0 ?? "cancelled" }
                 semaphore.signal()
             default:
                 break
@@ -317,10 +313,7 @@ enum FakeSatelliteNet {
             listener.cancel()
             throw Failure.notReady("listener start timed out")
         }
-        lock.lock()
-        let failed = failure
-        lock.unlock()
-        if let failed {
+        if let failed = failure.get() {
             listener.cancel()
             throw Failure.notReady(failed)
         }

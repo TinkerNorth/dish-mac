@@ -17,23 +17,23 @@ final class NavigationStoreTests: XCTestCase {
     private var suite: String!
     private var activations = 0
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         activations = 0
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func makeStore() -> NavigationStore {
         NavigationStore(
             preferences: UiPreferenceStore(defaults: defaults),
             onboarding: OnboardingPreferenceStore(defaults: defaults),
-            activateWindow: countActivation
+            activateWindow: { @MainActor in self.countActivation() }
         )
     }
 

@@ -149,8 +149,8 @@ extension L10n {
         catalog.text("Dish finds and connects to satellites on your Wi-Fi. Allow local network access to scan.")
     }
 
-    var showMeThePrompt: String {
-        catalog.text("Show me the prompt")
+    var continueAction: String {
+        catalog.text("Continue")
     }
 
     var openSystemSettings: String {

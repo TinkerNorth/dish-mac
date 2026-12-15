@@ -5,6 +5,7 @@ import Combine
 import CryptoKit
 import DishCore
 import Foundation
+import Observation
 import os
 
 /// What the manager tells the app: a satellite that wants a PIN, or a failure
@@ -21,22 +22,17 @@ package enum ConnectionEvent: Equatable {
 /// pin verifier records on URLSession's delegate queue; the manager consumes
 /// on the main actor, so a mismatch surfaces as an identity problem rather
 /// than as "unreachable".
-final class PinMismatchLog: @unchecked Sendable {
-    private let lock = NSLock()
-    private var hosts: Set<String> = []
+final class PinMismatchLog: Sendable {
+    private let box = LockedBox<Set<String>>([], name: "wifi.pinMismatch")
 
     func record(_ host: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        hosts.insert(host)
+        box.mutate { _ = $0.insert(host) }
     }
 
     /// True, and clears the breadcrumb, when `host` mismatched since the last
     /// consume.
     func consume(_ host: String) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return hosts.remove(host) != nil
+        box.mutate { $0.remove(host) != nil }
     }
 }
 
@@ -53,25 +49,91 @@ enum ConnectIntent {
 /// parallel. The pairing, session, discovery and lifecycle flows live in the
 /// extensions of the same name.
 @MainActor
-package final class WifiConnectionManager: ObservableObject {
+@Observable
+package final class WifiConnectionManager {
 
-    @Published package private(set) var connections: [String: WifiConnection] = [:]
-    @Published package private(set) var discoveredServers: [DiscoveredServer] = []
-    @Published package private(set) var isScanning = false
+    package private(set) var connections: [String: WifiConnection] = [:] {
+        didSet { connectionsSubject.send(connections) }
+    }
+
+    package private(set) var discoveredServers: [DiscoveredServer] = [] {
+        didSet { discoveredServersSubject.send(discoveredServers) }
+    }
+
+    package private(set) var isScanning = false {
+        didSet { isScanningSubject.send(isScanning) }
+    }
+
+    package private(set) var isDiscoveryActive = false {
+        didSet { isDiscoveryActiveSubject.send(isDiscoveryActive) }
+    }
+
     /// Whether macOS refused this app the local network during the last scan.
-    @Published package private(set) var localNetworkDenied = false
+    package private(set) var localNetworkDenied = false {
+        didSet { localNetworkDeniedSubject.send(localNetworkDenied) }
+    }
+
     /// Ids in the pair-and-handshake flow; the rows show a spinner.
-    @Published package private(set) var pairingInFlight: Set<String> = []
+    package private(set) var pairingInFlight: Set<String> = [] {
+        didSet { pairingInFlightSubject.send(pairingInFlight) }
+    }
+
     /// True while any pooled connection converges its slot over REST.
-    @Published package private(set) var anyControllerRegistering = false
+    package private(set) var anyControllerRegistering = false {
+        didSet { anyControllerRegisteringSubject.send(anyControllerRegistering) }
+    }
+
     /// Satellites that revoked this device's key, or never had one, and so
     /// read "Needs pairing" until a user-initiated pair succeeds.
-    @Published package private(set) var staleSatelliteIds: Set<String> = []
+    package private(set) var staleSatelliteIds: Set<String> = [] {
+        didSet { staleSatelliteIdsSubject.send(staleSatelliteIds) }
+    }
 
-    let events = PassthroughSubject<ConnectionEvent, Never>()
+    @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[String: WifiConnection], Never>([:])
+    @ObservationIgnored private let discoveredServersSubject = CurrentValueSubject<[DiscoveredServer], Never>([])
+    @ObservationIgnored private let isScanningSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let isDiscoveryActiveSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let localNetworkDeniedSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let pairingInFlightSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored private let anyControllerRegisteringSubject = CurrentValueSubject<Bool, Never>(false)
+    @ObservationIgnored private let staleSatelliteIdsSubject = CurrentValueSubject<Set<String>, Never>([])
+
+    var connectionsPublisher: AnyPublisher<[String: WifiConnection], Never> {
+        connectionsSubject.eraseToAnyPublisher()
+    }
+
+    var discoveredServersPublisher: AnyPublisher<[DiscoveredServer], Never> {
+        discoveredServersSubject.eraseToAnyPublisher()
+    }
+
+    var isScanningPublisher: AnyPublisher<Bool, Never> {
+        isScanningSubject.eraseToAnyPublisher()
+    }
+
+    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> {
+        isDiscoveryActiveSubject.eraseToAnyPublisher()
+    }
+
+    var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> {
+        localNetworkDeniedSubject.eraseToAnyPublisher()
+    }
+
+    var pairingInFlightPublisher: AnyPublisher<Set<String>, Never> {
+        pairingInFlightSubject.eraseToAnyPublisher()
+    }
+
+    var anyControllerRegisteringPublisher: AnyPublisher<Bool, Never> {
+        anyControllerRegisteringSubject.eraseToAnyPublisher()
+    }
+
+    var staleSatelliteIdsPublisher: AnyPublisher<Set<String>, Never> {
+        staleSatelliteIdsSubject.eraseToAnyPublisher()
+    }
+
+    @ObservationIgnored let events = PassthroughSubject<ConnectionEvent, Never>()
     /// The slot id the satellite refused to plug, so the hub rolls the
     /// binding back.
-    let slotRegistrationFailed = PassthroughSubject<String, Never>()
+    @ObservationIgnored let slotRegistrationFailed = PassthroughSubject<String, Never>()
 
     nonisolated static let discoveryLog = Logger(subsystem: "com.tinkernorth.dish", category: "discovery")
 
@@ -80,17 +142,25 @@ package final class WifiConnectionManager: ObservableObject {
     let approvalPolling: ApprovalPolling
     /// The LAN's two discovery paths as one call; tests script a LAN.
     let discovery: DiscoveryPaths
-    lazy var deviceId = store.getOrCreateDeviceId()
-    let deviceName = Host.current().localizedName ?? "Mac"
+    @ObservationIgnored lazy var deviceId = store.getOrCreateDeviceId()
+    var deviceName = Host.current().localizedName ?? "This Mac"
     let pinMismatches = PinMismatchLog()
-    lazy var pairing = PairingClient(pinVerifier: makePinVerifier())
-    lazy var http = HTTPClient(pinVerifier: makePinVerifier())
+    @ObservationIgnored lazy var pairing = PairingClient(pinVerifier: makePinVerifier())
+    @ObservationIgnored lazy var http = HTTPClient(pinVerifier: makePinVerifier())
     /// In-flight path-B approval polls by connection id, so a re-issued
     /// request supersedes the prior poll and forget or disconnect cancels it.
     var approvalPolls: [String: Task<Void, Never>] = [:]
     /// In-flight path-A PIN submissions by connection id, so an approval
     /// landing first can stop the one it beat.
     var pinSubmissions: [String: Task<Void, Never>] = [:]
+    var activeScanTask: Task<Void, Never>?
+    var continuousBroadcastTask: Task<Void, Never>?
+    var continuousMdnsHandle: DiscoveryBrowseHandle?
+    var continuousActive = false
+    var liveBroadcastServers: [DiscoveredServer] = []
+    var liveMdnsServers: [DiscoveredServer] = []
+    var liveMdnsDenied = false
+    var liveBroadcastDenied = false
     /// Each satellite's pairing as the card shows it.
     package let pairingAttempts = PairingAttempts()
     /// Per-connection reconnect throttle on the backoff curve.
@@ -142,13 +212,13 @@ package final class WifiConnectionManager: ObservableObject {
     /// store's pin accessors are lock-guarded because this runs on
     /// URLSession's delegate queue.
     func makePinVerifier() -> PinVerifier {
-        let store = store
+        let pins = store.pinVault
         let mismatches = pinMismatches
         return { host, der in
             let presented = sha256FingerprintHex(der)
-            switch tofuVerdict(pinned: store.certPin(host: host), presented: presented) {
+            switch tofuVerdict(pinned: pins.certPin(host: host), presented: presented) {
             case .trustFirstUse:
-                store.setCertPin(host: host, fingerprintHex: presented)
+                pins.setCertPin(host: host, fingerprintHex: presented)
                 return true
             case .match:
                 return true
@@ -174,7 +244,7 @@ package final class WifiConnectionManager: ObservableObject {
         conn.slotRegistrationFailed
             .sink { [weak self] slot in self?.slotRegistrationFailed.send(slot) }
             .store(in: &bag)
-        conn.$isRegisteringController
+        conn.isRegisteringPublisher
             .sink { [weak self] _ in self?.recomputeAnyRegistering() }
             .store(in: &bag)
         conn.onTopologyChanged = { [weak self, weak conn] in
@@ -214,10 +284,31 @@ package final class WifiConnectionManager: ObservableObject {
         return true
     }
 
-    func publishScan(_ servers: [DiscoveredServer], localNetworkDenied denied: Bool = false) {
-        discoveredServers = servers
-        localNetworkDenied = denied
-        isScanning = false
+    func setDiscoveryActive(_ active: Bool) {
+        guard isDiscoveryActive != active else { return }
+        isDiscoveryActive = active
+    }
+
+    func setScanning(_ scanning: Bool) {
+        guard isScanning != scanning else { return }
+        isScanning = scanning
+    }
+
+    func publishScan(_ servers: [DiscoveredServer], localNetworkDenied denied: Bool = false, finishSweep: Bool = true) {
+        let sorted = servers.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        if discoveredServers != sorted {
+            discoveredServers = sorted
+        }
+        setLocalNetworkDenied(denied)
+        if finishSweep, isScanning {
+            isScanning = false
+        }
+    }
+
+    func setLocalNetworkDenied(_ denied: Bool) {
+        if localNetworkDenied != denied {
+            localNetworkDenied = denied
+        }
     }
 
     // MARK: - Stale markers
@@ -371,82 +462,4 @@ package final class WifiConnectionManager: ObservableObject {
         }
         return store.remembered().first { $0.id == id }.map { SatelliteEndpoint(ip: $0.ip, httpPort: $0.httpPort) }
     }
-
-    // MARK: - Auth material
-
-    /// The stored pairing key as raw bytes, or nil when absent or malformed,
-    /// read off the main actor (`PairingKeyReader`).
-    func pairingKeyData(for id: String) async -> Data? {
-        let hex = await store.keyReader.pairingKeyHex(for: id)
-        return hex.flatMap(pairingKeyBytes)
-    }
-
-    /// The `X-Hmac-Proof` header value; empty when no key is stored.
-    func proofFor(_ id: String) async -> String {
-        guard let key = await pairingKeyData(for: id) else { return "" }
-        return SessionCrypto.hmacProofHex(pairingKey: key, deviceId: deviceId)
-    }
-
-    /// The one funnel for every trust revocation (a terminal 401, a
-    /// close-notify with the `unpaired` reason): drop only the key, park the
-    /// row on "Needs pairing", tear the session and stop the retry curve.
-    func handleTerminalAuth(_ id: String, loud: Bool) {
-        store.forgetKey(for: id)
-        markStale(id)
-        clearRetry(id)
-        connections[id]?.markDisconnected()
-        if loud {
-            events.send(.failure(.repairNeeded))
-        }
-    }
-
-    // MARK: - Reconnect sweeps
-
-    /// Reconnect every remembered satellite that is resting and whose retry
-    /// is due. Silent by intent.
-    func autoReconnectAll() {
-        let now = Self.nowMs()
-        for remembered in store.remembered() where isResting(remembered.id) {
-            if let throttle = retry[remembered.id], throttle.suppressed || now < throttle.nextRetryAtMs {
-                continue
-            }
-            connect(to: remembered.toDiscovered(), intent: .autoReconnect)
-        }
-    }
-
-    private func isResting(_ id: String) -> Bool {
-        guard let existing = connections[id] else { return true }
-        return existing.state == .idle || existing.state == .stale
-    }
-
-    /// The machine is about to sleep: every session closes the graceful way
-    /// (`DELETE`, as the desktops do on suspend) and its row rests, so the
-    /// wake's reconnect is its next attempt. A sleep is not the user asking a
-    /// satellite to stay down, so nothing is suppressed.
-    func closeSessionsForSleep() {
-        let open = connections.values.filter(\.hasSession).map(\.id)
-        for id in open.sorted() {
-            disconnect(id: id)
-        }
-    }
-
-    /// After a wake, sockets may be dead and addresses moved: resting rows
-    /// reconnect now instead of waiting out the backoff curve. Suppressed
-    /// rows (a session the satellite replaced) stay parked for the user.
-    func resumeAfterWake() {
-        for (id, state) in retry where !state.suppressed {
-            clearRetry(id)
-        }
-        autoReconnectAll()
-    }
-
-    package func remembered() -> [RememberedWifi] {
-        store.remembered()
-    }
-}
-
-/// A stored key's 32 bytes, from its 64 hex characters.
-private func pairingKeyBytes(_ hex: String) -> Data? {
-    guard hex.count == 64, let data = hexToBytes(hex), data.count == 32 else { return nil }
-    return data
 }

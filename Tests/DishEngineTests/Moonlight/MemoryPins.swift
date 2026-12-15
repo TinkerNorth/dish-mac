@@ -7,24 +7,17 @@ import Foundation
 /// The gateway's pin registry in memory, for the suites that run it against a
 /// loopback host.
 final class MemoryPins: MoonlightPinRegistry {
-    private let lock = NSLock()
-    private var pins: [String: String] = [:]
+    private let storage = LockedBox<[String: String]>([:])
 
     func certPin(host: String) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        return pins[host]
+        storage.get()[host]
     }
 
     func setCertPin(host: String, fingerprintHex: String) {
-        lock.lock()
-        pins[host] = fingerprintHex
-        lock.unlock()
+        storage.mutate { $0[host] = fingerprintHex }
     }
 
     func forgetCertPin(host: String) {
-        lock.lock()
-        pins.removeValue(forKey: host)
-        lock.unlock()
+        storage.mutate { _ = $0.removeValue(forKey: host) }
     }
 }

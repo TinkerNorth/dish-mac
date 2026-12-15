@@ -16,11 +16,11 @@ struct SliderRow: View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             HStack {
                 Text(label)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.onSurface)
                 Spacer()
                 Text(readout)
-                    .font(DishFont.mono)
+                    .dishFont(.mono, tabular: true)
                     .foregroundColor(DishTheme.primary)
             }
             Slider(value: position, in: 0 ... Double(maxValue), step: 1)
@@ -30,7 +30,7 @@ struct SliderRow: View {
     }
 
     private var position: Binding<Double> {
-        Binding(get: { Double(value) }, set: moved)
+        Binding(get: { Double(value) }, set: { moved($0) })
     }
 
     private func moved(_ position: Double) {

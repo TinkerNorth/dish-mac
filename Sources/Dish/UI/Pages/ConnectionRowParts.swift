@@ -33,7 +33,7 @@ struct RowMenu: View {
             Button(state.forget, role: .destructive, action: forget)
         } label: {
             Image(systemName: "ellipsis")
-                .font(DishFont.icon)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.primary)
         }
         .menuStyle(.borderlessButton)
@@ -57,7 +57,7 @@ private struct ForgetConfirmation: ViewModifier {
     let cancel: () -> Void
 
     private var presented: Binding<Bool> {
-        Binding(get: shown, set: dismissed)
+        Binding(get: { shown() }, set: { dismissed($0) })
     }
 
     func body(content: Content) -> some View {

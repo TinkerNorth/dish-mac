@@ -15,7 +15,7 @@
 import Foundation
 import Network
 
-final class FakeSatelliteRest {
+final class FakeSatelliteRest: @unchecked Sendable {
 
     let store: FakeSatelliteStore
     private let identity: FakeSatelliteIdentity

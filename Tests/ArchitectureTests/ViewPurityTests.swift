@@ -72,7 +72,7 @@ final class ViewPurityTests: XCTestCase {
             pattern: #"\b(if|guard|switch)\b.*\bmodel\.\w+\b(?!\()|\bmodel\.[\w.]+\s+\?\s|\bmodel\.\w+(\.\w+)*\.("# + lookups + #")\b"#,
             scope: .everyView
         ),
-        Rule(name: "V10 no token picked", pattern: #"\?\s*(DishTheme\.\w+|DishFont\.\w+|Color\.clear)\s*:"#, scope: .pages),
+        Rule(name: "V10 no token picked", pattern: #"\?\s*(DishTheme\.\w+|DishColor\.\w+|DishFont\.\w+|Color\.clear)\s*:"#, scope: .pages),
         Rule(name: "V11 no boolean rules", pattern: #"&&|\|\|"#, scope: .pages),
         Rule(name: "V12 no fallback words", pattern: #"\?\?|\.isEmpty\s*\?"#, scope: .pages)
     ]
@@ -149,14 +149,32 @@ final class ViewPurityTests: XCTestCase {
     }
 
     func testAViewObservesOnlyTheModelTheStoreAndTheToasts() throws {
-        let pattern = #"@(EnvironmentObject|ObservedObject|StateObject)\s+(private\s+)?var\s+\w+\s*:\s*(\w+)"#
-        let regex = try NSRegularExpression(pattern: pattern)
+        let legacyPattern = #"@(EnvironmentObject|ObservedObject|StateObject|Bindable)\b"#
+        let legacyRegex = try NSRegularExpression(pattern: legacyPattern)
+        let envPattern = #"@Environment\((\w+)\.self\)"#
+        let envRegex = try NSRegularExpression(pattern: envPattern)
         for file in try viewFiles {
             let source = try RepoFiles.read(file)
-            let observed = regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { match in
-                Range(match.range(at: 3), in: source).map { String(source[$0]) }
+            let range = NSRange(source.startIndex..., in: source)
+            XCTAssertNil(
+                legacyRegex.firstMatch(in: source, range: range),
+                "V6: \(file) must use @Observable @Environment(Type.self), never legacy Combine wrappers or @Bindable"
+            )
+            let observed = envRegex.matches(in: source, range: range).compactMap { match in
+                Range(match.range(at: 1), in: source).map { String(source[$0]) }
             }
             XCTAssertEqual(observed.filter { !Self.observable.contains($0) }, [], "V6: \(file) observes an engine object")
+        }
+    }
+
+    /// V14 (D-82): zero views read the monolithic `model.shellFacts`; every
+    /// view (including `DiagnosticsPage` sections) reads narrow `@Observable`
+    /// `*Facts` slices so unrelated ticks never trigger whole-page layout.
+    func testOnlyDiagnosticsReadsTheWholeFacts() throws {
+        let regex = try NSRegularExpression(pattern: #"\bmodel\.shellFacts\b"#)
+        for file in try viewFiles {
+            let offenders = try RepoFiles.offendingLines(in: file) { Self.isCode($0) && Self.matches(regex, $0) }
+            XCTAssertEqual(offenders, [], "V14: \(file) must read a narrow *Facts slice instead of model.shellFacts")
         }
     }
 
@@ -189,16 +207,16 @@ final class ViewPurityTests: XCTestCase {
         RepoFiles.swiftFiles(under: "Sources/DishEngine").filter { $0.hasPrefix("Sources/DishEngine/AppModel") }
     }
 
-    /// Every `@Published` property of `AppModel` and every computed one its
-    /// extensions derive: the facts a view may draw.
+    /// Every `@Observable` stored `package` fact of `AppModel` and every
+    /// computed property its extensions derive: the facts a view may draw.
     private static func modelFacts() throws -> Set<String> {
         let model = try RepoFiles.read("Sources/DishEngine/AppModel.swift")
-        let published = try names(in: model, pattern: #"@Published\s+[\w\s()]*?\bvar\s+(\w+)"#)
+        let stored = try names(in: model, pattern: #"^\s*package\s+(?:(?:private|internal)\(set\)\s+)?var\s+(\w+)"#)
         let computed = #"^\s*(package\s+)?var\s+(\w+)\s*:[^=\n]*\{\s*$"#
         let derived = try modelFiles.reduce(into: Set<String>()) { all, file in
             try all.formUnion(names(in: RepoFiles.read(file), pattern: computed, group: 2))
         }
-        return published.union(derived)
+        return stored.union(derived)
     }
 
     /// Every function an `AppModel` file declares: the intents a view may call.

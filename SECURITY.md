@@ -54,7 +54,7 @@ In scope:
 
 - All the repos above.
 - Release artifacts attached to GitHub Releases for any of the repos above.
-- The wire protocol (protocol 4, which every client here offers — the single source of truth is
+- The wire protocol (protocol 5, which every client here offers — the single source of truth is
   [`satellite/docs/contract.md`](https://github.com/TinkerNorth/satellite/blob/main/docs/contract.md)):
   the HTTPS `:9443` control plane (TOFU-pinned self-signed TLS, HMAC
   proof-of-key headers, declarative session PUT) and the UDP `:9876` data

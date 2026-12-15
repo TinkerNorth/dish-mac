@@ -7,6 +7,8 @@ import Foundation
 /// over one defaults suite: built together so the root's init stays a list
 /// of what it wires rather than of what it stores.
 struct AppPreferenceStores {
+    let device: DevicePreferenceStore
+    let textSize: TextSizePreferenceStore
     let settings: FeatureSettings
     let theme: ThemePreferenceStore
     let background: BackgroundPreferenceStore
@@ -20,6 +22,8 @@ struct AppPreferenceStores {
 
     @MainActor
     init(defaults: UserDefaults) {
+        device = DevicePreferenceStore(defaults: defaults)
+        textSize = TextSizePreferenceStore(defaults: defaults)
         settings = FeatureSettings(defaults: defaults)
         theme = ThemePreferenceStore(defaults: defaults)
         background = BackgroundPreferenceStore(defaults: defaults)

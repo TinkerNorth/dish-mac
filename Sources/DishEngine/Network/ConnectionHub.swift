@@ -4,6 +4,7 @@
 import Combine
 import DishCore
 import Foundation
+import Observation
 
 /// Aggregates the satellite pool and the Moonlight hosts into the flat
 /// `[ConnectionSummary]` the UI consumes, and owns the slot → connection
@@ -13,34 +14,61 @@ import Foundation
 /// nothing; a fifth is refused at a satellite, and what the bindings ask of
 /// each host is converged by the app.
 @MainActor
-final class ConnectionHub: ObservableObject {
+@Observable
+final class ConnectionHub {
 
-    @Published private(set) var connections: [ConnectionSummary] = []
+    private(set) var connections: [ConnectionSummary] = [] {
+        didSet { connectionsSubject.send(connections) }
+    }
+
+    private(set) var discoveredConnections: [ConnectionSummary] = [] {
+        didSet { discoveredConnectionsSubject.send(discoveredConnections) }
+    }
+
     /// slotId -> connectionId
-    @Published private(set) var bindings: [String: String] = [:]
+    var bindings: [String: String] = [:] {
+        didSet { bindingsSubject.send(bindings) }
+    }
+
+    @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
+    @ObservationIgnored private let discoveredConnectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
+    @ObservationIgnored private let bindingsSubject = CurrentValueSubject<[String: String], Never>([:])
+
+    var connectionsPublisher: AnyPublisher<[ConnectionSummary], Never> {
+        connectionsSubject.eraseToAnyPublisher()
+    }
+
+    var discoveredConnectionsPublisher: AnyPublisher<[ConnectionSummary], Never> {
+        discoveredConnectionsSubject.eraseToAnyPublisher()
+    }
+
+    var bindingsPublisher: AnyPublisher<[String: String], Never> {
+        bindingsSubject.eraseToAnyPublisher()
+    }
 
     /// The Moonlight facts as last emitted: `@Published` delivers before the
     /// write lands, so the rows read these mirrors, never the properties.
-    private struct MoonlightRowFacts {
+    struct MoonlightRowFacts {
         var pool: [String: MoonlightConnection] = [:]
         var remembered: [RememberedMoonlightHost] = []
+        var discovered: [MoonlightHost] = []
         var discoveredIds: Set<String> = []
         var verifiedIds: Set<String> = []
     }
 
-    private let wifi: WifiConnectionManager
+    let wifi: WifiConnectionManager
     private let store: ConnectionStore
-    private let moonlight: MoonlightConnectionManager?
+    let moonlight: MoonlightConnectionManager?
     /// The satellite bindings kept across restarts; a Moonlight host's live
     /// in its manager's store.
-    private let memory: BindingMemoryStore
+    let memory: BindingMemoryStore
     /// The pads whose standing binding was already tried while they stay
     /// attached, so a refused one is not retried by every emission.
-    private var restoreTried: Set<String> = []
+    var restoreTried: Set<String> = []
     private var cancellables = Set<AnyCancellable>()
     private var perConnCancellables: [String: AnyCancellable] = [:]
     private var perHostCancellables: [String: AnyCancellable] = [:]
-    private var hosts = MoonlightRowFacts()
+    var hosts = MoonlightRowFacts()
 
     init(wifi: WifiConnectionManager, store: ConnectionStore, moonlight: MoonlightConnectionManager? = nil) {
         self.wifi = wifi
@@ -50,14 +78,14 @@ final class ConnectionHub: ObservableObject {
 
         // Rebuild summaries whenever the connection pool changes or any
         // individual connection's state changes.
-        wifi.$connections
+        wifi.connectionsPublisher
             .sink { [weak self] pool in self?.subscribeToPool(pool) }
             .store(in: &cancellables)
 
         // Discovery changes also flip `.ready` ⇄ `.saved` (paired-seen vs
         // paired-not-seen), so rebuild on every discovery emission. Mirrors
         // dish-android's `combine(..., satellite.discoveredServers, ...)`.
-        wifi.$discoveredServers
+        wifi.discoveredServersPublisher
             .sink { [weak self] _ in self?.rebuild() }
             .store(in: &cancellables)
 
@@ -65,8 +93,7 @@ final class ConnectionHub: ObservableObject {
         // mutate-on-failed-silent-retry / clear-on-live-session changes
         // happen on the manager and must trigger a summary rebuild. Mirrors
         // dish-android's `combine(..., staleSatelliteIds, ...)`.
-        wifi.$staleSatelliteIds
-            .afterMutationSettles()
+        wifi.staleSatelliteIdsPublisher
             .sink { [weak self] _ in self?.rebuild() }
             .store(in: &cancellables)
 
@@ -84,22 +111,23 @@ final class ConnectionHub: ObservableObject {
     /// The hosts' rows follow the pool (and each connection's phase and
     /// pads), the records, the scan and the proofs of pairing.
     private func observeMoonlight(_ moonlight: MoonlightConnectionManager) {
-        moonlight.$connections
+        moonlight.connectionsPublisher
             .sink { [weak self] pool in self?.subscribeToHosts(pool) }
             .store(in: &cancellables)
-        moonlight.$rememberedHosts
+        moonlight.rememberedHostsPublisher
             .sink { [weak self] remembered in
                 self?.hosts.remembered = remembered
                 self?.rebuild()
             }
             .store(in: &cancellables)
-        moonlight.$discoveredHosts
+        moonlight.discoveredHostsPublisher
             .sink { [weak self] discovered in
+                self?.hosts.discovered = discovered
                 self?.hosts.discoveredIds = Set(discovered.map(\.id))
                 self?.rebuild()
             }
             .store(in: &cancellables)
-        moonlight.$verifiedHostIds
+        moonlight.verifiedHostIdsPublisher
             .sink { [weak self] verified in
                 self?.hosts.verifiedIds = verified
                 self?.rebuild()
@@ -114,14 +142,10 @@ final class ConnectionHub: ObservableObject {
         }
         // Add subscriptions for new entries.
         for (id, conn) in pool where perConnCancellables[id] == nil {
-            let cancellable = conn.objectWillChange
-                .afterMutationSettles()
+            let cancellable = conn.changed
                 .sink { [weak self] _ in self?.rebuild() }
             perConnCancellables[id] = cancellable
         }
-        // Rebuild from the EMITTED pool: `wifi.connections` is still
-        // pre-mutation while `@Published` delivers (willSet), and a forget of
-        // a resting row produces no later emission to self-correct on.
         rebuild(pool: pool)
     }
 
@@ -130,8 +154,7 @@ final class ConnectionHub: ObservableObject {
             perHostCancellables.removeValue(forKey: id)
         }
         for (id, conn) in pool where perHostCancellables[id] == nil {
-            perHostCancellables[id] = conn.objectWillChange
-                .afterMutationSettles()
+            perHostCancellables[id] = conn.changed
                 .sink { [weak self] _ in self?.rebuild() }
         }
         hosts.pool = pool
@@ -160,72 +183,90 @@ final class ConnectionHub: ObservableObject {
     ///
     /// Mirrors the Android `staleSatelliteIds` derivation in
     /// `SatelliteConnectionManager.kt`.
-    private func rebuild(pool: [String: WifiConnection]? = nil) {
+    func rebuild(pool: [String: WifiConnection]? = nil) {
         let pool = pool ?? wifi.connections
         let remembered = Dictionary(uniqueKeysWithValues: store.remembered().map { ($0.id, $0) })
         let discoveredIds = Set(wifi.discoveredServers.map(\.id))
         let staleIds = wifi.staleSatelliteIds
         let ids = Set(pool.keys).union(remembered.keys)
-        var out: [ConnectionSummary] = []
-        for id in ids {
+        let out: [ConnectionSummary] = ids.compactMap { id in
             let conn = pool[id]
-            let server = conn?.server ?? remembered[id]?.toDiscovered()
-            guard let server else { continue }
-            let live: LinkState = switch conn?.state {
-            case .live: .connected
-            case .linking: .connecting
-            case .faltering, .stale: .unstable
-            default: staleIds.contains(id)
-                ? .stale
-                : (discoveredIds.contains(id) ? .ready : .saved)
-            }
-            let bound = satelliteSlotIds(id, conn: conn)
-            out.append(ConnectionSummary(
-                id: id,
-                name: server.name,
-                address: server.ip,
-                udpPort: server.udpPort,
-                live: live,
-                boundSlotId: bound.first,
-                latencyMs: conn?.latencyOneWayMs,
-                compat: conn?.protocolCompat ?? .unknown,
-                boundSlotIds: bound
-            ))
+            guard let server = conn?.server ?? remembered[id]?.toDiscovered() else { return nil }
+            return satelliteSummary(id: id, server: server, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
         }
-        connections = (out + moonlightSummaries()).sorted { $0.recordName < $1.recordName }
-    }
-
-    /// One row per Moonlight host in the pool or the records.
-    private func moonlightSummaries() -> [ConnectionSummary] {
-        let records = Dictionary(uniqueKeysWithValues: hosts.remembered.map { ($0.id, $0) })
-        let ids = Set(hosts.pool.keys).union(records.keys)
-        return ids.compactMap { id in
-            let conn = hosts.pool[id]
-            guard let host = conn?.host ?? records[id]?.host else { return nil }
-            return MoonlightDesire.summary(
-                host: host,
-                phase: conn?.phase ?? .idle,
-                roundTripMs: conn?.controlRoundTripMs,
-                paired: records[id]?.paired ?? false,
-                verified: hosts.verifiedIds.contains(id),
-                discovered: hosts.discoveredIds.contains(id),
-                boundSlotIds: bindings.filter { $0.value == id }.keys.sorted()
-            )
+        let nextConnections = (out + moonlightSummaries()).sorted { $0.recordName < $1.recordName }
+        if connections != nextConnections {
+            connections = nextConnections
+        }
+        let knownIds = Set(nextConnections.map(\.id))
+        let nextDiscovered = buildDiscoveredSummaries(excluding: knownIds)
+        if discoveredConnections != nextDiscovered {
+            discoveredConnections = nextDiscovered
         }
     }
 
-    func summary(_ id: String) -> ConnectionSummary? {
-        connections.first { $0.id == id }
+    private func satelliteLinkState(
+        _ id: String,
+        conn: WifiConnection?,
+        discoveredIds: Set<String>,
+        staleIds: Set<String>
+    ) -> LinkState {
+        switch conn?.state {
+        case .live: .connected
+        case .linking: .connecting
+        case .faltering, .stale: .unstable
+        default: staleIds.contains(id) ? .stale : (discoveredIds.contains(id) ? .ready : .saved)
+        }
     }
 
-    static func isMoonlight(_ connectionId: String) -> Bool {
-        connectionId.hasPrefix(MoonlightHostStore.idPrefix)
+    private func retrySeconds(for id: String, live: LinkState) -> Int? {
+        guard live == .unstable, let target = wifi.retry[id]?.nextRetryAtMs else { return nil }
+        let remaining = Int((target - WifiConnectionManager.nowMs() + 999) / 1000)
+        return remaining > 0 ? remaining : nil
     }
 
-    /// Every slot bound to a satellite, in the order of the indices it holds there.
+    private func satelliteSummary(
+        id: String,
+        server: DiscoveredServer,
+        conn: WifiConnection?,
+        discoveredIds: Set<String>,
+        staleIds: Set<String>
+    ) -> ConnectionSummary {
+        let live = satelliteLinkState(id, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
+        let bound = satelliteSlotIds(id, conn: conn)
+        let probe = wifi.capabilities[id]
+        let capacity = conn?.maxControllers ?? probe?.maxControllers ?? ProtocolConstants.maxControllersPerConnection
+        return ConnectionSummary(
+            id: id,
+            name: server.name,
+            address: server.ip,
+            udpPort: server.udpPort,
+            live: live,
+            boundSlotId: bound.first,
+            latencyMs: conn?.latencyOneWayMs,
+            compat: conn?.protocolCompat ?? .unknown,
+            boundSlotIds: bound,
+            maxControllers: capacity,
+            otherSlots: conn?.otherSlots ?? 0,
+            mouseControlGranted: conn?.mouseControlGranted ?? false,
+            mouseControlDenyReason: conn?.mouseControlDenyReason,
+            mouseControlSupported: probe?.host.mouseControl.supported ?? false,
+            mouseControlAvailable: probe?.host.mouseControl.available ?? false,
+            pointerRefused: conn?.pointerRefused ?? false,
+            settledProtocolVersion: conn?.hasLiveSession == true ? (conn?.settledProtocolVersion ?? 0) : 0,
+            serverVersion: probe?.serverVersion ?? "",
+            hapticAudioAvailable: probe?.audioVerdict.hapticAudio ?? false,
+            tofuFingerprint: store.certPin(host: server.ip),
+            lastCloseReason: conn?.lastCloseReason,
+            pcBusy: conn?.pcBusy ?? false,
+            identityChanged: conn?.identityChanged ?? false,
+            retryInSeconds: retrySeconds(for: id, live: live)
+        )
+    }
+
     private func satelliteSlotIds(_ id: String, conn: WifiConnection?) -> [String] {
         let bound = bindings.filter { $0.value == id }.keys.sorted()
-        let index = { (slotId: String) in conn?.controllerIndex(of: slotId) ?? SatelliteSlots.maxPerSatellite }
+        let index = { (slotId: String) in conn?.controllerIndex(of: slotId) ?? ProtocolConstants.maxControllersPerConnection }
         return bound.sorted { index($0) < index($1) }
     }
 }
@@ -263,10 +304,12 @@ extension ConnectionHub {
         return true
     }
 
-    /// A satellite carries four pads; a slot it already carries rebinds in place.
+    /// A satellite carries up to its dynamic `maxControllers` (up to 16); a slot
+    /// it already carries rebinds in place.
     private func satelliteHasRoom(_ connectionId: String, for slotId: String) -> Bool {
         let others = bindings.filter { $0.value == connectionId && $0.key != slotId }.count
-        return others < SatelliteSlots.maxPerSatellite
+        let capacity = wifi.get(connectionId)?.maxControllers ?? ProtocolConstants.maxControllersPerConnection
+        return others < capacity
     }
 
     /// The slot's connection lets go of it: a satellite detaches that pad
@@ -357,7 +400,7 @@ extension ConnectionHub {
     /// One record per pad, of one kind: a satellite's in `wifi_binding_list`,
     /// a host's in `moonlight_binding_list`, so a pad that moved between the
     /// kinds is never restored to both.
-    private func remember(slotId: String, connectionId: String) {
+    func remember(slotId: String, connectionId: String) {
         let pick = wifi.typeOverrides.typeFor(SlotKey(connectionId: connectionId, slotId: slotId))
         if Self.isMoonlight(connectionId) {
             rememberOnHost(slotId: slotId, hostId: connectionId, pick: pick)

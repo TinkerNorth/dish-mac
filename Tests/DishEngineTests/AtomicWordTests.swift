@@ -62,7 +62,7 @@ final class AtomicWordTests: XCTestCase {
     private static let threads = 4
     private static let rounds = 20000
 
-    private func hammer(_ step: @escaping (Int) -> Void) {
+    private func hammer(_ step: @escaping @Sendable (Int) -> Void) {
         let group = DispatchGroup()
         for thread in 0 ..< Self.threads {
             group.enter()

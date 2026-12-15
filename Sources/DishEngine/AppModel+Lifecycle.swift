@@ -4,6 +4,16 @@
 import Combine
 import Foundation
 
+/// Foreground screens that govern continuous LAN discovery policy (D-83).
+package enum DiscoverySurface: Hashable {
+    case home
+    case controllers
+    case controllerDetail
+    case connections
+    case setupInput
+    case setupDestination
+}
+
 /// The host's sleep and wake, as the desktops handle suspend and resume:
 /// sleep releases every held input and closes every session cleanly, wake
 /// reopens them and scans again, since a laptop may wake on another network.
@@ -12,6 +22,63 @@ package extension AppModel {
     /// Fires once on the wake after the lid closed on a stream, for the app to word.
     var lidPausedStreaming: AnyPublisher<Void, Never> {
         lidWatch.lidPausedStreaming.eraseToAnyPublisher()
+    }
+
+    func windowAppeared() {
+        setWindowVisible(true)
+    }
+
+    func windowDisappeared() {
+        setWindowVisible(false)
+    }
+
+    func setWindowVisible(_ visible: Bool) {
+        guard foregroundWindowVisible != visible else { return }
+        foregroundWindowVisible = visible
+        syncForegroundDiscovery()
+    }
+
+    internal func setAppHidden(_ hidden: Bool) {
+        guard appHidden != hidden else { return }
+        appHidden = hidden
+        syncForegroundDiscovery()
+    }
+
+    internal var canRunForegroundDiscovery: Bool {
+        guard foregroundWindowVisible,
+              !systemAsleep,
+              !appHidden,
+              connectionsFacts.localNetworkPrimed,
+              !wifi.localNetworkDenied,
+              !moonlight.localNetworkDenied else
+        {
+            return false
+        }
+        let allowWhileStreaming = activeDiscoverySurfaces.contains(.connections)
+            || activeDiscoverySurfaces.contains(.setupDestination)
+        if streamingCount.state > 0, !allowWhileStreaming {
+            return false
+        }
+        return true
+    }
+
+    internal func syncForegroundDiscovery() {
+        if canRunForegroundDiscovery {
+            wifi.startContinuousDiscovery()
+            moonlight.startContinuousDiscovery()
+        } else {
+            wifi.stopContinuousDiscovery()
+            moonlight.stopContinuousDiscovery()
+        }
+    }
+
+    internal func setDiscoverySurface(_ surface: DiscoverySurface, active: Bool) {
+        if active {
+            activeDiscoverySurfaces.insert(surface)
+        } else {
+            activeDiscoverySurfaces.remove(surface)
+        }
+        syncForegroundDiscovery()
     }
 
     internal func installLifecycleHandling(_ lifecycle: LifecycleSignals) {
@@ -24,6 +91,59 @@ package extension AppModel {
         lifecycle.willTerminate
             .sink { [weak self] in self?.prepareToQuit() }
             .store(in: &cancellables)
+        lifecycle.didHide
+            .sink { [weak self] in self?.setAppHidden(true) }
+            .store(in: &cancellables)
+        lifecycle.didUnhide
+            .sink { [weak self] in self?.setAppHidden(false) }
+            .store(in: &cancellables)
+        lifecycle.didBecomeActive
+            .sink { [weak self] in self?.handleDidBecomeActive() }
+            .store(in: &cancellables)
+    }
+
+    internal func handleDidBecomeActive() {
+        input.paths.recheckInputMonitoring()
+        recheckLocalNetworkDenialRecovery()
+    }
+
+    private func recheckLocalNetworkDenialRecovery() {
+        guard connectionsFacts.localNetworkPrimed,
+              wifi.localNetworkDenied || moonlight.localNetworkDenied else
+        {
+            return
+        }
+        let checkWifi = wifi.localNetworkDenied
+        let checkMoonlight = moonlight.localNetworkDenied
+        localNetworkRecheckTask?.cancel()
+        localNetworkRecheckTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let wifiStillDenied = await wifi.discovery.checkDenied()
+            guard !Task.isCancelled else { return }
+            let moonOutcome: BonjourScan.Outcome? = checkMoonlight && !wifiStillDenied
+                ? await moonlight.discoverOutcome()
+                : nil
+            guard !Task.isCancelled else { return }
+            var recovered = false
+            if checkWifi, !wifiStillDenied {
+                wifi.clearLocalNetworkDenied()
+                wifi.autoReconnectAll()
+                recovered = true
+            }
+            if checkMoonlight, !wifiStillDenied, let moonOutcome, !moonOutcome.localNetworkDenied {
+                moonlight.setLocalNetworkDenied(false)
+                moonlight.retrySessions()
+                recovered = true
+            }
+            if recovered {
+                syncForegroundDiscovery()
+                if canRunForegroundDiscovery {
+                    wifi.startDiscovery(trigger: .wake)
+                    moonlight.startDiscovery()
+                }
+            }
+            localNetworkRecheckTask = nil
+        }
     }
 
     /// The 2015 Steam Controller's quiet settings outlive Dish until the pad
@@ -35,18 +155,25 @@ package extension AppModel {
     /// The lid and the stream are read before anything closes; the released
     /// reports leave on the sessions before they go.
     internal func prepareForSleep() {
+        systemAsleep = true
         let streaming = streamingCount.state > 0
         lidWatch.noteSleep(streaming: streaming)
         input.processor.zeroAndSendAll()
         wifi.closeSessionsForSleep()
         moonlight.stopSessionsForSleep()
+        wifi.stopContinuousDiscovery(cancelExplicitScan: true)
+        moonlight.stopContinuousDiscovery(cancelExplicitScan: true)
     }
 
     internal func resumeAfterWake() {
+        systemAsleep = false
         wifi.resumeAfterWake()
         moonlight.retrySessions()
-        wifi.startDiscovery(trigger: .wake)
-        moonlight.startDiscovery()
+        if connectionsFacts.localNetworkPrimed, !wifi.localNetworkDenied, !moonlight.localNetworkDenied {
+            wifi.startDiscovery(trigger: .wake)
+            moonlight.startDiscovery()
+            syncForegroundDiscovery()
+        }
         lidWatch.noteWake()
     }
 }

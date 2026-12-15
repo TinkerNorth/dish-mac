@@ -10,13 +10,52 @@ import Foundation
 /// file, never a reason to drop the key.
 extension WifiConnectionManager {
 
+    private struct SnapshotTarget: Sendable {
+        let id: String
+        let ip: String
+        let httpPort: Int
+        let connectionId: String
+        let deviceId: String
+        let proof: String
+        let supportsDiagnostics: Bool
+    }
+
     /// Every live link asked at once, each within `timeout`; a link with no
     /// session is not asked.
     func connectionSnapshots(timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
-        let live = connections.values.filter(\.hasLiveSession).map(\.id)
-        return await withTaskGroup(of: (String, HostSnapshotVerdict?).self) { group in
-            for id in live {
-                group.addTask { @MainActor in await (id, self.connectionSnapshot(id, timeout: timeout)) }
+        var targets: [SnapshotTarget] = []
+        let currentDeviceId = deviceId
+        for conn in connections.values where conn.hasLiveSession {
+            guard let connectionId = conn.connectionId else { continue }
+            let version = capabilities[conn.id]?.serverVersion ?? ""
+            let proof = await proofFor(conn.id)
+            targets.append(
+                SnapshotTarget(
+                    id: conn.id,
+                    ip: conn.server.ip,
+                    httpPort: conn.server.httpPort,
+                    connectionId: connectionId,
+                    deviceId: currentDeviceId,
+                    proof: proof,
+                    supportsDiagnostics: satelliteAnswersDiagnostics(serverVersion: version)
+                )
+            )
+        }
+        let client = http
+        return await withTaskGroup(of: (String, HostSnapshotVerdict).self) { group in
+            for target in targets {
+                group.addTask {
+                    guard target.supportsDiagnostics else { return (target.id, .failed(.olderSatellite)) }
+                    let reply = await client.getConnectionDiagnostics(
+                        ip: target.ip,
+                        port: target.httpPort,
+                        connectionId: target.connectionId,
+                        deviceId: target.deviceId,
+                        hmacProof: target.proof,
+                        timeout: timeout
+                    )
+                    return (target.id, hostSnapshotVerdict(reply))
+                }
             }
             var verdicts: [String: HostSnapshotVerdict] = [:]
             for await (id, verdict) in group {
@@ -24,25 +63,6 @@ extension WifiConnectionManager {
             }
             return verdicts
         }
-    }
-
-    /// Nil when the link went before it could be asked; a Satellite older
-    /// than the route, by its probe's version, is not asked.
-    private func connectionSnapshot(_ id: String, timeout: TimeInterval) async -> HostSnapshotVerdict? {
-        guard let conn = connections[id], let connectionId = conn.connectionId else { return nil }
-        let version = capabilities[id]?.serverVersion ?? ""
-        guard satelliteAnswersDiagnostics(serverVersion: version) else { return .failed(.olderSatellite) }
-        let server = conn.server
-        let proof = await proofFor(id)
-        let reply = await http.getConnectionDiagnostics(
-            ip: server.ip,
-            port: server.httpPort,
-            connectionId: connectionId,
-            deviceId: deviceId,
-            hmacProof: proof,
-            timeout: timeout
-        )
-        return hostSnapshotVerdict(reply)
     }
 
     /// The satellite's capabilities and catalog as last fetched, for the

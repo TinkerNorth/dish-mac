@@ -20,8 +20,8 @@ final class ConnectionHubMoonlightTests: XCTestCase {
     private var hub: ConnectionHub!
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -36,9 +36,9 @@ final class ConnectionHubMoonlightTests: XCTestCase {
         hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func remember(paired: Bool) {

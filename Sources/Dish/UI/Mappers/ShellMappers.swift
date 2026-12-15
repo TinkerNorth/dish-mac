@@ -11,7 +11,6 @@ enum RailGlyph: Equatable {
     case dish
     case pad
     case satellite
-    case heart
     case gear
 }
 
@@ -29,11 +28,27 @@ struct RailItemState: Equatable, Identifiable {
     }
 }
 
-/// The pill the shell shows on every page while a controller streams.
+/// One live PC row inside the multi-PC session popover (D-69 S6–S8).
+struct LiveSessionRowState: Equatable, Identifiable {
+    let id: String
+    let name: String
+    let detail: String
+    let tone: Color
+    let openLabel: String
+    let reconnectLabel: String?
+    let disconnectLabel: String?
+}
+
+/// The pill the shell shows on every page while at least one session is live (D-69 S0–S9).
 struct StreamingPillState: Equatable {
     let text: String
+    let dotColor: Color
+    let hasTrouble: Bool
+    let keepAwakeNote: String
     let configure: String
     let configureHelp: String
+    let reconnectGroupLabel: String?
+    let rows: [LiveSessionRowState]
 }
 
 /// The app-wide microphone chip.
@@ -64,30 +79,48 @@ struct ShellState: Equatable {
     let pill: StreamingPillState?
     let mic: MicChipState?
     let subline: ShellSubline
+    let customConnection: CustomConnectionSheetState
 }
 
-/// What the shell reads beyond the navigation state.
+/// What the shell reads beyond the navigation state (narrow slice — V14).
 struct ShellInputs {
-    let facts: ShellFacts
+    let chrome: ShellChromeFacts
     let connections: [ConnectionSummary]
+    let slots: [ControllerSlot]
     let mic: MicIndicatorState
+    let customConnection: CustomConnectionSheetState
+
+    init(
+        chrome: ShellChromeFacts = ShellChromeFacts(),
+        connections: [ConnectionSummary] = [],
+        slots: [ControllerSlot] = [],
+        mic: MicIndicatorState = .hidden,
+        customConnection: CustomConnectionSheetState = CustomConnectionSheetState()
+    ) {
+        self.chrome = chrome
+        self.connections = connections
+        self.slots = slots
+        self.mic = mic
+        self.customConnection = customConnection
+    }
 }
 
 func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10n = .app) -> ShellState {
-    let badge = updateBadge(inputs.facts.update)
+    let badge = updateBadge(inputs.chrome.update)
     let top: [Destination] = [.home, .controllers, .connections]
-    let footer: [Destination] = [.support, .settings]
+    let footer: [Destination] = [.settings]
     return ShellState(
         top: top.map { railItem($0, navigation: navigation, badge: nil, words: words) },
         setUp: words.setUp,
-        footer: footer.map { railItem($0, navigation: navigation, badge: $0 == .settings ? badge : nil, words: words) },
-        version: words.railVersion(inputs.facts.update.currentVersion),
+        footer: footer.map { railItem($0, navigation: navigation, badge: badge, words: words) },
+        version: words.railVersion(inputs.chrome.update.currentVersion),
         railCollapsed: navigation.railCollapsed,
         title: pageTitle(navigation, words: words),
         showsBack: !navigation.path.isEmpty,
-        pill: streamingPill(inputs.facts.wake, words: words),
+        pill: streamingPill(wake: inputs.chrome.wake, connections: inputs.connections, slots: inputs.slots, words: words),
         mic: shellMicChip(inputs.mic, words: words),
-        subline: shellSubline(navigation, connections: inputs.connections, words: words)
+        subline: shellSubline(navigation, connections: inputs.connections, words: words),
+        customConnection: inputs.customConnection
     )
 }
 
@@ -106,7 +139,6 @@ func railGlyph(_ destination: Destination) -> RailGlyph {
     case .home: .dish
     case .controllers: .pad
     case .connections: .satellite
-    case .support: .heart
     case .settings: .gear
     }
 }
@@ -116,7 +148,6 @@ func destinationTitle(_ destination: Destination, words: L10n = .app) -> String 
     case .home: words.home
     case .controllers: words.controllers
     case .connections: words.connections
-    case .support: words.supportDish
     case .settings: words.settings
     }
 }
@@ -127,14 +158,15 @@ func pushedPageTitle(_ page: Page, words: L10n = .app) -> String {
     case .inspector: words.inspectorTitle
     case .crashReport: words.crashReport
     case .licenses: words.openSourceLicenses
-    case .moonlightHosts: words.moonlightHosts
-    case .configureBinding: words.configureBinding
+    case .controller: words.controllerDetails
+    case .pcDetail: words.pcDetails
     case .deadZones: words.deadZonesAndMotion
     case .setup: words.setUpDish
     case .help: words.helpAndFaq
     case .checkButtons: words.checkTheButtons
     case .helpSupport: words.helpSupportThisController
     case .supportReport: words.contactSupport
+    case .support: words.supportDish
     }
 }
 
@@ -144,9 +176,7 @@ func pageTitle(_ navigation: NavigationState, words: L10n = .app) -> String {
     return pushedPageTitle(page, words: words)
 }
 
-/// A dot on Settings while a newer release waits; the warning tone when
-/// this build is no longer supported. Checking is silent and a failure is a
-/// Settings matter, not a call to action.
+/// A dot on Settings while a newer release waits; warning tone when required.
 func updateBadge(_ update: UpdateStatus) -> Color? {
     switch update.phase {
     case .available: update.required ? DishTheme.warning : DishTheme.primary
@@ -154,18 +184,134 @@ func updateBadge(_ update: UpdateStatus) -> Color? {
     }
 }
 
-/// The pill names how far the machine is held, so it never claims a hold
-/// the preferences stopped asking for; hidden while nothing streams.
-func streamingPill(_ wake: WakeState, words: L10n = .app) -> StreamingPillState? {
-    guard wake.streamingSlotCount > 0 else { return nil }
+/// S0–S9 live session pill & popover (D-69).
+func streamingPill(
+    wake: WakeState,
+    connections: [ConnectionSummary],
+    slots: [ControllerSlot] = [],
+    words: L10n = .app
+) -> StreamingPillState? {
+    let active = activeSessions(connections: connections, slots: slots)
+    guard !active.isEmpty || wake.streamingSlotCount > 0 else { return nil }
+    let sorted = active.sorted(by: worstSessionFirst)
+    let trouble = sorted.filter { $0.live == .unstable || $0.live == .connecting }
+    let hasUnstable = sorted.contains { $0.live == .unstable }
+    let hasLost = sorted.contains { $0.live == .connecting }
+    let totalPads = max(wake.streamingSlotCount, sorted.reduce(0) { $0 + $1.boundSlotIds.count })
+    let headline = pillHeadline(
+        active: sorted,
+        totalPads: totalPads,
+        hasUnstable: hasUnstable,
+        hasLost: hasLost,
+        wake: wake,
+        words: words
+    )
+    let rows = sorted.map { sessionPopoverRow($0, words: words) }
+    let groupReconnect = trouble.isEmpty ? nil : words.reconnectNPcs(trouble.count)
     return StreamingPillState(
-        text: streamingPillText(wake.reach, words: words),
+        text: headline,
+        dotColor: trouble.isEmpty ? DishTheme.success : DishTheme.warning,
+        hasTrouble: !trouble.isEmpty,
+        keepAwakeNote: keepAwakeSummary(wake.reach, words: words),
         configure: words.configure,
-        configureHelp: words.configureKeepAwake
+        configureHelp: words.configureKeepAwake,
+        reconnectGroupLabel: groupReconnect,
+        rows: rows
     )
 }
 
-private func streamingPillText(_ reach: KeepAwakeReach, words: L10n) -> String {
+private func activeSessions(connections: [ConnectionSummary], slots: [ControllerSlot]) -> [ConnectionSummary] {
+    let boundIds = Set(slots.compactMap(\.boundConnectionId))
+    return connections.filter { conn in
+        switch conn.live {
+        case .connected, .unstable: true
+        case .connecting: boundIds.contains(conn.id) || !conn.boundSlotIds.isEmpty
+        case .found, .stale, .saved, .ready: false
+        }
+    }
+}
+
+private func worstSessionFirst(_ lhs: ConnectionSummary, _ rhs: ConnectionSummary) -> Bool {
+    let rank: (LinkState) -> Int = { state in
+        switch state {
+        case .connecting: 0
+        case .unstable: 1
+        case .connected: 2
+        default: 3
+        }
+    }
+    let lr = rank(lhs.live)
+    let rr = rank(rhs.live)
+    return lr != rr ? lr < rr : connectionTitle(lhs).localizedStandardCompare(connectionTitle(rhs)) == .orderedAscending
+}
+
+private func pillHeadline(
+    active: [ConnectionSummary],
+    totalPads: Int,
+    hasUnstable: Bool,
+    hasLost: Bool,
+    wake: WakeState,
+    words: L10n
+) -> String {
+    guard !active.isEmpty else { return keepAwakeSummary(wake.reach, words: words) }
+    if active.count == 1, let single = active.first {
+        return singleSessionPillText(single, padCount: max(single.boundSlotIds.count, totalPads), words: words)
+    }
+    if hasUnstable, hasLost {
+        return words.nPcsConnectionIssues(active.count)
+    }
+    if hasUnstable {
+        return words.nPcsStoppedResponding(active.count)
+    }
+    if hasLost {
+        return words.nPcsConnectionIssues(active.count)
+    }
+    return words.nPcsStreamingNPads(active.count, totalPads)
+}
+
+private func singleSessionPillText(_ conn: ConnectionSummary, padCount: Int, words: L10n) -> String {
+    let status: String = switch conn.live {
+    case .unstable: words.stoppedResponding
+    case .connecting: words.connectionLost
+    default: words.streaming
+    }
+    var parts = [connectionTitle(conn), status]
+    if padCount > 0 {
+        parts.append(words.nPads(padCount))
+    }
+    if let ms = conn.latencyMs {
+        parts.append(words.latencyMs(Int(ms.rounded())))
+    }
+    return parts.joined(separator: " · ")
+}
+
+private func sessionPopoverRow(_ conn: ConnectionSummary, words: L10n) -> LiveSessionRowState {
+    let trouble = conn.live == .unstable || conn.live == .connecting
+    let tone = trouble ? DishTheme.warning : DishTheme.success
+    let status: String = switch conn.live {
+    case .unstable: words.stoppedResponding
+    case .connecting: words.connectionLost
+    default: words.streaming
+    }
+    var detailParts = [status]
+    if !conn.boundSlotIds.isEmpty {
+        detailParts.append(words.nPads(conn.boundSlotIds.count))
+    }
+    if let ms = conn.latencyMs, conn.live == .connected {
+        detailParts.append(words.latencyMs(Int(ms.rounded())))
+    }
+    return LiveSessionRowState(
+        id: conn.id,
+        name: connectionTitle(conn),
+        detail: detailParts.joined(separator: " · "),
+        tone: tone,
+        openLabel: words.openMenu,
+        reconnectLabel: trouble ? words.reconnect : nil,
+        disconnectLabel: words.disconnect
+    )
+}
+
+private func keepAwakeSummary(_ reach: KeepAwakeReach, words: L10n) -> String {
     switch reach {
     case .systemAndDisplay: words.streamingDisplayKeptAwake
     case .system: words.streamingComputerKeptAwake
@@ -175,6 +321,19 @@ private func streamingPillText(_ reach: KeepAwakeReach, words: L10n) -> String {
 
 /// Hidden while no microphone is armed; one word and one click for every
 /// armed microphone at once.
+struct MenuBarState: Equatable {
+    let headline: String
+    let showsStopStreaming: Bool
+}
+
+func menuBarState(connections: [ConnectionSummary], slots: [ControllerSlot], words: L10n = .app) -> MenuBarState {
+    let live = slots.contains { slot in
+        guard let id = slot.boundConnectionId, let conn = connections.first(where: { $0.id == id }) else { return false }
+        return conn.live == .connected || conn.live == .unstable
+    }
+    return MenuBarState(headline: dashboardStatusText(connections, words: words), showsStopStreaming: live)
+}
+
 func shellMicChip(_ state: MicIndicatorState, words: L10n = .app) -> MicChipState? {
     switch state {
     case .hidden: nil
@@ -196,9 +355,9 @@ func shellSubline(_ navigation: NavigationState, connections: [ConnectionSummary
     case .licenses: return .note(words.licensesSubtitle)
     case .setup: return .note(words.nothingIsChangedUntilTheLastStep)
     case .help: return .note(words.helpSubline)
-    case .diagnostics, .inspector, .crashReport, .moonlightHosts, .configureBinding, .deadZones, .checkButtons, .helpSupport,
-         .supportReport:
+    case .support: return .note(words.donationsKeepItFree)
+    case .diagnostics, .inspector, .crashReport, .controller, .pcDetail,
+         .deadZones, .checkButtons, .helpSupport, .supportReport, nil:
         return status
-    case nil: return navigation.destination == .support ? .note(words.donationsKeepItFree) : status
     }
 }

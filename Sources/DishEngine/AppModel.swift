@@ -5,18 +5,22 @@ import Combine
 import DishCore
 import DishKernel
 import Foundation
+import Observation
 
 /// The composition root: owns the network and input layers, derives the slot
 /// list the UI binds, routes the hot path, and relays the manager's failures
 /// as data for the app to word.
 @MainActor
-package final class AppModel: ObservableObject {
+@Observable
+package final class AppModel {
 
     let store: ConnectionStore
     package let wifi: WifiConnectionManager
     let hub: ConnectionHub
     let input: GameControllerInput
     let wake: WakeStateController
+    package let device: DevicePreferenceStore
+    package let textSize: TextSizePreferenceStore
     package let settings: FeatureSettings
     package let theme: ThemePreferenceStore
     package let background: BackgroundPreferenceStore
@@ -58,29 +62,75 @@ package final class AppModel: ObservableObject {
     let machine: HostMachine
     let appVersion: String
 
-    @Published package private(set) var slots: [ControllerSlot] = []
-    @Published package private(set) var connections: [ConnectionSummary] = []
+    package private(set) var slots: [ControllerSlot] = [] {
+        didSet { slotsSubject.send(slots) }
+    }
+
+    package private(set) var connections: [ConnectionSummary] = []
+    package private(set) var discoveredConnections: [ConnectionSummary] = []
     /// Each bound slot's switches in force: the store's, with a Steam
     /// Controller's trackpad pick resolved against its model and its binding
     /// as the slot list was last rebuilt. The routing table reads these, so
     /// the wire sees the resolution the slot list and the lanes see; an
     /// unbound slot has no route for them to reach.
-    @Published private(set) var boundPreferences: [String: SlotPreferences] = [:]
+    private(set) var boundPreferences: [String: SlotPreferences] = [:] {
+        didSet { boundPreferencesSubject.send(boundPreferences) }
+    }
+
     /// The satellite whose row shows the pairing card.
-    @Published package internal(set) var pairingTarget: DiscoveredServer?
+    package internal(set) var pairingTarget: DiscoveredServer?
     /// The Moonlight host that minted a PIN for the user to type into it; its row shows the card.
-    @Published package internal(set) var moonlightPin: MoonlightPinPrompt?
+    package internal(set) var moonlightPin: MoonlightPinPrompt?
+    /// Modal-free unified Custom connection overlay presentation (D-83).
+    package internal(set) var customConnectionSheet = CustomConnectionSheetState()
     /// The most recent failure, until the app clears it.
-    @Published package internal(set) var lastFailure: ConnectionFailure?
+    package internal(set) var lastFailure: ConnectionFailure?
     /// Every failure as it happens, for a banner.
-    package let failures = PassthroughSubject<ConnectionFailure, Never>()
+    @ObservationIgnored package let failures = PassthroughSubject<ConnectionFailure, Never>()
     /// The app-wide microphone word the header's chip shows.
-    @Published package private(set) var micIndicator = MicIndicatorState.hidden
+    package private(set) var micIndicator = MicIndicatorState.hidden
     /// Whether the system lets Dish capture a microphone.
-    @Published package private(set) var micPermitted = true
-    /// What the shell shows beyond the slot list: the keep-awake reach, the
-    /// update check, and whether a crash report waits.
-    @Published package internal(set) var shellFacts = ShellFacts()
+    package private(set) var micPermitted = true
+
+    // Per-slice stored facts backing `shellFacts` and narrow page slices so
+    // SwiftUI `@Observable` tracks only the slice each view actually reads.
+    package internal(set) var wakeFacts = WakeState()
+    package internal(set) var updateFacts = UpdateStatus()
+    package internal(set) var updateClockFacts = UpdateCheckTime()
+    package internal(set) var preferenceFacts = PreferenceFacts()
+    package internal(set) var crashLogPresent = false
+    package internal(set) var crashLogText = ""
+    package internal(set) var diagnosticsSnapshot = DiagnosticsSnapshot()
+    package internal(set) var diagnosticsEvents: [DiagnosticsEvent] = []
+    package internal(set) var inspectionFacts = InputInspection.disarmed
+    package internal(set) var connectionsFacts = ConnectionsFacts()
+    package internal(set) var forwardingFacts = ForwardingFlags()
+    package internal(set) var deadzoneFacts: [String: DeadzoneSetting] = [:]
+    package internal(set) var telemetryFacts = InputTelemetry()
+    package internal(set) var bindingFacts = BindingFacts()
+    package internal(set) var setupFacts: SetupWizardState?
+    package internal(set) var controllerRegistering = false
+    package internal(set) var inputPathFacts: [String: SlotInputPath] = [:]
+    /// Scroll-grid-safe input-path facts (1 Hz raw rate / write jitter stripped).
+    package internal(set) var inputPathGridFacts: [String: SlotInputPath] = [:]
+    /// Resolved twin-slot alias chain (`oldSlotId -> latestSlotId`) across Standard <-> Direct swaps.
+    package internal(set) var slotAliases: [String: String] = [:]
+    /// Hardware-stable identity per visible slot ID.
+    package internal(set) var slotIdentities: [String: LogicalPadIdentity] = [:]
+    /// Remembered per-PC emulated controller type for D-005 `"Last used on <PC>"` recall.
+    package internal(set) var lastUsedEmulateTypes: [SlotKey: Int] = [:]
+    /// Reference depth for active unified Controller/Binding views across twin slot swaps.
+    var bindingDraftAppearDepth = 0
+    package internal(set) var directOfferFacts: [DirectOffer] = []
+    package internal(set) var buttonCheckFacts: ButtonCheckFacts?
+    package internal(set) var supportCaptureFacts: SupportCaptureFacts?
+    package internal(set) var controllerDbFacts = ControllerDbStatus()
+    package internal(set) var outcomeFacts = PadOutcomes()
+    package internal(set) var benchRunFacts: [String: FeedbackTest] = [:]
+    package internal(set) var reportPreparationFacts = ReportPreparationState.idle
+
+    @ObservationIgnored let slotsSubject = CurrentValueSubject<[ControllerSlot], Never>([])
+    @ObservationIgnored private let boundPreferencesSubject = CurrentValueSubject<[String: SlotPreferences], Never>([:])
 
     /// Thread-safe mirror of `settings` for the callback threads.
     private let gate = ForwardingGate()
@@ -89,7 +139,7 @@ package final class AppModel: ObservableObject {
     /// A host's rumble and lamp onto the pad bound to the number it names.
     let moonlightFeedback: MoonlightFeedbackRouter
     /// What the bindings last asked of the hosts, so an unchanged desire converges nothing.
-    var lastDesired: [String: [MoonlightPadRequest]] = [:]
+    @ObservationIgnored var lastDesired: [String: [MoonlightPadRequest]] = [:]
     /// Bound slots whose connection streams.
     let streamingCount: Composer<Int>
     /// Whether a pad was used inside the keep-awake window.
@@ -100,7 +150,15 @@ package final class AppModel: ObservableObject {
     private let recorder: DiagnosticsRecorder
     /// Whether the lid closed on a stream, across one sleep.
     let lidWatch: LidWatch
-    var cancellables = Set<AnyCancellable>()
+    @ObservationIgnored var foregroundWindowVisible = false
+    @ObservationIgnored var systemAsleep = false
+    @ObservationIgnored var appHidden = false
+    @ObservationIgnored var activeDiscoverySurfaces: Set<DiscoverySurface> = []
+    @ObservationIgnored var localNetworkRecheckTask: Task<Void, Never>?
+    @ObservationIgnored var customConnectionTask: Task<CustomConnectionOutcome, Never>?
+    @ObservationIgnored var customConnectionAttemptId: UUID?
+    @ObservationIgnored var applyResendTask: Task<Void, Never>?
+    @ObservationIgnored var cancellables = Set<AnyCancellable>()
 
     /// The app's entry point: production stores, the host's lifecycle
     /// signals, the running build's version for the update check, the crash
@@ -112,8 +170,13 @@ package final class AppModel: ObservableObject {
         crashUploader: CrashUploader
     ) {
         let store = ConnectionStore()
-        let gateway = MoonlightGateway(identity: nil, pins: store)
-        let moonlight = MoonlightConnectionManager(store: MoonlightHostStore(), gateway: gateway, identity: nil)
+        let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
+        let moonlight = MoonlightConnectionManager(
+            store: MoonlightHostStore(),
+            gateway: gateway,
+            identity: nil,
+            startContinuousBrowse: { MoonlightDiscovery.browseContinuously(onUpdate: $0) }
+        )
         self.init(
             store: store,
             lifecycle: lifecycle,
@@ -173,37 +236,28 @@ package final class AppModel: ObservableObject {
         let controllerDb = Self.controllerDbSource(prefs.controllerDb, gateway: controllerDbGateway, cache: controllerDbCache)
         let paths = Self.inputPaths(prefs, reader: hidPads, capture: hidCapture, index: controllerDb.index.state)
         let input = GameControllerInput(paths: paths)
-        self.controllerDb = controllerDb
-        controllerDbPreferences = prefs.controllerDb
-        self.machine = machine
-        reportPreparation = ReportPreparationSource(snapshots: { await wifi.connectionSnapshots() }, conditions: deviceConditions)
-        self.appVersion = appVersion
-        self.store = store
-        self.wifi = wifi
-        self.moonlight = moonlight
-        self.hub = hub
-        self.input = input
-        settings = prefs.settings
-        theme = prefs.theme
-        background = prefs.background
-        keepAwake = prefs.keepAwake
-        updatePreferences = prefs.updates
-        slotPreferences = prefs.slots
-        deadzonePreferences = prefs.deadzones
-        updates = Self.updateChecker(preferences: prefs.updates, manifestGateway: manifestGateway, appVersion: appVersion)
         let pipeline = WakePipeline(
             hub: hub,
             processor: input.processor,
             keepAwake: prefs.keepAwake,
             inhibitor: inhibitor ?? IOKitWakeInhibitor()
         )
-        streamingCount = pipeline.streamingCount
-        activity = pipeline.activity
-        wakeState = pipeline.wakeState
-        wake = pipeline.wake
+        (self.store, self.wifi, self.moonlight, self.hub, self.input) = (store, wifi, moonlight, hub, input)
+        (self.controllerDb, controllerDbPreferences, self.machine, self.appVersion, self.crashLog) = (
+            controllerDb, prefs.controllerDb, machine, appVersion, crashLog
+        )
+        (device, textSize, settings, theme, background) = (prefs.device, prefs.textSize, prefs.settings, prefs.theme, prefs.background)
+        (keepAwake, updatePreferences, slotPreferences, deadzonePreferences) = (
+            prefs.keepAwake,
+            prefs.updates,
+            prefs.slots,
+            prefs.deadzones
+        )
+        (streamingCount, activity, wakeState, wake) = (pipeline.streamingCount, pipeline.activity, pipeline.wakeState, pipeline.wake)
+        reportPreparation = ReportPreparationSource(snapshots: { await wifi.connectionSnapshots() }, conditions: deviceConditions)
+        updates = Self.updateChecker(preferences: prefs.updates, manifestGateway: manifestGateway, appVersion: appVersion)
         diagnostics = Self.diagnosticsSource(wifi: wifi, hub: hub, moonlight: moonlight, census: hidCensus, machine: machine)
         recorder = DiagnosticsRecorder(store: diagnosticsLog)
-        self.crashLog = crashLog
         returnPaths = ReturnPathRouter(feedback: input.feedback)
         moonlightFeedback = MoonlightFeedbackRouter(actuators: .live(input), gate: gate, table: routing.table)
         audio = Self.audioPipeline(hub: hub, wifi: wifi, input: input, slots: prefs.slots, dependencies: audioDependencies)
@@ -218,6 +272,7 @@ package final class AppModel: ObservableObject {
     /// started, the return paths, the settings, the events and the host's
     /// lifecycle, and the remembered satellites last.
     private func wireObservers(pipeline: WakePipeline, lifecycle: LifecycleSignals) {
+        wifi.deviceName = device.state
         gate.update(settings.flags)
         observeSlots()
         observeDeadzones()
@@ -234,71 +289,11 @@ package final class AppModel: ObservableObject {
         observeEvents()
         observePairing()
         observeShellFacts()
+        observeDiscoveryLifecycle()
         installLifecycleHandling(lifecycle)
-        wifi.autoReconnectAll()
-    }
-
-    /// A manager with no identity yet: the one a test gets, and the one the
-    /// production init hands an identity once the keychain has minted it.
-    private static func defaultMoonlight(defaults: UserDefaults, store: ConnectionStore) -> MoonlightConnectionManager {
-        MoonlightConnectionManager(
-            store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store),
-            identity: nil
-        )
-    }
-
-    /// The update check over the release permalink, or the gateway a test hands in.
-    private static func updateChecker(
-        preferences: UpdatePreferenceStore,
-        manifestGateway: ManifestGateway?,
-        appVersion: String
-    ) -> UpdateChecker {
-        UpdateChecker(preferences: preferences, gateway: manifestGateway ?? releaseManifestGateway(), currentVersion: appVersion)
-    }
-
-    /// What the Diagnostics page reads, the issues matched against this Mac.
-    private static func diagnosticsSource(
-        wifi: WifiConnectionManager,
-        hub: ConnectionHub,
-        moonlight: MoonlightConnectionManager,
-        census: HidCensusReading?,
-        machine: HostMachine
-    ) -> DiagnosticsSource {
-        DiagnosticsSource(
-            wifi: wifi,
-            hub: hub,
-            moonlight: moonlight,
-            census: census ?? IOKitHidCensus(),
-            issueHost: IssueHost(model: machine.model, osMajor: machine.osMajor)
-        )
-    }
-
-    /// The inspector and the feedback bench, telling one outcomes store when
-    /// each test starts and ends.
-    private static func inspectorTests(_ input: GameControllerInput) -> (PadOutcomesStore, FeedbackBenchRunner, InputInspector) {
-        let outcomes = PadOutcomesStore()
-        let bench = FeedbackBenchRunner(feedback: input.feedback, outcomes: outcomes)
-        return (outcomes, bench, InputInspector(processor: input.processor, outcomes: outcomes))
-    }
-
-    /// Controller audio over the live HAL, or the ports a test hands in.
-    private static func audioPipeline(
-        hub: ConnectionHub,
-        wifi: WifiConnectionManager,
-        input: GameControllerInput,
-        slots: SlotPreferenceStore,
-        dependencies: AudioDependencies?
-    ) -> AudioPipeline {
-        AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: slots, dependencies: dependencies ?? .live())
-    }
-
-    /// The release permalink, read through URLSession.
-    private static func releaseManifestGateway() -> ManifestGateway {
-        guard let url = URL(string: UpdateManifest.latestManifestURLString) else {
-            return URLSessionManifestGateway(url: URL(fileURLWithPath: "/dev/null"))
+        if store.onboarding.localNetworkPrimed {
+            wifi.autoReconnectAll()
         }
-        return URLSessionManifestGateway(url: url)
     }
 }
 
@@ -313,21 +308,26 @@ extension AppModel {
             slotPreferences.statePublisher
         )
         let sound = Publishers.CombineLatest3(audio.routes.statePublisher, audio.engine.statePublisher, audio.mutes.statePublisher)
-        Publishers.CombineLatest4(input.$slots, hub.$connections, hub.$bindings, Publishers.CombineLatest(picks, sound))
-            .sink { [weak self] gcSlots, connections, bindings, facts in
-                let (overrides, motion, preferences) = facts.0
-                let (routes, audio, mutes) = facts.1
-                let snapshot = SlotFactsSnapshot(
-                    overrides: overrides,
-                    motion: motion,
-                    preferences: preferences,
-                    routes: routes,
-                    audio: audio,
-                    mutes: mutes
-                )
-                self?.rebuildSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: snapshot)
-            }
-            .store(in: &cancellables)
+        Publishers.CombineLatest4(
+            input.slotsPublisher,
+            hub.connectionsPublisher,
+            hub.bindingsPublisher,
+            Publishers.CombineLatest(picks, sound)
+        )
+        .sink { [weak self] gcSlots, connections, bindings, facts in
+            let (overrides, motion, preferences) = facts.0
+            let (routes, audio, mutes) = facts.1
+            let snapshot = SlotFactsSnapshot(
+                overrides: overrides,
+                motion: motion,
+                preferences: preferences,
+                routes: routes,
+                audio: audio,
+                mutes: mutes
+            )
+            self?.rebuildSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: snapshot)
+        }
+        .store(in: &cancellables)
     }
 
     private func observeMicIndicator() {
@@ -345,22 +345,20 @@ extension AppModel {
         diagnostics.useSlots { [weak self] in self?.slots ?? [] }
         diagnostics.useAudio { [weak self] slotId in self?.audio.padDiagnostics(slotId) }
         diagnostics.useBackgroundInput { [weak self] in self?.input.monitorsBackgroundEvents ?? false }
-        hub.$connections
+        hub.connectionsPublisher
             .sink { [weak self] rows in self?.recorder.observeLinks(rows) }
             .store(in: &cancellables)
-        $slots
+        slotsSubject
             .sink { [weak self] slots in self?.recorder.observeSlots(slots) }
             .store(in: &cancellables)
     }
 
     /// The table and every connection's switches follow the bindings, the
-    /// two pools, the global switches and the per-controller ones. The
-    /// emitted values are used, not the properties: `@Published` delivers
-    /// before the write lands.
+    /// two pools, the global switches and the per-controller ones.
     private func observeRoutingTable() {
-        let globalSwitches = settings.objectWillChange.afterMutationSettles().map { _ in () }.prepend(())
-        let switches = Publishers.CombineLatest(globalSwitches, $boundPreferences.removeDuplicates())
-        Publishers.CombineLatest4(hub.$bindings, wifi.$connections, moonlight.$connections, switches)
+        let globalSwitches = settings.changes.prepend(())
+        let switches = Publishers.CombineLatest(globalSwitches, boundPreferencesSubject.removeDuplicates())
+        Publishers.CombineLatest4(hub.bindingsPublisher, wifi.connectionsPublisher, moonlight.connectionsPublisher, switches)
             .sink { [weak self] bindings, pool, hosts, switches in
                 self?.refreshRouting(bindings: bindings, pool: pool, hosts: hosts, preferences: switches.1)
             }
@@ -386,10 +384,8 @@ extension AppModel {
         }
     }
 
-    /// The emitted pool is walked, not the property: `@Published` delivers
-    /// before the write lands.
     private func observeReturnPathWiring() {
-        wifi.$connections
+        wifi.connectionsPublisher
             .sink { [weak self] pool in
                 self?.returnPaths.wire(pool)
                 self?.followClients(pool)
@@ -409,8 +405,7 @@ extension AppModel {
     }
 
     private func observeSettings() {
-        settings.objectWillChange
-            .afterMutationSettles()
+        settings.changes
             .sink { [weak self] _ in self?.syncGate() }
             .store(in: &cancellables)
     }
@@ -450,15 +445,49 @@ extension AppModel {
         bindings: [String: String],
         facts: SlotFactsSnapshot
     ) {
-        hub.keepPresent(Set(gcSlots.map(\.id)))
+        if !input.isInSlotBatch {
+            guard gcSlots == input.slots, bindings == hub.bindings else { return }
+            hub.keepPresent(Set(input.slots.map(\.id)))
+            guard bindings == hub.bindings else { return }
+        }
         var facts = facts
         facts.catalogs = wifi.catalogs
         facts.probes = wifi.capabilities
         facts.moonlightHostTypes = Dictionary(uniqueKeysWithValues: moonlight.rememberedHosts.map { ($0.id, $0.emulatedType) })
         facts.preferences = effectivePreferences(gcSlots: gcSlots, bindings: bindings, facts: facts)
-        slots = composeSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: facts)
-        self.connections = connections
-        boundPreferences = boundSlotPreferences(facts.preferences, bindings: bindings)
+        let nextSlots = composeSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: facts)
+        if slots != nextSlots {
+            slots = nextSlots
+        }
+        if self.connections != connections {
+            self.connections = connections
+        }
+        let nextDiscovered = hub.discoveredConnections
+        if discoveredConnections != nextDiscovered {
+            discoveredConnections = nextDiscovered
+        }
+        let nextPreferences = boundSlotPreferences(facts.preferences, bindings: bindings)
+        if boundPreferences != nextPreferences {
+            boundPreferences = nextPreferences
+        }
         pushTrackpadPicks(facts.preferences)
+    }
+
+    private func observeDiscoveryLifecycle() {
+        hub.discoveredConnectionsPublisher
+            .sink { [weak self] rows in
+                guard let self, discoveredConnections != rows else { return }
+                discoveredConnections = rows
+            }
+            .store(in: &cancellables)
+        streamingCount.statePublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+        wifi.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+        moonlight.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
     }
 }

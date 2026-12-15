@@ -15,20 +15,23 @@ package extension AppModel {
     /// Open the walk, pre-answered with `slotId` when that pad is attached;
     /// a pre-answered walk opens on Destination, which looks for hosts.
     func startSetup(seed slotId: String?) {
-        closeBindingDraft()
+        closeBindingDraft(force: true)
         let seed = slotId.flatMap(setupDraft)
-        shellFacts.setup = SetupWizardState(seed: seed, hostKind: seed.flatMap { hostKind(of: $0) })
+        let state = SetupWizardState(seed: seed, hostKind: seed.flatMap { hostKind(of: $0) })
+        shellFacts.setup = state
         adoptBindingDraft(seed)
         followSetup(padIds: input.slots.map(\.id), rows: hub.connections)
-        if seed != nil {
-            scanIfPrimed()
-        }
+        updateSetupDiscoverySurface(state.step)
     }
 
     func endSetup() {
         shellFacts.setup = nil
         closeBindingDraft()
         leftConnections()
+        cancelActiveMoonlightPin()
+        activeDiscoverySurfaces.remove(.setupInput)
+        activeDiscoverySurfaces.remove(.setupDestination)
+        syncForegroundDiscovery()
     }
 
     func pickSetupPad(_ slotId: String) {
@@ -58,11 +61,14 @@ package extension AppModel {
         sendSetup(.startOver)
     }
 
-    /// "Show me the prompt": the scan that makes macOS ask, run once the
-    /// user has read why, and never explained again.
+    /// "Continue" / prompt explainer: marks primed, reconnects remembered satellites, and begins discovery.
     func primeLocalNetwork() {
         markLocalNetworkPrimed()
-        scanAsThePageOpens()
+        wifi.autoReconnectAll()
+        syncForegroundDiscovery()
+        if !wifi.isScanning, !wifi.isDiscoveryActive {
+            scanAsThePageOpens()
+        }
     }
 
     internal func markLocalNetworkPrimed() {
@@ -73,7 +79,7 @@ package extension AppModel {
     /// The page-open scan, held back until the prompt it raises has been explained.
     internal func scanIfPrimed() {
         guard shellFacts.connections.localNetworkPrimed else { return }
-        scanAsThePageOpens()
+        syncForegroundDiscovery()
     }
 
     /// The walk learns that its apply landed.
@@ -84,7 +90,7 @@ package extension AppModel {
 
     internal func observeSetup() {
         shellFacts.connections.localNetworkPrimed = store.onboarding.localNetworkPrimed
-        Publishers.CombineLatest(input.$slots, hub.$connections)
+        Publishers.CombineLatest(input.slotsPublisher, hub.connectionsPublisher)
             .sink { [weak self] pads, rows in self?.followSetup(padIds: pads.map(\.id), rows: rows) }
             .store(in: &cancellables)
     }
@@ -101,10 +107,25 @@ package extension AppModel {
     private func commitSetup(_ state: SetupWizardState) {
         guard state != shellFacts.setup else { return }
         let draftMoved = state.draft != shellFacts.setup?.draft
+        let stepChanged = state.step != shellFacts.setup?.step
         shellFacts.setup = state
         if draftMoved {
             adoptBindingDraft(state.draft)
         }
+        if stepChanged {
+            updateSetupDiscoverySurface(state.step)
+        }
+    }
+
+    private func updateSetupDiscoverySurface(_ step: SetupStep) {
+        if step == .destination {
+            activeDiscoverySurfaces.remove(.setupInput)
+            activeDiscoverySurfaces.insert(.setupDestination)
+        } else {
+            activeDiscoverySurfaces.remove(.setupDestination)
+            activeDiscoverySurfaces.insert(.setupInput)
+        }
+        syncForegroundDiscovery()
     }
 
     private func runSetupEffect(_ effect: SetupWizardEffect) {

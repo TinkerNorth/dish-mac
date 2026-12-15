@@ -58,6 +58,7 @@ extension WifiConnectionManager {
     private func runApprovalFlow(conn: WifiConnection, server: DiscoveredServer, clientPin: String) async {
         beginPairing(conn.id)
         defer { endPairing(conn.id) }
+        let offered = conn.offeredProtocolVersion
         let submitted = await pairing.pair(
             ip: server.ip,
             port: server.pairPort,
@@ -65,12 +66,12 @@ extension WifiConnectionManager {
             deviceName: deviceName,
             pin: "",
             clientPin: clientPin,
-            protocolVersion: conn.offeredProtocolVersion
+            protocolVersion: offered
         )
         if Task.isCancelled {
             return
         }
-        guard await submissionNeedsPolling(submitted, conn: conn, server: server, clientPin: clientPin) else { return }
+        guard await submissionNeedsPolling(submitted, conn: conn, server: server, clientPin: clientPin, offered: offered) else { return }
         await pollApproval(conn: conn, server: server)
     }
 
@@ -81,7 +82,8 @@ extension WifiConnectionManager {
         _ submitted: PairResponse,
         conn: WifiConnection,
         server: DiscoveredServer,
-        clientPin: String
+        clientPin: String,
+        offered: Int
     ) async -> Bool {
         switch PairingClient.classify(submitted) {
         case .pendingApproval:
@@ -89,7 +91,14 @@ extension WifiConnectionManager {
         case let .success(sharedKey):
             await adoptApproval(sharedKey, conn: conn, server: server)
         case let .versionMismatch(supported, supportedMin):
-            await settleApprovalOffer(conn: conn, server: server, clientPin: clientPin, supported: supported, supportedMin: supportedMin)
+            await settleApprovalOffer(
+                conn: conn,
+                server: server,
+                clientPin: clientPin,
+                offered: offered,
+                supported: supported,
+                supportedMin: supportedMin
+            )
         case .authRequired:
             endApproval(conn, phase: .timedOut, failure: .pairingRejected(detail: submitted.error))
         case let .unreachable(detail):
@@ -102,10 +111,11 @@ extension WifiConnectionManager {
         conn: WifiConnection,
         server: DiscoveredServer,
         clientPin: String,
+        offered: Int,
         supported: Int,
         supportedMin: Int
     ) async {
-        switch settleOffer(conn, supported: supported, supportedMin: supportedMin) {
+        switch settleOffer(conn, offered: offered, supported: supported, supportedMin: supportedMin) {
         case .retryLower:
             await runApprovalFlow(conn: conn, server: server, clientPin: clientPin)
         case let .failed(failure):

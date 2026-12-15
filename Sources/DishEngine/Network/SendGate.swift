@@ -12,7 +12,7 @@ import Foundation
 /// it, the satellite's counter-order rule. A holder claims a counter, seals
 /// and sends, so the session's datagrams leave in counter order; a re-key and
 /// a socket change hold it too. Nothing waits on it in the kernel.
-final class SendGate {
+final class SendGate: @unchecked Sendable {
     private let flag = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
 
     init() {

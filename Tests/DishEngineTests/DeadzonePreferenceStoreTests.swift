@@ -17,15 +17,15 @@ final class DeadzonePreferenceStoreTests: XCTestCase {
     private var suite: String!
     private let tuned = DeadzoneSetting(stickFlat: 6554, triggerFlat: 26)
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testAPadNeverTunedReadsTheDefaults() {

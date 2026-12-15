@@ -11,14 +11,14 @@ import SwiftUI
 /// it on the way out, the mic meter with it.
 struct InspectorPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     let slotId: String
 
     private let words = L10n.app
 
     private var state: InspectorPageState {
-        inspectorPageState(slotId: slotId, slots: model.slots, facts: model.shellFacts, micPermitted: model.micPermitted)
+        inspectorPageState(slotId: slotId, slots: model.slots, facts: model.inspectorPageFacts, micPermitted: model.micPermitted)
     }
 
     var body: some View {
@@ -35,7 +35,7 @@ struct InspectorPage: View {
                 audioSection
                 InspectorOutcomesSection(slotId: slotId, state: state.outcomes)
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
         .onAppear { model.pageAppeared(.inspector(slotId: slotId)) }
         .onDisappear { model.pageDisappeared(.inspector(slotId: slotId)) }
@@ -43,7 +43,7 @@ struct InspectorPage: View {
 
     private var header: some View {
         Text(state.title)
-            .font(DishFont.body)
+            .dishFont(.body)
             .foregroundColor(DishTheme.onSurface)
     }
 
@@ -60,7 +60,7 @@ struct InspectorPage: View {
     }
 
     private func helpSupport() {
-        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.shellFacts.inputPaths)))
+        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.inputPathFacts)))
     }
 
     // MARK: - Live input
@@ -82,14 +82,14 @@ struct InspectorPage: View {
     private func liveInput(_ live: LiveInputState) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(live.pressed)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.onSurface)
             factLine(words.leftStick, live.leftStick)
             factLine(words.rightStick, live.rightStick)
             triggerLine(words.leftTrigger, live.leftTrigger)
             triggerLine(words.rightTrigger, live.rightTrigger)
             Text(live.rate)
-                .font(DishFont.caption)
+                .dishFont(.caption, tabular: true)
                 .foregroundColor(DishTheme.muted)
         }
     }
@@ -97,15 +97,15 @@ struct InspectorPage: View {
     private func triggerLine(_ label: String, _ trigger: TriggerReadoutState) -> some View {
         HStack(spacing: 8) {
             Text(label)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .frame(width: 110, alignment: .leading)
             ProgressView(value: trigger.fraction)
                 .tint(DishTheme.primary)
             Text(trigger.text)
-                .font(DishFont.mono)
+                .dishFont(.mono, tabular: true)
                 .foregroundColor(DishTheme.onSurface)
-                .frame(width: 48, alignment: .trailing)
+                .frame(minWidth: 48, alignment: .trailing)
         }
     }
 
@@ -134,9 +134,11 @@ struct InspectorPage: View {
                 note(words.stickTestsReadRaw)
                 HStack(spacing: 8) {
                     Button(words.driftTestButton) { model.startStickTest(.drift) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     Button(words.rangeTestButton) { model.startStickTest(.range) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 .disabled(!state.stickTestsEnabled)
                 if let status = state.stickTestStatus {
@@ -166,13 +168,15 @@ struct InspectorPage: View {
     }
 
     private func feedbackRow(_ row: BenchRowState) -> some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             rowLabel(row.label)
-            ForEach(row.tests) { button in
-                Button(button.title) { model.runFeedbackTest(button.test, slotId: slotId) }
-                    .buttonStyle(DishOutlinedButtonStyle())
+            FlowLayout(spacing: DishSpace.s4) {
+                ForEach(row.tests) { button in
+                    Button(button.title) { model.runFeedbackTest(button.test, slotId: slotId) }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                }
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -212,11 +216,12 @@ struct InspectorPage: View {
         HStack(spacing: 8) {
             rowLabel(row.label)
             Button(words.playTone, action: play)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!row.enabled)
             if let note = row.note {
                 Text(note)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
             Spacer(minLength: 0)
@@ -230,7 +235,7 @@ struct InspectorPage: View {
                 micButton(row.button)
                 if let note = row.note {
                     Text(note)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                 }
                 Spacer(minLength: 0)
@@ -247,10 +252,12 @@ struct InspectorPage: View {
         switch button {
         case .stop:
             Button(words.stopWord) { model.stopMicMeter(slotId: slotId) }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         case let .start(enabled):
             Button(words.testMicrophone) { model.startMicMeter(slotId: slotId) }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!enabled)
         }
     }
@@ -260,7 +267,7 @@ struct InspectorPage: View {
     /// A bench row's name, in the readouts' label column.
     private func rowLabel(_ text: String) -> some View {
         Text(text)
-            .font(DishFont.caption)
+            .dishFont(.caption)
             .foregroundColor(DishTheme.muted)
             .frame(width: 110, alignment: .leading)
     }
@@ -268,11 +275,11 @@ struct InspectorPage: View {
     private func factLine(_ key: String, _ value: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(key)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .frame(width: 110, alignment: .leading)
             Text(value)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.onSurface)
             Spacer(minLength: 0)
         }
@@ -280,14 +287,14 @@ struct InspectorPage: View {
 
     private func monoLine(_ text: String) -> some View {
         Text(text)
-            .font(DishFont.mono)
+            .dishFont(.mono)
             .foregroundColor(DishTheme.onSurface)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(DishFont.caption)
+            .dishFont(.caption)
             .foregroundColor(DishTheme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }

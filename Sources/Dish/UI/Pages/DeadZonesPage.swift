@@ -10,11 +10,11 @@ import SwiftUI
 /// defaults, and the pad's own motion switch.
 struct DeadZonesPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     let slotId: String
 
     private var state: DeadzonePageState {
-        deadzonePageState(slotId: slotId, slots: model.slots, facts: model.shellFacts)
+        deadzonePageState(slotId: slotId, slots: model.slots, deadzones: model.deadzoneFacts)
     }
 
     var body: some View {
@@ -28,10 +28,10 @@ struct DeadZonesPage: View {
                     DeadzoneCard(state: card, actions: actions)
                 }
                 Text(state.footnote)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
     }
 
@@ -77,12 +77,13 @@ private struct DeadzoneCard: View {
         VStack(alignment: .leading, spacing: DishSpace.s6) {
             HStack(spacing: DishSpace.s5) {
                 Text(state.name)
-                    .font(DishFont.body)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.onSurface)
                 Spacer()
                 CapabilityChip(text: state.gyro.text, look: state.gyro.look)
                 Button(state.reset, action: actions.reset)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .help(state.resetHelp)
                     .accessibilityLabel(state.resetHelp)
             }
@@ -104,20 +105,20 @@ private struct DeadzoneCard: View {
     private var motion: some View {
         switch state.motion {
         case let .toggle(title, detail, on):
-            Toggle(isOn: Binding(get: { on }, set: actions.motion)) {
+            Toggle(isOn: Binding(get: { on }, set: { actions.motion($0) })) {
                 VStack(alignment: .leading, spacing: DishSpace.s1) {
                     Text(title)
-                        .font(DishFont.detail)
+                        .dishFont(.detail)
                         .foregroundColor(DishTheme.onSurface)
                     Text(detail)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.muted)
                 }
             }
             .toggleStyle(.switch)
         case let .unavailable(note):
             Text(note)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
         }
     }

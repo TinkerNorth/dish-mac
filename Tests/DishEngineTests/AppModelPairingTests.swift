@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import Observation
 import XCTest
 @testable import DishEngine
 
@@ -23,8 +24,8 @@ final class AppModelPairingTests: XCTestCase {
     private var toasted: [ConnectionFailure] = []
     private var bag = Set<AnyCancellable>()
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
@@ -43,7 +44,7 @@ final class AppModelPairingTests: XCTestCase {
             .store(in: &bag)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         bag.removeAll()
         for id in model.wifi.connections.keys {
             model.wifi.disconnect(id: id)
@@ -51,7 +52,7 @@ final class AppModelPairingTests: XCTestCase {
         model = nil
         satellite.stop()
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var server: DiscoveredServer {
@@ -205,12 +206,19 @@ final class AppModelPairingTests: XCTestCase {
     // MARK: - Redraws
 
     func testEveryAttemptChangeRedrawsTheModel() {
-        var redraws = 0
-        model.objectWillChange
-            .sink { redraws += 1 }
-            .store(in: &bag)
+        let count = AtomicInt()
+        withObservationTracking {
+            _ = model.pairingAttempts
+        } onChange: {
+            _ = count.incrementAndGet()
+        }
         model.wifi.pairingAttempts.awaitApproval("mid:x", clientPin: "1234")
+        withObservationTracking {
+            _ = model.pairingAttempts
+        } onChange: {
+            _ = count.incrementAndGet()
+        }
         model.wifi.pairingAttempts.finish("mid:x", phase: .declined)
-        XCTAssertGreaterThanOrEqual(redraws, 2)
+        XCTAssertEqual(count.get(), 2)
     }
 }

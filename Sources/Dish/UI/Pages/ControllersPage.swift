@@ -11,29 +11,30 @@ import SwiftUI
 /// pinned under them.
 struct ControllersPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
 
     private var state: ControllersPageState {
-        controllersPageState(slots: model.slots, facts: model.shellFacts, registering: model.shellFacts.controllerRegistering)
+        controllersPageState(slots: model.slots, surface: model.controllerGridFacts)
     }
 
     var body: some View {
         let state = state
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: DishSpace.s5) {
+                LazyVStack(alignment: .leading, spacing: DishSpace.s5) {
                     if state.registering {
                         DishSpinner(size: DishSize.buttonSpinner)
                     }
                     content(state.content)
                     ForEach(state.offers) { offer in
-                        DirectOfferCard(state: offer, pick: pickPath)
+                        DirectOfferCard(state: offer, pick: pickPath, retry: model.retryDirectClaim)
                     }
                 }
-                .padding(DishSpace.page)
+                .dishGridColumn()
+                .padding(.bottom, DishSize.floatingClearance)
             }
-            TelemetryFooter(rates: state.footer.rates, total: state.footer.total)
+            LiveTelemetryFooter()
         }
         .onAppear { model.pageAppeared(.controllers) }
         .onDisappear { model.pageDisappeared(.controllers) }
@@ -68,7 +69,7 @@ struct ControllersPage: View {
     }
 
     private func helpSupport(_ slotId: String) {
-        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.shellFacts.inputPaths)))
+        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.inputPathFacts)))
     }
 
     private func checkButtons(_ slotId: String) {
@@ -76,7 +77,7 @@ struct ControllersPage: View {
     }
 
     private func configure(_ slotId: String) {
-        navigation.send(.push(.configureBinding(slotId: slotId)))
+        navigation.send(.push(.controller(slotId: slotId)))
     }
 
     private func deadZones(_ slotId: String) {

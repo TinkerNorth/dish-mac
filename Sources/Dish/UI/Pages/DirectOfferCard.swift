@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTokens
 import SwiftUI
 
 /// A pad Dish could read directly once the user asks: what reading it does
@@ -10,8 +11,14 @@ import SwiftUI
 struct DirectOfferCard: View {
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.dishTextSize) private var textSize
     let state: DirectOfferCardState
     let pick: (InputSource, String) -> Void
+    let retry: (String) -> Void
+
+    private var targetHeight: CGFloat {
+        textSize == .large ? DishSize.cardTargetLarge : DishSize.target
+    }
 
     var body: some View {
         EmptyStateCard(title: state.title, message: state.message, hint: state.hint) {
@@ -25,19 +32,48 @@ struct DirectOfferCard: View {
     private func button(_ action: DirectOfferAction) -> some View {
         switch action {
         case let .useDirect(title):
-            Button(title, action: useDirect)
-                .buttonStyle(DishOutlinedButtonStyle())
+            prominentButton(title, action: useDirect)
         case let .openSettings(link):
-            Button(link.title) { open(link.url) }
-                .buttonStyle(DishOutlinedButtonStyle())
+            prominentButton(link.title) { open(link.url) }
+        case let .tryAgain(title):
+            borderedButton(title, action: retryClaim)
         case let .stopReading(title):
-            Button(title, action: stopReading)
-                .buttonStyle(DishOutlinedButtonStyle())
+            borderedButton(title, action: stopReading)
         }
+    }
+
+    private func prominentButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .dishFont(.body)
+                .foregroundColor(DishTheme.onPrimary)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(DishTheme.primary)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .controlSize(textSize == .large ? .large : .regular)
+        .frame(minHeight: targetHeight)
+        .contentShape(Rectangle())
+    }
+
+    private func borderedButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .dishFont(.body)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .controlSize(textSize == .large ? .large : .regular)
+        .frame(minHeight: targetHeight)
+        .contentShape(Rectangle())
     }
 
     private func useDirect() {
         pick(.direct, state.id)
+    }
+
+    private func retryClaim() {
+        retry(state.id)
     }
 
     /// Standard is the hand-back: macOS keeps the pad as a keyboard and mouse.

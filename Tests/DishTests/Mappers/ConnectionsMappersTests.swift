@@ -6,9 +6,10 @@ import DishEngine
 import XCTest
 @testable import Dish
 
-/// The Connections page as data: a connection's words, the chips, the FOUND
-/// empty states and rows, the PAIRED cards with their manifest and their
-/// one action by state, the address field, and the Forget confirmation.
+/// The Connections page as data (`D-84.4` unified Satellite + Moonlight):
+/// page tools outside cards, semantic Local Network blockers, unboxed zero-state
+/// discovery canvas, unified `Paired` and `Found on network` `HomePcCard` grids,
+/// enabled `Cancel` on `.connecting` rows, shared scan/found helpers, and Forget.
 final class ConnectionsMappersTests: XCTestCase {
 
     private let desk = DiscoveredServer(name: "Desk", ip: "10.0.0.5", machineId: "desk", source: .mdns)
@@ -33,36 +34,41 @@ final class ConnectionsMappersTests: XCTestCase {
         )
     }
 
-    private func host(bound: [String] = []) -> ConnectionSummary {
+    private func host(live: LinkState = .ready, bound: [String] = []) -> ConnectionSummary {
         ConnectionSummary(
             id: "moonlight:10.0.0.9",
-            name: "PC",
+            name: "Apollo",
             address: "10.0.0.9",
-            live: .ready,
+            live: live,
             boundSlotId: bound.first,
             kind: .moonlight,
             boundSlotIds: bound
         )
     }
 
-    private func pad(_ id: String, _ name: String, as type: String? = nil) -> ControllerSlot {
-        let offered = type.map { [PickableType(id: 1, slug: "", name: $0, shortName: "", description: "")] } ?? []
-        let emulation = type.map { _ in SlotEmulation(type: 1, isOverride: false, offered: offered) }
-        return ControllerSlot(id: id, name: name, emulation: emulation)
-    }
-
     private func inputs(
         _ connections: [ConnectionSummary] = [],
         slots: [ControllerSlot] = [],
         facts: ConnectionsFacts = ConnectionsFacts(),
-        open: OpenPairing? = nil
+        open: OpenPairing? = nil,
+        discovered: [ConnectionSummary] = [],
+        moonlightPin: MoonlightPinPrompt? = nil
     ) -> ConnectionsInputs {
-        ConnectionsInputs(connections: connections, slots: slots, facts: facts, openPairing: open)
+        ConnectionsInputs(
+            connections: connections,
+            slots: slots,
+            facts: facts,
+            openPairing: open,
+            discoveredConnections: discovered,
+            moonlightPin: moonlightPin
+        )
     }
 
     private func facts(
         discovered: [DiscoveredServer] = [],
+        moonlightDiscovered: [MoonlightHost] = [],
         scanning: Bool = false,
+        discoveryActive: Bool = false,
         denied: Bool = false,
         pairing: Set<String> = [],
         primed: Bool = true
@@ -70,17 +76,12 @@ final class ConnectionsMappersTests: XCTestCase {
         var facts = ConnectionsFacts()
         facts.localNetworkPrimed = primed
         facts.discovered = discovered
+        facts.moonlight.discovered = moonlightDiscovered
         facts.scanning = scanning
+        facts.discoveryActive = discoveryActive
         facts.localNetworkDenied = denied
         facts.pairingInFlight = pairing
         return facts
-    }
-
-    private struct NotOneCard: Error {}
-
-    private func onlyCard(_ state: PairedSectionState) throws -> PairedCardState {
-        guard case let .cards(cards) = state, cards.count == 1 else { throw NotOneCard() }
-        return cards[0]
     }
 
     // MARK: - A connection's words
@@ -104,7 +105,7 @@ final class ConnectionsMappersTests: XCTestCase {
         XCTAssertNil(latencyText(satellite(.saved, latencyMs: 3)), "a resting link has no latency")
     }
 
-    // MARK: - Chips
+    // MARK: - Chips (used by Moonlight hosts & Setup found rows)
 
     func testTheLinkChipSpeaksTheDesktopsWordsAndTones() {
         let chips = [LinkState.found, .stale, .saved, .ready, .connecting, .connected, .unstable].map { linkChip($0) }
@@ -131,224 +132,200 @@ final class ConnectionsMappersTests: XCTestCase {
         XCTAssertEqual(compatChip(.dishUpdateRequired), ChipState(text: "Dish update required", color: DishTheme.error))
     }
 
-    // MARK: - Scan and FOUND
+    // MARK: - Shared scan, priming, found rows, and Satellite actions
 
-    func testTheScanButtonReportsTheSweepAndTheBarRunsWithIt() {
-        XCTAssertEqual(scanControl(scanning: false), ScanControlState(title: "Scan", enabled: true, showsBar: false))
-        XCTAssertEqual(scanControl(scanning: true), ScanControlState(title: "Scanning…", enabled: false, showsBar: true))
-    }
-
-    func testAnEmptyFoundListLooksWhileTheSweepRuns() {
-        let state = foundSection(inputs(facts: facts(scanning: true)), known: [])
-        XCTAssertEqual(state, .looking(EmptyStateModel(
-            title: "Looking for satellites",
-            message: "Scanning your network over mDNS and UDP broadcast. Hosts appear here as they answer."
-        )))
-    }
-
-    func testAnEmptyFoundListAfterTheSweepOffersSatelliteAndAnotherScan() {
-        guard case let .nothing(nothing) = foundSection(inputs(facts: facts()), known: []) else { return XCTFail("nothing found") }
-        XCTAssertEqual(nothing.card.title, "No satellites found")
-        XCTAssertNil(nothing.card.hint, "an open network needs no hint")
-        XCTAssertNil(nothing.settings, "an open network needs no way to System Settings")
-        XCTAssertEqual(nothing.getApp, "Get Satellite ↗")
-        XCTAssertEqual(nothing.getAppURL, URL(string: "https://dish.tinkernorth.com/downloads/satellite"))
-        XCTAssertEqual(nothing.secondary, "Scan again")
-    }
-
-    func testARefusedLocalNetworkIsTheEmptyStatesHint() {
-        let state = foundSection(inputs(facts: facts(denied: true)), known: [])
-        guard case let .nothing(nothing) = state else { return XCTFail("nothing found") }
-        XCTAssertEqual(nothing.card.hint, L10n.app.localNetworkDenied)
-        let settings = SettingsLinkState(
-            title: "Open System Settings",
-            url: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")
+    func testTheScanButtonReportsTheSweepAndTheBarRunsWithHostsPresent() {
+        XCTAssertEqual(
+            scanControl(scanning: false),
+            ScanControlState(title: "Scan again", enabled: true, showsBar: false, statusLabel: nil)
         )
-        XCTAssertEqual(nothing.settings, settings, "the refusal comes with the way to undo it")
-    }
-
-    func testBeforeTheFirstScanEverTheListExplainsThePromptInstead() {
-        let state = foundSection(inputs(facts: facts(primed: false)), known: [])
-        let card = PrimingCardState(
-            title: "macOS will ask to let Dish find satellites on your network",
-            message: "Dish finds and connects to satellites on your Wi-Fi. Allow local network access to scan.",
-            action: "Show me the prompt"
+        XCTAssertEqual(
+            scanControl(scanning: true, hasAnyPcs: false),
+            ScanControlState(title: "Scanning…", enabled: false, showsBar: false, statusLabel: nil)
         )
-        XCTAssertEqual(state, .priming(card))
-    }
-
-    func testWhatASweepHeardOutranksTheExplanation() {
-        let state = foundSection(inputs(facts: facts(discovered: [desk], primed: false)), known: [])
-        guard case .rows = state else { return XCTFail("the rows are drawn") }
+        XCTAssertEqual(
+            scanControl(scanning: false, discoveryActive: true, hasAnyPcs: true),
+            ScanControlState(title: "Scan again", enabled: true, showsBar: true, statusLabel: "Searching…")
+        )
     }
 
     func testAFoundRowNamesTheServerHowItWasHeardAndOffersPair() {
-        let state = foundSection(inputs(facts: facts(discovered: [desk])), known: [])
-        let row = FoundRowState(
+        let state = foundRow(desk, inputs(facts: facts(discovered: [desk])))
+        XCTAssertEqual(state, FoundRowState(
             id: desk.id,
             title: "Desk",
             detail: "10.0.0.5 · mDNS",
             chips: [tierChip(.satellite), linkChip(.found)],
-            pairTitle: "Pair…",
+            pairTitle: "Pair",
             pairEnabled: true,
             pairing: nil
-        )
-        XCTAssertEqual(state, .rows([row]))
+        ))
     }
 
     func testAFoundRowPairingReadsPairingAndOpensItsCard() {
         let open = OpenPairing(server: desk, attempt: PairingAttempt(clientPin: "1234", phase: .awaiting))
-        let state = foundSection(inputs(facts: facts(discovered: [desk], pairing: [desk.id]), open: open), known: [])
-        guard case let .rows(rows) = state else { return XCTFail("rows") }
-        XCTAssertEqual(rows.first?.pairTitle, "Pairing…")
-        XCTAssertEqual(rows.first?.pairEnabled, false)
-        XCTAssertEqual(rows.first?.pairing, open)
+        let row = foundRow(desk, inputs(facts: facts(discovered: [desk], pairing: [desk.id]), open: open))
+        XCTAssertEqual(row.pairTitle, "Pairing…")
+        XCTAssertFalse(row.pairEnabled)
+        XCTAssertEqual(row.pairing, open)
     }
 
-    func testAPairedSatelliteIsNotListedAsFoundAgain() {
-        let known = ConnectionSummary(id: desk.id, name: "Desk", address: desk.ip, live: .ready, boundSlotId: nil)
-        guard case .nothing = foundSection(inputs([known], facts: facts(discovered: [desk])), known: [known]) else {
-            return XCTFail("the one-spot rule keeps a remembered id out of FOUND")
-        }
-    }
-
-    // MARK: - PAIRED
-
-    func testNothingPairedSaysSo() {
-        XCTAssertEqual(
-            pairedSection([], inputs()),
-            .empty(EmptyStateModel(title: "Nothing paired yet", message: "Pair a satellite and Dish saves it here for next time."))
-        )
-    }
-
-    func testAPairedCardNamesItsHostAddressLatencyAndChips() throws {
-        let summary = satellite(.connected, latencyMs: 2.5, compat: .satelliteUpdateAvailable)
-        let card = try onlyCard(pairedSection([summary], inputs([summary])))
-        XCTAssertEqual(card.title, "Den")
-        XCTAssertEqual(card.address, "10.0.0.2 • UDP 9876")
-        XCTAssertEqual(card.latency, "2.5 ms")
-        XCTAssertEqual(card.glyph, .connected)
-        XCTAssertEqual(card.dot, DishTheme.success)
-        XCTAssertEqual(card.chips.map(\.text), [linkTierText(.satellite), "Satellite update recommended", "Online"])
-        XCTAssertEqual(card.menu, RowMenuState(label: "More actions for Den", forget: "Forget"))
-    }
-
-    func testTheManifestNamesEachPadWithTheTypeItIsSentAs() {
-        let summary = satellite(.connected, bound: ["a", "b"])
-        let slots = [pad("a", "DualSense", as: "DS4"), pad("b", "Joy-Con")]
-        let manifest = carrying(summary, slots: slots)
-        XCTAssertEqual(manifest.title, "Carrying")
-        XCTAssertEqual(manifest.lines, ["DualSense — as DS4", "Joy-Con"])
-        XCTAssertNil(manifest.emptyLine)
-        XCTAssertEqual(carrying(satellite(.saved, bound: ["gone"]), slots: []).lines, ["gone"], "a pad that left is named by its id")
-    }
-
-    func testAnEmptyManifestSaysNothingIsBound() {
-        let manifest = carrying(satellite(.saved), slots: [])
-        XCTAssertEqual(manifest.lines, [])
-        XCTAssertEqual(manifest.emptyLine, "Nothing bound yet")
-    }
-
-    func testTheCardsActionFollowsTheLink() {
+    func testSatelliteActionsExposeEnabledCancelWhileConnecting() {
         let action = { (live: LinkState, pairing: Bool) in satelliteActions(self.satellite(live), pairing: pairing) }
         let disconnect = SatelliteActionState(kind: .disconnect, title: "Disconnect", enabled: true, working: false)
         XCTAssertEqual(action(.connected, false), [disconnect])
         XCTAssertEqual(action(.unstable, false), [disconnect])
         XCTAssertEqual(
             action(.connecting, false),
-            [SatelliteActionState(kind: .connect, title: "Connecting…", enabled: false, working: true)]
+            [SatelliteActionState(kind: .cancel, title: "Cancel", enabled: true, working: false)],
+            "D-84.1: .connecting exposes enabled Cancel"
         )
-        XCTAssertEqual(action(.stale, false), [SatelliteActionState(kind: .pair, title: "Pair…", enabled: true, working: false)])
+        XCTAssertEqual(action(.stale, false), [SatelliteActionState(kind: .pair, title: "Pair", enabled: true, working: false)])
         XCTAssertEqual(action(.stale, true), [SatelliteActionState(kind: .pair, title: "Pairing…", enabled: false, working: true)])
         let connect = SatelliteActionState(kind: .connect, title: "Connect", enabled: true, working: false)
         XCTAssertEqual(action(.saved, false), [connect])
         XCTAssertEqual(action(.ready, false), [connect])
-        XCTAssertEqual(action(.found, false), [connect])
-        XCTAssertEqual(action(.ready, true), [SatelliteActionState(kind: .connect, title: "Pairing…", enabled: false, working: true)])
     }
 
-    func testAPairedCardWhosePairingIsOpenCarriesTheCard() throws {
-        let summary = satellite(.stale)
-        let server = DiscoveredServer(name: "Den", ip: "10.0.0.2", machineId: "den")
-        let open = OpenPairing(server: server, attempt: PairingAttempt(clientPin: "1234", phase: .awaiting))
-        XCTAssertEqual(try onlyCard(pairedSection([summary], inputs([summary], open: open))).pairing, open)
-        XCTAssertNil(try onlyCard(pairedSection([summary], inputs([summary]))).pairing)
+    // MARK: - D-84.4 Unified Connections page
+
+    func testEmptyPermittedConnectionsShowsUnboxedZeroCanvasWithTopPageBarOnly() {
+        let scanningState = connectionsPageState(inputs(facts: facts(discoveryActive: true)))
+        XCTAssertEqual(scanningState.customConnectionTitle, "Custom connection")
+        XCTAssertEqual(scanningState.scan, ConnectionsScanAction(title: "Scan again", enabled: true))
+        XCTAssertNil(scanningState.paired, "Nothing paired yet card is retired")
+        XCTAssertNil(scanningState.found)
+        XCTAssertNil(scanningState.blocker)
+        XCTAssertEqual(scanningState.zeroCanvas, ConnectionsZeroCanvasState(
+            isScanning: true,
+            title: "Looking for PCs on your network…",
+            message: "Scanning your network over mDNS and UDP broadcast. Hosts appear here as they answer.",
+            getApp: "Get Satellite",
+            getAppURL: URL(string: DishLinks.satellite)
+        ))
+
+        let idleState = connectionsPageState(inputs(facts: facts(scanning: false, discoveryActive: false)))
+        XCTAssertEqual(idleState.zeroCanvas, ConnectionsZeroCanvasState(
+            isScanning: false,
+            title: "No PCs found yet",
+            message: "A PC shows up here once the free Satellite app is running on it and both machines are on the same network.",
+            getApp: "Get Satellite",
+            getAppURL: URL(string: DishLinks.satellite)
+        ))
     }
 
-    // MARK: - The page
+    func testUnprimedAndDeniedBlockersShowSemanticBlockerWhileKeepingPairedPcsVisible() {
+        let pairedSat = satellite(.ready)
+        let unprimed = connectionsPageState(inputs([pairedSat], facts: facts(primed: false)))
+        XCTAssertEqual(unprimed.paired?.cards.map(\.id), [pairedSat.id])
+        XCTAssertNil(unprimed.found)
+        XCTAssertNil(unprimed.zeroCanvas)
+        XCTAssertEqual(unprimed.blocker, .priming(
+            title: L10n.app.macosWillAskForTheNetwork,
+            message: L10n.app.allowLocalNetworkToScan,
+            action: "Continue",
+            tone: DishTheme.primary
+        ))
 
-    func testThePagePairsOnlySatellitesAndLeadsToTheMoonlightHosts() throws {
-        let state = connectionsPageState(inputs([satellite(.ready), host()]), draft: "")
-        XCTAssertEqual(state.foundTitle, "Found")
-        XCTAssertEqual(state.pairedTitle, "Paired")
-        XCTAssertEqual(try onlyCard(state.paired).id, "mid:den", "a Moonlight host lives on its own page")
-        XCTAssertEqual(state.moonlightDoor.title, "Moonlight hosts")
-        XCTAssertEqual(state.moonlightDoor.subtitle, "Stream to a PC running Sunshine, Apollo or Wolf instead of a satellite.")
-        XCTAssertFalse(state.forget.shown)
+        let denied = connectionsPageState(inputs([pairedSat], facts: facts(denied: true)))
+        XCTAssertEqual(denied.paired?.cards.map(\.id), [pairedSat.id])
+        XCTAssertNil(denied.found)
+        XCTAssertNil(denied.zeroCanvas)
+        XCTAssertEqual(denied.blocker, .denied(
+            title: "Local Network access is off",
+            message: L10n.app.localNetworkDenied,
+            settings: SettingsLinkState(
+                title: "Open System Settings",
+                url: URL(string: DishLinks.localNetworkSettings)
+            ),
+            tone: DishTheme.warning
+        ))
     }
 
-    func testTheAddressFieldAddsOnlyTypedTextAndShowsWhyAnEntryDidNotRead() {
-        XCTAssertFalse(connectionsPageState(inputs(), draft: "  ").address.canAdd)
-        XCTAssertTrue(connectionsPageState(inputs(), draft: "10.0.0.7").address.canAdd)
-        XCTAssertNil(connectionsPageState(inputs(), draft: "").address.error)
-        var rejected = ConnectionsFacts()
-        rejected.rejectedAddress = .satellite
-        XCTAssertEqual(
-            connectionsPageState(inputs(facts: rejected), draft: "x").address.error,
-            "Enter an IPv4 address like 192.168.1.50 (optionally :port)"
+    func testConnectionsUnifiesSatelliteAndMoonlightUnderPairedAndFoundOnNetwork() throws {
+        let pairedSat = satellite(.connecting)
+        let pairedMoon = host(live: .ready)
+        let moonDisc = MoonlightHost(name: "Living Room", address: "10.0.0.15", uniqueId: "moon-found")
+        let discoveredSat = ConnectionSummary(
+            id: desk.id,
+            name: "Desk",
+            address: desk.ip,
+            live: .found,
+            boundSlotId: nil
         )
-        rejected.rejectedAddress = .moonlight
-        XCTAssertNil(connectionsPageState(inputs(facts: rejected), draft: "x").address.error, "the other page's field")
-    }
-
-    // MARK: - Forget asks first
-
-    func testNothingWaitingHidesTheDialog() {
-        XCTAssertFalse(forgetDialog(nil, connections: [satellite(.saved)], slots: []).shown)
-        XCTAssertFalse(forgetDialog("gone", connections: [satellite(.saved)], slots: []).shown, "the row left meanwhile")
-    }
-
-    func testForgettingASatelliteSaysItsKeyGoes() {
-        let dialog = forgetDialog("mid:den", connections: [satellite(.saved)], slots: [])
-        XCTAssertTrue(dialog.shown)
-        XCTAssertEqual(dialog.title, "Forget Den?")
-        XCTAssertEqual(dialog.message, "Its pairing key is deleted — you’ll need the PIN again.")
-        XCTAssertEqual(dialog.confirm, "Forget")
-        XCTAssertEqual(dialog.cancel, "Cancel")
-    }
-
-    func testForgettingNamesEveryBindingItDrops() {
-        let dialog = forgetDialog("mid:den", connections: [satellite(.connected, bound: ["a"])], slots: [pad("a", "DualSense")])
-        XCTAssertEqual(dialog.message, """
-        Its pairing key is deleted — you’ll need the PIN again.
-        1 binding rides on it and will be dropped:
-        · DualSense
-        """)
-    }
-
-    func testForgettingAlsoNamesTheBindingsRememberedForPadsThatAreAway() {
-        let dialog = forgetDialog(
-            "mid:den",
-            connections: [satellite(.connected, bound: ["a"])],
-            slots: [pad("a", "DualSense")],
-            remembered: ["mid:den": ["Xbox Wireless Controller"], "mid:loft": ["Pro"]]
+        let discoveredMoon = ConnectionSummary(
+            id: moonDisc.id,
+            name: "Living Room",
+            address: moonDisc.address,
+            live: .found,
+            boundSlotId: nil,
+            kind: .moonlight
         )
-        XCTAssertEqual(dialog.message, """
-        Its pairing key is deleted — you’ll need the PIN again.
-        2 bindings ride on it and will be dropped:
-        · DualSense
-        · Xbox Wireless Controller
-        """)
+        let activeFacts = facts(scanning: true, discoveryActive: true)
+        let state = connectionsPageState(inputs(
+            [pairedSat, pairedMoon],
+            facts: activeFacts,
+            discovered: [discoveredSat, discoveredMoon]
+        ))
+
+        XCTAssertEqual(state.scan, ConnectionsScanAction(title: "Scanning…", enabled: false))
+        XCTAssertNil(state.blocker)
+        XCTAssertNil(state.zeroCanvas)
+
+        let paired = try XCTUnwrap(state.paired)
+        XCTAssertEqual(paired.title, "Paired")
+        XCTAssertEqual(paired.cards.map(\.id), [pairedSat.id, pairedMoon.id])
+        XCTAssertEqual(paired.cards[0].visual.action?.title, "Cancel", ".connecting Satellite card renders enabled Cancel")
+        XCTAssertEqual(paired.cards[0].commandSpec.primary, .cancel)
+        XCTAssertEqual(paired.cards[1].visual.kindLabel, "Moonlight host")
+        XCTAssertEqual(paired.cards[1].visual.action?.title, "Connect")
+
+        let found = try XCTUnwrap(state.found)
+        XCTAssertEqual(found.title, "Found on network")
+        XCTAssertTrue(found.isSearching)
+        XCTAssertEqual(found.searchingLabel, "Searching…")
+        XCTAssertNil(found.emptyLine)
+        XCTAssertEqual(found.cards.map(\.id), [discoveredSat.id, discoveredMoon.id])
+        XCTAssertEqual(found.cards[0].commandSpec.primary, .pair)
+        XCTAssertEqual(found.cards[1].commandSpec.primary, .pair)
     }
 
-    func testForgettingAMoonlightHostSaysTheHostKeepsItsOwnRecord() {
-        let dialog = forgetDialog(host().id, connections: [host(bound: ["a", "b"])], slots: [pad("a", "Pro"), pad("b", "Joy-Con")])
-        XCTAssertEqual(dialog.title, "Forget PC?")
-        XCTAssertEqual(dialog.message, """
-        Dish deletes its pairing and you will need the PIN again. PC keeps its own record of this device until you remove it there.
-        2 bindings ride on it and will be dropped:
-        · Pro
-        · Joy-Con
-        """)
+    func testPopulatedPairedWithIdleEmptyFoundShowsCalmMutedLineInsteadOfBox() throws {
+        let pairedMoon = host(live: .ready)
+        let state = connectionsPageState(inputs([pairedMoon], facts: facts(scanning: false, discoveryActive: false)))
+        XCTAssertNotNil(state.paired)
+        let found = try XCTUnwrap(state.found)
+        XCTAssertFalse(found.isSearching)
+        XCTAssertTrue(found.cards.isEmpty)
+        XCTAssertEqual(found.emptyLine, ConnectionsEmptyFoundLineState(
+            text: "No new PCs found",
+            getApp: "Get Satellite",
+            getAppURL: URL(string: DishLinks.satellite)
+        ))
+    }
+
+    func testInlinePairingAndMoonlightPinAttachToMatchingSectionOrOrphanFallback() {
+        let discoveredSat = ConnectionSummary(id: desk.id, name: "Desk", address: desk.ip, live: .found, boundSlotId: nil)
+        let open = OpenPairing(server: desk, attempt: PairingAttempt(clientPin: "1234", phase: .awaiting))
+        let moonDisc = MoonlightHost(name: "Apollo", address: "10.0.0.9")
+        let pin = MoonlightPinPrompt(host: moonDisc, pin: "0451")
+
+        let satFoundState = connectionsPageState(
+            inputs(facts: facts(), open: open, discovered: [discoveredSat], moonlightPin: pin)
+        )
+        XCTAssertEqual(satFoundState.found?.openPairing, open)
+        XCTAssertEqual(satFoundState.orphanMoonlightPin?.hostId, moonDisc.id)
+
+        let moonPaired = ConnectionSummary(
+            id: moonDisc.id,
+            name: "Apollo",
+            address: moonDisc.address,
+            live: .stale,
+            boundSlotId: nil,
+            kind: .moonlight
+        )
+        let pairedPinState = connectionsPageState(inputs([moonPaired], facts: facts(), moonlightPin: pin))
+        XCTAssertEqual(pairedPinState.paired?.moonlightPin?.hostId, moonDisc.id)
+        XCTAssertNil(pairedPinState.orphanMoonlightPin)
     }
 }

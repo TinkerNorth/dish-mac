@@ -62,8 +62,8 @@ struct ControllerApplyDto: Decodable, Equatable {
 /// Host-feature grant (server policy, returned in the PUT/GET response).
 struct HostFeatureGrant: Decodable, Equatable {
     var granted = false
-    /// `notSupported` | `backendUnavailable` | `denied`, when `!granted`
-    /// (protocol constants, never localized).
+    /// `notSupported` | `disabledByHost` | `backendUnavailable` | `denied`,
+    /// when `!granted` (protocol constants, never localized).
     var reason: String?
 
     init(granted: Bool = false, reason: String? = nil) {

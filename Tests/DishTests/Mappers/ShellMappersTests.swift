@@ -6,17 +6,23 @@ import DishEngine
 import XCTest
 @testable import Dish
 
-/// What the shell draws around every page, from the navigation state and
-/// the engine's facts.
+/// What the shell draws around every page, from the 4-place navigation state
+/// (D-63) and the engine's narrow `ShellChromeFacts` slice.
 final class ShellMappersTests: XCTestCase {
 
     private func inputs(
         wake: WakeState = WakeState(),
         update: UpdateStatus = UpdateStatus(currentVersion: "1.2.3"),
         connections: [ConnectionSummary] = [],
+        slots: [ControllerSlot] = [],
         mic: MicIndicatorState = .hidden
     ) -> ShellInputs {
-        ShellInputs(facts: ShellFacts(wake: wake, update: update), connections: connections, mic: mic)
+        ShellInputs(
+            chrome: ShellChromeFacts(wake: wake, update: update),
+            connections: connections,
+            slots: slots,
+            mic: mic
+        )
     }
 
     private func available(required: Bool) -> UpdateStatus {
@@ -25,11 +31,11 @@ final class ShellMappersTests: XCTestCase {
         return update
     }
 
-    func testTheRailListsTheDesktopsDestinationsInOrder() {
+    func testTheRailListsTheFourDish10DestinationsInOrder() {
         let state = shellState(NavigationState(), inputs())
         XCTAssertEqual(state.top.map(\.label), ["Home", "Controllers", "Connections"])
-        XCTAssertEqual(state.footer.map(\.label), ["Support Dish", "Settings"])
-        XCTAssertEqual(state.top.map(\.glyph) + state.footer.map(\.glyph), [.dish, .pad, .satellite, .heart, .gear])
+        XCTAssertEqual(state.footer.map(\.label), ["Settings"])
+        XCTAssertEqual(state.top.map(\.glyph) + state.footer.map(\.glyph), [.dish, .pad, .satellite, .gear])
         XCTAssertEqual(state.version, "Dish 1.2.3")
     }
 
@@ -39,7 +45,7 @@ final class ShellMappersTests: XCTestCase {
     }
 
     func testTheTitleIsThePushedPagesOrElseTheDestinations() {
-        XCTAssertEqual(pageTitle(NavigationState(destination: .support)), "Support Dish")
+        XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.support])), "Support Dish")
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.diagnostics])), "Diagnostics")
         XCTAssertEqual(
             pageTitle(NavigationState(destination: .settings, path: [.diagnostics, .inspector(slotId: "a")])),
@@ -47,8 +53,8 @@ final class ShellMappersTests: XCTestCase {
         )
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.crashReport])), "Crash report")
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.licenses])), "Open source licenses")
-        XCTAssertEqual(pageTitle(NavigationState(destination: .connections, path: [.moonlightHosts])), "Moonlight hosts")
-        XCTAssertEqual(pageTitle(NavigationState(destination: .home, path: [.configureBinding(slotId: "a")])), "Configure binding")
+        XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.controller(slotId: "a")])), "Controller details")
+        XCTAssertEqual(pageTitle(NavigationState(destination: .connections, path: [.pcDetail(connectionId: "a")])), "PC details")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.deadZones(slotId: "a")])), "Dead zones & motion")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.checkButtons(slotId: "a")])), "Check the buttons")
         let capture = NavigationState(destination: .settings, path: [.helpSupport(deviceKey: "057e:2019")])
@@ -83,15 +89,24 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertEqual(updateBadge(available(required: false)), DishTheme.primary)
         XCTAssertEqual(updateBadge(available(required: true)), DishTheme.warning)
         let footer = shellState(NavigationState(), inputs(update: available(required: false))).footer
-        XCTAssertEqual(footer.map { $0.badge != nil }, [false, true], "only Settings wears it")
+        XCTAssertEqual(footer.map { $0.badge != nil }, [true], "Settings wears the update dot")
     }
 
     func testThePillNamesHowFarTheMachineIsHeld() {
-        XCTAssertNil(streamingPill(WakeState(reach: .system, streamingSlotCount: 0)), "hidden while nothing streams")
-        XCTAssertEqual(streamingPill(WakeState(reach: .system, streamingSlotCount: 1))?.text, "Streaming · computer kept awake")
-        XCTAssertEqual(streamingPill(WakeState(reach: .systemAndDisplay, streamingSlotCount: 2))?.text, "Streaming · display kept awake")
-        XCTAssertEqual(streamingPill(WakeState(reach: .none, streamingSlotCount: 1))?.text, "Streaming")
-        let pill = streamingPill(WakeState(reach: .system, streamingSlotCount: 1))
+        XCTAssertNil(streamingPill(wake: WakeState(reach: .system, streamingSlotCount: 0), connections: []))
+        XCTAssertEqual(
+            streamingPill(wake: WakeState(reach: .system, streamingSlotCount: 1), connections: [])?.text,
+            "Streaming · computer kept awake"
+        )
+        XCTAssertEqual(
+            streamingPill(wake: WakeState(reach: .systemAndDisplay, streamingSlotCount: 2), connections: [])?.text,
+            "Streaming · display kept awake"
+        )
+        XCTAssertEqual(
+            streamingPill(wake: WakeState(reach: .none, streamingSlotCount: 1), connections: [])?.text,
+            "Streaming"
+        )
+        let pill = streamingPill(wake: WakeState(reach: .system, streamingSlotCount: 1), connections: [])
         XCTAssertEqual(pill?.configure, "Configure")
         XCTAssertEqual(pill?.configureHelp, "Configure keep-awake")
     }
@@ -119,18 +134,19 @@ final class ShellMappersTests: XCTestCase {
             )
         )
         XCTAssertEqual(
-            shellSubline(NavigationState(destination: .support), connections: []),
+            shellSubline(NavigationState(destination: .settings, path: [.support]), connections: []),
             .note("Dish is free and open source — donations keep it that way")
         )
         XCTAssertEqual(
             shellSubline(NavigationState(destination: .settings, path: [.licenses]), connections: []),
             .note("Acknowledgements for the libraries Dish is built on.")
         )
-        if case .note = shellSubline(NavigationState(destination: .support, path: [.diagnostics]), connections: []) {
-            XCTFail("a page pushed over Support Dish carries the dashboard's line")
+        if case .note = shellSubline(NavigationState(destination: .settings, path: [.diagnostics]), connections: []) {
+            XCTFail("Diagnostics carries the dashboard's line")
         }
-        if case .note = shellSubline(NavigationState(destination: .connections, path: [.moonlightHosts]), connections: []) {
-            XCTFail("Moonlight hosts carries the dashboard's line")
+        let pcDetail = NavigationState(destination: .connections, path: [.pcDetail(connectionId: "moonlight:10.0.0.5")])
+        if case .note = shellSubline(pcDetail, connections: []) {
+            XCTFail("PC detail carries the dashboard's line")
         }
     }
 }

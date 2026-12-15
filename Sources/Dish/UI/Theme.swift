@@ -2,51 +2,59 @@
 // Copyright (C) 2026 Dish contributors.
 
 import AppKit
+import DishTokens
 import SwiftUI
 
-/// The palette, shared with every Dish client (the cross-repo token schema
-/// in DESIGN.md). Every colour a view draws is one of these names, and each
-/// resolves to its dark or light value with the window's appearance, which
-/// the theme mode sets.
+/// The palette, backed verbatim by `DishTokens` (`DishColor`), resolving dark,
+/// light, and macOS Increase Contrast appearances (D-2, D-53, D-60).
 enum DishTheme {
-    static let background = Color(dark: 0x060818, light: 0xF5F7FC)
-    static let surface = Color(dark: 0x0C1027, light: 0xFFFFFF)
-    static let surfaceDim = Color(dark: 0x131A3A, light: 0xE7ECF6)
-    static let primary = Color(dark: 0x4FE3FF, light: 0x0E7C97)
-    static let primaryDark = Color(dark: 0x2C93AD, light: 0x0A5E73)
-    static let onPrimary = Color(dark: 0x060818, light: 0xFFFFFF)
-    static let onSurface = Color(dark: 0xE6ECFF, light: 0x0C1430)
-    static let muted = Color(dark: 0x93A0C8, light: 0x5A6680)
-    static let outline = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.18)
-    static let success = Color(dark: 0x22C55E, light: 0x1B873F)
-    static let error = Color(dark: 0xE74C3C, light: 0xC0392B)
-    static let warning = Color(dark: 0xF59E0B, light: 0xB7791F)
-    static let cardStroke = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.12)
+    static let background = DishColor.background
+    static let surface = DishColor.surface
+    static let surfaceDim = DishColor.surfaceDim
+    static let surfaceFloating = DishColor.surfaceFloating
+    static let primary = DishColor.primary
+    static let primaryDark = DishColor.primaryStrong
+    static let onPrimary = DishColor.onPrimary
+    static let onSurface = DishColor.onSurface
+    static let muted = DishColor.muted
+    static let mutedStrong = DishColor.mutedStrong
+    static let outline = DishColor.outline
+    static let outlineStrong = DishColor.outlineStrong
+    static let success = DishColor.success
+    static let error = DishColor.error
+    static let warning = DishColor.warning
+    static let warningFill = DishColor.warningFill
+    static let cardStroke = DishColor.outlineSubtle
 
-    /// A pressed outlined button.
-    static let pressedFill = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.12)
+    /// A hovered interactive surface.
+    static let hoverWash = DishColor.hoverWash
+    /// A pressed surface or outlined button.
+    static let pressedFill = DishColor.pressWash
     /// A capability chip whose feature is on.
-    static let chipFill = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.14)
+    static let chipFill = DishColor.primaryFill
     /// The inline error strip.
-    static let errorFill = Color(dark: 0xE74C3C, light: 0xC0392B, alpha: 0.12)
+    static let errorFill = DishColor.errorFill
     /// The spinner's resting ring.
-    static let spinnerTrack = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.25)
+    static let spinnerTrack = Color(dark: 0x4FE3FF, light: 0x0D748E, alpha: 0.25)
     /// The indeterminate bar's track.
-    static let barTrack = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.22)
+    static let barTrack = Color(dark: 0x4FE3FF, light: 0x0D748E, alpha: 0.22)
     /// A toast's drop shadow.
-    static let shadow = Color(dark: 0x000000, light: 0x0C1430, alpha: 0.35)
+    static let shadow = DishShadow.floating.color
     /// The rail item of the destination on screen.
-    static let railActiveFill = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.14)
-    /// The shell's streaming pill.
-    static let pillFill = Color(dark: 0x4FE3FF, light: 0x0E7C97, alpha: 0.14)
+    static let railActiveFill = DishColor.primaryFill
+    /// The shell's live session pill (D-69).
+    static let pillFill = DishColor.sessionPillFill
+    /// Foreground text inside the live session pill.
+    static let pillText = DishColor.sessionPillText
+    /// Live microphone mute chip accent.
+    static let micChipLive = DishColor.micChipLive
     /// The wash under an in-page overlay.
-    static let scrim = Color(dark: 0x000000, light: 0x0C1430, alpha: 0.45)
-    /// The one hue beyond the accent, kept for donations: the rail's heart
-    /// and the Support page's call to action.
-    static let pulse = Color(dark: 0xFF6FB5, light: 0xC2417F)
+    static let scrim = DishColor.scrim
+    /// The one hue beyond the accent, kept for donations.
+    static let pulse = DishColor.pulse
 
     /// The brand glyphs' fill, from the brand book rather than the UI accent.
-    static let brandGlyph = Color(dark: 0x8FCFE3, light: 0x2F7E96)
+    static let brandGlyph = DishColor.brandGlyph
     /// A glyph in its "off" state.
     static let brandGlyphOff = Color(dark: 0x8FCFE3, light: 0x2F7E96, alpha: 0.4)
     /// The Bluetooth rune in its "off" state.
@@ -56,118 +64,226 @@ enum DishTheme {
     /// The highlight of a glyph in its "off" state.
     static let brandGlyphHighlightOff = Color(dark: 0xFFFFFF, light: 0xFFFFFF, alpha: 0.22)
     /// The dark cut under an "off" slash, for contrast on any ground.
-    static let brandSlashCut = Color(dark: 0x0F1620, light: 0xF5F7FC)
+    static let brandSlashCut = Color(dark: 0x0F1620, light: 0xF2F4F8)
 }
 
-/// The shell's measures. Every size a kit component sets is one of these
-/// names; the window's sizes are the desktops'.
+/// The shell's measures, backed by `DishTokens` (`DishSize`, `DishLayout`, `DishRadius`).
 enum DishSize {
-    /// The labelled rail.
-    static let railExpanded: CGFloat = 236
-    /// The collapsed rail, an icon strip.
-    static let railCompact: CGFloat = 52
-    /// A rail glyph's cell.
+    static let railExpanded = DishTokens.DishSize.railExpanded
+    static let railCompact = DishTokens.DishSize.railCompact
+    static let target = DishTokens.DishSize.target
     static let railGlyph: CGFloat = 18
-    /// A rail item's height.
     static let railItemHeight: CGFloat = 34
-    /// The rail's active-destination bar.
     static let railAccentBar: CGFloat = 3
-    /// The update badge on a rail glyph.
     static let badge: CGFloat = 7
-    /// The window as it first opens.
-    static let windowDefaultWidth: CGFloat = 980
-    static let windowDefaultHeight: CGFloat = 640
-    /// The smallest the window goes.
-    static let windowMinWidth: CGFloat = 900
-    static let windowMinHeight: CGFloat = 620
-    /// Settings lays its sections in two columns from this page width.
-    static let wideBreakpoint: CGFloat = 980
-    /// A hairline divider.
+    /// Default window 1040 x 660, minimum 640 x 560 (D-65, D-80).
+    static let windowDefaultWidth = DishLayout.windowDefaultWidth
+    static let windowDefaultHeight = DishLayout.windowDefaultHeight
+    static let windowMinWidth = DishLayout.windowMinWidth
+    static let windowMinHeight = DishLayout.windowMinHeight
+    /// Desktop cards are 340 pt wide at every window width (D-40).
+    static let desktopCardWidth = DishLayout.desktopCardWidth
+    /// Canonical reading, grid, setup, and overlay/sheet width caps (D-80 Law 5).
+    static let contentMaxReading = DishLayout.contentMaxReading
+    static let contentMaxGrid = DishLayout.contentMaxGrid
+    static let setupColumn = DishLayout.setupColumn
+    static let sheetMaxWidth = DishLayout.sheetMaxWidth
+    /// Minimum macOS card heights at Default and Large text sizes (mac.md, D-80).
+    static let controllerCardHeightDefault: CGFloat = 198
+    static let controllerCardHeightLarge: CGFloat = 224
+    static let pcCardHeightDefault: CGFloat = 138
+    static let pcCardHeightLarge: CGFloat = 156
+    static let cardTileDefault: CGFloat = 32
+    static let cardTileLarge: CGFloat = 40
+    static let cardTileGlyphLarge: CGFloat = 24
+    static let cardLabelColDefault: CGFloat = 80
+    static let cardLabelColLarge: CGFloat = 92
+    static let cardIconButtonDefault: CGFloat = 40
+    static let cardIconButtonLarge: CGFloat = 48
+    static let cardTargetLarge: CGFloat = 36
+    static let cardDotLarge: CGFloat = 10
+    static let cardFactRowDefault: CGFloat = 20
+    static let cardFactRowLarge: CGFloat = 24
+    static let cardBatteryColDefault: CGFloat = 60
+    static let cardBatteryColLarge: CGFloat = 68
+    /// Two-column content-pane breakpoints: Settings (>= 1040) and BindingEditor (>= 720, D-80 Law 5).
+    static let wideBreakpoint: CGFloat = 1040
+    static let bindingTwoColumnBreakpoint: CGFloat = 720
     static let hairline: CGFloat = 1
-    /// A spinner inside a button.
+    static let selectedStroke: CGFloat = 1.5
+    static let statusDot = DishTokens.DishSize.statusDot
+    static let glyphMd = DishTokens.DishSize.glyphMd
     static let buttonSpinner: CGFloat = 12
-    /// A chip's and a rail item's corner.
-    static let chipRadius: CGFloat = 6
-    /// A card's corner.
-    static let cardRadius: CGFloat = 8
-    /// The dash of an absent capability's outline.
+    static let chipRadius = DishRadius.chip
+    static let controlRadius = DishRadius.control
+    static let tileRadius = DishRadius.tile
+    static let cardRadius = DishRadius.card
+    static let floatingRadius = DishRadius.floating
+    static let floatingBarMaxWidth = DishLayout.floatingBarMaxWidth
+    static let floatingClearance: CGFloat = 88
+    static let slotMeterHeight: CGFloat = 6
     static let chipDash: CGFloat = 3
-    /// The pad-to-host wire's stroke, its dash, and the dish glyph on it.
-    static let wireStroke: CGFloat = 2
-    static let wireDash: CGFloat = 4
-    static let wireGlyph: CGFloat = 20
-    /// A signal-path node's narrowest width.
-    static let nodeMinWidth: CGFloat = 200
-    /// The apply overlay's card.
     static let overlayWidth: CGFloat = 380
-    /// A step dot on the welcome and a pip in the setup walk.
     static let stepDot: CGFloat = 8
-    /// The welcome's text column.
     static let welcomeColumn: CGFloat = 460
-    /// The mark on the welcome's first page.
     static let welcomeMark: CGFloat = 64
-    /// Help & FAQ's reading column.
-    static let helpColumn: CGFloat = 640
-    /// The report's text field, a few lines tall.
     static let reportTextHeight: CGFloat = 96
-    /// The report's file preview, scrolled within itself.
     static let reportPreviewHeight: CGFloat = 280
 }
 
-/// The spacing scale.
+/// The spacing scale, backed by `DishTokens.DishSpace`.
 enum DishSpace {
-    static let s1: CGFloat = 2
-    static let s2: CGFloat = 4
-    static let s3: CGFloat = 6
-    static let s4: CGFloat = 8
-    static let s5: CGFloat = 10
-    static let s6: CGFloat = 12
-    static let s8: CGFloat = 16
-    /// A page's inset from the content column's edges.
-    static let page: CGFloat = 24
+    static let s1 = DishTokens.DishSpace.s1
+    static let s2 = DishTokens.DishSpace.s2
+    static let s3 = DishTokens.DishSpace.s3
+    static let s4 = DishTokens.DishSpace.s4
+    static let s5 = DishTokens.DishSpace.s5
+    static let s6 = DishTokens.DishSpace.s6
+    static let s8 = DishTokens.DishSpace.s8
+    static let cardInset = DishTokens.DishSpace.cardInset
+    static let cardGap = DishTokens.DishSpace.cardGap
+    static let sectionGap = DishTokens.DishSpace.sectionGap
+    static let page = DishTokens.DishSpace.pageInset
 }
 
-/// The type scale. Every font a view sets is one of these names.
+extension EnvironmentValues {
+    @Entry var dishTextSize: DishTextSize = .default
+}
+
+/// Semantic font roles that step cleanly between Default and Large (D-25).
+enum DishTypeRole: CaseIterable, Equatable, Sendable {
+    case display
+    case title
+    case title3
+    case heading
+    case body
+    case detail
+    case caption
+    case eyebrow
+    case mono
+    case monoDetail
+    case numeric
+    case tileGlyph
+}
+
+/// The dynamic type scale, backed by `DishTokens.DishFont` and `DishTokens.DishFont.Large` (D-25).
+/// Views consume `.dishFont(_:tabular:weight:)` so every text role responds to `\.dishTextSize`.
 enum DishFont {
-    /// The shell header's page title.
-    static let pageTitle = Font.system(size: 20, weight: .bold)
-    /// The Support page's headline.
-    static let title = Font.system(size: 17, weight: .semibold)
-    /// A rail item's label.
-    static let railLabel = Font.system(size: 13)
-    /// The rail item of the destination on screen.
-    static let railLabelActive = Font.system(size: 13, weight: .semibold)
-    /// A row's name or a toggle's title.
-    static let body = Font.system(size: 14, weight: .medium)
-    /// An icon-only button's glyph.
-    static let icon = Font.system(size: 14)
-    /// A PIN cell's digit on the pairing card.
-    static let pinDigit = Font.system(size: 22, weight: .semibold, design: .monospaced)
-    /// A toast's leading glyph.
-    static let toastGlyph = Font.system(size: 14, weight: .semibold)
-    /// A toast's headline.
-    static let toastTitle = Font.system(size: 13, weight: .semibold)
-    /// Secondary copy, hints and text fields.
-    static let detail = Font.system(size: 12)
-    /// Button labels and the bind picker's row names.
-    static let control = Font.system(size: 12, weight: .medium)
-    /// A row's second line and a toggle's explanation.
-    static let caption = Font.system(size: 11)
-    /// Section eyebrows and a toast's monospace body.
-    static let mono = Font.system(size: 11, design: .monospaced)
-    /// Chip labels and the battery percentage.
-    static let micro = Font.system(size: 10, weight: .medium)
-    /// The battery glyph and the bind picker's detail line.
-    static let microRegular = Font.system(size: 10)
-    /// A row's status chip.
-    static let monoChip = Font.system(size: 10, design: .monospaced)
-    /// The close cross on a banner.
-    static let closeGlyph = Font.system(size: 10, weight: .bold)
+    static func scaled(
+        _ role: DishTypeRole,
+        for size: DishTextSize,
+        tabular: Bool = false,
+        weight: Font.Weight? = nil
+    ) -> Font {
+        var font = baseFont(for: role, size: size)
+        if let weight {
+            font = font.weight(weight)
+        }
+        return tabular ? font.dishTabular : font
+    }
+
+    private static func baseFont(for role: DishTypeRole, size: DishTextSize) -> Font {
+        switch (role, size) {
+        case (.display, .default): DishTokens.DishFont.display
+        case (.display, .large): DishTokens.DishFont.Large.display
+        case (.title, .default): DishTokens.DishFont.title
+        case (.title, .large): DishTokens.DishFont.Large.title
+        case (.title3, .default): DishTokens.DishFont.title3
+        case (.title3, .large): DishTokens.DishFont.Large.title3
+        case (.heading, .default): DishTokens.DishFont.heading
+        case (.heading, .large): DishTokens.DishFont.Large.heading
+        case (.body, .default): DishTokens.DishFont.body
+        case (.body, .large): DishTokens.DishFont.Large.body
+        case (.detail, .default): DishTokens.DishFont.detail
+        case (.detail, .large): DishTokens.DishFont.Large.detail
+        case (.caption, .default): DishTokens.DishFont.caption
+        case (.caption, .large): DishTokens.DishFont.Large.caption
+        case (.eyebrow, .default): DishTokens.DishFont.eyebrow
+        case (.eyebrow, .large): DishTokens.DishFont.Large.eyebrow
+        case (.mono, .default): DishTokens.DishFont.mono
+        case (.mono, .large): DishTokens.DishFont.Large.mono
+        case (.monoDetail, .default): DishTokens.DishFont.monoDetail
+        case (.monoDetail, .large): DishTokens.DishFont.Large.monoDetail
+        case (.numeric, .default): DishTokens.DishFont.numeric
+        case (.numeric, .large): DishTokens.DishFont.Large.numeric
+        case (.tileGlyph, .default): Font.system(size: DishSize.glyphMd)
+        case (.tileGlyph, .large): Font.system(size: DishSize.cardTileGlyphLarge)
+        }
+    }
+}
+
+private struct DishScaledFontModifier: ViewModifier {
+    @Environment(\.dishTextSize) private var textSize
+    let role: DishTypeRole
+    let tabular: Bool
+    let weight: Font.Weight?
+
+    func body(content: Content) -> some View {
+        content.font(DishFont.scaled(role, for: textSize, tabular: tabular, weight: weight))
+    }
+}
+
+extension View {
+    func dishFont(
+        _ role: DishTypeRole,
+        tabular: Bool = false,
+        weight: Font.Weight? = nil
+    ) -> some View {
+        modifier(DishScaledFontModifier(role: role, tabular: tabular, weight: weight))
+    }
+
+    /// Caps single-column reading and form pages to `content-max-reading` (680 pt),
+    /// leading-aligned inside the scroll canvas with standard page insets (D-80 Law 5).
+    func dishReadingColumn() -> some View {
+        frame(maxWidth: DishSize.contentMaxReading, alignment: .leading)
+            .padding(DishSpace.page)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Caps multi-column grids to `content-max-grid` (1440 pt), leading-aligned
+    /// inside the scroll canvas with standard page insets (D-80 Law 5).
+    func dishGridColumn() -> some View {
+        frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
+            .padding(DishSpace.page)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Caps the 3-stage Setup walk to `setup-column` (600 pt), centered inside
+    /// the scroll canvas with standard page insets (D-80 Law 5).
+    func dishSetupColumn() -> some View {
+        frame(maxWidth: DishSize.setupColumn, alignment: .leading)
+            .padding(DishSpace.page)
+            .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    /// Observes rendered width without wrapping content in a root `GeometryReader`
+    /// on macOS 15+, falling back cleanly on macOS 14 (D-82).
+    @ViewBuilder
+    func onMeasuredWidthChange(_ action: @escaping (CGFloat) -> Void) -> some View {
+        if #available(macOS 15.0, *) {
+            onGeometryChange(for: CGFloat.self, of: \.size.width) { _, width in
+                action(width)
+            }
+        } else {
+            background(LegacyWidthObserver(onChange: action))
+        }
+    }
+}
+
+private struct LegacyWidthObserver: View {
+    let onChange: (CGFloat) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear { onChange(geo.size.width) }
+                .onChange(of: geo.size.width) { _, width in onChange(width) }
+        }
+    }
 }
 
 extension Color {
-    /// A colour that follows the window's appearance: `dark` under a dark
-    /// appearance, `light` otherwise, both sRGB hex with one alpha.
+    /// A colour that follows dark and light appearances with one alpha.
     init(dark: UInt32, light: UInt32, alpha: Double = 1.0) {
         self.init(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -190,12 +306,14 @@ extension NSColor {
 /// A tracked, monospaced section eyebrow in the accent colour.
 struct SectionHeader: View {
     let title: String
+
     var body: some View {
         Text(title)
             .textCase(.uppercase)
-            .font(DishFont.mono)
-            .tracking(1.3)
+            .dishFont(.eyebrow)
+            .tracking(DishTokens.DishFont.eyebrowTracking)
             .foregroundColor(DishTheme.primary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -203,37 +321,92 @@ struct SectionHeader: View {
 struct StatusDot: View {
     let color: Color
     var body: some View {
-        Circle().fill(color).frame(width: 8, height: 8)
+        Circle().fill(color).frame(width: DishSize.statusDot, height: DishSize.statusDot)
     }
 }
 
-/// The outlined button. A disabled button drops to 0.4 opacity, so with the
-/// in-button spinner "disabled" and "working" read as one state.
-struct DishOutlinedButtonStyle: ButtonStyle {
+/// Interactive row / icon / pill button style with explicit hover and press washes.
+struct DishWashButtonStyle: ButtonStyle {
+    var cornerRadius: CGFloat = DishSize.chipRadius
+
     func makeBody(configuration: Configuration) -> some View {
-        DishOutlinedButtonLabel(configuration: configuration)
+        DishWashButtonLabel(configuration: configuration, cornerRadius: cornerRadius)
     }
 }
 
-private struct DishOutlinedButtonLabel: View {
+private struct DishWashButtonLabel: View {
     let configuration: ButtonStyleConfiguration
+    let cornerRadius: CGFloat
     @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
 
     var body: some View {
         configuration.label
-            .font(DishFont.control)
-            .foregroundColor(DishTheme.primary)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 12)
             .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(DishTheme.primary, lineWidth: 1)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(configuration.isPressed && isEnabled ? DishTheme.pressedFill : Color.clear)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(washColor)
+            )
+            .opacity(isEnabled ? 1.0 : DishMotion.disabledOpacity)
+            .animation(.easeInOut(duration: DishMotion.instant), value: configuration.isPressed)
+            .animation(.easeInOut(duration: DishMotion.instant), value: hovered)
+            .onHover { hovered = $0 }
+    }
+
+    private var washColor: Color {
+        guard isEnabled else { return .clear }
+        if configuration.isPressed {
+            return DishTheme.pressedFill
+        }
+        if hovered {
+            return DishTheme.hoverWash
+        }
+        return .clear
+    }
+}
+
+/// Interactive content-tile button style for 340 pt Mac cards (D-21, D-53).
+struct DishCardButtonStyle: ButtonStyle {
+    var cornerRadius: CGFloat = DishSize.cardRadius
+
+    func makeBody(configuration: Configuration) -> some View {
+        DishCardButtonLabel(configuration: configuration, cornerRadius: cornerRadius)
+    }
+}
+
+private struct DishCardButtonLabel: View {
+    let configuration: ButtonStyleConfiguration
+    let cornerRadius: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
+
+    var body: some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(DishTheme.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(washColor)
                     )
             )
-            .opacity(isEnabled ? 1.0 : 0.4)
-            .animation(.easeInOut(duration: 0.08), value: isEnabled)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .animation(.easeInOut(duration: DishMotion.instant), value: configuration.isPressed)
+            .animation(.easeInOut(duration: DishMotion.instant), value: hovered)
+            .onHover { hovered = $0 }
+    }
+
+    private var washColor: Color {
+        guard isEnabled else { return .clear }
+        if configuration.isPressed {
+            return DishTheme.pressedFill
+        }
+        if hovered {
+            return DishTheme.hoverWash
+        }
+        return .clear
     }
 }

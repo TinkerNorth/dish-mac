@@ -22,13 +22,6 @@ private func copyToGeneralPasteboard(_ text: String) {
 
 private func ignoreCopy(_: String) {}
 
-private struct PasteboardKey: EnvironmentKey {
-    static let defaultValue = Pasteboard.inert
-}
-
 extension EnvironmentValues {
-    var pasteboard: Pasteboard {
-        get { self[PasteboardKey.self] }
-        set { self[PasteboardKey.self] = newValue }
-    }
+    @Entry var pasteboard = Pasteboard.inert
 }

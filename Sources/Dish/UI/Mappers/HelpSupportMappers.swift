@@ -40,11 +40,15 @@ struct SupportResultState: Equatable {
     let note: String
 }
 
-func helpSupportPageState(deviceKey: String, facts: ShellFacts, words: L10n = .app) -> HelpSupportPageState {
+func helpSupportPageState(deviceKey: String, capture: SupportCaptureFacts?, words: L10n = .app) -> HelpSupportPageState {
     HelpSupportPageState(
         intro: words.helpSupportIntro,
-        content: helpSupportContent(deviceKey: deviceKey, facts.supportCapture, words: words)
+        content: helpSupportContent(deviceKey: deviceKey, capture, words: words)
     )
+}
+
+func helpSupportPageState(deviceKey: String, facts: ShellFacts, words: L10n = .app) -> HelpSupportPageState {
+    helpSupportPageState(deviceKey: deviceKey, capture: facts.supportCapture, words: words)
 }
 
 func helpSupportContent(deviceKey: String, _ facts: SupportCaptureFacts?, words: L10n = .app) -> HelpSupportContent {

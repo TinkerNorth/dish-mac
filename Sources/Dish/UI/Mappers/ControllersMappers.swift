@@ -25,6 +25,8 @@ enum ControllersContent: Equatable {
 struct ControllerCardState: Equatable, Identifiable {
     let id: String
     let name: String
+    let family: PadFamily
+    let hasMotion: Bool
     let dot: Color
     /// The family (GameController keeps the transport to itself) and the
     /// measured report rate.
@@ -68,18 +70,37 @@ struct MicToggleState: Equatable {
 
 func controllersPageState(
     slots: [ControllerSlot],
+    surface: ControllerSurfaceFacts,
+    words: L10n = .app
+) -> ControllersPageState {
+    let cards = slots.map { controllerCard($0, surface.telemetry, path: surface.inputPaths[$0.id], words: words) }
+    let offers = surface.directOffers.map { directOfferCard($0, words: words) }
+    let nothing = cards.isEmpty && offers.isEmpty
+    return ControllersPageState(
+        registering: surface.controllerRegistering,
+        content: nothing ? .empty(title: words.noControllersConnected, body: words.plugOneIn) : .cards(cards),
+        offers: offers,
+        footer: telemetryFooter(surface.telemetry, words: words)
+    )
+}
+
+func controllersPageState(
+    slots: [ControllerSlot],
     facts: ShellFacts,
     registering: Bool = false,
     words: L10n = .app
 ) -> ControllersPageState {
-    let cards = slots.map { controllerCard($0, facts.telemetry, path: facts.inputPaths[$0.id], words: words) }
-    let offers = facts.directOffers.map { directOfferCard($0, words: words) }
-    let nothing = cards.isEmpty && offers.isEmpty
-    return ControllersPageState(
-        registering: registering,
-        content: nothing ? .empty(title: words.noControllersConnected, body: words.plugOneIn) : .cards(cards),
-        offers: offers,
-        footer: telemetryFooter(facts.telemetry, words: words)
+    controllersPageState(
+        slots: slots,
+        surface: ControllerSurfaceFacts(
+            telemetry: facts.telemetry,
+            forwarding: facts.forwarding,
+            inputPaths: facts.inputPaths,
+            directOffers: facts.directOffers,
+            controllerRegistering: registering,
+            wake: facts.wake
+        ),
+        words: words
     )
 }
 
@@ -93,6 +114,8 @@ func controllerCard(
     return ControllerCardState(
         id: slot.id,
         name: slot.name,
+        family: slot.family,
+        hasMotion: slot.capabilities.hasMotion,
         dot: slotDotColor(slot),
         link: padLinkLine(slot.family, reportHz: rates?.reportHz ?? 0),
         binding: cardBinding(slot, words: words),
@@ -127,7 +150,7 @@ func deviceChips(_ slot: ControllerSlot, words: L10n = .app) -> [CapabilityChipS
     let touchpad = presenceChip(id: "touchpad", present: caps.hasTouchpad, yes: words.touchpad, no: words.noTouchpad)
     let lightbar = caps.hasLightbar ? presenceChip(id: "lightbar", present: true, yes: words.lightbar, no: words.lightbar) : nil
     let battery = slot.battery.map { batteryChip($0, words: words) }
-    return [gyro, touchpad] + [lightbar, battery].compactMap { $0 }
+    return [gyro, touchpad] + [lightbar, battery].compactMap(\.self)
 }
 
 private func presenceChip(id: String, present: Bool, yes: String, no: String) -> CapabilityChipState {
@@ -154,4 +177,26 @@ func micToggle(_ slot: ControllerSlot, words: L10n = .app) -> MicToggleState? {
 
 func motionRateText(_ hz: Int, words: L10n = .app) -> String? {
     hz > 0 ? words.motionHz(hz) : nil
+}
+
+func controllerCardLinkText(
+    slotId: String,
+    family: PadFamily,
+    telemetry: InputTelemetry
+) -> String {
+    padLinkLine(family, reportHz: telemetry.pads[slotId]?.reportHz ?? 0)
+}
+
+func controllerCardMotionText(
+    slotId: String,
+    hasMotion: Bool,
+    telemetry: InputTelemetry,
+    words: L10n = .app
+) -> String? {
+    guard hasMotion else { return nil }
+    return motionRateText(telemetry.pads[slotId]?.motionHz ?? 0, words: words)
+}
+
+func controllerCardStrokeColor(slotId: String, telemetry: InputTelemetry) -> Color {
+    telemetry.reporting.contains(slotId) ? DishTheme.primary : DishTheme.cardStroke
 }

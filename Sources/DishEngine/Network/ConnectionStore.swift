@@ -4,10 +4,10 @@
 import Foundation
 
 /// Persistent registry of remembered connections, per-satellite pairing keys
-/// and TOFU cert pins. Rows + pins live in `UserDefaults` (the macOS analogue
-/// of QSettings / SharedPreferences); pairing keys live in the injected
-/// `KeyStore` (Keychain in production — gap G17) with a one-time migration of
-/// any keys persisted by pre-protocol-1 builds.
+/// and TOFU cert pins. Remembered rows and `deviceId` live in `UserDefaults`
+/// (the macOS analogue of QSettings / SharedPreferences); pairing keys and TOFU
+/// cert pins live in the injected `KeyStore` (Keychain in production — gap G17)
+/// with a one-time migration of any legacy `UserDefaults` entries.
 ///
 /// Identity (contract §Identity, gap G11): rows are keyed on
 /// `DiscoveredServer.id` — `mid:<machineId>` when the satellite advertises
@@ -23,24 +23,59 @@ import Foundation
 /// main actor may be writing. Ports dish-linux `Network/ConnectionStore`.
 final class ConnectionStore {
 
+    /// Thread-safe TOFU cert pin vault backed by `KeyStore` + `NSLock`,
+    /// shared across TLS delegate queues and the main actor.
+    final class CertPinVault: MoonlightPinRegistry, Sendable {
+        private let keyStore: KeyStore
+        private let lock = NSLock()
+
+        init(keyStore: KeyStore) {
+            self.keyStore = keyStore
+        }
+
+        func certPin(host: String) -> String? {
+            lock.lock()
+            defer { lock.unlock() }
+            return keyStore.certPin(for: host)
+        }
+
+        func setCertPin(host: String, fingerprintHex: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            if fingerprintHex.isEmpty {
+                keyStore.removeCertPin(for: host)
+            } else {
+                keyStore.setCertPin(fingerprintHex, for: host)
+            }
+        }
+
+        func forgetCertPin(host: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            keyStore.removeCertPin(for: host)
+        }
+    }
+
     private let defaults: UserDefaults
     private let keyStore: KeyStore
     /// The pairing keys as the manager reads them, off the main actor.
     let keyReader: PairingKeyReader
+    /// Thread-safe TOFU pin accessor for TLS delegate callbacks.
+    let pinVault: CertPinVault
     private let deviceIdKey = "deviceId"
     private let wifiListKey = "wifi_list"
     /// Legacy pairing-key prefix — pre-G17 builds kept keys in UserDefaults.
     /// Still recognized for the one-time migration; never written anymore.
     private let legacySharedKeyPrefix = "wifi_shared_key:"
-    private let certPinPrefix = "cert_pin:"
-    /// Guards the pin accessors only (see class comment). The remembered-list
-    /// accessors stay main-thread-only like before.
-    private let pinLock = NSLock()
+    /// Legacy TOFU cert-pin prefix — earlier builds kept pins in UserDefaults.
+    /// Still recognized for the one-time migration; never written anymore.
+    private let legacyCertPinPrefix = "cert_pin:"
 
     init(defaults: UserDefaults = .standard, keyStore: KeyStore = KeychainKeyStore()) {
         self.defaults = defaults
         self.keyStore = keyStore
         keyReader = PairingKeyReader(keyStore: keyStore)
+        pinVault = CertPinVault(keyStore: keyStore)
         migrateLegacyKeys()
     }
 
@@ -97,12 +132,8 @@ final class ConnectionStore {
             collapseLegacyGhosts(server, stableId: id)
         }
 
-        var list = remembered()
-        let oldIp = list.first { $0.id == id }?.ip
-        migratePinOnAddressChange(oldIp: oldIp, newIp: server.ip)
-
-        list.removeAll { $0.id == id }
-        list.append(RememberedWifi(
+        let list = remembered()
+        let entry = RememberedWifi(
             id: id,
             name: server.name,
             ip: server.ip,
@@ -110,8 +141,17 @@ final class ConnectionStore {
             pairPort: server.pairPort,
             httpPort: server.httpPort,
             machineId: server.machineId
-        ))
-        persist(list)
+        )
+        if list.first(where: { $0.id == id }) == entry {
+            return
+        }
+        let oldIp = list.first { $0.id == id }?.ip
+        migratePinOnAddressChange(oldIp: oldIp, newIp: server.ip)
+
+        var updated = list
+        updated.removeAll { $0.id == id }
+        updated.append(entry)
+        persist(updated)
     }
 
     /// Re-point remembered rows from a fresh discovery scan: a satellite whose
@@ -237,53 +277,58 @@ final class ConnectionStore {
         keyStore.removePairingKey(for: id)
     }
 
-    /// One-time migration of pairing keys persisted in UserDefaults by
-    /// pre-G17 builds. Each key is copied into the KeyStore and removed from
-    /// defaults only when the store accepted the write (a refused Keychain
-    /// never loses the only copy). An existing KeyStore entry wins — defaults
-    /// can't downgrade a newer key.
-    private func migrateLegacyKeys() {
-        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(legacySharedKeyPrefix) {
-            guard let keyHex = value as? String, !keyHex.isEmpty else {
-                defaults.removeObject(forKey: key)
-                continue
-            }
-            let id = String(key.dropFirst(legacySharedKeyPrefix.count))
-            let accepted = keyStore.pairingKeyHex(for: id) != nil
-                || keyStore.setPairingKeyHex(keyHex, for: id)
-            if accepted {
-                defaults.removeObject(forKey: key)
-            }
-        }
-    }
-
     // MARK: - TOFU cert pins (SHA-256 fingerprint hex, keyed by host/IP)
 
     /// The stored pin for `host`, or nil when never pinned. An empty string
     /// is normalized away at write time, so nil is the only "never pinned"
     /// signal (`tofuVerdict` treats an empty stored pin as a real pin).
     func certPin(host: String) -> String? {
-        pinLock.lock()
-        defer { pinLock.unlock() }
-        return defaults.string(forKey: certPinPrefix + host)
+        pinVault.certPin(host: host)
     }
 
     func setCertPin(host: String, fingerprintHex: String) {
-        pinLock.lock()
-        defer { pinLock.unlock() }
-        // Writing an empty pin clears instead — keeps "nil = never pinned"
-        // the single source of truth, matching the dish-linux store's
-        // observable behavior (QSettings can't tell "" from absent).
-        if fingerprintHex.isEmpty {
-            defaults.removeObject(forKey: certPinPrefix + host)
-        } else {
-            defaults.set(fingerprintHex, forKey: certPinPrefix + host)
-        }
+        pinVault.setCertPin(host: host, fingerprintHex: fingerprintHex)
     }
 
     func forgetCertPin(host: String) {
-        pinLock.lock()
-        defer { pinLock.unlock() }
-        defaults.removeObject(forKey: certPinPrefix + host)
+        pinVault.forgetCertPin(host: host)
+    }
+}
+
+private extension ConnectionStore {
+
+    /// One-time migration of pairing keys and TOFU cert pins persisted in
+    /// UserDefaults by earlier builds. Each entry is copied into the KeyStore
+    /// and removed from defaults only when the store accepted the write (a
+    /// refused Keychain never loses the only copy). An existing KeyStore entry
+    /// wins — defaults can't downgrade a newer key or pin.
+    func migrateLegacyKeys() {
+        migrateLegacyDefaults(
+            prefix: legacySharedKeyPrefix,
+            hasExisting: { keyStore.pairingKeyHex(for: $0) != nil },
+            write: { keyStore.setPairingKeyHex($0, for: $1) }
+        )
+        migrateLegacyDefaults(
+            prefix: legacyCertPinPrefix,
+            hasExisting: { keyStore.certPin(for: $0) != nil },
+            write: { keyStore.setCertPin($0, for: $1) }
+        )
+    }
+
+    func migrateLegacyDefaults(
+        prefix: String,
+        hasExisting: (String) -> Bool,
+        write: (String, String) -> Bool
+    ) {
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            let account = String(key.dropFirst(prefix.count))
+            guard !account.isEmpty, let stored = value as? String, !stored.isEmpty else {
+                defaults.removeObject(forKey: key)
+                continue
+            }
+            if hasExisting(account) || write(stored, account) {
+                defaults.removeObject(forKey: key)
+            }
+        }
     }
 }

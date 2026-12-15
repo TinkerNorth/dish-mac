@@ -26,6 +26,7 @@ private final class CounterSource: StateSource<Int> {
     }
 }
 
+@MainActor
 final class StateSourceTests: XCTestCase {
 
     func testANewSubscriberReceivesTheCurrentStateFirst() {

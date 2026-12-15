@@ -3,13 +3,13 @@
 
 import DishCore
 import Foundation
+import SwiftUI
 
-/// A rail destination: the root of the content column.
+/// A rail destination: the root of the content column (4 places, D-63).
 enum Destination: CaseIterable, Hashable {
     case home
     case controllers
     case connections
-    case support
     case settings
 }
 
@@ -19,8 +19,10 @@ enum Page: Hashable {
     case inspector(slotId: String)
     case crashReport
     case licenses
-    case moonlightHosts
-    case configureBinding(slotId: String)
+    /// Unified single-page Controller & Binding view (D-82).
+    case controller(slotId: String)
+    /// Unified Satellite + Moonlight PC detail page (D-70).
+    case pcDetail(connectionId: String)
     case deadZones(slotId: String)
     /// The setup walk, pre-answered with a pad or not.
     case setup(seedSlotId: String?)
@@ -31,15 +33,17 @@ enum Page: Hashable {
     case helpSupport(deviceKey: String)
     /// "Report a problem" and "Ask a question", opened on a category.
     case supportReport(category: SupportReportCategory)
+    /// Support Dish pushed from Settings › About and Support Dish (D-63, D-72).
+    case support
 }
 
 /// Where a page lives when something outside the window asks for it.
 func homeDestination(of page: Page) -> Destination {
     switch page {
-    case .diagnostics, .inspector, .crashReport, .licenses, .help, .supportReport: .settings
-    case .moonlightHosts: .connections
-    case .configureBinding, .setup: .home
-    case .deadZones, .checkButtons, .helpSupport: .controllers
+    case .diagnostics, .inspector, .crashReport, .licenses, .help, .supportReport, .support: .settings
+    case .pcDetail: .connections
+    case .setup: .home
+    case .controller, .deadZones, .checkButtons, .helpSupport: .controllers
     }
 }
 
@@ -54,7 +58,7 @@ enum NavigationMove: Equatable {
     case openSetup(seedSlotId: String?)
 }
 
-/// What the menu-bar item asks of the window.
+/// What the menu-bar item or menu bar asks of the window.
 enum ExternalRequest: Equatable {
     case showDestination(Destination)
     case showPage(Page)
@@ -83,17 +87,23 @@ enum NavigationEvent: Equatable {
     case pop
     case popToRoot
     case toggleRail
+    /// Window width or active card width changed; drives D-65 reactive rail collapse.
+    case windowMetricsChanged(windowWidth: CGFloat, cardWidth: CGFloat)
     /// The page on screen arms or releases its leave guard.
     case guardLeave(Bool)
     /// The answer to the guard's question about the held move.
     case leaveGuard(LeaveAnswer)
     case external(ExternalRequest)
-    /// The rail's Set up action, Settings, Help, Home's invitations and a pad's Bind….
+    /// The rail's Set up action, Settings, Help, Home's invitations and a pad's Bind.
     case openSetup(seedSlotId: String?)
     case welcome(WelcomeExit)
     case setupEnded(SetupEnding)
     /// A satellite's pairing card opened, on the walk or on Connections.
     case pairingCardOpened
+    /// A Moonlight host minted a PIN: inline in Setup, or on Connections elsewhere.
+    case moonlightPinOpened
+    /// Twin-slot swap migrated a visible controller's slot ID on the stack.
+    case rebindSlotId(from: String, to: String)
 }
 
 enum NavigationEffect: Equatable {
@@ -102,16 +112,60 @@ enum NavigationEffect: Equatable {
     case markWelcomeComplete
 }
 
+/// Monotonic reactive rail auto-collapse formula (D-65, D-80 Law 1):
+/// `windowWidth - railExpanded - 1 - 2 * pagePad - scrollbar < max(2 * cardWidth + cardGap, 640)`.
+/// At 1.0x (`cardWidth = 340`, `cardGap = 12`), this yields `>= 993 pt` so widening the window
+/// never drops card grids backwards from 2 columns to 1.
+func railAutoCollapseNeeded(
+    windowWidth: CGFloat,
+    cardWidth: CGFloat = DishSize.desktopCardWidth,
+    cardGap: CGFloat = DishSpace.cardGap,
+    railExpanded: CGFloat = DishSize.railExpanded,
+    pagePad: CGFloat = DishSpace.page,
+    scrollbar: CGFloat = 16
+) -> Bool {
+    guard windowWidth > 0 else { return false }
+    let remaining = windowWidth - railExpanded - 1 - 2 * pagePad - scrollbar
+    return remaining < max(2 * cardWidth + cardGap, DishSize.windowMinWidth)
+}
+
 struct NavigationState: Equatable {
     var destination = Destination.home
     var path: [Page] = []
-    var railCollapsed = false
+    /// User's manually persisted collapse preference.
+    var railPinnedCollapsed = false
+    /// Automatic collapse forced by narrow window width (D-65).
+    var railAutoCollapsed = false
     /// The page on screen asks before the stack is replaced or unwound.
     var leaveGuarded = false
     /// The move the guard is holding until the page answers.
     var pendingLeaveGuard: NavigationMove?
     /// The first-run welcome covers the shell until it is skipped or finished.
     var showingWelcome = false
+
+    /// Effective rail collapse state: collapsed if either pinned or auto-collapsed.
+    var railCollapsed: Bool {
+        get { railPinnedCollapsed || railAutoCollapsed }
+        set { railPinnedCollapsed = newValue }
+    }
+
+    init(
+        destination: Destination = .home,
+        path: [Page] = [],
+        railCollapsed: Bool = false,
+        railAutoCollapsed: Bool = false,
+        leaveGuarded: Bool = false,
+        pendingLeaveGuard: NavigationMove? = nil,
+        showingWelcome: Bool = false
+    ) {
+        self.destination = destination
+        self.path = path
+        railPinnedCollapsed = railCollapsed
+        self.railAutoCollapsed = railAutoCollapsed
+        self.leaveGuarded = leaveGuarded
+        self.pendingLeaveGuard = pendingLeaveGuard
+        self.showingWelcome = showingWelcome
+    }
 }
 
 struct NavigationStep: Equatable {
@@ -129,6 +183,8 @@ func reduceNavigation(_ state: NavigationState, _ event: NavigationEvent) -> Nav
     case .pop: guarded(state, .pop)
     case .popToRoot: guarded(state, .popToRoot)
     case .toggleRail: toggledRail(state)
+    case let .windowMetricsChanged(windowWidth, cardWidth):
+        windowMetricsUpdated(state, windowWidth: windowWidth, cardWidth: cardWidth)
     case let .guardLeave(armed): guardChanged(state, armed: armed)
     case let .leaveGuard(answer): answered(state, answer)
     case let .external(request): guarded(state, .external(request))
@@ -136,7 +192,36 @@ func reduceNavigation(_ state: NavigationState, _ event: NavigationEvent) -> Nav
     case let .welcome(exit): welcomeLeft(state, exit)
     case let .setupEnded(ending): setupLeft(state, ending)
     case .pairingCardOpened: pairingShown(state)
+    case .moonlightPinOpened: moonlightPinShown(state)
+    case let .rebindSlotId(from, to): rebindSlotId(state, from: from, to: to)
     }
+}
+
+private func rebindSlotId(_ state: NavigationState, from oldId: String, to newId: String) -> NavigationStep {
+    guard oldId != newId else { return NavigationStep(state: state, effects: []) }
+    var changed = false
+    let rebound = state.path.map { page -> Page in
+        switch page {
+        case .controller(oldId):
+            changed = true
+            return .controller(slotId: newId)
+        case .deadZones(oldId):
+            changed = true
+            return .deadZones(slotId: newId)
+        case .inspector(oldId):
+            changed = true
+            return .inspector(slotId: newId)
+        case .checkButtons(oldId):
+            changed = true
+            return .checkButtons(slotId: newId)
+        default:
+            return page
+        }
+    }
+    guard changed else { return NavigationStep(state: state, effects: []) }
+    var next = state
+    next.path = rebound
+    return NavigationStep(state: next, effects: [])
 }
 
 private func guarded(_ state: NavigationState, _ move: NavigationMove) -> NavigationStep {
@@ -190,9 +275,19 @@ private func pushed(_ state: NavigationState, _ page: Page) -> NavigationStep {
 }
 
 private func toggledRail(_ state: NavigationState) -> NavigationStep {
+    // When auto-collapsed by narrow width, manual expand cannot overflow (D-65).
+    guard !state.railAutoCollapsed else { return NavigationStep(state: state, effects: []) }
     var next = state
-    next.railCollapsed.toggle()
-    return NavigationStep(state: next, effects: [.persistRail(collapsed: next.railCollapsed)])
+    next.railPinnedCollapsed.toggle()
+    return NavigationStep(state: next, effects: [.persistRail(collapsed: next.railPinnedCollapsed)])
+}
+
+private func windowMetricsUpdated(_ state: NavigationState, windowWidth: CGFloat, cardWidth: CGFloat) -> NavigationStep {
+    let shouldAutoCollapse = railAutoCollapseNeeded(windowWidth: windowWidth, cardWidth: cardWidth)
+    guard shouldAutoCollapse != state.railAutoCollapsed else { return NavigationStep(state: state, effects: []) }
+    var next = state
+    next.railAutoCollapsed = shouldAutoCollapse
+    return NavigationStep(state: next, effects: [])
 }
 
 private func guardChanged(_ state: NavigationState, armed: Bool) -> NavigationStep {
@@ -246,4 +341,15 @@ private func setupLeft(_ state: NavigationState, _ ending: SetupEnding) -> Navig
 private func pairingShown(_ state: NavigationState) -> NavigationStep {
     guard case .setup = state.path.last else { return guarded(state, .select(.connections)) }
     return NavigationStep(state: state, effects: [])
+}
+
+/// The walk draws a Moonlight PIN card in its own Destination step; anywhere
+/// else the card lives on Connections.
+private func moonlightPinShown(_ state: NavigationState) -> NavigationStep {
+    switch state.path.last {
+    case .setup:
+        NavigationStep(state: state, effects: [])
+    default:
+        guarded(state, .external(.showDestination(.connections)))
+    }
 }

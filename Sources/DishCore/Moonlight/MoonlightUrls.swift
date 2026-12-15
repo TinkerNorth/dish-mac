@@ -127,7 +127,7 @@ public enum MoonlightUrls {
             case 0x20:
                 out.append("+")
             default:
-                out.append(String(format: "%%%02X", byte))
+                out.append(String(format: "%%%02X", locale: Locale(identifier: "en_US_POSIX"), byte))
             }
         }
         return out

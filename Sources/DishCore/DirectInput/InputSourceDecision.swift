@@ -22,6 +22,26 @@ public enum InputSource: String, CaseIterable, Equatable, Sendable {
     }
 }
 
+/// Logical hardware identity `(vid, pid, unitKey)` preserved across
+/// Standard <-> Direct slot ID swaps and USB replugs (D-82).
+public struct LogicalPadIdentity: Hashable, Sendable {
+    public let vendorId: UInt16
+    public let productId: UInt16
+    public let unitKey: String
+
+    public init(vendorId: UInt16, productId: UInt16, unitKey: String) {
+        self.vendorId = vendorId
+        self.productId = productId
+        self.unitKey = unitKey
+    }
+}
+
+/// Extracts the unit ordinal suffix from a slot id (`"base"` -> 0, `"base#1"` -> 1).
+public func slotIdOrdinal(_ slotId: String) -> Int {
+    guard let hash = slotId.lastIndex(of: "#") else { return 0 }
+    return Int(slotId[slotId.index(after: hash)...]) ?? 0
+}
+
 /// Whether GameController shows the pad: a controller for it, or
 /// `GCController.supportsHIDDevice`, which the engine re-checks for a short
 /// while after a connect before it settles.

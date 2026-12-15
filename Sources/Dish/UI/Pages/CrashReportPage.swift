@@ -8,8 +8,8 @@ import SwiftUI
 /// redacted text, a copy, a prefilled issue in the browser, or the bin.
 struct CrashReportPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.pasteboard) private var pasteboard
     @Environment(\.openURL) private var openURL
     @State private var copied = false
@@ -17,26 +17,28 @@ struct CrashReportPage: View {
     private let words = L10n.app
 
     private var state: CrashReportPageState {
-        crashReportPageState(facts: model.shellFacts)
+        crashReportPageState(facts: model.crashReportFacts)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s6) {
             Text(words.crashReportIntro)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             reportText
             actions
         }
+        .frame(maxWidth: DishSize.contentMaxReading, alignment: .leading)
         .padding(DishSpace.page)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { model.pageAppeared(.crashReport) }
     }
 
     private var reportText: some View {
         ScrollView {
             Text(state.report)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.onSurface)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,18 +52,25 @@ struct CrashReportPage: View {
     private var actions: some View {
         HStack(spacing: DishSpace.s4) {
             Button(words.copy, action: copyReport)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             if copied {
                 Text(words.reportCopied)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.success)
             }
             Spacer()
             Button(words.discard, action: discard)
-                .buttonStyle(DishOutlinedButtonStyle())
-            Button(words.reportOnGitHub, action: openIssue)
-                .buttonStyle(DishOutlinedButtonStyle())
-                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            Button(action: openIssue) {
+                Text(words.reportOnGitHub)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .keyboardShortcut(.defaultAction)
         }
     }
 

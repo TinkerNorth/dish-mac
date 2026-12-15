@@ -18,17 +18,17 @@ final class AppModelDeadzonesTests: XCTestCase {
     private var sent: [GamepadReport] = []
     private let pad = GameControllerInput.Slot(id: "pad", name: "DualSense", capabilities: .none, battery: nil, family: .dualSense)
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         sent = []
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func makeModel() {

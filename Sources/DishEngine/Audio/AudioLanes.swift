@@ -2,16 +2,18 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // The IO-thread halves of controller audio: the two down lanes decoded off
-// the receive thread into rings the device reads, and the microphone's
-// windows off the device thread into the encoder. `ControllerAudioEngine`
-// owns one of each per bound controller.
+// the receive thread into lock-free SPSC rings the device reads, and the
+// microphone's samples pushed into a lock-free SPSC ring off the device
+// thread into the encoder. `ControllerAudioEngine` owns one of each per bound
+// controller.
 
 import DishCore
 import Foundation
 
 /// The two down lanes: a bounded queue off the receive thread, decode on
-/// one serial queue through a jitter window per lane, and a ring per lane
-/// the device's IO thread reads.
+/// one serial queue through a jitter window per lane, and a lock-free SPSC
+/// ring per lane the device's IO thread reads with zero locks and zero heap
+/// allocations.
 final class LanePlayout: @unchecked Sendable {
     enum Lane: CaseIterable {
         case speaker
@@ -24,150 +26,238 @@ final class LanePlayout: @unchecked Sendable {
     }
 
     private let queue = ThreadRole.audioDecode.queue(label: "dish.audio.decode", qos: .userInteractive)
-    private var windows: [Lane: AudioJitterWindow] = [.speaker: AudioJitterWindow(), .haptic: AudioJitterWindow()]
-    private var decoders: [Lane: OpusDecoder] = [:]
-    private var rings: [Lane: WindowRing] = [.speaker: WindowRing(channels: 2), .haptic: WindowRing(channels: 2)]
-    private var laneCounters: [Lane: Counters] = [.speaker: Counters(), .haptic: Counters()]
-    private var enabled: [Lane: Bool] = [.speaker: false, .haptic: false]
+    private let speakerRing = WindowRing(channels: 2)
+    private let hapticRing = WindowRing(channels: 2)
+    private let speakerEnabled = AtomicBool(false)
+    private let hapticEnabled = AtomicBool(false)
+    private let speakerPlayed = AtomicInt(0)
+    private let speakerConcealed = AtomicInt(0)
+    private let hapticPlayed = AtomicInt(0)
+    private let hapticConcealed = AtomicInt(0)
     private let pending = AtomicInt(0)
-    private var lock = TrackedLock(os_unfair_lock_s(), "audio.playout")
-    /// Frames queued but not yet decoded; the oldest go first and the
-    /// newest are dropped past this depth (160 ms), as dish-android does.
+    private let restartGen = AtomicInt(0)
+
+    /// Owned solely by `queue` (`dish.audio.decode`).
+    private var seenRestartGen = 0
+    private var speakerWindow = AudioJitterWindow()
+    private var hapticWindow = AudioJitterWindow()
+    private var speakerDecoder: OpusDecoder?
+    private var hapticDecoder: OpusDecoder?
+
+    /// Frames queued but not yet decoded; the newest are dropped past this
+    /// depth (160 ms), as dish-android does.
     static let queueDepth = 8
 
     func setLanes(speaker: Bool, haptic: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        enabled = [.speaker: speaker, .haptic: haptic]
+        speakerEnabled.set(speaker)
+        hapticEnabled.set(haptic)
     }
 
-    /// Receive thread: hand the frame to the decode queue, bounded.
+    /// Receive thread: hand the frame to the decode queue, bounded with an
+    /// atomic fetch-add / decrement pair so concurrent enqueue/decode never
+    /// races or wedges.
     func enqueue(_ lane: Lane, _ frame: AudioFrame) {
-        guard pending.get() < Self.queueDepth else { return }
-        _ = pending.incrementAndGet()
+        let depth = pending.incrementAndGet()
+        guard depth <= Self.queueDepth else {
+            _ = pending.decrementAndGet()
+            return
+        }
         queue.async { [self] in
-            pending.set(pending.get() - 1)
+            _ = pending.decrementAndGet()
             decode(lane, frame)
         }
     }
 
     private func decode(_ lane: Lane, _ frame: AudioFrame) {
-        lock.lock()
-        guard enabled[lane] == true, var window = windows[lane], let ring = rings[lane] else {
-            lock.unlock()
-            return
+        syncRestartGeneration()
+        guard isEnabled(lane) else { return }
+        switch lane {
+        case .speaker:
+            decodeSpeaker(frame)
+        case .haptic:
+            decodeHaptic(frame)
         }
-        let decoder = decoders[lane] ?? OpusDecoder(channels: 2)
-        decoders[lane] = decoder
-        let events = window.push(frame)
-        windows[lane] = window
-        var counters = laneCounters[lane] ?? Counters()
-        lock.unlock()
+    }
+
+    private func syncRestartGeneration() {
+        let current = restartGen.get()
+        guard current != seenRestartGen else { return }
+        seenRestartGen = current
+        speakerWindow = AudioJitterWindow()
+        hapticWindow = AudioJitterWindow()
+        speakerDecoder = nil
+        hapticDecoder = nil
+    }
+
+    private func decodeSpeaker(_ frame: AudioFrame) {
+        let decoder = speakerDecoder ?? OpusDecoder(channels: 2)
+        speakerDecoder = decoder
+        let events = speakerWindow.push(frame)
         guard let decoder else { return }
         for event in events {
             switch event {
             case let .packet(opus):
-                ring.write(decoder.decode(opus))
-                counters.played += 1
+                speakerRing.write(decoder.decode(opus))
+                _ = speakerPlayed.incrementAndGet()
             case .gap:
-                ring.write(decoder.decode(nil))
-                counters.concealed += 1
+                speakerRing.write(decoder.decode(nil))
+                _ = speakerConcealed.incrementAndGet()
             case .late:
                 break
             }
         }
-        lock.lock()
-        laneCounters[lane] = counters
-        lock.unlock()
     }
 
-    /// IO thread: the speaker lane on channels 1 and 2, the haptics lanes on
-    /// 3 and 4 when the device has them.
+    private func decodeHaptic(_ frame: AudioFrame) {
+        let decoder = hapticDecoder ?? OpusDecoder(channels: 2)
+        hapticDecoder = decoder
+        let events = hapticWindow.push(frame)
+        guard let decoder else { return }
+        for event in events {
+            switch event {
+            case let .packet(opus):
+                hapticRing.write(decoder.decode(opus))
+                _ = hapticPlayed.incrementAndGet()
+            case .gap:
+                hapticRing.write(decoder.decode(nil))
+                _ = hapticConcealed.incrementAndGet()
+            case .late:
+                break
+            }
+        }
+    }
+
+    private func isEnabled(_ lane: Lane) -> Bool {
+        switch lane {
+        case .speaker: speakerEnabled.get()
+        case .haptic: hapticEnabled.get()
+        }
+    }
+
+    private func ring(for lane: Lane) -> WindowRing {
+        switch lane {
+        case .speaker: speakerRing
+        case .haptic: hapticRing
+        }
+    }
+
+    /// Core Audio RT IO thread: the speaker lane on channels 1 and 2, the
+    /// haptics lanes on 3 and 4 when the device has them. Zero locks and zero
+    /// heap allocations.
     func render(into buffer: UnsafeMutablePointer<Float>, frames: Int, channels: Int) {
         buffer.update(repeating: 0, count: frames * channels)
-        guard let speaker = rings[.speaker] else { return }
-        var pair = [Float](repeating: 0, count: frames * 2)
-        read(speaker, into: &pair)
-        interleave(pair, into: buffer, frames: frames, channels: channels, offset: 0)
-        guard channels >= 4, let haptic = rings[.haptic] else { return }
-        read(haptic, into: &pair)
-        interleave(pair, into: buffer, frames: frames, channels: channels, offset: 2)
-    }
-
-    private func read(_ ring: WindowRing, into pair: inout [Float]) {
-        let count = pair.count
-        pair.withUnsafeMutableBufferPointer { body in
-            guard let base = body.baseAddress else { return }
-            ring.read(into: base, count: count)
-        }
-    }
-
-    private func interleave(_ pair: [Float], into buffer: UnsafeMutablePointer<Float>, frames: Int, channels: Int, offset: Int) {
-        for frame in 0 ..< frames {
-            buffer[frame * channels + offset] = pair[frame * 2]
-            buffer[frame * channels + offset + 1] = pair[frame * 2 + 1]
-        }
+        speakerRing.readInterleaved(into: buffer, frames: frames, destChannels: channels, channelOffset: 0)
+        guard channels >= 4 else { return }
+        hapticRing.readInterleaved(into: buffer, frames: frames, destChannels: channels, channelOffset: 2)
     }
 
     func counters(_ lane: Lane) -> Counters {
-        lock.lock()
-        defer { lock.unlock() }
-        return laneCounters[lane] ?? Counters()
+        switch lane {
+        case .speaker:
+            Counters(played: speakerPlayed.get(), concealed: speakerConcealed.get())
+        case .haptic:
+            Counters(played: hapticPlayed.get(), concealed: hapticConcealed.get())
+        }
     }
 
     func queuedWindows(_ lane: Lane) -> Int {
-        rings[lane]?.queuedWindows ?? 0
+        ring(for: lane).queuedWindows
     }
 
     /// One locally made window (the inspector's tone) straight into a lane's
     /// ring, behind whatever the wire queued.
     func enqueueLocal(_ lane: Lane, _ pcm: [Float]) {
-        guard let ring = rings[lane] else { return }
-        queue.async { ring.write(pcm) }
+        let target = ring(for: lane)
+        queue.async { target.write(pcm) }
     }
 
     /// A fresh pad on the satellite's side (a slot plugged again, or a new
-    /// session) starts its lanes' sequence numbers over, so the windows start
-    /// over too, or every frame of the new stream would read as late behind
-    /// the old playhead for as long as the old count ran ahead. The decoders
-    /// go with them: a decoder carries the previous stream's filter state and
-    /// concealment history. The lanes stay as the plan set them.
+    /// session) starts its lanes' sequence numbers over, so the windows and
+    /// decoders reset on the decode queue and both rings discard stale audio.
     func restart() {
-        lock.lock()
-        windows = [.speaker: AudioJitterWindow(), .haptic: AudioJitterWindow()]
-        decoders = [:]
-        lock.unlock()
-        for ring in rings.values {
-            ring.clear()
-        }
+        _ = restartGen.incrementAndGet()
+        speakerRing.clear()
+        hapticRing.clear()
     }
 
+    /// Stops decoding and discards queued audio; called after the output unit
+    /// has stopped so resetting ring positions is race-free.
     func clear() {
-        restart()
-        lock.lock()
-        enabled = [.speaker: false, .haptic: false]
-        lock.unlock()
+        speakerEnabled.set(false)
+        hapticEnabled.set(false)
+        _ = restartGen.incrementAndGet()
+        speakerRing.clear()
+        hapticRing.clear()
+        queue.sync {
+            syncRestartGeneration()
+            speakerRing.resetWhileStopped()
+            hapticRing.resetWhileStopped()
+        }
     }
 }
 
-/// The microphone: samples from the device's IO thread into a window; a
-/// full window is encoded and sent on its own queue while delivering, and
-/// metered while the inspector listens, which sends nothing.
+private struct MicSinks {
+    var onWindow: ((Data) -> Void)?
+    var onLevel: ((MicLevel) -> Void)?
+}
+
+private final class MicSinksBox {
+    let sinks: MicSinks
+
+    init(_ sinks: MicSinks) {
+        self.sinks = sinks
+    }
+}
+
+/// The microphone: samples from the Core Audio RT input thread enter a
+/// preallocated lock-free SPSC ring and coalesce a non-blocking wake signal to
+/// the capture queue. Zero locks and zero heap allocations on the IO thread.
 final class MicCapture: @unchecked Sendable {
     private let queue = ThreadRole.audioCapture.queue(label: "dish.audio.capture", qos: .userInteractive)
-    private var window = [Float](repeating: 0, count: AudioWire.samplesPerChannel)
-    private var filled = 0
-    private var lock = TrackedLock(os_unfair_lock_s(), "audio.mic")
+    private let ring = MicSampleRing()
+    private let wakeSource: DispatchSourceUserDataOr
     private let delivering = AtomicBool(false)
     private let metering = AtomicBool(false)
-    private let levelSink = LockedBox<((MicLevel) -> Void)?>(nil, name: "audio.micLevel")
+    private let sentCount = AtomicInt(0)
+    private let sinksLock = LockedBox(MicSinks(), name: "audio.micSinks")
+    private let sinksMail = Mailbox<MicSinksBox>()
+
+    /// Owned solely by `queue` (`dish.audio.capture`).
+    private var decodeWindow = [Float](repeating: 0, count: AudioWire.samplesPerChannel)
+    private var consumerSinks = MicSinks()
     private var encoder: OpusEncoder?
-    private(set) var sent = 0
-    var onWindow: ((Data) -> Void)?
+
+    init() {
+        wakeSource = DispatchSource.makeUserDataOrSource(queue: queue)
+        wakeSource.setEventHandler { [weak self] in
+            self?.drain()
+        }
+        wakeSource.resume()
+    }
+
+    deinit {
+        wakeSource.cancel()
+    }
+
+    var sent: Int {
+        sentCount.get()
+    }
+
+    var onWindow: ((Data) -> Void)? {
+        get { sinksLock.get().onWindow }
+        set { updateSinks { $0.onWindow = newValue } }
+    }
 
     var onLevel: ((MicLevel) -> Void)? {
-        get { levelSink.get() }
-        set { levelSink.set(newValue) }
+        get { sinksLock.get().onLevel }
+        set { updateSinks { $0.onLevel = newValue } }
+    }
+
+    private func updateSinks(_ edit: (inout MicSinks) -> Void) {
+        sinksLock.mutate { current in
+            edit(&current)
+            sinksMail.post(MicSinksBox(current))
+        }
     }
 
     func setDelivering(_ on: Bool) {
@@ -178,33 +268,29 @@ final class MicCapture: @unchecked Sendable {
         metering.set(on)
     }
 
-    /// IO thread: copy in; a completed window is handed to the queue.
+    /// Core Audio RT input thread: copy into the SPSC ring and coalesce a
+    /// non-blocking wake when at least one 20 ms window is ready.
     func push(_ buffer: UnsafePointer<Float>, frames: Int) {
         guard delivering.get() || metering.get() else { return }
-        lock.lock()
-        var consumed = 0
-        while consumed < frames {
-            let room = AudioWire.samplesPerChannel - filled
-            let take = min(room, frames - consumed)
-            for index in 0 ..< take {
-                window[filled + index] = buffer[consumed + index]
-            }
-            filled += take
-            consumed += take
-            if filled == AudioWire.samplesPerChannel {
-                let complete = window
-                filled = 0
-                queue.async { [self] in handle(complete) }
-            }
+        let queued = ring.push(buffer, frames: frames)
+        if queued >= AudioWire.samplesPerChannel {
+            wakeSource.or(data: 1)
         }
-        lock.unlock()
     }
 
-    /// Capture queue: the meter reads the window, the host gets it encoded;
-    /// each only while its gate is open at that moment.
+    /// Capture queue: drain every complete window from the ring.
+    private func drain() {
+        if let fresh = sinksMail.take() {
+            consumerSinks = fresh.sinks
+        }
+        while ring.popWindow(into: &decodeWindow) {
+            handle(decodeWindow)
+        }
+    }
+
     private func handle(_ samples: [Float]) {
         if metering.get() {
-            onLevel?(MicLevel.of(samples))
+            consumerSinks.onLevel?(MicLevel.of(samples))
         }
         if delivering.get() {
             encodeAndSend(samples)
@@ -215,7 +301,7 @@ final class MicCapture: @unchecked Sendable {
         let encoder = encoder ?? OpusEncoder(channels: AudioWire.micChannels, bitrate: AudioWire.micBitrate)
         self.encoder = encoder
         guard let opus = encoder?.encode(samples) else { return }
-        sent += 1
-        onWindow?(opus)
+        _ = sentCount.incrementAndGet()
+        consumerSinks.onWindow?(opus)
     }
 }

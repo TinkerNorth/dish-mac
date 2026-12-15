@@ -22,8 +22,8 @@ final class BatteryRuleTests: XCTestCase {
     private let mac = LockedBox(PadBattery(level: 30, status: .discharging))
     private let sent = LockedBox<[PadBattery]>([])
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
@@ -31,9 +31,9 @@ final class BatteryRuleTests: XCTestCase {
         scheduler = ManualPathScheduler()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func bridge(_ connected: [GCController] = []) -> GameControllerInput {

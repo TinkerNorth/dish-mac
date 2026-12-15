@@ -19,8 +19,8 @@ final class AppModelPreferencesTests: XCTestCase {
     private var crashLog: CrashLog!
     private var model: AppModel!
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -35,11 +35,11 @@ final class AppModelPreferencesTests: XCTestCase {
         )
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         try? FileManager.default.removeItem(at: directory)
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {

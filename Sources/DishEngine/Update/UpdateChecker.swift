@@ -8,7 +8,7 @@ import Foundation
 
 /// The transport the checker fetches the manifest through. A test supplies
 /// a scripted one.
-protocol ManifestGateway: AnyObject {
+protocol ManifestGateway: AnyObject, Sendable {
     func fetchManifest() async -> Result<Data, UpdateError>
 }
 

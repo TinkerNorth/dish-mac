@@ -308,15 +308,16 @@ func bundleInput(_ input: BundlePadInput) -> BundlePadPathsFile.Input {
 }
 
 private func bundleReport(_ report: GamepadReport) -> BundlePadPathsFile.Report {
-    BundlePadPathsFile.Report(
-        buttons: String(format: "%04x", UInt32(report.buttons)),
+    let posix = Locale(identifier: "en_US_POSIX")
+    return BundlePadPathsFile.Report(
+        buttons: String(format: "%04x", locale: posix, UInt32(report.buttons)),
         lx: report.lx,
         ly: report.ly,
         rx: report.rx,
         ry: report.ry,
         lt: report.lt,
         rt: report.rt,
-        ext: String(format: "%08x", report.extButtons)
+        ext: String(format: "%08x", locale: posix, report.extButtons)
     )
 }
 

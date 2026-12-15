@@ -10,14 +10,14 @@ import SwiftUI
 /// Mac unless the user pastes it.
 struct HelpSupportPage: View {
 
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) var model
     @Environment(\.pasteboard) private var pasteboard
     @Environment(\.openURL) private var openURL
     @State private var copied = false
     let deviceKey: String
 
     private var state: HelpSupportPageState {
-        helpSupportPageState(deviceKey: deviceKey, facts: model.shellFacts)
+        helpSupportPageState(deviceKey: deviceKey, capture: model.supportCaptureFacts)
     }
 
     var body: some View {
@@ -25,12 +25,12 @@ struct HelpSupportPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DishSpace.s6) {
                 Text(state.intro)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 content(state.content)
             }
-            .padding(DishSpace.page)
+            .dishReadingColumn()
         }
         .onAppear { model.pageAppeared(.helpSupport(deviceKey: deviceKey)) }
         .onDisappear { model.pageDisappeared(.helpSupport(deviceKey: deviceKey)) }
@@ -43,7 +43,7 @@ struct HelpSupportPage: View {
             HStack(spacing: DishSpace.s4) {
                 DishSpinner(size: DishSize.buttonSpinner)
                 Text(note)
-                    .font(DishFont.detail)
+                    .dishFont(.detail)
                     .foregroundColor(DishTheme.onSurface)
             }
         case let .step(step):
@@ -56,47 +56,56 @@ struct HelpSupportPage: View {
     private func stepCard(_ step: SupportStepState) -> some View {
         InspectorCard {
             Text(step.device)
-                .font(DishFont.body)
+                .dishFont(.body)
                 .foregroundColor(DishTheme.onSurface)
             Text(step.progress)
-                .font(DishFont.mono)
+                .dishFont(.mono, tabular: true)
                 .foregroundColor(DishTheme.muted)
             Text(step.prompt)
-                .font(DishFont.title)
+                .dishFont(.title)
                 .foregroundColor(DishTheme.primary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(step.seen)
-                .font(DishFont.mono)
+                .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             HStack(spacing: DishSpace.s4) {
-                Button(step.next, action: model.nextSupportStep)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                Button(action: model.nextSupportStep) {
+                    Text(step.next)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(step.skip, action: model.skipSupportStep)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
         }
     }
 
     private func resultCard(_ result: SupportResultState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
-            HStack(spacing: DishSpace.s4) {
+            FlowLayout(spacing: DishSpace.s4) {
                 Button(result.copy) { copy(result.text) }
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 if let url = result.issueURL {
                     Button(result.issue) { openURL(url) }
-                        .buttonStyle(DishOutlinedButtonStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 if copied {
                     Text(result.copied)
-                        .font(DishFont.caption)
+                        .dishFont(.caption)
                         .foregroundColor(DishTheme.success)
                 }
             }
             Text(result.note)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
             InspectorCard {
                 Text(result.text)
-                    .font(DishFont.mono)
+                    .dishFont(.mono)
                     .foregroundColor(DishTheme.onSurface)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

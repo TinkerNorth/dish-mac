@@ -9,7 +9,7 @@ import Foundation
 /// drops within a minute (the engine sends one name per burst), with the
 /// connection hint; keyed by the pad, so a later burst replaces it.
 @MainActor
-final class PadNotifier: ObservableObject {
+final class PadNotifier {
     private var subscription: AnyCancellable?
 
     func bind(keepsDisconnecting: AnyPublisher<String, Never>, center: DishNotificationCenter) {

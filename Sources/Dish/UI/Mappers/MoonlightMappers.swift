@@ -6,10 +6,112 @@ import DishEngine
 import Foundation
 import SwiftUI
 
-// MARK: - The Moonlight hosts page's rows
+// MARK: - Discovered Moonlight rows, app picker, and PIN card
 
-/// A row of the Moonlight hosts page: a host the records or the pool know,
-/// or one a scan found that they do not.
+/// A Moonlight host row in Setup's Destination step or inline PIN host.
+struct MoonlightHostRowState: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let kindLine: String
+    let address: String
+    let dot: Color
+    let chips: [ChipState]
+    let statusLine: String?
+    let app: AppPickerState?
+    let actions: [MoonlightActionState]
+    /// Nil for a host a scan found and nothing remembers: there is nothing to forget.
+    let menu: RowMenuState?
+    let pin: MoonlightPinCardState?
+}
+
+struct MoonlightActionState: Equatable, Identifiable {
+    let kind: MoonlightRowAction
+    let title: String
+    let enabled: Bool
+
+    var id: String {
+        title
+    }
+}
+
+/// The app a host's session starts, once a probe has listed them: Auto (the
+/// first the host lists) or the pick, shared by every pad on the host.
+struct AppPickerState: Equatable {
+    let label: String
+    let options: [AppOption]
+    let selection: String
+    let note: String?
+}
+
+struct AppOption: Equatable, Identifiable {
+    let id: String
+    let title: String
+}
+
+/// The PIN the dish minted, shown in the host's card for the user to type
+/// into the host's own page while the exchange waits on it.
+struct MoonlightPinCardState: Equatable {
+    let title: String
+    let cells: [String]
+    let prompt: String
+    let waiting: String
+    let cancel: String
+    let newCode: String
+}
+
+/// A Moonlight host only a scan knows: not paired, and Pair is its one action.
+func discoveredHostRow(
+    _ host: MoonlightHost,
+    pairingInFlight: Set<String>,
+    pin: MoonlightPinPrompt?,
+    words: L10n = .app
+) -> MoonlightHostRowState {
+    let pairing = pairingInFlight.contains(host.id)
+    let pair = MoonlightActionState(kind: .pair, title: pairing ? words.pairing : words.pair, enabled: !pairing)
+    return MoonlightHostRowState(
+        id: host.id,
+        title: moonlightHostTitle(host),
+        kindLine: words.moonlightHostKind,
+        address: host.address,
+        dot: DishTheme.muted,
+        chips: [tierChip(.moonlight, words: words), ChipState(text: words.notPaired, color: DishTheme.muted)],
+        statusLine: nil,
+        app: nil,
+        actions: [pair],
+        menu: nil,
+        pin: pinCard(on: host.id, pin, words: words)
+    )
+}
+
+/// Auto first, then each listed app by its title, its id when it has none.
+func appPicker(_ hostId: String, host: String, facts: MoonlightFacts, words: L10n = .app) -> AppPickerState? {
+    guard let apps = facts.apps[hostId], !apps.isEmpty else { return nil }
+    let picked = facts.pickedApps[hostId] ?? ""
+    let listed = apps.map { AppOption(id: $0.id, title: $0.title.isEmpty ? $0.id : $0.title) }
+    return AppPickerState(
+        label: words.app,
+        options: [AppOption(id: "", title: words.auto)] + listed,
+        selection: picked,
+        note: picked.isEmpty ? words.withoutAPick(host) : nil
+    )
+}
+
+func pinCard(on hostId: String, _ prompt: MoonlightPinPrompt?, words: L10n = .app) -> MoonlightPinCardState? {
+    guard let prompt, prompt.host.id == hostId else { return nil }
+    let host = moonlightHostTitle(prompt.host)
+    return MoonlightPinCardState(
+        title: words.pairWith(host),
+        cells: prompt.pin.map(String.init),
+        prompt: words.typePinInto(prompt.pin, host),
+        waiting: words.waitingForTheHostToAcceptThePin,
+        cancel: words.cancel,
+        newCode: words.newCode
+    )
+}
+
+// MARK: - Shared Moonlight rows and trust helpers
+
+/// A Moonlight host known to the records/pool, or one a scan found that they do not.
 enum MoonlightRow: Equatable {
     case known(ConnectionSummary)
     case discovered(MoonlightHost)
@@ -95,7 +197,7 @@ func moonlightRowActions(_ summary: ConnectionSummary, phase: MoonlightSessionPh
 
 func moonlightActionText(_ action: MoonlightRowAction, host: String, words: L10n = .app) -> String {
     switch action {
-    case .pair: words.pairNow
+    case .pair: words.pair
     case .rePair: words.rePair
     case .disconnect: words.disconnect
     case .reconnect: words.reconnect

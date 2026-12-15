@@ -31,8 +31,8 @@ final class InputPathsSteamTests: XCTestCase {
     private var paths: InputPaths!
     private let processor = GamepadInputProcessor()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         suite = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
         reader = FakeHidPadReader()
@@ -44,9 +44,9 @@ final class InputPathsSteamTests: XCTestCase {
         paths.start(processor: processor)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// GameController's settle says no, as it does for every Valve pad today.
@@ -198,6 +198,31 @@ final class InputPathsSteamTests: XCTestCase {
         let refused = DirectOffer(id: Self.triton, name: "Valve Steam Controller (2026)", standing: .refused(.inputMonitoring))
         XCTAssertEqual(paths.offers.state, [refused])
         XCTAssertEqual(storedChoices(), ["28de:1302": "direct"], "granted and reopened, Dish reads it at once")
+    }
+
+    func testTryAgainAndRecheckInputMonitoringRetryClaimOnceGranted() throws {
+        try arrive(productId: 0x1302, slotId: Self.triton, interfaceNumber: nil, inputMonitoring: true)
+        XCTAssertTrue(paths.pick(slotId: Self.triton, .direct))
+        paths.claimRefused(Self.triton, .inputMonitoring)
+        XCTAssertEqual(paths.offers.state.first?.standing, .refused(.inputMonitoring))
+
+        // Explicit Try again clears the refusal and re-claims without handing back to Standard first.
+        paths.retryClaim(slotId: Self.triton)
+        XCTAssertEqual(reader.claims, [.claim(Self.triton), .claim(Self.triton)])
+        XCTAssertEqual(paths.offers.state, [])
+        XCTAssertNotNil(host.directSlots[Self.triton])
+
+        // Automatic TCC recheck only retries when macOS reports `.granted`.
+        paths.claimRefused(Self.triton, .inputMonitoring)
+        reader.setInputMonitoringAccess(.denied)
+        paths.recheckInputMonitoring()
+        XCTAssertEqual(reader.claims.count, 2)
+        XCTAssertEqual(paths.offers.state.first?.standing, .refused(.inputMonitoring))
+
+        reader.setInputMonitoringAccess(.granted)
+        paths.recheckInputMonitoring()
+        XCTAssertEqual(reader.claims.count, 3)
+        XCTAssertEqual(paths.offers.state, [])
     }
 
     func testARefusedPadHandedBackIsOfferedAgainAndAFreshPickClaimsAgain() throws {

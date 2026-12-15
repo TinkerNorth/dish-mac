@@ -101,6 +101,9 @@ extension MoonlightConnectionManager {
     }
 
     func publishRemembered() {
-        rememberedHosts = store.hosts()
+        let latest = store.hosts()
+        if rememberedHosts != latest {
+            rememberedHosts = latest
+        }
     }
 }

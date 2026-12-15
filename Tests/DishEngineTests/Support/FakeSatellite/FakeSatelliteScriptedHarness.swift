@@ -9,12 +9,14 @@ import CryptoKit
 import Foundation
 import XCTest
 
-let ds4Descriptor: [String: Any] = [
-    "ctrlIdx": 0,
-    "type": 1,
-    "caps": ["rumble": true, "motion": true, "analogTriggers": true, "lightbar": true],
-    "touchpadMode": "ds4"
-]
+var ds4Descriptor: [String: Any] {
+    [
+        "ctrlIdx": 0,
+        "type": 1,
+        "caps": ["rumble": true, "motion": true, "analogTriggers": true, "lightbar": true],
+        "touchpadMode": "ds4"
+    ]
+}
 
 /// One booted satellite + pinned REST client + raw UDP client + live session.
 struct ScriptedHarness {

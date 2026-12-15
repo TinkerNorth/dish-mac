@@ -18,6 +18,8 @@ final class FakeHidPadReader: HidPadReading, @unchecked Sendable {
     private let releasedBox = LockedBox<[String]>([])
     private let claimsBox = LockedBox<[Claim]>([])
     private let servedBox = LockedBox<[ServedDirectModels]>([])
+    private let accessBox = LockedBox<InputMonitoringAccess?>(nil)
+    private let accessChecksBox = LockedBox<Int>(0)
 
     /// One claim or unclaim the paths asked for, in order.
     enum Claim: Equatable {
@@ -65,6 +67,19 @@ final class FakeHidPadReader: HidPadReading, @unchecked Sendable {
 
     func useServedModels(_ served: ServedDirectModels) {
         servedBox.mutate { $0.append(served) }
+    }
+
+    var accessChecks: Int {
+        accessChecksBox.get()
+    }
+
+    func setInputMonitoringAccess(_ access: InputMonitoringAccess?) {
+        accessBox.set(access)
+    }
+
+    func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void) {
+        accessChecksBox.mutate { $0 += 1 }
+        completion(accessBox.get())
     }
 }
 

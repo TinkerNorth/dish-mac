@@ -30,14 +30,12 @@ final class ControllerActivitySource: StateSource<Bool> {
         super.init(initial: controllerActive(lastInputMs: lastInputMs(), nowMs: now(), timeoutMs: timeoutMs()))
     }
 
-    /// The kernel's lifecycle hooks are not isolated; the source is driven
-    /// from the main actor, where its callers already are.
     override func start() {
-        MainActor.assumeIsolated { startTicking() }
+        startTicking()
     }
 
     override func stop() {
-        MainActor.assumeIsolated { stopTicking() }
+        stopTicking()
     }
 
     private func startTicking() {

@@ -17,13 +17,13 @@ package enum ObservedPage: Equatable {
     /// The crash report reads the log as it opens.
     case crashReport
     /// Connections scans as it opens, once the Local Network prompt has been
-    /// explained; leaving it closes its pairing card.
+    /// explained; leaving it closes its pairing card and ends any active Moonlight PIN.
     case connections
-    /// Moonlight hosts scans as it opens; leaving it ends the pairing its PIN card waits on.
-    case moonlightHosts
     /// Home and Controllers tick the live rates while they show.
     case home
     case controllers
+    /// Unified controller detail & binding page opens a draft; leaving drops it.
+    case controller(slotId: String)
     /// Configure binding opens a draft of the pad's binding; leaving drops it.
     case configureBinding(slotId: String)
     /// The setup walk opens, pre-answered with a pad or not; leaving drops it.
@@ -47,9 +47,10 @@ package extension AppModel {
         case let .inspector(slotId): inspect(slotId: slotId)
         case .settings: showSettings()
         case .crashReport: refreshCrashLogPresence()
-        case .connections: scanIfPrimed()
-        case .moonlightHosts: scanMoonlightHosts()
-        case .home, .controllers: telemetry.show()
+        case .connections: setDiscoverySurface(.connections, active: true)
+        case .home: showHomeOrControllers(.home)
+        case .controllers: showHomeOrControllers(.controllers)
+        case let .controller(slotId): showControllerDetail(slotId)
         case let .configureBinding(slotId): openBindingDraft(slotId: slotId)
         case let .setup(seedSlotId): startSetup(seed: seedSlotId)
         case let .checkButtons(slotId): input.paths.beginButtonCheck(slotId: slotId)
@@ -65,15 +66,43 @@ package extension AppModel {
         case let .inspector(slotId): leaveInspector(slotId: slotId)
         case .settings: updates.clock.hide()
         case .crashReport: break
-        case .connections: leftConnections()
-        case .moonlightHosts: leftMoonlightHosts()
-        case .home, .controllers: telemetry.hide()
+        case .connections: leaveConnectionsPage()
+        case .home: hideHomeOrControllers(.home)
+        case .controllers: hideHomeOrControllers(.controllers)
+        case .controller: hideControllerDetail()
         case .configureBinding: closeBindingDraft()
         case .setup: endSetup()
         case .checkButtons: input.paths.buttonCheck.end()
         case .helpSupport: input.paths.support.end()
         case .supportReport: diagnostics.stop()
         }
+    }
+
+    private func showHomeOrControllers(_ surface: DiscoverySurface) {
+        telemetry.show()
+        setDiscoverySurface(surface, active: true)
+    }
+
+    private func hideHomeOrControllers(_ surface: DiscoverySurface) {
+        telemetry.hide()
+        setDiscoverySurface(surface, active: false)
+    }
+
+    private func showControllerDetail(_ slotId: String) {
+        openBindingDraft(slotId: slotId)
+        setDiscoverySurface(.controllerDetail, active: true)
+    }
+
+    private func hideControllerDetail() {
+        closeBindingDraft()
+        setDiscoverySurface(.controllerDetail, active: false)
+    }
+
+    private func leaveConnectionsPage() {
+        setDiscoverySurface(.connections, active: false)
+        leftConnections()
+        cancelActiveMoonlightPin()
+        cancelCustomConnection()
     }
 
     func discardCrashLog() {

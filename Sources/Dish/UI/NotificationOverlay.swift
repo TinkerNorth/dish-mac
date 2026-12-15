@@ -2,13 +2,14 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishEngine
+import DishTokens
 import SwiftUI
 
 /// The toast strip at the bottom of the window. Reads the notification
 /// queue and animates entries and exits with the brand fade and slide.
 struct NotificationOverlay: View {
 
-    @EnvironmentObject var center: DishNotificationCenter
+    @Environment(DishNotificationCenter.self) var center
 
     var body: some View {
         VStack(spacing: 8) {
@@ -51,18 +52,18 @@ struct NotificationToast: View {
                 .clipShape(RoundedRectangle(cornerRadius: 2))
             if let glyph = notification.glyph {
                 Image(systemName: glyph)
-                    .font(DishFont.toastGlyph)
+                    .dishFont(.heading)
                     .foregroundColor(severityColor(notification.severity))
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(notification.title)
-                    .font(DishFont.toastTitle)
+                    .dishFont(.heading)
                     .foregroundColor(DishTheme.onSurface)
                     .fixedSize(horizontal: false, vertical: true)
                 if let body = notification.body, !body.isEmpty {
                     Text(body)
-                        .font(DishFont.mono)
+                        .dishFont(.mono)
                         .foregroundColor(DishTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -73,26 +74,35 @@ struct NotificationToast: View {
                     action.handler()
                     onDismiss()
                 }
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             if notification.dismissible {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(DishFont.closeGlyph)
+                        .dishFont(.caption, weight: .bold)
                         .foregroundColor(DishTheme.muted)
                         .padding(4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DishWashButtonStyle())
                 .help(words.dismiss)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
-        .background(DishTheme.surface)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(DishTheme.outline, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .shadow(color: DishTheme.shadow, radius: 6, x: 0, y: 3)
-        .frame(maxWidth: 460)
+        .padding(.vertical, DishSpace.s4)
+        .padding(.horizontal, DishSpace.s6)
+        .background(DishTheme.surfaceFloating)
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.floatingRadius, style: .continuous)
+                .stroke(DishTheme.outlineStrong, lineWidth: DishSize.hairline)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: DishSize.floatingRadius, style: .continuous))
+        .shadow(
+            color: DishTheme.shadow,
+            radius: DishShadow.floating.radius,
+            x: DishShadow.floating.x,
+            y: DishShadow.floating.y
+        )
+        .frame(maxWidth: DishSize.floatingBarMaxWidth)
     }
 }

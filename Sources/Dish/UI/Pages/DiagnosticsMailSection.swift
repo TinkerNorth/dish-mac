@@ -10,8 +10,8 @@ import SwiftUI
 /// the third saves the file where they pick.
 struct DiagnosticsMailSection: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     @Environment(\.diagnosticsMailer) private var mailer
     @State private var failed = false
 
@@ -19,22 +19,24 @@ struct DiagnosticsMailSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            FlowLayout(spacing: DishSpace.s4) {
                 Button(words.reportAProblem, action: reportAProblem)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(words.askAQuestion, action: askAQuestion)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 Button(words.saveDiagnostics, action: save)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                Spacer(minLength: 0)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             Text(words.emailDiagnosticsDetail)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if failed {
                 Text(words.diagnosticsFileFailed)
-                    .font(DishFont.caption)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.error)
             }
         }

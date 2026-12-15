@@ -29,8 +29,8 @@ final class AppModelLifecycleTests: XCTestCase {
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
     private let pad = GameControllerInput.Slot(id: "pad", name: "Xbox", capabilities: .none, battery: nil, family: .xbox)
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
@@ -81,11 +81,11 @@ final class AppModelLifecycleTests: XCTestCase {
         )
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         bag.removeAll()
         model = nil
         defaults.removePersistentDomain(forName: defaultsName)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
@@ -220,7 +220,15 @@ final class AppModelLifecycleTests: XCTestCase {
         XCTAssertEqual(model.wifi.retry[server.id]?.suppressed, true)
     }
 
-    func testWakeScansForSatellitesAndHostsAndAnEmptyLanSaysNothing() async {
+    func testWakeDoesNotScanWhenLocalNetworkIsUnprimed() async {
+        didWake.send(())
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(lan.scans, 0, "D-67: wake must never trigger a cold Local Network prompt while unprimed")
+        XCTAssertEqual(lan.browses, 0)
+    }
+
+    func testWakeScansForSatellitesAndHostsWhenPrimedAndAnEmptyLanSaysNothing() async {
+        model.markLocalNetworkPrimed()
         didWake.send(())
 
         let scanned = await waitUntil { self.lan.scans == 1 && self.lan.browses == 1 && !self.model.wifi.isScanning }

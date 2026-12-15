@@ -19,8 +19,8 @@ final class DescriptorFingerprintTests: XCTestCase {
     private var source: DiagnosticsSource!
     private var suite: String!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         reader = FakeUsbDescriptorReader()
         census = FakeHidCensus()
         suite = "dish.test.\(UUID().uuidString)"
@@ -30,10 +30,10 @@ final class DescriptorFingerprintTests: XCTestCase {
         source = DiagnosticsSource(wifi: wifi, hub: ConnectionHub(wifi: wifi, store: store), census: census, descriptors: reader)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         source.stop()
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func gameControllerPad(usbDeviceId: UInt64?, transport: HidTransport = .usb) -> HidDeviceFacts {

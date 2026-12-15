@@ -17,16 +17,16 @@ final class InputInspectorTests: XCTestCase {
     private var outcomes: PadOutcomesStore!
     private var inspector: InputInspector!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         processor = GamepadInputProcessor()
         outcomes = PadOutcomesStore { [unowned self] in wallMs }
         inspector = InputInspector(processor: processor, outcomes: outcomes, now: { [unowned self] in clock }, pollMs: 10000)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         inspector.disarm()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func report(buttons: UInt16 = 0, lx: Int16 = 0, ly: Int16 = 0, rx: Int16 = 0, ry: Int16 = 0, lt: UInt8 = 0) -> GamepadReport {

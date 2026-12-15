@@ -70,11 +70,11 @@ final class MoonlightMappersTests: XCTestCase {
         XCTAssertEqual(moonlightRowActions(summary(.stale), phase: .failed(.trustLost)), [.rePair])
         XCTAssertEqual(moonlightRowActions(summary(.stale), phase: .failed(.hostReplaced)), [.rePair])
         XCTAssertEqual(moonlightRowActions(summary(.stale), phase: .failed(.notPaired)), [.pair])
-        XCTAssertEqual(moonlightRowActions(summary(.stale), phase: nil), [.pair], "never paired: Pair now")
+        XCTAssertEqual(moonlightRowActions(summary(.stale), phase: nil), [.pair], "never paired: Pair")
         XCTAssertEqual(moonlightRowActions(summary(.ready), phase: nil), [], "the bindings drive a paired host")
         XCTAssertEqual(moonlightRowActions(summary(.saved), phase: .idle), [])
         XCTAssertEqual(moonlightActionText(.quitApp, host: "PC"), "Close the app on PC")
-        XCTAssertEqual(moonlightActionText(.pair, host: "PC"), "Pair now")
+        XCTAssertEqual(moonlightActionText(.pair, host: "PC"), "Pair")
         XCTAssertEqual(moonlightActionText(.rePair, host: "PC"), "Re-pair")
         XCTAssertEqual(moonlightActionText(.disconnect, host: "PC"), "Disconnect")
         XCTAssertEqual(moonlightActionText(.reconnect, host: "PC"), "Reconnect")
@@ -217,5 +217,50 @@ final class MoonlightMappersTests: XCTestCase {
         )
         events.send(.paired(host))
         XCTAssertEqual(center.visible.count, 2)
+    }
+
+    // MARK: - Discovered host row, app picker, and PIN card
+
+    func testDiscoveredHostRowReflectsPairingStateAndNilMenu() {
+        let idle = discoveredHostRow(host, pairingInFlight: [], pin: nil)
+        XCTAssertEqual(idle.chips.map(\.text), [linkTierText(.moonlight), "Not paired"])
+        XCTAssertEqual(idle.actions, [MoonlightActionState(kind: .pair, title: "Pair", enabled: true)])
+        XCTAssertNil(idle.menu)
+        XCTAssertNil(idle.pin)
+
+        let pairing = discoveredHostRow(host, pairingInFlight: [host.id], pin: MoonlightPinPrompt(host: host, pin: "0451"))
+        XCTAssertEqual(pairing.actions, [MoonlightActionState(kind: .pair, title: "Pairing…", enabled: false)])
+        XCTAssertEqual(pairing.pin, MoonlightPinCardState(
+            title: "Pair with PC",
+            cells: ["0", "4", "5", "1"],
+            prompt: "Type 0451 into the Moonlight or Sunshine page on PC.",
+            waiting: "Waiting for the host to accept the PIN…",
+            cancel: "Cancel",
+            newCode: "New code"
+        ))
+        XCTAssertNil(pinCard(on: "moonlight:other", MoonlightPinPrompt(host: host, pin: "0451")))
+    }
+
+    func testAppPickerListsAutoThenListedAppsAndHidesWhenEmpty() throws {
+        var facts = MoonlightFacts()
+        facts.apps = [host.id: []]
+        XCTAssertNil(appPicker(host.id, host: "PC", facts: facts))
+
+        facts.apps = [host.id: [
+            MoonlightApp(id: "1", title: "Desktop", hdrSupported: false),
+            MoonlightApp(id: "2", title: "", hdrSupported: false)
+        ]]
+        let picker = try XCTUnwrap(appPicker(host.id, host: "PC", facts: facts))
+        XCTAssertEqual(picker.label, "App")
+        XCTAssertEqual(
+            picker.options,
+            [AppOption(id: "", title: "Auto"), AppOption(id: "1", title: "Desktop"), AppOption(id: "2", title: "2")]
+        )
+        XCTAssertEqual(picker.selection, "")
+        XCTAssertEqual(picker.note, "Without a pick, Dish starts whatever PC lists first.")
+        facts.pickedApps = [host.id: "1"]
+        let picked = try XCTUnwrap(appPicker(host.id, host: "PC", facts: facts))
+        XCTAssertEqual(picked.selection, "1")
+        XCTAssertNil(picked.note)
     }
 }

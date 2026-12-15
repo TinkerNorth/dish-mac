@@ -25,8 +25,8 @@ final class OperatorApprovalTests: XCTestCase {
 
     private static let fastPolling = WifiConnectionManager.ApprovalPolling(intervalMs: 50, timeoutMs: 20000)
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
@@ -45,14 +45,14 @@ final class OperatorApprovalTests: XCTestCase {
             .store(in: &bag)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for id in manager.connections.keys {
             manager.disconnect(id: id)
         }
         satellite.stop()
         defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private var server: DiscoveredServer {
@@ -189,7 +189,7 @@ final class OperatorApprovalTests: XCTestCase {
     }
 
     func testAVersionTheSatelliteCannotSpeakEndsTheRequest() async {
-        satellite.protocolRange = 5 ... 6
+        satellite.protocolRange = 6 ... 7
         manager.pairWithClientPin(server, clientPin: "8642")
         let ended = await waitUntil { self.attempt?.phase == .versionMismatch }
         XCTAssertTrue(ended)
@@ -304,7 +304,7 @@ final class OperatorApprovalTests: XCTestCase {
     }
 
     func testAVersionMismatchRejectsThePin() async {
-        satellite.protocolRange = 5 ... 6
+        satellite.protocolRange = 6 ... 7
         manager.pairWithPin(server, pin: satellite.operatorPin)
         let rejected = await waitUntil { self.attempt?.rejection == .versionMismatch }
         XCTAssertTrue(rejected)

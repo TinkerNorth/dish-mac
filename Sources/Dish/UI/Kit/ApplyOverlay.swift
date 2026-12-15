@@ -36,7 +36,9 @@ struct ApplyOverlayState: Equatable {
 
 /// "Applying binding…" over the page that started it, not a sheet: one row
 /// per step with its state, the outcome once there is one, Cancel while it
-/// is honoured and a way back once the run has ended.
+/// is honoured and a way back once the run has ended. Bounded to
+/// `sheet-max-width` (560 pt) and scrolls cleanly inside short 560 pt windows
+/// with pinned actions (D-80 Law 4).
 struct ApplyOverlay: View {
     let state: ApplyOverlayState
     let cancel: () -> Void
@@ -45,32 +47,55 @@ struct ApplyOverlay: View {
     var body: some View {
         ZStack {
             DishTheme.scrim
-            VStack(alignment: .leading, spacing: DishSpace.s5) {
-                Text(state.eyebrow)
-                    .textCase(.uppercase)
-                    .font(DishFont.mono)
-                    .foregroundColor(DishTheme.primary)
-                Text(state.heading)
-                    .font(DishFont.title)
-                    .foregroundColor(DishTheme.onSurface)
-                Text(state.message)
-                    .font(DishFont.detail)
-                    .foregroundColor(DishTheme.muted)
-                ForEach(state.steps) { step in
-                    ApplyStepLine(step: step)
-                }
-                if let result = state.result {
-                    Text(result.text)
-                        .font(DishFont.detail)
-                        .foregroundColor(result.color)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                buttons
+            ViewThatFits(in: .vertical) {
+                card(scrollable: false)
+                card(scrollable: true)
             }
-            .padding(DishSpace.s8)
-            .frame(width: DishSize.overlayWidth, alignment: .leading)
-            .background(DishTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius))
+            .padding(DishSpace.page)
+        }
+    }
+
+    private func card(scrollable: Bool) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            if scrollable {
+                ScrollView {
+                    details
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                details
+            }
+            buttons
+        }
+        .padding(DishSpace.s8)
+        .frame(minWidth: DishSize.overlayWidth, maxWidth: DishSize.sheetMaxWidth, alignment: .leading)
+        .background(DishTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius))
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            Text(state.eyebrow)
+                .textCase(.uppercase)
+                .dishFont(.mono)
+                .foregroundColor(DishTheme.primary)
+            Text(state.heading)
+                .dishFont(.title)
+                .foregroundColor(DishTheme.onSurface)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(state.message)
+                .dishFont(.detail)
+                .foregroundColor(DishTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(state.steps) { step in
+                ApplyStepLine(step: step)
+            }
+            if let result = state.result {
+                Text(result.text)
+                    .dishFont(.detail)
+                    .foregroundColor(result.color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -79,12 +104,18 @@ struct ApplyOverlay: View {
             Spacer()
             if let cancelTitle = state.cancel {
                 Button(cancelTitle, action: cancel)
-                    .buttonStyle(DishOutlinedButtonStyle())
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             if let closeTitle = state.close {
-                Button(closeTitle, action: close)
-                    .buttonStyle(DishOutlinedButtonStyle())
-                    .keyboardShortcut(.defaultAction)
+                Button(action: close) {
+                    Text(closeTitle)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -98,8 +129,9 @@ private struct ApplyStepLine: View {
             marker
                 .frame(width: DishSize.buttonSpinner, height: DishSize.buttonSpinner)
             Text(step.title)
-                .font(DishFont.detail)
+                .dishFont(.detail)
                 .foregroundColor(step.phase == .pending ? DishTheme.muted : DishTheme.onSurface)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -111,9 +143,9 @@ private struct ApplyStepLine: View {
         case .active:
             DishSpinner(size: DishSize.buttonSpinner)
         case .done:
-            Image(systemName: "checkmark").font(DishFont.micro).foregroundColor(DishTheme.success)
+            Image(systemName: "checkmark").dishFont(.caption).foregroundColor(DishTheme.success)
         case .failed:
-            Image(systemName: "xmark").font(DishFont.micro).foregroundColor(DishTheme.error)
+            Image(systemName: "xmark").dishFont(.caption).foregroundColor(DishTheme.error)
         }
     }
 }

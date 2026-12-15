@@ -49,4 +49,19 @@ package final class SlotApplyStore: StateSource<[SlotKey: SlotApplyAnswer]> {
             current.filter { $0.key.connectionId != connectionId }
         }
     }
+
+    /// Twin-slot swaps preserve last apply verdicts across slot ID changes.
+    package func migrateSlot(from oldSlotId: String, to newSlotId: String) {
+        guard oldSlotId != newSlotId else { return }
+        updateState { current in
+            let matching = current.filter { $0.key.slotId == oldSlotId }
+            guard !matching.isEmpty else { return current }
+            var next = current
+            for (key, answer) in matching {
+                next.removeValue(forKey: key)
+                next[SlotKey(connectionId: key.connectionId, slotId: newSlotId)] = answer
+            }
+            return next
+        }
+    }
 }

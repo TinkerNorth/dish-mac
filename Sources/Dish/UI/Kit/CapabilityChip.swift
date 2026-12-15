@@ -22,7 +22,7 @@ struct CapabilityChip: View {
 
     var body: some View {
         Text(text)
-            .font(DishFont.micro)
+            .dishFont(.caption)
             .foregroundColor(look.ink)
             .opacity(look.absent ? Self.absentOpacity : 1)
             .padding(.vertical, DishSpace.s1)

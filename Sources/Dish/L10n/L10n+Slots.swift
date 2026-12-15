@@ -61,7 +61,7 @@ extension L10n {
     }
 
     func detectedOn(_ feature: String) -> String {
-        catalog.format("%@ detected — forwarding to the host is on", feature)
+        catalog.format("%@ detected: forwarding to the host is on", feature)
     }
 
     func detectedOff(_ feature: String) -> String {

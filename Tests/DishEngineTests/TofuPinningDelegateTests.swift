@@ -36,12 +36,12 @@ final class TofuPinningDelegateTests: XCTestCase {
     /// The production verifier shape: DishCore verdict ladder over the
     /// ConnectionStore pin registry (what `WifiConnectionManager` installs).
     private func makeVerifier() -> PinVerifier {
-        let store: ConnectionStore = store
+        let vault = store.pinVault
         return { host, der in
             let presented = sha256FingerprintHex(der)
-            switch tofuVerdict(pinned: store.certPin(host: host), presented: presented) {
+            switch tofuVerdict(pinned: vault.certPin(host: host), presented: presented) {
             case .trustFirstUse:
-                store.setCertPin(host: host, fingerprintHex: presented)
+                vault.setCertPin(host: host, fingerprintHex: presented)
                 return true
             case .match:
                 return true

@@ -12,7 +12,7 @@ struct StateChip: View {
 
     var body: some View {
         Text(text)
-            .font(DishFont.monoChip)
+            .dishFont(.monoDetail)
             .foregroundColor(color)
             .padding(.horizontal, DishSpace.s3)
             .padding(.vertical, DishSpace.s1)

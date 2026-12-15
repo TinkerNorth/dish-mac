@@ -41,6 +41,7 @@ public enum WireReceivedKind: Int, CaseIterable, Sendable {
     case speaker
     case haptic
     case sessionClose
+    case pointerRefused
 
     public var name: String {
         switch self {
@@ -53,6 +54,7 @@ public enum WireReceivedKind: Int, CaseIterable, Sendable {
         case .speaker: "speaker"
         case .haptic: "haptic"
         case .sessionClose: "sessionClose"
+        case .pointerRefused: "pointerRefused"
         }
     }
 }
@@ -65,7 +67,7 @@ public func wireSentKind(_ msgType: UInt16) -> WireSentKind? {
     case ProtocolConstants.msgHeartbeat: .heartbeat
     case ProtocolConstants.msgMotion: .motion
     case ProtocolConstants.msgBattery: .battery
-    case ProtocolConstants.msgTouchpad: .pointer
+    case ProtocolConstants.msgTouchpad, ProtocolConstants.msgPointer: .pointer
     case ProtocolConstants.msgMicAudio: .mic
     default: nil
     }
@@ -84,6 +86,7 @@ public func wireReceivedKind(_ msgType: UInt16) -> WireReceivedKind? {
     case ProtocolConstants.msgSpeakerAudio: .speaker
     case ProtocolConstants.msgHapticAudio: .haptic
     case ProtocolConstants.msgSessionClose: .sessionClose
+    case ProtocolConstants.msgPointerRefused: .pointerRefused
     default: nil
     }
 }
@@ -241,7 +244,7 @@ func bundleSession(_ facts: BundleSessionFacts) -> BundleSessionFile {
                 backendAvailable: ack.backendAvailable,
                 activeControllers: Int(ack.activeCount),
                 epoch: Int(ack.epoch),
-                activeBitmap: String(format: "%04x", UInt32(ack.bitmap))
+                activeBitmap: String(format: "%04x", locale: Locale(identifier: "en_US_POSIX"), UInt32(ack.bitmap))
             )
         },
         rtt: BundleSessionFile.Rtt(p50Ms: facts.latency.p50RttMs, p99Ms: facts.latency.p99RttMs, samples: facts.latency.samples),

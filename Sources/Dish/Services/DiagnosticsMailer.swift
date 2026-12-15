@@ -57,13 +57,6 @@ private func ignoreSave(_: URL) -> URL? {
     nil
 }
 
-private struct DiagnosticsMailerKey: EnvironmentKey {
-    static let defaultValue = DiagnosticsMailer.inert
-}
-
 extension EnvironmentValues {
-    var diagnosticsMailer: DiagnosticsMailer {
-        get { self[DiagnosticsMailerKey.self] }
-        set { self[DiagnosticsMailerKey.self] = newValue }
-    }
+    @Entry var diagnosticsMailer = DiagnosticsMailer.inert
 }

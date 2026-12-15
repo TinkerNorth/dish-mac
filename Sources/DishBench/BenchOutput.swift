@@ -7,7 +7,7 @@ import Foundation
 let minimumJudgedFrames = 8
 
 func fixed(_ value: Double, digits: Int = 1) -> String {
-    String(format: "%.\(digits)f", value)
+    String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), value)
 }
 
 let latencyColumns = [

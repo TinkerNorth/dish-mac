@@ -13,16 +13,17 @@ import SwiftUI
 /// stops the walk in the page.
 struct SetupPage: View {
 
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var navigation: NavigationStore
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
     let seedSlotId: String?
 
     private var state: SetupPageState {
         setupPageState(SetupInputs(
             slots: model.slots,
             connections: model.connections,
-            facts: model.shellFacts,
-            openPairing: model.openPairing
+            facts: model.setupPageFacts,
+            openPairing: model.openPairing,
+            moonlightPin: model.moonlightPin
         ))
     }
 
@@ -35,7 +36,7 @@ struct SetupPage: View {
             } message: {
                 Text(state.leave.message)
             }
-            .onChange(of: state.guarded, perform: armGuard)
+            .onChange(of: state.guarded) { _, guarded in armGuard(guarded) }
             .onAppear { model.pageAppeared(.setup(seedSlotId: seedSlotId)) }
             .onDisappear { model.pageDisappeared(.setup(seedSlotId: seedSlotId)) }
     }
@@ -48,13 +49,14 @@ struct SetupPage: View {
                     StepPips(pips: walk.stages)
                     StepPips(pips: walk.subSteps)
                 }
+                .frame(maxWidth: DishSize.setupColumn, alignment: .leading)
                 .padding(.horizontal, DishSpace.page)
                 .padding(.vertical, DishSpace.s6)
+                .frame(maxWidth: .infinity, alignment: .center)
                 Divider()
                 ScrollView {
                     stepArea(walk)
-                        .padding(DishSpace.page)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .dishSetupColumn()
                 }
                 Divider()
                 SetupFooter(state: walk.footer, actions: footerActions)
@@ -85,7 +87,7 @@ struct SetupPage: View {
 
     /// The guard's question is up while a move it holds waits for an answer.
     private var leaveAsked: Binding<Bool> {
-        Binding(get: { navigation.state.pendingLeaveGuard != nil }, set: dismissedQuestion)
+        Binding(get: { navigation.state.pendingLeaveGuard != nil }, set: { dismissedQuestion($0) })
     }
 
     private func dismissedQuestion(_ shown: Bool) {
@@ -142,22 +144,31 @@ struct SetupFooter: View {
     var body: some View {
         HStack(spacing: DishSpace.s4) {
             Button(state.back, action: actions.back)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!state.backEnabled)
             Button(state.cancel, action: actions.cancel)
-                .buttonStyle(DishOutlinedButtonStyle())
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .keyboardShortcut(.cancelAction)
             Text(state.hint)
-                .font(DishFont.caption)
+                .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .lineLimit(1)
             Spacer()
-            Button(state.primary, action: actions.primary)
-                .buttonStyle(DishOutlinedButtonStyle())
-                .disabled(!state.primaryEnabled)
-                .keyboardShortcut(.defaultAction)
+            Button(action: actions.primary) {
+                Text(state.primary)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .disabled(!state.primaryEnabled)
+            .keyboardShortcut(.defaultAction)
         }
+        .frame(maxWidth: DishSize.setupColumn, alignment: .leading)
         .padding(.horizontal, DishSpace.page)
         .padding(.vertical, DishSpace.s6)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }

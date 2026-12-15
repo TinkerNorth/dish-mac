@@ -436,3 +436,52 @@ func padCard(
 func diagnosticsTranscript(facts: ShellFacts, locale: Locale = .current, timeZone: TimeZone = .current, words: L10n = .app) -> String {
     eventsTranscript(facts.diagnosticsEvents, locale: locale, timeZone: timeZone, words: words)
 }
+
+// MARK: - Scoped leaf mappers (D-82: prevent monolithic ShellFacts invalidations)
+
+func diagnosticsControllerDbCard(
+    _ status: ControllerDbStatus,
+    locale: Locale = .current,
+    timeZone: TimeZone = .current,
+    words: L10n = .app
+) -> DiagnosticsCardState {
+    DiagnosticsCardState(
+        id: "controller-db",
+        title: words.controllerDatabase,
+        dot: nil,
+        chip: nil,
+        lines: controllerDbLines(status, locale: locale, timeZone: timeZone, words: words),
+        inspects: nil
+    )
+}
+
+func diagnosticsHostCards(
+    _ hosts: [HostDiagnostics],
+    locale: Locale = .current,
+    words: L10n = .app
+) -> DiagnosticsCards {
+    let cards = hosts.map { hostCard($0, locale: locale, words: words) }
+    return cards.isEmpty ? .empty(words.noSatellitesYet) : .cards(cards)
+}
+
+func diagnosticsPadCards(
+    _ snapshot: DiagnosticsSnapshot,
+    locale: Locale = .current,
+    timeZone: TimeZone = .current,
+    words: L10n = .app
+) -> DiagnosticsCards {
+    let strings = snapshot.controllerStrings
+    let cards = snapshot.pads.map { padCard($0, strings: strings, locale: locale, timeZone: timeZone, words: words) }
+    return cards.isEmpty ? .empty(words.noControllersConnected) : .cards(cards)
+}
+
+func diagnosticsEventLines(
+    _ events: [DiagnosticsEvent],
+    locale: Locale = .current,
+    timeZone: TimeZone = .current,
+    words: L10n = .app
+) -> [DiagnosticsEventLine] {
+    recentEvents(events).map { event in
+        DiagnosticsEventLine(id: event.id, text: eventLine(event, locale: locale, timeZone: timeZone, words: words))
+    }
+}

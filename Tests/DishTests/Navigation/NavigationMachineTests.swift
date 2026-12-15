@@ -98,26 +98,34 @@ final class NavigationMachineTests: XCTestCase {
         XCTAssertEqual(pages.map(homeDestination), [.settings, .settings, .settings, .settings])
     }
 
-    func testMoonlightHostsIsPushedOntoConnectionsAndShownThereFromOutside() {
+    func testPcDetailIsPushedOntoConnectionsAndShownThereFromOutside() {
         let onConnections = step(root, .select(.connections)).state
-        let pushedHosts = step(onConnections, .push(.moonlightHosts)).state
-        XCTAssertEqual(pushedHosts.destination, .connections)
-        XCTAssertEqual(pushedHosts.path, [.moonlightHosts])
-        XCTAssertEqual(homeDestination(of: .moonlightHosts), .connections)
-        let shown = step(root, .external(.showPage(.moonlightHosts)))
-        XCTAssertEqual(shown.state.destination, .connections, "a PIN minted elsewhere brings its page up")
-        XCTAssertEqual(shown.state.path, [.moonlightHosts])
-        XCTAssertEqual(shown.effects, [.activateWindow])
+        let pushedSat = step(onConnections, .push(.pcDetail(connectionId: "mid:den"))).state
+        XCTAssertEqual(pushedSat.destination, .connections)
+        XCTAssertEqual(pushedSat.path, [.pcDetail(connectionId: "mid:den")])
+        XCTAssertEqual(homeDestination(of: .pcDetail(connectionId: "moonlight:10.0.0.5")), .connections)
+        let shownMoon = step(root, .external(.showPage(.pcDetail(connectionId: "moonlight:10.0.0.5"))))
+        XCTAssertEqual(shownMoon.state.destination, .connections)
+        XCTAssertEqual(shownMoon.state.path, [.pcDetail(connectionId: "moonlight:10.0.0.5")])
+        XCTAssertEqual(shownMoon.effects, [.activateWindow])
     }
 
-    func testConfigureBindingIsPushedOntoThePageThatAskedAndLivesUnderHome() {
-        let onControllers = step(root, .select(.controllers)).state
-        let editing = step(onControllers, .push(.configureBinding(slotId: "pad"))).state
-        XCTAssertEqual(editing.destination, .controllers, "the card's hand-off stays on Controllers")
-        XCTAssertEqual(editing.path, [.configureBinding(slotId: "pad")])
-        XCTAssertEqual(homeDestination(of: .configureBinding(slotId: "pad")), .home)
-        let shown = step(onControllers, .external(.showPage(.configureBinding(slotId: "pad"))))
-        XCTAssertEqual(shown.state.destination, .home)
+    func testUnifiedControllerIsPushedOntoThePageThatAskedAndLivesUnderControllers() {
+        let onHome = root
+        let editing = step(onHome, .push(.controller(slotId: "pad"))).state
+        XCTAssertEqual(editing.destination, .home)
+        XCTAssertEqual(editing.path, [.controller(slotId: "pad")])
+        XCTAssertEqual(homeDestination(of: .controller(slotId: "pad")), .controllers)
+        let shown = step(onHome, .external(.showPage(.controller(slotId: "pad"))))
+        XCTAssertEqual(shown.state.destination, .controllers)
+    }
+
+    func testRebindSlotIdUpdatesPathInPlaceAndPreservesLeaveGuard() {
+        var editing = NavigationState(destination: .home, path: [.controller(slotId: "gc:switch-1")])
+        editing = step(editing, .guardLeave(true)).state
+        let rebound = step(editing, .rebindSlotId(from: "gc:switch-1", to: "hid:057e:2009")).state
+        XCTAssertEqual(rebound.path, [.controller(slotId: "hid:057e:2009")])
+        XCTAssertTrue(rebound.leaveGuarded)
     }
 
     func testDeadZonesIsPushedOntoControllersAndShownThereFromOutside() {
@@ -140,12 +148,12 @@ final class NavigationMachineTests: XCTestCase {
     }
 
     func testADirtyBindingHoldsTheRailUntilThePageAnswers() {
-        var editing = NavigationState(destination: .home, path: [.configureBinding(slotId: "pad")])
+        var editing = NavigationState(destination: .controllers, path: [.controller(slotId: "pad")])
         editing = step(editing, .guardLeave(true)).state
         let held = step(editing, .select(.connections)).state
         XCTAssertEqual(held.pendingLeaveGuard, .select(.connections))
-        XCTAssertEqual(held.path, [.configureBinding(slotId: "pad")], "the page stays while it asks")
-        XCTAssertEqual(step(held, .leaveGuard(.stay)).state.path, [.configureBinding(slotId: "pad")])
+        XCTAssertEqual(held.path, [.controller(slotId: "pad")], "the page stays while it asks")
+        XCTAssertEqual(step(held, .leaveGuard(.stay)).state.path, [.controller(slotId: "pad")])
         let left = step(held, .leaveGuard(.leave)).state
         XCTAssertEqual(left.destination, .connections)
         XCTAssertEqual(left.path, [])
@@ -223,6 +231,22 @@ final class NavigationMachineTests: XCTestCase {
         XCTAssertEqual(step(pushed, .pairingCardOpened).state.destination, .connections)
         let walking = step(root, .openSetup(seedSlotId: nil)).state
         XCTAssertEqual(step(walking, .pairingCardOpened), NavigationStep(state: walking, effects: []), "the walk draws the card itself")
+    }
+
+    func testMoonlightPinStaysInlineInSetupAndOpensConnectionsElsewhere() {
+        let fromHome = step(root, .moonlightPinOpened)
+        XCTAssertEqual(fromHome.state.destination, .connections)
+        XCTAssertEqual(fromHome.state.path, [])
+        XCTAssertEqual(fromHome.effects, [.activateWindow])
+
+        let onConnections = step(root, .select(.connections)).state
+        let fromConnections = step(onConnections, .moonlightPinOpened)
+        XCTAssertEqual(fromConnections.state.destination, .connections)
+        XCTAssertEqual(fromConnections.state.path, [])
+
+        let walking = step(step(root, .openSetup(seedSlotId: nil)).state, .guardLeave(true)).state
+        let inSetup = step(walking, .moonlightPinOpened)
+        XCTAssertEqual(inSetup, NavigationStep(state: walking, effects: []), "Setup keeps the Moonlight PIN inline")
     }
 
     func testHelpIsPushedOntoSettings() {

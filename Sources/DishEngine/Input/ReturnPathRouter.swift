@@ -20,7 +20,7 @@ struct FeedbackRoutes {
     /// The routes `snapshot` gives the connection's indices.
     @MainActor
     init(connectionId: String, snapshot: RoutingSnapshot, global: ForwardingFlags, feedback: PadFeedback) {
-        var byIndex = [Route?](repeating: nil, count: SatelliteSlots.maxPerSatellite)
+        var byIndex = [Route?](repeating: nil, count: ProtocolConstants.maxControllersPerConnection)
         for (pad, bound) in snapshot.bySatellitePad
             where pad.connectionId == connectionId && byIndex.indices.contains(pad.controllerIndex)
         {

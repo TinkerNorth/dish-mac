@@ -120,6 +120,22 @@ func noMailNote(savedAt file: URL?, recipient: String, words: L10n = .app) -> St
 
 func supportReportPageState(
     form: SupportReportForm,
+    facts: SupportReportFacts,
+    mail: DiagnosticsMailFacts,
+    locale: Locale = .current,
+    timeZone: TimeZone = .current,
+    words: L10n = .app
+) -> SupportReportPageState {
+    var shell = ShellFacts(update: facts.update)
+    shell.diagnostics = facts.diagnostics
+    shell.diagnosticsEvents = facts.diagnosticsEvents
+    shell.controllerDb = facts.controllerDb
+    shell.reportPreparation = facts.reportPreparation
+    return supportReportPageState(form: form, facts: shell, mail: mail, locale: locale, timeZone: timeZone, words: words)
+}
+
+func supportReportPageState(
+    form: SupportReportForm,
     facts: ShellFacts,
     mail: DiagnosticsMailFacts,
     locale: Locale = .current,

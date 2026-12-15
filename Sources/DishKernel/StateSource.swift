@@ -3,22 +3,27 @@
 
 import Combine
 import Foundation
+import Observation
 
 /// Owns one piece of state and exposes it read-only. The owner mutates it
 /// through `setState`, which is distinct-until-changed: an equal value is
 /// not published. Subclasses wrap a socket, a timer, a cache or a setting;
 /// `start`/`stop` are opt-in lifecycle hooks.
-open class StateSource<State: Equatable>: ObservableObject {
-    @Published public private(set) var state: State
+@MainActor
+@Observable
+open class StateSource<State: Equatable> {
+    public private(set) var state: State
+    @ObservationIgnored private let stateSubject: CurrentValueSubject<State, Never>
 
     public init(initial: State) {
         state = initial
+        stateSubject = CurrentValueSubject(initial)
     }
 
     /// The current state, as a publisher that replays the latest value to a
-    /// new subscriber and then emits on every change.
+    /// new subscriber and then emits on every change, after `state` settles.
     public var statePublisher: AnyPublisher<State, Never> {
-        $state.eraseToAnyPublisher()
+        stateSubject.eraseToAnyPublisher()
     }
 
     open func start() {}
@@ -29,6 +34,7 @@ open class StateSource<State: Equatable>: ObservableObject {
     public func setState(_ next: State) {
         guard next != state else { return }
         state = next
+        stateSubject.send(next)
     }
 
     /// Replace the state with the result of `reducer` applied to the current

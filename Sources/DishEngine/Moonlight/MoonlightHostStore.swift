@@ -12,7 +12,7 @@ import DishCore
 import Foundation
 
 /// A Moonlight host (Sunshine, Apollo, Wolf) as discovery or the user named it.
-package struct MoonlightHost: Equatable {
+package struct MoonlightHost: Equatable, Sendable {
     package var name: String
     package var address: String
     package var httpPort: UInt16 = MoonlightProtocol.httpPort
@@ -133,7 +133,11 @@ final class MoonlightHostStore {
     func put(_ host: RememberedMoonlightHost) {
         lock.lock()
         defer { lock.unlock() }
-        writeHosts(readHosts().filter { $0.id != host.id } + [host])
+        let current = readHosts()
+        if current.first(where: { $0.id == host.id }) == host {
+            return
+        }
+        writeHosts(current.filter { $0.id != host.id } + [host])
     }
 
     func removeHost(id: String) {

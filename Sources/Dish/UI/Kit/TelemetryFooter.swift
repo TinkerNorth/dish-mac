@@ -15,9 +15,11 @@ struct TelemetryFooter: View {
             Spacer(minLength: DishSpace.s4)
             Text(total)
         }
-        .font(DishFont.mono)
+        .dishFont(.mono, tabular: true)
         .foregroundColor(DishTheme.muted)
+        .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
         .padding(.horizontal, DishSpace.page)
         .padding(.vertical, DishSpace.s4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

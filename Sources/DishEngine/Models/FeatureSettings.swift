@@ -4,6 +4,7 @@
 import Combine
 import DishCore
 import Foundation
+import Observation
 
 /// How the controller light bar should behave while a slot is bound.
 ///
@@ -31,36 +32,50 @@ package enum LightbarMode: String, CaseIterable, Identifiable, Codable {
 /// feature is `ControllerCapabilities`, surfaced separately in the slot card.
 ///
 /// Persisted to `UserDefaults` so the choice survives relaunch — the same
-/// store `ConnectionStore` uses. MVVM: this is an `ObservableObject` the
-/// `AppModel` owns and the `SettingsView` binds to.
+/// store `ConnectionStore` uses. `AppModel` owns this store and derives
+/// `ForwardingFlags` from it for views and callback threads.
 @MainActor
-package final class FeatureSettings: ObservableObject {
+@Observable
+package final class FeatureSettings {
 
     /// Forward gyro + accelerometer samples (`MSG_MOTION`). Default on —
     /// every competitor that supports motion forwards it by default; the
     /// toggle exists for players who don't want it.
-    @Published package var motionEnabled: Bool {
-        didSet { defaults.set(motionEnabled, forKey: Keys.motion) }
+    package var motionEnabled: Bool {
+        didSet {
+            defaults.set(motionEnabled, forKey: Keys.motion)
+            changes.send()
+        }
     }
 
     /// Act on rumble notifications the host game sends back (`MSG_RUMBLE`).
     /// Default on. Off makes `applyRumble` a silent no-op.
-    @Published package var rumbleEnabled: Bool {
-        didSet { defaults.set(rumbleEnabled, forKey: Keys.rumble) }
+    package var rumbleEnabled: Bool {
+        didSet {
+            defaults.set(rumbleEnabled, forKey: Keys.rumble)
+            changes.send()
+        }
     }
 
     /// Forward DualSense / DualShock 4 touchpad samples (`MSG_TOUCHPAD`).
     /// Default on.
-    @Published package var touchpadEnabled: Bool {
-        didSet { defaults.set(touchpadEnabled, forKey: Keys.touchpad) }
+    package var touchpadEnabled: Bool {
+        didSet {
+            defaults.set(touchpadEnabled, forKey: Keys.touchpad)
+            changes.send()
+        }
     }
 
     /// Light-bar behaviour. Default `.followGame`.
-    @Published package var lightbarMode: LightbarMode {
-        didSet { defaults.set(lightbarMode.rawValue, forKey: Keys.lightbar) }
+    package var lightbarMode: LightbarMode {
+        didSet {
+            defaults.set(lightbarMode.rawValue, forKey: Keys.lightbar)
+            changes.send()
+        }
     }
 
-    private let defaults: UserDefaults
+    @ObservationIgnored let changes = PassthroughSubject<Void, Never>()
+    @ObservationIgnored private let defaults: UserDefaults
 
     private enum Keys {
         static let motion = "feature_motion_enabled"
@@ -139,20 +154,15 @@ package struct ForwardingFlags: Equatable {
 /// `AppModel` pushes a fresh `ForwardingFlags` snapshot here whenever the user
 /// flips a switch, and the senders read it lock-protected. Same `os_unfair_lock`
 /// pattern as `RoutingTable` / `ClientRef`.
-final class ForwardingGate: @unchecked Sendable {
+final class ForwardingGate: Sendable {
 
-    private var lock = TrackedLock(os_unfair_lock_s(), "forwarding.gate")
-    private var flags = ForwardingFlags()
+    private let box = LockedBox(ForwardingFlags(), name: "forwarding.gate")
 
     func snapshot() -> ForwardingFlags {
-        lock.lock()
-        defer { lock.unlock() }
-        return flags
+        box.get()
     }
 
     func update(_ newFlags: ForwardingFlags) {
-        lock.lock()
-        defer { lock.unlock() }
-        flags = newFlags
+        box.set(newFlags)
     }
 }

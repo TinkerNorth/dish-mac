@@ -15,12 +15,12 @@ struct RailAction: View {
         Button(action: action) {
             HStack(spacing: DishSpace.s5) {
                 Image(systemName: "plus")
-                    .font(DishFont.icon)
+                    .dishFont(.body)
                     .foregroundColor(DishTheme.primary)
                     .frame(width: DishSize.railGlyph, height: DishSize.railGlyph)
                 if !collapsed {
                     Text(label)
-                        .font(DishFont.railLabelActive)
+                        .dishFont(.heading)
                         .foregroundColor(DishTheme.primary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -38,7 +38,7 @@ struct RailAction: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DishWashButtonStyle())
         .help(collapsed ? label : "")
         .accessibilityLabel(label)
     }
