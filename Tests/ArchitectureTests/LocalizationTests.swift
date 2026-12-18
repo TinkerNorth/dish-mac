@@ -217,4 +217,35 @@ final class LocalizationTests: XCTestCase {
         let tests = try XCTUnwrap(script.range(of: "swift test --skip-build"), "CI must run the tests")
         XCTAssertLessThan(compile.lowerBound, tests.lowerBound, "the tables must exist before the tests read them")
     }
+
+    func testAppIntentsCatalogHasSixLocaleParityAndNoOrphans() throws {
+        let intentsDir = "Sources/Dish/Intents"
+        let intentsCatalogPath = "Sources/Dish/Resources/AppIntents.xcstrings"
+        let regex = try NSRegularExpression(pattern: #"LocalizedStringResource\(\s*"((?:[^"\\]|\\.)*)""#)
+        var usedIntentKeys: Set<String> = []
+        for file in RepoFiles.swiftFiles(under: intentsDir) {
+            let source = try RepoFiles.read(file)
+            for match in regex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+                if let range = Range(match.range(at: 1), in: source) {
+                    usedIntentKeys.insert(String(source[range]))
+                }
+            }
+        }
+        let (intentSourceLang, intentEntries) = try Self.parseCatalog(RepoFiles.read(intentsCatalogPath))
+        XCTAssertEqual(intentSourceLang, "en")
+        let catalogKeys = Set(intentEntries.map(\.key))
+        XCTAssertGreaterThan(usedIntentKeys.count, 10, "AppIntents must localize its static titles and descriptions")
+        XCTAssertEqual(usedIntentKeys.subtracting(catalogKeys).sorted(), [], "AppIntents keys missing from AppIntents.xcstrings")
+        XCTAssertEqual(catalogKeys.subtracting(usedIntentKeys).sorted(), [], "orphan keys in AppIntents.xcstrings")
+        for entry in intentEntries {
+            XCTAssertEqual(Self.languages.subtracting(entry.languages).sorted(), [], "\(entry.key) lacks languages in AppIntents.xcstrings")
+            XCTAssertEqual(Set(entry.states), ["translated"], entry.key)
+            let expected = Self.specifiers(in: entry.key)
+            for (code, value) in entry.plain {
+                XCTAssertFalse(value.isEmpty, "\(entry.key) is blank in \(code)")
+                XCTAssertFalse(value.contains("—") || value.contains("!"), "\(entry.key) in \(code) breaks copy tone")
+                XCTAssertEqual(Self.specifiers(in: value), expected, "\(entry.key) in \(code)")
+            }
+        }
+    }
 }

@@ -33,7 +33,7 @@ struct SettingsPage: View {
                 AppearanceSection(state: state)
                 ForwardedFeaturesSection(state: state)
                 PowerAndScreenSection(state: state)
-                PlatformAndInputSection()
+                PlatformAndInputSection(state: state)
                 UpdatesAndControllerDbSection(state: state)
                 SetupAndHelpSection(state: state, openSetup: openSetup, push: push)
                 DiagnosticsAndSupportSection(state: state, push: push)

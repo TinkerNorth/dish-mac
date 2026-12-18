@@ -149,4 +149,29 @@ final class ShellMappersTests: XCTestCase {
             XCTFail("PC detail carries the dashboard's line")
         }
     }
+
+    func testToolbarSubtitleCollapsedTooltipsAndDockMenuState() {
+        let live = ConnectionSummary(id: "a", name: "Den", live: .connected, boundSlotId: "p1", boundSlotIds: ["p1"])
+        let state = shellState(NavigationState(), inputs(wake: WakeState(streamingSlotCount: 1), connections: [live]))
+        XCTAssertEqual(state.subtitle, "Den · 1 of 1 online")
+        XCTAssertEqual(state.top.map(\.collapsedHelp), ["Home (⌘1)", "Controllers (⌘2)", "Connections (⌘3)"])
+        XCTAssertEqual(state.footer.map(\.collapsedHelp), ["Settings (⌘4)"])
+        XCTAssertEqual(state.setUpCollapsedHelp, "Set up (⌘N)")
+        XCTAssertEqual(state.pill?.help, L10n.app.liveSessionsTooltip)
+
+        let unstable = ConnectionSummary(id: "b", name: "Loft", live: .unstable, boundSlotId: "p2", boundSlotIds: ["p2"])
+        let dock = dockMenuState(connections: [live, unstable], slots: [], mic: .live, isScanning: false)
+        XCTAssertEqual(dock.troubledReconnects.map(\.title), ["Reconnect Loft"])
+        XCTAssertEqual(dock.stopStreamingTitle, "Stop streaming")
+        XCTAssertEqual(dock.micToggleTitle, "Mute Microphone")
+        XCTAssertTrue(dock.scanEnabled)
+    }
+
+    func testRestoredRootDestinationClampsToRootPlaces() {
+        XCTAssertEqual(restoredRootDestination(storedRawValue: "connections", state: NavigationState()), .connections)
+        XCTAssertNil(restoredRootDestination(storedRawValue: "home", state: NavigationState()))
+        XCTAssertNil(restoredRootDestination(storedRawValue: "invalid", state: NavigationState()))
+        XCTAssertNil(restoredRootDestination(storedRawValue: "settings", state: NavigationState(path: [.diagnostics])))
+        XCTAssertNil(restoredRootDestination(storedRawValue: "settings", state: NavigationState(showingWelcome: true)))
+    }
 }

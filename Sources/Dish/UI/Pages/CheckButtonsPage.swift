@@ -24,6 +24,9 @@ struct CheckButtonsPage: View {
             }
             .dishReadingColumn()
         }
+        .sensoryFeedback(.success, trigger: state.captureStep) { previous, current in
+            isButtonCaptureAdvance(from: previous, to: current)
+        }
         .onAppear { model.pageAppeared(.checkButtons(slotId: slotId)) }
         .onDisappear { model.pageDisappeared(.checkButtons(slotId: slotId)) }
     }

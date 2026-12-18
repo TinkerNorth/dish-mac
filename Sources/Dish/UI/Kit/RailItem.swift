@@ -10,6 +10,7 @@ import SwiftUI
 struct RailItem<Glyph: View>: View {
 
     let label: String
+    var collapsedHelp: String?
     let active: Bool
     let collapsed: Bool
     let badge: Color?
@@ -34,7 +35,7 @@ struct RailItem<Glyph: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DishWashButtonStyle())
-        .help(collapsed ? label : "")
+        .help(collapsed ? (collapsedHelp ?? label) : "")
         .accessibilityLabel(label)
     }
 

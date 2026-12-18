@@ -200,7 +200,25 @@ struct FocusedCardTarget {
     let groups: [CardCommandGroup]
     /// True on a card grid where File › Open ⌘O opens the card; false on detail pages already open.
     let canOpen: Bool
+    /// Text copied by Edit › Copy (⌘C) when this card or detail view is focused.
+    let copyableText: String?
     let perform: @MainActor (CardCommandKind) -> Void
+
+    init(
+        id: String,
+        kind: Kind,
+        groups: [CardCommandGroup],
+        canOpen: Bool,
+        copyableText: String? = nil,
+        perform: @escaping @MainActor (CardCommandKind) -> Void
+    ) {
+        self.id = id
+        self.kind = kind
+        self.groups = groups
+        self.canOpen = canOpen
+        self.copyableText = copyableText
+        self.perform = perform
+    }
 
     private var offeredKinds: Set<CardCommandKind> {
         Set(groups.flatMap(\.items).map(\.kind))

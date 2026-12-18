@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import AppKit
 import DishEngine
 import SwiftUI
 
@@ -14,6 +15,7 @@ struct ShellCommands: Commands {
 
     let model: AppModel
     let navigation: NavigationStore
+    let notifications: DishNotificationCenter
     let show: (ExternalRequest) -> Void
     var openCustom: (() -> Void)?
     @FocusedValue(\.focusedCardTarget) private var focusedCard
@@ -45,6 +47,18 @@ struct ShellCommands: Commands {
             Button(words.openMenu) { run(.open) }
                 .keyboardShortcut("o", modifiers: .command)
                 .disabled(!(focusedCard?.offers(.open) ?? false))
+        }
+        CommandGroup(replacing: .pasteboard) {
+            Button(words.cutMenu) { Pasteboard.sendEditAction(#selector(NSText.cut(_:))) }
+                .keyboardShortcut("x", modifiers: .command)
+            Button(words.copy, action: copySelectedOrFocusedCard)
+                .keyboardShortcut("c", modifiers: .command)
+            Button(words.pasteMenu) { Pasteboard.sendEditAction(#selector(NSText.paste(_:))) }
+                .keyboardShortcut("v", modifiers: .command)
+            Button(words.deleteMenu) { Pasteboard.sendEditAction(#selector(NSText.delete(_:))) }
+            Divider()
+            Button(words.selectAllMenu) { Pasteboard.sendEditAction(#selector(NSResponder.selectAll(_:))) }
+                .keyboardShortcut("a", modifiers: .command)
         }
         CommandGroup(before: .sidebar) {
             Button(words.home) { show(.showDestination(.home)) }
@@ -131,5 +145,12 @@ struct ShellCommands: Commands {
 
     private func run(_ command: CardCommandKind) {
         focusedCard?.perform(command)
+    }
+
+    private func copySelectedOrFocusedCard() {
+        let fallback = focusedCard?.copyableText
+        if Pasteboard.copySelectedOrFallback(fallback), let copied = fallback {
+            notifications.info(title: words.copiedToast(copied), key: "copy.card")
+        }
     }
 }

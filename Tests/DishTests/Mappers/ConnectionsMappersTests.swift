@@ -328,4 +328,23 @@ final class ConnectionsMappersTests: XCTestCase {
         XCTAssertEqual(pairedPinState.paired?.moonlightPin?.hostId, moonDisc.id)
         XCTAssertNil(pairedPinState.orphanMoonlightPin)
     }
+
+    func testSearchQueryFiltersPairedAndFoundPcsAndShowsCalmEmptyState() {
+        let pairedSat = satellite(.connected, name: "Den")
+        let pairedMoon = host(live: .ready)
+        let discoveredSat = ConnectionSummary(id: desk.id, name: "Desk", address: desk.ip, live: .found, boundSlotId: nil)
+        var queryInputs = inputs([pairedSat, pairedMoon], facts: facts(), discovered: [discoveredSat])
+        queryInputs.searchQuery = "10.0.0.5"
+        let matched = connectionsPageState(queryInputs)
+        XCTAssertNil(matched.paired)
+        XCTAssertEqual(matched.found?.cards.map(\.id), [discoveredSat.id])
+        XCTAssertNil(matched.searchEmpty)
+
+        queryInputs.searchQuery = "nonexistent-host"
+        let empty = connectionsPageState(queryInputs)
+        XCTAssertNil(empty.paired)
+        XCTAssertNil(empty.found)
+        XCTAssertNil(empty.zeroCanvas)
+        XCTAssertEqual(empty.searchEmpty?.title, L10n.app.noMatchingPcsTitle)
+    }
 }

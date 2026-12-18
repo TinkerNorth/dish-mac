@@ -151,4 +151,16 @@ final class PackageGraphTests: XCTestCase {
         XCTAssertTrue(manifest.contains("swiftLanguageModes: [.v6]"), "Package.swift must stay in Swift 6 language mode (D-64)")
         XCTAssertTrue(manifest.contains("platforms: [.macOS(.v14)]"), "Package.swift must target macOS 14+ (D-64)")
     }
+
+    func testBundleScriptPinsMinimumSystemVersionToMacOS14() throws {
+        let script = try RepoFiles.read("bundle.sh")
+        XCTAssertTrue(
+            script.contains("<key>LSMinimumSystemVersion</key>  <string>14.0</string>"),
+            "bundle.sh must declare LSMinimumSystemVersion 14.0 matching Package.swift"
+        )
+        XCTAssertFalse(
+            script.contains("<key>LSMinimumSystemVersion</key>  <string>13.0</string>"),
+            "bundle.sh must not carry stale macOS 13.0 floor"
+        )
+    }
 }

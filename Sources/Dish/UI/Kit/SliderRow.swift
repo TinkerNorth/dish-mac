@@ -26,6 +26,9 @@ struct SliderRow: View {
             Slider(value: position, in: 0 ... Double(maxValue), step: 1)
                 .accessibilityLabel(label)
                 .accessibilityValue(readout)
+                .sensoryFeedback(.alignment, trigger: value) { previous, current in
+                    previous != current && (current == 0 || current == maxValue || current % 5 == 0)
+                }
         }
     }
 

@@ -180,4 +180,13 @@ final class ControllersMappersTests: XCTestCase {
         let ids = [DirectOfferAction.useDirect("a"), .openSettings(settings), .stopReading("b")].map(\.id)
         XCTAssertEqual(Set(ids).count, 3)
     }
+
+    func testControllersPageBuildsRovingTilesAndRotorTitleForParityWithHome() {
+        let bound = Fix.pad(boundTo: Fix.den)
+        let state = controllersPageState(slots: [bound], surface: ControllerSurfaceFacts(), connections: [Fix.den])
+        XCTAssertEqual(state.rotorTitle, L10n.app.controllers)
+        XCTAssertEqual(state.tiles.map(\.id), [bound.id])
+        XCTAssertEqual(state.tiles.first?.copyableText, bound.name)
+        XCTAssertEqual(state.tiles.first?.commandSpec, ControllerCardCommandSpec(bound: true))
+    }
 }

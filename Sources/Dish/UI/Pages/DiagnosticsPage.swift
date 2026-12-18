@@ -12,6 +12,7 @@ struct DiagnosticsPage: View {
 
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
+    @State private var searchQuery = ""
 
     private let words = L10n.app
 
@@ -27,11 +28,12 @@ struct DiagnosticsPage: View {
                 DiagnosticsHostsSection(inspect: inspect)
                 DiagnosticsPadsSection(inspect: inspect)
                 DiagnosticsOtherDevicesSection(inspect: inspect, helpSupport: helpSupport)
-                DiagnosticsEventsSection()
+                DiagnosticsEventsSection(searchQuery: searchQuery)
             }
             .dishReadingColumn()
             .padding(.bottom, DishSize.floatingClearance)
         }
+        .searchable(text: $searchQuery, placement: .toolbar, prompt: words.searchEventsPrompt)
         .onAppear { model.pageAppeared(.diagnostics) }
         .onDisappear { model.pageDisappeared(.diagnostics) }
     }
@@ -109,13 +111,12 @@ private struct DiagnosticsOtherDevicesSection: View {
 private struct DiagnosticsEventsSection: View {
     @Environment(AppModel.self) var model
     @Environment(\.pasteboard) private var pasteboard
+    let searchQuery: String
     @State private var copied = false
     private let words = L10n.app
 
     var body: some View {
-        let events = model.diagnosticsEvents
-        let lines = diagnosticsEventLines(events, words: words)
-        let canCopy = !events.isEmpty
+        let viewState = diagnosticsEventsViewState(model.diagnosticsEvents, query: searchQuery, words: words)
         LazyVStack(alignment: .leading, spacing: DishSpace.s3) {
             HStack(spacing: DishSpace.s5) {
                 SectionHeader(title: words.events)
@@ -126,14 +127,19 @@ private struct DiagnosticsEventsSection: View {
                         .foregroundColor(DishTheme.success)
                 }
                 Button(words.copy) {
-                    pasteboard.copy(eventsTranscript(events, words: words))
+                    pasteboard.copy(viewState.transcript)
                     copied = true
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                .disabled(!canCopy)
+                .disabled(!viewState.canCopy)
             }
-            ForEach(lines) { event in
+            if let note = viewState.emptySearchNote {
+                Text(note)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+            }
+            ForEach(viewState.lines) { event in
                 Text(event.text)
                     .dishFont(.mono)
                     .foregroundColor(DishTheme.onSurface)

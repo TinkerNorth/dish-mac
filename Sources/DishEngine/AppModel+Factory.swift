@@ -7,6 +7,20 @@ import Foundation
 /// Composition-root factory helpers for `AppModel`.
 extension AppModel {
 
+    /// The dish's Moonlight identity, RSA-2048 born in the keychain: minted
+    /// off the main thread, once, and adopted by the gateway (mutual TLS) and
+    /// the manager (pairing) when it is ready. A pairing before that fails
+    /// as having no identity; a secure call presents no certificate.
+    static func mintMoonlightIdentity(into manager: MoonlightConnectionManager, gateway: MoonlightGateway) {
+        Task.detached(priority: .utility) {
+            guard let identity = MoonlightIdentityStore.loadOrCreate() else { return }
+            await MainActor.run {
+                gateway.adoptIdentity(identity)
+                manager.adoptIdentity(identity)
+            }
+        }
+    }
+
     /// A manager with no identity yet: the one a test gets, and the one the
     /// production init hands an identity once the keychain has minted it.
     static func defaultMoonlight(defaults: UserDefaults, store: ConnectionStore) -> MoonlightConnectionManager {

@@ -66,6 +66,7 @@ struct StepperRow: View {
             Stepper("", value: $value, in: range)
                 .labelsHidden()
         }
+        .sensoryFeedback(.levelChange, trigger: value)
         .settingsCard()
     }
 }

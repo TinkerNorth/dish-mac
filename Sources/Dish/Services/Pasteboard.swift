@@ -12,6 +12,24 @@ struct Pasteboard {
 
     static let system = Pasteboard { copyToGeneralPasteboard($0) }
     static let inert = Pasteboard { ignoreCopy($0) }
+
+    /// Attempts native first-responder Copy first (for text fields and selectable
+    /// text). When no text responder handles `copy:`, copies `fallback` (such as
+    /// a focused card's address or name) and returns `true`.
+    @MainActor
+    static func copySelectedOrFallback(_ fallback: String?) -> Bool {
+        if NSApplication.shared.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil) {
+            return false
+        }
+        guard let fallback, !fallback.isEmpty else { return false }
+        copyToGeneralPasteboard(fallback)
+        return true
+    }
+
+    @MainActor
+    static func sendEditAction(_ selector: Selector) {
+        NSApplication.shared.sendAction(selector, to: nil, from: nil)
+    }
 }
 
 private func copyToGeneralPasteboard(_ text: String) {

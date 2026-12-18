@@ -50,6 +50,45 @@ cp -R "$CORE_BUNDLE" "$APP/Contents/Resources/Dish_DishCore.bundle"
 # Whichever build system ran, the app ships per-language tables.
 "$PWD/scripts/compile-catalog.sh" "$APP/Contents/Resources/Dish_Dish.bundle"
 
+# AppIntents looks up `table: "AppIntents"` in the main bundle (`Contents/Resources/<lang>.lproj`).
+xcrun xcstringstool compile "$PWD/Sources/Dish/Resources/AppIntents.xcstrings" --output-directory "$APP/Contents/Resources"
+
+# Extract App Intents / Shortcuts metadata into `Contents/Resources/Metadata.appintents`
+# when the toolchain provides `appintentsmetadataprocessor` and SwiftPM emitted const values.
+if METADATA_TOOL="$(xcrun --find appintentsmetadataprocessor 2>/dev/null)"; then
+  AI_TMP="$(mktemp -d)"
+  trap 'rm -rf "$AI_TMP"' EXIT
+  BIN_DIR="$(dirname "$BIN")"
+  CONFIG_CAP="$(printf '%s' "$CONFIG" | awk '{print toupper(substr($0,1,1)) tolower(substr($0,2))}')"
+  find "$PWD/Sources/Dish" -name '*.swift' > "$AI_TMP/sources.txt"
+  if [ -d "$BIN_DIR/Dish.build" ]; then
+    find "$BIN_DIR/Dish.build" -name '*.swiftconstvalues' > "$AI_TMP/constvals.txt"
+  elif [ -d "$PWD/.build/out/Intermediates.noindex/Dish.build/${CONFIG_CAP}/Dish-p.build" ]; then
+    find "$PWD/.build/out/Intermediates.noindex/Dish.build/${CONFIG_CAP}/Dish-p.build" -name '*.swiftconstvalues' > "$AI_TMP/constvals.txt"
+  else
+    : > "$AI_TMP/constvals.txt"
+  fi
+  if [ -s "$AI_TMP/constvals.txt" ]; then
+    TOOLCHAIN_DIR="$(dirname "$(dirname "$METADATA_TOOL")")"
+    SDK_ROOT="$(xcrun --sdk macosx --show-sdk-path)"
+    XCODE_VER="$((xcodebuild -version 2>/dev/null || true) | awk '/Build version/{print $3}')"
+    ARCH="$(uname -m)"
+    "$METADATA_TOOL" \
+      --output "$APP/Contents/Resources" \
+      --toolchain-dir "$TOOLCHAIN_DIR" \
+      --module-name Dish \
+      --sdk-root "$SDK_ROOT" \
+      --xcode-version "${XCODE_VER:-16A0}" \
+      --platform-family macOS \
+      --deployment-target 14.0 \
+      --target-triple "${ARCH}-apple-macos14.0" \
+      --source-file-list "$AI_TMP/sources.txt" \
+      --swift-const-vals-list "$AI_TMP/constvals.txt" \
+      --no-app-shortcuts-localization \
+      --force
+  fi
+fi
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -57,14 +96,26 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleName</key>            <string>Dish</string>
     <key>CFBundleDisplayName</key>     <string>Dish</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleIdentifier</key>      <string>com.tinkernorth.dish.mac</string>
     <key>CFBundleVersion</key>         <string>${VERSION}</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleExecutable</key>      <string>Dish</string>
     <key>CFBundleIconFile</key>        <string>Dish</string>
     <key>CFBundlePackageType</key>     <string>APPL</string>
-    <key>LSMinimumSystemVersion</key>  <string>13.0</string>
+    <key>LSMinimumSystemVersion</key>  <string>14.0</string>
     <key>NSHighResolutionCapable</key> <true/>
+    <key>CFBundleURLTypes</key>
+        <array>
+            <dict>
+                <key>CFBundleURLName</key>
+                <string>com.tinkernorth.dish.mac</string>
+                <key>CFBundleURLSchemes</key>
+                <array>
+                    <string>dish</string>
+                </array>
+            </dict>
+        </array>
     <key>NSLocalNetworkUsageDescription</key>
         <string>Dish discovers Satellite servers on your local network.</string>
     <key>NSMicrophoneUsageDescription</key>

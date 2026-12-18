@@ -18,6 +18,7 @@ import SwiftUI
 struct DishSpinner: View {
 
     var size: CGFloat = 16
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rotate = false
 
     var body: some View {
@@ -29,11 +30,18 @@ struct DishSpinner: View {
             Circle()
                 .trim(from: 0, to: arcFraction)
                 .stroke(DishTheme.primary, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                .rotationEffect(.degrees(rotate ? 360 : 0))
-                .animation(.linear(duration: 1.2).repeatForever(autoreverses: false), value: rotate)
+                .rotationEffect(.degrees(reduceMotion ? -90 : (rotate ? 360 : 0)))
+                .animation(reduceMotion ? nil : .linear(duration: 1.2).repeatForever(autoreverses: false), value: rotate)
         }
         .frame(width: size, height: size)
-        .onAppear { rotate = true }
+        .onAppear {
+            if !reduceMotion {
+                rotate = true
+            }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            rotate = !reduced
+        }
         .accessibilityLabel(L10n.app.loading)
     }
 }
@@ -43,8 +51,34 @@ struct DishSpinner: View {
 struct DishDots: View {
 
     var size: CGFloat = 16
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        Group {
+            if reduceMotion {
+                staticDots
+            } else {
+                animatedDots
+            }
+        }
+        .accessibilityLabel(L10n.app.working)
+    }
+
+    private var staticDots: some View {
+        let scale = size / 64.0
+        let diameter = scale * 10.0
+        return HStack(spacing: scale * 6.0) {
+            ForEach(0 ..< 3, id: \.self) { index in
+                Circle()
+                    .fill(DishTheme.primary)
+                    .frame(width: diameter, height: diameter)
+                    .opacity(0.45 + 0.25 * Double(index))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+
+    private var animatedDots: some View {
         TimelineView(.animation) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let scale = size / 64.0
@@ -62,7 +96,6 @@ struct DishDots: View {
             }
             .frame(width: size, height: size)
         }
-        .accessibilityLabel(L10n.app.working)
     }
 }
 
@@ -71,6 +104,7 @@ struct DishDots: View {
 struct DishBar: View {
 
     var width: CGFloat = 240
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var height: CGFloat {
         width * (16.0 / 240.0)
@@ -85,23 +119,33 @@ struct DishBar: View {
     }
 
     var body: some View {
-        TimelineView(.animation) { timeline in
-            let now = timeline.date.timeIntervalSinceReferenceDate
-            let phase = CGFloat(now.truncatingRemainder(dividingBy: 1.4) / 1.4)
-            let offset = -sliderWidth + (width + sliderWidth) * phase
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: trackHeight / 2)
-                    .fill(DishTheme.barTrack)
-                    .frame(width: width, height: trackHeight)
-                RoundedRectangle(cornerRadius: trackHeight / 2)
-                    .fill(DishTheme.primary)
-                    .frame(width: sliderWidth, height: trackHeight)
-                    .offset(x: offset)
+        Group {
+            if reduceMotion {
+                barTrack(offset: (width - sliderWidth) / 2)
+            } else {
+                TimelineView(.animation) { timeline in
+                    let now = timeline.date.timeIntervalSinceReferenceDate
+                    let phase = CGFloat(now.truncatingRemainder(dividingBy: 1.4) / 1.4)
+                    let offset = -sliderWidth + (width + sliderWidth) * phase
+                    barTrack(offset: offset)
+                }
             }
-            .frame(width: width, height: height, alignment: .leading)
-            .clipped()
         }
         .accessibilityLabel(L10n.app.loading)
+    }
+
+    private func barTrack(offset: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: trackHeight / 2)
+                .fill(DishTheme.barTrack)
+                .frame(width: width, height: trackHeight)
+            RoundedRectangle(cornerRadius: trackHeight / 2)
+                .fill(DishTheme.primary)
+                .frame(width: sliderWidth, height: trackHeight)
+                .offset(x: offset)
+        }
+        .frame(width: width, height: height, alignment: .leading)
+        .clipped()
     }
 }
 
@@ -113,15 +157,16 @@ struct DishCrawl<Content: View>: View {
     let running: Bool
     var periodSeconds = 1.2
     @ViewBuilder let content: (CGFloat) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: !running)) { timeline in
+        TimelineView(.animation(minimumInterval: nil, paused: !running || reduceMotion)) { timeline in
             content(share(at: timeline.date.timeIntervalSinceReferenceDate))
         }
     }
 
     private func share(at seconds: TimeInterval) -> CGFloat {
-        guard running else { return 0 }
+        guard running, !reduceMotion else { return 0 }
         return CGFloat(seconds.truncatingRemainder(dividingBy: periodSeconds) / periodSeconds)
     }
 }

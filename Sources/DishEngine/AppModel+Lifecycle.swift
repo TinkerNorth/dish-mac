@@ -2,7 +2,29 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishCore
 import Foundation
+
+/// Live health snapshot observed by app-level background services (Dock badge,
+/// system notifications) even while the main window is closed to background.
+package struct LiveHealthSnapshot: Equatable {
+    package let windowVisible: Bool
+    package let connections: [ConnectionSummary]
+    package let slots: [ControllerSlot]
+    package let update: UpdateStatus
+
+    package init(
+        windowVisible: Bool,
+        connections: [ConnectionSummary],
+        slots: [ControllerSlot],
+        update: UpdateStatus
+    ) {
+        self.windowVisible = windowVisible
+        self.connections = connections
+        self.slots = slots
+        self.update = update
+    }
+}
 
 /// Foreground screens that govern continuous LAN discovery policy (D-83).
 package enum DiscoverySurface: Hashable {
@@ -24,6 +46,19 @@ package extension AppModel {
         lidWatch.lidPausedStreaming.eraseToAnyPublisher()
     }
 
+    /// Emits whenever window visibility, connections, slots, or update status change.
+    var liveHealthPublisher: AnyPublisher<LiveHealthSnapshot, Never> {
+        Publishers.CombineLatest4(
+            windowVisibleSubject,
+            hub.connectionsPublisher,
+            slotsSubject,
+            updates.statePublisher
+        )
+        .map { LiveHealthSnapshot(windowVisible: $0, connections: $1, slots: $2, update: $3) }
+        .removeDuplicates()
+        .eraseToAnyPublisher()
+    }
+
     func windowAppeared() {
         setWindowVisible(true)
     }
@@ -35,6 +70,7 @@ package extension AppModel {
     func setWindowVisible(_ visible: Bool) {
         guard foregroundWindowVisible != visible else { return }
         foregroundWindowVisible = visible
+        windowVisibleSubject.send(visible)
         syncForegroundDiscovery()
     }
 
@@ -103,6 +139,7 @@ package extension AppModel {
     }
 
     internal func handleDidBecomeActive() {
+        refreshLoginItemStatus()
         input.paths.recheckInputMonitoring()
         recheckLocalNetworkDenialRecovery()
     }

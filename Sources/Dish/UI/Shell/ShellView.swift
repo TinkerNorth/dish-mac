@@ -11,6 +11,8 @@ struct ShellView: View {
 
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
+    @SceneStorage("dish.rootDestination") private var storedDestination = Destination.home.rawValue
+    @State private var restoredDestination = false
     /// The bundled third-party notice, read once at launch.
     let licenseNotice: String?
 
@@ -42,6 +44,8 @@ struct ShellView: View {
             if state.customConnection.isPresented {
                 CustomConnectionOverlay(
                     initialIsMoonlight: state.customConnection.proto == .moonlight,
+                    initialAddress: state.customConnection.initialAddress,
+                    initialUdpPort: state.customConnection.initialUdpPort,
                     makeVisual: { isMoonlight, address, isSubmitting in
                         customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
                     },
@@ -52,8 +56,14 @@ struct ShellView: View {
                 )
             }
         }
-        .onAppear { model.windowAppeared() }
+        .onAppear {
+            model.windowAppeared()
+            restoreDestinationIfNeeded()
+        }
         .onDisappear { model.windowDisappeared() }
+        .onChange(of: navigation.state.destination) { _, next in
+            storedDestination = next.rawValue
+        }
         .onMeasuredWidthChange { width in
             updateWindowWidth(width)
         }
@@ -64,15 +74,35 @@ struct ShellView: View {
             RailView(state: state, select: select, setUp: openSetup)
                 .navigationSplitViewColumnWidth(min: railWidth, ideal: railWidth, max: railWidth)
         } detail: {
-            VStack(alignment: .leading, spacing: 0) {
-                ShellHeader(state: state, backLabel: words.back, actions: headerActions)
-                NavigationStack(path: navigation.path) {
-                    root
-                        .shellPage()
-                        .navigationDestination(for: Page.self, destination: pushed)
-                }
+            NavigationStack(path: navigation.path) {
+                root
+                    .shellPage()
+                    .navigationDestination(for: Page.self, destination: pushed)
             }
             .background(DishTheme.background)
+            .navigationTitle(state.title)
+            .navigationSubtitle(state.subtitle)
+            .toolbar {
+                if state.showsBack {
+                    ToolbarItem(placement: .navigation) {
+                        Button(action: back) {
+                            Image(systemName: "chevron.left")
+                        }
+                        .help(words.back)
+                        .accessibilityLabel(words.back)
+                    }
+                }
+                if let pill = state.pill {
+                    ToolbarItem(placement: .automatic) {
+                        StreamingPill(state: pill, actions: headerActions)
+                    }
+                }
+                if let mic = state.mic {
+                    ToolbarItem(placement: .automatic) {
+                        MicChip(state: mic, toggle: model.toggleAllMics)
+                    }
+                }
+            }
         }
         .overlay(alignment: .bottom) {
             NotificationOverlay()
@@ -128,6 +158,14 @@ struct ShellView: View {
 
     private func updateWindowWidth(_ width: CGFloat) {
         navigation.send(.windowMetricsChanged(windowWidth: width, cardWidth: DishSize.desktopCardWidth))
+    }
+
+    private func restoreDestinationIfNeeded() {
+        guard !restoredDestination else { return }
+        restoredDestination = true
+        if let destination = restoredRootDestination(storedRawValue: storedDestination, state: navigation.state) {
+            navigation.send(.select(destination))
+        }
     }
 
     private func select(_ destination: Destination) {

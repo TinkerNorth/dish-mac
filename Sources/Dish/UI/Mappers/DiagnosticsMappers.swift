@@ -477,11 +477,15 @@ func diagnosticsPadCards(
 
 func diagnosticsEventLines(
     _ events: [DiagnosticsEvent],
+    query: String = "",
     locale: Locale = .current,
     timeZone: TimeZone = .current,
     words: L10n = .app
 ) -> [DiagnosticsEventLine] {
-    recentEvents(events).map { event in
+    let lines = recentEvents(events).map { event in
         DiagnosticsEventLine(id: event.id, text: eventLine(event, locale: locale, timeZone: timeZone, words: words))
     }
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return lines }
+    return lines.filter { $0.text.localizedCaseInsensitiveContains(trimmed) }
 }

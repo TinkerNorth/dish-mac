@@ -56,4 +56,16 @@ final class BindingOverlayMappersTests: XCTestCase {
         XCTAssertNil(padGone.cancel)
         XCTAssertEqual(padGone.close, "Close")
     }
+
+    func testApplyFeedbackOutcomeMapsSuccessErrorAndSilenceCleanly() {
+        XCTAssertEqual(applyFeedbackOutcome(.idle), .none)
+        XCTAssertEqual(applyFeedbackOutcome(.running(.binding)), .none)
+        XCTAssertEqual(applyFeedbackOutcome(.failed(.cancelled)), .none)
+        XCTAssertEqual(applyFeedbackOutcome(.done), .succeeded)
+        XCTAssertEqual(applyFeedbackOutcome(.failed(.rejected)), .failed)
+        XCTAssertEqual(applyFeedbackOutcome(.failed(.hostUnreachable)), .failed)
+        XCTAssertNil(sensoryFeedbackForApply(.none))
+        XCTAssertEqual(sensoryFeedbackForApply(.succeeded), .success)
+        XCTAssertEqual(sensoryFeedbackForApply(.failed), .error)
+    }
 }

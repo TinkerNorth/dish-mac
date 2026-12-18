@@ -11,8 +11,10 @@ import SwiftUI
 /// Configure binding; after the pads, the ones Dish could read directly
 /// once the user asks.
 struct ControllersPageState: Equatable {
+    let rotorTitle: String
     let registering: Bool
     let content: ControllersContent
+    let tiles: [HomeControllerCardModel]
     let offers: [DirectOfferCardState]
     let footer: TelemetryFooterState
 }
@@ -71,14 +73,25 @@ struct MicToggleState: Equatable {
 func controllersPageState(
     slots: [ControllerSlot],
     surface: ControllerSurfaceFacts,
+    connections: [ConnectionSummary] = [],
+    micPermitted: Bool = true,
     words: L10n = .app
 ) -> ControllersPageState {
     let cards = slots.map { controllerCard($0, surface.telemetry, path: surface.inputPaths[$0.id], words: words) }
+    let homeInputs = HomeInputs(
+        slots: slots,
+        connections: connections,
+        surface: surface,
+        micPermitted: micPermitted
+    )
+    let tiles = slots.map { homeControllerCard($0, inputs: homeInputs, words: words) }
     let offers = surface.directOffers.map { directOfferCard($0, words: words) }
     let nothing = cards.isEmpty && offers.isEmpty
     return ControllersPageState(
+        rotorTitle: words.controllers,
         registering: surface.controllerRegistering,
         content: nothing ? .empty(title: words.noControllersConnected, body: words.plugOneIn) : .cards(cards),
+        tiles: tiles,
         offers: offers,
         footer: telemetryFooter(surface.telemetry, words: words)
     )

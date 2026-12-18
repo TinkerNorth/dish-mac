@@ -24,6 +24,7 @@ package final class AppModel {
     package let settings: FeatureSettings
     package let theme: ThemePreferenceStore
     package let background: BackgroundPreferenceStore
+    package let menuBar: MenuBarPreferenceStore
     package let keepAwake: KeepAwakePreferenceStore
     package let updatePreferences: UpdatePreferenceStore
     package let updates: UpdateChecker
@@ -61,6 +62,7 @@ package final class AppModel {
     /// The Mac's model and macOS, for the issue match and the bundle.
     let machine: HostMachine
     let appVersion: String
+    let loginItem: any LoginItemGateway
 
     package private(set) var slots: [ControllerSlot] = [] {
         didSet { slotsSubject.send(slots) }
@@ -130,6 +132,7 @@ package final class AppModel {
     package internal(set) var reportPreparationFacts = ReportPreparationState.idle
 
     @ObservationIgnored let slotsSubject = CurrentValueSubject<[ControllerSlot], Never>([])
+    @ObservationIgnored let windowVisibleSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let boundPreferencesSubject = CurrentValueSubject<[String: SlotPreferences], Never>([:])
 
     /// Thread-safe mirror of `settings` for the callback threads.
@@ -167,7 +170,8 @@ package final class AppModel {
         lifecycle: LifecycleSignals,
         appVersion: String,
         crashLog: CrashLog,
-        crashUploader: CrashUploader
+        crashUploader: CrashUploader,
+        loginItem: (any LoginItemGateway)? = nil
     ) {
         let store = ConnectionStore()
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
@@ -188,23 +192,10 @@ package final class AppModel {
             hidCapture: IOKitHidReportCapture(),
             controllerDbGateway: Self.controllerDbClient(),
             controllerDbCache: .live(),
-            deviceConditions: .live
+            deviceConditions: .live,
+            loginItem: loginItem
         )
         Self.mintMoonlightIdentity(into: moonlight, gateway: gateway)
-    }
-
-    /// The dish's Moonlight identity, RSA-2048 born in the keychain: minted
-    /// off the main thread, once, and adopted by the gateway (mutual TLS) and
-    /// the manager (pairing) when it is ready. A pairing before that fails
-    /// as having no identity; a secure call presents no certificate.
-    private static func mintMoonlightIdentity(into manager: MoonlightConnectionManager, gateway: MoonlightGateway) {
-        Task.detached(priority: .utility) {
-            guard let identity = MoonlightIdentityStore.loadOrCreate() else { return }
-            await MainActor.run {
-                gateway.adoptIdentity(identity)
-                manager.adoptIdentity(identity)
-            }
-        }
     }
 
     init(
@@ -227,7 +218,8 @@ package final class AppModel {
         controllerDbGateway: ControllerDbGateway? = nil,
         controllerDbCache: ControllerDbCache? = nil,
         machine: HostMachine = .current(),
-        deviceConditions: DeviceConditionsReading = .none
+        deviceConditions: DeviceConditionsReading = .none,
+        loginItem: (any LoginItemGateway)? = nil
     ) {
         let wifi = WifiConnectionManager(store: store, approvalPolling: approvalPolling, discovery: discovery)
         let moonlight = moonlight ?? Self.defaultMoonlight(defaults: defaults, store: store)
@@ -246,7 +238,15 @@ package final class AppModel {
         (self.controllerDb, controllerDbPreferences, self.machine, self.appVersion, self.crashLog) = (
             controllerDb, prefs.controllerDb, machine, appVersion, crashLog
         )
-        (device, textSize, settings, theme, background) = (prefs.device, prefs.textSize, prefs.settings, prefs.theme, prefs.background)
+        (device, textSize, settings, theme, background, menuBar) = (
+            prefs.device,
+            prefs.textSize,
+            prefs.settings,
+            prefs.theme,
+            prefs.background,
+            prefs.menuBar
+        )
+        self.loginItem = loginItem ?? NoopLoginItemGateway()
         (keepAwake, updatePreferences, slotPreferences, deadzonePreferences) = (
             prefs.keepAwake,
             prefs.updates,
@@ -289,6 +289,7 @@ package final class AppModel {
         observeEvents()
         observePairing()
         observeShellFacts()
+        refreshLoginItemStatus()
         observeDiscoveryLifecycle()
         installLifecycleHandling(lifecycle)
         if store.onboarding.localNetworkPrimed {

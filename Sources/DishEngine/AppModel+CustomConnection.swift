@@ -34,23 +34,39 @@ package struct CustomConnectionSheetState: Equatable, Sendable {
     package var isPresented = false
     package var proto: CustomConnectionProtocol = .satellite
     package var isSubmitting = false
+    package var initialAddress = ""
+    package var initialUdpPort = ""
 
     package init(
         isPresented: Bool = false,
         proto: CustomConnectionProtocol = .satellite,
-        isSubmitting: Bool = false
+        isSubmitting: Bool = false,
+        initialAddress: String = "",
+        initialUdpPort: String = ""
     ) {
         self.isPresented = isPresented
         self.proto = proto
         self.isSubmitting = isSubmitting
+        self.initialAddress = initialAddress
+        self.initialUdpPort = initialUdpPort
     }
 }
 
 package extension AppModel {
 
-    func openCustomConnection(proto: CustomConnectionProtocol = .satellite) {
+    func openCustomConnection(
+        proto: CustomConnectionProtocol = .satellite,
+        initialAddress: String = "",
+        initialUdpPort: String = ""
+    ) {
         cancelCustomConnection()
-        customConnectionSheet = CustomConnectionSheetState(isPresented: true, proto: proto, isSubmitting: false)
+        customConnectionSheet = CustomConnectionSheetState(
+            isPresented: true,
+            proto: proto,
+            isSubmitting: false,
+            initialAddress: initialAddress,
+            initialUdpPort: initialUdpPort
+        )
     }
 
     func dismissCustomConnection() {

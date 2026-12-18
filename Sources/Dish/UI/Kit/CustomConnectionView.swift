@@ -33,6 +33,8 @@ struct CustomConnectionFormVisual: Equatable {
 struct CustomConnectionFormCard: View {
 
     let initialIsMoonlight: Bool
+    var initialAddress = ""
+    var initialUdpPort = ""
     let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
     let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
     let onCancel: () -> Void
@@ -41,6 +43,8 @@ struct CustomConnectionFormCard: View {
     var body: some View {
         CustomConnectionFormSession(
             initialIsMoonlight: initialIsMoonlight,
+            initialAddress: initialAddress,
+            initialUdpPort: initialUdpPort,
             makeVisual: makeVisual,
             submit: submit,
             onCancel: onCancel,
@@ -60,6 +64,8 @@ struct CustomConnectionFormCard: View {
 struct CustomConnectionOverlay: View {
 
     let initialIsMoonlight: Bool
+    var initialAddress = ""
+    var initialUdpPort = ""
     let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
     let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
     let onCancel: () -> Void
@@ -100,6 +106,8 @@ struct CustomConnectionOverlay: View {
     private var session: some View {
         CustomConnectionFormSession(
             initialIsMoonlight: initialIsMoonlight,
+            initialAddress: initialAddress,
+            initialUdpPort: initialUdpPort,
             makeVisual: makeVisual,
             submit: submit,
             onCancel: onCancel,
@@ -116,15 +124,17 @@ private struct CustomConnectionFormSession: View {
     let onSuccess: (() -> Void)?
 
     @State private var isMoonlight: Bool
-    @State private var address = ""
-    @State private var udpPort = ""
-    @State private var advancedExpanded = false
+    @State private var address: String
+    @State private var udpPort: String
+    @State private var advancedExpanded: Bool
     @State private var isSubmitting = false
     @State private var errorMessage: String?
     @State private var submitTask: Task<Void, Never>?
 
     init(
         initialIsMoonlight: Bool,
+        initialAddress: String = "",
+        initialUdpPort: String = "",
         makeVisual: @escaping (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual,
         submit: @escaping @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult,
         onCancel: @escaping () -> Void,
@@ -136,6 +146,9 @@ private struct CustomConnectionFormSession: View {
         self.onCancel = onCancel
         self.onSuccess = onSuccess
         _isMoonlight = State(initialValue: initialIsMoonlight)
+        _address = State(initialValue: initialAddress)
+        _udpPort = State(initialValue: initialUdpPort)
+        _advancedExpanded = State(initialValue: !initialUdpPort.isEmpty)
     }
 
     private var visual: CustomConnectionFormVisual {

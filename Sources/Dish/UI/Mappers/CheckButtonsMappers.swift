@@ -11,6 +11,16 @@ import SwiftUI
 /// desktops' note on where it is stored.
 struct CheckButtonsPageState: Equatable {
     let content: CheckButtonsContent
+    let captureStep: Int
+
+    init(content: CheckButtonsContent, captureStep: Int = 0) {
+        self.content = content
+        self.captureStep = captureStep
+    }
+}
+
+func isButtonCaptureAdvance(from previous: Int, to next: Int) -> Bool {
+    next > previous
 }
 
 enum CheckButtonsContent: Equatable {
@@ -50,7 +60,10 @@ func checkButtonsPageState(slotId: String, buttonCheck: ButtonCheckFacts?, words
     case .notRemappable:
         return CheckButtonsPageState(content: .notRemappable(title: words.notRemappable, body: words.notRemappableBody))
     case let .walking(walk):
-        return CheckButtonsPageState(content: .walking(checkButtonsWalk(walk, name: check.name, words: words)))
+        return CheckButtonsPageState(
+            content: .walking(checkButtonsWalk(walk, name: check.name, words: words)),
+            captureStep: walk.stepIndex
+        )
     }
 }
 

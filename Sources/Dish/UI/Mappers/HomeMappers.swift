@@ -43,10 +43,11 @@ enum HomeEmptyPcBanner: Equatable {
 }
 
 /// Pure model for one 340 pt Mac controller card (C1–C31, mac.md).
-struct HomeControllerCardModel: Identifiable {
+struct HomeControllerCardModel: Identifiable, Equatable {
     let id: String
     let name: String
     let statusSummary: String
+    let copyableText: String
     let visual: ControllerTileVisual
     let commandSpec: ControllerCardCommandSpec
     let boundConnectionId: String?
@@ -210,7 +211,9 @@ func homeControllerCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n 
         emulateTone: isBound ? DishTheme.onSurface : DishTheme.muted,
         ratesLabel: words.ratesLabel,
         padRate: padHz,
+        padRateHelp: words.controllerReportRateHelp,
         motionRate: motionHz,
+        motionRateHelp: words.motionReportRateHelp,
         keyAction: diagnosis.keyAction,
         configureLabel: words.configureBinding,
         showsConfigure: isBound,
@@ -220,6 +223,7 @@ func homeControllerCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n 
         id: slot.id,
         name: slot.name,
         statusSummary: "\(slot.name), \(diagnosis.statusText)",
+        copyableText: slot.name,
         visual: visual,
         commandSpec: diagnosis.commandSpec,
         boundConnectionId: slot.boundConnectionId,

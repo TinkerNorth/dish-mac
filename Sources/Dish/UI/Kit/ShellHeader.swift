@@ -104,6 +104,7 @@ struct StreamingPill: View {
             .overlay(Capsule(style: .continuous).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
         }
         .buttonStyle(DishWashButtonStyle(cornerRadius: DishRadius.pill))
+        .help(state.help)
         .accessibilityLabel(state.text)
         .popover(isPresented: $popoverPresented, arrowEdge: .bottom) {
             LiveSessionPopover(state: state, actions: actions) {
