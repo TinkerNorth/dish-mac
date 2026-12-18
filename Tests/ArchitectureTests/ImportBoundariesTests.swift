@@ -33,8 +33,8 @@ final class ImportBoundariesTests: XCTestCase {
         Layer(
             directory: "Sources/Dish",
             allowed: [
-                "Foundation", "Combine", "Observation", "SwiftUI", "AppKit", "UserNotifications", "DishCore", "DishEngine",
-                "DishKernel", "DishCrashUpload", "DishTokens"
+                "Foundation", "Combine", "Observation", "SwiftUI", "AppKit", "UserNotifications", "ServiceManagement", "AppIntents",
+                "DishCore", "DishEngine", "DishKernel", "DishCrashUpload", "DishTokens"
             ]
         ),
         Layer(directory: "Tests/Support/DishKernelProbes", allowed: ["Foundation", "Combine", "DishKernel"]),

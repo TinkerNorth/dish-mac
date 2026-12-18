@@ -61,6 +61,7 @@ struct SetupPageState: Equatable {
     let guarded: Bool
     /// Closing the overlay of a run that landed ends the walk.
     let landed: Bool
+    let applyFeedback: ApplyFeedbackOutcome
 }
 
 struct SetupWalkState: Equatable {
@@ -184,7 +185,8 @@ func setupPageState(_ inputs: SetupInputs, words: L10n = .app) -> SetupPageState
             keep: words.keepSettingUp
         ),
         guarded: walk.map(setupLeaveGuarded) ?? false,
-        landed: inputs.facts.binding.progress == .done
+        landed: inputs.facts.binding.progress == .done,
+        applyFeedback: applyFeedbackOutcome(inputs.facts.binding.progress)
     )
 }
 

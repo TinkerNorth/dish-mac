@@ -1,6 +1,41 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (%@)" : {
+      "comment" : "Collapsed rail tooltip combining label and keyboard shortcut.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%@)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%@)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%@)"
+          }
+        }
+      }
+    },
     "%@ (offered v%lld)" : {
       "comment" : "The settled version, then the offer when it differed.",
       "localizations" : {
@@ -524,6 +559,41 @@
         }
       }
     },
+    "%@ is not available right now." : {
+      "comment" : "Shortcuts dialog when ConnectPcIntent cannot find a PC.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ trenutno nije dostupan."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist derzeit nicht verfügbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está disponible en este momento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas disponible pour le moment."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está disponível no momento."
+          }
+        }
+      }
+    },
     "%@ is running a different Satellite version. Update both, then pair again." : {
       "comment" : "Pairing card: no protocol version both ends speak; the argument is the satellite's name.",
       "localizations" : {
@@ -800,6 +870,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ recusou a sessão: %@"
+          }
+        }
+      }
+    },
+    "%@ stopped responding" : {
+      "comment" : "Background system notification title when a live PC stops responding.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne odgovara"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ reagiert nicht mehr"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dejó de responder"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne répond plus"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ parou de responder"
           }
         }
       }
@@ -3407,6 +3512,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Endereço"
+          }
+        }
+      }
+    },
+    "Address copied" : {
+      "comment" : "Toast title after copying a PC address.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresa kopirana"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse kopiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección copiada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse copiée"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endereço copiado"
           }
         }
       }
@@ -7003,6 +7143,76 @@
         }
       }
     },
+    "Connect to a Satellite or Moonlight host by address" : {
+      "comment" : "Tooltip for Custom connection button on Connections.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poveži se sa Satellite ili Moonlight računarom putem adrese"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per Adresse mit einem Satellite- oder Moonlight-Host verbinden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectarse a un equipo Satellite o Moonlight por dirección"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter à un hôte Satellite ou Moonlight par adresse"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar a um host Satellite ou Moonlight por endereço"
+          }
+        }
+      }
+    },
+    "Connecting to %@." : {
+      "comment" : "Shortcuts dialog after ConnectPcIntent starts connecting.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Povezivanje na %@."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung zu %@ wird hergestellt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectando con %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectando a %@."
+          }
+        }
+      }
+    },
     "Connecting…" : {
       "comment" : "Status / button label while a session is opening. Maps to Android `chip_status_connecting`.",
       "localizations" : {
@@ -7629,6 +7839,111 @@
         }
       }
     },
+    "Controller microphones muted." : {
+      "comment" : "Shortcuts dialog after ToggleControllerMicIntent mutes microphones.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofoni kontrolera su utišani."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controller-Mikrofone stummgeschaltet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófonos del mando silenciados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micros de la manette coupés."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microfones do controle silenciados."
+          }
+        }
+      }
+    },
+    "Controller microphones unmuted." : {
+      "comment" : "Shortcuts dialog after ToggleControllerMicIntent unmutes microphones.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofoni kontrolera su uključeni."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controller-Mikrofone aktiviert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófonos del mando activados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micros de la manette réactivés."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microfones do controle ativados."
+          }
+        }
+      }
+    },
+    "Controller not found." : {
+      "comment" : "Calm fallback toast when a dish:// controller deep link targets an unknown ID.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontroler nije pronađen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controller nicht gefunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró el mando."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manette introuvable."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controle não encontrado."
+          }
+        }
+      }
+    },
     "Controller not recognised" : {
       "comment" : "Report category: Dish does not see or read the controller.",
       "localizations" : {
@@ -7660,6 +7975,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controle não reconhecido"
+          }
+        }
+      }
+    },
+    "Controller report rate" : {
+      "comment" : "Tooltip for controller Hz icon on controller card.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brzina izvještavanja kontrolera"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abfragerate des Controllers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frecuencia de reporte del mando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquence de rapport de la manette"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taxa de relatório do controle"
           }
         }
       }
@@ -7839,6 +8189,41 @@
         }
       }
     },
+    "Copied %@" : {
+      "comment" : "Toast title after copying a focused card value via Cmd+C.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopirano: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiado: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copié : %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiado: %@"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Button: copies the events to the clipboard.",
       "localizations" : {
@@ -7870,6 +8255,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copiar"
+          }
+        }
+      }
+    },
+    "Copy address" : {
+      "comment" : "Tooltip and accessibility label for the Copy address button on PC detail.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiraj adresu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse kopieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar dirección"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier l’adresse"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar endereço"
           }
         }
       }
@@ -8181,6 +8601,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conexão personalizada"
+          }
+        }
+      }
+    },
+    "Cut" : {
+      "comment" : "Standard Edit menu item.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izreži"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschneiden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cortar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couper"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recortar"
           }
         }
       }
@@ -8563,6 +9018,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Porta padrão 9443 para Satellite, 47989 para Moonlight"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "comment" : "Standard Edit menu item.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obriši"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Löschen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar"
           }
         }
       }
@@ -9014,6 +9504,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dish %@"
+          }
+        }
+      }
+    },
+    "Dish %@ is available" : {
+      "comment" : "Background system notification title when a new Dish update is ready.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dostupan je Dish %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish %@ ist verfügbar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish %@ está disponible"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish %@ est disponible"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Dish %@ está disponível"
           }
         }
       }
@@ -9858,6 +10383,41 @@
         }
       }
     },
+    "Dish is still running in the background. Reconnect or open Dish to check the link." : {
+      "comment" : "Background system notification body for connection trouble.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish i dalje radi u pozadini. Ponovo se povežite ili otvorite Dish da provjerite vezu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish läuft weiter im Hintergrund. Verbinden Sie sich neu oder öffnen Sie Dish, um die Verbindung zu prüfen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish sigue ejecutándose en segundo plano. Reconecte o abra Dish para comprobar la conexión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish fonctionne toujours en arrière-plan. Reconnectez-vous ou ouvrez Dish pour vérifier la liaison."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Dish continua rodando em segundo plano. Reconecte ou abra o Dish para verificar a conexão."
+          }
+        }
+      }
+    },
     "Dish keeps the session alive while the app is open." : {
       "comment" : "Help & FAQ: keeps disconnecting answer (one sentence of a paragraph).",
       "localizations" : {
@@ -10172,6 +10732,41 @@
         }
       }
     },
+    "Dish still runs in the background when the window closes. Click Dish in the Dock to open it again." : {
+      "comment" : "Calm note when menu bar icon is hidden while run-in-background is enabled.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish i dalje radi u pozadini kada se prozor zatvori. Kliknite na Dish u Docku da ga ponovo otvorite."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish läuft beim Schließen des Fensters weiter im Hintergrund. Klicken Sie im Dock auf Dish, um es wieder zu öffnen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish sigue ejecutándose en segundo plano al cerrar la ventana. Haga clic en Dish en el Dock para abrirlo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish continue de fonctionner en arrière-plan lorsque la fenêtre se ferme. Cliquez sur Dish dans le Dock pour le rouvrir."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Dish continua rodando em segundo plano ao fechar a janela. Clique no Dish no Dock para abri-lo novamente."
+          }
+        }
+      }
+    },
     "Dish turns a controller plugged into this PC into a wireless gamepad for another PC." : {
       "comment" : "Help & FAQ: what is dish answer (one sentence of a paragraph).",
       "localizations" : {
@@ -10238,6 +10833,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atualização do Dish obrigatória"
+          }
+        }
+      }
+    },
+    "Dish · Connection issues" : {
+      "comment" : "MenuBarExtra VoiceOver label while a live session has trouble.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Problemi s vezom"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Verbindungsprobleme"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Problemas de conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Problèmes de connexion"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Problemas de conexão"
+          }
+        }
+      }
+    },
+    "Dish · Streaming" : {
+      "comment" : "MenuBarExtra VoiceOver label while healthy streaming.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Striming"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Streaming"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Transmitiendo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Diffusion"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish · Transmitindo"
           }
         }
       }
@@ -14010,6 +14675,41 @@
         }
       }
     },
+    "Keep a quick status icon in the macOS menu bar." : {
+      "comment" : "Detail line under Show Dish in menu bar toggle.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drži ikonu brzog statusa u macOS traci menija."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt ein Statussymbol in der macOS-Menüleiste an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantiene un icono de estado rápido en la barra de menús de macOS."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garde une icône d’état rapide dans la barre des menus de macOS."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantém um ícone de status rápido na barra de menus do macOS."
+          }
+        }
+      }
+    },
     "Keep editing" : {
       "comment" : "Configure binding: the leave guard's way back to the page.",
       "localizations" : {
@@ -14598,6 +15298,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Última gravação"
+          }
+        }
+      }
+    },
+    "Launch Dish automatically when you sign in to this Mac." : {
+      "comment" : "Detail line under Start Dish at login toggle.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatski pokreni Dish kada se prijavite na ovaj Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet Dish automatisch, wenn Sie sich an diesem Mac anmelden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia Dish automáticamente al iniciar sesión en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre Dish automatiquement lorsque vous ouvrez une session sur ce Mac."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre o Dish automaticamente quando você entra neste Mac."
           }
         }
       }
@@ -16768,6 +17503,41 @@
         }
       }
     },
+    "Motion sensor report rate" : {
+      "comment" : "Tooltip for gyroscope Hz icon on controller card.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brzina izvještavanja senzora pokreta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abfragerate des Bewegungssensors"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frecuencia de reporte del sensor de movimiento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquence de rapport du capteur de mouvement"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taxa de relatório do sensor de movimento"
+          }
+        }
+      }
+    },
     "Motion: host can’t receive" : {
       "comment" : "Gyro chip tooltip: the satellite has no motion sink for the emulated type.",
       "localizations" : {
@@ -17217,6 +17987,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mudo"
+          }
+        }
+      }
+    },
+    "Mute Microphone" : {
+      "comment" : "Menu bar and Dock menu action to mute armed microphones.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utišaj mikrofon"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon stummschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silenciar micrófono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couper le micro"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silenciar microfone"
           }
         }
       }
@@ -17813,6 +18618,41 @@
         }
       }
     },
+    "No controller microphone is armed right now." : {
+      "comment" : "Shortcuts dialog when ToggleControllerMicIntent runs with no mic armed.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trenutno nijedan mikrofon kontrolera nije aktivan."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derzeit ist kein Controller-Mikrofon aktiviert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay ningún micrófono de mando activo en este momento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun micro de manette n’est activé pour le moment."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum microfone de controle está ativo no momento."
+          }
+        }
+      }
+    },
     "No controllers bound to this PC." : {
       "localizations" : {
         "bs" : {
@@ -17912,6 +18752,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum controle ainda"
+          }
+        }
+      }
+    },
+    "No events match your search." : {
+      "comment" : "Empty state note when Diagnostics event search finds nothing.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nijedan događaj ne odgovara pretrazi."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Ereignisse entsprechen Ihrer Suche."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ningún evento coincide con su búsqueda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun événement ne correspond à votre recherche."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum evento corresponde à sua busca."
           }
         }
       }
@@ -18087,6 +18962,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum app de e-mail aceitou a mensagem."
+          }
+        }
+      }
+    },
+    "No matching PCs" : {
+      "comment" : "Empty state title when Connections search finds nothing.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nema podudarnih računara"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine passenden PCs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay PC coincidentes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun PC correspondant"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum PC correspondente"
           }
         }
       }
@@ -18408,6 +19318,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sem chave compartilhada — é preciso parear de novo"
+          }
+        }
+      }
+    },
+    "No streaming sessions are active right now." : {
+      "comment" : "Shortcuts dialog when StopStreamingIntent runs while idle.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trenutno nema aktivnih sesija emitovanja."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derzeit sind keine Streaming-Sitzungen aktiv."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay sesiones de transmisión activas en este momento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune session de diffusion n’est active pour le moment."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma sessão de transmissão está ativa no momento."
           }
         }
       }
@@ -19841,6 +20786,41 @@
         }
       }
     },
+    "Open Login Items" : {
+      "comment" : "Button opening System Settings Login Items pane.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvori stavke za prijavu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldeobjekte öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ítems de inicio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir Ouverture"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Itens de Início"
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "localizations" : {
         "bs" : {
@@ -19871,6 +20851,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir Ajustes"
+          }
+        }
+      }
+    },
+    "Open Settings to view the release details." : {
+      "comment" : "Background system notification body for an available update.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvorite Podešavanja da vidite detalje izdanja."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnen Sie die Einstellungen, um die Versionshinweise anzuzeigen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra Ajustes para ver los detalles de la versión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez les Paramètres pour consulter les détails de la version."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra as Configurações para ver os detalhes da versão."
           }
         }
       }
@@ -20084,6 +21099,41 @@
         }
       }
     },
+    "Opened %@ in Dish." : {
+      "comment" : "Shortcuts dialog after OpenDishPlaceIntent opens a destination.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvoreno: %@ u aplikaciji Dish."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in Dish geöffnet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se abrió %@ en Dish."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ouvert dans Dish."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aberto no Dish."
+          }
+        }
+      }
+    },
     "Other input devices" : {
       "comment" : "Diagnostics: the section of game devices GameController does not claim. From Android `diagnostics_ignored_inputs_header`.",
       "localizations" : {
@@ -20252,6 +21302,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O PC está ocupado"
+          }
+        }
+      }
+    },
+    "PC not found." : {
+      "comment" : "Calm fallback toast when a dish:// PC deep link targets an unknown ID.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Računar nije pronađen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC nicht gefunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró el PC."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC introuvable."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC não encontrado."
           }
         }
       }
@@ -20808,6 +21893,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pareando…"
+          }
+        }
+      }
+    },
+    "Paste" : {
+      "comment" : "Standard Edit menu item.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zalijepi"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einsetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pegar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coller"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colar"
           }
         }
       }
@@ -23146,6 +24266,41 @@
         }
       }
     },
+    "Reconnect %@" : {
+      "comment" : "Dock menu action to reconnect a troubled PC by name.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ponovo poveži %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ neu verbinden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconectar %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecter %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconectar %@"
+          }
+        }
+      }
+    },
     "Reconnect %lld PCs" : {
       "localizations" : {
         "bs" : {
@@ -25051,6 +26206,41 @@
         }
       }
     },
+    "Scan your local network for PCs (⌘R)" : {
+      "comment" : "Tooltip for Scan again button on Connections.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skeniraj lokalnu mrežu za računare (⌘R)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokales Netzwerk nach PCs durchsuchen (⌘R)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar PC en la red local (⌘R)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des PC sur votre réseau local (⌘R)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar PCs na sua rede local (⌘R)"
+          }
+        }
+      }
+    },
     "Scanning your Wi-Fi for a Satellite host." : {
       "comment" : "The setup walk: scanning your wifi for a satellite.",
       "localizations" : {
@@ -25152,6 +26342,111 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buscando…"
+          }
+        }
+      }
+    },
+    "Search PCs" : {
+      "comment" : "Toolbar search prompt on Connections.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pretraži računare"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PCs durchsuchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar PC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des PC"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar PCs"
+          }
+        }
+      }
+    },
+    "Search PCs or events" : {
+      "comment" : "Keyboard shortcut reference row for Cmd+F.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pretraži računare ili događaje"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PCs oder Ereignisse durchsuchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar PC o eventos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des PC ou des événements"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar PCs ou eventos"
+          }
+        }
+      }
+    },
+    "Search events" : {
+      "comment" : "Toolbar search prompt on Diagnostics.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pretraži događaje"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ereignisse durchsuchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar eventos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des événements"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar eventos"
           }
         }
       }
@@ -25357,6 +26652,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Veja a política de privacidade para a lista completa."
+          }
+        }
+      }
+    },
+    "Select All" : {
+      "comment" : "Standard Edit menu item.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odaberi sve"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles auswählen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleccionar todo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout sélectionner"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecionar Tudo"
           }
         }
       }
@@ -25989,6 +27319,111 @@
         }
       }
     },
+    "Show Dish in menu bar" : {
+      "comment" : "Settings toggle under Platform and input.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prikaži Dish u traci menija"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish in der Menüleiste anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Dish en la barra de menús"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher Dish dans la barre des menus"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar o Dish na barra de menus"
+          }
+        }
+      }
+    },
+    "Show PC" : {
+      "comment" : "Menu bar submenu action to open a PC detail page.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prikaži računar"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar PC"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le PC"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar PC"
+          }
+        }
+      }
+    },
+    "Show Settings" : {
+      "comment" : "Notification action opening Settings.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prikaži Podešavanja"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Ajustes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les Paramètres"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Configurações"
+          }
+        }
+      }
+    },
     "Shown to PCs during pairing and live sessions." : {
       "localizations" : {
         "bs" : {
@@ -26366,6 +27801,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start"
+          }
+        }
+      }
+    },
+    "Start Dish at login" : {
+      "comment" : "Settings toggle under Power and screen for Launch at Login.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokreni Dish pri prijavi"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dish bei der Anmeldung starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar Dish al iniciar sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir Dish à l’ouverture de session"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar o Dish no login"
           }
         }
       }
@@ -26924,6 +28394,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parou de responder"
+          }
+        }
+      }
+    },
+    "Stopped streaming on all connected PCs." : {
+      "comment" : "Shortcuts dialog after StopStreamingIntent stops active streams.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaustavljeno emitovanje na svim povezanim računarima."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming auf allen verbundenen PCs gestoppt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se detuvo la transmisión en todos los PC conectados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diffusion arrêtée sur tous les PC connectés."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transmissão parada em todos os PCs conectados."
           }
         }
       }
@@ -29687,6 +31192,41 @@
         }
       }
     },
+    "Try a different name or address." : {
+      "comment" : "Empty state hint when Connections search finds nothing.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokušajte drugo ime ili adresu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versuchen Sie einen anderen Namen oder eine andere Adresse."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pruebe con otro nombre o dirección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essayez un autre nom ou une autre adresse."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tente outro nome ou endereço."
+          }
+        }
+      }
+    },
     "Try again" : {
       "localizations" : {
         "bs" : {
@@ -30517,6 +32057,41 @@
         }
       }
     },
+    "Unmute Microphone" : {
+      "comment" : "Menu bar and Dock menu action to unmute armed microphones.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uključi mikrofon"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon aktivieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar micrófono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réactiver le micro"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ativar microfone"
+          }
+        }
+      }
+    },
     "Unsteady" : {
       "comment" : "LinkState chip — live but faltering. Maps to Android `chip_status_unstable`.",
       "localizations" : {
@@ -30930,6 +32505,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versão em uso"
+          }
+        }
+      }
+    },
+    "View and manage live sessions" : {
+      "comment" : "Tooltip for the live StreamingPill in the toolbar.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prikaži i upravljaj aktivnim sesijama"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktive Sitzungen anzeigen und verwalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver y gestionar las sesiones activas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher et gérer les sessions actives"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver e gerenciar sessões ativas"
           }
         }
       }
@@ -33558,6 +35168,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O macOS lista mais de um dispositivo de áudio com o nome deste controle, então seu áudio não é roteado."
+          }
+        }
+      }
+    },
+    "macOS needs your approval in System Settings before Dish can start at login." : {
+      "comment" : "Note shown when SMAppService reports requiresApproval.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS zahtijeva vaše odobrenje u Postavkama sistema prije nego što se Dish može pokrenuti pri prijavi."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS benötigt Ihre Genehmigung in den Systemeinstellungen, bevor Dish bei der Anmeldung starten kann."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS necesita su aprobación en Ajustes del Sistema antes de que Dish pueda iniciarse al iniciar sesión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS a besoin de votre autorisation dans Réglages Système avant que Dish puisse s’ouvrir à l’ouverture de session."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O macOS precisa da sua aprovação nos Ajustes do Sistema antes que o Dish possa iniciar no login."
           }
         }
       }

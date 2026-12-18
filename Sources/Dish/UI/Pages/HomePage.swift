@@ -127,14 +127,18 @@ struct HomePage: View {
                             visual: card.visual,
                             buttonsFocusable: isCurrent,
                             onOpen: { openController(card.id) },
-                            onFix: { runControllerFix(card) },
-                            onKeyAction: { runControllerKeyAction(card) },
+                            onFix: { runControllerFix(card, model: model, navigation: navigation) },
+                            onKeyAction: { runControllerKeyAction(card, navigation: navigation) },
                             onConfigure: { openController(card.id) },
                             ratesContent: { colWidth in
                                 HomeControllerRatesLeaf(slotId: card.id, hasMotion: card.hasMotion, columnWidth: colWidth)
                             }
                         )
-                        .cardCommands(groups) { runControllerCommand($0, card: card) }
+                        .cardCommands(groups) {
+                            runControllerCommand($0, card: card, model: model, navigation: navigation) {
+                                requestUnbind(card)
+                            }
+                        }
                     }
                 )
             }
@@ -205,13 +209,27 @@ struct HomePage: View {
     private func focusedTarget(in state: HomePageState) -> FocusedCardTarget? {
         if let id = focusedControllerId, let card = state.controllers.first(where: { $0.id == id }) {
             let groups = controllerCardCommandGroups(card.commandSpec, words: words)
-            return FocusedCardTarget(id: id, kind: .controller, groups: groups, canOpen: true) {
-                runControllerCommand($0, card: card)
+            return FocusedCardTarget(
+                id: id,
+                kind: .controller,
+                groups: groups,
+                canOpen: true,
+                copyableText: card.copyableText
+            ) { command in
+                runControllerCommand(command, card: card, model: model, navigation: navigation) {
+                    requestUnbind(card)
+                }
             }
         }
         if let id = focusedPcId, let card = state.pcs.first(where: { $0.id == id }) {
             let groups = pcCardCommandGroups(card.commandSpec, words: words)
-            return FocusedCardTarget(id: id, kind: .pc, groups: groups, canOpen: true) { command in
+            return FocusedCardTarget(
+                id: id,
+                kind: .pc,
+                groups: groups,
+                canOpen: true,
+                copyableText: card.copyableText
+            ) { command in
                 runPcCommand(command, card: card, model: model, navigation: navigation) {
                     pendingForget = forgetPcConfirmation(
                         id: card.id,
@@ -233,47 +251,8 @@ struct HomePage: View {
         navigation.send(.push(.pcDetail(connectionId: connectionId)))
     }
 
-    private func runControllerFix(_ card: HomeControllerCardModel) {
-        switch card.commandSpec.fix {
-        case .allow: model.setSlotSwitch(.mic, on: true, slotId: card.id)
-        case .useDirect: _ = model.pickInputPath(slotId: card.id, .direct)
-        case .checkButtons: navigation.send(.push(.checkButtons(slotId: card.id)))
-        case .seeWhy, .seeAll, nil: openController(card.id)
-        }
-    }
-
-    private func runControllerKeyAction(_ card: HomeControllerCardModel) {
-        switch card.commandSpec.keyAction {
-        case .bind, .bindElsewhere, .tryAgain: openController(card.id)
-        case nil: break
-        }
-    }
-
-    private func runControllerCommand(_ command: CardCommandKind, card: HomeControllerCardModel) {
-        switch command {
-        case .open, .seeWhy, .seeAll: openController(card.id)
-        case .allow: model.setSlotSwitch(.mic, on: true, slotId: card.id)
-        case .useDirect: _ = model.pickInputPath(slotId: card.id, .direct)
-        case .checkButtons: navigation.send(.push(.checkButtons(slotId: card.id)))
-        case .bind, .bindElsewhere, .tryAgain, .configureBinding: openController(card.id)
-        case .unbind: requestUnbind(card)
-        default: break
-        }
-    }
-
     private func requestUnbind(_ card: HomeControllerCardModel) {
-        if card.isStreaming {
-            pendingUnbind = unbindConfirmation(slotId: card.id, controllerName: card.name, pcName: card.boundPcName, words: words)
-            return
-        }
-        let previousConnection = card.boundConnectionId
-        model.unbind(slotId: card.id)
-        if let previousConnection {
-            let undo = DishNotification.Action(label: words.undo) {
-                model.bind(slotId: card.id, connectionId: previousConnection)
-            }
-            notifications.info(title: words.unboundToast(card.name), action: undo, key: "unbind.\(card.id)")
-        }
+        pendingUnbind = performControllerUnbind(card, model: model, notifications: notifications, words: words)
     }
 
     private func confirmUnbind(_ slotId: String) {

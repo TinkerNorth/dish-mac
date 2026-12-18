@@ -136,9 +136,31 @@ package extension AppModel {
         connectionsFacts.scanning || connectionsFacts.moonlight.scanning
     }
 
-    /// Scans both Satellite and Moonlight hosts on the local network.
+    /// True only when Local Network permission has been primed and is not denied (D-67, D-86.1).
+    /// Reads `connectionsFacts` only (never 1 Hz connection RTT slices).
+    var canScanLocalNetwork: Bool {
+        connectionsFacts.localNetworkPrimed && !connectionsFacts.localNetworkDenied
+    }
+
+    /// True when external / menu / Dock / shortcut `Scan Again` can safely run right now.
+    var canTriggerBackgroundScan: Bool {
+        canScanLocalNetwork && !isScanningConnections
+    }
+
+    /// Explicit inline Connections-page scan: primes Local Network and sweeps both protocols.
     func scanAllConnections() {
         startScan()
+    }
+
+    /// Permission-gated scan for external / menu / Dock / `⌘R` triggers (D-67, D-85.3, D-86.1).
+    /// Returns `false` without mutating `localNetworkPrimed` when unprimed, denied, or scanning.
+    @discardableResult
+    func scanIfPermitted() -> Bool {
+        guard canTriggerBackgroundScan else { return false }
+        wifi.startDiscovery()
+        moonlight.startDiscovery()
+        syncForegroundDiscovery()
+        return true
     }
 
     /// The scan a page runs as it opens: both kinds at once, and quiet about

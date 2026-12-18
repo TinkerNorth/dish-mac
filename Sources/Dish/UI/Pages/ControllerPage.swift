@@ -60,6 +60,9 @@ struct ControllerPage: View {
             }
             .onChange(of: dirtyFlag(for: state)) { _, dirty in navigation.send(.guardLeave(dirty)) }
             .onChange(of: model.bindingPageFacts.slotAliases) { _, aliases in syncTwinSlotId(aliases) }
+            .sensoryFeedback(trigger: applyFeedback(for: state)) { _, outcome in
+                sensoryFeedbackForApply(outcome)
+            }
             .onAppear {
                 model.pageAppeared(.controller(slotId: slotId))
                 syncTwinSlotId(model.bindingPageFacts.slotAliases)
@@ -229,6 +232,11 @@ struct ControllerPage: View {
         return detail.dirty
     }
 
+    private func applyFeedback(for state: ControllerPageState) -> ApplyFeedbackOutcome {
+        guard case let .loaded(detail) = state else { return .none }
+        return detail.applyFeedback
+    }
+
     private func syncTwinSlotId(_ aliases: [String: String]) {
         let resolved = resolveAliasChain(slotId, aliases: aliases)
         if resolved != slotId {
@@ -277,7 +285,13 @@ struct ControllerPage: View {
 
     private func sceneTarget(for detail: ControllerDetailLoadedState) -> FocusedCardTarget {
         let groups = controllerCardCommandGroups(detail.commandSpec, words: words)
-        return FocusedCardTarget(id: detail.id, kind: .controller, groups: groups, canOpen: false) { command in
+        return FocusedCardTarget(
+            id: detail.id,
+            kind: .controller,
+            groups: groups,
+            canOpen: false,
+            copyableText: detail.name
+        ) { command in
             switch command {
             case .allow: model.setSlotSwitch(.mic, on: true, slotId: detail.id)
             case .useDirect: _ = model.pickInputPath(slotId: detail.id, .direct)

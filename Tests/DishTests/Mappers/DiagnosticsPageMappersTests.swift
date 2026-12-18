@@ -89,4 +89,21 @@ final class DiagnosticsPageMappersTests: XCTestCase {
             "01:00:00  Desk: removed\n01:01:01  Pad: detached"
         )
     }
+
+    func testDiagnosticsEventsSearchFiltersLinesAndTranscript() throws {
+        let events = [
+            DiagnosticsEvent(sequence: 1, atMs: 3_600_000, kind: .linkRemoved, subject: "Desk"),
+            DiagnosticsEvent(sequence: 2, atMs: 3_661_000, kind: .padDetached, subject: "DualSense")
+        ]
+        let british = Locale(identifier: "en_GB")
+        let filtered = try diagnosticsEventsViewState(events, query: "dualsense", locale: british, timeZone: utc())
+        XCTAssertEqual(filtered.lines.map(\.id), [2])
+        XCTAssertTrue(filtered.canCopy)
+        XCTAssertNil(filtered.emptySearchNote)
+
+        let empty = try diagnosticsEventsViewState(events, query: "missing", locale: british, timeZone: utc())
+        XCTAssertEqual(empty.lines, [])
+        XCTAssertFalse(empty.canCopy)
+        XCTAssertEqual(empty.emptySearchNote, L10n.app.noMatchingEventsMessage)
+    }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import AppIntents
 import AppKit
 import DishCore
 import DishCrashUpload
@@ -11,23 +12,20 @@ import SwiftUI
 @main
 struct DishApp: App {
 
-    @State private var model = AppModel(
-        lifecycle: appKitLifecycleSignals(workspace: NSWorkspace.shared.notificationCenter),
-        appVersion: bundleVersion(Bundle.main),
-        crashLog: CrashLog.standard(),
-        crashUploader: SentryCrashUploader(dsn: crashReportingAddress(Bundle.main), appVersion: bundleVersion(Bundle.main))
-    )
+    @State private var model: AppModel
     @State private var notifications = DishNotificationCenter()
+    @State private var editMenu = EditMenuState()
     private let failureNotifier = FailureNotifier()
     private let moonlightNotifier = MoonlightNotifier()
     private let updateNotifier = UpdateNotifier()
     private let lidNotifier = LidNotifier()
     private let padNotifier = PadNotifier()
-    @State private var navigation = NavigationStore(
-        preferences: UiPreferenceStore(defaults: .standard),
-        onboarding: OnboardingPreferenceStore(defaults: .standard),
-        activateWindow: activateDish
-    )
+    private let systemNotifications = SystemNotificationService()
+    private let dockBadge = DockBadgeController()
+    private let swipeBack = SwipeBackMonitor()
+    private let deepLinkHydration = DeepLinkHydrationBox()
+    private let intentContext: DishIntentContext
+    @State private var navigation: NavigationStore
     @NSApplicationDelegateAdaptor private var delegate: DishAppDelegate
     @Environment(\.openWindow) private var openWindow
     private let licenseNotice = thirdPartyNotice(in: L10n.app.catalog.bundle)
@@ -40,10 +38,36 @@ struct DishApp: App {
         // activation policy is set here for the window and the Dock icon.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
+        let appModel = AppModel(
+            lifecycle: appKitLifecycleSignals(workspace: NSWorkspace.shared.notificationCenter),
+            appVersion: bundleVersion(Bundle.main),
+            crashLog: CrashLog.standard(),
+            crashUploader: SentryCrashUploader(dsn: crashReportingAddress(Bundle.main), appVersion: bundleVersion(Bundle.main)),
+            loginItem: SMAppServiceLoginItemGateway()
+        )
+        let navStore = NavigationStore(
+            preferences: UiPreferenceStore(defaults: .standard),
+            onboarding: OnboardingPreferenceStore(defaults: .standard),
+            activateWindow: activateDish
+        )
+        let context = DishIntentContext(model: appModel) { request in
+            navStore.send(.external(request))
+        }
+        _model = State(initialValue: appModel)
+        _navigation = State(initialValue: navStore)
+        intentContext = context
+        AppDependencyManager.shared.add(dependency: context)
     }
 
     private var dishTextSize: DishTextSize {
         model.preferenceFacts.textSize == .large ? .large : .default
+    }
+
+    private var menuBarInserted: Binding<Bool> {
+        Binding(
+            get: { model.preferenceFacts.showInMenuBar },
+            set: { model.setShowInMenuBar($0) }
+        )
     }
 
     var body: some Scene {
@@ -57,21 +81,32 @@ struct DishApp: App {
                 .environment(notifications)
                 .environment(\.pasteboard, .system)
                 .environment(\.diagnosticsMailer, .system)
+                .environment(\.openLoginItems, .system)
                 .frame(minWidth: DishSize.windowMinWidth, minHeight: DishSize.windowMinHeight)
                 .background(DishTheme.background.ignoresSafeArea())
+                .background(WindowFrameRestorer())
                 .onAppear(perform: bindNotifiers)
+                .onOpenURL(perform: handleDeepLink)
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: initialSize.width, height: initialSize.height)
         .commands {
-            ShellCommands(model: model, navigation: navigation, show: show, openCustom: openCustomConnection)
+            ShellCommands(
+                model: model,
+                navigation: navigation,
+                notifications: notifications,
+                editMenu: editMenu,
+                show: show,
+                openCustom: openCustomConnection
+            )
         }
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: menuBarInserted) {
             MenuBarMenu(show: show)
                 .environment(model)
         } label: {
-            Image(systemName: "gamecontroller")
+            MenuBarIconLabel()
+                .environment(model)
         }
     }
 
@@ -81,12 +116,116 @@ struct DishApp: App {
         updateNotifier.bind(checker: model.updates, center: notifications)
         lidNotifier.bind(lidPausedStreaming: model.lidPausedStreaming, center: notifications)
         padNotifier.bind(keepsDisconnecting: model.padKeepsDisconnecting, center: notifications)
+        dockBadge.bind(health: model.liveHealthPublisher)
+        bindSystemNotifications()
+        bindSwipeBack()
+        editMenu.install()
+        intentContext.updateShow(show)
+        bindDelegate()
+    }
+
+    private func bindSystemNotifications() {
+        systemNotifications.bind(
+            health: model.liveHealthPublisher,
+            handlers: SystemNotificationService.Handlers(
+                showHome: { show(.showDestination(.home)) },
+                showPc: { id in show(.showPage(.pcDetail(connectionId: id))) },
+                reconnectPc: { [weak model] id in model?.reconnect(id) },
+                stopStreaming: { [weak model] in model?.stopAllStreaming() },
+                showSettings: { show(.showDestination(.settings)) }
+            )
+        )
+    }
+
+    private func bindSwipeBack() {
+        swipeBack.install(
+            canGoBack: { [weak model, weak navigation] in
+                guard let model, let navigation else { return false }
+                return canSwipeBack(
+                    navigation: navigation.state,
+                    customConnectionPresented: model.customConnectionSheet.isPresented,
+                    applyProgress: model.bindingFacts.progress
+                )
+            },
+            onBack: { [weak navigation] in
+                navigation?.send(.pop)
+            }
+        )
+    }
+
+    private func bindDelegate() {
         delegate.bind(
             background: model.background,
-            announcer: BackgroundAnnouncer(),
+            announcer: systemNotifications,
             liveStreamNames: { [weak model] in liveStreamingPcNames(model) },
-            stopStreaming: { [weak model] in model?.stopAllStreaming() }
+            stopStreaming: { [weak model] in model?.stopAllStreaming() },
+            reopenMainWindow: {
+                openWindow(id: DishWindow.main)
+                activateDish()
+            },
+            dockState: { [weak model] in
+                guard let model else { return dockMenuState(connections: [], slots: [], canScan: false) }
+                return dockMenuState(
+                    connections: model.connections,
+                    slots: model.slots,
+                    mic: model.micIndicator,
+                    isScanning: model.isScanningConnections,
+                    canScan: model.canScanLocalNetwork
+                )
+            },
+            dockActions: DockMenuController.Actions(
+                reconnectPc: { [weak model] id in model?.reconnect(id) },
+                stopStreaming: { [weak model] in model?.stopAllStreaming() },
+                toggleMic: { [weak model] in model?.toggleAllMics() },
+                showDish: { show(.showDestination(.home)) },
+                scanAgain: { [weak model] in _ = model?.scanIfPermitted() }
+            )
         )
+    }
+
+    private func handleDeepLink(_ url: URL) {
+        guard let action = routeDeepLink(url) else { return }
+        deepLinkHydration.cancel()
+        switch action {
+        case let .navigate(request):
+            if let targetSlotId = deepLinkTargetSlotId(request), model.slots.isEmpty {
+                let model = model
+                let task = Task { @MainActor in
+                    await awaitSlotHydrationIfNeeded(
+                        targetSlotId: targetSlotId,
+                        currentSlots: { model.slots },
+                        slotsPublisher: model.slotsPublisher
+                    )
+                    guard !Task.isCancelled else { return }
+                    finishDeepLinkNavigation(request)
+                }
+                deepLinkHydration.replace(task)
+            } else {
+                finishDeepLinkNavigation(request)
+            }
+        case .scan:
+            show(.showDestination(.connections))
+            _ = model.scanIfPermitted()
+        case let .customConnection(proto, address, udpPort):
+            openWindow(id: DishWindow.main)
+            activateDish()
+            model.openCustomConnection(proto: proto, initialAddress: address, initialUdpPort: udpPort)
+        }
+    }
+
+    private func finishDeepLinkNavigation(_ request: ExternalRequest) {
+        let slotIds = Set(model.slots.map(\.id))
+        let connectionIds = Set((model.connections + model.discoveredConnections).map(\.id))
+        let resolved = resolveDeepLinkRequest(request, knownSlotIds: slotIds, knownConnectionIds: connectionIds)
+        show(resolved.request)
+        if let notice = resolved.notice {
+            let words = L10n.app
+            let title = switch notice {
+            case .controllerNotFound: words.controllerNotFoundNotice
+            case .pcNotFound: words.pcNotFoundNotice
+            }
+            notifications.info(title: title, key: "deeplink.notFound")
+        }
     }
 
     private func quitMoonlightApp(_ host: MoonlightHost) {
@@ -165,57 +304,79 @@ func bundleVersion(_ bundle: Bundle) -> String {
     return isValidVersion(short) ? short : "0.0.0"
 }
 
-/// The close-to-background and live-Quit confirmation rules at the AppKit seam (D-71).
+/// The close-to-background, Dock menu/reopen, and live-Quit confirmation rules at the AppKit seam (D-71).
+@MainActor
 final class DishAppDelegate: NSObject, NSApplicationDelegate {
     private var background: BackgroundPreferenceStore?
     private var announcer: (any BackgroundAnnouncing)?
     private var liveStreamNames: (@MainActor () -> [String])?
     private var stopStreaming: (@MainActor () -> Void)?
+    private var reopenMainWindow: (@MainActor () -> Void)?
+    private var dockState: (@MainActor () -> DockMenuState)?
+    private var dockActions: DockMenuController.Actions?
+    private var dockMenuController: DockMenuController?
 
-    @MainActor
     func bind(
         background: BackgroundPreferenceStore,
         announcer: any BackgroundAnnouncing,
         liveStreamNames: @escaping @MainActor () -> [String] = { [] },
-        stopStreaming: @escaping @MainActor () -> Void = {}
+        stopStreaming: @escaping @MainActor () -> Void = {},
+        reopenMainWindow: (@MainActor () -> Void)? = nil,
+        dockState: (@MainActor () -> DockMenuState)? = nil,
+        dockActions: DockMenuController.Actions? = nil
     ) {
         self.background = background
         self.announcer = announcer
         self.liveStreamNames = liveStreamNames
         self.stopStreaming = stopStreaming
+        self.reopenMainWindow = reopenMainWindow
+        self.dockState = dockState
+        self.dockActions = dockActions
+    }
+
+    func applicationDockMenu(_: NSApplication) -> NSMenu? {
+        guard let dockState, let dockActions else { return nil }
+        let controller = dockMenuController ?? DockMenuController()
+        dockMenuController = controller
+        return controller.buildMenu(state: dockState(), actions: dockActions)
+    }
+
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            reopenMainWindow?()
+        } else {
+            activateDish()
+        }
+        return true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
-        MainActor.assumeIsolated {
-            guard let background else { return true }
-            let action = decideWindowCloseAction(backgroundEnabled: background.state.runInBackground, trayAvailable: true)
-            if shouldAnnounceBackground(action, alreadyAnnounced: background.state.noticeShown) {
-                announcer?.announce()
-                background.setNoticeShown(true)
-            }
-            return action == .quit
+        guard let background else { return true }
+        let action = decideWindowCloseAction(backgroundEnabled: background.state.runInBackground, trayAvailable: true)
+        if shouldAnnounceBackground(action, alreadyAnnounced: background.state.noticeShown) {
+            announcer?.announce()
+            background.setNoticeShown(true)
         }
+        return action == .quit
     }
 
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        MainActor.assumeIsolated {
-            let liveNames = liveStreamNames?() ?? []
-            guard !liveNames.isEmpty else { return .terminateNow }
-            let words = L10n.app
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = words.quitWhileStreamingTitle
-            alert.informativeText = liveNames.count == 1
-                ? words.quitWhileStreamingSingle(liveNames[0])
-                : words.quitWhileStreamingMany(liveNames.count)
-            alert.addButton(withTitle: words.quit)
-            alert.addButton(withTitle: words.cancel)
-            let response = alert.runModal()
-            if response == .alertFirstButtonReturn {
-                stopStreaming?()
-                return .terminateNow
-            }
-            return .terminateCancel
+        let liveNames = liveStreamNames?() ?? []
+        guard !liveNames.isEmpty else { return .terminateNow }
+        let words = L10n.app
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = words.quitWhileStreamingTitle
+        alert.informativeText = liveNames.count == 1
+            ? words.quitWhileStreamingSingle(liveNames[0])
+            : words.quitWhileStreamingMany(liveNames.count)
+        alert.addButton(withTitle: words.quit)
+        alert.addButton(withTitle: words.cancel)
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            stopStreaming?()
+            return .terminateNow
         }
+        return .terminateCancel
     }
 }

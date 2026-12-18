@@ -8,6 +8,7 @@ import SwiftUI
 /// Collapsed, it is the bare plus and its label becomes the tooltip.
 struct RailAction: View {
     let label: String
+    var collapsedHelp: String?
     let collapsed: Bool
     let action: () -> Void
 
@@ -39,7 +40,7 @@ struct RailAction: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DishWashButtonStyle())
-        .help(collapsed ? label : "")
+        .help(collapsed ? (collapsedHelp ?? label) : "")
         .accessibilityLabel(label)
     }
 }

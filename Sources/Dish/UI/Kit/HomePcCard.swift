@@ -91,6 +91,7 @@ struct HomePcCard: View {
             .focusable(false)
             .accessibilityLabel(visual.accessibilitySummary)
         }
+        .draggable(visual.address.isEmpty ? visual.name : visual.address)
     }
 
     private var header: some View {
@@ -124,6 +125,7 @@ struct HomePcCard: View {
                             .dishFont(.monoDetail, tabular: true)
                             .foregroundColor(DishTheme.muted)
                             .lineLimit(1)
+                            .truncationMode(.middle)
                             .help(visual.address)
                     }
                 }

@@ -25,6 +25,35 @@ struct PairingCardState: Equatable {
     let showsPairSpinner: Bool
     let pairEnabled: Bool
     let cancelTitle: String
+    let hapticSignal: PairingHapticSignal
+
+    init(
+        pinPrompt: String,
+        pinFieldLabel: String,
+        typedCells: [String],
+        cellStroke: Color,
+        pinError: String?,
+        fieldEnabled: Bool,
+        request: PairingRequestState?,
+        pairTitle: String,
+        showsPairSpinner: Bool,
+        pairEnabled: Bool,
+        cancelTitle: String,
+        hapticSignal: PairingHapticSignal = .none
+    ) {
+        self.pinPrompt = pinPrompt
+        self.pinFieldLabel = pinFieldLabel
+        self.typedCells = typedCells
+        self.cellStroke = cellStroke
+        self.pinError = pinError
+        self.fieldEnabled = fieldEnabled
+        self.request = request
+        self.pairTitle = pairTitle
+        self.showsPairSpinner = showsPairSpinner
+        self.pairEnabled = pairEnabled
+        self.cancelTitle = cancelTitle
+        self.hapticSignal = hapticSignal
+    }
 }
 
 /// The operator request's half of the card: the client PIN to type on the
@@ -58,8 +87,24 @@ func pairingCardState(_ attempt: PairingAttempt, satelliteName: String, typed: S
         pairTitle: attempt.submittingPin ? words.pairing : words.pair,
         showsPairSpinner: attempt.submittingPin,
         pairEnabled: typingOpen && isValidPin(clippedPin(typed)),
-        cancelTitle: words.cancel
+        cancelTitle: words.cancel,
+        hapticSignal: pairingHapticSignal(attempt)
     )
+}
+
+private func pairingHapticSignal(_ attempt: PairingAttempt) -> PairingHapticSignal {
+    if attempt.phase == .approved {
+        return .success
+    }
+    let phaseError = switch attempt.phase {
+    case .declined, .identityChanged, .versionMismatch: 1
+    case .idle, .awaiting, .approved, .timedOut: 0
+    }
+    let errorCount = attempt.rejections + phaseError
+    if attempt.rejection != nil || phaseError > 0 {
+        return .error(errorCount)
+    }
+    return .none
 }
 
 /// The operator request's half, absent while none is filed.

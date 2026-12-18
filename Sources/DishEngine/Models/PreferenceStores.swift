@@ -122,6 +122,25 @@ package final class BackgroundPreferenceStore: StateSource<BackgroundPreferences
     }
 }
 
+/// Whether Dish shows its live status item in the macOS menu bar (D-72).
+@MainActor
+package final class MenuBarPreferenceStore: StateSource<Bool> {
+    static let showInMenuBarKey = "show_in_menu_bar"
+
+    private let defaults: UserDefaults
+
+    package init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init(initial: defaults.object(forKey: Self.showInMenuBarKey) as? Bool ?? true)
+    }
+
+    package func setShowInMenuBar(_ visible: Bool) {
+        guard visible != state else { return }
+        defaults.set(visible, forKey: Self.showInMenuBarKey)
+        setState(visible)
+    }
+}
+
 /// How far Dish may hold the machine awake while it streams.
 @MainActor
 package final class KeepAwakePreferenceStore: StateSource<KeepAwakePreferences> {

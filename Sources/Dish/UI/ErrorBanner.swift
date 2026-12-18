@@ -10,6 +10,8 @@ struct ErrorBanner: View {
     let message: String
     let onDismiss: () -> Void
 
+    private let words = L10n.app
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -26,6 +28,8 @@ struct ErrorBanner: View {
                     .padding(4)
             }
             .buttonStyle(DishWashButtonStyle())
+            .help(words.dismiss)
+            .accessibilityLabel(words.dismiss)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)

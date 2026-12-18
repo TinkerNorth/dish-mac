@@ -6,7 +6,7 @@ import Foundation
 import SwiftUI
 
 /// A rail destination: the root of the content column (4 places, D-63).
-enum Destination: CaseIterable, Hashable {
+enum Destination: String, CaseIterable, Hashable {
     case home
     case controllers
     case connections

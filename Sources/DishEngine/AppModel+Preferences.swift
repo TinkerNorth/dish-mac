@@ -14,6 +14,8 @@ package struct PreferenceFacts: Equatable {
     package var textSize = TextSizeMode.default
     package var lightbar = LightbarMode.followGame
     package var runInBackground = true
+    package var showInMenuBar = true
+    package var loginItemStatus = LoginItemStatus.notRegistered
     package var keepAwake = KeepAwakePreferences()
     package var crashReportsShared = CrashUploadPolicy.defaultEnabled
     /// This build carries a reporting address, so the switch can send.
@@ -24,6 +26,8 @@ package struct PreferenceFacts: Equatable {
         deviceName: String = Host.current().localizedName ?? "This Mac",
         theme: ThemeMode = .system,
         textSize: TextSizeMode = .default,
+        showInMenuBar: Bool = true,
+        loginItemStatus: LoginItemStatus = .notRegistered,
         keepAwake: KeepAwakePreferences = KeepAwakePreferences(),
         crashReportsShared: Bool = CrashUploadPolicy.defaultEnabled,
         crashUploadPossible: Bool = false
@@ -31,6 +35,8 @@ package struct PreferenceFacts: Equatable {
         self.deviceName = deviceName
         self.theme = theme
         self.textSize = textSize
+        self.showInMenuBar = showInMenuBar
+        self.loginItemStatus = loginItemStatus
         self.keepAwake = keepAwake
         self.crashReportsShared = crashReportsShared
         self.crashUploadPossible = crashUploadPossible
@@ -80,6 +86,21 @@ package extension AppModel {
 
     func setRunInBackground(_ on: Bool) {
         background.setRunInBackground(on)
+    }
+
+    func setShowInMenuBar(_ on: Bool) {
+        menuBar.setShowInMenuBar(on)
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        preferenceFacts.loginItemStatus = loginItem.setEnabled(enabled)
+    }
+
+    func refreshLoginItemStatus() {
+        let current = loginItem.status
+        if preferenceFacts.loginItemStatus != current {
+            preferenceFacts.loginItemStatus = current
+        }
     }
 
     func setKeepAwakeMode(_ mode: KeepAwakeMode) {
@@ -142,6 +163,9 @@ extension AppModel {
             .store(in: &cancellables)
         background.statePublisher
             .sink { [weak self] state in self?.shellFacts.preferences.runInBackground = state.runInBackground }
+            .store(in: &cancellables)
+        menuBar.statePublisher
+            .sink { [weak self] visible in self?.shellFacts.preferences.showInMenuBar = visible }
             .store(in: &cancellables)
         keepAwake.statePublisher
             .sink { [weak self] state in self?.shellFacts.preferences.keepAwake = state }

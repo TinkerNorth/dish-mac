@@ -95,4 +95,30 @@ final class NavigationStoreTests: XCTestCase {
         path.wrappedValue = []
         XCTAssertEqual(store.state.path, [])
     }
+
+    func testRootDestinationRestoresOnceOnColdLaunchAndNeverHijacksWindowReopen() {
+        OnboardingPreferenceStore(defaults: defaults).markWelcomeComplete()
+        let store = makeStore()
+        // Layout metrics arriving before onAppear do not block cold-launch restore.
+        store.send(.windowMetricsChanged(windowWidth: 1040, cardWidth: 340))
+        XCTAssertTrue(store.restoreRootDestinationIfNeeded(storedRawValue: Destination.connections.rawValue))
+        XCTAssertEqual(store.state.destination, .connections)
+
+        // Simulating close-to-background + reopen via Dock/MenuBar to Home: must NOT jump back to Connections.
+        store.send(.external(.showDestination(.home)))
+        XCTAssertEqual(store.state.destination, .home)
+        XCTAssertFalse(store.restoreRootDestinationIfNeeded(storedRawValue: Destination.connections.rawValue))
+        XCTAssertEqual(store.state.destination, .home)
+    }
+
+    func testExternalNavigationBeforeAppearSuppressesColdLaunchRootRestore() {
+        OnboardingPreferenceStore(defaults: defaults).markWelcomeComplete()
+        let store = makeStore()
+        store.send(.external(.showPage(.diagnostics)))
+        XCTAssertEqual(store.state.path, [.diagnostics])
+
+        XCTAssertFalse(store.restoreRootDestinationIfNeeded(storedRawValue: Destination.controllers.rawValue))
+        XCTAssertEqual(store.state.path, [.diagnostics])
+        XCTAssertEqual(store.state.destination, .settings)
+    }
 }

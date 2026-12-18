@@ -18,8 +18,13 @@ struct RailView: View {
                 railItem(item)
             }
             Spacer(minLength: DishSpace.s8)
-            RailAction(label: state.setUp, collapsed: state.railCollapsed, action: setUp)
-                .padding(.bottom, DishSpace.s4)
+            RailAction(
+                label: state.setUp,
+                collapsedHelp: state.setUpCollapsedHelp,
+                collapsed: state.railCollapsed,
+                action: setUp
+            )
+            .padding(.bottom, DishSpace.s4)
             Divider()
                 .background(DishTheme.outline)
                 .padding(.vertical, DishSpace.s4)
@@ -41,7 +46,13 @@ struct RailView: View {
     }
 
     private func railItem(_ item: RailItemState) -> some View {
-        RailItem(label: item.label, active: item.active, collapsed: state.railCollapsed, badge: item.badge) {
+        RailItem(
+            label: item.label,
+            collapsedHelp: item.collapsedHelp,
+            active: item.active,
+            collapsed: state.railCollapsed,
+            badge: item.badge
+        ) {
             select(item.destination)
         } glyph: {
             RailGlyphView(glyph: item.glyph)

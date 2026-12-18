@@ -12,6 +12,7 @@ struct HomePcCardModel: Identifiable, Equatable {
     let id: String
     let name: String
     let statusSummary: String
+    let copyableText: String
     let visual: PcTileVisual
     let commandSpec: PcCardCommandSpec
     let boundSlotNames: [String]
@@ -50,6 +51,7 @@ func homePcCardModel(
         id: summary.id,
         name: name,
         statusSummary: "\(name), \(diagnosis.statusText)",
+        copyableText: summary.address.isEmpty ? name : summary.address,
         visual: visual,
         commandSpec: diagnosis.commandSpec,
         boundSlotNames: boundNames

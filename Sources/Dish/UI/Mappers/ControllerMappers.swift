@@ -75,6 +75,7 @@ struct ControllerDetailLoadedState: Equatable {
     let leave: LeaveDialogState
     let dirty: Bool
     let popsOnClose: Bool
+    let applyFeedback: ApplyFeedbackOutcome
     let thisControllerTitle: String
     let functions: FunctionsSectionState
     let matrixTitle: String
@@ -166,6 +167,7 @@ private func buildLoadedState(
         ),
         dirty: dirty,
         popsOnClose: progress == .done,
+        applyFeedback: applyFeedbackOutcome(progress),
         thisControllerTitle: words.thisController,
         functions: functionsSection(candidate, global: inputs.facts.forwarding, words: words),
         matrixTitle: words.whatCarries,

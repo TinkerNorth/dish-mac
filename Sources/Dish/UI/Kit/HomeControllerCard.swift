@@ -5,14 +5,14 @@ import DishTokens
 import SwiftUI
 
 /// Visual inputs for a 340 pt Mac controller card (C1–C31, mac.md).
-struct ControllerTileVisual {
-    struct Battery {
+struct ControllerTileVisual: Equatable {
+    struct Battery: Equatable {
         let label: String
         let symbol: String
         let tone: Color
     }
 
-    struct ButtonVisual {
+    struct ButtonVisual: Equatable {
         let title: String
         let symbol: String
         let prominent: Bool
@@ -32,7 +32,9 @@ struct ControllerTileVisual {
     let emulateTone: Color
     let ratesLabel: String
     let padRate: String
+    let padRateHelp: String
     let motionRate: String?
+    let motionRateHelp: String
     let keyAction: ButtonVisual?
     let configureLabel: String
     let showsConfigure: Bool
@@ -289,7 +291,13 @@ extension HomeControllerCard where RatesContent == HomeControllerRatesRow {
         self.onKeyAction = onKeyAction
         self.onConfigure = onConfigure
         ratesContent = { colWidth in
-            HomeControllerRatesRow(padRate: visual.padRate, motionRate: visual.motionRate, columnWidth: colWidth)
+            HomeControllerRatesRow(
+                padRate: visual.padRate,
+                motionRate: visual.motionRate,
+                padRateHelp: visual.padRateHelp,
+                motionRateHelp: visual.motionRateHelp,
+                columnWidth: colWidth
+            )
         }
     }
 }
@@ -298,6 +306,8 @@ extension HomeControllerCard where RatesContent == HomeControllerRatesRow {
 struct HomeControllerRatesRow: View {
     let padRate: String
     let motionRate: String?
+    let padRateHelp: String
+    let motionRateHelp: String
     let columnWidth: CGFloat
 
     var body: some View {
@@ -310,6 +320,8 @@ struct HomeControllerRatesRow: View {
                 .foregroundColor(DishTheme.onSurface)
                 .lineLimit(1)
         }
+        .help(padRateHelp)
+        .accessibilityLabel(padRateHelp.isEmpty ? padRate : "\(padRateHelp), \(padRate)")
         .frame(minWidth: columnWidth, alignment: .leading)
         if let motionRate {
             HStack(spacing: DishSpace.s2) {
@@ -321,6 +333,8 @@ struct HomeControllerRatesRow: View {
                     .foregroundColor(DishTheme.onSurface)
                     .lineLimit(1)
             }
+            .help(motionRateHelp)
+            .accessibilityLabel(motionRateHelp.isEmpty ? motionRate : "\(motionRateHelp), \(motionRate)")
             .frame(minWidth: columnWidth, alignment: .leading)
         }
     }

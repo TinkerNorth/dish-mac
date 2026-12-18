@@ -35,7 +35,13 @@ struct HomeControllerRatesLeaf: View {
             telemetry: model.telemetryFacts,
             words: words
         )
-        HomeControllerRatesRow(padRate: rates.padRate, motionRate: rates.motionRate, columnWidth: columnWidth)
+        HomeControllerRatesRow(
+            padRate: rates.padRate,
+            motionRate: rates.motionRate,
+            padRateHelp: words.controllerReportRateHelp,
+            motionRateHelp: words.motionReportRateHelp,
+            columnWidth: columnWidth
+        )
     }
 }
 

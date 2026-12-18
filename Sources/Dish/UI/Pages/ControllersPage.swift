@@ -5,17 +5,37 @@ import DishCore
 import DishEngine
 import SwiftUI
 
-/// Controllers: the inventory of pads, one card each, with everything that
-/// belongs to the device (its input path and its check among it) and the
-/// "Bound · host ›" hand-off into Configure binding; the live figures
-/// pinned under them.
+/// Controllers: unified 340 pt deterministic controller card grid with roving
+/// single-Tab-stop focus (D-51), Mac context menus (D-49), VoiceOver actions
+/// and `Controllers` rotor (D-52), menu-bar `@FocusedValue` targeting (D-50),
+/// D-71 Unbind confirmation/Undo toast, direct-mode offers, and live telemetry.
 struct ControllersPage: View {
 
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
+    @Environment(DishNotificationCenter.self) var notifications
+
+    @State private var focusedControllerId: String?
+    @State private var pendingUnbind: UnbindConfirmation?
+
+    private let words = L10n.app
 
     private var state: ControllersPageState {
-        controllersPageState(slots: model.slots, surface: model.controllerGridFacts)
+        controllersPageState(
+            slots: model.slots,
+            surface: model.controllerGridFacts,
+            connections: model.connections,
+            micPermitted: model.micPermitted,
+            words: words
+        )
+    }
+
+    private var unbindPresented: Binding<Bool> {
+        Binding(get: { pendingUnbind != nil }, set: {
+            if !$0 {
+                pendingUnbind = nil
+            }
+        })
     }
 
     var body: some View {
@@ -26,7 +46,7 @@ struct ControllersPage: View {
                     if state.registering {
                         DishSpinner(size: DishSize.buttonSpinner)
                     }
-                    content(state.content)
+                    content(state)
                     ForEach(state.offers) { offer in
                         DirectOfferCard(state: offer, pick: pickPath, retry: model.retryDirectClaim)
                     }
@@ -36,51 +56,97 @@ struct ControllersPage: View {
             }
             LiveTelemetryFooter()
         }
+        .focusedValue(\.focusedCardTarget, focusedTarget(in: state))
+        .confirmationDialog(
+            unbindDialogTitle(pendingUnbind),
+            isPresented: unbindPresented,
+            titleVisibility: .visible
+        ) {
+            if let unbind = pendingUnbind {
+                Button(unbind.confirm, role: .destructive) { confirmUnbind(unbind.slotId) }
+                Button(unbind.cancel, role: .cancel) { pendingUnbind = nil }
+            }
+        } message: {
+            if let unbind = pendingUnbind {
+                Text(unbind.message)
+            }
+        }
         .onAppear { model.pageAppeared(.controllers) }
         .onDisappear { model.pageDisappeared(.controllers) }
     }
 
     @ViewBuilder
-    private func content(_ content: ControllersContent) -> some View {
-        switch content {
+    private func content(_ state: ControllersPageState) -> some View {
+        switch state.content {
         case let .empty(title, body):
             EmptyStateCard(title: title, message: body)
-        case let .cards(cards):
-            ForEach(cards) { card in
-                ControllerCard(state: card, actions: actions)
+        case .cards:
+            if !state.tiles.isEmpty {
+                RovingCardGrid(
+                    items: state.tiles,
+                    rotorTitle: state.rotorTitle,
+                    itemName: \.name,
+                    rotorLabel: \.statusSummary,
+                    onOpen: { openController($0.id) },
+                    onFocusChange: { focusedControllerId = $0 },
+                    card: { card, isCurrent in
+                        let groups = controllerCardCommandGroups(card.commandSpec, words: words)
+                        HomeControllerCard(
+                            visual: card.visual,
+                            buttonsFocusable: isCurrent,
+                            onOpen: { openController(card.id) },
+                            onFix: { runControllerFix(card, model: model, navigation: navigation) },
+                            onKeyAction: { runControllerKeyAction(card, navigation: navigation) },
+                            onConfigure: { openController(card.id) },
+                            ratesContent: { colWidth in
+                                HomeControllerRatesLeaf(slotId: card.id, hasMotion: card.hasMotion, columnWidth: colWidth)
+                            }
+                        )
+                        .cardCommands(groups) {
+                            runControllerCommand($0, card: card, model: model, navigation: navigation) {
+                                requestUnbind(card)
+                            }
+                        }
+                    }
+                )
             }
         }
     }
 
-    private var actions: ControllerCard.Actions {
-        ControllerCard.Actions(
-            configure: configure,
-            deadZones: deadZones,
-            setMicMuted: model.setMicMuted,
-            checkInput: model.startInputCheck,
-            pickPath: pickPath,
-            helpSupport: helpSupport,
-            checkButtons: checkButtons
-        )
+    private func focusedTarget(in state: ControllersPageState) -> FocusedCardTarget? {
+        guard let id = focusedControllerId,
+              let card = state.tiles.first(where: { $0.id == id }) else
+        {
+            return nil
+        }
+        let groups = controllerCardCommandGroups(card.commandSpec, words: words)
+        return FocusedCardTarget(
+            id: id,
+            kind: .controller,
+            groups: groups,
+            canOpen: true,
+            copyableText: card.copyableText
+        ) { command in
+            runControllerCommand(command, card: card, model: model, navigation: navigation) {
+                requestUnbind(card)
+            }
+        }
+    }
+
+    private func openController(_ slotId: String) {
+        navigation.send(.push(.controller(slotId: slotId)))
     }
 
     private func pickPath(_ source: InputSource, _ slotId: String) {
         model.pickInputPath(slotId: slotId, source)
     }
 
-    private func helpSupport(_ slotId: String) {
-        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.inputPathFacts)))
+    private func requestUnbind(_ card: HomeControllerCardModel) {
+        pendingUnbind = performControllerUnbind(card, model: model, notifications: notifications, words: words)
     }
 
-    private func checkButtons(_ slotId: String) {
-        navigation.send(.push(.checkButtons(slotId: slotId)))
-    }
-
-    private func configure(_ slotId: String) {
-        navigation.send(.push(.controller(slotId: slotId)))
-    }
-
-    private func deadZones(_ slotId: String) {
-        navigation.send(.push(.deadZones(slotId: slotId)))
+    private func confirmUnbind(_ slotId: String) {
+        pendingUnbind = nil
+        model.unbind(slotId: slotId)
     }
 }

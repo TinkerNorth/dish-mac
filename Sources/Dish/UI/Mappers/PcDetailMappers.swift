@@ -36,6 +36,8 @@ struct PcDetailLoadedState: Equatable {
     let name: String
     let kindLabel: String
     let address: String
+    let hasAddress: Bool
+    let copyableText: String
     let isMoonlight: Bool
     let statusText: String
     let statusTone: Color
@@ -84,6 +86,8 @@ func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetail
         name: card.name,
         kindLabel: card.visual.kindLabel,
         address: summary.address,
+        hasAddress: !summary.address.isEmpty,
+        copyableText: summary.address.isEmpty ? card.name : summary.address,
         isMoonlight: summary.kind == .moonlight,
         statusText: card.visual.statusText,
         statusTone: card.visual.statusTone,

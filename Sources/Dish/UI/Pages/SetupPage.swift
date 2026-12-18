@@ -37,6 +37,9 @@ struct SetupPage: View {
                 Text(state.leave.message)
             }
             .onChange(of: state.guarded) { _, guarded in armGuard(guarded) }
+            .sensoryFeedback(trigger: state.applyFeedback) { _, outcome in
+                sensoryFeedbackForApply(outcome)
+            }
             .onAppear { model.pageAppeared(.setup(seedSlotId: seedSlotId)) }
             .onDisappear { model.pageDisappeared(.setup(seedSlotId: seedSlotId)) }
     }

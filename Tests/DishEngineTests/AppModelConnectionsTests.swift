@@ -214,4 +214,40 @@ final class AppModelConnectionsTests: XCTestCase {
         XCTAssertNil(model.moonlightPin)
         XCTAssertEqual(moonlight.pairingGenerations[host.id], 1)
     }
+
+    func testScanIfPermittedRespectsLocalNetworkPrimingAndDenial() {
+        XCTAssertFalse(model.connectionsFacts.localNetworkPrimed)
+        XCTAssertFalse(model.canScanLocalNetwork)
+        XCTAssertFalse(model.canTriggerBackgroundScan)
+        XCTAssertFalse(model.scanIfPermitted(), "unprimed scanIfPermitted must not scan")
+        XCTAssertFalse(model.connectionsFacts.localNetworkPrimed, "must not mutate localNetworkPrimed")
+        XCTAssertFalse(model.wifi.isScanning)
+        XCTAssertFalse(model.moonlight.isScanning)
+
+        model.markLocalNetworkPrimed()
+        XCTAssertTrue(model.canScanLocalNetwork)
+        XCTAssertTrue(model.canTriggerBackgroundScan)
+        XCTAssertTrue(model.scanIfPermitted(), "primed & permitted scanIfPermitted runs both sweeps")
+        XCTAssertTrue(model.wifi.isScanning)
+        XCTAssertTrue(model.moonlight.isScanning)
+
+        model.moonlight.setLocalNetworkDenied(true)
+        XCTAssertFalse(model.canScanLocalNetwork)
+        XCTAssertFalse(model.scanIfPermitted(), "denied Local Network blocks scanIfPermitted")
+    }
+
+    func testOpenCustomConnectionIncrementsGenerationForLiveReprefill() {
+        model.openCustomConnection(proto: .satellite, initialAddress: "192.168.1.10", initialUdpPort: "9876")
+        let firstGen = model.customConnectionSheet.generation
+        XCTAssertTrue(model.customConnectionSheet.isPresented)
+        XCTAssertEqual(model.customConnectionSheet.proto, .satellite)
+        XCTAssertEqual(model.customConnectionSheet.initialAddress, "192.168.1.10")
+        XCTAssertEqual(model.customConnectionSheet.initialUdpPort, "9876")
+
+        model.openCustomConnection(proto: .moonlight, initialAddress: "10.0.0.5")
+        XCTAssertEqual(model.customConnectionSheet.generation, firstGen + 1)
+        XCTAssertEqual(model.customConnectionSheet.proto, .moonlight)
+        XCTAssertEqual(model.customConnectionSheet.initialAddress, "10.0.0.5")
+        XCTAssertEqual(model.customConnectionSheet.initialUdpPort, "")
+    }
 }
