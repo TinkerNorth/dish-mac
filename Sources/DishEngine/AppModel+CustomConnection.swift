@@ -36,19 +36,22 @@ package struct CustomConnectionSheetState: Equatable, Sendable {
     package var isSubmitting = false
     package var initialAddress = ""
     package var initialUdpPort = ""
+    package var generation = 0
 
     package init(
         isPresented: Bool = false,
         proto: CustomConnectionProtocol = .satellite,
         isSubmitting: Bool = false,
         initialAddress: String = "",
-        initialUdpPort: String = ""
+        initialUdpPort: String = "",
+        generation: Int = 0
     ) {
         self.isPresented = isPresented
         self.proto = proto
         self.isSubmitting = isSubmitting
         self.initialAddress = initialAddress
         self.initialUdpPort = initialUdpPort
+        self.generation = generation
     }
 }
 
@@ -59,13 +62,15 @@ package extension AppModel {
         initialAddress: String = "",
         initialUdpPort: String = ""
     ) {
+        let nextGeneration = customConnectionSheet.generation + 1
         cancelCustomConnection()
         customConnectionSheet = CustomConnectionSheetState(
             isPresented: true,
             proto: proto,
             isSubmitting: false,
             initialAddress: initialAddress,
-            initialUdpPort: initialUdpPort
+            initialUdpPort: initialUdpPort,
+            generation: nextGeneration
         )
     }
 

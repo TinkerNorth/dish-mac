@@ -12,7 +12,6 @@ struct ShellView: View {
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
     @SceneStorage("dish.rootDestination") private var storedDestination = Destination.home.rawValue
-    @State private var restoredDestination = false
     /// The bundled third-party notice, read once at launch.
     let licenseNotice: String?
 
@@ -54,11 +53,12 @@ struct ShellView: View {
                     },
                     onCancel: model.dismissCustomConnection
                 )
+                .id(state.customConnection.generation)
             }
         }
         .onAppear {
             model.windowAppeared()
-            restoreDestinationIfNeeded()
+            navigation.restoreRootDestinationIfNeeded(storedRawValue: storedDestination)
         }
         .onDisappear { model.windowDisappeared() }
         .onChange(of: navigation.state.destination) { _, next in
@@ -113,9 +113,7 @@ struct ShellView: View {
 
     private var headerActions: ShellHeader.Actions {
         ShellHeader.Actions(
-            back: back,
             configure: configure,
-            toggleMic: model.toggleAllMics,
             openPc: openPc,
             reconnectPc: model.reconnect,
             disconnectPc: model.disconnect,
@@ -158,14 +156,6 @@ struct ShellView: View {
 
     private func updateWindowWidth(_ width: CGFloat) {
         navigation.send(.windowMetricsChanged(windowWidth: width, cardWidth: DishSize.desktopCardWidth))
-    }
-
-    private func restoreDestinationIfNeeded() {
-        guard !restoredDestination else { return }
-        restoredDestination = true
-        if let destination = restoredRootDestination(storedRawValue: storedDestination, state: navigation.state) {
-            navigation.send(.select(destination))
-        }
     }
 
     private func select(_ destination: Destination) {

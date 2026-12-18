@@ -21,7 +21,7 @@ enum DeepLinkAction: Equatable, Sendable {
 /// - `dish://diagnostics`
 /// - `dish://setup` (optional `?slot=<id>`)
 /// - `dish://scan`
-/// - `dish://custom-connection` (prefill-only: `?protocol=satellite|moonlight&address=...&port=...`)
+/// - `dish://custom-connection` (prefill-only: `?host=...&protocol=satellite|moonlight&port=...`, also accepts `address=`)
 func routeDeepLink(_ url: URL) -> DeepLinkAction? {
     guard url.scheme?.lowercased() == "dish",
           let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else
@@ -84,28 +84,59 @@ private func routeSingleDetail(pathParts: [String], detail: (String) -> Page) ->
 private func routeCustomConnection(pathParts: [String], query: [String: String]) -> DeepLinkAction? {
     guard pathParts.isEmpty else { return nil }
     let proto: CustomConnectionProtocol = query["protocol"]?.lowercased() == "moonlight" ? .moonlight : .satellite
-    let address = (query["address"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let address = (query["host"] ?? query["address"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     let udpPort = (query["port"] ?? query["udpport"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     return .customConnection(proto: proto, prefillAddress: address, prefillUdpPort: udpPort)
 }
 
+/// Calm toast notice reason when a `dish://` detail URL targets an unknown ID (D-86.1 Guarantee #5).
+enum DeepLinkFallbackNotice: Equatable, Sendable {
+    case controllerNotFound
+    case pcNotFound
+}
+
+/// Resolved external request plus optional calm fallback notice for unknown IDs.
+struct ResolvedDeepLink: Equatable, Sendable {
+    let request: ExternalRequest
+    let notice: DeepLinkFallbackNotice?
+}
+
+/// Returns the controller slot ID that should hydrate on cold launch before
+/// deciding whether the deep link targets an unknown controller.
+func deepLinkTargetSlotId(_ request: ExternalRequest) -> String? {
+    switch request {
+    case let .showPage(.controller(slotId)): slotId
+    case let .showPage(.setup(seedSlotId: .some(slotId))): slotId
+    default: nil
+    }
+}
+
 /// D-86.1 unknown-ID calm fallback: if a deep link targets a controller slot
 /// or PC connection that is not currently known, calmly open its parent list
-/// destination (or unseeded Setup) instead of a dead detail screen.
+/// destination (or unseeded Setup) and emit a structured notice reason.
 func resolveDeepLinkRequest(
     _ request: ExternalRequest,
     knownSlotIds: Set<String>,
     knownConnectionIds: Set<String>
-) -> ExternalRequest {
+) -> ResolvedDeepLink {
     switch request {
     case let .showPage(.controller(slotId)):
-        knownSlotIds.contains(slotId) ? request : .showDestination(.controllers)
+        if knownSlotIds.contains(slotId) {
+            return ResolvedDeepLink(request: request, notice: nil)
+        }
+        return ResolvedDeepLink(request: .showDestination(.controllers), notice: .controllerNotFound)
     case let .showPage(.pcDetail(connectionId)):
-        knownConnectionIds.contains(connectionId) ? request : .showDestination(.connections)
+        if knownConnectionIds.contains(connectionId) {
+            return ResolvedDeepLink(request: request, notice: nil)
+        }
+        return ResolvedDeepLink(request: .showDestination(.connections), notice: .pcNotFound)
     case let .showPage(.setup(seedSlotId: .some(slotId))):
-        knownSlotIds.contains(slotId) ? request : .showPage(.setup(seedSlotId: nil))
+        if knownSlotIds.contains(slotId) {
+            return ResolvedDeepLink(request: request, notice: nil)
+        }
+        return ResolvedDeepLink(request: .showPage(.setup(seedSlotId: nil)), notice: .controllerNotFound)
     default:
-        request
+        return ResolvedDeepLink(request: request, notice: nil)
     }
 }
 

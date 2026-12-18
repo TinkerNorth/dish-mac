@@ -5,13 +5,68 @@ import Combine
 import DishCore
 import Foundation
 
+/// Narrow per-PC health record stripped of 1 Hz telemetry (`latencyMs`,
+/// `retryInSeconds`) so background services and the menu-bar icon leaf never
+/// invalidate during steady streaming (D-82).
+package struct LiveConnectionHealth: Equatable, Sendable {
+    package let id: String
+    package let name: String
+    package let live: LinkState
+    package let boundSlotIds: [String]
+
+    package init(id: String, name: String, live: LinkState, boundSlotIds: [String]) {
+        self.id = id
+        self.name = name
+        self.live = live
+        self.boundSlotIds = boundSlotIds
+    }
+
+    package init(_ summary: ConnectionSummary) {
+        id = summary.id
+        name = summary.name.isEmpty ? summary.address : summary.name
+        live = summary.live
+        boundSlotIds = summary.boundSlotIds
+    }
+}
+
+/// Narrow update health slice stripped of non-alert/badge fields.
+package struct LiveUpdateHealth: Equatable, Sendable {
+    package let phase: UpdatePhase
+    package let required: Bool
+    package let availableVersion: String
+
+    package init(phase: UpdatePhase = .idle, required: Bool = false, availableVersion: String = "") {
+        self.phase = phase
+        self.required = required
+        self.availableVersion = availableVersion
+    }
+
+    package init(_ status: UpdateStatus) {
+        phase = status.phase
+        required = status.required
+        availableVersion = status.availableVersion
+    }
+}
+
 /// Live health snapshot observed by app-level background services (Dock badge,
-/// system notifications) even while the main window is closed to background.
-package struct LiveHealthSnapshot: Equatable {
+/// system notifications) and the menu-bar icon leaf without 1 Hz RTT churn (D-82).
+package struct LiveHealthSnapshot: Equatable, Sendable {
     package let windowVisible: Bool
-    package let connections: [ConnectionSummary]
-    package let slots: [ControllerSlot]
-    package let update: UpdateStatus
+    package let connections: [LiveConnectionHealth]
+    package let boundConnectionIds: Set<String>
+    package let update: LiveUpdateHealth
+
+    package init(
+        windowVisible: Bool = false,
+        connections: [LiveConnectionHealth] = [],
+        boundConnectionIds: Set<String> = [],
+        update: LiveUpdateHealth = LiveUpdateHealth()
+    ) {
+        self.windowVisible = windowVisible
+        self.connections = connections
+        self.boundConnectionIds = boundConnectionIds
+        self.update = update
+    }
 
     package init(
         windowVisible: Bool,
@@ -20,9 +75,9 @@ package struct LiveHealthSnapshot: Equatable {
         update: UpdateStatus
     ) {
         self.windowVisible = windowVisible
-        self.connections = connections
-        self.slots = slots
-        self.update = update
+        self.connections = connections.map(LiveConnectionHealth.init)
+        boundConnectionIds = Set(slots.compactMap(\.boundConnectionId))
+        self.update = LiveUpdateHealth(update)
     }
 }
 
@@ -46,7 +101,12 @@ package extension AppModel {
         lidWatch.lidPausedStreaming.eraseToAnyPublisher()
     }
 
-    /// Emits whenever window visibility, connections, slots, or update status change.
+    /// Publishes controller slot snapshots for cold-launch deep-link hydration.
+    var slotsPublisher: AnyPublisher<[ControllerSlot], Never> {
+        slotsSubject.eraseToAnyPublisher()
+    }
+
+    /// Emits whenever narrow latency-stripped health state changes (D-82).
     var liveHealthPublisher: AnyPublisher<LiveHealthSnapshot, Never> {
         Publishers.CombineLatest4(
             windowVisibleSubject,
@@ -57,6 +117,15 @@ package extension AppModel {
         .map { LiveHealthSnapshot(windowVisible: $0, connections: $1, slots: $2, update: $3) }
         .removeDuplicates()
         .eraseToAnyPublisher()
+    }
+
+    internal func observeLiveHealth() {
+        liveHealthPublisher
+            .sink { [weak self] next in
+                guard let self, next != liveHealth else { return }
+                liveHealth = next
+            }
+            .store(in: &cancellables)
     }
 
     func windowAppeared() {

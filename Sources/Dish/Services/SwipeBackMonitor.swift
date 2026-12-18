@@ -2,7 +2,22 @@
 // Copyright (C) 2026 Dish contributors.
 
 import AppKit
+import DishCore
 import Foundation
+
+/// Pure swipe-back gate: suppresses 2-finger back swipe at root, on welcome,
+/// while a Custom Connection or Apply overlay is active, or during a leave guard.
+func canSwipeBack(
+    navigation: NavigationState,
+    customConnectionPresented: Bool,
+    applyProgress: ApplyProgress
+) -> Bool {
+    !navigation.path.isEmpty
+        && !navigation.showingWelcome
+        && !customConnectionPresented
+        && applyProgress == .idle
+        && navigation.pendingLeaveGuard == nil
+}
 
 /// Pure horizontal 2-finger trackpad back-swipe recognizer (K-5).
 /// Tracks one continuous gesture from `.began` to `.ended`, ignores momentum

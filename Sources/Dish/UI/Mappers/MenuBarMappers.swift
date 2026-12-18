@@ -12,11 +12,16 @@ struct MenuBarIconState: Equatable {
 }
 
 func menuBarIconState(
-    connections: [ConnectionSummary],
-    slots: [ControllerSlot],
+    health: LiveHealthSnapshot,
     words: L10n = .app
 ) -> MenuBarIconState {
-    let active = activeSessions(connections: connections, slots: slots)
+    let active = health.connections.filter { conn in
+        switch conn.live {
+        case .connected, .unstable: true
+        case .connecting: health.boundConnectionIds.contains(conn.id) || !conn.boundSlotIds.isEmpty
+        case .found, .stale, .saved, .ready: false
+        }
+    }
     if active.contains(where: { $0.live == .unstable || $0.live == .connecting }) {
         return MenuBarIconState(symbolName: "exclamationmark.triangle.fill", accessibilityLabel: words.menuBarTroubleLabel)
     }
@@ -24,6 +29,17 @@ func menuBarIconState(
         return MenuBarIconState(symbolName: "gamecontroller.fill", accessibilityLabel: words.menuBarStreamingLabel)
     }
     return MenuBarIconState(symbolName: "gamecontroller", accessibilityLabel: words.appName)
+}
+
+func menuBarIconState(
+    connections: [ConnectionSummary],
+    slots: [ControllerSlot],
+    words: L10n = .app
+) -> MenuBarIconState {
+    menuBarIconState(
+        health: LiveHealthSnapshot(windowVisible: false, connections: connections, slots: slots, update: UpdateStatus()),
+        words: words
+    )
 }
 
 /// One session-scoped PC submenu in `MenuBarExtra` (D-50: zero card-editing commands).
@@ -50,6 +66,7 @@ func menuBarState(
     slots: [ControllerSlot],
     mic: MicIndicatorState = .hidden,
     isScanning: Bool = false,
+    canScan: Bool = true,
     words: L10n = .app
 ) -> MenuBarState {
     let live = slots.contains { slot in
@@ -79,6 +96,6 @@ func menuBarState(
         sessions: sessionItems,
         micToggleTitle: micTitle,
         showsScanAgain: !live && sorted.isEmpty,
-        scanEnabled: !isScanning
+        scanEnabled: canScan && !isScanning
     )
 }

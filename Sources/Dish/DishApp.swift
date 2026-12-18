@@ -14,6 +14,7 @@ struct DishApp: App {
 
     @State private var model: AppModel
     @State private var notifications = DishNotificationCenter()
+    @State private var editMenu = EditMenuState()
     private let failureNotifier = FailureNotifier()
     private let moonlightNotifier = MoonlightNotifier()
     private let updateNotifier = UpdateNotifier()
@@ -22,6 +23,7 @@ struct DishApp: App {
     private let systemNotifications = SystemNotificationService()
     private let dockBadge = DockBadgeController()
     private let swipeBack = SwipeBackMonitor()
+    private let deepLinkHydration = DeepLinkHydrationBox()
     private let intentContext: DishIntentContext
     @State private var navigation: NavigationStore
     @NSApplicationDelegateAdaptor private var delegate: DishAppDelegate
@@ -68,13 +70,8 @@ struct DishApp: App {
         )
     }
 
-    private var menuBarIcon: MenuBarIconState {
-        menuBarIconState(connections: model.connections, slots: model.slots)
-    }
-
     var body: some Scene {
         let initialSize = launchWindowSize(availableScreenHeight: availableScreenHeight())
-        let icon = menuBarIcon
         Window(L10n.app.appName, id: DishWindow.main) {
             ShellView(licenseNotice: licenseNotice)
                 .preferredColorScheme(colorScheme(for: model.preferenceFacts.theme))
@@ -98,6 +95,7 @@ struct DishApp: App {
                 model: model,
                 navigation: navigation,
                 notifications: notifications,
+                editMenu: editMenu,
                 show: show,
                 openCustom: openCustomConnection
             )
@@ -107,8 +105,8 @@ struct DishApp: App {
             MenuBarMenu(show: show)
                 .environment(model)
         } label: {
-            Image(systemName: icon.symbolName)
-                .accessibilityLabel(icon.accessibilityLabel)
+            MenuBarIconLabel()
+                .environment(model)
         }
     }
 
@@ -121,6 +119,7 @@ struct DishApp: App {
         dockBadge.bind(health: model.liveHealthPublisher)
         bindSystemNotifications()
         bindSwipeBack()
+        editMenu.install()
         intentContext.updateShow(show)
         bindDelegate()
     }
@@ -142,11 +141,11 @@ struct DishApp: App {
         swipeBack.install(
             canGoBack: { [weak model, weak navigation] in
                 guard let model, let navigation else { return false }
-                let nav = navigation.state
-                return !nav.path.isEmpty
-                    && !nav.showingWelcome
-                    && !model.customConnectionSheet.isPresented
-                    && nav.pendingLeaveGuard == nil
+                return canSwipeBack(
+                    navigation: navigation.state,
+                    customConnectionPresented: model.customConnectionSheet.isPresented,
+                    applyProgress: model.bindingFacts.progress
+                )
             },
             onBack: { [weak navigation] in
                 navigation?.send(.pop)
@@ -165,12 +164,13 @@ struct DishApp: App {
                 activateDish()
             },
             dockState: { [weak model] in
-                guard let model else { return dockMenuState(connections: [], slots: []) }
+                guard let model else { return dockMenuState(connections: [], slots: [], canScan: false) }
                 return dockMenuState(
                     connections: model.connections,
                     slots: model.slots,
                     mic: model.micIndicator,
-                    isScanning: model.isScanningConnections
+                    isScanning: model.isScanningConnections,
+                    canScan: model.canScanLocalNetwork
                 )
             },
             dockActions: DockMenuController.Actions(
@@ -178,26 +178,53 @@ struct DishApp: App {
                 stopStreaming: { [weak model] in model?.stopAllStreaming() },
                 toggleMic: { [weak model] in model?.toggleAllMics() },
                 showDish: { show(.showDestination(.home)) },
-                scanAgain: { [weak model] in model?.scanAllConnections() }
+                scanAgain: { [weak model] in _ = model?.scanIfPermitted() }
             )
         )
     }
 
     private func handleDeepLink(_ url: URL) {
         guard let action = routeDeepLink(url) else { return }
+        deepLinkHydration.cancel()
         switch action {
         case let .navigate(request):
-            let slotIds = Set(model.slots.map(\.id))
-            let connectionIds = Set((model.connections + model.discoveredConnections).map(\.id))
-            let resolved = resolveDeepLinkRequest(request, knownSlotIds: slotIds, knownConnectionIds: connectionIds)
-            show(resolved)
+            if let targetSlotId = deepLinkTargetSlotId(request), model.slots.isEmpty {
+                let model = model
+                let task = Task { @MainActor in
+                    await awaitSlotHydrationIfNeeded(
+                        targetSlotId: targetSlotId,
+                        currentSlots: { model.slots },
+                        slotsPublisher: model.slotsPublisher
+                    )
+                    guard !Task.isCancelled else { return }
+                    finishDeepLinkNavigation(request)
+                }
+                deepLinkHydration.replace(task)
+            } else {
+                finishDeepLinkNavigation(request)
+            }
         case .scan:
             show(.showDestination(.connections))
-            model.scanAllConnections()
+            _ = model.scanIfPermitted()
         case let .customConnection(proto, address, udpPort):
             openWindow(id: DishWindow.main)
             activateDish()
             model.openCustomConnection(proto: proto, initialAddress: address, initialUdpPort: udpPort)
+        }
+    }
+
+    private func finishDeepLinkNavigation(_ request: ExternalRequest) {
+        let slotIds = Set(model.slots.map(\.id))
+        let connectionIds = Set((model.connections + model.discoveredConnections).map(\.id))
+        let resolved = resolveDeepLinkRequest(request, knownSlotIds: slotIds, knownConnectionIds: connectionIds)
+        show(resolved.request)
+        if let notice = resolved.notice {
+            let words = L10n.app
+            let title = switch notice {
+            case .controllerNotFound: words.controllerNotFoundNotice
+            case .pcNotFound: words.pcNotFoundNotice
+            }
+            notifications.info(title: title, key: "deeplink.notFound")
         }
     }
 

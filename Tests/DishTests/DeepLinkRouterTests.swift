@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import Combine
 import DishCore
+import DishEngine
 import Foundation
 import XCTest
 @testable import Dish
@@ -36,43 +38,85 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertEqual(route("dish://scan"), .scan)
     }
 
-    func testUnknownIdsCalmlyFallBackToParentListOrUnseededSetup() {
+    func testUnknownIdsCalmlyFallBackToParentListOrUnseededSetupWithNotice() {
         let slots: Set = ["pad-1"]
         let pcs: Set = ["mid:den"]
         XCTAssertEqual(
             resolveDeepLinkRequest(.showPage(.controller(slotId: "pad-1")), knownSlotIds: slots, knownConnectionIds: pcs),
-            .showPage(.controller(slotId: "pad-1"))
+            ResolvedDeepLink(request: .showPage(.controller(slotId: "pad-1")), notice: nil)
         )
         XCTAssertEqual(
             resolveDeepLinkRequest(.showPage(.controller(slotId: "missing")), knownSlotIds: slots, knownConnectionIds: pcs),
-            .showDestination(.controllers)
+            ResolvedDeepLink(request: .showDestination(.controllers), notice: .controllerNotFound)
         )
         XCTAssertEqual(
             resolveDeepLinkRequest(.showPage(.pcDetail(connectionId: "mid:den")), knownSlotIds: slots, knownConnectionIds: pcs),
-            .showPage(.pcDetail(connectionId: "mid:den"))
+            ResolvedDeepLink(request: .showPage(.pcDetail(connectionId: "mid:den")), notice: nil)
         )
         XCTAssertEqual(
             resolveDeepLinkRequest(.showPage(.pcDetail(connectionId: "missing")), knownSlotIds: slots, knownConnectionIds: pcs),
-            .showDestination(.connections)
+            ResolvedDeepLink(request: .showDestination(.connections), notice: .pcNotFound)
         )
         XCTAssertEqual(
             resolveDeepLinkRequest(.showPage(.setup(seedSlotId: "missing")), knownSlotIds: slots, knownConnectionIds: pcs),
-            .showPage(.setup(seedSlotId: nil))
+            ResolvedDeepLink(request: .showPage(.setup(seedSlotId: nil)), notice: .controllerNotFound)
+        )
+        XCTAssertEqual(
+            resolveDeepLinkRequest(.showDestination(.settings), knownSlotIds: slots, knownConnectionIds: pcs),
+            ResolvedDeepLink(request: .showDestination(.settings), notice: nil)
         )
     }
 
-    func testCustomConnectionPrefillsWithoutAutoMutating() {
+    func testCustomConnectionPrefillsHostAndAddressAliasesWithoutAutoMutating() {
         XCTAssertEqual(
             route("dish://custom-connection"),
             .customConnection(proto: .satellite, prefillAddress: "", prefillUdpPort: "")
+        )
+        XCTAssertEqual(
+            route("dish://custom-connection?host=10.0.0.12&protocol=moonlight"),
+            .customConnection(proto: .moonlight, prefillAddress: "10.0.0.12", prefillUdpPort: "")
+        )
+        XCTAssertEqual(
+            route("dish://custom-connection?host=192.168.1.40:9443&protocol=satellite&port=9876"),
+            .customConnection(proto: .satellite, prefillAddress: "192.168.1.40:9443", prefillUdpPort: "9876")
         )
         XCTAssertEqual(
             route("dish://custom-connection?protocol=moonlight&address=10.0.0.9"),
             .customConnection(proto: .moonlight, prefillAddress: "10.0.0.9", prefillUdpPort: "")
         )
         XCTAssertEqual(
-            route("dish://custom-connection?protocol=satellite&address=192.168.1.50:9443&port=9876"),
-            .customConnection(proto: .satellite, prefillAddress: "192.168.1.50:9443", prefillUdpPort: "9876")
+            route("dish://custom-connection?host=primary.local&address=fallback.local"),
+            .customConnection(proto: .satellite, prefillAddress: "primary.local", prefillUdpPort: "")
+        )
+    }
+
+    @MainActor
+    func testColdLaunchSlotHydrationWaitsForArrivalAndTimesOutCleanly() async {
+        let subject = PassthroughSubject<[ControllerSlot], Never>()
+        var slots: [ControllerSlot] = []
+        let arrivingPad = ControllerSlot(id: "pad-cold", name: "DualSense")
+
+        let emitter = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 25_000_000)
+            slots = [arrivingPad]
+            subject.send(slots)
+        }
+        await awaitSlotHydrationIfNeeded(
+            targetSlotId: "pad-cold",
+            currentSlots: { slots },
+            slotsPublisher: subject.eraseToAnyPublisher(),
+            timeoutNanoseconds: 300_000_000
+        )
+        await emitter.value
+        XCTAssertEqual(slots.map(\.id), ["pad-cold"], "cold-launch deep link waits for initial slot hydration")
+
+        // When no slots arrive, timeout resolves promptly without hanging.
+        let emptySubject = PassthroughSubject<[ControllerSlot], Never>()
+        await awaitSlotHydrationIfNeeded(
+            targetSlotId: "missing",
+            currentSlots: { [] },
+            slotsPublisher: emptySubject.eraseToAnyPublisher(),
+            timeoutNanoseconds: 30_000_000
         )
     }
 

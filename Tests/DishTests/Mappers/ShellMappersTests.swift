@@ -160,11 +160,16 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertEqual(state.pill?.help, L10n.app.liveSessionsTooltip)
 
         let unstable = ConnectionSummary(id: "b", name: "Loft", live: .unstable, boundSlotId: "p2", boundSlotIds: ["p2"])
-        let dock = dockMenuState(connections: [live, unstable], slots: [], mic: .live, isScanning: false)
+        let dock = dockMenuState(connections: [live, unstable], slots: [], mic: .live, isScanning: false, canScan: true)
         XCTAssertEqual(dock.troubledReconnects.map(\.title), ["Reconnect Loft"])
         XCTAssertEqual(dock.stopStreamingTitle, "Stop streaming")
         XCTAssertEqual(dock.micToggleTitle, "Mute Microphone")
         XCTAssertTrue(dock.scanEnabled)
+
+        let gatedDock = dockMenuState(connections: [], slots: [], mic: .hidden, isScanning: false, canScan: false)
+        XCTAssertFalse(gatedDock.scanEnabled)
+        let gatedMenuBar = menuBarState(connections: [], slots: [], mic: .hidden, isScanning: false, canScan: false)
+        XCTAssertFalse(gatedMenuBar.scanEnabled)
     }
 
     func testRestoredRootDestinationClampsToRootPlaces() {

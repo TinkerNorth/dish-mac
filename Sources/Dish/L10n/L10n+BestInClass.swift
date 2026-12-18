@@ -200,4 +200,14 @@ extension L10n {
     func intentOpenedPlace(_ place: String) -> String {
         catalog.format("Opened %@ in Dish.", place)
     }
+
+    // MARK: - Deep Link Notices
+
+    var controllerNotFoundNotice: String {
+        catalog.text("Controller not found.")
+    }
+
+    var pcNotFoundNotice: String {
+        catalog.text("PC not found.")
+    }
 }

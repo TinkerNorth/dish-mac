@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import CoreGraphics
+import DishCore
 import XCTest
 @testable import Dish
 
@@ -109,5 +110,40 @@ final class SwipeBackMonitorTests: XCTestCase {
             phaseEndedOrCancelled: false,
             isRTL: false
         ), "momentum scroll never triggers")
+    }
+
+    func testCanSwipeBackSuppressesAtRootWelcomeCustomSheetLeaveGuardAndApplyOverlay() {
+        let pushed = NavigationState(destination: .controllers, path: [.controller(slotId: "p1")])
+        XCTAssertTrue(canSwipeBack(navigation: pushed, customConnectionPresented: false, applyProgress: .idle))
+        XCTAssertFalse(canSwipeBack(navigation: NavigationState(), customConnectionPresented: false, applyProgress: .idle))
+        XCTAssertFalse(
+            canSwipeBack(
+                navigation: NavigationState(path: [.diagnostics], showingWelcome: true),
+                customConnectionPresented: false,
+                applyProgress: .idle
+            )
+        )
+        XCTAssertFalse(canSwipeBack(navigation: pushed, customConnectionPresented: true, applyProgress: .idle))
+        XCTAssertFalse(
+            canSwipeBack(
+                navigation: pushed,
+                customConnectionPresented: false,
+                applyProgress: .running(.binding)
+            )
+        )
+        XCTAssertFalse(
+            canSwipeBack(
+                navigation: pushed,
+                customConnectionPresented: false,
+                applyProgress: .done
+            )
+        )
+        XCTAssertFalse(
+            canSwipeBack(
+                navigation: NavigationState(path: [.controller(slotId: "p1")], pendingLeaveGuard: .pop),
+                customConnectionPresented: false,
+                applyProgress: .idle
+            )
+        )
     }
 }

@@ -4,10 +4,26 @@
 import DishEngine
 import SwiftUI
 
+/// Dedicated `MenuBarExtra` label leaf observing only the narrow,
+/// latency-stripped `model.liveHealth` slice so `DishApp.body` never
+/// re-evaluates on 1 Hz RTT ticks (D-79, D-82).
+struct MenuBarIconLabel: View {
+
+    @Environment(AppModel.self) var model
+    private let words = L10n.app
+
+    var body: some View {
+        let icon = menuBarIconState(health: model.liveHealth, words: words)
+        Image(systemName: icon.symbolName)
+            .accessibilityLabel(icon.accessibilityLabel)
+    }
+}
+
 /// The compact session-scoped status menu behind the menu-bar item (D-50, D-69, D-72, D-79):
 /// live status readout, per-session Reconnect / Disconnect / Show PC controls,
 /// armed microphone toggle, Show Dish, Stop streaming (only while live),
-/// Scan Again (when idle), Diagnostics, and Quit (confirming while live at `DishAppDelegate`).
+/// Scan Again (when idle and Local Network is permitted), Diagnostics, and Quit
+/// (confirming while live at `DishAppDelegate`).
 /// Strictly preserves D-50: zero card-editing commands (Bind / Forget / Unbind).
 struct MenuBarMenu: View {
 
@@ -22,6 +38,7 @@ struct MenuBarMenu: View {
             slots: model.slots,
             mic: model.micIndicator,
             isScanning: model.isScanningConnections,
+            canScan: model.canScanLocalNetwork,
             words: words
         )
     }
@@ -51,7 +68,7 @@ struct MenuBarMenu: View {
             Button(words.stopStreaming) { model.stopAllStreaming() }
         }
         if state.showsScanAgain {
-            Button(words.scanAgainMenu) { model.scanAllConnections() }
+            Button(words.scanAgainMenu) { _ = model.scanIfPermitted() }
                 .disabled(!state.scanEnabled)
         }
         Button(words.diagnostics) { show(.showPage(.diagnostics)) }

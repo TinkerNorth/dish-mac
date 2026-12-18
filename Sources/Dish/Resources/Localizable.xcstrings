@@ -7909,6 +7909,41 @@
         }
       }
     },
+    "Controller not found." : {
+      "comment" : "Calm fallback toast when a dish:// controller deep link targets an unknown ID.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontroler nije pronađen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controller nicht gefunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró el mando."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manette introuvable."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controle não encontrado."
+          }
+        }
+      }
+    },
     "Controller not recognised" : {
       "comment" : "Report category: Dish does not see or read the controller.",
       "localizations" : {
@@ -20826,7 +20861,7 @@
         "bs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Otvorite Postavke da vidite detalje izdanja."
+            "value" : "Otvorite Podešavanja da vidite detalje izdanja."
           }
         },
         "de" : {
@@ -20844,13 +20879,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrez les réglages pour consulter les détails de la version."
+            "value" : "Ouvrez les Paramètres pour consulter les détails de la version."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abra os Ajustes para ver os detalhes da versão."
+            "value" : "Abra as Configurações para ver os detalhes da versão."
           }
         }
       }
@@ -21267,6 +21302,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O PC está ocupado"
+          }
+        }
+      }
+    },
+    "PC not found." : {
+      "comment" : "Calm fallback toast when a dish:// PC deep link targets an unknown ID.",
+      "localizations" : {
+        "bs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Računar nije pronađen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC nicht gefunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró el PC."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC introuvable."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC não encontrado."
           }
         }
       }
@@ -27325,7 +27395,7 @@
         "bs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prikaži Postavke"
+            "value" : "Prikaži Podešavanja"
           }
         },
         "de" : {
@@ -27343,13 +27413,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afficher les réglages"
+            "value" : "Afficher les Paramètres"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar Ajustes"
+            "value" : "Mostrar Configurações"
           }
         }
       }

@@ -381,6 +381,7 @@ func dockMenuState(
     slots: [ControllerSlot],
     mic: MicIndicatorState = .hidden,
     isScanning: Bool = false,
+    canScan: Bool = true,
     words: L10n = .app
 ) -> DockMenuState {
     let sorted = activeSessions(connections: connections, slots: slots).sorted(by: worstSessionFirst)
@@ -399,7 +400,7 @@ func dockMenuState(
         micToggleTitle: micTitle,
         showDishTitle: words.showDish,
         scanAgainTitle: words.scanAgainMenu,
-        scanEnabled: !isScanning
+        scanEnabled: canScan && !isScanning
     )
 }
 

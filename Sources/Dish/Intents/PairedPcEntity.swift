@@ -27,14 +27,20 @@ struct PairedPcEntity: AppEntity, Identifiable, Hashable, Sendable {
     }
 }
 
-/// Entity query reading live paired PCs through `@Dependency` (`DishIntentContext`).
-struct PairedPcEntityQuery: EntityQuery {
+/// Entity query reading live paired PCs through `@Dependency` (`DishIntentContext`),
+/// conforming to `EntityStringQuery` so users can search PCs by name or address in Shortcuts/Spotlight.
+struct PairedPcEntityQuery: EntityStringQuery {
     @Dependency private var context: DishIntentContext
 
     @MainActor
     func entities(for identifiers: [String]) async throws -> [PairedPcEntity] {
         let wanted = Set(identifiers)
         return context.pairedPcs().filter { wanted.contains($0.id) }
+    }
+
+    @MainActor
+    func entities(matching string: String) async throws -> [PairedPcEntity] {
+        filterPairedPcEntities(context.pairedPcs(), query: string)
     }
 
     @MainActor
@@ -45,6 +51,15 @@ struct PairedPcEntityQuery: EntityQuery {
     @MainActor
     func defaultResult() async -> PairedPcEntity? {
         context.pairedPcs().first
+    }
+}
+
+func filterPairedPcEntities(_ entities: [PairedPcEntity], query: String) -> [PairedPcEntity] {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return entities }
+    return entities.filter { pc in
+        pc.name.localizedCaseInsensitiveContains(trimmed)
+            || pc.address.localizedCaseInsensitiveContains(trimmed)
     }
 }
 

@@ -130,6 +130,8 @@ package final class AppModel {
     package internal(set) var outcomeFacts = PadOutcomes()
     package internal(set) var benchRunFacts: [String: FeedbackTest] = [:]
     package internal(set) var reportPreparationFacts = ReportPreparationState.idle
+    /// Narrow latency-stripped health state for `MenuBarIconLabel` (D-82).
+    package internal(set) var liveHealth = LiveHealthSnapshot()
 
     @ObservationIgnored let slotsSubject = CurrentValueSubject<[ControllerSlot], Never>([])
     @ObservationIgnored let windowVisibleSubject = CurrentValueSubject<Bool, Never>(false)
@@ -289,6 +291,7 @@ package final class AppModel {
         observeEvents()
         observePairing()
         observeShellFacts()
+        observeLiveHealth()
         refreshLoginItemStatus()
         observeDiscoveryLifecycle()
         installLifecycleHandling(lifecycle)

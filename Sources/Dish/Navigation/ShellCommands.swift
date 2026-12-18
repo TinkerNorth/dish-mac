@@ -8,7 +8,8 @@ import SwiftUI
 /// The macOS menu bar (D-25, D-50, D-61, D-63, D-83):
 /// - App › Settings (`⌘,`) inside the single window
 /// - File › Add a Controller (`⌘N`), Manage Connections, Custom Connection, Open (`⌘O`)
-/// - View › Home..Settings (`⌘1`–`⌘4`), Back (`⌘[`), Make Text Bigger (`⌘+`), Make Text Smaller (`⌘−`)
+/// - Edit › Cut / Copy (responder or focused card) / Paste / Delete / Select All validated against AppKit responder state
+/// - View › Home..Settings (`⌘1`–`⌘4`), Back (`⌘[`), Scan Again (`⌘R`), Make Text Bigger (`⌘+`), Make Text Smaller (`⌘−`)
 /// - Controller › fixed-title card commands enabled when the focused controller offers them
 /// - PC › fixed-title card commands (incl. Cancel `⌘.`) enabled when the focused PC offers them
 struct ShellCommands: Commands {
@@ -16,6 +17,7 @@ struct ShellCommands: Commands {
     let model: AppModel
     let navigation: NavigationStore
     let notifications: DishNotificationCenter
+    let editMenu: EditMenuState
     let show: (ExternalRequest) -> Void
     var openCustom: (() -> Void)?
     @FocusedValue(\.focusedCardTarget) private var focusedCard
@@ -40,9 +42,6 @@ struct ShellCommands: Commands {
                     model.openCustomConnection()
                 }
             }
-            Button(words.scanAgainMenu, action: model.scanAllConnections)
-                .keyboardShortcut("r", modifiers: .command)
-                .disabled(model.isScanningConnections)
             Divider()
             Button(words.openMenu) { run(.open) }
                 .keyboardShortcut("o", modifiers: .command)
@@ -51,14 +50,19 @@ struct ShellCommands: Commands {
         CommandGroup(replacing: .pasteboard) {
             Button(words.cutMenu) { Pasteboard.sendEditAction(#selector(NSText.cut(_:))) }
                 .keyboardShortcut("x", modifiers: .command)
+                .disabled(!editMenu.capabilities.canCut)
             Button(words.copy, action: copySelectedOrFocusedCard)
                 .keyboardShortcut("c", modifiers: .command)
+                .disabled(!editMenu.capabilities.canCopy && focusedCard?.copyableText == nil)
             Button(words.pasteMenu) { Pasteboard.sendEditAction(#selector(NSText.paste(_:))) }
                 .keyboardShortcut("v", modifiers: .command)
+                .disabled(!editMenu.capabilities.canPaste)
             Button(words.deleteMenu) { Pasteboard.sendEditAction(#selector(NSText.delete(_:))) }
+                .disabled(!editMenu.capabilities.canDelete)
             Divider()
             Button(words.selectAllMenu) { Pasteboard.sendEditAction(#selector(NSResponder.selectAll(_:))) }
                 .keyboardShortcut("a", modifiers: .command)
+                .disabled(!editMenu.capabilities.canSelectAll)
         }
         CommandGroup(before: .sidebar) {
             Button(words.home) { show(.showDestination(.home)) }
@@ -72,6 +76,10 @@ struct ShellCommands: Commands {
             Button(words.back) { navigation.send(.pop) }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(navigation.state.path.isEmpty)
+            Divider()
+            Button(words.scanAgainMenu) { _ = model.scanIfPermitted() }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(!model.canTriggerBackgroundScan)
             Divider()
             Button(words.makeTextBiggerMenu) { model.makeTextBigger() }
                 .keyboardShortcut("+", modifiers: .command)

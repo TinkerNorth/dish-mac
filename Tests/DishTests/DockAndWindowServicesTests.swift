@@ -76,4 +76,53 @@ final class DockAndWindowServicesTests: XCTestCase {
         XCTAssertEqual(DishPlaceEntity.diagnostics.externalRequest, .showPage(.diagnostics))
         XCTAssertEqual(DishPlaceEntity.settings.externalRequest, .showDestination(.settings))
     }
+
+    @MainActor
+    func testLiveHealthSnapshotStripsOneHzLatencyAndRetryJitter() {
+        var tickOne = ConnectionSummary(id: "pc1", name: "Den", live: .connected, boundSlotId: "p1", boundSlotIds: ["p1"])
+        tickOne.latencyMs = 1.4
+        tickOne.retryInSeconds = nil
+        var tickTwo = ConnectionSummary(id: "pc1", name: "Den", live: .connected, boundSlotId: "p1", boundSlotIds: ["p1"])
+        tickTwo.latencyMs = 19.7
+        tickTwo.retryInSeconds = 4
+        let pad = ControllerSlot(id: "p1", name: "DualSense", boundConnectionId: "pc1", boundStatus: tickOne)
+
+        let first = LiveHealthSnapshot(windowVisible: false, connections: [tickOne], slots: [pad], update: UpdateStatus())
+        let second = LiveHealthSnapshot(windowVisible: false, connections: [tickTwo], slots: [pad], update: UpdateStatus())
+        XCTAssertEqual(first, second, "1 Hz RTT / retry ticks must produce identical narrow health snapshots (D-82)")
+        XCTAssertEqual(menuBarIconState(health: first), menuBarIconState(health: second))
+        XCTAssertEqual(menuBarIconState(health: first).symbolName, "gamecontroller.fill")
+    }
+
+    func testPairedPcEntityStringQueryFiltersByNameAndAddress() {
+        let den = PairedPcEntity(id: "pc1", name: "Living Room PC", address: "192.168.1.40", isMoonlight: false)
+        let loft = PairedPcEntity(id: "pc2", name: "Apollo", address: "10.0.0.22", isMoonlight: true)
+        let all = [den, loft]
+
+        XCTAssertEqual(filterPairedPcEntities(all, query: ""), all)
+        XCTAssertEqual(filterPairedPcEntities(all, query: "apollo").map(\.id), ["pc2"])
+        XCTAssertEqual(filterPairedPcEntities(all, query: "192.168").map(\.id), ["pc1"])
+        XCTAssertEqual(filterPairedPcEntities(all, query: "nowhere"), [])
+    }
+
+    @MainActor
+    func testEditMenuStateReflectsProbeCapabilities() {
+        @MainActor
+        final class Box {
+            var current = EditMenuCapabilities()
+        }
+        let box = Box()
+        let state = EditMenuState { box.current }
+        XCTAssertEqual(state.capabilities, EditMenuCapabilities())
+
+        box.current = EditMenuCapabilities(canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true)
+        state.refresh()
+        XCTAssertTrue(state.capabilities.canCut)
+        XCTAssertTrue(state.capabilities.canPaste)
+
+        box.current = EditMenuCapabilities(canCut: false, canCopy: false, canPaste: false, canDelete: false, canSelectAll: false)
+        state.refresh()
+        XCTAssertFalse(state.capabilities.canCut)
+        XCTAssertFalse(state.capabilities.canSelectAll)
+    }
 }

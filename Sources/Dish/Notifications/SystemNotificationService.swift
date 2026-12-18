@@ -98,11 +98,10 @@ struct BackgroundAlertTracker: Equatable, Sendable {
     private var alertedUpdateVersion: String?
 
     mutating func evaluate(_ snapshot: LiveHealthSnapshot) -> Emission {
-        let boundIds = Set(snapshot.slots.compactMap(\.boundConnectionId))
         let troubled = snapshot.connections.filter { conn in
             switch conn.live {
             case .unstable: true
-            case .connecting: boundIds.contains(conn.id) || !conn.boundSlotIds.isEmpty
+            case .connecting: snapshot.boundConnectionIds.contains(conn.id) || !conn.boundSlotIds.isEmpty
             case .connected, .found, .stale, .saved, .ready: false
             }
         }
@@ -116,7 +115,7 @@ struct BackgroundAlertTracker: Equatable, Sendable {
 
         let newlyTroubled = troubled
             .filter { !alertedTroubleIds.contains($0.id) }
-            .map { (id: $0.id, name: connectionTitle($0)) }
+            .map { (id: $0.id, name: $0.name) }
         alertedTroubleIds.formUnion(newlyTroubled.map(\.id))
 
         var updateVersion: String?
