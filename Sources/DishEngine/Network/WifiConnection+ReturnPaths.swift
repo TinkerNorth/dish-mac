@@ -18,10 +18,29 @@ struct ReturnPathHandlers {
     var hapticAudio: ((AudioFrame) -> Void)?
     var micLed: ((MicLedCommand) -> Void)?
 
+    @MainActor
     init(audio: PadAudioTable) {
-        speakerAudio = audio.speaker
-        hapticAudio = audio.haptic
-        micLed = audio.micLed
+        apply(audio: audio.snapshot())
+    }
+
+    /// Rebinds the three audio return-path closures to an immutable 16-slot
+    /// snapshot so the receive queue resolves a frame by array index with zero locks.
+    mutating func apply(audio snapshot: [PadAudioHandlers?]) {
+        speakerAudio = { @Sendable frame in
+            let index = Int(frame.controllerIndex)
+            guard snapshot.indices.contains(index) else { return }
+            snapshot[index]?.speaker(frame)
+        }
+        hapticAudio = { @Sendable frame in
+            let index = Int(frame.controllerIndex)
+            guard snapshot.indices.contains(index) else { return }
+            snapshot[index]?.haptic(frame)
+        }
+        micLed = { @Sendable command in
+            let index = Int(command.controllerIndex)
+            guard snapshot.indices.contains(index) else { return }
+            snapshot[index]?.micLed(command)
+        }
     }
 
     /// One post of the whole set to the client's receive loop.
@@ -39,36 +58,35 @@ struct ReturnPathHandlers {
 }
 
 /// One pad's audio handlers on a satellite: its two lanes and its lamp.
-struct PadAudioHandlers {
-    let speaker: (AudioFrame) -> Void
-    let haptic: (AudioFrame) -> Void
-    let micLed: (MicLedCommand) -> Void
+struct PadAudioHandlers: Sendable {
+    let speaker: @Sendable (AudioFrame) -> Void
+    let haptic: @Sendable (AudioFrame) -> Void
+    let micLed: @Sendable (MicLedCommand) -> Void
 }
 
-/// Each pad's audio handlers by controller index: written on the main actor
-/// as a pad's audio binds and lets go, read on the receive queue once per
-/// frame, so the speaker of the pad on index 1 never plays index 0's lane.
-final class PadAudioTable: Sendable {
-    private let box = LockedBox<[Int: PadAudioHandlers]>([:], name: "connection.padAudio")
+/// Main-actor table of per-slot audio handlers, published to the receive queue
+/// as an immutable fixed-size 16-slot snapshot through `SatelliteClient.handlerMail`
+/// so downstream `MSG_SPEAKER_AUDIO`, `MSG_HAPTIC_AUDIO`, and `MSG_MIC_LED`
+/// frames take zero locks on `Receive`.
+@MainActor
+final class PadAudioTable {
+    private var slots = [PadAudioHandlers?](repeating: nil, count: ProtocolConstants.maxControllersPerConnection)
 
-    func set(_ pad: PadAudioHandlers?, for controllerIndex: Int) {
-        box.mutate { $0[controllerIndex] = pad }
+    @discardableResult
+    func set(_ pad: PadAudioHandlers?, for controllerIndex: Int) -> [PadAudioHandlers?] {
+        guard slots.indices.contains(controllerIndex) else { return slots }
+        slots[controllerIndex] = pad
+        return slots
+    }
+
+    func snapshot() -> [PadAudioHandlers?] {
+        slots
     }
 
     func handlers(for controllerIndex: UInt8) -> PadAudioHandlers? {
-        box.get()[Int(controllerIndex)]
-    }
-
-    func speaker(_ frame: AudioFrame) {
-        handlers(for: frame.controllerIndex)?.speaker(frame)
-    }
-
-    func haptic(_ frame: AudioFrame) {
-        handlers(for: frame.controllerIndex)?.haptic(frame)
-    }
-
-    func micLed(_ command: MicLedCommand) {
-        handlers(for: command.controllerIndex)?.micLed(command)
+        let index = Int(controllerIndex)
+        guard slots.indices.contains(index) else { return nil }
+        return slots[index]
     }
 }
 
@@ -109,8 +127,14 @@ extension WifiConnection {
     }
 
     /// One pad's audio handlers on its index, or none once it lets go.
+    /// Publishes the updated immutable snapshot to the live client's lock-free
+    /// handler mailbox so the receive thread never takes a lock per audio frame.
     func setPadAudio(_ pad: PadAudioHandlers?, controllerIndex: Int) {
-        padAudio.set(pad, for: controllerIndex)
+        let snapshot = padAudio.set(pad, for: controllerIndex)
+        returnPaths.apply(audio: snapshot)
+        if let client {
+            returnPaths.install(on: client)
+        }
     }
 
     var hasRumbleHandler: Bool {

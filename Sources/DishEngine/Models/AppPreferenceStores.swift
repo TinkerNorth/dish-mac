@@ -12,6 +12,7 @@ struct AppPreferenceStores {
     let settings: FeatureSettings
     let theme: ThemePreferenceStore
     let background: BackgroundPreferenceStore
+    let menuBar: MenuBarPreferenceStore
     let keepAwake: KeepAwakePreferenceStore
     let updates: UpdatePreferenceStore
     let slots: SlotPreferenceStore
@@ -27,6 +28,7 @@ struct AppPreferenceStores {
         settings = FeatureSettings(defaults: defaults)
         theme = ThemePreferenceStore(defaults: defaults)
         background = BackgroundPreferenceStore(defaults: defaults)
+        menuBar = MenuBarPreferenceStore(defaults: defaults)
         keepAwake = KeepAwakePreferenceStore(defaults: defaults)
         updates = UpdatePreferenceStore(defaults: defaults)
         slots = SlotPreferenceStore(defaults: defaults)

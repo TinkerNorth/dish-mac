@@ -16,12 +16,12 @@ if [ ! -d "$BUNDLE" ]; then
   exit 1
 fi
 
-CATALOG="$(find "$BUNDLE" -name 'Localizable.xcstrings' -print -quit)"
-if [ -n "$CATALOG" ]; then
+while IFS= read -r CATALOG; do
+  [ -n "$CATALOG" ] || continue
   xcrun xcstringstool compile "$CATALOG" --output-directory "$(dirname "$CATALOG")"
   rm "$CATALOG"
-  echo "Compiled the String Catalog in $BUNDLE"
-fi
+  echo "Compiled $(basename "$CATALOG") in $BUNDLE"
+done < <(find "$BUNDLE" -name '*.xcstrings' -print)
 
 for language in bs de en es fr pt-BR; do
   if [ -z "$(find "$BUNDLE" -type d -name "$language.lproj" -print -quit)" ]; then

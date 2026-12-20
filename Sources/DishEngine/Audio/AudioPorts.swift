@@ -80,19 +80,22 @@ final class WindowRing: @unchecked Sendable {
     /// Producer (decode queue): one window in; drops incoming window when full
     /// so the producer never mutates `readPos` underneath the IO thread.
     func write(_ window: [Float]) {
-        guard window.count == windowSamples else { return }
+        window.withUnsafeBufferPointer(write)
+    }
+
+    /// Zero-allocation producer entry point taking a raw PCM slice directly
+    /// from `OpusDecoder`'s reusable scratch buffer.
+    func write(_ source: UnsafeBufferPointer<Float>) {
+        guard source.count == windowSamples, let base = source.baseAddress else { return }
         let written = writePos.loadRelaxed()
         let read = readPos.load()
         let available = Int(written - read)
         guard available + windowSamples <= capacity else { return }
         let start = Int(written % Int64(capacity))
         let first = min(windowSamples, capacity - start)
-        window.withUnsafeBufferPointer { source in
-            guard let base = source.baseAddress else { return }
-            storage.advanced(by: start).update(from: base, count: first)
-            if first < windowSamples {
-                storage.update(from: base.advanced(by: first), count: windowSamples - first)
-            }
+        storage.advanced(by: start).update(from: base, count: first)
+        if first < windowSamples {
+            storage.update(from: base.advanced(by: first), count: windowSamples - first)
         }
         writePos.store(written + Int64(windowSamples))
     }

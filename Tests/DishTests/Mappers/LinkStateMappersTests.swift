@@ -10,8 +10,8 @@ final class LinkStateMappersTests: XCTestCase {
 
     private static let allStates: [LinkState] = [.found, .stale, .saved, .ready, .connecting, .connected, .unstable]
 
-    private func summary(_ live: LinkState, latencyMs: Double? = nil) -> ConnectionSummary {
-        ConnectionSummary(id: "c", name: "Desk PC", live: live, boundSlotId: nil, latencyMs: latencyMs)
+    private func summary(_ live: LinkState) -> ConnectionSummary {
+        ConnectionSummary(id: "c", name: "Desk PC", live: live, boundSlotId: nil)
     }
 
     func testEveryStateHasItsChipWord() {
@@ -34,12 +34,12 @@ final class LinkStateMappersTests: XCTestCase {
     }
 
     func testStatusLineAppendsLatencyWhileLive() {
-        XCTAssertEqual(statusLine(for: summary(.connected, latencyMs: 2.06)), "Online · 2.1 ms")
-        XCTAssertEqual(statusLine(for: summary(.unstable, latencyMs: 40)), "Unsteady · 40.0 ms")
+        XCTAssertEqual(statusLine(for: summary(.connected), latencyMs: 2.06), "Online · 2.1 ms")
+        XCTAssertEqual(statusLine(for: summary(.unstable), latencyMs: 40), "Unsteady · 40.0 ms")
     }
 
     func testStatusLineSkipsLatencyAtRestOrWhenUnknown() {
-        XCTAssertEqual(statusLine(for: summary(.ready, latencyMs: 2.0)), "Ready")
+        XCTAssertEqual(statusLine(for: summary(.ready), latencyMs: 2.0), "Ready")
         XCTAssertEqual(statusLine(for: summary(.connected)), "Online")
     }
 

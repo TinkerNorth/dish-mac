@@ -24,8 +24,8 @@ func connectionAddressLine(_ summary: ConnectionSummary) -> String {
 }
 
 /// The one-way latency while a session is up and has an ack to show for it.
-func latencyText(_ summary: ConnectionSummary, words: L10n = .app) -> String? {
-    guard showsLatency(summary.live), let latencyMs = summary.latencyMs else { return nil }
+func latencyText(_ summary: ConnectionSummary, latencyMs: Double? = nil, words: L10n = .app) -> String? {
+    guard showsLatency(summary.live), let latencyMs else { return nil }
     return String(format: "%.1f ms", locale: words.catalog.locale, latencyMs)
 }
 

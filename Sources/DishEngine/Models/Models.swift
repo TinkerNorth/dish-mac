@@ -221,10 +221,6 @@ package struct ConnectionSummary: Identifiable, Hashable {
     package let udpPort: Int?
     package let live: LinkState
     package let boundSlotId: String?
-    /// One-way latency readout (median heartbeat RTT ÷ 2, rounded to
-    /// 0.1 ms), present only while a session is up and has paired at least
-    /// one ack (gap G13).
-    package var latencyMs: Double?
     /// What the last negotiation said about the satellite's protocol version.
     package var compat: ProtocolCompat
     /// The kind of link, for the tier cue: a satellite, or a Moonlight host.
@@ -257,8 +253,10 @@ package struct ConnectionSummary: Identifiable, Hashable {
     package var pcBusy: Bool
     /// True when TOFU verification rejected a changed certificate (`P14`).
     package var identityChanged: Bool
-    /// Seconds until next reconnect retry when in backoff (`P11`), nil otherwise.
-    package var retryInSeconds: Int?
+    /// Low-frequency structural flag: true while a `.connecting` Satellite is
+    /// parked on a reconnect backoff schedule (`P11` — "Connection lost" +
+    /// "Reconnect now"), leaving the 1 Hz countdown string in `HostTelemetryStore`.
+    package var isRetrying: Bool
 
     package init(
         id: String,
@@ -267,7 +265,6 @@ package struct ConnectionSummary: Identifiable, Hashable {
         udpPort: Int? = nil,
         live: LinkState,
         boundSlotId: String?,
-        latencyMs: Double? = nil,
         compat: ProtocolCompat = .unknown,
         kind: ConnectionKind = .satellite,
         boundSlotIds: [String] = [],
@@ -285,7 +282,7 @@ package struct ConnectionSummary: Identifiable, Hashable {
         lastCloseReason: CloseReason? = nil,
         pcBusy: Bool = false,
         identityChanged: Bool = false,
-        retryInSeconds: Int? = nil
+        isRetrying: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -293,7 +290,6 @@ package struct ConnectionSummary: Identifiable, Hashable {
         self.udpPort = udpPort
         self.live = live
         self.boundSlotId = boundSlotId
-        self.latencyMs = latencyMs
         self.compat = compat
         self.kind = kind
         self.boundSlotIds = boundSlotIds.isEmpty ? boundSlotId.map { [$0] } ?? [] : boundSlotIds
@@ -316,7 +312,7 @@ package struct ConnectionSummary: Identifiable, Hashable {
         self.lastCloseReason = lastCloseReason
         self.pcBusy = pcBusy
         self.identityChanged = identityChanged
-        self.retryInSeconds = retryInSeconds
+        self.isRetrying = isRetrying
     }
 
     /// Whether one more slot may bind here: honours the receiver's dynamic

@@ -73,7 +73,7 @@ struct DestinationRowState: Equatable, Identifiable {
     let title: String
     let subtitle: String
     let kindLabel: String
-    let latencyText: String?
+    let showsLatency: Bool
     let slotsText: String?
     let chip: ChipState
     let dot: Color
@@ -276,9 +276,6 @@ private func destinationRow(
     case .satellite, .bluetooth: connectionAddressLine(summary)
     case .moonlight: words.moonlightHostAt(summary.address)
     }
-    let latency = showsLatency(summary.live)
-        ? summary.latencyMs.map { words.latencyMs(Int($0.rounded())) }
-        : nil
     let phase = moonlight?.phases[summary.id]
     let selectedMoonlight = selected && summary.kind == .moonlight
     let pickedApp = selectedMoonlight ? moonlight.flatMap { appPicker(summary.id, host: title, facts: $0, words: words) } : nil
@@ -287,7 +284,7 @@ private func destinationRow(
         title: title,
         subtitle: subtitle,
         kindLabel: summary.kind == .moonlight ? words.moonlightKind : words.satellite,
-        latencyText: latency,
+        showsLatency: showsLatency(summary.live),
         slotsText: words.nOfN(summary.boundSlotIds.count, summary.maxControllers),
         chip: ChipState(text: linkStateText(summary.live, words: words), color: linkDotColor(summary.live)),
         dot: linkDotColor(summary.live),
@@ -299,6 +296,17 @@ private func destinationRow(
         moonlightStatus: selectedMoonlight ? moonlightStatusLine(summary, phase: phase, words: words) : nil,
         moonlightApp: pickedApp
     )
+}
+
+/// Live latency label for a `DestinationRow` leaf, reading decoupled `HostLiveTelemetry`.
+func destinationLiveLatency(
+    connectionId: String,
+    showsLatency: Bool,
+    telemetry: [String: HostLiveTelemetry],
+    words: L10n = .app
+) -> String? {
+    guard showsLatency, let ms = telemetry[connectionId]?.latencyMs else { return nil }
+    return words.latencyMs(Int(ms.rounded()))
 }
 
 // MARK: - Functions and the type

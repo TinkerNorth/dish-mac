@@ -101,7 +101,7 @@ extension AppModel {
         cache: ControllerDbCache?
     ) -> ControllerDbSource {
         ControllerDbSource(
-            bundled: BundledControllerDb.load() ?? BundledControllerDb.empty,
+            bundledBundle: CoreResourceBundle.core,
             cache: cache ?? ControllerDbCache(directory: scratchCacheDirectory()),
             gateway: gateway ?? OfflineControllerDbGateway(),
             preferences: preferences
@@ -144,7 +144,7 @@ extension AppModel {
     private func padPathReading(_ pad: PadDiagnostics) -> PadPathReading {
         let slotId = pad.slot.id
         let latest = input.processor.latestInput(slotId).map { LatestInputFacts(frames: $0.reports, last: $0.filtered) }
-        let rate = shellFacts.telemetry.pads[slotId]?.reportHz ?? pad.inputPath?.rawReportHz
+        let rate = telemetryFacts.pads[slotId]?.reportHz ?? pad.inputPath?.rawReportHz
         return PadPathReading(latest: latest, rateHz: rate, output: input.feedback.outputCounts(slotId: slotId))
     }
 
@@ -160,13 +160,22 @@ extension AppModel {
             .sink { [weak self] index in self?.input.paths.useControllerIndex(index) }
             .store(in: &cancellables)
         controllerDb.statePublisher
-            .sink { [weak self] status in self?.shellFacts.controllerDb = status }
+            .sink { [weak self] status in
+                guard let self, controllerDbFacts != status else { return }
+                controllerDbFacts = status
+            }
             .store(in: &cancellables)
         outcomes.statePublisher
-            .sink { [weak self] outcomes in self?.shellFacts.outcomes = outcomes }
+            .sink { [weak self] outcomes in
+                guard let self, outcomeFacts != outcomes else { return }
+                outcomeFacts = outcomes
+            }
             .store(in: &cancellables)
         bench.statePublisher
-            .sink { [weak self] runs in self?.shellFacts.benchRuns = runs }
+            .sink { [weak self] runs in
+                guard let self, benchRunFacts != runs else { return }
+                benchRunFacts = runs
+            }
             .store(in: &cancellables)
     }
 }

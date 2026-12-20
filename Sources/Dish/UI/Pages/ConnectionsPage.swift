@@ -10,11 +10,7 @@ import SwiftUI
 struct ConnectionsPage: View {
 
     @Environment(AppModel.self) var model
-    @Environment(NavigationStore.self) var navigation
-    @Environment(\.openURL) private var openURL
-
-    @State private var addingCustom = false
-    @State private var focusedPcId: String?
+    @State private var searchQuery = ""
 
     private let words = L10n.app
 
@@ -25,17 +21,41 @@ struct ConnectionsPage: View {
             facts: model.connectionsFacts,
             openPairing: model.openPairing,
             discoveredConnections: model.discoveredConnections,
-            moonlightPin: model.moonlightPin
+            moonlightPin: model.moonlightPin,
+            searchQuery: searchQuery
         )
         return connectionsPageState(inputs, words: words)
     }
 
     var body: some View {
-        let state = state
+        ConnectionsPageContent(state: state, searchQuery: $searchQuery)
+            .onAppear { model.pageAppeared(.connections) }
+            .onDisappear { model.pageDisappeared(.connections) }
+    }
+}
+
+/// Isolates roving focus and inline custom-form state from `ConnectionsPage` so
+/// arrow-key navigation never re-maps the paired and discovered PC grids.
+private struct ConnectionsPageContent: View {
+
+    let state: ConnectionsPageState
+    @Binding var searchQuery: String
+
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
+    @Environment(\.openURL) private var openURL
+
+    @State private var addingCustom = false
+    @State private var focusedPcId: String?
+
+    private let words = L10n.app
+
+    var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                 ConnectionsPageActionBar(
                     customTitle: state.customConnectionTitle,
+                    customHelp: state.customConnectionHelp,
                     scan: state.scan,
                     openCustom: openCustomForm,
                     scanAgain: model.scanAllConnections
@@ -69,6 +89,9 @@ struct ConnectionsPage: View {
                 if let zero = state.zeroCanvas {
                     ConnectionsZeroCanvasView(state: zero, openURL: openExternalURL)
                 }
+                if let searchEmpty = state.searchEmpty {
+                    EmptyStateCard(title: searchEmpty.title, message: searchEmpty.message)
+                }
                 if let pin = state.orphanMoonlightPin {
                     MoonlightPinCard(
                         state: pin.card,
@@ -80,10 +103,9 @@ struct ConnectionsPage: View {
             .dishGridColumn()
             .padding(.bottom, DishSize.floatingClearance)
         }
-        .focusedValue(\.focusedCardTarget, focusedTarget(in: state))
+        .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
+        .focusedValue(\.focusedCardTarget, focusedTarget)
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
-        .onAppear { model.pageAppeared(.connections) }
-        .onDisappear { model.pageDisappeared(.connections) }
     }
 
     private func pairedSectionView(_ section: ConnectionsPairedSectionState) -> some View {
@@ -160,7 +182,10 @@ struct ConnectionsPage: View {
                     visual: card.visual,
                     buttonsFocusable: isCurrent,
                     onOpen: { openPc(card.id) },
-                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) }
+                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) },
+                    sessionValueContent: {
+                        PcCardSessionValueLeaf(connectionId: card.id, context: card.sessionLiveContext)
+                    }
                 )
                 .cardCommands(groups) {
                     runPcCommand($0, card: card, model: model, navigation: navigation) {
@@ -171,14 +196,20 @@ struct ConnectionsPage: View {
         )
     }
 
-    private func focusedTarget(in state: ConnectionsPageState) -> FocusedCardTarget? {
+    private var focusedTarget: FocusedCardTarget? {
         guard let id = focusedPcId,
               let card = state.card(withId: id) else
         {
             return nil
         }
         let groups = pcCardCommandGroups(card.commandSpec, words: words)
-        return FocusedCardTarget(id: id, kind: .pc, groups: groups, canOpen: true) { command in
+        return FocusedCardTarget(
+            id: id,
+            kind: .pc,
+            groups: groups,
+            canOpen: true,
+            copyableText: card.copyableText
+        ) { command in
             runPcCommand(command, card: card, model: model, navigation: navigation) {
                 model.requestForget(card.id)
             }
@@ -211,6 +242,7 @@ struct ConnectionsPage: View {
 
 private struct ConnectionsPageActionBar: View {
     let customTitle: String
+    let customHelp: String
     let scan: ConnectionsScanAction
     let openCustom: () -> Void
     let scanAgain: () -> Void
@@ -226,6 +258,7 @@ private struct ConnectionsPageActionBar: View {
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .help(customHelp)
 
             Button(action: scanAgain) {
                 HStack(spacing: DishSpace.s2) {
@@ -235,6 +268,7 @@ private struct ConnectionsPageActionBar: View {
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .help(scan.help)
             .disabled(!scan.enabled)
         }
     }

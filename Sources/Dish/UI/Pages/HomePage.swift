@@ -10,13 +10,6 @@ import SwiftUI
 struct HomePage: View {
 
     @Environment(AppModel.self) var model
-    @Environment(NavigationStore.self) var navigation
-    @Environment(DishNotificationCenter.self) var notifications
-
-    @State private var focusedControllerId: String?
-    @State private var focusedPcId: String?
-    @State private var pendingForget: ForgetPcConfirmation?
-    @State private var pendingUnbind: UnbindConfirmation?
 
     private let words = L10n.app
 
@@ -35,6 +28,30 @@ struct HomePage: View {
         )
     }
 
+    var body: some View {
+        HomePageContent(state: state)
+            .onAppear { model.pageAppeared(.home) }
+            .onDisappear { model.pageDisappeared(.home) }
+    }
+}
+
+/// Isolates roving focus and confirmation dialog state from `HomePage` so arrow-key
+/// navigation updates `@FocusedValue` without re-mapping the controller and PC grids.
+private struct HomePageContent: View {
+
+    let state: HomePageState
+
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
+    @Environment(DishNotificationCenter.self) var notifications
+
+    @State private var focusedControllerId: String?
+    @State private var focusedPcId: String?
+    @State private var pendingForget: ForgetPcConfirmation?
+    @State private var pendingUnbind: UnbindConfirmation?
+
+    private let words = L10n.app
+
     private var forgetPresented: Binding<Bool> {
         Binding(get: { pendingForget != nil }, set: {
             if !$0 {
@@ -52,19 +69,18 @@ struct HomePage: View {
     }
 
     var body: some View {
-        let state = state
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
-                    controllersSection(state)
-                    pcsSection(state)
+                    controllersSection
+                    pcsSection
                 }
                 .dishGridColumn()
                 .padding(.bottom, DishSize.floatingClearance)
             }
             LiveTelemetryFooter()
         }
-        .focusedValue(\.focusedCardTarget, focusedTarget(in: state))
+        .focusedValue(\.focusedCardTarget, focusedTarget)
         .confirmationDialog(
             forgetDialogTitle(pendingForget),
             isPresented: forgetPresented,
@@ -93,11 +109,9 @@ struct HomePage: View {
                 Text(unbind.message)
             }
         }
-        .onAppear { model.pageAppeared(.home) }
-        .onDisappear { model.pageDisappeared(.home) }
     }
 
-    private func controllersSection(_ state: HomePageState) -> some View {
+    private var controllersSection: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             SectionHeader(title: state.controllersSectionTitle)
             if state.controllers.isEmpty {
@@ -127,21 +141,25 @@ struct HomePage: View {
                             visual: card.visual,
                             buttonsFocusable: isCurrent,
                             onOpen: { openController(card.id) },
-                            onFix: { runControllerFix(card) },
-                            onKeyAction: { runControllerKeyAction(card) },
+                            onFix: { runControllerFix(card, model: model, navigation: navigation) },
+                            onKeyAction: { runControllerKeyAction(card, navigation: navigation) },
                             onConfigure: { openController(card.id) },
                             ratesContent: { colWidth in
                                 HomeControllerRatesLeaf(slotId: card.id, hasMotion: card.hasMotion, columnWidth: colWidth)
                             }
                         )
-                        .cardCommands(groups) { runControllerCommand($0, card: card) }
+                        .cardCommands(groups) {
+                            runControllerCommand($0, card: card, model: model, navigation: navigation) {
+                                requestUnbind(card)
+                            }
+                        }
                     }
                 )
             }
         }
     }
 
-    private func pcsSection(_ state: HomePageState) -> some View {
+    private var pcsSection: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             HStack(spacing: DishSpace.s4) {
                 SectionHeader(title: state.pcsSectionTitle)
@@ -162,12 +180,12 @@ struct HomePage: View {
                     primeLocalNetwork: model.primeLocalNetwork
                 )
             } else {
-                pcsGrid(state)
+                pcsGrid
             }
         }
     }
 
-    private func pcsGrid(_ state: HomePageState) -> some View {
+    private var pcsGrid: some View {
         RovingCardGrid(
             items: state.pcs,
             rotorTitle: state.pcsSectionTitle,
@@ -186,7 +204,10 @@ struct HomePage: View {
                     visual: card.visual,
                     buttonsFocusable: isCurrent,
                     onOpen: { openPc(card.id) },
-                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) }
+                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) },
+                    sessionValueContent: {
+                        PcCardSessionValueLeaf(connectionId: card.id, context: card.sessionLiveContext)
+                    }
                 )
                 .cardCommands(groups) {
                     runPcCommand($0, card: card, model: model, navigation: navigation) {
@@ -202,16 +223,30 @@ struct HomePage: View {
         )
     }
 
-    private func focusedTarget(in state: HomePageState) -> FocusedCardTarget? {
+    private var focusedTarget: FocusedCardTarget? {
         if let id = focusedControllerId, let card = state.controllers.first(where: { $0.id == id }) {
             let groups = controllerCardCommandGroups(card.commandSpec, words: words)
-            return FocusedCardTarget(id: id, kind: .controller, groups: groups, canOpen: true) {
-                runControllerCommand($0, card: card)
+            return FocusedCardTarget(
+                id: id,
+                kind: .controller,
+                groups: groups,
+                canOpen: true,
+                copyableText: card.copyableText
+            ) { command in
+                runControllerCommand(command, card: card, model: model, navigation: navigation) {
+                    requestUnbind(card)
+                }
             }
         }
         if let id = focusedPcId, let card = state.pcs.first(where: { $0.id == id }) {
             let groups = pcCardCommandGroups(card.commandSpec, words: words)
-            return FocusedCardTarget(id: id, kind: .pc, groups: groups, canOpen: true) { command in
+            return FocusedCardTarget(
+                id: id,
+                kind: .pc,
+                groups: groups,
+                canOpen: true,
+                copyableText: card.copyableText
+            ) { command in
                 runPcCommand(command, card: card, model: model, navigation: navigation) {
                     pendingForget = forgetPcConfirmation(
                         id: card.id,
@@ -233,47 +268,8 @@ struct HomePage: View {
         navigation.send(.push(.pcDetail(connectionId: connectionId)))
     }
 
-    private func runControllerFix(_ card: HomeControllerCardModel) {
-        switch card.commandSpec.fix {
-        case .allow: model.setSlotSwitch(.mic, on: true, slotId: card.id)
-        case .useDirect: _ = model.pickInputPath(slotId: card.id, .direct)
-        case .checkButtons: navigation.send(.push(.checkButtons(slotId: card.id)))
-        case .seeWhy, .seeAll, nil: openController(card.id)
-        }
-    }
-
-    private func runControllerKeyAction(_ card: HomeControllerCardModel) {
-        switch card.commandSpec.keyAction {
-        case .bind, .bindElsewhere, .tryAgain: openController(card.id)
-        case nil: break
-        }
-    }
-
-    private func runControllerCommand(_ command: CardCommandKind, card: HomeControllerCardModel) {
-        switch command {
-        case .open, .seeWhy, .seeAll: openController(card.id)
-        case .allow: model.setSlotSwitch(.mic, on: true, slotId: card.id)
-        case .useDirect: _ = model.pickInputPath(slotId: card.id, .direct)
-        case .checkButtons: navigation.send(.push(.checkButtons(slotId: card.id)))
-        case .bind, .bindElsewhere, .tryAgain, .configureBinding: openController(card.id)
-        case .unbind: requestUnbind(card)
-        default: break
-        }
-    }
-
     private func requestUnbind(_ card: HomeControllerCardModel) {
-        if card.isStreaming {
-            pendingUnbind = unbindConfirmation(slotId: card.id, controllerName: card.name, pcName: card.boundPcName, words: words)
-            return
-        }
-        let previousConnection = card.boundConnectionId
-        model.unbind(slotId: card.id)
-        if let previousConnection {
-            let undo = DishNotification.Action(label: words.undo) {
-                model.bind(slotId: card.id, connectionId: previousConnection)
-            }
-            notifications.info(title: words.unboundToast(card.name), action: undo, key: "unbind.\(card.id)")
-        }
+        pendingUnbind = performControllerUnbind(card, model: model, notifications: notifications, words: words)
     }
 
     private func confirmUnbind(_ slotId: String) {

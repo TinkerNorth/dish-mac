@@ -308,9 +308,11 @@ package extension AppModel {
     }
 
     private func advanceApply(_ event: ApplyEvent) {
-        let before = shellFacts.binding.progress
+        let before = bindingFacts.progress
         let next = reduceApply(before, event)
-        shellFacts.binding.progress = next
+        if bindingFacts.progress != next {
+            bindingFacts.progress = next
+        }
         let ended = applyInFlight(before) && !applyInFlight(next)
         if ended {
             bindingWatch.end()
@@ -327,14 +329,16 @@ package extension AppModel {
     }
 
     private func markDraftApplied() {
-        guard let draft = shellFacts.binding.draft else { return }
-        shellFacts.binding.draft = reduce(draft, .applied)
+        guard let draft = bindingFacts.draft else { return }
+        bindingFacts.draft = reduce(draft, .applied)
     }
 
     /// A page that opens or leaves starts with no overlay, unless an apply still runs.
     private func settleEndedApply() {
-        guard !applyInFlight(shellFacts.binding.progress) else { return }
-        shellFacts.binding.progress = .idle
+        guard !applyInFlight(bindingFacts.progress) else { return }
+        if bindingFacts.progress != .idle {
+            bindingFacts.progress = .idle
+        }
     }
 }
 

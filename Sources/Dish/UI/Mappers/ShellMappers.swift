@@ -18,6 +18,7 @@ enum RailGlyph: Equatable {
 struct RailItemState: Equatable, Identifiable {
     let destination: Destination
     let label: String
+    let collapsedHelp: String
     let glyph: RailGlyph
     let active: Bool
     /// The dot on the glyph, nil when there is nothing to call out.
@@ -32,23 +33,26 @@ struct RailItemState: Equatable, Identifiable {
 struct LiveSessionRowState: Equatable, Identifiable {
     let id: String
     let name: String
-    let detail: String
+    var detail: String
     let tone: Color
     let openLabel: String
     let reconnectLabel: String?
     let disconnectLabel: String?
+    var showsLatency = false
 }
 
 /// The pill the shell shows on every page while at least one session is live (D-69 S0–S9).
 struct StreamingPillState: Equatable {
-    let text: String
+    var text: String
+    let help: String
     let dotColor: Color
     let hasTrouble: Bool
     let keepAwakeNote: String
     let configure: String
     let configureHelp: String
     let reconnectGroupLabel: String?
-    let rows: [LiveSessionRowState]
+    var rows: [LiveSessionRowState]
+    var singleSessionId: String?
 }
 
 /// The app-wide microphone chip.
@@ -71,10 +75,12 @@ struct ShellState: Equatable {
     let top: [RailItemState]
     /// The Set up action's label, between the destinations and the footer.
     let setUp: String
+    let setUpCollapsedHelp: String
     let footer: [RailItemState]
     let version: String
     let railCollapsed: Bool
     let title: String
+    let subtitle: String
     let showsBack: Bool
     let pill: StreamingPillState?
     let mic: MicChipState?
@@ -109,29 +115,65 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
     let badge = updateBadge(inputs.chrome.update)
     let top: [Destination] = [.home, .controllers, .connections]
     let footer: [Destination] = [.settings]
+    let subline = shellSubline(navigation, connections: inputs.connections, words: words)
     return ShellState(
         top: top.map { railItem($0, navigation: navigation, badge: nil, words: words) },
         setUp: words.setUp,
+        setUpCollapsedHelp: words.shortcutTooltip(words.setUp, "⌘N"),
         footer: footer.map { railItem($0, navigation: navigation, badge: badge, words: words) },
         version: words.railVersion(inputs.chrome.update.currentVersion),
         railCollapsed: navigation.railCollapsed,
         title: pageTitle(navigation, words: words),
+        subtitle: shellSubtitle(from: subline),
         showsBack: !navigation.path.isEmpty,
         pill: streamingPill(wake: inputs.chrome.wake, connections: inputs.connections, slots: inputs.slots, words: words),
         mic: shellMicChip(inputs.mic, words: words),
-        subline: shellSubline(navigation, connections: inputs.connections, words: words),
+        subline: subline,
         customConnection: inputs.customConnection
     )
 }
 
+func shellSubtitle(from subline: ShellSubline) -> String {
+    switch subline {
+    case let .status(headline, summary, _):
+        summary.isEmpty ? headline : "\(headline) · \(summary)"
+    case let .note(text):
+        text
+    }
+}
+
+/// Restores a previously remembered root destination (clamped to root places)
+/// only at startup when no welcome screen or pushed page is already active.
+func restoredRootDestination(storedRawValue: String, state: NavigationState) -> Destination? {
+    guard !state.showingWelcome,
+          state.path.isEmpty,
+          let destination = Destination(rawValue: storedRawValue),
+          destination != state.destination else
+    {
+        return nil
+    }
+    return destination
+}
+
 private func railItem(_ destination: Destination, navigation: NavigationState, badge: Color?, words: L10n) -> RailItemState {
-    RailItemState(
+    let title = destinationTitle(destination, words: words)
+    return RailItemState(
         destination: destination,
-        label: destinationTitle(destination, words: words),
+        label: title,
+        collapsedHelp: words.shortcutTooltip(title, railShortcut(destination)),
         glyph: railGlyph(destination),
         active: navigation.destination == destination,
         badge: badge
     )
+}
+
+private func railShortcut(_ destination: Destination) -> String {
+    switch destination {
+    case .home: "⌘1"
+    case .controllers: "⌘2"
+    case .connections: "⌘3"
+    case .settings: "⌘4"
+    }
 }
 
 func railGlyph(_ destination: Destination) -> RailGlyph {
@@ -210,17 +252,39 @@ func streamingPill(
     let groupReconnect = trouble.isEmpty ? nil : words.reconnectNPcs(trouble.count)
     return StreamingPillState(
         text: headline,
+        help: words.liveSessionsTooltip,
         dotColor: trouble.isEmpty ? DishTheme.success : DishTheme.warning,
         hasTrouble: !trouble.isEmpty,
         keepAwakeNote: keepAwakeSummary(wake.reach, words: words),
         configure: words.configure,
         configureHelp: words.configureKeepAwake,
         reconnectGroupLabel: groupReconnect,
-        rows: rows
+        rows: rows,
+        singleSessionId: active.count == 1 ? active.first?.id : nil
     )
 }
 
-private func activeSessions(connections: [ConnectionSummary], slots: [ControllerSlot]) -> [ConnectionSummary] {
+/// Enriches a structural `StreamingPillState` with 1 Hz latency telemetry inside
+/// the isolated `LiveStreamingPillLeaf` so `ShellView` never re-evaluates on RTT ticks.
+func streamingPillWithTelemetry(
+    _ state: StreamingPillState,
+    telemetry: [String: HostLiveTelemetry],
+    words: L10n = .app
+) -> StreamingPillState {
+    var enriched = state
+    if let singleId = state.singleSessionId, let ms = telemetry[singleId]?.latencyMs {
+        enriched.text = "\(state.text) · \(words.latencyMs(Int(ms.rounded())))"
+    }
+    enriched.rows = state.rows.map { row in
+        guard row.showsLatency, let ms = telemetry[row.id]?.latencyMs else { return row }
+        var updated = row
+        updated.detail = "\(row.detail) · \(words.latencyMs(Int(ms.rounded())))"
+        return updated
+    }
+    return enriched
+}
+
+func activeSessions(connections: [ConnectionSummary], slots: [ControllerSlot]) -> [ConnectionSummary] {
     let boundIds = Set(slots.compactMap(\.boundConnectionId))
     return connections.filter { conn in
         switch conn.live {
@@ -231,7 +295,7 @@ private func activeSessions(connections: [ConnectionSummary], slots: [Controller
     }
 }
 
-private func worstSessionFirst(_ lhs: ConnectionSummary, _ rhs: ConnectionSummary) -> Bool {
+func worstSessionFirst(_ lhs: ConnectionSummary, _ rhs: ConnectionSummary) -> Bool {
     let rank: (LinkState) -> Int = { state in
         switch state {
         case .connecting: 0
@@ -279,9 +343,6 @@ private func singleSessionPillText(_ conn: ConnectionSummary, padCount: Int, wor
     if padCount > 0 {
         parts.append(words.nPads(padCount))
     }
-    if let ms = conn.latencyMs {
-        parts.append(words.latencyMs(Int(ms.rounded())))
-    }
     return parts.joined(separator: " · ")
 }
 
@@ -297,9 +358,6 @@ private func sessionPopoverRow(_ conn: ConnectionSummary, words: L10n) -> LiveSe
     if !conn.boundSlotIds.isEmpty {
         detailParts.append(words.nPads(conn.boundSlotIds.count))
     }
-    if let ms = conn.latencyMs, conn.live == .connected {
-        detailParts.append(words.latencyMs(Int(ms.rounded())))
-    }
     return LiveSessionRowState(
         id: conn.id,
         name: connectionTitle(conn),
@@ -307,7 +365,8 @@ private func sessionPopoverRow(_ conn: ConnectionSummary, words: L10n) -> LiveSe
         tone: tone,
         openLabel: words.openMenu,
         reconnectLabel: trouble ? words.reconnect : nil,
-        disconnectLabel: words.disconnect
+        disconnectLabel: words.disconnect,
+        showsLatency: conn.live == .connected
     )
 }
 
@@ -319,19 +378,56 @@ private func keepAwakeSummary(_ reach: KeepAwakeReach, words: L10n) -> String {
     }
 }
 
-/// Hidden while no microphone is armed; one word and one click for every
-/// armed microphone at once.
-struct MenuBarState: Equatable {
-    let headline: String
-    let showsStopStreaming: Bool
+/// Pure Dock icon menu state (`applicationDockMenu`).
+struct DockMenuReconnectItem: Equatable, Identifiable {
+    let id: String
+    let title: String
 }
 
-func menuBarState(connections: [ConnectionSummary], slots: [ControllerSlot], words: L10n = .app) -> MenuBarState {
-    let live = slots.contains { slot in
-        guard let id = slot.boundConnectionId, let conn = connections.first(where: { $0.id == id }) else { return false }
-        return conn.live == .connected || conn.live == .unstable
+struct DockMenuState: Equatable {
+    let statusSummary: String
+    let troubledReconnects: [DockMenuReconnectItem]
+    let stopStreamingTitle: String?
+    let micToggleTitle: String?
+    let showDishTitle: String
+    let scanAgainTitle: String
+    let scanEnabled: Bool
+}
+
+func dockMenuState(
+    connections: [ConnectionSummary],
+    slots: [ControllerSlot],
+    mic: MicIndicatorState = .hidden,
+    isScanning: Bool = false,
+    canScan: Bool = true,
+    words: L10n = .app
+) -> DockMenuState {
+    let sorted = activeSessions(connections: connections, slots: slots).sorted(by: worstSessionFirst)
+    let troubled = sorted
+        .filter { $0.live == .unstable || $0.live == .connecting }
+        .map { DockMenuReconnectItem(id: $0.id, title: words.reconnectPcMenu(connectionTitle($0))) }
+    let micTitle: String? = switch mic {
+    case .hidden: nil
+    case .live: words.muteMicrophoneMenu
+    case .muted: words.unmuteMicrophoneMenu
     }
-    return MenuBarState(headline: dashboardStatusText(connections, words: words), showsStopStreaming: live)
+    return DockMenuState(
+        statusSummary: dashboardStatusText(connections, words: words),
+        troubledReconnects: troubled,
+        stopStreamingTitle: sorted.isEmpty ? nil : words.stopStreaming,
+        micToggleTitle: micTitle,
+        showDishTitle: words.showDish,
+        scanAgainTitle: words.scanAgainMenu,
+        scanEnabled: canScan && !isScanning
+    )
+}
+
+func sessionStatusLabel(_ live: LinkState, words: L10n) -> String {
+    switch live {
+    case .unstable: words.stoppedResponding
+    case .connecting: words.connectionLost
+    default: words.streaming
+    }
 }
 
 func shellMicChip(_ state: MicIndicatorState, words: L10n = .app) -> MicChipState? {

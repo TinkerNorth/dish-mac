@@ -2,7 +2,84 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishCore
 import Foundation
+
+/// Narrow per-PC health record stripped of 1 Hz telemetry (`latencyMs`,
+/// `retryInSeconds`) so background services and the menu-bar icon leaf never
+/// invalidate during steady streaming (D-82).
+package struct LiveConnectionHealth: Equatable, Sendable {
+    package let id: String
+    package let name: String
+    package let live: LinkState
+    package let boundSlotIds: [String]
+
+    package init(id: String, name: String, live: LinkState, boundSlotIds: [String]) {
+        self.id = id
+        self.name = name
+        self.live = live
+        self.boundSlotIds = boundSlotIds
+    }
+
+    package init(_ summary: ConnectionSummary) {
+        id = summary.id
+        name = summary.name.isEmpty ? summary.address : summary.name
+        live = summary.live
+        boundSlotIds = summary.boundSlotIds
+    }
+}
+
+/// Narrow update health slice stripped of non-alert/badge fields.
+package struct LiveUpdateHealth: Equatable, Sendable {
+    package let phase: UpdatePhase
+    package let required: Bool
+    package let availableVersion: String
+
+    package init(phase: UpdatePhase = .idle, required: Bool = false, availableVersion: String = "") {
+        self.phase = phase
+        self.required = required
+        self.availableVersion = availableVersion
+    }
+
+    package init(_ status: UpdateStatus) {
+        phase = status.phase
+        required = status.required
+        availableVersion = status.availableVersion
+    }
+}
+
+/// Live health snapshot observed by app-level background services (Dock badge,
+/// system notifications) and the menu-bar icon leaf without 1 Hz RTT churn (D-82).
+package struct LiveHealthSnapshot: Equatable, Sendable {
+    package let windowVisible: Bool
+    package let connections: [LiveConnectionHealth]
+    package let boundConnectionIds: Set<String>
+    package let update: LiveUpdateHealth
+
+    package init(
+        windowVisible: Bool = false,
+        connections: [LiveConnectionHealth] = [],
+        boundConnectionIds: Set<String> = [],
+        update: LiveUpdateHealth = LiveUpdateHealth()
+    ) {
+        self.windowVisible = windowVisible
+        self.connections = connections
+        self.boundConnectionIds = boundConnectionIds
+        self.update = update
+    }
+
+    package init(
+        windowVisible: Bool,
+        connections: [ConnectionSummary],
+        slots: [ControllerSlot],
+        update: UpdateStatus
+    ) {
+        self.windowVisible = windowVisible
+        self.connections = connections.map(LiveConnectionHealth.init)
+        boundConnectionIds = Set(slots.compactMap(\.boundConnectionId))
+        self.update = LiveUpdateHealth(update)
+    }
+}
 
 /// Foreground screens that govern continuous LAN discovery policy (D-83).
 package enum DiscoverySurface: Hashable {
@@ -24,6 +101,33 @@ package extension AppModel {
         lidWatch.lidPausedStreaming.eraseToAnyPublisher()
     }
 
+    /// Publishes controller slot snapshots for cold-launch deep-link hydration.
+    var slotsPublisher: AnyPublisher<[ControllerSlot], Never> {
+        slotsSubject.eraseToAnyPublisher()
+    }
+
+    /// Emits whenever narrow latency-stripped health state changes (D-82).
+    var liveHealthPublisher: AnyPublisher<LiveHealthSnapshot, Never> {
+        Publishers.CombineLatest4(
+            windowVisibleSubject,
+            hub.connectionsPublisher,
+            slotsSubject,
+            updates.statePublisher
+        )
+        .map { LiveHealthSnapshot(windowVisible: $0, connections: $1, slots: $2, update: $3) }
+        .removeDuplicates()
+        .eraseToAnyPublisher()
+    }
+
+    internal func observeLiveHealth() {
+        liveHealthPublisher
+            .sink { [weak self] next in
+                guard let self, next != liveHealth else { return }
+                liveHealth = next
+            }
+            .store(in: &cancellables)
+    }
+
     func windowAppeared() {
         setWindowVisible(true)
     }
@@ -33,19 +137,44 @@ package extension AppModel {
     }
 
     func setWindowVisible(_ visible: Bool) {
-        guard foregroundWindowVisible != visible else { return }
-        foregroundWindowVisible = visible
+        hasWindowAppearanceEvent = true
+        windowMiniaturized = false
+        if foregroundWindowVisible != visible {
+            foregroundWindowVisible = visible
+            windowVisibleSubject.send(visible)
+        }
+        syncUiVisibility()
         syncForegroundDiscovery()
     }
 
     internal func setAppHidden(_ hidden: Bool) {
         guard appHidden != hidden else { return }
         appHidden = hidden
+        syncUiVisibility()
         syncForegroundDiscovery()
+    }
+
+    internal func setWindowMiniaturized(_ miniaturized: Bool) {
+        guard windowMiniaturized != miniaturized else { return }
+        windowMiniaturized = miniaturized
+        syncUiVisibility()
+        syncForegroundDiscovery()
+    }
+
+    internal func syncUiVisibility() {
+        let hidden = (hasWindowAppearanceEvent && !foregroundWindowVisible) || appHidden || windowMiniaturized || systemAsleep
+        if uiAnimationsPaused != hidden {
+            uiAnimationsPaused = hidden
+        }
+        telemetry.setPaused(hidden)
+        diagnostics.setPaused(hidden)
+        inspector.setPaused(hidden)
+        hub.hostTelemetry.setPaused(hidden)
     }
 
     internal var canRunForegroundDiscovery: Bool {
         guard foregroundWindowVisible,
+              !windowMiniaturized,
               !systemAsleep,
               !appHidden,
               connectionsFacts.localNetworkPrimed,
@@ -81,6 +210,27 @@ package extension AppModel {
         syncForegroundDiscovery()
     }
 
+    internal func observeDiscoveryLifecycle() {
+        hub.discoveredConnectionsPublisher
+            .sink { [weak self] rows in
+                guard let self, discoveredConnections != rows else { return }
+                discoveredConnections = rows
+            }
+            .store(in: &cancellables)
+        streamingCount.statePublisher
+            .sink { [weak self] count in
+                self?.input.setStreamingActive(count > 0)
+                self?.syncForegroundDiscovery()
+            }
+            .store(in: &cancellables)
+        wifi.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+        moonlight.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+    }
+
     internal func installLifecycleHandling(_ lifecycle: LifecycleSignals) {
         lifecycle.willSleep
             .sink { [weak self] in self?.prepareForSleep() }
@@ -100,9 +250,16 @@ package extension AppModel {
         lifecycle.didBecomeActive
             .sink { [weak self] in self?.handleDidBecomeActive() }
             .store(in: &cancellables)
+        lifecycle.didMiniaturize
+            .sink { [weak self] in self?.setWindowMiniaturized(true) }
+            .store(in: &cancellables)
+        lifecycle.didDeminiaturize
+            .sink { [weak self] in self?.setWindowMiniaturized(false) }
+            .store(in: &cancellables)
     }
 
     internal func handleDidBecomeActive() {
+        refreshLoginItemStatus()
         input.paths.recheckInputMonitoring()
         recheckLocalNetworkDenialRecovery()
     }
@@ -156,6 +313,7 @@ package extension AppModel {
     /// reports leave on the sessions before they go.
     internal func prepareForSleep() {
         systemAsleep = true
+        syncUiVisibility()
         let streaming = streamingCount.state > 0
         lidWatch.noteSleep(streaming: streaming)
         input.processor.zeroAndSendAll()
@@ -167,6 +325,7 @@ package extension AppModel {
 
     internal func resumeAfterWake() {
         systemAsleep = false
+        syncUiVisibility()
         wifi.resumeAfterWake()
         moonlight.retrySessions()
         if connectionsFacts.localNetworkPrimed, !wifi.localNetworkDenied, !moonlight.localNetworkDenied {

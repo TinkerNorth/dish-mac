@@ -58,6 +58,58 @@ final class DishAppTests: XCTestCase {
     func testAnUnboundDelegateQuits() {
         XCTAssertTrue(DishAppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
     }
+
+    func testDockReopenOpensMainWindowOnlyWhenNoWindowsAreVisible() {
+        let delegate = DishAppDelegate()
+        var reopens = 0
+        delegate.bind(
+            background: BackgroundPreferenceStore(defaults: defaults),
+            announcer: RecordingAnnouncer(),
+            reopenMainWindow: { reopens += 1 }
+        )
+        XCTAssertTrue(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true))
+        XCTAssertEqual(reopens, 0)
+        XCTAssertTrue(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false))
+        XCTAssertEqual(reopens, 1)
+    }
+
+    func testDockMenuBuildsStatusReconnectStopMicShowAndScan() throws {
+        let delegate = DishAppDelegate()
+        var reconnected: [String] = []
+        var stopped = 0
+        var toggledMic = 0
+        var showed = 0
+        var scanned = 0
+        let state = DockMenuState(
+            statusSummary: "Den",
+            troubledReconnects: [DockMenuReconnectItem(id: "pc1", title: "Reconnect Den")],
+            stopStreamingTitle: "Stop streaming",
+            micToggleTitle: "Mute Microphone",
+            showDishTitle: "Show Dish",
+            scanAgainTitle: "Scan Again",
+            scanEnabled: true
+        )
+        delegate.bind(
+            background: BackgroundPreferenceStore(defaults: defaults),
+            announcer: RecordingAnnouncer(),
+            dockState: { state },
+            dockActions: DockMenuController.Actions(
+                reconnectPc: { reconnected.append($0) },
+                stopStreaming: { stopped += 1 },
+                toggleMic: { toggledMic += 1 },
+                showDish: { showed += 1 },
+                scanAgain: { scanned += 1 }
+            )
+        )
+        let menu = try XCTUnwrap(delegate.applicationDockMenu(NSApplication.shared))
+        let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        XCTAssertEqual(titles, ["Den", "Reconnect Den", "Stop streaming", "Mute Microphone", "Show Dish", "Scan Again"])
+        for item in menu.items where item.isEnabled {
+            _ = item.target?.perform(item.action, with: item)
+        }
+        XCTAssertEqual(reconnected, ["pc1"])
+        XCTAssertEqual([stopped, toggledMic, showed, scanned], [1, 1, 1, 1])
+    }
 }
 
 /// Counts the announcements instead of posting them.

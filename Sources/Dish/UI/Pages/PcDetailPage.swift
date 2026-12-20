@@ -12,6 +12,8 @@ struct PcDetailPage: View {
 
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
+    @Environment(DishNotificationCenter.self) var notifications
+    @Environment(\.pasteboard) private var pasteboard
 
     let connectionId: String
 
@@ -112,7 +114,22 @@ struct PcDetailPage: View {
                     Text(detail.address)
                         .dishFont(.monoDetail, tabular: true)
                         .foregroundColor(DishTheme.muted)
+                        .textSelection(.enabled)
+                    if detail.hasAddress {
+                        Button {
+                            copyAddress(detail.address)
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .dishFont(.caption)
+                                .foregroundColor(DishTheme.muted)
+                                .padding(DishSpace.s1)
+                        }
+                        .buttonStyle(DishWashButtonStyle())
+                        .help(words.copyAddress)
+                        .accessibilityLabel(words.copyAddress)
+                    }
                 }
+                .draggable(detail.copyableText)
             }
             Spacer(minLength: 0)
             HStack(spacing: DishSpace.s3) {
@@ -120,6 +137,7 @@ struct PcDetailPage: View {
                 Text(detail.statusText)
                     .dishFont(.heading)
                     .foregroundColor(detail.statusTone)
+                PcDetailLatencyLeaf(connectionId: detail.id, live: detail.live)
             }
         }
     }
@@ -257,9 +275,20 @@ struct PcDetailPage: View {
         }
     }
 
+    private func copyAddress(_ address: String) {
+        pasteboard.copy(address)
+        notifications.info(title: words.addressCopied, key: "copy.address")
+    }
+
     private func sceneTarget(for detail: PcDetailLoadedState) -> FocusedCardTarget {
         let groups = pcCardCommandGroups(detail.commandSpec, words: words)
-        return FocusedCardTarget(id: detail.id, kind: .pc, groups: groups, canOpen: false) { command in
+        return FocusedCardTarget(
+            id: detail.id,
+            kind: .pc,
+            groups: groups,
+            canOpen: false,
+            copyableText: detail.copyableText
+        ) { command in
             runCommand(command, detail: detail)
         }
     }

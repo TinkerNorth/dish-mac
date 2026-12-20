@@ -36,7 +36,10 @@ struct PcDetailLoadedState: Equatable {
     let name: String
     let kindLabel: String
     let address: String
+    let hasAddress: Bool
+    let copyableText: String
     let isMoonlight: Bool
+    let live: LinkState
     let statusText: String
     let statusTone: Color
     let fingerprintLabel: String
@@ -84,7 +87,10 @@ func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetail
         name: card.name,
         kindLabel: card.visual.kindLabel,
         address: summary.address,
+        hasAddress: !summary.address.isEmpty,
+        copyableText: summary.address.isEmpty ? card.name : summary.address,
         isMoonlight: summary.kind == .moonlight,
+        live: summary.live,
         statusText: card.visual.statusText,
         statusTone: card.visual.statusTone,
         fingerprintLabel: words.securityFingerprint,
@@ -169,4 +175,22 @@ private func moonlightAppPicker(
         selection: picked,
         note: nil
     )
+}
+
+/// Live status suffix (1 Hz latency or retry countdown) for `PcDetailPage`'s
+/// header leaf so the full detail page never re-evaluates on RTT ticks.
+func pcDetailLiveStatusSuffix(
+    connectionId: String,
+    live: LinkState,
+    telemetry: [String: HostLiveTelemetry],
+    words: L10n = .app
+) -> String? {
+    let entry = telemetry[connectionId]
+    if showsLatency(live), let ms = entry?.latencyMs {
+        return "· \(words.latencyMs(Int(ms.rounded())))"
+    }
+    if live == .connecting || live == .unstable, let retry = entry?.retryInSeconds {
+        return "· \(words.retryingInNSlotsHeld(retry))"
+    }
+    return nil
 }

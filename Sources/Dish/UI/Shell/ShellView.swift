@@ -11,8 +11,9 @@ struct ShellView: View {
 
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
-    /// The bundled third-party notice, read once at launch.
-    let licenseNotice: String?
+    @SceneStorage("dish.rootDestination") private var storedDestination = Destination.home.rawValue
+    /// Deferred loader for the bundled third-party notice, read only when `LicensesPage` opens.
+    let loadLicenseNotice: () -> String?
 
     private let words = L10n.app
 
@@ -42,6 +43,8 @@ struct ShellView: View {
             if state.customConnection.isPresented {
                 CustomConnectionOverlay(
                     initialIsMoonlight: state.customConnection.proto == .moonlight,
+                    initialAddress: state.customConnection.initialAddress,
+                    initialUdpPort: state.customConnection.initialUdpPort,
                     makeVisual: { isMoonlight, address, isSubmitting in
                         customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
                     },
@@ -50,10 +53,17 @@ struct ShellView: View {
                     },
                     onCancel: model.dismissCustomConnection
                 )
+                .id(state.customConnection.generation)
             }
         }
-        .onAppear { model.windowAppeared() }
+        .onAppear {
+            model.windowAppeared()
+            navigation.restoreRootDestinationIfNeeded(storedRawValue: storedDestination)
+        }
         .onDisappear { model.windowDisappeared() }
+        .onChange(of: navigation.state.destination) { _, next in
+            storedDestination = next.rawValue
+        }
         .onMeasuredWidthChange { width in
             updateWindowWidth(width)
         }
@@ -64,15 +74,35 @@ struct ShellView: View {
             RailView(state: state, select: select, setUp: openSetup)
                 .navigationSplitViewColumnWidth(min: railWidth, ideal: railWidth, max: railWidth)
         } detail: {
-            VStack(alignment: .leading, spacing: 0) {
-                ShellHeader(state: state, backLabel: words.back, actions: headerActions)
-                NavigationStack(path: navigation.path) {
-                    root
-                        .shellPage()
-                        .navigationDestination(for: Page.self, destination: pushed)
-                }
+            NavigationStack(path: navigation.path) {
+                root
+                    .shellPage()
+                    .navigationDestination(for: Page.self, destination: pushed)
             }
             .background(DishTheme.background)
+            .navigationTitle(state.title)
+            .navigationSubtitle(state.subtitle)
+            .toolbar {
+                if state.showsBack {
+                    ToolbarItem(placement: .navigation) {
+                        Button(action: back) {
+                            Image(systemName: "chevron.left")
+                        }
+                        .help(words.back)
+                        .accessibilityLabel(words.back)
+                    }
+                }
+                if let pill = state.pill {
+                    ToolbarItem(placement: .automatic) {
+                        LiveStreamingPillLeaf(baseState: pill, actions: headerActions)
+                    }
+                }
+                if let mic = state.mic {
+                    ToolbarItem(placement: .automatic) {
+                        MicChip(state: mic, toggle: model.toggleAllMics)
+                    }
+                }
+            }
         }
         .overlay(alignment: .bottom) {
             NotificationOverlay()
@@ -83,9 +113,7 @@ struct ShellView: View {
 
     private var headerActions: ShellHeader.Actions {
         ShellHeader.Actions(
-            back: back,
             configure: configure,
-            toggleMic: model.toggleAllMics,
             openPc: openPc,
             reconnectPc: model.reconnect,
             disconnectPc: model.disconnect,
@@ -123,7 +151,7 @@ struct ShellView: View {
     }
 
     private var licensesState: LicensesPageState {
-        licensesPageState(notice: licenseNotice, appVersion: model.shellChromeFacts.update.currentVersion)
+        licensesPageState(notice: loadLicenseNotice(), appVersion: model.shellChromeFacts.update.currentVersion)
     }
 
     private func updateWindowWidth(_ width: CGFloat) {

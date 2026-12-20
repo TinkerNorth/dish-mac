@@ -91,11 +91,7 @@ struct DestinationRow: View {
                         Text(state.subtitle)
                             .dishFont(.caption)
                             .foregroundColor(DishTheme.muted)
-                        if let latency = state.latencyText {
-                            Text(latency)
-                                .dishFont(.monoDetail, tabular: true)
-                                .foregroundColor(DishTheme.muted)
-                        }
+                        DestinationLatencyLeaf(connectionId: state.id, showsLatency: state.showsLatency)
                         if let slots = state.slotsText {
                             Text(slots)
                                 .dishFont(.monoDetail, tabular: true)

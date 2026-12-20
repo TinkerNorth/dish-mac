@@ -93,9 +93,10 @@ struct ForwardedFeaturesSection: View {
     }
 }
 
-/// Section 4: Power and screen — keep-awake, close-to-background, clamshell honesty callout (D-69, D-72).
+/// Section 4: Power and screen — keep-awake, close-to-background, Launch at Login, clamshell honesty callout (D-69, D-72).
 struct PowerAndScreenSection: View {
     @Environment(AppModel.self) var model
+    @Environment(\.openLoginItems) private var openLoginItems
     let state: SettingsPageState
     private let words = L10n.app
 
@@ -128,6 +129,23 @@ struct PowerAndScreenSection: View {
                 detail: words.keepRunningDetail,
                 isOn: Binding(get: { state.runInBackground }, set: { model.setRunInBackground($0) })
             )
+            ToggleRow(
+                title: words.startDishAtLogin,
+                detail: words.startDishAtLoginDetail,
+                isOn: Binding(get: { state.launchAtLogin }, set: { model.setLaunchAtLogin($0) })
+            )
+            if state.launchAtLoginNeedsApproval {
+                VStack(alignment: .leading, spacing: DishSpace.s3) {
+                    Text(words.loginItemApprovalNeeded)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(words.openLoginItems, action: openLoginItems.open)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                }
+                .settingsCard()
+            }
             SettingsFootnote(text: words.macClamshellHonestyCallout)
         }
     }
@@ -135,10 +153,20 @@ struct PowerAndScreenSection: View {
 
 /// Section 5: Platform and input (D-72).
 struct PlatformAndInputSection: View {
+    @Environment(AppModel.self) var model
+    let state: SettingsPageState
     private let words = L10n.app
 
     var body: some View {
         SettingsSection(title: words.platformAndInputSection) {
+            ToggleRow(
+                title: words.showInMenuBar,
+                detail: words.showInMenuBarDetail,
+                isOn: Binding(get: { state.showInMenuBar }, set: { model.setShowInMenuBar($0) })
+            )
+            if state.showsHiddenMenuBarBackgroundNote {
+                SettingsFootnote(text: words.menuBarHiddenWhileBackgroundNote)
+            }
             SettingsFootnote(text: words.platformAndInputNote)
                 .settingsCard()
         }

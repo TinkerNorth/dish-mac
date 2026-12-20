@@ -125,21 +125,45 @@ extension GameControllerInput {
         guard paths.showsInputSlot(deviceId) else { return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         let delay: DispatchTime = .now() + .seconds(kBatteryFirstReportDelaySec)
-        timer.schedule(deadline: delay, repeating: .seconds(kBatteryPollIntervalSec))
+        timer.schedule(deadline: delay, repeating: .seconds(kBatteryPollIntervalSec), leeway: .seconds(2))
         timer.setEventHandler { [weak self, weak controller] in
             guard let self, let controller else { return }
             emitBattery(deviceId: deviceId, controller: controller, force: true)
         }
         timer.resume()
         batteryTimers[deviceId] = timer
+        if streamingActive {
+            startBatteryStateWatch(deviceId: deviceId, controller: controller)
+        }
+    }
 
+    /// Gates the 3 s per-pad `IOPSCopyPowerSourcesInfo` state-watch timer
+    /// strictly to active streaming sessions so idle controllers burn zero
+    /// 3 s power-source IPC wakeups.
+    func setStreamingActive(_ active: Bool) {
+        guard streamingActive != active else { return }
+        streamingActive = active
+        if active {
+            for (deviceId, controller) in controllersById where batteryTimers[deviceId] != nil && batteryStateTimers[deviceId] == nil {
+                startBatteryStateWatch(deviceId: deviceId, controller: controller)
+            }
+        } else {
+            for timer in batteryStateTimers.values {
+                timer.cancel()
+            }
+            batteryStateTimers.removeAll()
+        }
+    }
+
+    private func startBatteryStateWatch(deviceId: String, controller: GCController) {
         // Charging-state watch. Offset its first fire past the 30 s timer's
         // first sample so the steady cadence sets `lastBatteryStatusRaw`
         // before the watch starts comparing against it.
         let watch = DispatchSource.makeTimerSource(queue: .main)
         watch.schedule(
             deadline: .now() + .seconds(kBatteryFirstReportDelaySec + kBatteryStateWatchIntervalSec),
-            repeating: .seconds(kBatteryStateWatchIntervalSec)
+            repeating: .seconds(kBatteryStateWatchIntervalSec),
+            leeway: .milliseconds(500)
         )
         watch.setEventHandler { [weak self, weak controller] in
             guard let self, let controller else { return }

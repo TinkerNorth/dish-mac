@@ -43,10 +43,11 @@ enum HomeEmptyPcBanner: Equatable {
 }
 
 /// Pure model for one 340 pt Mac controller card (C1–C31, mac.md).
-struct HomeControllerCardModel: Identifiable {
+struct HomeControllerCardModel: Identifiable, Equatable {
     let id: String
     let name: String
     let statusSummary: String
+    let copyableText: String
     let visual: ControllerTileVisual
     let commandSpec: ControllerCardCommandSpec
     let boundConnectionId: String?
@@ -67,7 +68,7 @@ struct TelemetryFooterState: Equatable {
 }
 
 /// Home's 2-section 340 pt card dashboard (Controllers + PCs, D-40, D-49, D-51).
-struct HomePageState {
+struct HomePageState: Equatable {
     let controllersSectionTitle: String
     let pcsSectionTitle: String
     let manageConnectionsTitle: String?
@@ -108,37 +109,40 @@ func unbindDialogTitle(_ unbind: UnbindConfirmation?) -> String {
 }
 
 func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
-    let controllers = inputs.slots.map { homeControllerCard($0, inputs: inputs, words: words) }
-    let orderedPcs = inputs.connections + inputs.discovered
-    let moonlightPairingInFlight = inputs.connectionsFacts.moonlight.pairingInFlight
-    let pcs = orderedPcs.map {
-        homePcCardModel(
-            $0,
-            slots: inputs.slots,
-            pairingInFlight: inputs.pairingInFlight.contains($0.id) || moonlightPairingInFlight.contains($0.id),
-            words: words
+    PerfSignposts.withInterval("Mapper.HomePage") {
+        let controllers = inputs.slots.map { homeControllerCard($0, inputs: inputs, words: words) }
+        let orderedPcs = inputs.connections + inputs.discovered
+        let moonlightPairingInFlight = inputs.connectionsFacts.moonlight.pairingInFlight
+        let slotsById = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let pcs = orderedPcs.map {
+            homePcCardModel(
+                $0,
+                slotsById: slotsById,
+                pairingInFlight: inputs.pairingInFlight.contains($0.id) || moonlightPairingInFlight.contains($0.id),
+                words: words
+            )
+        }
+        return HomePageState(
+            controllersSectionTitle: words.controllers,
+            pcsSectionTitle: words.pcsTitle,
+            manageConnectionsTitle: orderedPcs.isEmpty ? nil : words.manageConnections,
+            customConnectionTitle: words.customConnection,
+            emptyPcBanner: homeEmptyPcBanner(orderedPcs: orderedPcs, facts: inputs.connectionsFacts, words: words),
+            controllers: controllers,
+            pcs: pcs,
+            emptyController: HomeEmptyVisual(
+                title: words.noControllersYet,
+                hint: words.wiredOrBluetooth,
+                action: words.addAController
+            ),
+            emptyPc: HomeEmptyVisual(
+                title: words.noPcsYet,
+                hint: words.installSatelliteOrAddMoonlight,
+                action: words.addAConnection
+            ),
+            footer: telemetryFooter(inputs.surface.telemetry, words: words)
         )
     }
-    return HomePageState(
-        controllersSectionTitle: words.controllers,
-        pcsSectionTitle: words.pcsTitle,
-        manageConnectionsTitle: orderedPcs.isEmpty ? nil : words.manageConnections,
-        customConnectionTitle: words.customConnection,
-        emptyPcBanner: homeEmptyPcBanner(orderedPcs: orderedPcs, facts: inputs.connectionsFacts, words: words),
-        controllers: controllers,
-        pcs: pcs,
-        emptyController: HomeEmptyVisual(
-            title: words.noControllersYet,
-            hint: words.wiredOrBluetooth,
-            action: words.addAController
-        ),
-        emptyPc: HomeEmptyVisual(
-            title: words.noPcsYet,
-            hint: words.installSatelliteOrAddMoonlight,
-            action: words.addAConnection
-        ),
-        footer: telemetryFooter(inputs.surface.telemetry, words: words)
-    )
 }
 
 private func homeEmptyPcBanner(
@@ -210,7 +214,9 @@ func homeControllerCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n 
         emulateTone: isBound ? DishTheme.onSurface : DishTheme.muted,
         ratesLabel: words.ratesLabel,
         padRate: padHz,
+        padRateHelp: words.controllerReportRateHelp,
         motionRate: motionHz,
+        motionRateHelp: words.motionReportRateHelp,
         keyAction: diagnosis.keyAction,
         configureLabel: words.configureBinding,
         showsConfigure: isBound,
@@ -220,6 +226,7 @@ func homeControllerCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n 
         id: slot.id,
         name: slot.name,
         statusSummary: "\(slot.name), \(diagnosis.statusText)",
+        copyableText: slot.name,
         visual: visual,
         commandSpec: diagnosis.commandSpec,
         boundConnectionId: slot.boundConnectionId,

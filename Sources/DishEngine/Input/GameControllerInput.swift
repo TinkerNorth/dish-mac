@@ -75,6 +75,8 @@ final class GameControllerInput {
     /// IOKit's battery snapshot is a blocking call, kept off the main thread.
     let batteryWorkQueue = DispatchQueue(label: "dish.battery.iokit", qos: .utility)
     var batteryStateTimers: [String: DispatchSourceTimer] = [:]
+    /// True while at least one controller streams; gates the 3 s battery state watch.
+    var streamingActive = false
     /// The status each GameController pad last sent, for the state watch.
     var lastBatteryStatusRaw: [String: UInt8] = [:]
 

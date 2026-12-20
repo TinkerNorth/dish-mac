@@ -225,10 +225,25 @@ jobs:
           SIGNED: ${{ steps.sign.outputs.present }}
         run: scripts/stage-zip.sh "${TAG}" "${SIGNED}"
 
+      - name: Archive debug symbols
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -d Dish.dSYM
+          ditto -c -k --sequesterRsrc --keepParent Dish.dSYM "dish-${TAG}.dSYM.zip"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos
           path: dist/
+
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dish-mac-dsym
+          path: dish-*.dSYM.zip
+          if-no-files-found: error
 
   # =========================================================================
   # latest.json, the update manifest.
@@ -400,7 +415,7 @@ jobs:
           if [ "${SIGNED}" = "true" ]; then
             printf '%s\n' "Signed with an Apple Developer ID and notarized." > note.md
           else
-            printf '%s\n' "This build is not signed with an Apple Developer ID yet. macOS warns on the first launch: click Done, then open System Settings › Privacy & Security and choose Open Anyway (on macOS 13 and 14, Control-click Dish.app and choose Open). Verify the download against SHA256SUMS. Releases will be signed and notarized once the Developer ID exists." > note.md
+            printf '%s\n' "This build is not signed with an Apple Developer ID yet. macOS warns on the first launch: click Done, then open System Settings › Privacy & Security and choose Open Anyway (on macOS 14, Control-click Dish.app and choose Open). Verify the download against SHA256SUMS. Releases will be signed and notarized once the Developer ID exists." > note.md
           fi
           cat note.md
       - name: Upload to a draft release

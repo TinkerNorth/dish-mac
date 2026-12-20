@@ -8,20 +8,45 @@ import SwiftUI
 struct FlowLayout: Layout {
     let spacing: CGFloat
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let rows = rows(subviews, width: width)
-        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
-        let widest = rows.map(\.width).max() ?? 0
-        return CGSize(width: proposal.width ?? widest, height: height)
+    struct Cache {
+        struct Row {
+            var members: [Int] = []
+            var width: CGFloat = 0
+            var height: CGFloat = 0
+        }
+
+        var sizes: [CGSize] = []
+        var lastWidth: CGFloat = -1
+        var rows: [Row] = []
+        var totalHeight: CGFloat = 0
+        var widestRow: CGFloat = 0
     }
 
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+    func makeCache(subviews: Subviews) -> Cache {
+        var cache = Cache()
+        cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return cache
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        cache.lastWidth = -1
+        cache.rows.removeAll(keepingCapacity: true)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = proposal.width ?? .infinity
+        ensureLayout(width: width, subviews: subviews, cache: &cache)
+        return CGSize(width: proposal.width ?? cache.widestRow, height: cache.totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        ensureLayout(width: bounds.width, subviews: subviews, cache: &cache)
         var y = bounds.minY
-        for row in rows(subviews, width: bounds.width) {
+        for row in cache.rows {
             var x = bounds.minX
             for index in row.members {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = cache.sizes[index]
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -29,22 +54,20 @@ struct FlowLayout: Layout {
         }
     }
 
-    private struct Row {
-        var members: [Int] = []
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-    }
-
-    private func rows(_ subviews: Subviews, width: CGFloat) -> [Row] {
-        var rows: [Row] = []
-        var current = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+    private func ensureLayout(width: CGFloat, subviews: Subviews, cache: inout Cache) {
+        if cache.sizes.count != subviews.count {
+            cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+            cache.lastWidth = -1
+        }
+        guard cache.lastWidth != width else { return }
+        var rows: [Cache.Row] = []
+        var current = Cache.Row()
+        for index in cache.sizes.indices {
+            let size = cache.sizes[index]
             let step = current.members.isEmpty ? size.width : current.width + spacing + size.width
-            let overflows = step > width && !current.members.isEmpty
-            if overflows {
+            if step > width, !current.members.isEmpty {
                 rows.append(current)
-                current = Row()
+                current = Cache.Row()
             }
             current.width = current.members.isEmpty ? size.width : current.width + spacing + size.width
             current.height = max(current.height, size.height)
@@ -53,6 +76,10 @@ struct FlowLayout: Layout {
         if !current.members.isEmpty {
             rows.append(current)
         }
-        return rows
+        cache.rows = rows
+        cache.totalHeight = rows.reduce(CGFloat(0)) { $0 + $1.height }
+            + spacing * CGFloat(max(rows.count - 1, 0))
+        cache.widestRow = rows.map(\.width).max() ?? 0
+        cache.lastWidth = width
     }
 }

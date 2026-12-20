@@ -28,13 +28,14 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
     var onDatagram: ((Data) -> Void)?
     private let connection: NWConnection
     private let queue: DispatchQueue
-    private var lock = TrackedLock(NSLock(), "moonlight.transport")
+    /// Exclusively owned by `queue` so start/state/timeout transitions take zero locks.
     private var readyContinuation: CheckedContinuation<Bool, Never>?
-    /// Datagrams handed to the socket and not yet processed, whether a close
-    /// is waiting on them, and whether its grace has run.
-    private var inFlight = 0
-    private var closing = false
-    private var graceElapsed = false
+    /// Lock-free atomic drain tracking: eliminates per-packet lock acquisition
+    /// on both `Input` (`send`) and `MoonlightUdp` (`processed`).
+    private let inFlight = AtomicInt(0)
+    private let closing = AtomicBool(false)
+    private let graceElapsed = AtomicBool(false)
+    private let cancelled = AtomicBool(false)
 
     init(
         address: String,
@@ -48,19 +49,21 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
     /// Opens the socket; false when the path never becomes ready.
     func start() async -> Bool {
         await withCheckedContinuation { continuation in
-            lock.lock()
-            readyContinuation = continuation
-            lock.unlock()
-            connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
-            connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + Self.readyTimeout) { [weak self] in self?.settleReady(false) }
+            queue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                readyContinuation = continuation
+                connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
+                connection.start(queue: queue)
+                queue.asyncAfter(deadline: .now() + Self.readyTimeout) { [weak self] in self?.settleReady(false) }
+            }
         }
     }
 
     func send(_ datagram: Data) {
-        lock.lock()
-        inFlight += 1
-        lock.unlock()
+        _ = inFlight.incrementAndGet()
         connection.send(content: datagram, completion: .contentProcessed { [weak self] _ in self?.processed() })
     }
 
@@ -69,33 +72,28 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
     /// whatever is still pending: a TERMINATION or a DISCONNECT cancelled
     /// behind is one the host never hears.
     func close() {
-        lock.lock()
-        closing = true
-        lock.unlock()
+        closing.set(true)
         queue.asyncAfter(deadline: .now() + Self.drainGrace) { [weak self] in
             guard let self else { return }
-            lock.lock()
-            graceElapsed = true
-            lock.unlock()
+            graceElapsed.set(true)
             cancelIfDrained()
         }
-        queue.asyncAfter(deadline: .now() + Self.drainTimeout) { [weak self] in self?.connection.cancel() }
+        queue.asyncAfter(deadline: .now() + Self.drainTimeout) { [weak self] in
+            guard let self, !cancelled.getAndSet(true) else { return }
+            connection.cancel()
+        }
     }
 
     private func processed() {
-        lock.lock()
-        inFlight -= 1
-        lock.unlock()
-        cancelIfDrained()
+        let remaining = inFlight.decrementAndGet()
+        if remaining == 0 {
+            cancelIfDrained()
+        }
     }
 
     private func cancelIfDrained() {
-        lock.lock()
-        let drained = closing && graceElapsed && inFlight == 0
-        lock.unlock()
-        if drained {
-            connection.cancel()
-        }
+        guard closing.get(), graceElapsed.get(), inFlight.get() == 0, !cancelled.getAndSet(true) else { return }
+        connection.cancel()
     }
 
     private func stateChanged(_ state: NWConnection.State) {
@@ -113,10 +111,8 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
     }
 
     private func settleReady(_ ready: Bool) {
-        lock.lock()
         let continuation = readyContinuation
         readyContinuation = nil
-        lock.unlock()
         continuation?.resume(returning: ready)
     }
 

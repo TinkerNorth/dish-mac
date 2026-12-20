@@ -70,13 +70,21 @@ final class ControllerDbCache: Repository, Sendable {
         return lock.mutate { _ in swapIn(files) }
     }
 
+    /// Reads only the cached `manifest.json` version without reading or hashing
+    /// `controllers.json`, so launch can skip the bundled or cached copy.
+    func manifestVersion() -> Int? {
+        guard let body = get(ControllerDbFiles.manifest),
+              case let .success(manifest) = decodeControllerDbManifest(body) else { return nil }
+        return manifest.dbVersion
+    }
+
     /// The cached set, verified against the manifest it came with; nil for
     /// none, and for a folder someone changed.
-    func load() -> ControllerDbSet? {
+    func load(locales: [String] = ControllerStrings.locales) -> ControllerDbSet? {
         let files = files()
         guard let body = files[ControllerDbFiles.manifest],
               case let .success(manifest) = decodeControllerDbManifest(body) else { return nil }
-        return verifiedControllerDbSet(manifest: manifest, files: files)
+        return verifiedControllerDbSet(manifest: manifest, files: files, locales: locales)
     }
 
     // MARK: - Under the lock

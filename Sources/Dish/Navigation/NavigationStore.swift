@@ -18,6 +18,7 @@ final class NavigationStore {
     @ObservationIgnored private let preferences: UiPreferenceStore
     @ObservationIgnored private let onboarding: OnboardingPreferenceStore
     @ObservationIgnored private let activateWindow: @MainActor () -> Void
+    @ObservationIgnored private var rootDestinationRestored = false
 
     init(preferences: UiPreferenceStore, onboarding: OnboardingPreferenceStore, activateWindow: @escaping @MainActor () -> Void) {
         self.preferences = preferences
@@ -27,9 +28,35 @@ final class NavigationStore {
     }
 
     func send(_ event: NavigationEvent) {
+        if marksRootDestinationClaimed(event) {
+            rootDestinationRestored = true
+        }
         let step = reduceNavigation(state, event)
         state = step.state
         step.effects.forEach(run)
+    }
+
+    /// One-shot cold-launch root destination restoration. Runs at most once per
+    /// process launch and yields to any prior external or user navigation
+    /// (deep links, AppIntents, notifications, Dock/MenuBar reopen).
+    @discardableResult
+    func restoreRootDestinationIfNeeded(storedRawValue: String) -> Bool {
+        guard !rootDestinationRestored else { return false }
+        rootDestinationRestored = true
+        guard let destination = restoredRootDestination(storedRawValue: storedRawValue, state: state) else {
+            return false
+        }
+        send(.select(destination))
+        return true
+    }
+
+    private func marksRootDestinationClaimed(_ event: NavigationEvent) -> Bool {
+        switch event {
+        case .select, .push, .openSetup, .external, .welcome, .pairingCardOpened, .moonlightPinOpened:
+            true
+        case .pop, .popToRoot, .toggleRail, .windowMetricsChanged, .guardLeave, .leaveGuard, .setupEnded, .rebindSlotId:
+            false
+        }
     }
 
     private func run(_ effect: NavigationEffect) {

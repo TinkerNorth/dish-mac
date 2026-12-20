@@ -18,14 +18,14 @@ package extension AppModel {
         closeBindingDraft(force: true)
         let seed = slotId.flatMap(setupDraft)
         let state = SetupWizardState(seed: seed, hostKind: seed.flatMap { hostKind(of: $0) })
-        shellFacts.setup = state
+        setupFacts = state
         adoptBindingDraft(seed)
         followSetup(padIds: input.slots.map(\.id), rows: hub.connections)
         updateSetupDiscoverySurface(state.step)
     }
 
     func endSetup() {
-        shellFacts.setup = nil
+        setupFacts = nil
         closeBindingDraft()
         leftConnections()
         cancelActiveMoonlightPin()
@@ -73,23 +73,23 @@ package extension AppModel {
 
     internal func markLocalNetworkPrimed() {
         store.onboarding.markLocalNetworkPrimed()
-        shellFacts.connections.localNetworkPrimed = true
+        connectionsFacts.localNetworkPrimed = true
     }
 
     /// The page-open scan, held back until the prompt it raises has been explained.
     internal func scanIfPrimed() {
-        guard shellFacts.connections.localNetworkPrimed else { return }
+        guard connectionsFacts.localNetworkPrimed else { return }
         syncForegroundDiscovery()
     }
 
     /// The walk learns that its apply landed.
     internal func markSetupApplied() {
-        guard shellFacts.setup != nil else { return }
+        guard setupFacts != nil else { return }
         sendSetup(.applied)
     }
 
     internal func observeSetup() {
-        shellFacts.connections.localNetworkPrimed = store.onboarding.localNetworkPrimed
+        connectionsFacts.localNetworkPrimed = store.onboarding.localNetworkPrimed
         Publishers.CombineLatest(input.slotsPublisher, hub.connectionsPublisher)
             .sink { [weak self] pads, rows in self?.followSetup(padIds: pads.map(\.id), rows: rows) }
             .store(in: &cancellables)
@@ -98,17 +98,17 @@ package extension AppModel {
     // MARK: - The machine
 
     internal func sendSetup(_ event: SetupWizardEvent) {
-        guard let state = shellFacts.setup else { return }
+        guard let state = setupFacts else { return }
         let step = reduceSetup(state, event)
         commitSetup(step.state)
         step.effects.forEach(runSetupEffect)
     }
 
     private func commitSetup(_ state: SetupWizardState) {
-        guard state != shellFacts.setup else { return }
-        let draftMoved = state.draft != shellFacts.setup?.draft
-        let stepChanged = state.step != shellFacts.setup?.step
-        shellFacts.setup = state
+        guard state != setupFacts else { return }
+        let draftMoved = state.draft != setupFacts?.draft
+        let stepChanged = state.step != setupFacts?.step
+        setupFacts = state
         if draftMoved {
             adoptBindingDraft(state.draft)
         }
@@ -139,7 +139,7 @@ package extension AppModel {
     /// emitted values are read, not the properties: `@Published` delivers
     /// before the write lands.
     private func followSetup(padIds: [String], rows: [ConnectionSummary]) {
-        guard let draft = shellFacts.setup?.draft else { return }
+        guard let draft = setupFacts?.draft else { return }
         sendSetup(.padPresent(padIds.contains(draft.slotId)))
         let chosen = rows.first { $0.id == draft.current.connectionId }
         guard let chosen else { return }

@@ -38,6 +38,8 @@ package final class FramePathRig {
     /// Each command the feedback queue applied, counted on that queue.
     private nonisolated let rumbles: AtomicCounter
     private nonisolated let lightbars: AtomicCounter
+    private nonisolated let speakerAudioFrames: AtomicCounter
+    private nonisolated let hapticAudioFrames: AtomicCounter
     private var bindings: [String: String]
     private var lanes: [HidPadLane] = []
 
@@ -60,15 +62,34 @@ package final class FramePathRig {
         bindings = Dictionary(uniqueKeysWithValues: padIds.map { ($0, connection.id) })
         let rumbles = AtomicCounter()
         let lightbars = AtomicCounter()
+        let speakerAudioFrames = AtomicCounter()
+        let hapticAudioFrames = AtomicCounter()
         self.rumbles = rumbles
         self.lightbars = lightbars
+        self.speakerAudioFrames = speakerAudioFrames
+        self.hapticAudioFrames = hapticAudioFrames
         router = ReturnPathRouter(feedback: PadFeedback(actuators: countingActuators(rumbles: rumbles, lightbars: lightbars)))
+        for index in indices {
+            connection.setPadAudio(
+                PadAudioHandlers(
+                    speaker: { _ in speakerAudioFrames.increment() },
+                    haptic: { _ in hapticAudioFrames.increment() },
+                    micLed: { _ in }
+                ),
+                controllerIndex: index
+            )
+        }
         try connect(port: satellitePort, token: token, key: key)
     }
 
     /// What the return paths asked of the controllers so far.
     package var feedback: FramePathFeedback {
-        FramePathFeedback(rumble: Int(rumbles.current()), lightbar: Int(lightbars.current()))
+        FramePathFeedback(
+            rumble: Int(rumbles.current()),
+            lightbar: Int(lightbars.current()),
+            speakerAudio: Int(speakerAudioFrames.current()),
+            hapticAudio: Int(hapticAudioFrames.current())
+        )
     }
 
     /// The reports the tally counted, as the telemetry tick reads it.
@@ -186,6 +207,8 @@ package final class FramePathRig {
 package struct FramePathFeedback: Equatable {
     package var rumble = 0
     package var lightbar = 0
+    package var speakerAudio = 0
+    package var hapticAudio = 0
 }
 
 /// One Direct pad's reports, written into the lane's buffer and handed to

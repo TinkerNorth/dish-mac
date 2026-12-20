@@ -41,6 +41,10 @@ struct SettingsPageState: Equatable {
     let touchpad: Bool
     let lightbar: LightbarMode
     let runInBackground: Bool
+    let showInMenuBar: Bool
+    let showsHiddenMenuBarBackgroundNote: Bool
+    let launchAtLogin: Bool
+    let launchAtLoginNeedsApproval: Bool
     let keepAwake: KeepAwakePreferences
     let showsIdleTimeout: Bool
     let showsDisplayAwake: Bool
@@ -79,6 +83,10 @@ func settingsPageState(
         touchpad: facts.forwarding.touchpad,
         lightbar: preferences.lightbar,
         runInBackground: preferences.runInBackground,
+        showInMenuBar: preferences.showInMenuBar,
+        showsHiddenMenuBarBackgroundNote: !preferences.showInMenuBar && preferences.runInBackground,
+        launchAtLogin: preferences.loginItemStatus == .enabled || preferences.loginItemStatus == .requiresApproval,
+        launchAtLoginNeedsApproval: preferences.loginItemStatus == .requiresApproval,
         keepAwake: preferences.keepAwake,
         showsIdleTimeout: preferences.keepAwake.mode == .whileControllerActive,
         showsDisplayAwake: preferences.keepAwake.mode != .off,
@@ -98,6 +106,8 @@ func keyboardShortcutRows(words: L10n = .app) -> [ShortcutReferenceRow] {
         ShortcutReferenceRow(keys: "⌘1 – ⌘4", label: words.shortcutSwitchSections),
         ShortcutReferenceRow(keys: "⌘,", label: words.shortcutOpenSettings),
         ShortcutReferenceRow(keys: "⌘N", label: words.addAController),
+        ShortcutReferenceRow(keys: "⌘R", label: words.scanAgain),
+        ShortcutReferenceRow(keys: "⌘F", label: words.shortcutSearch),
         ShortcutReferenceRow(keys: "⌘O", label: words.shortcutOpenCard),
         ShortcutReferenceRow(keys: "⌘.", label: words.shortcutCancelPairing),
         ShortcutReferenceRow(keys: "⌘+ / ⌘−", label: words.shortcutTextSize),

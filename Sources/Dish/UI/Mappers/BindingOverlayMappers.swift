@@ -5,6 +5,30 @@ import DishCore
 import Foundation
 import SwiftUI
 
+/// Pure haptic feedback outcome for binding Apply landing (`ControllerPage`, `SetupPage`).
+enum ApplyFeedbackOutcome: Equatable {
+    case none
+    case succeeded
+    case failed
+}
+
+func applyFeedbackOutcome(_ progress: ApplyProgress) -> ApplyFeedbackOutcome {
+    switch progress {
+    case .done: .succeeded
+    case .failed(.cancelled): .none
+    case .failed: .failed
+    case .idle, .running: .none
+    }
+}
+
+func sensoryFeedbackForApply(_ outcome: ApplyFeedbackOutcome) -> SensoryFeedback? {
+    switch outcome {
+    case .none: nil
+    case .succeeded: .success
+    case .failed: .error
+    }
+}
+
 /// The overlay's steps and outcome for a binding apply run: nil while none
 /// runs or waits to be dismissed.
 func applyOverlay(_ progress: ApplyProgress, pad: String, host: String, words: L10n = .app) -> ApplyOverlayState? {

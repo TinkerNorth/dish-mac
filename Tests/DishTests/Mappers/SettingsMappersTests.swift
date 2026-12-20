@@ -107,4 +107,18 @@ final class SettingsMappersTests: XCTestCase {
         let row = updateRow(UpdateStatus(phase: .checking, currentVersion: "1.2.3"), time: UpdateCheckTime())
         XCTAssertFalse(row.canCheck)
     }
+
+    func testMenuBarLaunchAtLoginAndShortcutsMapCleanly() {
+        var facts = facts()
+        facts.preferences.showInMenuBar = false
+        facts.preferences.runInBackground = true
+        facts.preferences.loginItemStatus = .requiresApproval
+        let state = settingsPageState(facts: facts)
+        XCTAssertFalse(state.showInMenuBar)
+        XCTAssertTrue(state.showsHiddenMenuBarBackgroundNote)
+        XCTAssertTrue(state.launchAtLogin)
+        XCTAssertTrue(state.launchAtLoginNeedsApproval)
+        XCTAssertTrue(state.shortcuts.contains(ShortcutReferenceRow(keys: "⌘R", label: L10n.app.scanAgain)))
+        XCTAssertTrue(state.shortcuts.contains(ShortcutReferenceRow(keys: "⌘F", label: L10n.app.shortcutSearch)))
+    }
 }

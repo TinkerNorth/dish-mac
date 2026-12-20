@@ -15,11 +15,19 @@ struct ConnectionsInputs {
     let openPairing: OpenPairing?
     var discoveredConnections: [ConnectionSummary] = []
     var moonlightPin: MoonlightPinPrompt?
+    var searchQuery = ""
 }
 
 struct ConnectionsScanAction: Equatable {
     let title: String
     let enabled: Bool
+    let help: String
+
+    init(title: String, enabled: Bool, help: String = L10n.app.scanAgainHelp) {
+        self.title = title
+        self.enabled = enabled
+        self.help = help
+    }
 }
 
 enum ConnectionsBlocker: Equatable {
@@ -66,13 +74,16 @@ struct ConnectionsFoundSectionState: Equatable {
 
 struct ConnectionsPageState: Equatable {
     let customConnectionTitle: String
+    let customConnectionHelp: String
     let scan: ConnectionsScanAction
+    let searchPrompt: String
     let pairedTitle: String
     let foundTitle: String
     let paired: ConnectionsPairedSectionState?
     let found: ConnectionsFoundSectionState?
     let blocker: ConnectionsBlocker?
     let zeroCanvas: ConnectionsZeroCanvasState?
+    let searchEmpty: EmptyStateModel?
     let orphanMoonlightPin: ActiveMoonlightPinState?
     let forget: ForgetDialogState
 
@@ -85,62 +96,134 @@ struct ConnectionsPageState: Equatable {
 }
 
 func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> ConnectionsPageState {
+    PerfSignposts.withInterval("Mapper.ConnectionsPage") {
+        buildConnectionsPageState(inputs, words: words)
+    }
+}
+
+private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n) -> ConnectionsPageState {
     let facts = inputs.facts
-    let discovered = unifiedDiscoveredSummaries(inputs)
-    let pairedCards = connectionsPcCards(inputs.connections, inputs: inputs, words: words)
-    let foundCards = connectionsPcCards(discovered, inputs: inputs, words: words)
+    let discoveredSummaries = unifiedDiscoveredSummaries(inputs)
+    let query = inputs.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    let isFiltering = !query.isEmpty
+    let slotsById = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    let paired = mappedPcCards(inputs.connections, query: query, slotsById: slotsById, facts: facts, words: words)
+    let found = mappedPcCards(discoveredSummaries, query: query, slotsById: slotsById, facts: facts, words: words)
     let anyScanning = facts.scanning || facts.moonlight.scanning
     let permitted = facts.localNetworkPrimed && !facts.localNetworkDenied
-    let isSearching = permitted && (anyScanning || facts.discoveryActive)
-    let blocker = connectionsBlocker(facts, hasFound: !foundCards.isEmpty, words: words)
+    let blocker = connectionsBlocker(facts, hasFound: !discoveredSummaries.isEmpty, words: words)
     let pin = activeMoonlightPin(inputs.moonlightPin, words: words)
-    let pairedIds = Set(pairedCards.map(\.id))
-    let foundIds = Set(foundCards.map(\.id))
-
+    let pairedIds = Set(paired.map(\.id))
+    let foundIds = Set(found.map(\.id))
+    let foundOptions = FoundSectionOptions(
+        hasPaired: !paired.isEmpty,
+        blocker: blocker,
+        isSearching: permitted && anyScanning,
+        isFiltering: isFiltering,
+        pairing: inputs.openPairing,
+        pin: pin
+    )
+    let zeroCanvas = isFiltering ? nil : zeroStateCanvas(
+        pairedEmpty: inputs.connections.isEmpty,
+        foundEmpty: discoveredSummaries.isEmpty,
+        blocker: blocker,
+        isSearching: permitted && (anyScanning || facts.discoveryActive),
+        words: words
+    )
     return ConnectionsPageState(
         customConnectionTitle: words.customConnection,
-        scan: ConnectionsScanAction(title: anyScanning ? words.scanning : words.scanAgain, enabled: !anyScanning),
+        customConnectionHelp: words.customConnectionHelp,
+        scan: connectionsScanAction(scanning: anyScanning, words: words),
+        searchPrompt: words.searchPcsPrompt,
         pairedTitle: words.pairedTitle,
         foundTitle: words.foundOnNetwork,
-        paired: pairedSection(pairedCards, pairedIds: pairedIds, pairing: inputs.openPairing, pin: pin, words: words),
-        found: foundSection(
-            foundCards,
-            foundIds: foundIds,
-            hasPaired: !pairedCards.isEmpty,
-            blocker: blocker,
-            isSearching: isSearching,
-            pairing: inputs.openPairing,
-            pin: pin,
-            words: words
-        ),
+        paired: pairedSection(paired, pairedIds: pairedIds, pairing: inputs.openPairing, pin: pin, words: words),
+        found: foundSection(found, foundIds: foundIds, options: foundOptions, words: words),
         blocker: blocker,
-        zeroCanvas: zeroStateCanvas(
-            pairedEmpty: pairedCards.isEmpty,
-            foundEmpty: foundCards.isEmpty,
-            blocker: blocker,
-            isSearching: isSearching,
-            words: words
-        ),
+        zeroCanvas: zeroCanvas,
+        searchEmpty: connectionsSearchEmpty(isFiltering: isFiltering, paired: paired, found: found, words: words),
         orphanMoonlightPin: pin.flatMap { pairedIds.contains($0.hostId) || foundIds.contains($0.hostId) ? nil : $0 },
-        forget: forgetDialog(
-            facts.pendingForget,
-            connections: inputs.connections,
-            slots: inputs.slots,
-            remembered: facts.rememberedPads,
-            words: words
-        )
+        forget: connectionsForget(inputs, words: words)
     )
+}
+
+private func connectionsScanAction(scanning: Bool, words: L10n) -> ConnectionsScanAction {
+    ConnectionsScanAction(title: scanning ? words.scanning : words.scanAgain, enabled: !scanning, help: words.scanAgainHelp)
+}
+
+private func connectionsForget(_ inputs: ConnectionsInputs, words: L10n) -> ForgetDialogState {
+    forgetDialog(
+        inputs.facts.pendingForget,
+        connections: inputs.connections,
+        slots: inputs.slots,
+        remembered: inputs.facts.rememberedPads,
+        words: words
+    )
+}
+
+private func connectionsSearchEmpty(
+    isFiltering: Bool,
+    paired: [HomePcCardModel],
+    found: [HomePcCardModel],
+    words: L10n
+) -> EmptyStateModel? {
+    guard isFiltering, paired.isEmpty, found.isEmpty else { return nil }
+    return EmptyStateModel(title: words.noMatchingPcsTitle, message: words.noMatchingPcsMessage)
+}
+
+func filterPcCards(_ cards: [HomePcCardModel], query: String) -> [HomePcCardModel] {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return cards }
+    return cards.filter { card in
+        card.name.localizedCaseInsensitiveContains(trimmed)
+            || card.visual.address.localizedCaseInsensitiveContains(trimmed)
+            || card.visual.kindLabel.localizedCaseInsensitiveContains(trimmed)
+            || card.visual.statusText.localizedCaseInsensitiveContains(trimmed)
+    }
+}
+
+private func mappedPcCards(
+    _ summaries: [ConnectionSummary],
+    query: String,
+    slotsById: [String: String],
+    facts: ConnectionsFacts,
+    words: L10n
+) -> [HomePcCardModel] {
+    let matched = query.isEmpty ? summaries : filterSummaries(summaries, query: query, facts: facts, words: words)
+    return connectionsPcCards(matched, slotsById: slotsById, facts: facts, words: words)
+}
+
+private func filterSummaries(
+    _ summaries: [ConnectionSummary],
+    query: String,
+    facts: ConnectionsFacts,
+    words: L10n
+) -> [ConnectionSummary] {
+    summaries.filter { summary in
+        let kindLabel = summary.kind == .moonlight ? words.moonlightHost : words.satellite
+        if connectionTitle(summary).localizedCaseInsensitiveContains(query)
+            || summary.address.localizedCaseInsensitiveContains(query)
+            || kindLabel.localizedCaseInsensitiveContains(query)
+        {
+            return true
+        }
+        let pairing = facts.pairingInFlight.contains(summary.id)
+            || facts.moonlight.pairingInFlight.contains(summary.id)
+        return pcCardStatusText(summary, pairingInFlight: pairing, words: words)
+            .localizedCaseInsensitiveContains(query)
+    }
 }
 
 private func connectionsPcCards(
     _ summaries: [ConnectionSummary],
-    inputs: ConnectionsInputs,
+    slotsById: [String: String],
+    facts: ConnectionsFacts,
     words: L10n
 ) -> [HomePcCardModel] {
     summaries.map { summary in
-        let pairing = inputs.facts.pairingInFlight.contains(summary.id)
-            || inputs.facts.moonlight.pairingInFlight.contains(summary.id)
-        return homePcCardModel(summary, slots: inputs.slots, pairingInFlight: pairing, words: words)
+        let pairing = facts.pairingInFlight.contains(summary.id)
+            || facts.moonlight.pairingInFlight.contains(summary.id)
+        return homePcCardModel(summary, slotsById: slotsById, pairingInFlight: pairing, words: words)
     }
 }
 
@@ -233,18 +316,27 @@ private func pairedSection(
     )
 }
 
+private struct FoundSectionOptions {
+    let hasPaired: Bool
+    let blocker: ConnectionsBlocker?
+    let isSearching: Bool
+    let isFiltering: Bool
+    let pairing: OpenPairing?
+    let pin: ActiveMoonlightPinState?
+}
+
 private func foundSection(
     _ cards: [HomePcCardModel],
     foundIds: Set<String>,
-    hasPaired: Bool,
-    blocker: ConnectionsBlocker?,
-    isSearching: Bool,
-    pairing: OpenPairing?,
-    pin: ActiveMoonlightPinState?,
+    options: FoundSectionOptions,
     words: L10n
 ) -> ConnectionsFoundSectionState? {
-    guard blocker == nil, !cards.isEmpty || hasPaired else { return nil }
-    let emptyLine = cards.isEmpty && !isSearching
+    if options.isFiltering {
+        guard !cards.isEmpty else { return nil }
+    } else {
+        guard options.blocker == nil, !cards.isEmpty || options.hasPaired else { return nil }
+    }
+    let emptyLine = !options.isFiltering && cards.isEmpty && !options.isSearching
         ? ConnectionsEmptyFoundLineState(
             text: words.noNewPcsFound,
             getApp: words.getSatellite,
@@ -253,12 +345,12 @@ private func foundSection(
         : nil
     return ConnectionsFoundSectionState(
         title: words.foundOnNetwork,
-        isSearching: isSearching,
+        isSearching: options.isSearching && !options.isFiltering,
         searchingLabel: words.searchingEllipsis,
         cards: cards,
         emptyLine: emptyLine,
-        openPairing: pairing.flatMap { foundIds.contains($0.server.id) ? $0 : nil },
-        moonlightPin: pin.flatMap { foundIds.contains($0.hostId) ? $0 : nil }
+        openPairing: options.pairing.flatMap { foundIds.contains($0.server.id) ? $0 : nil },
+        moonlightPin: options.pin.flatMap { foundIds.contains($0.hostId) ? $0 : nil }
     )
 }
 

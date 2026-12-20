@@ -4,78 +4,15 @@
 import DishTokens
 import SwiftUI
 
-/// The header over every page: the back chevron while a page is pushed, the
-/// title, the live session pill (D-69 S0–S9) opening a multi-PC popover,
-/// the app-wide microphone chip, and the status line. Values in, taps out.
-struct ShellHeader: View {
+/// Actions wired from the shell's native toolbar items (`StreamingPill`, `MicChip`).
+enum ShellHeader {
 
     struct Actions {
-        let back: () -> Void
         let configure: () -> Void
-        let toggleMic: () -> Void
         let openPc: (String) -> Void
         let reconnectPc: (String) -> Void
         let disconnectPc: (String) -> Void
         let reconnectAllTrouble: () -> Void
-    }
-
-    let state: ShellState
-    let backLabel: String
-    let actions: Actions
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            HStack(spacing: DishSpace.s6) {
-                if state.showsBack {
-                    Button(action: actions.back) {
-                        Image(systemName: "chevron.left")
-                            .dishFont(.body)
-                            .foregroundColor(DishTheme.muted)
-                            .frame(minWidth: DishSize.target, minHeight: DishSize.target)
-                    }
-                    .buttonStyle(DishWashButtonStyle())
-                    .help(backLabel)
-                    .accessibilityLabel(backLabel)
-                }
-                Text(state.title)
-                    .dishFont(.title)
-                    .foregroundColor(DishTheme.onSurface)
-                    .lineLimit(1)
-                if let pill = state.pill {
-                    StreamingPill(state: pill, actions: actions)
-                }
-                if let mic = state.mic {
-                    MicChip(state: mic, toggle: actions.toggleMic)
-                }
-                Spacer(minLength: 0)
-            }
-            subline
-        }
-        .padding(.horizontal, DishSpace.page)
-        .padding(.top, DishSpace.s8)
-        .padding(.bottom, DishSpace.s4)
-    }
-
-    @ViewBuilder
-    private var subline: some View {
-        switch state.subline {
-        case let .status(headline, summary, accent):
-            HStack(spacing: DishSpace.s4) {
-                StatusDot(color: accent)
-                Text(headline)
-                    .dishFont(.body)
-                    .foregroundColor(accent)
-                Text(summary)
-                    .dishFont(.detail)
-                    .foregroundColor(DishTheme.muted)
-            }
-            .lineLimit(1)
-        case let .note(text):
-            Text(text)
-                .dishFont(.detail)
-                .foregroundColor(DishTheme.muted)
-                .lineLimit(1)
-        }
     }
 }
 
@@ -104,6 +41,7 @@ struct StreamingPill: View {
             .overlay(Capsule(style: .continuous).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
         }
         .buttonStyle(DishWashButtonStyle(cornerRadius: DishRadius.pill))
+        .help(state.help)
         .accessibilityLabel(state.text)
         .popover(isPresented: $popoverPresented, arrowEdge: .bottom) {
             LiveSessionPopover(state: state, actions: actions) {

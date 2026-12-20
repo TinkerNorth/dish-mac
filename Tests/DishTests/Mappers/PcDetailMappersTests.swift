@@ -36,7 +36,6 @@ final class PcDetailMappersTests: XCTestCase {
             address: "192.0.2.20",
             live: .connected,
             boundSlotId: "pad-1",
-            latencyMs: 3.4,
             compat: .current,
             kind: .satellite,
             boundSlotIds: ["pad-1"],

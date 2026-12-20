@@ -200,21 +200,25 @@ final class IOUSBHostXusbInterface: XusbOpenInterface {
     let endpoints: BundleEndpoints
     private let interface: IOUSBHostInterface
     private let inputPipe: IOUSBHostInputPipe
+    private let outputPipe: IOUSBHostOutputPipe?
 
     init(_ interface: IOUSBHostInterface) throws {
         guard let pair = xusbEndpoints(interfaceEndpoints(interface)) else {
             throw NSError(domain: IOUSBHostErrorDomain, code: Int(kIOReturnNotFound))
         }
         let inputPipe = try IOUSBHostInputPipe(interface, pair.input)
+        let outputPipe = try pair.output.map { try IOUSBHostOutputPipe(interface, $0) }
         self.inputPipe = inputPipe
+        self.outputPipe = outputPipe
         input = inputPipe
-        output = try pair.output.map { try IOUSBHostOutputPipe(interface, $0) }
+        output = outputPipe
         endpoints = BundleEndpoints(input: pair.input.address, output: pair.output?.address)
         self.interface = interface
     }
 
     func close() {
         inputPipe.abort()
+        outputPipe?.close()
         interface.destroy()
     }
 }
@@ -254,22 +258,81 @@ final class IOUSBHostInputPipe: UsbInputPipe {
 }
 
 /// Written on the pad's output queue, which a write holds until the pad
-/// takes the report.
+/// takes the report. Reuses DMA-mapped `interface.ioData` buffers keyed by
+/// exact report length (`ioData`'s length is immutable per `IOUSBHostObject.h`),
+/// synchronized against `close()` before `interface.destroy()`.
 final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
+    private struct State {
+        var closed = false
+        var dmaBuffers: [Int: NSMutableData] = [:]
+    }
+
+    private let interface: IOUSBHostInterface
     private let pipe: IOUSBHostPipe
+    private let maxPacketSize: Int
+    private let state = LockedBox(State(), name: "xusb.outputPipe")
 
     init(_ interface: IOUSBHostInterface, _ endpoint: UsbEndpoint) throws {
+        self.interface = interface
         pipe = try interface.copyPipe(withAddress: Int(endpoint.address))
+        maxPacketSize = Int(endpoint.maxPacketSize)
+        let rumbleSize = xusbRumbleStop.count
+        if rumbleSize > 0, rumbleSize <= maxPacketSize,
+           let preallocated = try? interface.ioData(withCapacity: rumbleSize)
+        {
+            state.mutate { $0.dmaBuffers[rumbleSize] = preallocated }
+        }
     }
 
     func write(_ bytes: [UInt8]) -> IOReturn {
-        let data = NSMutableData(bytes: bytes, length: bytes.count)
+        guard let data = outputBuffer(for: bytes) else {
+            return kIOReturnNotOpen
+        }
         blockingRegion("xusb.write")
         do {
             try pipe.__sendIORequest(with: data, bytesTransferred: nil, completionTimeout: 0)
             return kIOReturnSuccess
         } catch {
             return ioReturn(of: error)
+        }
+    }
+
+    /// Marks the pipe closed, releases cached `interface.ioData` DMA buffers
+    /// before `interface.destroy()`, and aborts any transfer in flight.
+    func close() {
+        let shouldAbort = state.mutate { current -> Bool in
+            guard !current.closed else { return false }
+            current.closed = true
+            current.dmaBuffers.removeAll()
+            return true
+        }
+        if shouldAbort {
+            abortAsynchronously(pipe)
+        }
+    }
+
+    private func outputBuffer(for bytes: [UInt8]) -> NSMutableData? {
+        let count = bytes.count
+        return state.mutate { current -> NSMutableData? in
+            guard !current.closed else { return nil }
+            guard count > 0, count <= maxPacketSize else {
+                return NSMutableData(bytes: bytes, length: count)
+            }
+            let dma: NSMutableData
+            if let cached = current.dmaBuffers[count] {
+                dma = cached
+            } else if let allocated = try? interface.ioData(withCapacity: count) {
+                current.dmaBuffers[count] = allocated
+                dma = allocated
+            } else {
+                return NSMutableData(bytes: bytes, length: count)
+            }
+            bytes.withUnsafeBufferPointer { source in
+                if let base = source.baseAddress {
+                    dma.mutableBytes.copyMemory(from: base, byteCount: count)
+                }
+            }
+            return dma
         }
     }
 

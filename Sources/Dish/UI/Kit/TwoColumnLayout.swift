@@ -46,8 +46,45 @@ struct TwoColumnLayout: Layout {
         return Metrics(columns: 2, columnWidth: width)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+    struct Cache {
+        var lastWidth: CGFloat = -1
+        var metrics = Metrics(columns: 1, columnWidth: 0)
+        var subviewHeights: [CGFloat] = []
+        var totalHeight: CGFloat = 0
+    }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        var cache = Cache()
+        cache.subviewHeights.reserveCapacity(subviews.count)
+        return cache
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.lastWidth = -1
+        cache.subviewHeights.removeAll(keepingCapacity: true)
+        cache.subviewHeights.reserveCapacity(subviews.count)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let paneWidth = proposal.width ?? breakpoint
+        ensureMeasured(paneWidth: paneWidth, subviews: subviews, cache: &cache)
+        return CGSize(width: paneWidth, height: cache.totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        ensureMeasured(paneWidth: bounds.width, subviews: subviews, cache: &cache)
+        let layout = cache.metrics
+        let ranges = columnRanges(count: subviews.count, columns: layout.columns)
+        for (columnIndex, range) in ranges.enumerated() {
+            let x = bounds.minX + horizontalPadding + CGFloat(columnIndex) * (layout.columnWidth + spacing)
+            place(range, subviews: subviews, heights: cache.subviewHeights, x: x, top: bounds.minY, width: layout.columnWidth)
+        }
+    }
+
+    private func ensureMeasured(paneWidth: CGFloat, subviews: Subviews, cache: inout Cache) {
+        if cache.lastWidth == paneWidth, cache.subviewHeights.count == subviews.count {
+            return
+        }
         let layout = Self.metrics(
             paneWidth: paneWidth,
             breakpoint: breakpoint,
@@ -56,47 +93,42 @@ struct TwoColumnLayout: Layout {
             maxGridWidth: maxGridWidth,
             horizontalPadding: horizontalPadding
         )
-        let columns = split(subviews, count: layout.columns)
-        let heights = columns.map { stackHeight($0, width: layout.columnWidth) }
-        return CGSize(width: paneWidth, height: heights.max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
-        let layout = Self.metrics(
-            paneWidth: bounds.width,
-            breakpoint: breakpoint,
-            spacing: spacing,
-            singleColumnMaxWidth: singleColumnMaxWidth,
-            maxGridWidth: maxGridWidth,
-            horizontalPadding: horizontalPadding
-        )
-        let columns = split(subviews, count: layout.columns)
-        for (index, column) in columns.enumerated() {
-            let x = bounds.minX + horizontalPadding + CGFloat(index) * (layout.columnWidth + spacing)
-            place(column, x: x, top: bounds.minY, width: layout.columnWidth)
+        let proposal = ProposedViewSize(width: layout.columnWidth, height: nil)
+        cache.subviewHeights.removeAll(keepingCapacity: true)
+        for subview in subviews {
+            cache.subviewHeights.append(subview.sizeThatFits(proposal).height)
         }
+        let ranges = columnRanges(count: subviews.count, columns: layout.columns)
+        var maxHeight: CGFloat = 0
+        for range in ranges {
+            let sum = range.reduce(CGFloat(0)) { $0 + cache.subviewHeights[$1] }
+            let gaps = CGFloat(max(range.count - 1, 0)) * spacing
+            maxHeight = max(maxHeight, sum + gaps)
+        }
+        cache.metrics = layout
+        cache.totalHeight = maxHeight
+        cache.lastWidth = paneWidth
     }
 
-    private func split(_ subviews: Subviews, count: Int) -> [[LayoutSubview]] {
-        let all = Array(subviews)
-        guard count == 2 else { return [all] }
-        let splitIndex = min(leading, all.count)
-        return [Array(all[..<splitIndex]), Array(all[splitIndex...])]
+    private func columnRanges(count: Int, columns: Int) -> [Range<Int>] {
+        guard columns == 2 else { return [0 ..< count] }
+        let splitIndex = min(leading, count)
+        return [0 ..< splitIndex, splitIndex ..< count]
     }
 
-    private func stackHeight(_ column: [LayoutSubview], width: CGFloat) -> CGFloat {
-        let heights = column.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
-        let gaps = CGFloat(max(column.count - 1, 0)) * spacing
-        return heights.reduce(0, +) + gaps
-    }
-
-    private func place(_ column: [LayoutSubview], x: CGFloat, top: CGFloat, width: CGFloat) {
+    private func place(
+        _ range: Range<Int>,
+        subviews: Subviews,
+        heights: [CGFloat],
+        x: CGFloat,
+        top: CGFloat,
+        width: CGFloat
+    ) {
+        let proposal = ProposedViewSize(width: width, height: nil)
         var y = top
-        for subview in column {
-            let proposal = ProposedViewSize(width: width, height: nil)
-            let height = subview.sizeThatFits(proposal).height
-            subview.place(at: CGPoint(x: x, y: y), proposal: proposal)
-            y += height + spacing
+        for index in range {
+            subviews[index].place(at: CGPoint(x: x, y: y), proposal: proposal)
+            y += heights[index] + spacing
         }
     }
 }

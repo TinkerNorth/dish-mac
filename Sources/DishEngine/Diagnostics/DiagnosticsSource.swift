@@ -131,6 +131,7 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
     /// The pages watching: Diagnostics and the report it opens may overlap
     /// as one replaces the other, so the source stops with the last.
     private var watchers = 0
+    private var paused = false
 
     private let descriptors: UsbDescriptorReading
     /// Each USB device's raw descriptors, read once: they do not change
@@ -185,6 +186,7 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
     override package func start() {
         MainActor.assumeIsolated {
             watchers += 1
+            guard !paused else { return }
             census.start { [weak self] in self?.refresh() }
             refresh()
             arm()
@@ -195,10 +197,27 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
         MainActor.assumeIsolated {
             watchers = max(0, watchers - 1)
             guard watchers == 0 else { return }
-            timer?.cancel()
-            timer = nil
-            census.stop()
+            stopActivePolling()
         }
+    }
+
+    /// Pause 1 Hz diagnostics polling and HID census when minimized/hidden/asleep.
+    func setPaused(_ isPaused: Bool) {
+        guard paused != isPaused else { return }
+        paused = isPaused
+        if isPaused {
+            stopActivePolling()
+        } else if watchers > 0 {
+            census.start { [weak self] in self?.refresh() }
+            refresh()
+            arm()
+        }
+    }
+
+    private func stopActivePolling() {
+        timer?.cancel()
+        timer = nil
+        census.stop()
     }
 
     package func refresh() {
@@ -207,9 +226,9 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
     }
 
     private func arm() {
-        guard timer == nil else { return }
+        guard timer == nil, !paused else { return }
         let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1))
+        source.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1), leeway: .milliseconds(100))
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.refresh() }
         }

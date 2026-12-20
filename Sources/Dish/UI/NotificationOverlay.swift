@@ -86,6 +86,7 @@ struct NotificationToast: View {
                 }
                 .buttonStyle(DishWashButtonStyle())
                 .help(words.dismiss)
+                .accessibilityLabel(words.dismiss)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

@@ -6,13 +6,25 @@ import DishEngine
 import Foundation
 import SwiftUI
 
+/// Structural context passed to `PcCardSessionValueLeaf` so 1 Hz latency and
+/// retry countdowns update only the single value leaf without rebuilding cards.
+struct PcCardLiveSessionContext: Equatable {
+    let live: LinkState
+    let showsLatency: Bool
+    let lastCloseReason: CloseReason?
+    let baseText: String
+    let baseTone: Color
+}
+
 /// Pure model for one 340 pt Mac PC card (P1–P29, mac.md) driving both
 /// visual rendering and D-49/D-50/D-52 commands from one source of truth.
 struct HomePcCardModel: Identifiable, Equatable {
     let id: String
     let name: String
     let statusSummary: String
+    let copyableText: String
     let visual: PcTileVisual
+    let sessionLiveContext: PcCardLiveSessionContext
     let commandSpec: PcCardCommandSpec
     let boundSlotNames: [String]
 }
@@ -24,11 +36,23 @@ func homePcCardModel(
     pairingInFlight: Bool = false,
     words: L10n = .app
 ) -> HomePcCardModel {
+    let slotsById = Dictionary(slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    return homePcCardModel(summary, slotsById: slotsById, pairingInFlight: pairingInFlight, words: words)
+}
+
+/// Builds a PC card model reusing a pre-indexed `slotId -> name` map so mapping
+/// 100+ PC cards never rebuilds the slot dictionary per card.
+func homePcCardModel(
+    _ summary: ConnectionSummary,
+    slotsById: [String: String],
+    pairingInFlight: Bool = false,
+    words: L10n = .app
+) -> HomePcCardModel {
     let name = connectionTitle(summary)
     let isMoonlight = summary.kind == .moonlight
     let kindLabel = isMoonlight ? words.moonlightHost : words.satellite
     let diagnosis = pcCardDiagnosis(summary, pairingInFlight: pairingInFlight, words: words)
-    let boundNames = boundControllerNames(for: summary, slots: slots)
+    let boundNames = summary.boundSlotIds.map { slotsById[$0] ?? padName(fromSlotId: $0) }
     let slotsLine = pcSlotsLine(summary, words: words)
     let visual = PcTileVisual(
         name: name,
@@ -46,14 +70,43 @@ func homePcCardModel(
         sessionTone: diagnosis.secondTone,
         accessibilitySummary: "\(name), \(diagnosis.statusText)"
     )
+    let liveContext = PcCardLiveSessionContext(
+        live: summary.live,
+        showsLatency: diagnosis.showsLatency,
+        lastCloseReason: summary.lastCloseReason,
+        baseText: diagnosis.secondValue,
+        baseTone: diagnosis.secondTone
+    )
     return HomePcCardModel(
         id: summary.id,
         name: name,
         statusSummary: "\(name), \(diagnosis.statusText)",
+        copyableText: summary.address.isEmpty ? name : summary.address,
         visual: visual,
+        sessionLiveContext: liveContext,
         commandSpec: diagnosis.commandSpec,
         boundSlotNames: boundNames
     )
+}
+
+/// Live leaf text for a PC card's second fact row: injects 1 Hz RTT or retry
+/// countdown from `HostLiveTelemetry` without invalidating the card itself.
+func pcCardLiveSessionValue(
+    connectionId: String,
+    context: PcCardLiveSessionContext,
+    telemetry: [String: HostLiveTelemetry],
+    words: L10n = .app
+) -> String {
+    let live = telemetry[connectionId]
+    if context.showsLatency, let ms = live?.latencyMs {
+        return "\(context.baseText) · \(words.latencyMs(Int(ms.rounded())))"
+    }
+    if context.live == .connecting || context.live == .unstable, let retry = live?.retryInSeconds {
+        return context.lastCloseReason == .kicked
+            ? words.disconnectedOnThePc
+            : words.retryingInNSlotsHeld(retry)
+    }
+    return context.baseText
 }
 
 /// Confirmation text for Forget PC naming every bound controller that will drop (D-71).
@@ -83,6 +136,40 @@ func forgetPcConfirmation(
     )
 }
 
+/// Status headline text for a PC summary without allocating a full card model
+/// (used by Connections search pre-filtering before card mapping).
+func pcCardStatusText(
+    _ summary: ConnectionSummary,
+    pairingInFlight: Bool = false,
+    words: L10n = .app
+) -> String {
+    if summary.identityChanged {
+        return words.securityIdentityChanged
+    }
+    if summary.pcBusy {
+        return words.pcIsBusy
+    }
+    if summary.compat == .satelliteUpdateRequired || summary.compat == .dishUpdateRequired {
+        return words.updateNeeded
+    }
+    if pairingInFlight {
+        return words.pairingEllipsis
+    }
+    return linkStateStatusText(summary, words: words)
+}
+
+private func linkStateStatusText(_ summary: ConnectionSummary, words: L10n) -> String {
+    switch summary.live {
+    case .found: words.found
+    case .stale: words.needsPairing
+    case .saved: summary.lastCloseReason == .replaced ? words.sessionEndedTitle : words.offline
+    case .ready: summary.lastCloseReason == .replaced ? words.sessionEndedTitle : words.ready
+    case .connecting: summary.isRetrying ? words.connectionLost : words.connectingEllipsis
+    case .unstable: words.stoppedResponding
+    case .connected: summary.boundSlotIds.isEmpty ? words.online : words.streaming
+    }
+}
+
 private struct PcCardDiagnosis {
     let statusText: String
     let statusTone: Color
@@ -90,7 +177,28 @@ private struct PcCardDiagnosis {
     let secondLabel: String
     let secondValue: String
     let secondTone: Color
+    let showsLatency: Bool
     let commandSpec: PcCardCommandSpec
+
+    init(
+        statusText: String,
+        statusTone: Color,
+        action: PcTileVisual.ActionVisual?,
+        secondLabel: String,
+        secondValue: String,
+        secondTone: Color,
+        showsLatency: Bool = false,
+        commandSpec: PcCardCommandSpec
+    ) {
+        self.statusText = statusText
+        self.statusTone = statusTone
+        self.action = action
+        self.secondLabel = secondLabel
+        self.secondValue = secondValue
+        self.secondTone = secondTone
+        self.showsLatency = showsLatency
+        self.commandSpec = commandSpec
+    }
 }
 
 private func pcCardDiagnosis(_ summary: ConnectionSummary, pairingInFlight: Bool, words: L10n) -> PcCardDiagnosis {
@@ -250,10 +358,8 @@ private func readyLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> Pc
 }
 
 private func connectingLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis {
-    if let retry = summary.retryInSeconds {
-        let detail = summary.lastCloseReason == .kicked
-            ? words.disconnectedOnThePc
-            : words.retryingInNSlotsHeld(retry)
+    if summary.isRetrying {
+        let detail = summary.lastCloseReason == .kicked ? words.disconnectedOnThePc : words.reachingThePc
         return PcCardDiagnosis(
             statusText: words.connectionLost,
             statusTone: DishTheme.warning,
@@ -276,9 +382,7 @@ private func connectingLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) 
 }
 
 private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis {
-    let latency = summary.latencyMs.map { words.latencyMs(Int($0.rounded())) }
     let status = summary.boundSlotIds.isEmpty ? words.online : words.streaming
-    let sessionParts = [status, latency].compactMap(\.self).joined(separator: " · ")
     if summary.mouseControlDenyReason == ProtocolConstants.hostDenyDisabledByHost {
         return PcCardDiagnosis(
             statusText: status,
@@ -306,8 +410,9 @@ private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -
         statusTone: DishTheme.success,
         action: nil,
         secondLabel: words.session,
-        secondValue: sessionParts,
+        secondValue: status,
         secondTone: DishTheme.onSurface,
+        showsLatency: true,
         commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
     )
 }
@@ -329,9 +434,4 @@ private func pcSlotsLine(_ summary: ConnectionSummary, words: L10n) -> (value: S
         return (words.nOfNNYours(total, capacity, yours), tone)
     }
     return (words.nOfN(total, capacity), tone)
-}
-
-private func boundControllerNames(for summary: ConnectionSummary, slots: [ControllerSlot]) -> [String] {
-    let byId = Dictionary(uniqueKeysWithValues: slots.map { ($0.id, $0.name) })
-    return summary.boundSlotIds.map { byId[$0] ?? padName(fromSlotId: $0) }
 }

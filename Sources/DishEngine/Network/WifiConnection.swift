@@ -42,18 +42,18 @@ package final class WifiConnection: Identifiable {
 
     package let id: String
     private(set) var server: DiscoveredServer {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     private(set) var state: SessionState = .idle {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// The pads this session carries, each on its own controller index.
     private(set) var slotTable = SatelliteSlotTable() {
         didSet {
             slotTableSubject.send(slotTable)
-            changed.send()
+            emitStructuralChange()
         }
     }
 
@@ -61,21 +61,20 @@ package final class WifiConnection: Identifiable {
     var isRegisteringController = false {
         didSet {
             isRegisteringSubject.send(isRegisteringController)
-            changed.send()
+            emitStructuralChange()
         }
     }
 
     /// Median heartbeat round trip halved, to 0.1 ms, nil until the first
-    /// paired ack of the session.
-    private(set) var latencyOneWayMs: Double? {
-        didSet { changed.send() }
-    }
+    /// paired ack of the session. Updates travel through `telemetryChanged`
+    /// rather than structural `changed`.
+    private(set) var latencyOneWayMs: Double?
 
-    private(set) var latencySamples = 0 {
-        didSet { changed.send() }
-    }
+    private(set) var latencySamples = 0
 
     @ObservationIgnored let changed = PassthroughSubject<Void, Never>()
+    @ObservationIgnored let telemetryChanged = PassthroughSubject<Void, Never>()
+    @ObservationIgnored private var suppressStructuralChanges = false
     @ObservationIgnored private let slotTableSubject = CurrentValueSubject<SatelliteSlotTable, Never>(SatelliteSlotTable())
     @ObservationIgnored private let isRegisteringSubject = CurrentValueSubject<Bool, Never>(false)
 
@@ -116,53 +115,53 @@ package final class WifiConnection: Identifiable {
 
     /// What the last negotiation said about the satellite's version.
     private(set) var protocolCompat: ProtocolCompat = .unknown {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// The session grant's word on host mouse control, for the diagnostics and PC card.
     var mouseControlGranted = false {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Protocol-constant deny reason (`disabledByHost` vs `notSupported`), nil when granted or unset.
     var mouseControlDenyReason: String? {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Windows UIPI `MSG_POINTER_REFUSED` (0x0017) state for the live session.
     var pointerRefused = false {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Aggregate slots held by other clients from `HeartbeatAck.otherSlots` (D-66).
     private(set) var otherSlots = 0 {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Dynamic slot ceiling reported by the receiver (up to 16 on Satellite).
     var maxControllers = ProtocolConstants.maxControllersPerConnection {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Last authenticated close-notify reason, cleared on fresh connect.
     var lastCloseReason: CloseReason? {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Last connect refused because the receiver answered HTTP 503.
     var pcBusy = false {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Last connect aborted due to TOFU certificate mismatch (`P14`).
     var identityChanged = false {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// What the satellite will carry of the pad's audio, from its probe at
     /// session open; nothing until then.
     var hostAudio = HostAudioVerdict.none {
-        didSet { changed.send() }
+        didSet { emitStructuralChange() }
     }
 
     /// Each controller index's mic lane sequence, monotonic for this
@@ -217,10 +216,28 @@ package final class WifiConnection: Identifiable {
         if hasLiveSession {
             return
         }
-        lastCloseReason = nil
-        pcBusy = false
-        identityChanged = false
-        state = .linking
+        withCoalescedChange {
+            lastCloseReason = nil
+            pcBusy = false
+            identityChanged = false
+            state = .linking
+        }
+    }
+
+    private func emitStructuralChange() {
+        if !suppressStructuralChanges {
+            changed.send()
+        }
+    }
+
+    private func withCoalescedChange(_ body: () -> Void) {
+        let wasSuppressed = suppressStructuralChanges
+        suppressStructuralChanges = true
+        body()
+        suppressStructuralChanges = wasSuppressed
+        if !wasSuppressed {
+            changed.send()
+        }
     }
 
     // MARK: - The pads
@@ -278,17 +295,23 @@ package final class WifiConnection: Identifiable {
     /// `epoch` is the PUT response's epoch, the reconcile baseline.
     func markConnected(client: SatelliteClient, connectionId: String, epoch: Int, hooks: SessionHooks) {
         guard state == .linking else { return }
+        let hadLatency = latencyOneWayMs != nil
         clientRef.set(client)
         onClientChanged?()
-        self.connectionId = connectionId
-        self.hooks = hooks
-        state = .live
-        lastHeartbeatAck = nil
-        lastAppliedEpoch = epoch
-        reconcileInFlight = false
-        rekeyRequested = false
-        latencyOneWayMs = nil
-        latencySamples = 0
+        withCoalescedChange {
+            self.connectionId = connectionId
+            self.hooks = hooks
+            state = .live
+            lastHeartbeatAck = nil
+            lastAppliedEpoch = epoch
+            reconcileInFlight = false
+            rekeyRequested = false
+            latencyOneWayMs = nil
+            latencySamples = 0
+        }
+        if hadLatency {
+            telemetryChanged.send()
+        }
         installClientHandlers(client)
         client.startReceiveLoop()
         client.startHeartbeat()
@@ -333,6 +356,54 @@ package final class WifiConnection: Identifiable {
         case sessionEnded
     }
 
+    func markDisconnected() {
+        teardown(parkedOn: .idle)
+    }
+
+    /// Death-path teardown: the row reads "Unsteady" through the backoff
+    /// window instead of flicking straight to offline.
+    func parkStaleAwaitingRetry() {
+        teardown(parkedOn: .stale)
+    }
+
+    private func teardown(parkedOn endState: SessionState) {
+        let existing = clientRef.get()
+        let nothingToTearDown = state == .idle && existing == nil && endState == .idle
+        if nothingToTearDown {
+            return
+        }
+        let hadLatency = latencyOneWayMs != nil
+        aliveTask?.cancel()
+        aliveTask = nil
+        existing?.closeSocket()
+        clientRef.set(nil)
+        onClientChanged?()
+        withCoalescedChange {
+            isRegisteringController = false
+            connectionId = nil
+            lastHeartbeatAck = nil
+            lastAppliedEpoch = -1
+            reconcileInFlight = false
+            pendingIndices = []
+            slotTable.clearApplied()
+            slotTable.hostAudio = .none
+            mouseControlGranted = false
+            mouseControlDenyReason = nil
+            pointerRefused = false
+            otherSlots = 0
+            hostAudio = .none
+            hooks = SessionHooks()
+            latencyOneWayMs = nil
+            latencySamples = 0
+            state = endState
+        }
+        if hadLatency {
+            telemetryChanged.send()
+        }
+    }
+}
+
+extension WifiConnection {
     /// One alive poll: a latched close first, then death, then the live and
     /// faltering flip, then the readouts and the drift check.
     @discardableResult
@@ -365,16 +436,19 @@ package final class WifiConnection: Identifiable {
         }
     }
 
-    /// Mutate only when the displayed figure moved, so the tick does not
-    /// churn observers.
+    /// Mutate only when the displayed figure moved, and publish exclusively on
+    /// `telemetryChanged` so 1 Hz RTT jitter never fires structural `changed`.
     private func publishLatency(_ live: SatelliteClient) {
         let snapshot = live.latencySnapshot()
-        let rounded = snapshot.p50OneWayMs.map { ($0 * 10).rounded() / 10 }
+        publishLatencySample(p50OneWayMs: snapshot.p50OneWayMs, samples: snapshot.samples)
+    }
+
+    func publishLatencySample(p50OneWayMs: Double?, samples: Int) {
+        let rounded = p50OneWayMs.map { ($0 * 10).rounded() / 10 }
+        latencySamples = samples
         if rounded != latencyOneWayMs {
             latencyOneWayMs = rounded
-        }
-        if snapshot.samples != latencySamples {
-            latencySamples = snapshot.samples
+            telemetryChanged.send()
         }
     }
 
@@ -406,46 +480,6 @@ package final class WifiConnection: Identifiable {
         if !needsRekey {
             rekeyRequested = false
         }
-    }
-
-    func markDisconnected() {
-        teardown(parkedOn: .idle)
-    }
-
-    /// Death-path teardown: the row reads "Unsteady" through the backoff
-    /// window instead of flicking straight to offline.
-    func parkStaleAwaitingRetry() {
-        teardown(parkedOn: .stale)
-    }
-
-    private func teardown(parkedOn endState: SessionState) {
-        let existing = clientRef.get()
-        let nothingToTearDown = state == .idle && existing == nil && endState == .idle
-        if nothingToTearDown {
-            return
-        }
-        aliveTask?.cancel()
-        aliveTask = nil
-        isRegisteringController = false
-        existing?.closeSocket()
-        clientRef.set(nil)
-        onClientChanged?()
-        connectionId = nil
-        lastHeartbeatAck = nil
-        lastAppliedEpoch = -1
-        reconcileInFlight = false
-        pendingIndices = []
-        slotTable.clearApplied()
-        slotTable.hostAudio = .none
-        mouseControlGranted = false
-        mouseControlDenyReason = nil
-        pointerRefused = false
-        otherSlots = 0
-        hostAudio = .none
-        hooks = SessionHooks()
-        latencyOneWayMs = nil
-        latencySamples = 0
-        state = endState
     }
 }
 

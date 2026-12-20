@@ -4,6 +4,13 @@
 import DishTokens
 import SwiftUI
 
+/// Pure haptic signal for pairing completion or rejection in `PairingCard`.
+enum PairingHapticSignal: Equatable {
+    case none
+    case success
+    case error(Int)
+}
+
 /// The card a satellite's row opens into while it pairs, both paths at once
 /// as on the desktops: the satellite's PIN typed into four cells over one
 /// hidden digit field (a paste lands whole), and, while an operator request
@@ -39,6 +46,13 @@ struct PairingCard: View {
         .background(DishTheme.surfaceDim)
         .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius))
         .onAppear(perform: focusPin)
+        .sensoryFeedback(trigger: state.hapticSignal) { _, signal in
+            switch signal {
+            case .none: nil
+            case .success: .success
+            case .error: .error
+            }
+        }
     }
 
     /// The field is laid over the cells and draws nothing of its own: it

@@ -24,6 +24,7 @@ package final class AppModel {
     package let settings: FeatureSettings
     package let theme: ThemePreferenceStore
     package let background: BackgroundPreferenceStore
+    package let menuBar: MenuBarPreferenceStore
     package let keepAwake: KeepAwakePreferenceStore
     package let updatePreferences: UpdatePreferenceStore
     package let updates: UpdateChecker
@@ -61,13 +62,14 @@ package final class AppModel {
     /// The Mac's model and macOS, for the issue match and the bundle.
     let machine: HostMachine
     let appVersion: String
+    let loginItem: any LoginItemGateway
 
     package private(set) var slots: [ControllerSlot] = [] {
         didSet { slotsSubject.send(slots) }
     }
 
     package private(set) var connections: [ConnectionSummary] = []
-    package private(set) var discoveredConnections: [ConnectionSummary] = []
+    package internal(set) var discoveredConnections: [ConnectionSummary] = []
     /// Each bound slot's switches in force: the store's, with a Steam
     /// Controller's trackpad pick resolved against its model and its binding
     /// as the slot list was last rebuilt. The routing table reads these, so
@@ -107,6 +109,8 @@ package final class AppModel {
     package internal(set) var forwardingFacts = ForwardingFlags()
     package internal(set) var deadzoneFacts: [String: DeadzoneSetting] = [:]
     package internal(set) var telemetryFacts = InputTelemetry()
+    /// Per-host 1 Hz RTT & retry telemetry observed exclusively by tiny UI leaf views.
+    package internal(set) var hostTelemetry: [String: HostLiveTelemetry] = [:]
     package internal(set) var bindingFacts = BindingFacts()
     package internal(set) var setupFacts: SetupWizardState?
     package internal(set) var controllerRegistering = false
@@ -128,8 +132,14 @@ package final class AppModel {
     package internal(set) var outcomeFacts = PadOutcomes()
     package internal(set) var benchRunFacts: [String: FeedbackTest] = [:]
     package internal(set) var reportPreparationFacts = ReportPreparationState.idle
+    /// Narrow latency-stripped health state for `MenuBarIconLabel` (D-82).
+    package internal(set) var liveHealth = LiveHealthSnapshot()
+    /// True while the window is minimized, hidden, closed, or asleep: pauses
+    /// `TimelineView` animations (`DishBar`, `DishDots`, `DishCrawl`, `DishSpinner`).
+    package internal(set) var uiAnimationsPaused = false
 
     @ObservationIgnored let slotsSubject = CurrentValueSubject<[ControllerSlot], Never>([])
+    @ObservationIgnored let windowVisibleSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let boundPreferencesSubject = CurrentValueSubject<[String: SlotPreferences], Never>([:])
 
     /// Thread-safe mirror of `settings` for the callback threads.
@@ -147,10 +157,13 @@ package final class AppModel {
     /// How far the machine is held awake, from the count, the activity and
     /// the preferences; the wake controller follows it.
     let wakeState: Composer<WakeState>
+    private let wakePipeline: WakePipeline
     private let recorder: DiagnosticsRecorder
     /// Whether the lid closed on a stream, across one sleep.
     let lidWatch: LidWatch
     @ObservationIgnored var foregroundWindowVisible = false
+    @ObservationIgnored var hasWindowAppearanceEvent = false
+    @ObservationIgnored var windowMiniaturized = false
     @ObservationIgnored var systemAsleep = false
     @ObservationIgnored var appHidden = false
     @ObservationIgnored var activeDiscoverySurfaces: Set<DiscoverySurface> = []
@@ -167,7 +180,8 @@ package final class AppModel {
         lifecycle: LifecycleSignals,
         appVersion: String,
         crashLog: CrashLog,
-        crashUploader: CrashUploader
+        crashUploader: CrashUploader,
+        loginItem: (any LoginItemGateway)? = nil
     ) {
         let store = ConnectionStore()
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
@@ -188,23 +202,10 @@ package final class AppModel {
             hidCapture: IOKitHidReportCapture(),
             controllerDbGateway: Self.controllerDbClient(),
             controllerDbCache: .live(),
-            deviceConditions: .live
+            deviceConditions: .live,
+            loginItem: loginItem
         )
         Self.mintMoonlightIdentity(into: moonlight, gateway: gateway)
-    }
-
-    /// The dish's Moonlight identity, RSA-2048 born in the keychain: minted
-    /// off the main thread, once, and adopted by the gateway (mutual TLS) and
-    /// the manager (pairing) when it is ready. A pairing before that fails
-    /// as having no identity; a secure call presents no certificate.
-    private static func mintMoonlightIdentity(into manager: MoonlightConnectionManager, gateway: MoonlightGateway) {
-        Task.detached(priority: .utility) {
-            guard let identity = MoonlightIdentityStore.loadOrCreate() else { return }
-            await MainActor.run {
-                gateway.adoptIdentity(identity)
-                manager.adoptIdentity(identity)
-            }
-        }
     }
 
     init(
@@ -227,13 +228,16 @@ package final class AppModel {
         controllerDbGateway: ControllerDbGateway? = nil,
         controllerDbCache: ControllerDbCache? = nil,
         machine: HostMachine = .current(),
-        deviceConditions: DeviceConditionsReading = .none
+        deviceConditions: DeviceConditionsReading = .none,
+        loginItem: (any LoginItemGateway)? = nil
     ) {
         let wifi = WifiConnectionManager(store: store, approvalPolling: approvalPolling, discovery: discovery)
         let moonlight = moonlight ?? Self.defaultMoonlight(defaults: defaults, store: store)
         let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
         let prefs = AppPreferenceStores(defaults: defaults)
-        let controllerDb = Self.controllerDbSource(prefs.controllerDb, gateway: controllerDbGateway, cache: controllerDbCache)
+        let controllerDb = PerfSignposts.withInterval("Startup.ControllerDb") {
+            Self.controllerDbSource(prefs.controllerDb, gateway: controllerDbGateway, cache: controllerDbCache)
+        }
         let paths = Self.inputPaths(prefs, reader: hidPads, capture: hidCapture, index: controllerDb.index.state)
         let input = GameControllerInput(paths: paths)
         let pipeline = WakePipeline(
@@ -246,14 +250,15 @@ package final class AppModel {
         (self.controllerDb, controllerDbPreferences, self.machine, self.appVersion, self.crashLog) = (
             controllerDb, prefs.controllerDb, machine, appVersion, crashLog
         )
-        (device, textSize, settings, theme, background) = (prefs.device, prefs.textSize, prefs.settings, prefs.theme, prefs.background)
+        (device, textSize, settings, theme, background, menuBar) = (
+            prefs.device, prefs.textSize, prefs.settings, prefs.theme, prefs.background, prefs.menuBar
+        )
+        self.loginItem = loginItem ?? NoopLoginItemGateway()
         (keepAwake, updatePreferences, slotPreferences, deadzonePreferences) = (
-            prefs.keepAwake,
-            prefs.updates,
-            prefs.slots,
-            prefs.deadzones
+            prefs.keepAwake, prefs.updates, prefs.slots, prefs.deadzones
         )
         (streamingCount, activity, wakeState, wake) = (pipeline.streamingCount, pipeline.activity, pipeline.wakeState, pipeline.wake)
+        wakePipeline = pipeline
         reportPreparation = ReportPreparationSource(snapshots: { await wifi.connectionSnapshots() }, conditions: deviceConditions)
         updates = Self.updateChecker(preferences: prefs.updates, manifestGateway: manifestGateway, appVersion: appVersion)
         diagnostics = Self.diagnosticsSource(wifi: wifi, hub: hub, moonlight: moonlight, census: hidCensus, machine: machine)
@@ -264,7 +269,9 @@ package final class AppModel {
         (outcomes, bench, inspector) = Self.inspectorTests(input)
         crashReporting = CrashReportingController(defaults: defaults, uploader: crashUploader)
         lidWatch = LidWatch(clamshell: clamshell ?? IOKitClamshellState())
-        wireObservers(pipeline: pipeline, lifecycle: lifecycle)
+        PerfSignposts.withInterval("Startup.WireObservers") {
+            wireObservers(pipeline: pipeline, lifecycle: lifecycle)
+        }
     }
 
     /// The gate and the routing table installed first, then the observers
@@ -289,6 +296,8 @@ package final class AppModel {
         observeEvents()
         observePairing()
         observeShellFacts()
+        observeLiveHealth()
+        refreshLoginItemStatus()
         observeDiscoveryLifecycle()
         installLifecycleHandling(lifecycle)
         if store.onboarding.localNetworkPrimed {
@@ -471,23 +480,5 @@ extension AppModel {
             boundPreferences = nextPreferences
         }
         pushTrackpadPicks(facts.preferences)
-    }
-
-    private func observeDiscoveryLifecycle() {
-        hub.discoveredConnectionsPublisher
-            .sink { [weak self] rows in
-                guard let self, discoveredConnections != rows else { return }
-                discoveredConnections = rows
-            }
-            .store(in: &cancellables)
-        streamingCount.statePublisher
-            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
-            .store(in: &cancellables)
-        wifi.localNetworkDeniedPublisher
-            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
-            .store(in: &cancellables)
-        moonlight.localNetworkDeniedPublisher
-            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
-            .store(in: &cancellables)
     }
 }

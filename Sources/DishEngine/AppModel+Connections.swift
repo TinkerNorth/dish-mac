@@ -98,7 +98,7 @@ package extension AppModel {
 
     /// Read once the managers' writes have landed, so the properties are current.
     private func refreshConnectionsFacts() {
-        var facts = shellFacts.connections
+        var facts = connectionsFacts
         facts.discovered = wifi.discoveredServers
         facts.scanning = wifi.isScanning
         facts.discoveryActive = wifi.isDiscoveryActive || moonlight.isDiscoveryActive
@@ -106,8 +106,8 @@ package extension AppModel {
         facts.pairingInFlight = wifi.pairingInFlight
         facts.moonlight = currentMoonlightFacts()
         facts.rememberedPads = currentRememberedPads()
-        guard facts != shellFacts.connections else { return }
-        shellFacts.connections = facts
+        guard facts != connectionsFacts else { return }
+        connectionsFacts = facts
     }
 
     /// A pad attached now goes by its own name; one away by the name its id carries.
@@ -136,9 +136,31 @@ package extension AppModel {
         connectionsFacts.scanning || connectionsFacts.moonlight.scanning
     }
 
-    /// Scans both Satellite and Moonlight hosts on the local network.
+    /// True only when Local Network permission has been primed and is not denied (D-67, D-86.1).
+    /// Reads `connectionsFacts` only (never 1 Hz connection RTT slices).
+    var canScanLocalNetwork: Bool {
+        connectionsFacts.localNetworkPrimed && !connectionsFacts.localNetworkDenied
+    }
+
+    /// True when external / menu / Dock / shortcut `Scan Again` can safely run right now.
+    var canTriggerBackgroundScan: Bool {
+        canScanLocalNetwork && !isScanningConnections
+    }
+
+    /// Explicit inline Connections-page scan: primes Local Network and sweeps both protocols.
     func scanAllConnections() {
         startScan()
+    }
+
+    /// Permission-gated scan for external / menu / Dock / `⌘R` triggers (D-67, D-85.3, D-86.1).
+    /// Returns `false` without mutating `localNetworkPrimed` when unprimed, denied, or scanning.
+    @discardableResult
+    func scanIfPermitted() -> Bool {
+        guard canTriggerBackgroundScan else { return false }
+        wifi.startDiscovery()
+        moonlight.startDiscovery()
+        syncForegroundDiscovery()
+        return true
     }
 
     /// The scan a page runs as it opens: both kinds at once, and quiet about
@@ -215,17 +237,17 @@ package extension AppModel {
     // MARK: - Forget asks first
 
     func requestForget(_ id: String) {
-        shellFacts.connections.pendingForget = id
+        connectionsFacts.pendingForget = id
     }
 
     func confirmForget() {
-        guard let id = shellFacts.connections.pendingForget else { return }
-        shellFacts.connections.pendingForget = nil
+        guard let id = connectionsFacts.pendingForget else { return }
+        connectionsFacts.pendingForget = nil
         forget(id)
     }
 
     func cancelForget() {
-        shellFacts.connections.pendingForget = nil
+        connectionsFacts.pendingForget = nil
     }
 
     // MARK: - A typed address
@@ -238,11 +260,11 @@ package extension AppModel {
         case .satellite: connectManual(text)
         case .moonlight: addMoonlightHost(text)
         }
-        shellFacts.connections.rejectedAddress = accepted ? nil : field
+        connectionsFacts.rejectedAddress = accepted ? nil : field
         return accepted
     }
 
     func clearAddressError() {
-        shellFacts.connections.rejectedAddress = nil
+        connectionsFacts.rejectedAddress = nil
     }
 }

@@ -192,7 +192,7 @@ private final class ToneCursor {
 @MainActor
 private final class SlotAudio {
     private let ports: AudioPortFactory
-    private let onLamp: (String, MicLedState) -> Void
+    private let onLamp: @MainActor @Sendable (String, MicLedState) -> Void
     private var slotId = ""
     private var connection: WifiConnection?
     private var controllerIndex = 0
@@ -222,7 +222,7 @@ private final class SlotAudio {
     private var refusedOutput: RefusedEndpoint?
     private var refusedInputDevice: AudioObjectID?
 
-    init(ports: AudioPortFactory, onLamp: @escaping (String, MicLedState) -> Void) {
+    init(ports: AudioPortFactory, onLamp: @escaping @MainActor @Sendable (String, MicLedState) -> Void) {
         self.ports = ports
         self.onLamp = onLamp
         playout = LanePlayout()
@@ -323,7 +323,7 @@ private final class SlotAudio {
         toneEnded = ended
         let cursor = ToneCursor()
         let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now(), repeating: .milliseconds(AudioWire.frameMs))
+        source.schedule(deadline: .now(), repeating: .milliseconds(AudioWire.frameMs), leeway: .milliseconds(2))
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.toneTick(cursor, lane: lane, onChange: onChange) }
         }
@@ -370,7 +370,7 @@ private final class SlotAudio {
         }
         meterEnded = ended
         let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(meterMs))
+        source.schedule(deadline: .now() + .milliseconds(meterMs), leeway: .milliseconds(50))
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 self?.stopMicMeter()

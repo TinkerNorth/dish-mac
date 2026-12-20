@@ -132,16 +132,28 @@ extension AppModel {
     /// inspector through the model's facts, never the objects themselves.
     func observeDiagnosticsFacts() {
         diagnostics.statePublisher
-            .sink { [weak self] snapshot in self?.shellFacts.diagnostics = snapshot }
+            .sink { [weak self] snapshot in
+                guard let self, diagnosticsSnapshot != snapshot else { return }
+                diagnosticsSnapshot = snapshot
+            }
             .store(in: &cancellables)
         diagnosticsLog.statePublisher
-            .sink { [weak self] events in self?.shellFacts.diagnosticsEvents = events }
+            .sink { [weak self] events in
+                guard let self, diagnosticsEvents != events else { return }
+                diagnosticsEvents = events
+            }
             .store(in: &cancellables)
         inspector.statePublisher
-            .sink { [weak self] inspection in self?.shellFacts.inspection = inspection }
+            .sink { [weak self] inspection in
+                guard let self, inspectionFacts != inspection else { return }
+                inspectionFacts = inspection
+            }
             .store(in: &cancellables)
         reportPreparation.statePublisher
-            .sink { [weak self] preparation in self?.shellFacts.reportPreparation = preparation }
+            .sink { [weak self] preparation in
+                guard let self, reportPreparationFacts != preparation else { return }
+                reportPreparationFacts = preparation
+            }
             .store(in: &cancellables)
     }
 }

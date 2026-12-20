@@ -28,12 +28,13 @@ struct PcTileVisual: Equatable {
 }
 
 /// 340 pt deterministic Mac PC content tile (minHeight 138 pt Default / 156 pt Large).
-struct HomePcCard: View {
+struct HomePcCard<SessionValue: View>: View {
 
     let visual: PcTileVisual
     let buttonsFocusable: Bool
     let onOpen: () -> Void
     let onAction: () -> Void
+    @ViewBuilder let sessionValueContent: () -> SessionValue
 
     @Environment(\.dishTextSize) private var textSize
 
@@ -91,6 +92,7 @@ struct HomePcCard: View {
             .focusable(false)
             .accessibilityLabel(visual.accessibilitySummary)
         }
+        .draggable(visual.address.isEmpty ? visual.name : visual.address)
     }
 
     private var header: some View {
@@ -124,6 +126,7 @@ struct HomePcCard: View {
                             .dishFont(.monoDetail, tabular: true)
                             .foregroundColor(DishTheme.muted)
                             .lineLimit(1)
+                            .truncationMode(.middle)
                             .help(visual.address)
                     }
                 }
@@ -182,7 +185,16 @@ struct HomePcCard: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: 0) {
             factRow(label: visual.slotsLabel, value: visual.slotsValue, tone: visual.slotsTone)
-            factRow(label: visual.sessionLabel, value: visual.sessionValue, tone: visual.sessionTone)
+            HStack(spacing: DishSpace.s4) {
+                Text(visual.sessionLabel)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+                    .frame(width: labelCol, alignment: .leading)
+                    .lineLimit(1)
+                sessionValueContent()
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: factHeight)
         }
     }
 

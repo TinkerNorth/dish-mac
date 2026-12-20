@@ -16,18 +16,35 @@ package final class DevicePreferenceStore: StateSource<String> {
     static let deviceNameKey = "device_name"
 
     private let defaults: UserDefaults
-    private let fallbackName: String
+    private var cachedFallbackName: String?
 
-    package init(defaults: UserDefaults = .standard, fallbackName: String = Host.current().localizedName ?? "This Mac") {
+    package init(defaults: UserDefaults = .standard, fallbackName: String? = nil) {
         self.defaults = defaults
-        self.fallbackName = fallbackName
+        cachedFallbackName = fallbackName
         let stored = defaults.string(forKey: Self.deviceNameKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        super.init(initial: stored.isEmpty ? fallbackName : stored)
+        let initial: String
+        if stored.isEmpty {
+            let resolved = fallbackName ?? (Host.current().localizedName ?? "This Mac")
+            cachedFallbackName = resolved
+            initial = resolved
+        } else {
+            initial = stored
+        }
+        super.init(initial: initial)
+    }
+
+    private func resolveFallbackName() -> String {
+        if let cachedFallbackName {
+            return cachedFallbackName
+        }
+        let resolved = Host.current().localizedName ?? "This Mac"
+        cachedFallbackName = resolved
+        return resolved
     }
 
     package func setDeviceName(_ name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolved = trimmed.isEmpty ? fallbackName : trimmed
+        let resolved = trimmed.isEmpty ? resolveFallbackName() : trimmed
         guard resolved != state else { return }
         if trimmed.isEmpty {
             defaults.removeObject(forKey: Self.deviceNameKey)
@@ -119,6 +136,25 @@ package final class BackgroundPreferenceStore: StateSource<BackgroundPreferences
             next.noticeShown = shown
             return next
         }
+    }
+}
+
+/// Whether Dish shows its live status item in the macOS menu bar (D-72).
+@MainActor
+package final class MenuBarPreferenceStore: StateSource<Bool> {
+    static let showInMenuBarKey = "show_in_menu_bar"
+
+    private let defaults: UserDefaults
+
+    package init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init(initial: defaults.object(forKey: Self.showInMenuBarKey) as? Bool ?? true)
+    }
+
+    package func setShowInMenuBar(_ visible: Bool) {
+        guard visible != state else { return }
+        defaults.set(visible, forKey: Self.showInMenuBarKey)
+        setState(visible)
     }
 }
 
@@ -406,57 +442,5 @@ package struct OnboardingPreferenceStore {
     /// The welcome comes back on the next launch, as the siblings' tests reset it.
     package func resetWelcome() {
         defaults.removeObject(forKey: Self.welcomeCompletedKey)
-    }
-}
-
-/// A pad's standing binding to a satellite, as kept across restarts: the
-/// satellite's remembered id (its machine id) and the type the user picked,
-/// nil for the pad's own. The pad's switches live under their own keys.
-struct RememberedSatelliteBinding: Equatable, Codable {
-    var slotId: String
-    var satelliteId: String
-    var emulatedType: Int?
-}
-
-/// The satellite bindings under `wifi_binding_list`, one record per pad.
-/// Plain reads over the defaults, so every reader sees one truth; a value
-/// that does not read is nothing stored.
-struct BindingMemoryStore {
-    static let bindingsKey = "wifi_binding_list"
-
-    private let defaults: UserDefaults
-
-    init(defaults: UserDefaults) {
-        self.defaults = defaults
-    }
-
-    func bindings() -> [RememberedSatelliteBinding] {
-        guard let raw = defaults.data(forKey: Self.bindingsKey) else { return [] }
-        return (try? JSONDecoder().decode([RememberedSatelliteBinding].self, from: raw)) ?? []
-    }
-
-    /// The pad's record, replacing whatever it had.
-    func remember(_ binding: RememberedSatelliteBinding) {
-        write(bindings().filter { $0.slotId != binding.slotId } + [binding])
-    }
-
-    func forget(slotId: String) {
-        write(bindings().filter { $0.slotId != slotId })
-    }
-
-    func forgetSatellite(_ satelliteId: String) {
-        write(bindings().filter { $0.satelliteId != satelliteId })
-    }
-
-    func migrate(from oldSlotId: String, to newSlotId: String) {
-        guard oldSlotId != newSlotId else { return }
-        let existing = bindings()
-        guard var carried = existing.first(where: { $0.slotId == oldSlotId }) else { return }
-        carried.slotId = newSlotId
-        write(existing.filter { $0.slotId != oldSlotId && $0.slotId != newSlotId } + [carried])
-    }
-
-    private func write(_ bindings: [RememberedSatelliteBinding]) {
-        defaults.set(try? JSONEncoder().encode(bindings), forKey: Self.bindingsKey)
     }
 }

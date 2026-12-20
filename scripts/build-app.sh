@@ -10,8 +10,8 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-echo "== swift build (release) =="
-swift build --configuration release
+echo "== swift build (release, cross-module optimization + debug info for dSYM) =="
+swift build --configuration release -Xswiftc -cross-module-optimization -Xswiftc -g
 
 # Every scenario for 0.2 s against the release build; the exit status is the
 # harness's own accounting (pacing, arrivals), never a latency.

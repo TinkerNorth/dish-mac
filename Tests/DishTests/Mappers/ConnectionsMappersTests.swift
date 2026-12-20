@@ -18,7 +18,6 @@ final class ConnectionsMappersTests: XCTestCase {
         _ live: LinkState,
         name: String = "Den",
         bound: [String] = [],
-        latencyMs: Double? = nil,
         compat: ProtocolCompat = .unknown
     ) -> ConnectionSummary {
         ConnectionSummary(
@@ -28,7 +27,6 @@ final class ConnectionsMappersTests: XCTestCase {
             udpPort: 9876,
             live: live,
             boundSlotId: bound.first,
-            latencyMs: latencyMs,
             compat: compat,
             boundSlotIds: bound
         )
@@ -99,10 +97,10 @@ final class ConnectionsMappersTests: XCTestCase {
     }
 
     func testLatencyShowsOnlyWhileASessionIsUpWithAnAck() {
-        XCTAssertEqual(latencyText(satellite(.connected, latencyMs: 3.25)), "3.2 ms")
-        XCTAssertEqual(latencyText(satellite(.unstable, latencyMs: 8)), "8.0 ms")
+        XCTAssertEqual(latencyText(satellite(.connected), latencyMs: 3.25), "3.2 ms")
+        XCTAssertEqual(latencyText(satellite(.unstable), latencyMs: 8), "8.0 ms")
         XCTAssertNil(latencyText(satellite(.connected)), "no ack yet")
-        XCTAssertNil(latencyText(satellite(.saved, latencyMs: 3)), "a resting link has no latency")
+        XCTAssertNil(latencyText(satellite(.saved), latencyMs: 3), "a resting link has no latency")
     }
 
     // MARK: - Chips (used by Moonlight hosts & Setup found rows)
@@ -327,5 +325,24 @@ final class ConnectionsMappersTests: XCTestCase {
         let pairedPinState = connectionsPageState(inputs([moonPaired], facts: facts(), moonlightPin: pin))
         XCTAssertEqual(pairedPinState.paired?.moonlightPin?.hostId, moonDisc.id)
         XCTAssertNil(pairedPinState.orphanMoonlightPin)
+    }
+
+    func testSearchQueryFiltersPairedAndFoundPcsAndShowsCalmEmptyState() {
+        let pairedSat = satellite(.connected, name: "Den")
+        let pairedMoon = host(live: .ready)
+        let discoveredSat = ConnectionSummary(id: desk.id, name: "Desk", address: desk.ip, live: .found, boundSlotId: nil)
+        var queryInputs = inputs([pairedSat, pairedMoon], facts: facts(), discovered: [discoveredSat])
+        queryInputs.searchQuery = "10.0.0.5"
+        let matched = connectionsPageState(queryInputs)
+        XCTAssertNil(matched.paired)
+        XCTAssertEqual(matched.found?.cards.map(\.id), [discoveredSat.id])
+        XCTAssertNil(matched.searchEmpty)
+
+        queryInputs.searchQuery = "nonexistent-host"
+        let empty = connectionsPageState(queryInputs)
+        XCTAssertNil(empty.paired)
+        XCTAssertNil(empty.found)
+        XCTAssertNil(empty.zeroCanvas)
+        XCTAssertEqual(empty.searchEmpty?.title, L10n.app.noMatchingPcsTitle)
     }
 }

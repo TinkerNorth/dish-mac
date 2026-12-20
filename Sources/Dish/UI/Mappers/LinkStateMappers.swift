@@ -35,9 +35,9 @@ func latencySuffix(_ latencyMs: Double, locale: Locale) -> String {
 
 /// The status line under a known row: the chip word, plus the latency while
 /// the session is up and has paired an ack.
-func statusLine(for summary: ConnectionSummary, words: L10n = .app) -> String {
+func statusLine(for summary: ConnectionSummary, latencyMs: Double? = nil, words: L10n = .app) -> String {
     let base = linkStateText(summary.live, words: words)
-    guard showsLatency(summary.live), let latencyMs = summary.latencyMs else { return base }
+    guard showsLatency(summary.live), let latencyMs else { return base }
     return base + latencySuffix(latencyMs, locale: words.catalog.locale)
 }
 

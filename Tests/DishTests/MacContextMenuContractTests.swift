@@ -176,14 +176,32 @@ final class MacContextMenuContractTests: XCTestCase {
     func testMenuBarShowsStopStreamingOnlyWhileLive() {
         let idle = menuBarState(connections: [], slots: [], words: .app)
         XCTAssertFalse(idle.showsStopStreaming)
-        let pc = ConnectionSummary(id: "pc1", name: "Den", live: .connected, boundSlotId: "p1")
+        XCTAssertTrue(idle.showsScanAgain)
+        XCTAssertEqual(menuBarIconState(connections: [], slots: [], words: .app).symbolName, "gamecontroller")
+
+        let pc = ConnectionSummary(id: "pc1", name: "Den", live: .connected, boundSlotId: "p1", boundSlotIds: ["p1"])
         let pad = ControllerSlot(id: "p1", name: "DualSense", boundConnectionId: "pc1", boundStatus: pc)
-        let live = menuBarState(connections: [pc], slots: [pad], words: .app)
+        let live = menuBarState(connections: [pc], slots: [pad], mic: .live, words: .app)
         XCTAssertTrue(live.showsStopStreaming)
+        XCTAssertFalse(live.showsScanAgain)
+        XCTAssertEqual(live.micToggleTitle, L10n.app.muteMicrophoneMenu)
+        XCTAssertEqual(live.sessions.map(\.id), ["pc1"])
+        XCTAssertNil(live.sessions.first?.reconnectTitle)
+        XCTAssertEqual(menuBarIconState(connections: [pc], slots: [pad], words: .app).symbolName, "gamecontroller.fill")
+
+        let unstable = ConnectionSummary(id: "pc1", name: "Den", live: .unstable, boundSlotId: "p1", boundSlotIds: ["p1"])
+        let troubled = menuBarState(connections: [unstable], slots: [pad], mic: .muted, words: .app)
+        XCTAssertEqual(troubled.sessions.first?.reconnectTitle, L10n.app.reconnectMenu)
+        XCTAssertEqual(troubled.micToggleTitle, L10n.app.unmuteMicrophoneMenu)
+        XCTAssertEqual(menuBarIconState(connections: [unstable], slots: [pad], words: .app).symbolName, "exclamationmark.triangle.fill")
+        let sessionLabels = troubled.sessions.flatMap { [$0.reconnectTitle, $0.disconnectTitle, $0.showPcTitle].compactMap(\.self) }
+        for forbidden in ["Bind", "Forget", "Unbind", "Configure Binding"] {
+            XCTAssertFalse(sessionLabels.contains(forbidden), "D-50: MenuBarExtra must never expose card-editing command \(forbidden)")
+        }
     }
 
     func testLiveSessionPillOrdersWorstFirstAndGroupsReconnect() throws {
-        let healthy = ConnectionSummary(id: "ok", name: "Studio", live: .connected, boundSlotId: "p1", latencyMs: 2.0)
+        let healthy = ConnectionSummary(id: "ok", name: "Studio", live: .connected, boundSlotId: "p1")
         let unstable = ConnectionSummary(id: "warn", name: "Den", live: .unstable, boundSlotId: "p2")
         let lost = ConnectionSummary(id: "lost", name: "Loft", live: .connecting, boundSlotId: "p3")
         let pill = try XCTUnwrap(streamingPill(wake: WakeState(streamingSlotCount: 3), connections: [healthy, unstable, lost], words: .app))

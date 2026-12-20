@@ -138,8 +138,8 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
                 onFocusChange(newId)
             }
         }
-        .onChange(of: items.map(\.id)) { _, ids in
-            reconcileCurrent(ids: ids)
+        .onChange(of: ItemIDList(items: items)) { _, _ in
+            reconcileCurrent()
         }
         .accessibilityRotor(rotorTitle) {
             ForEach(items) { item in
@@ -198,8 +198,8 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
         return .ignored
     }
 
-    private func reconcileCurrent(ids: [Item.ID]) {
-        guard !ids.isEmpty else {
+    private func reconcileCurrent() {
+        guard !items.isEmpty else {
             currentId = nil
             if focusedId != nil {
                 focusedId = nil
@@ -207,13 +207,32 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
             }
             return
         }
-        if let currentId, ids.contains(currentId) {
+        if let currentId, items.contains(where: { $0.id == currentId }) {
             return
         }
-        let fallback = ids.first
+        let fallback = items.first?.id
         currentId = fallback
         if focusedId != nil {
             focusedId = fallback
         }
+    }
+}
+
+/// Zero-allocation `Equatable` identity view over `[Item]` for `.onChange(of:)`
+/// so body re-evaluations never allocate a fresh `[Item.ID]` array.
+private struct ItemIDList<Item: Identifiable>: Equatable {
+    let items: [Item]
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        guard lhs.items.count == rhs.items.count else { return false }
+        let sameStorage = lhs.items.withUnsafeBufferPointer { left in
+            rhs.items.withUnsafeBufferPointer { right in
+                left.baseAddress == right.baseAddress
+            }
+        }
+        if sameStorage {
+            return true
+        }
+        return zip(lhs.items, rhs.items).allSatisfy { $0.id == $1.id }
     }
 }

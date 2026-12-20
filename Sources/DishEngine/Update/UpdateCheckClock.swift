@@ -62,7 +62,11 @@ final class UpdateCheckClock: StateSource<UpdateCheckTime> {
     private func arm() {
         guard timer == nil else { return }
         let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .seconds(Self.tickSeconds), repeating: .seconds(Self.tickSeconds))
+        source.schedule(
+            deadline: .now() + .seconds(Self.tickSeconds),
+            repeating: .seconds(Self.tickSeconds),
+            leeway: .seconds(5)
+        )
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.refresh() }
         }

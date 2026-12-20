@@ -26,7 +26,11 @@ final class DispatchTicker: QueueTicker, @unchecked Sendable {
         stop()
         let source = DispatchSource.makeTimerSource(queue: queue)
         let period = DispatchTimeInterval.milliseconds(Int(everyMs))
-        source.schedule(deadline: .now() + period, repeating: period)
+        source.schedule(
+            deadline: .now() + period,
+            repeating: period,
+            leeway: .milliseconds(max(1, Int(everyMs) / 10))
+        )
         source.setEventHandler(handler: tick)
         source.resume()
         timer = source
