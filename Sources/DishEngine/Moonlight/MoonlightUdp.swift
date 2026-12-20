@@ -28,7 +28,7 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
     var onDatagram: ((Data) -> Void)?
     private let connection: NWConnection
     private let queue: DispatchQueue
-    private var lock = TrackedLock(NSLock(), "moonlight.transport")
+    /// Exclusively owned by `queue` so start/state/timeout transitions take zero locks.
     private var readyContinuation: CheckedContinuation<Bool, Never>?
     /// Lock-free atomic drain tracking: eliminates per-packet lock acquisition
     /// on both `Input` (`send`) and `MoonlightUdp` (`processed`).
@@ -49,12 +49,16 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
     /// Opens the socket; false when the path never becomes ready.
     func start() async -> Bool {
         await withCheckedContinuation { continuation in
-            lock.lock()
-            readyContinuation = continuation
-            lock.unlock()
-            connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
-            connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + Self.readyTimeout) { [weak self] in self?.settleReady(false) }
+            queue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                readyContinuation = continuation
+                connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
+                connection.start(queue: queue)
+                queue.asyncAfter(deadline: .now() + Self.readyTimeout) { [weak self] in self?.settleReady(false) }
+            }
         }
     }
 
@@ -107,10 +111,8 @@ final class UdpControlTransport: MoonlightControlTransport, @unchecked Sendable 
     }
 
     private func settleReady(_ ready: Bool) {
-        lock.lock()
         let continuation = readyContinuation
         readyContinuation = nil
-        lock.unlock()
         continuation?.resume(returning: ready)
     }
 
