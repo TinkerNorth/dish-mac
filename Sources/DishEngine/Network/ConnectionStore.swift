@@ -23,36 +23,93 @@ import Foundation
 /// main actor may be writing. Ports dish-linux `Network/ConnectionStore`.
 final class ConnectionStore {
 
-    /// Thread-safe TOFU cert pin vault backed by `KeyStore` + `NSLock`,
-    /// shared across TLS delegate queues and the main actor.
+    /// Thread-safe TOFU cert pin vault backed by `KeyStore` with an in-memory
+    /// write-through cache, shared across TLS delegate queues and the main actor.
+    /// Blocking Keychain IPC always runs outside the cache lock; transient
+    /// Keychain errors are never negative-cached.
     final class CertPinVault: MoonlightPinRegistry, Sendable {
+        private enum CachedPin {
+            case absent
+            case pinned(String)
+
+            var value: String? {
+                switch self {
+                case .absent: nil
+                case let .pinned(hex): hex
+                }
+            }
+        }
+
+        private struct CacheState {
+            var pins: [String: CachedPin] = [:]
+            var generation: UInt64 = 0
+        }
+
         private let keyStore: KeyStore
-        private let lock = NSLock()
+        private let cache = LockedBox(CacheState(), name: "keystore.certPins")
 
         init(keyStore: KeyStore) {
             self.keyStore = keyStore
         }
 
         func certPin(host: String) -> String? {
-            lock.lock()
-            defer { lock.unlock() }
-            return keyStore.certPin(for: host)
-        }
-
-        func setCertPin(host: String, fingerprintHex: String) {
-            lock.lock()
-            defer { lock.unlock() }
-            if fingerprintHex.isEmpty {
-                keyStore.removeCertPin(for: host)
-            } else {
-                keyStore.setCertPin(fingerprintHex, for: host)
+            let (cached, generation) = cache.mutate { state -> (CachedPin?, UInt64) in
+                (state.pins[host], state.generation)
+            }
+            if let cached {
+                return cached.value
+            }
+            let result = keyStore.certPinResult(for: host)
+            switch result {
+            case let .found(hex):
+                cache.mutate { state in
+                    if state.generation == generation {
+                        state.pins[host] = .pinned(hex)
+                    }
+                }
+                return hex
+            case .notFound:
+                cache.mutate { state in
+                    if state.generation == generation {
+                        state.pins[host] = .absent
+                    }
+                }
+                return nil
+            case .transientError:
+                return nil
             }
         }
 
+        func setCertPin(host: String, fingerprintHex: String) {
+            _ = writeCertPin(host: host, fingerprintHex: fingerprintHex)
+        }
+
+        @discardableResult
+        func writeCertPin(host: String, fingerprintHex: String) -> Bool {
+            if fingerprintHex.isEmpty {
+                keyStore.removeCertPin(for: host)
+                cache.mutate { state in
+                    state.generation &+= 1
+                    state.pins[host] = .absent
+                }
+                return true
+            }
+            let ok = keyStore.setCertPin(fingerprintHex, for: host)
+            if ok {
+                cache.mutate { state in
+                    state.generation &+= 1
+                    state.pins[host] = .pinned(fingerprintHex)
+                }
+            }
+            return ok
+        }
+
         func forgetCertPin(host: String) {
-            lock.lock()
-            defer { lock.unlock() }
             keyStore.removeCertPin(for: host)
+            cache.mutate { state in
+                state.generation &+= 1
+                state.pins[host] = .absent
+            }
         }
     }
 
@@ -62,8 +119,12 @@ final class ConnectionStore {
     let keyReader: PairingKeyReader
     /// Thread-safe TOFU pin accessor for TLS delegate callbacks.
     let pinVault: CertPinVault
+    /// The pads' standing satellite bindings, beside the satellites they name.
+    let bindingMemory: BindingMemoryStore
+    private var rememberedCache: [RememberedWifi]?
     private let deviceIdKey = "deviceId"
     private let wifiListKey = "wifi_list"
+    private let legacyMigrationSentinel = "wifi_legacy_migrated_v1"
     /// Legacy pairing-key prefix — pre-G17 builds kept keys in UserDefaults.
     /// Still recognized for the one-time migration; never written anymore.
     private let legacySharedKeyPrefix = "wifi_shared_key:"
@@ -76,6 +137,7 @@ final class ConnectionStore {
         self.keyStore = keyStore
         keyReader = PairingKeyReader(keyStore: keyStore)
         pinVault = CertPinVault(keyStore: keyStore)
+        bindingMemory = BindingMemoryStore(defaults: defaults)
         migrateLegacyKeys()
     }
 
@@ -83,11 +145,6 @@ final class ConnectionStore {
     /// install remembers about itself.
     var onboarding: OnboardingPreferenceStore {
         OnboardingPreferenceStore(defaults: defaults)
-    }
-
-    /// The pads' standing satellite bindings, beside the satellites they name.
-    var bindingMemory: BindingMemoryStore {
-        BindingMemoryStore(defaults: defaults)
     }
 
     // MARK: - Device id
@@ -107,8 +164,17 @@ final class ConnectionStore {
     // MARK: - Remembered servers
 
     func remembered() -> [RememberedWifi] {
-        guard let data = defaults.data(forKey: wifiListKey),
-              let list = try? JSONDecoder().decode([RememberedWifi].self, from: data) else { return [] }
+        if let cached = rememberedCache {
+            return cached
+        }
+        let list: [RememberedWifi] = if let data = defaults.data(forKey: wifiListKey),
+                                        let decoded = try? JSONDecoder().decode([RememberedWifi].self, from: data)
+        {
+            decoded
+        } else {
+            []
+        }
+        rememberedCache = list
         return list
     }
 
@@ -194,6 +260,7 @@ final class ConnectionStore {
     }
 
     private func persist(_ list: [RememberedWifi]) {
+        rememberedCache = list
         if let data = try? JSONEncoder().encode(list) {
             defaults.set(data, forKey: wifiListKey)
         }
@@ -301,26 +368,37 @@ private extension ConnectionStore {
     /// UserDefaults by earlier builds. Each entry is copied into the KeyStore
     /// and removed from defaults only when the store accepted the write (a
     /// refused Keychain never loses the only copy). An existing KeyStore entry
-    /// wins — defaults can't downgrade a newer key or pin.
+    /// wins — defaults can't downgrade a newer key or pin. Sets a sentinel flag
+    /// once all legacy entries succeed so subsequent launches skip scanning
+    /// `dictionaryRepresentation()`.
     func migrateLegacyKeys() {
-        migrateLegacyDefaults(
+        guard !defaults.bool(forKey: legacyMigrationSentinel) else { return }
+        let entries = defaults.dictionaryRepresentation()
+        let keysMigrated = migrateLegacyDefaults(
+            entries: entries,
             prefix: legacySharedKeyPrefix,
             hasExisting: { keyStore.pairingKeyHex(for: $0) != nil },
             write: { keyStore.setPairingKeyHex($0, for: $1) }
         )
-        migrateLegacyDefaults(
+        let pinsMigrated = migrateLegacyDefaults(
+            entries: entries,
             prefix: legacyCertPinPrefix,
-            hasExisting: { keyStore.certPin(for: $0) != nil },
-            write: { keyStore.setCertPin($0, for: $1) }
+            hasExisting: { pinVault.certPin(host: $0) != nil },
+            write: { pinVault.writeCertPin(host: $1, fingerprintHex: $0) }
         )
+        if keysMigrated, pinsMigrated {
+            defaults.set(true, forKey: legacyMigrationSentinel)
+        }
     }
 
     func migrateLegacyDefaults(
+        entries: [String: Any],
         prefix: String,
         hasExisting: (String) -> Bool,
         write: (String, String) -> Bool
-    ) {
-        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+    ) -> Bool {
+        var allMigrated = true
+        for (key, value) in entries where key.hasPrefix(prefix) {
             let account = String(key.dropFirst(prefix.count))
             guard !account.isEmpty, let stored = value as? String, !stored.isEmpty else {
                 defaults.removeObject(forKey: key)
@@ -328,7 +406,10 @@ private extension ConnectionStore {
             }
             if hasExisting(account) || write(stored, account) {
                 defaults.removeObject(forKey: key)
+            } else {
+                allMigrated = false
             }
         }
+        return allMigrated
     }
 }

@@ -218,11 +218,13 @@ resolved on the main actor and handed over through a mailbox). A pad's
 extended buttons ride the same `GamepadReport` as one word (`extButtons`),
 latched and recorded with the rest of the report, and the INPUT frame is 13
 or 17 bytes by the session's settled protocol version, read once per report
-from the client's atomic word as the touchpad frame's shape is. The client
-then encodes, seals and sends from a stack buffer under its send gate, a
-compare-exchange flag held from the counter's claim to the `sendto`, so the
-session's datagrams leave in counter order; CryptoKit's sealed box is the one
-allocation. The routes are built on the main actor whenever the table is,
+from the client's atomic word as the touchpad frame's shape is. The client then encodes, seals and sends from a stack-promoted 256-byte buffer
+under its send gate — a priority-inheriting Darwin `os_unfair_lock` held from
+the counter's claim to `sendto`, so the session's datagrams leave in strict
+monotonic counter order (matching Satellite's `counter <= lastCounter` replay
+guard); CryptoKit's sealed box is the one allocation. The receive loop blocks on
+`Darwin.poll()` over the UDP socket and a non-blocking wake pipe so socket
+teardown wakes in under a millisecond without stalling the main actor. The routes are built on the main actor whenever the table is,
 and again when a connection's client comes or goes, never per report. No
 `Task`, no `await`, no main-actor hop, no
 Combine on that path. The handler installs are `nonisolated`, so the compiler
@@ -251,9 +253,64 @@ triggers and its player index); the main actor is not on the way. The queue
 also keeps the game's newest light bar, player and trigger effect per pad
 (`BenchSurfaceState`), so an inspector test that holds one of those
 surfaces (`FeedbackBenchRunner`) leaves the game's values waiting and puts
-the newest back when it ends. The audio
-messages find their pad the same way, through the connection's
-`PadAudioTable`, one locked lookup per frame by the frame's index.
+the newest back when it ends. The audio messages find their pad the same way: `PadAudioTable` lives on the
+main actor and publishes an immutable `[PadAudioHandlers?]` snapshot into
+`SatelliteClient`'s lock-free handler mailbox, so `MSG_SPEAKER_AUDIO` and
+`MSG_HAPTIC_AUDIO` dispatch on the receive thread with zero locks.
+
+## Performance laws
+
+Every steady-state, startup, idle-power, and UI scaling invariant is pinned by
+`LockLawTests`, `PerformanceGuardrailTests`, `MapperScalingPerfTests`, and
+`DishBench --smoke`:
+
+- **Zero Keychain or JSON churn on 1 Hz ticks.** `CertPinVault`,
+  `ConnectionStore.remembered()`, and `BindingMemoryStore.bindings()` maintain
+  in-memory write-through caches so `ConnectionHub.rebuild` and 1 Hz ticks make
+  zero `SecItemCopyMatching` IPCs and zero `JSONDecoder` runs.
+  `ConnectionStore.migrateLegacyKeys()` runs once behind a sentinel flag, and
+  `DevicePreferenceStore` skips `Host.current().localizedName` IPC when
+  `device_name` is already stored.
+- **High-frequency telemetry stays off structural snapshots.** Per-host RTT
+  (`latencyMs`) and reconnect countdowns (`retryInSeconds`) live in
+  `HostTelemetryStore` (`AppModel.hostTelemetry`), observed strictly by leaf
+  views (`LiveTelemetryLeaves.swift`). Structural `ConnectionSummary`
+  publications, `MenuBarMenu`, `AudioPipeline`, and card grids never rebuild on
+  1 Hz RTT jitter. `AppModel` mutates its granular `@Observable` `*Facts` slices
+  directly rather than copying the aggregate `shellFacts` struct.
+- **Zero-lock receive, stack-promoted UDP sends, zero-alloc audio/USB.**
+  `SatelliteClient.sendReport` (via `SatelliteClient+IO.sendEncrypted`) uses a
+  compile-time 256-byte stack scratch fast path (zero `_swift_slowAlloc` in
+  Release disassembly), `PadAudioTable`
+  publishes lock-free handler snapshots, `OpusEncoder`/`OpusDecoder` reuse
+  preallocated PCM/packet scratch buffers, `UdpControlTransport` uses atomic
+  in-flight tracking with no lock on `Input`/`MoonlightUdp`, and
+  `IOUSBHostOutputPipe` reuses DMA-mapped `interface.ioData` buffers keyed by
+  report length (guarded against `close()` before `interface.destroy()`).
+- **Idle power and window-minimization pause.** `NSWindow.didMiniaturize` /
+  `didDeminiaturize` (plus hide, close, and sleep) pause `TelemetrySource`,
+  `DiagnosticsSource`, `InputInspector`, `HostTelemetryStore`, foreground
+  discovery, and `DishLoaders` `TimelineView` animations (capped at 30 FPS and
+  stopped on populated idle `ConnectionsPage`). Background timers carry explicit
+  leeway and stay disarmed when idle (`IOKitHidPadReader` reconcile/streamWatch,
+  `ControllerActivitySource`, and per-pad `IOPSCopyPowerSourcesInfo` battery
+  timers).
+- **Single-pass startup and 100+ card scaling.** Launch compares tiny
+  `ControllerDb` manifests first and decodes only the active locale (+ `en`)
+  from the winning source; `THIRD_PARTY.md` loads lazily on `LicensesPage`;
+  `PadAudioFunctionSource` queries CoreAudio off the main actor, unregisters
+  its exact listener block on `stop()`, and drops stale in-flight background
+  refreshes via a generation counter. Card mappers hoist `slotsById`,
+  pre-filter search queries before constructing `HomePcCardModel`, skip dead
+  legacy cards on `ControllersPage`, isolate roving focus `@State` into child
+  content views, avoid `[Item.ID]` allocations in `RovingCardGrid`, and cache
+  layout measurements via `Layout.Cache` in `TwoColumnLayout` and `FlowLayout`.
+- **Observability and Release builds.** `PerfSignposts` (`OSSignposter`) wraps
+  startup phases, `ConnectionHub.rebuild`, and page mappers at zero cost when
+  unattached. `scripts/build-app.sh` builds with `-cross-module-optimization`
+  and `-g`, and `bundle.sh` extracts `Dish.dSYM` beside `Dish.app` (outside
+  `.build/`) via `dsymutil` and strips DWARF debug sections (`strip -S`) before
+  signing so `CrashHandler`'s local `backtrace_symbols_fd` stays symbolicated.
 
 ## Direct input: the HID reader beside GameController
 

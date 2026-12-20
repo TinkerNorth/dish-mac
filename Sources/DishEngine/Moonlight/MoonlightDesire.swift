@@ -74,7 +74,6 @@ enum MoonlightDesire {
     static func summary(
         host: MoonlightHost,
         phase: MoonlightSessionPhase,
-        roundTripMs: Int64?,
         paired: Bool,
         verified: Bool,
         discovered: Bool,
@@ -86,7 +85,6 @@ enum MoonlightDesire {
             address: host.address,
             live: linkState(phase: phase, paired: paired, verified: verified, discovered: discovered),
             boundSlotId: boundSlotIds.first,
-            latencyMs: roundTripMs.map { Double($0) / 2 },
             compat: .unknown,
             kind: .moonlight,
             boundSlotIds: boundSlotIds

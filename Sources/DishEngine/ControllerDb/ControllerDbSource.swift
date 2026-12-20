@@ -20,7 +20,8 @@ package final class ControllerDbSource: StateSource<ControllerDbStatus> {
     /// The index the Direct path and Diagnostics read.
     package let index: StateSource<ControllerIndex>
 
-    private let bundled: ControllerDbSet
+    private let bundledVersion: Int
+    private let bundledLoader: () -> ControllerDbSet
     private let cache: ControllerDbCache
     private let gateway: ControllerDbGateway
     private let preferences: ControllerDbPreferenceStore
@@ -31,6 +32,36 @@ package final class ControllerDbSource: StateSource<ControllerDbStatus> {
     private var started = false
     private var prefsSubscription: AnyCancellable?
 
+    /// Single-pass launch initializer: compares only tiny `manifest.json`
+    /// versions first, then parses whichever copy wins (cached if strictly
+    /// newer and valid, else bundled) for active locales only.
+    convenience init(
+        bundledBundle: Bundle,
+        cache: ControllerDbCache,
+        gateway: ControllerDbGateway,
+        preferences: ControllerDbPreferenceStore,
+        locales: [String] = ControllerStrings.activeLocales(),
+        now: @escaping () -> Int64 = { wallClockMs() }
+    ) {
+        let bundledVer = BundledControllerDb.manifestVersion(in: bundledBundle)
+        let active: ControllerIndex
+        if let cachedVer = cache.manifestVersion(), cachedVer > bundledVer, let cached = cache.load(locales: locales) {
+            active = ControllerIndex(cached, source: .cache)
+        } else {
+            let bundledSet = BundledControllerDb.loadForLaunch(in: bundledBundle, locales: locales) ?? BundledControllerDb.empty
+            active = ControllerIndex(bundledSet, source: .bundled)
+        }
+        self.init(
+            bundledVersion: bundledVer,
+            bundledLoader: { BundledControllerDb.loadForLaunch(in: bundledBundle, locales: locales) ?? BundledControllerDb.empty },
+            initialIndex: active,
+            cache: cache,
+            gateway: gateway,
+            preferences: preferences,
+            now: now
+        )
+    }
+
     init(
         bundled: ControllerDbSet,
         cache: ControllerDbCache,
@@ -38,7 +69,8 @@ package final class ControllerDbSource: StateSource<ControllerDbStatus> {
         preferences: ControllerDbPreferenceStore,
         now: @escaping () -> Int64 = { wallClockMs() }
     ) {
-        self.bundled = bundled
+        bundledVersion = bundled.dbVersion
+        bundledLoader = { bundled }
         self.cache = cache
         self.gateway = gateway
         self.preferences = preferences
@@ -49,6 +81,32 @@ package final class ControllerDbSource: StateSource<ControllerDbStatus> {
             bundledVersion: bundled.dbVersion,
             activeVersion: active.dbVersion,
             source: active.source,
+            checksEnabled: preferences.state,
+            lastCheckAtMs: preferences.lastCheckMs,
+            lastCheckResult: preferences.lastResult
+        ))
+    }
+
+    private init(
+        bundledVersion: Int,
+        bundledLoader: @escaping () -> ControllerDbSet,
+        initialIndex: ControllerIndex,
+        cache: ControllerDbCache,
+        gateway: ControllerDbGateway,
+        preferences: ControllerDbPreferenceStore,
+        now: @escaping () -> Int64
+    ) {
+        self.bundledVersion = bundledVersion
+        self.bundledLoader = bundledLoader
+        self.cache = cache
+        self.gateway = gateway
+        self.preferences = preferences
+        self.now = now
+        index = StateSource(initial: initialIndex)
+        super.init(initial: ControllerDbStatus(
+            bundledVersion: bundledVersion,
+            activeVersion: initialIndex.dbVersion,
+            source: initialIndex.source,
             checksEnabled: preferences.state,
             lastCheckAtMs: preferences.lastCheckMs,
             lastCheckResult: preferences.lastResult
@@ -195,7 +253,11 @@ package final class ControllerDbSource: StateSource<ControllerDbStatus> {
         stored[ControllerDbFiles.manifest] = served.body
         guard cache.replaceAll(stored) else { return .invalid }
         preferences.setEtag(served.etag)
-        index.setState(activeControllerIndex(bundled: bundled, cached: set))
+        if set.dbVersion > bundledVersion {
+            index.setState(ControllerIndex(set, source: .cache))
+        } else {
+            index.setState(activeControllerIndex(bundled: bundledLoader(), cached: set))
+        }
         return .updated
     }
 

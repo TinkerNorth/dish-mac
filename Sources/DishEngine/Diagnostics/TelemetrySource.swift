@@ -99,6 +99,7 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
     private var onTick: () -> Void = {}
     private var rates = TelemetryRates()
     private var viewers = 0
+    private var paused = false
     private var ticks = 0
     private var timer: DispatchSourceTimer?
 
@@ -124,6 +125,7 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
     /// A page that shows the figures came on screen.
     func show() {
         viewers += 1
+        guard !paused else { return }
         refresh()
         arm()
     }
@@ -132,6 +134,22 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
     func hide() {
         viewers = max(viewers - 1, 0)
         guard viewers == 0 else { return }
+        stopTimer()
+    }
+
+    /// Pause the 4 Hz tick while the window is minimized, hidden, closed, or asleep.
+    func setPaused(_ isPaused: Bool) {
+        guard paused != isPaused else { return }
+        paused = isPaused
+        if isPaused {
+            stopTimer()
+        } else if viewers > 0 {
+            refresh()
+            arm()
+        }
+    }
+
+    private func stopTimer() {
         timer?.cancel()
         timer = nil
     }
@@ -154,10 +172,10 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
     }
 
     private func arm() {
-        guard timer == nil else { return }
+        guard timer == nil, !paused else { return }
         let source = DispatchSource.makeTimerSource(queue: .main)
         let interval = DispatchTimeInterval.milliseconds(1000 / Self.ticksPerRate)
-        source.schedule(deadline: .now() + interval, repeating: interval)
+        source.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(25))
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.tick() }
         }

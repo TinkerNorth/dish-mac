@@ -24,7 +24,9 @@ package extension AppModel {
             let zones = stored[slot.id] ?? .defaults
             input.processor.setDeadzones(deviceId: slot.id, processorZones(zones))
         }
-        shellFacts.deadzones = stored
+        if deadzoneFacts != stored {
+            deadzoneFacts = stored
+        }
     }
 
     func setStickDeadzone(percent: Int, slotId: String) {

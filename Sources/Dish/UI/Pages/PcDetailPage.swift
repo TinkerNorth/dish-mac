@@ -137,6 +137,7 @@ struct PcDetailPage: View {
                 Text(detail.statusText)
                     .dishFont(.heading)
                     .foregroundColor(detail.statusTone)
+                PcDetailLatencyLeaf(connectionId: detail.id, live: detail.live)
             }
         }
     }

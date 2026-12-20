@@ -293,8 +293,8 @@ final class XusbPadReader: HidPadReading, @unchecked Sendable {
     }
 
     private func end(_ entry: Entry) {
-        entry.interface?.close()
         entry.lane.output?.deviceGone()
+        entry.interface?.close()
         events?.removed(entry.lane.slotId)
     }
 }

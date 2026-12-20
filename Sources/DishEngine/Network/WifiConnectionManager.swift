@@ -97,6 +97,7 @@ package final class WifiConnectionManager {
     @ObservationIgnored private let pairingInFlightSubject = CurrentValueSubject<Set<String>, Never>([])
     @ObservationIgnored private let anyControllerRegisteringSubject = CurrentValueSubject<Bool, Never>(false)
     @ObservationIgnored private let staleSatelliteIdsSubject = CurrentValueSubject<Set<String>, Never>([])
+    @ObservationIgnored let retryChanged = PassthroughSubject<Void, Never>()
 
     var connectionsPublisher: AnyPublisher<[String: WifiConnection], Never> {
         connectionsSubject.eraseToAnyPublisher()
@@ -231,6 +232,10 @@ package final class WifiConnectionManager {
 
     func get(_ id: String) -> WifiConnection? {
         connections[id]
+    }
+
+    func isRetryScheduled(for id: String) -> Bool {
+        (retry[id]?.nextRetryAtMs ?? 0) > 0
     }
 
     // MARK: - Pool
@@ -431,8 +436,17 @@ package final class WifiConnectionManager {
         Task { await signOff(id, endpoint: endpoint, close: close) }
     }
 
+    /// Where a satellite's REST control plane answers.
+    struct SatelliteEndpoint {
+        let ip: String
+        let httpPort: Int
+    }
+}
+
+extension WifiConnectionManager {
+
     /// The key is read once for both proofs, and dropped once they are made.
-    private func signOff(_ id: String, endpoint: SatelliteEndpoint?, close: SessionClose?) async {
+    func signOff(_ id: String, endpoint: SatelliteEndpoint?, close: SessionClose?) async {
         let proof = await proofFor(id)
         selfUnpair(endpoint, proof: proof)
         if let close {
@@ -441,7 +455,7 @@ package final class WifiConnectionManager {
         store.forgetKey(for: id)
     }
 
-    private func selfUnpair(_ endpoint: SatelliteEndpoint?, proof: String) {
+    func selfUnpair(_ endpoint: SatelliteEndpoint?, proof: String) {
         guard let endpoint, !proof.isEmpty else { return }
         let did = deviceId
         let http = http
@@ -450,13 +464,7 @@ package final class WifiConnectionManager {
         }
     }
 
-    /// Where a satellite's REST control plane answers.
-    struct SatelliteEndpoint {
-        let ip: String
-        let httpPort: Int
-    }
-
-    private func rememberedEndpoint(_ id: String) -> SatelliteEndpoint? {
+    func rememberedEndpoint(_ id: String) -> SatelliteEndpoint? {
         if let pooled = connections[id] {
             return SatelliteEndpoint(ip: pooled.server.ip, httpPort: pooled.server.httpPort)
         }

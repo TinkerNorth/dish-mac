@@ -201,7 +201,7 @@ final class MacContextMenuContractTests: XCTestCase {
     }
 
     func testLiveSessionPillOrdersWorstFirstAndGroupsReconnect() throws {
-        let healthy = ConnectionSummary(id: "ok", name: "Studio", live: .connected, boundSlotId: "p1", latencyMs: 2.0)
+        let healthy = ConnectionSummary(id: "ok", name: "Studio", live: .connected, boundSlotId: "p1")
         let unstable = ConnectionSummary(id: "warn", name: "Den", live: .unstable, boundSlotId: "p2")
         let lost = ConnectionSummary(id: "lost", name: "Loft", live: .connecting, boundSlotId: "p3")
         let pill = try XCTUnwrap(streamingPill(wake: WakeState(streamingSlotCount: 3), connections: [healthy, unstable, lost], words: .app))

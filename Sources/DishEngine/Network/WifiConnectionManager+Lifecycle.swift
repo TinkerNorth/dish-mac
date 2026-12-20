@@ -138,6 +138,7 @@ extension WifiConnectionManager {
         let delayMs = backoffDelayMs(attempt: state.attempt)
         state.nextRetryAtMs = Self.nowMs() + Int64(delayMs)
         retry[id] = state
+        retryChanged.send()
         retryTasks[id]?.cancel()
         retryTasks[id] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
@@ -156,11 +157,14 @@ extension WifiConnectionManager {
         retryTasks[id]?.cancel()
         retryTasks[id] = nil
         retry[id] = RetryState(attempt: 0, nextRetryAtMs: 0, suppressed: true)
+        retryChanged.send()
     }
 
     func clearRetry(_ id: String) {
         retryTasks[id]?.cancel()
         retryTasks[id] = nil
-        retry[id] = nil
+        if retry.removeValue(forKey: id) != nil {
+            retryChanged.send()
+        }
     }
 }

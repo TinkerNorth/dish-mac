@@ -14,7 +14,11 @@ struct AudioDependencies {
 
     @MainActor
     static func live() -> AudioDependencies {
-        AudioDependencies(ports: CoreAudioPorts(), functions: PadAudioFunctionSource(), permission: MicPermissionGate())
+        AudioDependencies(
+            ports: CoreAudioPorts(),
+            functions: PadAudioFunctionSource(asyncRead: CoreAudioDeviceCatalog.devices),
+            permission: MicPermissionGate()
+        )
     }
 }
 

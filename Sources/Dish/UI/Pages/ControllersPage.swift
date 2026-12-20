@@ -12,11 +12,6 @@ import SwiftUI
 struct ControllersPage: View {
 
     @Environment(AppModel.self) var model
-    @Environment(NavigationStore.self) var navigation
-    @Environment(DishNotificationCenter.self) var notifications
-
-    @State private var focusedControllerId: String?
-    @State private var pendingUnbind: UnbindConfirmation?
 
     private let words = L10n.app
 
@@ -30,6 +25,28 @@ struct ControllersPage: View {
         )
     }
 
+    var body: some View {
+        ControllersPageContent(state: state)
+            .onAppear { model.pageAppeared(.controllers) }
+            .onDisappear { model.pageDisappeared(.controllers) }
+    }
+}
+
+/// Isolates roving focus and unbind dialog state from `ControllersPage` so arrow-key
+/// navigation updates `@FocusedValue` without re-mapping the controller card grid.
+private struct ControllersPageContent: View {
+
+    let state: ControllersPageState
+
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
+    @Environment(DishNotificationCenter.self) var notifications
+
+    @State private var focusedControllerId: String?
+    @State private var pendingUnbind: UnbindConfirmation?
+
+    private let words = L10n.app
+
     private var unbindPresented: Binding<Bool> {
         Binding(get: { pendingUnbind != nil }, set: {
             if !$0 {
@@ -39,14 +56,13 @@ struct ControllersPage: View {
     }
 
     var body: some View {
-        let state = state
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DishSpace.s5) {
                     if state.registering {
                         DishSpinner(size: DishSize.buttonSpinner)
                     }
-                    content(state)
+                    content
                     ForEach(state.offers) { offer in
                         DirectOfferCard(state: offer, pick: pickPath, retry: model.retryDirectClaim)
                     }
@@ -56,7 +72,7 @@ struct ControllersPage: View {
             }
             LiveTelemetryFooter()
         }
-        .focusedValue(\.focusedCardTarget, focusedTarget(in: state))
+        .focusedValue(\.focusedCardTarget, focusedTarget)
         .confirmationDialog(
             unbindDialogTitle(pendingUnbind),
             isPresented: unbindPresented,
@@ -71,12 +87,10 @@ struct ControllersPage: View {
                 Text(unbind.message)
             }
         }
-        .onAppear { model.pageAppeared(.controllers) }
-        .onDisappear { model.pageDisappeared(.controllers) }
     }
 
     @ViewBuilder
-    private func content(_ state: ControllersPageState) -> some View {
+    private var content: some View {
         switch state.content {
         case let .empty(title, body):
             EmptyStateCard(title: title, message: body)
@@ -113,7 +127,7 @@ struct ControllersPage: View {
         }
     }
 
-    private func focusedTarget(in state: ControllersPageState) -> FocusedCardTarget? {
+    private var focusedTarget: FocusedCardTarget? {
         guard let id = focusedControllerId,
               let card = state.tiles.first(where: { $0.id == id }) else
         {

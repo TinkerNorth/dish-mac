@@ -24,6 +24,16 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Dish"
+if [ "$CONFIG" = "release" ]; then
+  # Extract full DWARF debug symbols beside Dish.app (outside .build so the
+  # SwiftPM CI cache never bloats), then strip DWARF debug sections from the
+  # shipped executable while keeping LC_SYMTAB intact so CrashHandler's
+  # backtrace_symbols_fd stays symbolicated locally.
+  DSYM="$PWD/Dish.dSYM"
+  rm -rf "$DSYM"
+  dsymutil "$BIN" -o "$DSYM"
+  strip -S "$APP/Contents/MacOS/Dish"
+fi
 cp "$PWD/Resources/Dish.icns" "$APP/Contents/Resources/Dish.icns"
 
 # SwiftPM puts the String Catalog into this resource bundle. The app asks for

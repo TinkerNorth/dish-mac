@@ -33,16 +33,17 @@ struct RailItemState: Equatable, Identifiable {
 struct LiveSessionRowState: Equatable, Identifiable {
     let id: String
     let name: String
-    let detail: String
+    var detail: String
     let tone: Color
     let openLabel: String
     let reconnectLabel: String?
     let disconnectLabel: String?
+    var showsLatency = false
 }
 
 /// The pill the shell shows on every page while at least one session is live (D-69 S0–S9).
 struct StreamingPillState: Equatable {
-    let text: String
+    var text: String
     let help: String
     let dotColor: Color
     let hasTrouble: Bool
@@ -50,7 +51,8 @@ struct StreamingPillState: Equatable {
     let configure: String
     let configureHelp: String
     let reconnectGroupLabel: String?
-    let rows: [LiveSessionRowState]
+    var rows: [LiveSessionRowState]
+    var singleSessionId: String?
 }
 
 /// The app-wide microphone chip.
@@ -257,8 +259,29 @@ func streamingPill(
         configure: words.configure,
         configureHelp: words.configureKeepAwake,
         reconnectGroupLabel: groupReconnect,
-        rows: rows
+        rows: rows,
+        singleSessionId: active.count == 1 ? active.first?.id : nil
     )
+}
+
+/// Enriches a structural `StreamingPillState` with 1 Hz latency telemetry inside
+/// the isolated `LiveStreamingPillLeaf` so `ShellView` never re-evaluates on RTT ticks.
+func streamingPillWithTelemetry(
+    _ state: StreamingPillState,
+    telemetry: [String: HostLiveTelemetry],
+    words: L10n = .app
+) -> StreamingPillState {
+    var enriched = state
+    if let singleId = state.singleSessionId, let ms = telemetry[singleId]?.latencyMs {
+        enriched.text = "\(state.text) · \(words.latencyMs(Int(ms.rounded())))"
+    }
+    enriched.rows = state.rows.map { row in
+        guard row.showsLatency, let ms = telemetry[row.id]?.latencyMs else { return row }
+        var updated = row
+        updated.detail = "\(row.detail) · \(words.latencyMs(Int(ms.rounded())))"
+        return updated
+    }
+    return enriched
 }
 
 func activeSessions(connections: [ConnectionSummary], slots: [ControllerSlot]) -> [ConnectionSummary] {
@@ -320,9 +343,6 @@ private func singleSessionPillText(_ conn: ConnectionSummary, padCount: Int, wor
     if padCount > 0 {
         parts.append(words.nPads(padCount))
     }
-    if let ms = conn.latencyMs {
-        parts.append(words.latencyMs(Int(ms.rounded())))
-    }
     return parts.joined(separator: " · ")
 }
 
@@ -338,9 +358,6 @@ private func sessionPopoverRow(_ conn: ConnectionSummary, words: L10n) -> LiveSe
     if !conn.boundSlotIds.isEmpty {
         detailParts.append(words.nPads(conn.boundSlotIds.count))
     }
-    if let ms = conn.latencyMs, conn.live == .connected {
-        detailParts.append(words.latencyMs(Int(ms.rounded())))
-    }
     return LiveSessionRowState(
         id: conn.id,
         name: connectionTitle(conn),
@@ -348,7 +365,8 @@ private func sessionPopoverRow(_ conn: ConnectionSummary, words: L10n) -> LiveSe
         tone: tone,
         openLabel: words.openMenu,
         reconnectLabel: trouble ? words.reconnect : nil,
-        disconnectLabel: words.disconnect
+        disconnectLabel: words.disconnect,
+        showsLatency: conn.live == .connected
     )
 }
 

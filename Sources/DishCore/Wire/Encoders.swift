@@ -21,6 +21,7 @@ public enum Encoders {
     }
 
     /// `inputPayload` written into the first 13 or 17 bytes of `out`.
+    @inlinable
     public static func writeInputPayload(
         controllerIndex: UInt8,
         report: GamepadReport,
@@ -51,6 +52,7 @@ public enum Encoders {
     }
 
     /// `motionPayload` written into the first 17 bytes of `out`.
+    @inlinable
     public static func writeMotionPayload(
         controllerIndex: UInt8,
         sample: MotionSample,
@@ -75,6 +77,7 @@ public enum Encoders {
     }
 
     /// `batteryPayload` written into the first 3 bytes of `out`.
+    @inlinable
     public static func writeBatteryPayload(
         controllerIndex: UInt8,
         level: UInt8,
@@ -101,6 +104,7 @@ public enum Encoders {
     }
 
     /// `touchpadPayload` written into the first 16 bytes of `out`.
+    @inlinable
     public static func writeTouchpadPayload(
         controllerIndex: UInt8,
         sample: TouchpadSample,
@@ -147,6 +151,7 @@ public enum Encoders {
     }
 
     /// `pointerPayload` written into the first 19 bytes of `out`.
+    @inlinable
     public static func writePointerPayload(
         controllerIndex: UInt8,
         sample: TouchpadSample,
@@ -182,6 +187,7 @@ public enum Encoders {
     }
 
     /// `sessionPointerPayload` written into the first 18 bytes of `out`.
+    @inlinable
     public static func writeSessionPointerPayload(
         sample: TouchpadSample,
         eventTimeMs: UInt32,
@@ -200,7 +206,8 @@ public enum Encoders {
         storeLE16(scrollV, into: out, at: 16)
     }
 
-    private static func pointerFingerFlags(_ sample: TouchpadSample) -> UInt8 {
+    @usableFromInline
+    static func pointerFingerFlags(_ sample: TouchpadSample) -> UInt8 {
         var flags: UInt8 = 0
         if sample.finger0.active {
             flags |= ProtocolConstants.pointerFinger0Active
@@ -211,7 +218,8 @@ public enum Encoders {
         return flags
     }
 
-    private static func pointerButtons(_ sample: TouchpadSample) -> UInt8 {
+    @usableFromInline
+    static func pointerButtons(_ sample: TouchpadSample) -> UInt8 {
         var buttons: UInt8 = 0
         if sample.buttonPressed {
             buttons |= ProtocolConstants.pointerButtonLeft
@@ -230,13 +238,15 @@ public enum Encoders {
         return out
     }
 
-    private static func storeLE16(_ value: Int16, into out: UnsafeMutableRawBufferPointer, at offset: Int) {
+    @usableFromInline
+    static func storeLE16(_ value: Int16, into out: UnsafeMutableRawBufferPointer, at offset: Int) {
         let unsigned = UInt16(bitPattern: value)
         out[offset] = UInt8(truncatingIfNeeded: unsigned)
         out[offset + 1] = UInt8(truncatingIfNeeded: unsigned >> 8)
     }
 
-    private static func storeLE32(_ value: UInt32, into out: UnsafeMutableRawBufferPointer, at offset: Int) {
+    @usableFromInline
+    static func storeLE32(_ value: UInt32, into out: UnsafeMutableRawBufferPointer, at offset: Int) {
         out[offset] = UInt8(truncatingIfNeeded: value)
         out[offset + 1] = UInt8(truncatingIfNeeded: value >> 8)
         out[offset + 2] = UInt8(truncatingIfNeeded: value >> 16)

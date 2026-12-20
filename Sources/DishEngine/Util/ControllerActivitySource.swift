@@ -38,10 +38,19 @@ final class ControllerActivitySource: StateSource<Bool> {
         stopTicking()
     }
 
+    var isTicking: Bool {
+        timer != nil
+    }
+
     private func startTicking() {
         tick()
+        guard timer == nil else { return }
         let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(tickIntervalMs), repeating: .milliseconds(tickIntervalMs))
+        source.schedule(
+            deadline: .now() + .milliseconds(tickIntervalMs),
+            repeating: .milliseconds(tickIntervalMs),
+            leeway: .milliseconds(200)
+        )
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.tick() }
         }

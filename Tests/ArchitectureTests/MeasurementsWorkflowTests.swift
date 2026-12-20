@@ -15,7 +15,7 @@ final class MeasurementsWorkflowTests: XCTestCase {
     func testTheWorkflowMeasuresBothBuildsOnTheCIRunner() throws {
         let workflow = try RepoFiles.read(Self.workflowPath)
         XCTAssertTrue(workflow.contains("runs-on: macos-26"), "the runner the rest of CI uses")
-        let build = "swift build --configuration release --product DishBench"
+        let build = "swift build --configuration release -Xswiftc -cross-module-optimization --product DishBench"
         XCTAssertTrue(workflow.contains(build + "\n"), "the plain bench")
         XCTAssertTrue(workflow.contains(build + " -Xswiftc -DLOCK_STATS"), "the counting bench")
         XCTAssertTrue(workflow.contains("swift test --skip-build --filter LockLawTests"), "the lock laws run beside the bench")

@@ -117,7 +117,6 @@ final class MoonlightDesireTests: XCTestCase {
         let summary = MoonlightDesire.summary(
             host: MoonlightHost(name: "", address: "10.0.0.5"),
             phase: .streaming,
-            roundTripMs: 9,
             paired: true,
             verified: true,
             discovered: true,
@@ -132,7 +131,6 @@ final class MoonlightDesireTests: XCTestCase {
         XCTAssertEqual(summary.kind, .moonlight)
         XCTAssertEqual(summary.boundSlotId, "a")
         XCTAssertEqual(summary.boundSlotIds, ["a", "b"])
-        XCTAssertEqual(summary.latencyMs, 4.5, "half the control link's round trip, as the satellite's figure is one way")
         XCTAssertTrue(summary.hasRoomForAnotherSlot)
         var full = summary
         full.boundSlotIds = ["a", "b", "c", "d"]

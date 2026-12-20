@@ -425,7 +425,11 @@ final class LiveInputPathTimer: InputPathTimer {
 
     init(ms: Int, work: @escaping @MainActor () -> Void) {
         source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(ms), repeating: .milliseconds(ms))
+        source.schedule(
+            deadline: .now() + .milliseconds(ms),
+            repeating: .milliseconds(ms),
+            leeway: .milliseconds(max(5, ms / 10))
+        )
         source.setEventHandler { MainActor.assumeIsolated(work) }
         source.resume()
     }

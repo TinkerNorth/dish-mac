@@ -134,6 +134,7 @@ package final class InputInspector: StateSource<InputInspection> {
     private var bench = StickBench()
     private var timer: DispatchSourceTimer?
     private var armedSlotId: String?
+    private var paused = false
 
     /// The clock is injected, so a test drives the poll itself.
     init(
@@ -155,15 +156,33 @@ package final class InputInspector: StateSource<InputInspection> {
         armedSlotId = slotId
         rate = InputRateTracker()
         bench = StickBench()
-        startPolling()
+        if !paused {
+            startPolling()
+        }
         setState(InputInspection(slotId: slotId))
     }
 
     package func disarm() {
         armedSlotId = nil
+        stopPolling()
+        setState(.disarmed)
+    }
+
+    /// Pause the 20 Hz poll timer when minimized, hidden, closed, or asleep.
+    func setPaused(_ isPaused: Bool) {
+        guard paused != isPaused else { return }
+        paused = isPaused
+        if isPaused {
+            stopPolling()
+        } else if armedSlotId != nil {
+            startPolling()
+            tick()
+        }
+    }
+
+    private func stopPolling() {
         timer?.cancel()
         timer = nil
-        setState(.disarmed)
     }
 
     /// Ignored while no inspection is armed.
@@ -203,8 +222,12 @@ package final class InputInspector: StateSource<InputInspection> {
 
     private func startPolling() {
         timer?.cancel()
+        guard !paused else {
+            timer = nil
+            return
+        }
         let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(pollMs), repeating: .milliseconds(pollMs))
+        source.schedule(deadline: .now() + .milliseconds(pollMs), repeating: .milliseconds(pollMs), leeway: .milliseconds(5))
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.tick() }
         }

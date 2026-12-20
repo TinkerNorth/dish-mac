@@ -132,7 +132,11 @@ extension GameControllerInput: InputPathHost {
     private func startDirectBatteryHeartbeat(_ slotId: String, lane: HidPadLane) {
         cancelBatteryTimers(slotId)
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + .seconds(kBatteryFirstReportDelaySec), repeating: .seconds(kBatteryPollIntervalSec))
+        timer.schedule(
+            deadline: .now() + .seconds(kBatteryFirstReportDelaySec),
+            repeating: .seconds(kBatteryPollIntervalSec),
+            leeway: .seconds(2)
+        )
         timer.setEventHandler { [weak self, weak lane] in
             MainActor.assumeIsolated { self?.beatDirectBattery(slotId, lane: lane) }
         }

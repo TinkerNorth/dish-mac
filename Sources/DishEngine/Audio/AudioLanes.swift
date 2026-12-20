@@ -97,10 +97,10 @@ final class LanePlayout: @unchecked Sendable {
         for event in events {
             switch event {
             case let .packet(opus):
-                speakerRing.write(decoder.decode(opus))
+                decoder.decode(opus) { speakerRing.write($0) }
                 _ = speakerPlayed.incrementAndGet()
             case .gap:
-                speakerRing.write(decoder.decode(nil))
+                decoder.decode(nil) { speakerRing.write($0) }
                 _ = speakerConcealed.incrementAndGet()
             case .late:
                 break
@@ -116,10 +116,10 @@ final class LanePlayout: @unchecked Sendable {
         for event in events {
             switch event {
             case let .packet(opus):
-                hapticRing.write(decoder.decode(opus))
+                decoder.decode(opus) { hapticRing.write($0) }
                 _ = hapticPlayed.incrementAndGet()
             case .gap:
-                hapticRing.write(decoder.decode(nil))
+                decoder.decode(nil) { hapticRing.write($0) }
                 _ = hapticConcealed.incrementAndGet()
             case .late:
                 break

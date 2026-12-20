@@ -18,7 +18,6 @@ final class ConnectionsMappersTests: XCTestCase {
         _ live: LinkState,
         name: String = "Den",
         bound: [String] = [],
-        latencyMs: Double? = nil,
         compat: ProtocolCompat = .unknown
     ) -> ConnectionSummary {
         ConnectionSummary(
@@ -28,7 +27,6 @@ final class ConnectionsMappersTests: XCTestCase {
             udpPort: 9876,
             live: live,
             boundSlotId: bound.first,
-            latencyMs: latencyMs,
             compat: compat,
             boundSlotIds: bound
         )
@@ -99,10 +97,10 @@ final class ConnectionsMappersTests: XCTestCase {
     }
 
     func testLatencyShowsOnlyWhileASessionIsUpWithAnAck() {
-        XCTAssertEqual(latencyText(satellite(.connected, latencyMs: 3.25)), "3.2 ms")
-        XCTAssertEqual(latencyText(satellite(.unstable, latencyMs: 8)), "8.0 ms")
+        XCTAssertEqual(latencyText(satellite(.connected), latencyMs: 3.25), "3.2 ms")
+        XCTAssertEqual(latencyText(satellite(.unstable), latencyMs: 8), "8.0 ms")
         XCTAssertNil(latencyText(satellite(.connected)), "no ack yet")
-        XCTAssertNil(latencyText(satellite(.saved, latencyMs: 3)), "a resting link has no latency")
+        XCTAssertNil(latencyText(satellite(.saved), latencyMs: 3), "a resting link has no latency")
     }
 
     // MARK: - Chips (used by Moonlight hosts & Setup found rows)

@@ -459,6 +459,12 @@ extension AppModel {
         telemetry.statePublisher
             .sink { [weak self] rates in self?.telemetryFacts = rates }
             .store(in: &cancellables)
+        hub.hostTelemetry.statePublisher
+            .sink { [weak self] live in
+                guard let self, hostTelemetry != live else { return }
+                hostTelemetry = live
+            }
+            .store(in: &cancellables)
     }
 
     private func inputCounts() -> InputCounts {

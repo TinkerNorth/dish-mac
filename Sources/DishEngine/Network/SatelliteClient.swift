@@ -23,7 +23,8 @@ import Foundation
 /// key = the HKDF-derived SESSION key — the pairing key never reaches this
 /// class (contract §Crypto, gaps G1/G2).
 ///
-/// Thread-safety (gap G19), with no lock on the send or receive path:
+/// Thread-safety (gap G19), with no lock on the receive path and a
+/// priority-inheriting send gate on the send path:
 ///   * Every sender holds the send gate from claiming its counter to its
 ///     `sendto`, so the session's datagrams leave in counter order, and a
 ///     re-key (G4) or a socket change holds it too: no send seals under a
@@ -74,6 +75,28 @@ final class SatelliteClient: @unchecked Sendable {
 
     init(sendDatagram: @escaping SocketSend = SatelliteClient.systemSend) {
         self.sendDatagram = sendDatagram
+        var fds: (Int32, Int32) = (-1, -1)
+        let opened = withUnsafeMutablePointer(to: &fds) { pointer in
+            pointer.withMemoryRebound(to: Int32.self, capacity: 2) { Darwin.pipe($0) }
+        }
+        if opened == 0 {
+            Self.configureWakeFd(fds.0)
+            Self.configureWakeFd(fds.1)
+            wakeReadFd = fds.0
+            wakeWriteFd = fds.1
+        } else {
+            wakeReadFd = -1
+            wakeWriteFd = -1
+        }
+        ackQueue.setSpecific(key: ackQueueKey, value: 1)
+    }
+
+    private static func configureWakeFd(_ fd: Int32) {
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 {
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        }
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
     }
 
     /// One packet's (key, token, sequence) drawn in one gate hold — the
@@ -95,10 +118,14 @@ final class SatelliteClient: @unchecked Sendable {
     let heartbeatQueue = ThreadRole.heartbeat.queue(label: "dish.satellite.heartbeat", qos: .userInteractive)
     var heartbeatTimer: DispatchSourceTimer?
     let ackQueue = ThreadRole.receive.queue(label: "dish.satellite.ack", qos: .userInteractive)
+    let ackQueueKey = DispatchSpecificKey<UInt8>()
     let ackRunning = AtomicBool(false)
-    /// Balances the receive loop so `closeSocket` can join it (bounded by the
-    /// 500 ms recv timeout) before the fd closes — no recv on a reused fd.
+    /// Balances the receive loop so `closeSocket` can join it immediately via
+    /// the wake pipe before the fd closes — no recv on a reused fd and no
+    /// 500 ms wait on `@MainActor`.
     let receiveDrained = DispatchGroup()
+    let wakeReadFd: Int32
+    let wakeWriteFd: Int32
 
     /// Consecutive un-ACKed heartbeats. Bumped on the heartbeat timer, zeroed
     /// on the receive queue.
@@ -274,6 +301,12 @@ final class SatelliteClient: @unchecked Sendable {
         // stops are no-ops when never started, and the fd must not outlive
         // the client.
         closeSocket()
+        if wakeReadFd >= 0 {
+            close(wakeReadFd)
+        }
+        if wakeWriteFd >= 0 {
+            close(wakeWriteFd)
+        }
         fdWord.deallocate()
         sendCounterWord.deallocate()
         protocolVersionWord.deallocate()

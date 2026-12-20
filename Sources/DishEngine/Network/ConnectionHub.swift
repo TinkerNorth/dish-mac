@@ -62,6 +62,9 @@ final class ConnectionHub {
     /// The satellite bindings kept across restarts; a Moonlight host's live
     /// in its manager's store.
     let memory: BindingMemoryStore
+    /// High-frequency per-host telemetry (`latencyMs`, `retryInSeconds`)
+    /// decoupled from structural `connections` rebuilds.
+    let hostTelemetry: HostTelemetryStore
     /// The pads whose standing binding was already tried while they stay
     /// attached, so a refused one is not retried by every emission.
     var restoreTried: Set<String> = []
@@ -75,6 +78,7 @@ final class ConnectionHub {
         self.store = store
         self.moonlight = moonlight
         memory = store.bindingMemory
+        hostTelemetry = HostTelemetryStore(wifi: wifi, moonlight: moonlight)
 
         // Rebuild summaries whenever the connection pool changes or any
         // individual connection's state changes.
@@ -95,6 +99,12 @@ final class ConnectionHub {
         // dish-android's `combine(..., staleSatelliteIds, ...)`.
         wifi.staleSatelliteIdsPublisher
             .sink { [weak self] _ in self?.rebuild() }
+            .store(in: &cancellables)
+
+        // Low-frequency structural backoff start/stop transitions flip
+        // `ConnectionSummary.isRetrying` (P11) without 1 Hz rebuilds.
+        wifi.retryChanged
+            .sink { [weak self] in self?.rebuild() }
             .store(in: &cancellables)
 
         // Roll back local bindings when the server rejects a controller add;
@@ -184,24 +194,26 @@ final class ConnectionHub {
     /// Mirrors the Android `staleSatelliteIds` derivation in
     /// `SatelliteConnectionManager.kt`.
     func rebuild(pool: [String: WifiConnection]? = nil) {
-        let pool = pool ?? wifi.connections
-        let remembered = Dictionary(uniqueKeysWithValues: store.remembered().map { ($0.id, $0) })
-        let discoveredIds = Set(wifi.discoveredServers.map(\.id))
-        let staleIds = wifi.staleSatelliteIds
-        let ids = Set(pool.keys).union(remembered.keys)
-        let out: [ConnectionSummary] = ids.compactMap { id in
-            let conn = pool[id]
-            guard let server = conn?.server ?? remembered[id]?.toDiscovered() else { return nil }
-            return satelliteSummary(id: id, server: server, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
-        }
-        let nextConnections = (out + moonlightSummaries()).sorted { $0.recordName < $1.recordName }
-        if connections != nextConnections {
-            connections = nextConnections
-        }
-        let knownIds = Set(nextConnections.map(\.id))
-        let nextDiscovered = buildDiscoveredSummaries(excluding: knownIds)
-        if discoveredConnections != nextDiscovered {
-            discoveredConnections = nextDiscovered
+        PerfSignposts.withInterval("ConnectionHub.rebuild") {
+            let pool = pool ?? wifi.connections
+            let remembered = Dictionary(uniqueKeysWithValues: store.remembered().map { ($0.id, $0) })
+            let discoveredIds = Set(wifi.discoveredServers.map(\.id))
+            let staleIds = wifi.staleSatelliteIds
+            let ids = Set(pool.keys).union(remembered.keys)
+            let out: [ConnectionSummary] = ids.compactMap { id in
+                let conn = pool[id]
+                guard let server = conn?.server ?? remembered[id]?.toDiscovered() else { return nil }
+                return satelliteSummary(id: id, server: server, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
+            }
+            let nextConnections = (out + moonlightSummaries()).sorted { $0.recordName < $1.recordName }
+            if connections != nextConnections {
+                connections = nextConnections
+            }
+            let knownIds = Set(nextConnections.map(\.id))
+            let nextDiscovered = buildDiscoveredSummaries(excluding: knownIds)
+            if discoveredConnections != nextDiscovered {
+                discoveredConnections = nextDiscovered
+            }
         }
     }
 
@@ -217,12 +229,6 @@ final class ConnectionHub {
         case .faltering, .stale: .unstable
         default: staleIds.contains(id) ? .stale : (discoveredIds.contains(id) ? .ready : .saved)
         }
-    }
-
-    private func retrySeconds(for id: String, live: LinkState) -> Int? {
-        guard live == .unstable, let target = wifi.retry[id]?.nextRetryAtMs else { return nil }
-        let remaining = Int((target - WifiConnectionManager.nowMs() + 999) / 1000)
-        return remaining > 0 ? remaining : nil
     }
 
     private func satelliteSummary(
@@ -243,7 +249,6 @@ final class ConnectionHub {
             udpPort: server.udpPort,
             live: live,
             boundSlotId: bound.first,
-            latencyMs: conn?.latencyOneWayMs,
             compat: conn?.protocolCompat ?? .unknown,
             boundSlotIds: bound,
             maxControllers: capacity,
@@ -260,7 +265,7 @@ final class ConnectionHub {
             lastCloseReason: conn?.lastCloseReason,
             pcBusy: conn?.pcBusy ?? false,
             identityChanged: conn?.identityChanged ?? false,
-            retryInSeconds: retrySeconds(for: id, live: live)
+            isRetrying: live == .connecting && wifi.isRetryScheduled(for: id)
         )
     }
 

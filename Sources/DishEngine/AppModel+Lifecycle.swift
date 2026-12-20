@@ -137,20 +137,44 @@ package extension AppModel {
     }
 
     func setWindowVisible(_ visible: Bool) {
-        guard foregroundWindowVisible != visible else { return }
-        foregroundWindowVisible = visible
-        windowVisibleSubject.send(visible)
+        hasWindowAppearanceEvent = true
+        windowMiniaturized = false
+        if foregroundWindowVisible != visible {
+            foregroundWindowVisible = visible
+            windowVisibleSubject.send(visible)
+        }
+        syncUiVisibility()
         syncForegroundDiscovery()
     }
 
     internal func setAppHidden(_ hidden: Bool) {
         guard appHidden != hidden else { return }
         appHidden = hidden
+        syncUiVisibility()
         syncForegroundDiscovery()
+    }
+
+    internal func setWindowMiniaturized(_ miniaturized: Bool) {
+        guard windowMiniaturized != miniaturized else { return }
+        windowMiniaturized = miniaturized
+        syncUiVisibility()
+        syncForegroundDiscovery()
+    }
+
+    internal func syncUiVisibility() {
+        let hidden = (hasWindowAppearanceEvent && !foregroundWindowVisible) || appHidden || windowMiniaturized || systemAsleep
+        if uiAnimationsPaused != hidden {
+            uiAnimationsPaused = hidden
+        }
+        telemetry.setPaused(hidden)
+        diagnostics.setPaused(hidden)
+        inspector.setPaused(hidden)
+        hub.hostTelemetry.setPaused(hidden)
     }
 
     internal var canRunForegroundDiscovery: Bool {
         guard foregroundWindowVisible,
+              !windowMiniaturized,
               !systemAsleep,
               !appHidden,
               connectionsFacts.localNetworkPrimed,
@@ -186,6 +210,27 @@ package extension AppModel {
         syncForegroundDiscovery()
     }
 
+    internal func observeDiscoveryLifecycle() {
+        hub.discoveredConnectionsPublisher
+            .sink { [weak self] rows in
+                guard let self, discoveredConnections != rows else { return }
+                discoveredConnections = rows
+            }
+            .store(in: &cancellables)
+        streamingCount.statePublisher
+            .sink { [weak self] count in
+                self?.input.setStreamingActive(count > 0)
+                self?.syncForegroundDiscovery()
+            }
+            .store(in: &cancellables)
+        wifi.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+        moonlight.localNetworkDeniedPublisher
+            .sink { [weak self] _ in self?.syncForegroundDiscovery() }
+            .store(in: &cancellables)
+    }
+
     internal func installLifecycleHandling(_ lifecycle: LifecycleSignals) {
         lifecycle.willSleep
             .sink { [weak self] in self?.prepareForSleep() }
@@ -204,6 +249,12 @@ package extension AppModel {
             .store(in: &cancellables)
         lifecycle.didBecomeActive
             .sink { [weak self] in self?.handleDidBecomeActive() }
+            .store(in: &cancellables)
+        lifecycle.didMiniaturize
+            .sink { [weak self] in self?.setWindowMiniaturized(true) }
+            .store(in: &cancellables)
+        lifecycle.didDeminiaturize
+            .sink { [weak self] in self?.setWindowMiniaturized(false) }
             .store(in: &cancellables)
     }
 
@@ -262,6 +313,7 @@ package extension AppModel {
     /// reports leave on the sessions before they go.
     internal func prepareForSleep() {
         systemAsleep = true
+        syncUiVisibility()
         let streaming = streamingCount.state > 0
         lidWatch.noteSleep(streaming: streaming)
         input.processor.zeroAndSendAll()
@@ -273,6 +325,7 @@ package extension AppModel {
 
     internal func resumeAfterWake() {
         systemAsleep = false
+        syncUiVisibility()
         wifi.resumeAfterWake()
         moonlight.retrySessions()
         if connectionsFacts.localNetworkPrimed, !wifi.localNetworkDenied, !moonlight.localNetworkDenied {

@@ -140,6 +140,10 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private var entries = HidEntryRegistry<Entry>()
     /// The start sequence's watch per Switch lane, by slot id.
     private var watches: [String: SwitchStreamWatch] = [:]
+    /// On-demand run-loop timers: nil whenever 0 Direct / Switch pads exist so
+    /// the HID thread burns zero idle wakeups.
+    private var reconcileTimer: CFRunLoopTimer?
+    private var streamWatchTimer: CFRunLoopTimer?
     /// The opt-in lanes a claim opened, by slot id; every other lane opens
     /// as it arrives.
     private var opened: Set<String> = []
@@ -200,27 +204,51 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         IOHIDManagerRegisterDeviceRemovalCallback(manager, hidPadRemoved, context)
         IOHIDManagerScheduleWithRunLoop(manager, runLoop, CFRunLoopMode.defaultMode.rawValue)
         self.manager = manager
-        scheduleReconcile(on: runLoop)
-        scheduleStreamWatch(on: runLoop)
         CFRunLoopRun()
     }
 
-    private func scheduleStreamWatch(on runLoop: CFRunLoop) {
-        let firstFire = CFAbsoluteTimeGetCurrent() + Self.streamWatchSeconds
-        let timer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, firstFire, Self.streamWatchSeconds, 0, 0) { [weak self] _ in
-            self?.tickStreams()
-        }
-        CFRunLoopAddTimer(runLoop, timer, .defaultMode)
+    /// Arms or disarms the 1 Hz reconcile and 4 Hz Switch stream-watch timers
+    /// on the reader's run loop so 0 Direct/Switch pads produce 0 idle wakeups.
+    private func syncTimers() {
+        guard let runLoop = CFRunLoopGetCurrent() else { return }
+        syncReconcileTimer(on: runLoop, needed: !entries.reading.isEmpty)
+        syncStreamWatchTimer(on: runLoop, needed: !watches.isEmpty)
     }
 
-    /// The reconcile runs on the reader's own run loop, beside the
-    /// manager's callbacks, so the entries stay single-threaded.
-    private func scheduleReconcile(on runLoop: CFRunLoop) {
-        let firstFire = CFAbsoluteTimeGetCurrent() + Self.reconcileSeconds
-        let timer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, firstFire, Self.reconcileSeconds, 0, 0) { [weak self] _ in
-            self?.reconcile()
+    private func syncStreamWatchTimer(on runLoop: CFRunLoop, needed: Bool) {
+        if needed {
+            guard streamWatchTimer == nil else { return }
+            let firstFire = CFAbsoluteTimeGetCurrent() + Self.streamWatchSeconds
+            let timer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, firstFire, Self.streamWatchSeconds, 0, 0) { [weak self] _ in
+                self?.tickStreams()
+            }
+            if let timer {
+                CFRunLoopTimerSetTolerance(timer, 0.05)
+                CFRunLoopAddTimer(runLoop, timer, .defaultMode)
+                streamWatchTimer = timer
+            }
+        } else if let timer = streamWatchTimer {
+            CFRunLoopTimerInvalidate(timer)
+            streamWatchTimer = nil
         }
-        CFRunLoopAddTimer(runLoop, timer, .defaultMode)
+    }
+
+    private func syncReconcileTimer(on runLoop: CFRunLoop, needed: Bool) {
+        if needed {
+            guard reconcileTimer == nil else { return }
+            let firstFire = CFAbsoluteTimeGetCurrent() + Self.reconcileSeconds
+            let timer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, firstFire, Self.reconcileSeconds, 0, 0) { [weak self] _ in
+                self?.reconcile()
+            }
+            if let timer {
+                CFRunLoopTimerSetTolerance(timer, 0.25)
+                CFRunLoopAddTimer(runLoop, timer, .defaultMode)
+                reconcileTimer = timer
+            }
+        } else if let timer = reconcileTimer {
+            CFRunLoopTimerInvalidate(timer)
+            reconcileTimer = nil
+        }
     }
 
     private func perform(_ work: @escaping () -> Void) {
@@ -252,6 +280,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         guard waitsForAClaim || open(device, lane: lane) else { return }
         entries.file(registryId, Entry(device: device, lane: lane))
         startWatching(lane)
+        syncTimers()
         events.arrived(HidPadArrival(slotId: slotId, lane: lane, probe: .live(device)))
     }
 
@@ -400,6 +429,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
 
     private func end(_ entry: Entry) {
         close(entry)
+        syncTimers()
         events?.removed(entry.lane.slotId)
     }
 
@@ -413,6 +443,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private func releaseOnThread(_ slotId: String) {
         guard let entry = entries.release(where: { $0.lane.slotId == slotId }) else { return }
         close(entry)
+        syncTimers()
     }
 
     /// An opt-in lane no claim opened has nothing to close.

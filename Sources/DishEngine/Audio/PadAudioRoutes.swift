@@ -66,29 +66,64 @@ func padAudioRoute(for pad: AudioRouteCandidate, among pads: [AudioRouteCandidat
 }
 
 /// The HAL's pad audio functions, re-read whenever the device list changes.
-/// `refresh` is the one reader; the listener only triggers it.
+/// `refresh` is the one reader; the listener only triggers it. In production
+/// (`asyncEnumeration: true`), CoreAudio HAL queries run off `@MainActor` on a
+/// utility queue so launch and device hot-plug never block the UI thread.
 @MainActor
 package final class PadAudioFunctionSource: StateSource<[PadAudioFunction]> {
 
-    private let read: () -> [AudioDeviceFacts]
-    private var listening = false
+    private let syncRead: (() -> [AudioDeviceFacts])?
+    private let asyncRead: (@Sendable () -> [AudioDeviceFacts])?
+    private let queue = DispatchQueue(label: "com.tinkernorth.dish.audio-devices", qos: .utility)
+    private var listenerBlock: AudioObjectPropertyListenerBlock?
+    private var refreshGeneration = 0
 
-    /// `read` defaults to the HAL; tests inject their own device lists.
+    /// Synchronous initializer used by tests injecting fake device lists.
     package init(read: @escaping () -> [AudioDeviceFacts] = CoreAudioDeviceCatalog.devices) {
-        self.read = read
+        syncRead = read
+        asyncRead = nil
         super.init(initial: padAudioFunctions(in: read()))
     }
 
+    /// Background-enumerating initializer used in production so CoreAudio HAL
+    /// queries never block `@MainActor` during launch or device hot-plug.
+    package init(asyncRead: @escaping @Sendable () -> [AudioDeviceFacts]) {
+        syncRead = nil
+        self.asyncRead = asyncRead
+        super.init(initial: [])
+    }
+
     package func refresh() {
-        setState(padAudioFunctions(in: read()))
+        if let syncRead {
+            setState(padAudioFunctions(in: syncRead()))
+        } else {
+            refreshInBackground()
+        }
     }
 
     override package func start() {
         listen()
+        if asyncRead != nil {
+            refreshInBackground()
+        }
     }
 
     override package func stop() {
+        refreshGeneration &+= 1
         unlisten()
+    }
+
+    private func refreshInBackground() {
+        guard let reader = asyncRead else { return }
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
+        queue.async { [weak self] in
+            let functions = padAudioFunctions(in: reader())
+            Task { @MainActor [weak self] in
+                guard let self, refreshGeneration == generation else { return }
+                setState(functions)
+            }
+        }
     }
 
     private var devicesAddress = AudioObjectPropertyAddress(
@@ -98,19 +133,29 @@ package final class PadAudioFunctionSource: StateSource<[PadAudioFunction]> {
     )
 
     private func listen() {
-        guard !listening else { return }
-        listening = AudioObjectAddPropertyListenerBlock(
+        guard listenerBlock == nil else { return }
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        let status = AudioObjectAddPropertyListenerBlock(
             AudioObjectID(kAudioObjectSystemObject),
             &devicesAddress,
-            .main
-        ) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.refresh() }
-        } == noErr
+            .main,
+            block
+        )
+        if status == noErr {
+            listenerBlock = block
+        }
     }
 
     private func unlisten() {
-        guard listening else { return }
-        AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, .main) { _, _ in }
-        listening = false
+        guard let block = listenerBlock else { return }
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &devicesAddress,
+            .main,
+            block
+        )
+        listenerBlock = nil
     }
 }

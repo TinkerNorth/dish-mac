@@ -32,6 +32,8 @@ final class LockLawTests: XCTestCase {
         XCTAssertGreaterThan(run.xusbArrivals, 0, "the XUSB pad's reports reached the satellite")
         XCTAssertGreaterThan(run.feedback.rumble, 0, "rumble reached the actuators")
         XCTAssertGreaterThan(run.feedback.lightbar, 0, "the light bar reached the actuators")
+        XCTAssertGreaterThan(run.feedback.speakerAudio, 0, "speaker audio reached the lock-free pad audio table")
+        XCTAssertGreaterThan(run.feedback.hapticAudio, 0, "haptic audio reached the lock-free pad audio table")
         XCTAssertGreaterThan(run.tallied, 0, "the main actor read the tally")
         let snapshot = run.snapshot
         expectExactly("Input may acquire", observed: snapshot.acquired(by: .input), listed: LockLaws.inputMayAcquire)
@@ -242,12 +244,18 @@ final class LockLawTests: XCTestCase {
     }
 
     private func startFeedbackSender(_ satellite: LoopbackSatellite, controllerIndex: UInt8, group: DispatchGroup) {
+        let opusPayload = Data([0xF8, 0xFF, 0xFE, 0x01, 0x02, 0x03])
         group.enter()
         startThread {
             for tick in 0 ..< LockLawRun.rumbleTicks {
                 satellite.sendRumble(controllerIndex: controllerIndex, strong: 30000, weak: 10000, durationMs: 100)
                 if tick % LockLawRun.lightbarEvery == 0 {
                     satellite.sendLightbar(controllerIndex: controllerIndex, red: 0, green: 64, blue: 255)
+                }
+                if tick % 2 == 0 {
+                    let seq = UInt16(truncatingIfNeeded: tick / 2)
+                    satellite.sendSpeakerAudio(controllerIndex: controllerIndex, seq: seq, opus: opusPayload)
+                    satellite.sendHapticAudio(controllerIndex: controllerIndex, seq: seq, opus: opusPayload)
                 }
                 Thread.sleep(forTimeInterval: LockLawRun.rumbleSeconds)
             }
@@ -303,8 +311,7 @@ private enum MoonlightLockLaws {
     static let inputMayAcquire: [String: Allowance] = [
         "moonlight.padLink": .debt,
         // ENet bookkeeping only: the report is sealed before it and only framed and tracked under it.
-        "moonlight.session": .byDesign,
-        "moonlight.transport": .debt
+        "moonlight.session": .byDesign
     ]
 
     static let moonlightUdpMayAcquire: [String: Allowance] = [
@@ -314,7 +321,6 @@ private enum MoonlightLockLaws {
         "moonlight.rumbleMixes": .debt,
         // ENet bookkeeping only: the acknowledgements and the payloads come out under it, the open is after it.
         "moonlight.session": .byDesign,
-        "moonlight.transport": .debt,
         "routing.table": .debt
     ]
 

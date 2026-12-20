@@ -91,7 +91,6 @@ final class HomeMappersTests: XCTestCase {
             address: "192.0.2.10",
             live: .connected,
             boundSlotId: "pad",
-            latencyMs: 2.0,
             compat: .current,
             kind: .satellite,
             boundSlotIds: ["pad"],

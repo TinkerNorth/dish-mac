@@ -4,14 +4,9 @@
 import DishEngine
 import SwiftUI
 
-// Three indeterminate progress indicators from the brand's loader spec
-// (`LoaderSpinner`, `LoaderDots`, `LoaderBar`). The proportions and timings
-// follow the spec; the colour is the UI accent.
-//
-//   · `DishSpinner` for short, bounded waits (network calls, scans).
-//   · `DishDots` for "thinking" states.
-//   · `DishBar` for whole-area loading.
-//   · `DishCrawl` for a pattern that walks while something is under way.
+extension EnvironmentValues {
+    @Entry var dishAnimationsPaused = false
+}
 
 /// A rotating arc on a 64-unit canvas: the stroke is 6/64 of the size, the
 /// arc covers 50/138 of the ring, and one turn takes 1.2 s.
@@ -19,7 +14,12 @@ struct DishSpinner: View {
 
     var size: CGFloat = 16
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dishAnimationsPaused) private var animationsPaused
     @State private var rotate = false
+
+    private var shouldAnimate: Bool {
+        !reduceMotion && !animationsPaused
+    }
 
     var body: some View {
         let stroke = size * (6.0 / 64.0)
@@ -30,17 +30,15 @@ struct DishSpinner: View {
             Circle()
                 .trim(from: 0, to: arcFraction)
                 .stroke(DishTheme.primary, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                .rotationEffect(.degrees(reduceMotion ? -90 : (rotate ? 360 : 0)))
-                .animation(reduceMotion ? nil : .linear(duration: 1.2).repeatForever(autoreverses: false), value: rotate)
+                .rotationEffect(.degrees(shouldAnimate ? (rotate ? 360 : 0) : -90))
+                .animation(shouldAnimate ? .linear(duration: 1.2).repeatForever(autoreverses: false) : nil, value: rotate)
         }
         .frame(width: size, height: size)
         .onAppear {
-            if !reduceMotion {
-                rotate = true
-            }
+            rotate = shouldAnimate
         }
-        .onChange(of: reduceMotion) { _, reduced in
-            rotate = !reduced
+        .onChange(of: shouldAnimate) { _, active in
+            rotate = active
         }
         .accessibilityLabel(L10n.app.loading)
     }
@@ -51,11 +49,17 @@ struct DishSpinner: View {
 struct DishDots: View {
 
     var size: CGFloat = 16
+    var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dishAnimationsPaused) private var animationsPaused
+
+    private var isPaused: Bool {
+        paused || reduceMotion || animationsPaused
+    }
 
     var body: some View {
         Group {
-            if reduceMotion {
+            if isPaused {
                 staticDots
             } else {
                 animatedDots
@@ -79,7 +83,7 @@ struct DishDots: View {
     }
 
     private var animatedDots: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isPaused)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let scale = size / 64.0
             HStack(spacing: scale * 6.0) {
@@ -104,7 +108,13 @@ struct DishDots: View {
 struct DishBar: View {
 
     var width: CGFloat = 240
+    var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dishAnimationsPaused) private var animationsPaused
+
+    private var isPaused: Bool {
+        paused || reduceMotion || animationsPaused
+    }
 
     private var height: CGFloat {
         width * (16.0 / 240.0)
@@ -120,10 +130,10 @@ struct DishBar: View {
 
     var body: some View {
         Group {
-            if reduceMotion {
+            if isPaused {
                 barTrack(offset: (width - sliderWidth) / 2)
             } else {
-                TimelineView(.animation) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isPaused)) { timeline in
                     let now = timeline.date.timeIntervalSinceReferenceDate
                     let phase = CGFloat(now.truncatingRemainder(dividingBy: 1.4) / 1.4)
                     let offset = -sliderWidth + (width + sliderWidth) * phase
@@ -158,15 +168,20 @@ struct DishCrawl<Content: View>: View {
     var periodSeconds = 1.2
     @ViewBuilder let content: (CGFloat) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dishAnimationsPaused) private var animationsPaused
+
+    private var isPaused: Bool {
+        !running || reduceMotion || animationsPaused
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: !running || reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isPaused)) { timeline in
             content(share(at: timeline.date.timeIntervalSinceReferenceDate))
         }
     }
 
     private func share(at seconds: TimeInterval) -> CGFloat {
-        guard running, !reduceMotion else { return 0 }
+        guard !isPaused else { return 0 }
         return CGFloat(seconds.truncatingRemainder(dividingBy: periodSeconds) / periodSeconds)
     }
 }

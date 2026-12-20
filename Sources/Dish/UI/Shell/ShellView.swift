@@ -12,8 +12,8 @@ struct ShellView: View {
     @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
     @SceneStorage("dish.rootDestination") private var storedDestination = Destination.home.rawValue
-    /// The bundled third-party notice, read once at launch.
-    let licenseNotice: String?
+    /// Deferred loader for the bundled third-party notice, read only when `LicensesPage` opens.
+    let loadLicenseNotice: () -> String?
 
     private let words = L10n.app
 
@@ -94,7 +94,7 @@ struct ShellView: View {
                 }
                 if let pill = state.pill {
                     ToolbarItem(placement: .automatic) {
-                        StreamingPill(state: pill, actions: headerActions)
+                        LiveStreamingPillLeaf(baseState: pill, actions: headerActions)
                     }
                 }
                 if let mic = state.mic {
@@ -151,7 +151,7 @@ struct ShellView: View {
     }
 
     private var licensesState: LicensesPageState {
-        licensesPageState(notice: licenseNotice, appVersion: model.shellChromeFacts.update.currentVersion)
+        licensesPageState(notice: loadLicenseNotice(), appVersion: model.shellChromeFacts.update.currentVersion)
     }
 
     private func updateWindowWidth(_ width: CGFloat) {

@@ -75,4 +75,27 @@ final class AppKitLifecycleTests: XCTestCase {
         application.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         XCTAssertEqual(didBecomeActive(), 1)
     }
+
+    @MainActor
+    func testDidMiniaturizeSkipsWhenAnotherMainWindowRemainsVisible() {
+        @MainActor
+        final class VisibilityFlag {
+            var visible = true
+        }
+        let application = NotificationCenter()
+        let flag = VisibilityFlag()
+        let signals = appKitLifecycleSignals(
+            workspace: workspace,
+            application: application,
+            hasVisibleMainWindow: { flag.visible }
+        )
+        let miniaturized = count(signals.didMiniaturize)
+
+        application.post(name: NSWindow.didMiniaturizeNotification, object: nil)
+        XCTAssertEqual(miniaturized(), 0, "another visible main window keeps the app active")
+
+        flag.visible = false
+        application.post(name: NSWindow.didMiniaturizeNotification, object: nil)
+        XCTAssertEqual(miniaturized(), 1, "fires once no visible main window remains")
+    }
 }

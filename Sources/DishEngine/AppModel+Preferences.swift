@@ -137,48 +137,86 @@ package extension AppModel {
 extension AppModel {
 
     func observePreferences() {
-        shellFacts.preferences.crashUploadPossible = crashReporting.uploadPossible
+        preferenceFacts.crashUploadPossible = crashReporting.uploadPossible
         observePreferenceStores()
         settings.changes
             .prepend(())
             .sink { [weak self] in self?.refreshLightbar() }
             .store(in: &cancellables)
         updates.clock.statePublisher
-            .sink { [weak self] time in self?.shellFacts.updateClock = time }
+            .sink { [weak self] time in
+                guard let self, updateClockFacts != time else { return }
+                updateClockFacts = time
+            }
             .store(in: &cancellables)
     }
 
     private func observePreferenceStores() {
+        observeAppearancePreferences()
+        observeBehaviorPreferences()
+    }
+
+    private func observeAppearancePreferences() {
         device.statePublisher
             .sink { [weak self] name in
-                self?.shellFacts.preferences.deviceName = name
-                self?.wifi.deviceName = name
+                guard let self else { return }
+                if preferenceFacts.deviceName != name {
+                    preferenceFacts.deviceName = name
+                }
+                wifi.deviceName = name
             }
             .store(in: &cancellables)
         textSize.statePublisher
-            .sink { [weak self] size in self?.shellFacts.preferences.textSize = size }
+            .sink { [weak self] size in
+                guard let self, preferenceFacts.textSize != size else { return }
+                preferenceFacts.textSize = size
+            }
             .store(in: &cancellables)
         theme.statePublisher
-            .sink { [weak self] mode in self?.shellFacts.preferences.theme = mode }
-            .store(in: &cancellables)
-        background.statePublisher
-            .sink { [weak self] state in self?.shellFacts.preferences.runInBackground = state.runInBackground }
+            .sink { [weak self] mode in
+                guard let self, preferenceFacts.theme != mode else { return }
+                preferenceFacts.theme = mode
+            }
             .store(in: &cancellables)
         menuBar.statePublisher
-            .sink { [weak self] visible in self?.shellFacts.preferences.showInMenuBar = visible }
+            .sink { [weak self] visible in
+                guard let self, preferenceFacts.showInMenuBar != visible else { return }
+                preferenceFacts.showInMenuBar = visible
+            }
+            .store(in: &cancellables)
+    }
+
+    private func observeBehaviorPreferences() {
+        background.statePublisher
+            .sink { [weak self] state in
+                guard let self, preferenceFacts.runInBackground != state.runInBackground else { return }
+                preferenceFacts.runInBackground = state.runInBackground
+            }
             .store(in: &cancellables)
         keepAwake.statePublisher
-            .sink { [weak self] state in self?.shellFacts.preferences.keepAwake = state }
+            .sink { [weak self] state in
+                guard let self, preferenceFacts.keepAwake != state else { return }
+                preferenceFacts.keepAwake = state
+            }
             .store(in: &cancellables)
         crashReporting.statePublisher
-            .sink { [weak self] shared in self?.shellFacts.preferences.crashReportsShared = shared }
+            .sink { [weak self] shared in
+                guard let self, preferenceFacts.crashReportsShared != shared else { return }
+                preferenceFacts.crashReportsShared = shared
+            }
             .store(in: &cancellables)
         updatePreferences.statePublisher
-            .sink { [weak self] state in self?.shellFacts.preferences.updateChecksEnabled = state.checksEnabled }
+            .sink { [weak self] state in
+                guard let self, preferenceFacts.updateChecksEnabled != state.checksEnabled else { return }
+                preferenceFacts.updateChecksEnabled = state.checksEnabled
+            }
             .store(in: &cancellables)
     }
 
     private func refreshLightbar() {
-        shellFacts.preferences.lightbar = settings.lightbarMode
+        let mode = settings.lightbarMode
+        if preferenceFacts.lightbar != mode {
+            preferenceFacts.lightbar = mode
+        }
     }
 }

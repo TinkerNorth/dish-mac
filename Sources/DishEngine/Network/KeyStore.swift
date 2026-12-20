@@ -20,6 +20,22 @@ import Security
 /// pairing keys through `PairingKeyReader`'s queue, TLS delegates verify cert
 /// pins on `URLSession` / `NWConnection` queues, the store writes on the main
 /// actor, and tests call from XCTest queues.
+/// Result of a backing Keychain/KeyStore read so callers can distinguish
+/// confirmed absence (`errSecItemNotFound`, safe to negative-cache) from
+/// transient failures (e.g. `errSecInteractionNotAllowed`, must NOT cache).
+enum KeyStoreReadResult: Equatable, Sendable {
+    case found(String)
+    case notFound
+    case transientError
+
+    var value: String? {
+        switch self {
+        case let .found(hex): hex
+        case .notFound, .transientError: nil
+        }
+    }
+}
+
 protocol KeyStore: Sendable {
     /// The stored key, or nil when absent (or unreadable).
     func pairingKeyHex(for id: String) -> String?
@@ -34,6 +50,8 @@ protocol KeyStore: Sendable {
     /// The stored TOFU TLS certificate fingerprint (SHA-256 hex), or nil when
     /// absent (or unreadable).
     func certPin(for host: String) -> String?
+    /// Typed cert-pin read distinguishing confirmed absence from transient IPC errors.
+    func certPinResult(for host: String) -> KeyStoreReadResult
     /// Persist (insert or replace) a TOFU cert pin. Returns false when the
     /// backing store refused the write — callers that DELETE a fallback copy
     /// must only do so on success.
@@ -41,6 +59,12 @@ protocol KeyStore: Sendable {
     func setCertPin(_ fingerprintHex: String, for host: String) -> Bool
     /// Drop a TOFU cert pin. Removing an absent pin is a no-op.
     func removeCertPin(for host: String)
+}
+
+extension KeyStore {
+    func certPinResult(for host: String) -> KeyStoreReadResult {
+        certPin(for: host).map(KeyStoreReadResult.found) ?? .notFound
+    }
 }
 
 /// Keychain-backed production store: one `kSecClassGenericPassword` item per
@@ -71,7 +95,11 @@ final class KeychainKeyStore: KeyStore {
     }
 
     func certPin(for host: String) -> String? {
-        readValue(service: Self.certPinService, account: host)
+        certPinResult(for: host).value
+    }
+
+    func certPinResult(for host: String) -> KeyStoreReadResult {
+        readResult(service: Self.certPinService, account: host)
     }
 
     @discardableResult
@@ -88,20 +116,25 @@ final class KeychainKeyStore: KeyStore {
     }
 
     private func readValue(service: String, account: String) -> String? {
+        readResult(service: service, account: account).value
+    }
+
+    private func readResult(service: String, account: String) -> KeyStoreReadResult {
         var query = baseQuery(service: service, account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound {
+            return .notFound
+        }
         guard status == errSecSuccess else {
-            if status != errSecItemNotFound {
-                Self.log.error("keychain read failed (\(status, privacy: .public))")
-            }
-            return nil
+            Self.log.error("keychain read failed (\(status, privacy: .public))")
+            return .transientError
         }
         guard let data = item as? Data, let value = String(data: data, encoding: .utf8),
-              !value.isEmpty else { return nil }
-        return value
+              !value.isEmpty else { return .notFound }
+        return .found(value)
     }
 
     @discardableResult

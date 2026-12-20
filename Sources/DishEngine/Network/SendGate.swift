@@ -7,35 +7,40 @@ import DishAtomics
 import DishCore
 import Foundation
 
-/// The satellite session's send gate: a 32-bit flag one sender holds at a
-/// time, taken with a compare-exchange and yielded on while another holds
-/// it, the satellite's counter-order rule. A holder claims a counter, seals
-/// and sends, so the session's datagrams leave in counter order; a re-key and
-/// a socket change hold it too. Nothing waits on it in the kernel.
+/// The satellite session's send gate: a priority-inheriting Darwin unfair lock
+/// one sender holds from claiming its counter to its non-blocking `sendto`,
+/// upholding the satellite's strict monotonic counter-order rule without a
+/// userspace `sched_yield()` spinlock. A re-key and a socket change hold it
+/// too so no send seals under a retiring key or writes to a closing fd.
 final class SendGate: @unchecked Sendable {
-    private let flag = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+    private let unfairLock = UnsafeMutablePointer<os_unfair_lock_s>.allocate(capacity: 1)
+    private let held = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
 
     init() {
-        flag.initialize(to: 0)
+        unfairLock.initialize(to: os_unfair_lock_s())
+        held.initialize(to: 0)
     }
 
     deinit {
-        flag.deallocate()
+        unfairLock.deinitialize(count: 1)
+        unfairLock.deallocate()
+        held.deinitialize(count: 1)
+        held.deallocate()
     }
 
     func take() {
-        while !dish_atomic_compare_exchange_i32(flag, 0, 1) {
-            sched_yield()
-        }
+        os_unfair_lock_lock(unfairLock)
+        dish_atomic_store_i32(held, 1)
     }
 
     func release() {
-        dish_atomic_store_i32(flag, 0)
+        dish_atomic_store_i32(held, 0)
+        os_unfair_lock_unlock(unfairLock)
     }
 
     /// Whether a sender holds it now; a snapshot, for the tests.
     var isTaken: Bool {
-        dish_atomic_load_relaxed_i32(flag) != 0
+        dish_atomic_load_relaxed_i32(held) != 0
     }
 
     func hold<T>(_ body: () throws -> T) rethrows -> T {

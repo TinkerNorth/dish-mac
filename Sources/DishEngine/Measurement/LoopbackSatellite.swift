@@ -89,6 +89,16 @@ package final class LoopbackSatellite: @unchecked Sendable {
         downlink.send(fd: fd, msgType: ProtocolConstants.msgLightbar, payload: payload, key: key, token: token)
     }
 
+    package func sendSpeakerAudio(controllerIndex: UInt8, seq: UInt16, opus: Data) {
+        let payload = Data([controllerIndex] + bigEndian(seq)) + opus
+        downlink.send(fd: fd, msgType: ProtocolConstants.msgSpeakerAudio, payload: payload, key: key, token: token)
+    }
+
+    package func sendHapticAudio(controllerIndex: UInt8, seq: UInt16, opus: Data) {
+        let payload = Data([controllerIndex] + bigEndian(seq)) + opus
+        downlink.send(fd: fd, msgType: ProtocolConstants.msgHapticAudio, payload: payload, key: key, token: token)
+    }
+
     private func receiveLoop() {
         var buffer = [UInt8](repeating: 0, count: ProtocolConstants.udpDatagramMaxBytes)
         while receiving.get() {

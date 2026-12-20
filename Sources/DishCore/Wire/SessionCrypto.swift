@@ -117,6 +117,7 @@ public enum SessionCrypto {
     /// and the AAD are built on the stack, so CryptoKit's sealed box is the
     /// only allocation. `box` may hold the plaintext itself: CryptoKit has
     /// read it before the first byte is written back.
+    @inlinable
     public static func seal(
         _ plaintext: UnsafeRawBufferPointer,
         into box: UnsafeMutableRawBufferPointer,
@@ -157,6 +158,7 @@ public enum SessionCrypto {
     /// its buffer: the nonce and the AAD are built on the stack, so the
     /// copy CryptoKit makes and the plaintext it returns are the only
     /// allocations.
+    @inlinable
     public static func open(
         boxBytes box: UnsafeRawBufferPointer,
         key: SymmetricKey,
@@ -213,6 +215,7 @@ public enum SessionCrypto {
 
     /// The same nonce as three words whose bytes lie in wire order: the
     /// direction byte first, seven zeros, then the counter big-endian.
+    @usableFromInline
     static func nonceWords(direction: WireDirection, counter: UInt32) -> (UInt32, UInt32, UInt32) {
         (UInt32(direction.rawValue).littleEndian, 0, counter.bigEndian)
     }

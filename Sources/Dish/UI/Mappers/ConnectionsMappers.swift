@@ -96,32 +96,38 @@ struct ConnectionsPageState: Equatable {
 }
 
 func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> ConnectionsPageState {
+    PerfSignposts.withInterval("Mapper.ConnectionsPage") {
+        buildConnectionsPageState(inputs, words: words)
+    }
+}
+
+private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n) -> ConnectionsPageState {
     let facts = inputs.facts
-    let allPaired = connectionsPcCards(inputs.connections, inputs: inputs, words: words)
-    let allFound = connectionsPcCards(unifiedDiscoveredSummaries(inputs), inputs: inputs, words: words)
+    let discoveredSummaries = unifiedDiscoveredSummaries(inputs)
     let query = inputs.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    let paired = filterPcCards(allPaired, query: query)
-    let found = filterPcCards(allFound, query: query)
+    let isFiltering = !query.isEmpty
+    let slotsById = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    let paired = mappedPcCards(inputs.connections, query: query, slotsById: slotsById, facts: facts, words: words)
+    let found = mappedPcCards(discoveredSummaries, query: query, slotsById: slotsById, facts: facts, words: words)
     let anyScanning = facts.scanning || facts.moonlight.scanning
-    let isSearching = facts.localNetworkPrimed && !facts.localNetworkDenied && (anyScanning || facts.discoveryActive)
-    let blocker = connectionsBlocker(facts, hasFound: !allFound.isEmpty, words: words)
+    let permitted = facts.localNetworkPrimed && !facts.localNetworkDenied
+    let blocker = connectionsBlocker(facts, hasFound: !discoveredSummaries.isEmpty, words: words)
     let pin = activeMoonlightPin(inputs.moonlightPin, words: words)
     let pairedIds = Set(paired.map(\.id))
     let foundIds = Set(found.map(\.id))
-    let isFiltering = !query.isEmpty
     let foundOptions = FoundSectionOptions(
         hasPaired: !paired.isEmpty,
         blocker: blocker,
-        isSearching: isSearching,
+        isSearching: permitted && anyScanning,
         isFiltering: isFiltering,
         pairing: inputs.openPairing,
         pin: pin
     )
     let zeroCanvas = isFiltering ? nil : zeroStateCanvas(
-        pairedEmpty: allPaired.isEmpty,
-        foundEmpty: allFound.isEmpty,
+        pairedEmpty: inputs.connections.isEmpty,
+        foundEmpty: discoveredSummaries.isEmpty,
         blocker: blocker,
-        isSearching: isSearching,
+        isSearching: permitted && (anyScanning || facts.discoveryActive),
         words: words
     )
     return ConnectionsPageState(
@@ -176,15 +182,48 @@ func filterPcCards(_ cards: [HomePcCardModel], query: String) -> [HomePcCardMode
     }
 }
 
+private func mappedPcCards(
+    _ summaries: [ConnectionSummary],
+    query: String,
+    slotsById: [String: String],
+    facts: ConnectionsFacts,
+    words: L10n
+) -> [HomePcCardModel] {
+    let matched = query.isEmpty ? summaries : filterSummaries(summaries, query: query, facts: facts, words: words)
+    return connectionsPcCards(matched, slotsById: slotsById, facts: facts, words: words)
+}
+
+private func filterSummaries(
+    _ summaries: [ConnectionSummary],
+    query: String,
+    facts: ConnectionsFacts,
+    words: L10n
+) -> [ConnectionSummary] {
+    summaries.filter { summary in
+        let kindLabel = summary.kind == .moonlight ? words.moonlightHost : words.satellite
+        if connectionTitle(summary).localizedCaseInsensitiveContains(query)
+            || summary.address.localizedCaseInsensitiveContains(query)
+            || kindLabel.localizedCaseInsensitiveContains(query)
+        {
+            return true
+        }
+        let pairing = facts.pairingInFlight.contains(summary.id)
+            || facts.moonlight.pairingInFlight.contains(summary.id)
+        return pcCardStatusText(summary, pairingInFlight: pairing, words: words)
+            .localizedCaseInsensitiveContains(query)
+    }
+}
+
 private func connectionsPcCards(
     _ summaries: [ConnectionSummary],
-    inputs: ConnectionsInputs,
+    slotsById: [String: String],
+    facts: ConnectionsFacts,
     words: L10n
 ) -> [HomePcCardModel] {
     summaries.map { summary in
-        let pairing = inputs.facts.pairingInFlight.contains(summary.id)
-            || inputs.facts.moonlight.pairingInFlight.contains(summary.id)
-        return homePcCardModel(summary, slots: inputs.slots, pairingInFlight: pairing, words: words)
+        let pairing = facts.pairingInFlight.contains(summary.id)
+            || facts.moonlight.pairingInFlight.contains(summary.id)
+        return homePcCardModel(summary, slotsById: slotsById, pairingInFlight: pairing, words: words)
     }
 }
 

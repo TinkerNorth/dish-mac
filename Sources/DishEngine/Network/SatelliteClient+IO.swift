@@ -27,20 +27,61 @@ extension SatelliteClient {
     /// socket buffer under Wi-Fi power-save drops the datagram rather than
     /// stalling the GameController callback thread — every stream is
     /// loss-safe.
+    /// Stack-promoted fast-path scratch ceiling (well under Swift's 1,024 B
+    /// stack-promotion threshold): covers all input (45 B), motion (45 B),
+    /// touchpad (47 B), battery (31 B), heartbeat (28 B), and typical Opus
+    /// frames with zero `_swift_slowAlloc` heap allocation.
+    private static let stackScratchBytes = 256
+
     func sendEncrypted(msgType: UInt16, payloadCount: Int, encode: (UnsafeMutableRawBufferPointer) -> Void) {
+        guard isOpen, payloadCount >= 0 else { return }
         let innerCount = ProtocolConstants.innerHeaderSize + payloadCount
         let datagramCount = ProtocolConstants.headerSize + innerCount + ProtocolConstants.authTagSize
-        guard isOpen, datagramCount <= ProtocolConstants.udpDatagramMaxBytes else { return }
-        withUnsafeTemporaryAllocation(byteCount: ProtocolConstants.udpDatagramMaxBytes, alignment: 16) { scratch in
-            let datagram = UnsafeMutableRawBufferPointer(rebasing: scratch[..<datagramCount])
-            let inner = UnsafeMutableRawBufferPointer(
-                rebasing: datagram[ProtocolConstants.headerSize ..< ProtocolConstants.headerSize + innerCount]
+        guard datagramCount <= ProtocolConstants.udpDatagramMaxBytes else { return }
+        if datagramCount <= Self.stackScratchBytes {
+            withUnsafeTemporaryAllocation(byteCount: Self.stackScratchBytes, alignment: 16) { scratch in
+                let datagram = UnsafeMutableRawBufferPointer(rebasing: scratch[..<datagramCount])
+                encodeAndDispatch(datagram: datagram, msgType: msgType, payloadCount: payloadCount, innerCount: innerCount, encode: encode)
+            }
+        } else {
+            sendEncryptedLarge(
+                datagramCount: datagramCount,
+                msgType: msgType,
+                payloadCount: payloadCount,
+                innerCount: innerCount,
+                encode: encode
             )
-            PacketCodec.writeInnerHeader(msgType: msgType, payloadCount: payloadCount, into: inner)
-            encode(UnsafeMutableRawBufferPointer(rebasing: inner[ProtocolConstants.innerHeaderSize...]))
-            gate.hold { sealAndSend(datagram, innerCount: innerCount) }
-            tally.sent(msgType)
         }
+    }
+
+    @inline(never)
+    private func sendEncryptedLarge(
+        datagramCount: Int,
+        msgType: UInt16,
+        payloadCount: Int,
+        innerCount: Int,
+        encode: (UnsafeMutableRawBufferPointer) -> Void
+    ) {
+        withUnsafeTemporaryAllocation(byteCount: datagramCount, alignment: 16) { scratch in
+            let datagram = UnsafeMutableRawBufferPointer(rebasing: scratch[..<datagramCount])
+            encodeAndDispatch(datagram: datagram, msgType: msgType, payloadCount: payloadCount, innerCount: innerCount, encode: encode)
+        }
+    }
+
+    private func encodeAndDispatch(
+        datagram: UnsafeMutableRawBufferPointer,
+        msgType: UInt16,
+        payloadCount: Int,
+        innerCount: Int,
+        encode: (UnsafeMutableRawBufferPointer) -> Void
+    ) {
+        let inner = UnsafeMutableRawBufferPointer(
+            rebasing: datagram[ProtocolConstants.headerSize ..< ProtocolConstants.headerSize + innerCount]
+        )
+        PacketCodec.writeInnerHeader(msgType: msgType, payloadCount: payloadCount, into: inner)
+        encode(UnsafeMutableRawBufferPointer(rebasing: inner[ProtocolConstants.innerHeaderSize...]))
+        gate.hold { sealAndSend(datagram, innerCount: innerCount) }
+        tally.sent(msgType)
     }
 
     /// The caller holds the gate, from the counter's claim to the `sendto`,
@@ -128,53 +169,122 @@ extension SatelliteClient {
     // MARK: - Receive loop
 
     func startReceiveLoop() {
-        if ackRunning.get() {
+        if ackRunning.getAndSet(true) {
             return
         }
-        ackRunning.set(true)
+        drainWakePipe()
         let drained = receiveDrained
         drained.enter()
         ackQueue.async { [weak self] in
             defer { drained.leave() }
             while let self, ackRunning.get() {
-                receiveOne()
+                if !receiveOne() {
+                    break
+                }
             }
         }
     }
 
-    /// Stop the loop and JOIN it (bounded by the 500 ms recv timeout) so the
-    /// fd can close without racing a blocked `recvfrom` onto a reused fd.
+    /// Stop the loop, wake `poll()` immediately via the self-pipe, and join it
+    /// so the fd closes cleanly in sub-millisecond time without blocking
+    /// `@MainActor` for 500 ms. Skips the group wait when invoked from inside
+    /// `ackQueue` itself (e.g. `deinit` as the last reference drops on `ackQueue`),
+    /// while always joining from external callers so concurrent `closeSocket()`
+    /// calls never close `fd` while `poll()` is still active.
     func stopReceiveLoop() {
-        if !ackRunning.get() {
-            return
+        if ackRunning.getAndSet(false) {
+            signalWakePipe()
         }
-        ackRunning.set(false)
-        blockingRegion("satellite.receiveJoin")
-        _ = receiveDrained.wait(timeout: .now() + 1.0)
+        if DispatchQueue.getSpecific(key: ackQueueKey) == nil {
+            blockingRegion("satellite.receiveJoin")
+            _ = receiveDrained.wait(timeout: .now() + 1.0)
+            drainWakePipe()
+        }
+    }
+
+    private func signalWakePipe() {
+        guard wakeWriteFd >= 0 else { return }
+        var wake: UInt8 = 1
+        _ = Darwin.write(wakeWriteFd, &wake, 1)
+    }
+
+    private func drainWakePipe() {
+        guard wakeReadFd >= 0 else { return }
+        var byte: UInt8 = 0
+        while Darwin.read(wakeReadFd, &byte, 1) > 0 {}
+    }
+
+    private enum PollOutcome {
+        case datagram
+        case idle
+        case stop
     }
 
     /// One datagram into the loop's own buffer, at the contract's ceiling:
     /// `recvfrom` truncates to the buffer, and a truncated audio ciphertext
     /// fails the AEAD, so a shorter buffer drops every full-size speaker
-    /// frame in silence.
-    private func receiveOne() {
+    /// frame in silence. Uses `poll()` with the wake pipe so `stopReceiveLoop`
+    /// wakes immediately. Returns false when the loop should exit.
+    private func receiveOne() -> Bool {
         let fd = receiveFd
         if fd < 0 {
-            return
+            return false
+        }
+        blockingRegion("satellite.recvfrom")
+        if wakeReadFd >= 0 {
+            switch waitForDatagramOrWake(socketFd: fd) {
+            case .datagram: break
+            case .idle: return true
+            case .stop: return false
+            }
         }
         let buffer = receiveBuffer
         var from = sockaddr_in()
         var fl = socklen_t(MemoryLayout<sockaddr_in>.size)
-        blockingRegion("satellite.recvfrom")
+        let flags: Int32 = wakeReadFd >= 0 ? MSG_DONTWAIT : 0
         let bytesRead = withUnsafeMutablePointer(to: &from) { fp in
             fp.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                Darwin.recvfrom(fd, buffer.baseAddress, buffer.count, 0, sa, &fl)
+                Darwin.recvfrom(fd, buffer.baseAddress, buffer.count, flags, sa, &fl)
             }
         }
-        // <= 0 is the SO_RCVTIMEO tick (or a transient error): loop around and
-        // re-check `ackRunning`.
-        guard bytesRead > 0 else { return }
+        guard bytesRead > 0 else { return true }
         processIncoming(UnsafeRawBufferPointer(rebasing: buffer[..<bytesRead]))
+        return true
+    }
+
+    private func waitForDatagramOrWake(socketFd: Int32) -> PollOutcome {
+        var pfds = (
+            pollfd(fd: socketFd, events: Int16(POLLIN), revents: 0),
+            pollfd(fd: wakeReadFd, events: Int16(POLLIN), revents: 0)
+        )
+        let ready = withUnsafeMutablePointer(to: &pfds) { pointer in
+            pointer.withMemoryRebound(to: pollfd.self, capacity: 2) { Darwin.poll($0, 2, 500) }
+        }
+        if ready < 0 {
+            return errno == EINTR ? .idle : .stop
+        }
+        guard ready > 0 else { return .idle }
+        let fatalMask = Int16(POLLNVAL | POLLHUP)
+        if pfds.1.revents & (fatalMask | Int16(POLLERR)) != 0 {
+            return .stop
+        }
+        if pfds.1.revents & Int16(POLLIN) != 0 {
+            drainWakePipe()
+            return ackRunning.get() ? .idle : .stop
+        }
+        guard ackRunning.get() else { return .stop }
+        if pfds.0.revents & fatalMask != 0 {
+            return .stop
+        }
+        if pfds.0.revents & Int16(POLLERR) != 0 {
+            var socketError: Int32 = 0
+            var length = socklen_t(MemoryLayout<Int32>.size)
+            _ = getsockopt(socketFd, SOL_SOCKET, SO_ERROR, &socketError, &length)
+            if pfds.0.revents & Int16(POLLIN) == 0 {
+                return .idle
+            }
+        }
+        return pfds.0.revents & Int16(POLLIN) != 0 ? .datagram : .idle
     }
 
     /// One whole datagram handed in as `Data`, as the tests hand them.

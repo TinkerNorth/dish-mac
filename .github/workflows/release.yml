@@ -225,10 +225,25 @@ jobs:
           SIGNED: ${{ steps.sign.outputs.present }}
         run: scripts/stage-zip.sh "${TAG}" "${SIGNED}"
 
+      - name: Archive debug symbols
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -d Dish.dSYM
+          ditto -c -k --sequesterRsrc --keepParent Dish.dSYM "dish-${TAG}.dSYM.zip"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos
           path: dist/
+
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dish-mac-dsym
+          path: dish-*.dSYM.zip
+          if-no-files-found: error
 
   # =========================================================================
   # latest.json, the update manifest.

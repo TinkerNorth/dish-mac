@@ -28,7 +28,7 @@ struct DishApp: App {
     @State private var navigation: NavigationStore
     @NSApplicationDelegateAdaptor private var delegate: DishAppDelegate
     @Environment(\.openWindow) private var openWindow
-    private let licenseNotice = thirdPartyNotice(in: L10n.app.catalog.bundle)
+    private let licenseNotice = LazyThirdPartyNotice(bundle: L10n.app.catalog.bundle)
 
     init() {
         // First, so a fault anywhere after this leaves a backtrace the user
@@ -73,9 +73,10 @@ struct DishApp: App {
     var body: some Scene {
         let initialSize = launchWindowSize(availableScreenHeight: availableScreenHeight())
         Window(L10n.app.appName, id: DishWindow.main) {
-            ShellView(licenseNotice: licenseNotice)
+            ShellView(loadLicenseNotice: licenseNotice.read)
                 .preferredColorScheme(colorScheme(for: model.preferenceFacts.theme))
                 .environment(\.dishTextSize, dishTextSize)
+                .environment(\.dishAnimationsPaused, model.uiAnimationsPaused)
                 .environment(model)
                 .environment(navigation)
                 .environment(notifications)

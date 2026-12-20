@@ -10,7 +10,7 @@ import Foundation
 /// the pad activity composed with the preference into the `WakeState` the
 /// inhibitor follows. Nothing here is started; the owner starts it.
 @MainActor
-struct WakePipeline {
+final class WakePipeline {
 
     /// Bound slots whose connection streams.
     let streamingCount: Composer<Int>
@@ -21,6 +21,7 @@ struct WakePipeline {
     let wakeState: Composer<WakeState>
     /// The side effect that follows `wakeState`.
     let wake: WakeStateController
+    private var activityGate: AnyCancellable?
 
     init(hub: ConnectionHub, processor: GamepadInputProcessor, keepAwake: KeepAwakePreferenceStore, inhibitor: WakeInhibitor) {
         let streamingCount = Composer(hub.bindingsPublisher, hub.connectionsPublisher, initial: 0, transform: streamingSlotCount)
@@ -42,9 +43,20 @@ struct WakePipeline {
         wake = WakeStateController(upstream: wakeState.statePublisher, inhibitor: inhibitor)
     }
 
-    /// Starts the activity clock and the inhibitor's following, in that order.
+    /// Gates the 1 Hz activity timer strictly to `streamingCount > 0` so idle
+    /// sessions incur zero timer wakeups, and starts the wake inhibitor.
     func start() {
-        activity.start()
+        activityGate = streamingCount.statePublisher
+            .map { $0 > 0 }
+            .removeDuplicates()
+            .sink { [weak self] streaming in
+                guard let self else { return }
+                if streaming {
+                    activity.start()
+                } else {
+                    activity.stop()
+                }
+            }
         wake.start()
     }
 }

@@ -12,6 +12,28 @@ public struct ControllerStrings: Equatable, Sendable {
     /// The locales the fleet ships, in the manifest's order.
     public static let locales = ["en", "bs", "de", "es", "fr", "pt-BR"]
 
+    /// Active locale(s) needed at startup: always `en` fallback plus the first
+    /// shipped locale matching `preferred` languages.
+    public static func activeLocales(preferred: [String] = Locale.preferredLanguages) -> [String] {
+        var result = [fallbackLocale]
+        for identifier in preferred {
+            if let exact = locales.first(where: { $0.caseInsensitiveCompare(identifier) == .orderedSame }) {
+                if !result.contains(exact) {
+                    result.append(exact)
+                }
+                break
+            }
+            let lang = languageOf(identifier)
+            if let match = locales.first(where: { languageOf($0) == lang }) {
+                if !result.contains(match) {
+                    result.append(match)
+                }
+                break
+            }
+        }
+        return result
+    }
+
     /// Locale to key to text.
     public let tables: [String: [String: String]]
 

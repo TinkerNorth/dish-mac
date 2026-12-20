@@ -22,7 +22,6 @@ extension ConnectionHub {
             return MoonlightDesire.summary(
                 host: host,
                 phase: conn?.phase ?? .idle,
-                roundTripMs: conn?.controlRoundTripMs,
                 paired: records[id]?.paired ?? false,
                 verified: hosts.verifiedIds.contains(id),
                 discovered: hosts.discoveredIds.contains(id),

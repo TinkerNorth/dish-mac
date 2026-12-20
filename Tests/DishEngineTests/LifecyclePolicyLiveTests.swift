@@ -137,17 +137,17 @@ final class LifecyclePolicyLiveTests: XCTestCase {
 
     // MARK: - Close reasons end-to-end (gap G10 policy)
 
-    // MARK: - Latency readout reaches the row summary (gap G13)
+    // MARK: - Latency readout reaches decoupled HostTelemetryStore while live (gap G13)
 
-    func testHubSummaryCarriesLatencyReadoutWhileLive() async throws {
+    func testHostTelemetryCarriesLatencyReadoutWhileLive() async throws {
         let conn = try await connectAndAwaitLive()
         let sampled = await waitUntil { conn.latencySamples >= 1 && conn.latencyOneWayMs != nil }
         XCTAssertTrue(sampled, "heartbeat acks must seed the readout")
         let surfaced = await waitUntil(timeout: 4) {
-            self.hub.summary(self.server.id)?.latencyMs != nil
+            self.hub.hostTelemetry.state[self.server.id]?.latencyMs != nil
         }
-        XCTAssertTrue(surfaced, "the row summary must carry the latency readout")
-        XCTAssertEqual(hub.summary(server.id)?.latencyMs, conn.latencyOneWayMs)
+        XCTAssertTrue(surfaced, "HostTelemetryStore must surface the latency readout")
+        XCTAssertEqual(hub.hostTelemetry.state[server.id]?.latencyMs, conn.latencyOneWayMs)
     }
 
     func testKickedCloseParksStaleThenHealsThroughBackoff() async throws {

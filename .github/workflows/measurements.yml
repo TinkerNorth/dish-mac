@@ -109,9 +109,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p bench
-          swift build --configuration release --product DishBench
+          swift build --configuration release -Xswiftc -cross-module-optimization --product DishBench
           cp .build/release/DishBench bench/DishBench-plain
-          swift build --configuration release --product DishBench -Xswiftc -DLOCK_STATS
+          swift build --configuration release -Xswiftc -cross-module-optimization --product DishBench -Xswiftc -DLOCK_STATS
           cp .build/release/DishBench bench/DishBench-lockstats
 
       - name: Lock laws

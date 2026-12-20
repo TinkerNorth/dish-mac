@@ -37,6 +37,33 @@ public enum BundledControllerDb {
         return files
     }
 
+    /// Reads only the tiny manifest version from the bundled folder without
+    /// reading or decoding `controllers.json`.
+    public static func manifestVersion(in bundle: Bundle = CoreResourceBundle.core) -> Int {
+        guard let root = bundle.resourceURL?.appendingPathComponent(folder),
+              let body = try? Data(contentsOf: root.appendingPathComponent(ControllerDbFiles.manifest)),
+              case let .success(manifest) = decodeControllerDbManifest(body) else { return 0 }
+        return manifest.dbVersion
+    }
+
+    /// Single-pass startup load for the bundled database: skips redundant
+    /// SHA-256 verification on signed bundle resources and decodes only
+    /// `locales` (active locale + English fallback).
+    public static func loadForLaunch(
+        in bundle: Bundle = CoreResourceBundle.core,
+        locales: [String] = ControllerStrings.activeLocales()
+    ) -> ControllerDbSet? {
+        guard let root = bundle.resourceURL?.appendingPathComponent(folder),
+              let manifestBody = try? Data(contentsOf: root.appendingPathComponent(ControllerDbFiles.manifest)),
+              case let .success(manifest) = decodeControllerDbManifest(manifestBody) else { return nil }
+        let paths = [ControllerDbFiles.controllers] + locales.map(ControllerDbFiles.strings)
+        var loaded: [String: Data] = [ControllerDbFiles.manifest: manifestBody]
+        for path in paths {
+            loaded[path] = try? Data(contentsOf: root.appendingPathComponent(path))
+        }
+        return parsedControllerDbSet(manifest: manifest, files: loaded, locales: locales)
+    }
+
     /// The bundled set, verified against its own manifest; nil only for a
     /// build that shipped a broken copy, which the tests refuse.
     public static func load(in bundle: Bundle = CoreResourceBundle.core) -> ControllerDbSet? {

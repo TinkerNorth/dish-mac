@@ -98,7 +98,7 @@ package extension AppModel {
 
     /// Read once the managers' writes have landed, so the properties are current.
     private func refreshConnectionsFacts() {
-        var facts = shellFacts.connections
+        var facts = connectionsFacts
         facts.discovered = wifi.discoveredServers
         facts.scanning = wifi.isScanning
         facts.discoveryActive = wifi.isDiscoveryActive || moonlight.isDiscoveryActive
@@ -106,8 +106,8 @@ package extension AppModel {
         facts.pairingInFlight = wifi.pairingInFlight
         facts.moonlight = currentMoonlightFacts()
         facts.rememberedPads = currentRememberedPads()
-        guard facts != shellFacts.connections else { return }
-        shellFacts.connections = facts
+        guard facts != connectionsFacts else { return }
+        connectionsFacts = facts
     }
 
     /// A pad attached now goes by its own name; one away by the name its id carries.
@@ -237,17 +237,17 @@ package extension AppModel {
     // MARK: - Forget asks first
 
     func requestForget(_ id: String) {
-        shellFacts.connections.pendingForget = id
+        connectionsFacts.pendingForget = id
     }
 
     func confirmForget() {
-        guard let id = shellFacts.connections.pendingForget else { return }
-        shellFacts.connections.pendingForget = nil
+        guard let id = connectionsFacts.pendingForget else { return }
+        connectionsFacts.pendingForget = nil
         forget(id)
     }
 
     func cancelForget() {
-        shellFacts.connections.pendingForget = nil
+        connectionsFacts.pendingForget = nil
     }
 
     // MARK: - A typed address
@@ -260,11 +260,11 @@ package extension AppModel {
         case .satellite: connectManual(text)
         case .moonlight: addMoonlightHost(text)
         }
-        shellFacts.connections.rejectedAddress = accepted ? nil : field
+        connectionsFacts.rejectedAddress = accepted ? nil : field
         return accepted
     }
 
     func clearAddressError() {
-        shellFacts.connections.rejectedAddress = nil
+        connectionsFacts.rejectedAddress = nil
     }
 }

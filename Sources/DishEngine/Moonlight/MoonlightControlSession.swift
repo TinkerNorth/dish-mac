@@ -264,8 +264,20 @@ final class MoonlightControlSession: @unchecked Sendable {
         continuation?.resume(returning: false)
     }
 
+    /// Fast path for a single outbound frame: seals outside the lock and sends
+    /// directly without allocating intermediate `[Data]` wrapper arrays.
     private func sendPlaintext(_ plaintext: Data) {
-        sendPlaintexts([plaintext])
+        guard sending.get(), let sealed = seal(plaintext) else { return }
+        lock.lock()
+        guard stateValue == .connected else {
+            lock.unlock()
+            return
+        }
+        let datagram = enet.sendReliable(sealed)
+        lock.unlock()
+        if let datagram {
+            transport.send(datagram)
+        }
     }
 
     /// Each packet is sealed before the lock under the next control sequence;
@@ -308,8 +320,14 @@ final class MoonlightControlSession: @unchecked Sendable {
         } else {
             lock.unlock()
         }
-        acks.forEach(transport.send)
-        payloads.compactMap(open).forEach(onEvent)
+        for ack in acks {
+            transport.send(ack)
+        }
+        for payload in payloads {
+            if let event = open(payload) {
+                onEvent(event)
+            }
+        }
     }
 
     /// Advance the clocks: retransmits, the ENet ping, the protocol's own

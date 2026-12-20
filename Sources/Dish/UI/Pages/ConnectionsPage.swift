@@ -10,11 +10,6 @@ import SwiftUI
 struct ConnectionsPage: View {
 
     @Environment(AppModel.self) var model
-    @Environment(NavigationStore.self) var navigation
-    @Environment(\.openURL) private var openURL
-
-    @State private var addingCustom = false
-    @State private var focusedPcId: String?
     @State private var searchQuery = ""
 
     private let words = L10n.app
@@ -33,7 +28,29 @@ struct ConnectionsPage: View {
     }
 
     var body: some View {
-        let state = state
+        ConnectionsPageContent(state: state, searchQuery: $searchQuery)
+            .onAppear { model.pageAppeared(.connections) }
+            .onDisappear { model.pageDisappeared(.connections) }
+    }
+}
+
+/// Isolates roving focus and inline custom-form state from `ConnectionsPage` so
+/// arrow-key navigation never re-maps the paired and discovered PC grids.
+private struct ConnectionsPageContent: View {
+
+    let state: ConnectionsPageState
+    @Binding var searchQuery: String
+
+    @Environment(AppModel.self) var model
+    @Environment(NavigationStore.self) var navigation
+    @Environment(\.openURL) private var openURL
+
+    @State private var addingCustom = false
+    @State private var focusedPcId: String?
+
+    private let words = L10n.app
+
+    var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                 ConnectionsPageActionBar(
@@ -87,10 +104,8 @@ struct ConnectionsPage: View {
             .padding(.bottom, DishSize.floatingClearance)
         }
         .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
-        .focusedValue(\.focusedCardTarget, focusedTarget(in: state))
+        .focusedValue(\.focusedCardTarget, focusedTarget)
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
-        .onAppear { model.pageAppeared(.connections) }
-        .onDisappear { model.pageDisappeared(.connections) }
     }
 
     private func pairedSectionView(_ section: ConnectionsPairedSectionState) -> some View {
@@ -167,7 +182,10 @@ struct ConnectionsPage: View {
                     visual: card.visual,
                     buttonsFocusable: isCurrent,
                     onOpen: { openPc(card.id) },
-                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) }
+                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) },
+                    sessionValueContent: {
+                        PcCardSessionValueLeaf(connectionId: card.id, context: card.sessionLiveContext)
+                    }
                 )
                 .cardCommands(groups) {
                     runPcCommand($0, card: card, model: model, navigation: navigation) {
@@ -178,7 +196,7 @@ struct ConnectionsPage: View {
         )
     }
 
-    private func focusedTarget(in state: ConnectionsPageState) -> FocusedCardTarget? {
+    private var focusedTarget: FocusedCardTarget? {
         guard let id = focusedPcId,
               let card = state.card(withId: id) else
         {
