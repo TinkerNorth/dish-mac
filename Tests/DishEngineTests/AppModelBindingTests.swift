@@ -309,47 +309,6 @@ final class AppModelBindingTests: XCTestCase {
         let drawn = await waitUntil { self.model.shellFacts.forwarding.motion == false }
         XCTAssertTrue(drawn, "the pages fold the global switches from the facts")
     }
-
-    // MARK: - D-82 Unified flow: smart pre-selection, D-005 recall & immediate switches
-
-    func testSmartPreselectionPicksSingleReadyPcWithoutArmingLeaveGuard() throws {
-        rememberHost()
-        model.moonlight.mergeDiscovered(host)
-        XCTAssertEqual(model.hub.summary(host.id)?.live, .ready)
-        model.pageAppeared(.controller(slotId: pad.id))
-        let draft = try XCTUnwrap(facts.draft)
-        XCTAssertNil(draft.original.connectionId)
-        XCTAssertEqual(draft.current.connectionId, host.id)
-        XCTAssertFalse(isDirty(draft))
-        XCTAssertTrue(canApply(draft))
-        model.pageDisappeared(.controller(slotId: pad.id))
-    }
-
-    func testD005RemembersLastUsedEmulatedTypePerPcAcrossReopenAndSwitch() {
-        rememberHost()
-        rememberDen()
-        model.bind(slotId: pad.id, connectionId: host.id)
-        model.setEmulatedType(slotId: pad.id, type: 2)
-        XCTAssertEqual(model.lastUsedEmulateTypes[SlotKey(connectionId: host.id, slotId: pad.id)], 2)
-        model.unbind(slotId: pad.id)
-        model.pageAppeared(.controller(slotId: pad.id))
-        model.editBinding(.chooseDestination(den.id))
-        model.editBinding(.chooseDestination(host.id))
-        XCTAssertEqual(facts.draft?.current.emulatedType, 2)
-        model.pageDisappeared(.controller(slotId: pad.id))
-    }
-
-    func testImmediateFunctionSwitchWhileDraftOpenIsNotOverwrittenByApplyBinding() throws {
-        rememberHost()
-        model.bind(slotId: pad.id, connectionId: host.id)
-        model.pageAppeared(.controller(slotId: pad.id))
-        model.setSlotSwitch(.motion, on: false, slotId: pad.id)
-        let draft = try XCTUnwrap(facts.draft)
-        XCTAssertFalse(draft.current.motion)
-        model.applyBinding(draft)
-        XCTAssertFalse(model.slotPreferences.preferences(for: pad.id).motion)
-        model.pageDisappeared(.controller(slotId: pad.id))
-    }
 }
 
 /// The apply's watch on its own: the budget ends a run the host never

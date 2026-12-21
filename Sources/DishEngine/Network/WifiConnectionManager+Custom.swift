@@ -51,6 +51,61 @@ extension WifiConnectionManager {
         return await probeNewSatellite(candidate: candidate)
     }
 
+    /// Probes a replacement address for a remembered Satellite before mutating
+    /// stored rows, pairing keys, or TLS pins. Returns the updated stable ID on
+    /// success; leaves the existing row and TLS pin untouched on any failure.
+    func editRememberedAddress(
+        connectionId: String,
+        host: String,
+        controlPort: Int,
+        udpPort: Int,
+        isIpv6: Bool
+    ) async -> (outcome: CustomProbeOutcome, migratedId: String?) {
+        if isIpv6 {
+            return (.ipv6Unsupported, nil)
+        }
+        guard let resolvedIp = await resolveAddressForSatellite(host: host, isIpv6: isIpv6) else {
+            return (Task.isCancelled ? .cancelled : .unreachable(detail: "Could not resolve \(host)"), nil)
+        }
+        guard !Task.isCancelled else { return (.cancelled, nil) }
+        let existing = store.remembered().first { $0.id == connectionId }
+        let existingServer = connections[connectionId]?.server
+        let candidate = DiscoveredServer(
+            name: existing?.name ?? existingServer?.name ?? host,
+            ip: resolvedIp,
+            udpPort: udpPort,
+            pairPort: controlPort,
+            httpPort: controlPort,
+            machineId: existing?.machineId ?? existingServer?.machineId ?? "",
+            source: .manual
+        )
+        let probe = await pairing.pair(
+            ip: candidate.ip,
+            port: candidate.pairPort,
+            deviceId: deviceId,
+            deviceName: deviceName,
+            pin: "",
+            protocolVersion: ProtocolConstants.protocolVersion
+        )
+        guard !Task.isCancelled else { return (.cancelled, nil) }
+        guard probe.reachable || probe.httpStatus > 0 else {
+            let failure = unreachableFailure(candidate, detail: probe.error ?? "Server unreachable")
+            let detail = failure == .identityChanged ? "Security identity changed" : (probe.error ?? "Server unreachable")
+            return (.unreachable(detail: detail), nil)
+        }
+        if candidate.id != connectionId {
+            disconnect(id: connectionId)
+            store.replaceLegacyRow(oldId: connectionId, with: candidate)
+            removePooled(id: connectionId)
+            connect(to: candidate, intent: .userInitiated)
+            return (.connectedOrUpdated, candidate.id)
+        }
+        store.remember(candidate)
+        connections[connectionId]?.updateServer(candidate)
+        connect(to: candidate, intent: .userInitiated)
+        return (.connectedOrUpdated, connectionId)
+    }
+
     private func matchingRememberedSatellite(ip: String, udpPort: Int) -> RememberedWifi? {
         store.remembered().first { $0.ip == ip && $0.udpPort == udpPort }
     }

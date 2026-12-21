@@ -22,8 +22,10 @@ package enum ObservedPage: Equatable {
     /// Home and Controllers tick the live rates while they show.
     case home
     case controllers
-    /// Unified controller detail & binding page opens a draft; leaving drops it.
+    /// Hardware controller settings detail (100% immediate apply — no binding draft).
     case controller(slotId: String)
+    /// Dedicated Edit binding route (strictly Draft + Bind/Apply/Unbind).
+    case editBinding(slotId: String, preselectedConnectionId: String?)
     /// Configure binding opens a draft of the pad's binding; leaving drops it.
     case configureBinding(slotId: String)
     /// The setup walk opens, pre-answered with a pad or not; leaving drops it.
@@ -51,6 +53,7 @@ package extension AppModel {
         case .home: showHomeOrControllers(.home)
         case .controllers: showHomeOrControllers(.controllers)
         case let .controller(slotId): showControllerDetail(slotId)
+        case let .editBinding(slotId, preselected): showEditBinding(slotId, preselectedConnectionId: preselected)
         case let .configureBinding(slotId): openBindingDraft(slotId: slotId)
         case let .setup(seedSlotId): startSetup(seed: seedSlotId)
         case let .checkButtons(slotId): input.paths.beginButtonCheck(slotId: slotId)
@@ -70,6 +73,7 @@ package extension AppModel {
         case .home: hideHomeOrControllers(.home)
         case .controllers: hideHomeOrControllers(.controllers)
         case .controller: hideControllerDetail()
+        case .editBinding: hideEditBinding()
         case .configureBinding: closeBindingDraft()
         case .setup: endSetup()
         case .checkButtons: input.paths.buttonCheck.end()
@@ -88,14 +92,22 @@ package extension AppModel {
         setDiscoverySurface(surface, active: false)
     }
 
-    private func showControllerDetail(_ slotId: String) {
-        openBindingDraft(slotId: slotId)
+    private func showControllerDetail(_: String) {
         setDiscoverySurface(.controllerDetail, active: true)
     }
 
     private func hideControllerDetail() {
-        closeBindingDraft()
         setDiscoverySurface(.controllerDetail, active: false)
+    }
+
+    private func showEditBinding(_ slotId: String, preselectedConnectionId: String?) {
+        openBindingDraft(slotId: slotId, preselectedConnectionId: preselectedConnectionId)
+        setDiscoverySurface(.editBinding, active: true)
+    }
+
+    private func hideEditBinding() {
+        closeBindingDraft()
+        setDiscoverySurface(.editBinding, active: false)
     }
 
     private func leaveConnectionsPage() {

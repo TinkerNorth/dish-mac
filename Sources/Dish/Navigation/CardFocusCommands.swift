@@ -3,23 +3,23 @@
 
 import SwiftUI
 
-/// Every card command shared across `.contextMenu` (D-49), VoiceOver
+/// Every card command shared across `.contextMenu` (D-49, D-88), VoiceOver
 /// `.accessibilityActions` (D-52), and the menu bar (D-50, D-61).
 enum CardCommandKind: Hashable, Sendable {
     case open
-    // Controller fixes
+    // Controller & binding fixes
     case allow
-    case useDirect
-    case checkButtons
+    case switchToDirect
     case seeWhy
     case seeAll
-    // Controller actions
+    // Controller & binding actions
     case bind
+    case openBinding
+    case editBinding
     case bindElsewhere
     case tryAgain
-    case configureBinding
     case unbind
-    // PC actions
+    // PC & binding-link actions
     case pair
     case pairAgain
     case connect
@@ -54,30 +54,41 @@ struct CardCommandGroup: Equatable, Identifiable {
     let items: [CardCommandItem]
 }
 
-/// Pure controller-card command inputs for D-49 / D-50 / D-52.
+/// Pure controller-card command inputs for D-49 / D-50 / D-52 / D-88 (`C0`–`C15`).
 struct ControllerCardCommandSpec: Equatable {
+    let connected: Bool
+    let bound: Bool
+    let canSwitchToDirect: Bool
+
+    init(connected: Bool = true, bound: Bool, canSwitchToDirect: Bool = false) {
+        self.connected = connected
+        self.bound = bound
+        self.canSwitchToDirect = canSwitchToDirect
+    }
+}
+
+/// Pure binding-card command inputs for D-49 / D-50 / D-52 / D-88 (`B0`–`B29`).
+struct BindingCardCommandSpec: Equatable {
     enum Fix: Equatable {
+        case pair
+        case reconnect
+        case switchToDirect
         case allow
-        case useDirect
-        case checkButtons
         case seeWhy
         case seeAll
     }
 
-    enum KeyAction: Equatable {
-        case bind
+    enum PrimaryAction: Equatable {
         case bindElsewhere
         case tryAgain
     }
 
-    let bound: Bool
     let fix: Fix?
-    let keyAction: KeyAction?
+    let primary: PrimaryAction?
 
-    init(bound: Bool, fix: Fix? = nil, keyAction: KeyAction? = nil) {
-        self.bound = bound
+    init(fix: Fix? = nil, primary: PrimaryAction? = nil) {
         self.fix = fix
-        self.keyAction = keyAction
+        self.primary = primary
     }
 }
 
@@ -106,31 +117,48 @@ struct PcCardCommandSpec: Equatable {
     }
 }
 
-/// Builds the exact D-49 / D-61 command groups for a controller card.
+/// Builds the exact D-49 / D-61 / D-88 command groups for a controller card (`C0`–`C15`).
 func controllerCardCommandGroups(_ spec: ControllerCardCommandSpec, words: L10n = .app) -> [CardCommandGroup] {
     var groups: [CardCommandGroup] = [
         CardCommandGroup(id: 0, items: [CardCommandItem(kind: .open, title: words.openMenu)])
     ]
-    var middle: [CardCommandItem] = []
-    if let fix = spec.fix {
-        middle.append(controllerFixItem(fix, words: words))
+    guard spec.connected else {
+        return groups
     }
-    if let action = spec.keyAction {
-        middle.append(controllerKeyActionItem(action, words: words))
+    var middle: [CardCommandItem] = []
+    if spec.canSwitchToDirect {
+        middle.append(CardCommandItem(kind: .switchToDirect, title: words.switchMenu))
     }
     if spec.bound {
-        middle.append(CardCommandItem(kind: .configureBinding, title: words.configureBindingMenu))
+        middle.append(CardCommandItem(kind: .openBinding, title: words.openBindingMenu))
+    } else {
+        middle.append(CardCommandItem(kind: .bind, title: words.bindMenu))
     }
-    if !middle.isEmpty {
-        groups.append(CardCommandGroup(id: 1, items: middle))
-    }
+    groups.append(CardCommandGroup(id: 1, items: middle))
     if spec.bound {
         groups.append(CardCommandGroup(id: 2, items: [CardCommandItem(kind: .unbind, title: words.unbindMenu, destructive: true)]))
     }
     return groups
 }
 
-/// Builds the exact D-49 / D-61 command groups for a PC card.
+/// Builds the exact D-49 / D-61 / D-88 command groups for a binding card (`B0`–`B29`).
+func bindingCardCommandGroups(_ spec: BindingCardCommandSpec, words: L10n = .app) -> [CardCommandGroup] {
+    var middle: [CardCommandItem] = []
+    if let fix = spec.fix {
+        middle.append(bindingFixItem(fix, words: words))
+    }
+    if let primary = spec.primary {
+        middle.append(bindingPrimaryItem(primary, words: words))
+    }
+    middle.append(CardCommandItem(kind: .editBinding, title: words.editBindingMenu))
+    return [
+        CardCommandGroup(id: 0, items: [CardCommandItem(kind: .open, title: words.openMenu)]),
+        CardCommandGroup(id: 1, items: middle),
+        CardCommandGroup(id: 2, items: [CardCommandItem(kind: .unbind, title: words.unbindMenu, destructive: true)])
+    ]
+}
+
+/// Builds the exact D-49 / D-61 command groups for a PC card (`P0`–`P29`).
 func pcCardCommandGroups(_ spec: PcCardCommandSpec, words: L10n = .app) -> [CardCommandGroup] {
     var groups: [CardCommandGroup] = [
         CardCommandGroup(id: 0, items: [CardCommandItem(kind: .open, title: words.openMenu)])
@@ -156,19 +184,19 @@ func accessibilityCardCommands(from groups: [CardCommandGroup]) -> [CardCommandI
     groups.flatMap(\.items).filter { $0.kind != .open }
 }
 
-private func controllerFixItem(_ fix: ControllerCardCommandSpec.Fix, words: L10n) -> CardCommandItem {
+private func bindingFixItem(_ fix: BindingCardCommandSpec.Fix, words: L10n) -> CardCommandItem {
     switch fix {
+    case .pair: CardCommandItem(kind: .pair, title: words.pairMenu)
+    case .reconnect: CardCommandItem(kind: .reconnect, title: words.reconnectMenu)
+    case .switchToDirect: CardCommandItem(kind: .switchToDirect, title: words.switchMenu)
     case .allow: CardCommandItem(kind: .allow, title: words.allowMenu)
-    case .useDirect: CardCommandItem(kind: .useDirect, title: words.useDirectMenu)
-    case .checkButtons: CardCommandItem(kind: .checkButtons, title: words.checkButtonsMenu)
     case .seeWhy: CardCommandItem(kind: .seeWhy, title: words.seeWhyMenu)
     case .seeAll: CardCommandItem(kind: .seeAll, title: words.seeAllMenu)
     }
 }
 
-private func controllerKeyActionItem(_ action: ControllerCardCommandSpec.KeyAction, words: L10n) -> CardCommandItem {
+private func bindingPrimaryItem(_ action: BindingCardCommandSpec.PrimaryAction, words: L10n) -> CardCommandItem {
     switch action {
-    case .bind: CardCommandItem(kind: .bind, title: words.bindMenu)
     case .bindElsewhere: CardCommandItem(kind: .bindElsewhere, title: words.bindElsewhereMenu)
     case .tryAgain: CardCommandItem(kind: .tryAgain, title: words.tryAgainMenu)
     }
@@ -191,6 +219,7 @@ private func pcPrimaryItem(_ action: PcCardCommandSpec.PrimaryAction, words: L10
 /// The focused card or detail-page object that the Menu Bar acts on (D-50).
 struct FocusedCardTarget {
     enum Kind: Equatable {
+        case binding
         case controller
         case pc
     }

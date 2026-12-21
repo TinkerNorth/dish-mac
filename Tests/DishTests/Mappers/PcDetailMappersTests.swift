@@ -157,4 +157,53 @@ final class PcDetailMappersTests: XCTestCase {
         XCTAssertEqual(streamingDetail.boundPads.map(\.name), ["DualSense"])
         XCTAssertTrue(streamingDetail.forgetConfirm.message.contains("DualSense"))
     }
+
+    func testPcDetailSupportsBindControllerEditAddressAndLiveTelemetryLeaf() {
+        let unboundPad = ControllerSlot(id: "pad-2", name: "Xbox Wireless")
+        let sat = ConnectionSummary(
+            id: "mid:den",
+            name: "Den PC",
+            address: "192.0.2.20",
+            udpPort: 9888,
+            live: .connected,
+            boundSlotId: nil,
+            kind: .satellite,
+            boundSlotIds: [],
+            maxControllers: 16
+        )
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: sat.id, connections: [sat], slots: [unboundPad], connectionsFacts: ConnectionsFacts())
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded PC detail")
+        }
+        XCTAssertTrue(detail.canEditAddress)
+        XCTAssertEqual(detail.udpPortText, "9888")
+        XCTAssertTrue(detail.canBindController)
+        XCTAssertEqual(detail.bindablePads.map(\.id), ["pad-2"])
+        XCTAssertTrue(detail.isLive)
+
+        let satRows = pcDetailLiveTelemetryRows(
+            connectionId: sat.id,
+            isMoonlight: false,
+            telemetry: [
+                sat.id: HostLiveTelemetry(
+                    latencyMs: 3.4,
+                    p99LatencyMs: 6.1,
+                    settledProtocolVersion: 5,
+                    activeControllers: 2,
+                    missedAcks: 0
+                )
+            ]
+        )
+        XCTAssertEqual(satRows.map(\.id), ["latency", "protocol", "controllers", "missed"])
+        XCTAssertEqual(satRows.first?.value, L10n.app.latencyWithP99("3 ms", "6 ms"))
+
+        let moonRows = pcDetailLiveTelemetryRows(
+            connectionId: "ml:1",
+            isMoonlight: true,
+            telemetry: ["ml:1": HostLiveTelemetry(latencyMs: 5.0, activeControllers: 1, moonlightReportsSent: 420)]
+        )
+        XCTAssertEqual(moonRows.map(\.id), ["latency", "controllers", "reports"])
+    }
 }

@@ -146,9 +146,11 @@ final class TwoColumnLayoutTests: XCTestCase {
     }
 
     func testMinHeightBoxRespectsFloorWithoutClippingTallerContent() {
-        XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 140, minHeight: DishSize.controllerCardHeightDefault), 198)
+        XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 140, minHeight: DishSize.controllerCardHeightDefault), 178)
+        XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 140, minHeight: DishSize.bindingCardHeightDefault), 198)
         XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 200, minHeight: DishSize.controllerCardHeightDefault), 200)
         XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 227, minHeight: DishSize.controllerCardHeightLarge), 227)
+        XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 227, minHeight: DishSize.bindingCardHeightLarge), 227)
         XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 138, minHeight: DishSize.pcCardHeightDefault), 138)
         XCTAssertEqual(MinHeightBox.resolvedHeight(intrinsicHeight: 162, minHeight: DishSize.pcCardHeightLarge), 162)
     }

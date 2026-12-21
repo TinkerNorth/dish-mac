@@ -1,7 +1,7 @@
 {
  "decision": "D-49",
  "rules": [
-  "Empty cards (C0, P0) have no context menu.",
+  "Empty cards (C0, B0, P0) have no context menu.",
   "At most 3 groups separated by dividers and at most 5 items in total.",
   "Open is always alone in the first group.",
   "Every item uses Apple HIG title case (D-61).",
@@ -15,7 +15,7 @@
   },
   {
    "id": "C1",
-   "title": "Not bound",
+   "title": "Connected via USB Direct",
    "groups": [
     [
      "Open"
@@ -27,73 +27,52 @@
   },
   {
    "id": "C2",
-   "title": "Buttons and sticks only",
+   "title": "Connected via Bluetooth",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
+     "Bind"
     ]
    ]
   },
   {
    "id": "C3",
-   "title": "Bluetooth to a Moonlight host",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
+   "title": "Connected via Lightning",
+   "groups": null
   },
   {
    "id": "C4",
-   "title": "Everything working",
+   "title": "Connected via Steam BLE",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
+     "Bind"
     ]
    ]
   },
   {
    "id": "C5",
-   "title": "Limit by the emulated type",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
+   "title": "On-screen controller, unbound",
+   "groups": null
   },
   {
    "id": "C6",
-   "title": "Limit by a Moonlight host",
+   "title": "On-screen controller, bound",
+   "groups": null
+  },
+  {
+   "id": "C7",
+   "title": "Bound, checking controller",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Open Binding"
     ],
     [
      "Unbind"
@@ -101,44 +80,58 @@
    ]
   },
   {
-   "id": "C7",
-   "title": "Limit by a Bluetooth host",
-   "groups": null
-  },
-  {
    "id": "C8",
-   "title": "The on-screen controller",
-   "groups": null
-  },
-  {
-   "id": "C9",
-   "title": "The phone lends its touchpad",
-   "groups": null
-  },
-  {
-   "id": "C10",
-   "title": "Touchpad as the PC's mouse",
+   "title": "Bound with low battery",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Open Binding"
     ],
     [
      "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C9",
+   "title": "Bound, waiting for PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Open Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "C10",
+   "title": "Direct available",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Switch",
+     "Bind"
     ]
    ]
   },
   {
    "id": "C11",
-   "title": "Steam Controller trackpads",
+   "title": "Needs Direct",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Switch",
+     "Open Binding"
     ],
     [
      "Unbind"
@@ -147,19 +140,13 @@
   },
   {
    "id": "C12",
-   "title": "Fixable here: the read path",
-   "groups": null
-  },
-  {
-   "id": "C13",
-   "title": "Fixable here: permission and output",
+   "title": "Bound via USB Direct",
    "groups": [
     [
      "Open"
     ],
     [
-     "See All",
-     "Configure Binding"
+     "Open Binding"
     ],
     [
      "Unbind"
@@ -167,31 +154,47 @@
    ]
   },
   {
+   "id": "C13",
+   "title": "Can't be read",
+   "groups": null
+  },
+  {
    "id": "C14",
-   "title": "Fixable on the PC",
+   "title": "Layout guessed",
    "groups": [
     [
      "Open"
     ],
     [
-     "See All",
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
+     "Bind"
     ]
    ]
   },
   {
    "id": "C15",
-   "title": "Layout guessed, or can't be read",
+   "title": "Not connected",
+   "groups": [
+    [
+     "Open"
+    ]
+   ]
+  }
+ ],
+ "binding": [
+  {
+   "id": "B0",
+   "title": "No active bindings",
+   "groups": null
+  },
+  {
+   "id": "B1",
+   "title": "Streaming to Satellite",
    "groups": [
     [
      "Open"
     ],
     [
-     "Check Buttons",
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -199,14 +202,14 @@
    ]
   },
   {
-   "id": "C16",
-   "title": "Checking the PC",
+   "id": "B2",
+   "title": "Streaming as Xbox",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -214,14 +217,14 @@
    ]
   },
   {
-   "id": "C17",
-   "title": "Applying binding",
+   "id": "B3",
+   "title": "Streaming to Moonlight (Auto)",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -229,14 +232,14 @@
    ]
   },
   {
-   "id": "C18",
-   "title": "Waiting for the PC",
+   "id": "B4",
+   "title": "Moonlight as Xbox, low battery",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -244,14 +247,29 @@
    ]
   },
   {
-   "id": "C19",
-   "title": "Updating on the PC",
+   "id": "B5",
+   "title": "Streaming to a Bluetooth host",
+   "groups": null
+  },
+  {
+   "id": "B6",
+   "title": "On-screen controller streaming",
+   "groups": null
+  },
+  {
+   "id": "B7",
+   "title": "Phone lends its touchpad",
+   "groups": null
+  },
+  {
+   "id": "B8",
+   "title": "Steam Controller as Switch Pro",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -259,15 +277,112 @@
    ]
   },
   {
-   "id": "C20",
-   "title": "The PC is full",
+   "id": "B9",
+   "title": "Most complex binding",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B10",
+   "title": "Checking",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B11",
+   "title": "Waiting for PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B12",
+   "title": "Waiting for controller",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B13",
+   "title": "Waiting for Bluetooth host",
+   "groups": null
+  },
+  {
+   "id": "B14",
+   "title": "Needs pairing",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Pair",
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B15",
+   "title": "Stopped responding",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Reconnect",
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B16",
+   "title": "No free slot on Satellite",
    "groups": [
     [
      "Open"
     ],
     [
      "Bind Elsewhere",
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -275,15 +390,31 @@
    ]
   },
   {
-   "id": "C21",
-   "title": "Couldn't bind",
+   "id": "B17",
+   "title": "No free slot on Moonlight",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Bind Elsewhere",
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B18",
+   "title": "Couldn't apply",
    "groups": [
     [
      "Open"
     ],
     [
      "Try Again",
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -291,76 +422,15 @@
    ]
   },
   {
-   "id": "C22",
-   "title": "Controller not connected",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C23",
-   "title": "Controller not responding",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C24",
-   "title": "Most complex",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "See Why",
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C25",
-   "title": "Low battery",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Configure Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C26",
-   "title": "Fixable here: the microphone's permission",
+   "id": "B19",
+   "title": "Microphone needs access",
    "groups": [
     [
      "Open"
     ],
     [
      "Allow",
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -368,14 +438,15 @@
    ]
   },
   {
-   "id": "C27",
-   "title": "Fixable on the PC: the microphone off",
+   "id": "B20",
+   "title": "Needs Direct",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "Switch",
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -383,14 +454,20 @@
    ]
   },
   {
-   "id": "C28",
-   "title": "Fixable on the PC: an older Satellite",
+   "id": "B21",
+   "title": "Features need Direct",
+   "groups": null
+  },
+  {
+   "id": "B22",
+   "title": "Several problems",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "See All",
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -398,15 +475,75 @@
    ]
   },
   {
-   "id": "C29",
-   "title": "Fixable on the PC: motion stopped",
+   "id": "B23",
+   "title": "Layout guessed, or can't be read",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B24",
+   "title": "Microphone needs USB",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B25",
+   "title": "Microphone off on the PC",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B26",
+   "title": "Satellite 2.4 needed",
+   "groups": [
+    [
+     "Open"
+    ],
+    [
+     "Edit Binding"
+    ],
+    [
+     "Unbind"
+    ]
+   ]
+  },
+  {
+   "id": "B27",
+   "title": "Motion stopped",
    "groups": [
     [
      "Open"
     ],
     [
      "See Why",
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -414,14 +551,15 @@
    ]
   },
   {
-   "id": "C30",
-   "title": "Fixable on the PC: mouse control off",
+   "id": "B28",
+   "title": "Speaker isn't playing",
    "groups": [
     [
      "Open"
     ],
     [
-     "Configure Binding"
+     "See Why",
+     "Edit Binding"
     ],
     [
      "Unbind"
@@ -429,25 +567,19 @@
    ]
   },
   {
-   "id": "C31",
-   "title": "Fixable here: one feature needs Direct",
+   "id": "B29",
+   "title": "Mouse control is off",
    "groups": [
     [
      "Open"
     ],
     [
-     "Use Direct",
-     "Configure Binding"
+     "Edit Binding"
     ],
     [
      "Unbind"
     ]
    ]
-  },
-  {
-   "id": "C32",
-   "title": "Held on a Bluetooth host",
-   "groups": null
   }
  ],
  "pc": [

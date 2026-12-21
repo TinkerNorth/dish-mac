@@ -13,8 +13,9 @@ enum DeepLinkAction: Equatable, Sendable {
     case customConnection(proto: CustomConnectionProtocol, prefillAddress: String, prefillUdpPort: String)
 }
 
-/// Pure `dish://` URL router (D-86.1, N-12):
+/// Pure `dish://` URL router (D-86.1, D-88, N-12):
 /// - `dish://home` (or `dish://`)
+/// - `dish://binding/<id>` (and `dish://bindings/<id>`)
 /// - `dish://controllers` and `dish://controllers/<id>` (plus `dish://controller/<id>`)
 /// - `dish://connections` and `dish://connections/<id>` (plus `dish://pc/<id>`)
 /// - `dish://settings`
@@ -40,6 +41,10 @@ private func routeHost(_ route: String, pathParts: [String], query: [String: Str
     switch route {
     case "", "home":
         return pathParts.isEmpty ? .navigate(.showDestination(.home)) : nil
+    case "bindings":
+        return routeCollectionOrDetail(pathParts: pathParts, root: .home) { .editBinding(slotId: $0, preselectedConnectionId: nil) }
+    case "binding":
+        return routeSingleDetail(pathParts: pathParts) { .editBinding(slotId: $0, preselectedConnectionId: nil) }
     case "controllers":
         return routeCollectionOrDetail(pathParts: pathParts, root: .controllers) { .controller(slotId: $0) }
     case "controller":
@@ -106,6 +111,7 @@ struct ResolvedDeepLink: Equatable, Sendable {
 func deepLinkTargetSlotId(_ request: ExternalRequest) -> String? {
     switch request {
     case let .showPage(.controller(slotId)): slotId
+    case let .showPage(.editBinding(slotId, _)): slotId
     case let .showPage(.setup(seedSlotId: .some(slotId))): slotId
     default: nil
     }
@@ -125,6 +131,11 @@ func resolveDeepLinkRequest(
             return ResolvedDeepLink(request: request, notice: nil)
         }
         return ResolvedDeepLink(request: .showDestination(.controllers), notice: .controllerNotFound)
+    case let .showPage(.editBinding(slotId, _)):
+        if knownSlotIds.contains(slotId) {
+            return ResolvedDeepLink(request: request, notice: nil)
+        }
+        return ResolvedDeepLink(request: .showDestination(.home), notice: .controllerNotFound)
     case let .showPage(.pcDetail(connectionId)):
         if knownConnectionIds.contains(connectionId) {
             return ResolvedDeepLink(request: request, notice: nil)

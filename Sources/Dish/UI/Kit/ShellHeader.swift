@@ -130,6 +130,36 @@ private struct LiveSessionRowView: View {
     }
 }
 
+/// Calm `N-1` readiness pill used in the idle shell header (`2 PCs ready ›`) and
+/// above Home's Bindings section (`1 controller ready to bind ›`, D-88).
+struct ReadinessPill: View {
+    let state: ReadinessPillState
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: DishSpace.s3) {
+                StatusDot(color: state.dotColor)
+                Text(state.text)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.onSurface)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+            }
+            .padding(.vertical, DishSpace.s2)
+            .padding(.horizontal, DishSpace.s5)
+            .frame(minHeight: DishSize.target)
+            .background(Capsule(style: .continuous).fill(DishTheme.surfaceDim))
+            .overlay(Capsule(style: .continuous).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
+        }
+        .buttonStyle(DishWashButtonStyle(cornerRadius: DishRadius.pill))
+        .help(state.help)
+        .accessibilityLabel(state.text)
+    }
+}
+
 /// Live wears the error tone: an open microphone is what the app reserves
 /// that colour for. Muted stays visible but calm, so the mute can be undone.
 struct MicChip: View {

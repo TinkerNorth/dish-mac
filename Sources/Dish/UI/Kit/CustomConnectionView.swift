@@ -27,6 +27,7 @@ struct CustomConnectionFormVisual: Equatable {
     let canCancel: Bool
     let showsUdpSection: Bool
     let isSubmitting: Bool
+    var protocolLocked = false
 }
 
 /// Pure Kit visual form without domain imports (ImportBoundariesTests).
@@ -226,7 +227,7 @@ private struct CustomConnectionFormBody: View {
                 Text(visual.moonlightLabel).tag(true)
             }
             .pickerStyle(.segmented)
-            .disabled(visual.isSubmitting)
+            .disabled(visual.isSubmitting || visual.protocolLocked)
 
             VStack(alignment: .leading, spacing: DishSpace.s2) {
                 Text(visual.addressLabel)

@@ -185,7 +185,7 @@ final class AppModelInputPathTests: XCTestCase {
         model.setSlotSwitch(.motion, on: false, slotId: gcId)
         model.setStickDeadzone(percent: 14, slotId: gcId)
         model.setMicMuted(true, slotId: gcId)
-        model.pageAppeared(.controller(slotId: gcId))
+        model.pageAppeared(.editBinding(slotId: gcId, preselectedConnectionId: nil))
 
         let identity = LogicalPadIdentity(vendorId: 0x057E, productId: 0x2009, unitKey: "0")
         model.input.performSlotBatch {
@@ -205,7 +205,7 @@ final class AppModelInputPathTests: XCTestCase {
         XCTAssertEqual(model.bindingPageFacts.binding.draft?.slotId, directId)
         XCTAssertEqual(model.resolveCurrentSlotId(gcId), directId)
         XCTAssertEqual(model.bindingPageFacts.lastUsedEmulateTypes[SlotKey(connectionId: host.id, slotId: directId)], 2)
-        model.pageDisappeared(.controller(slotId: directId))
+        model.pageDisappeared(.editBinding(slotId: directId, preselectedConnectionId: nil))
     }
 
     func testGridFactsStripRawReportHzJitterToPreventGridRebuilds() throws {

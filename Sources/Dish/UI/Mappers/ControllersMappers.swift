@@ -14,6 +14,7 @@ struct ControllersPageState: Equatable {
     let rotorTitle: String
     let registering: Bool
     let content: ControllersContent
+    let emptyTile: HomeEmptyVisual
     let tiles: [HomeControllerCardModel]
     let offers: [DirectOfferCardState]
     let footer: TelemetryFooterState
@@ -72,6 +73,7 @@ struct MicToggleState: Equatable {
 
 func controllersPageState(
     slots: [ControllerSlot],
+    offlineSlots: [ControllerSlot] = [],
     surface: ControllerSurfaceFacts,
     connections: [ConnectionSummary] = [],
     micPermitted: Bool = true,
@@ -79,22 +81,22 @@ func controllersPageState(
     words: L10n = .app
 ) -> ControllersPageState {
     PerfSignposts.withInterval("Mapper.ControllersPage") {
+        let allSlots = slots + offlineSlots
         let cards = includeLegacyCards
             ? slots.map { controllerCard($0, surface.telemetry, path: surface.inputPaths[$0.id], words: words) }
             : []
-        let homeInputs = HomeInputs(
-            slots: slots,
-            connections: connections,
-            surface: surface,
-            micPermitted: micPermitted
-        )
-        let tiles = slots.map { homeControllerCard($0, inputs: homeInputs, words: words) }
+        let tiles = allSlots.map { controllerHardwareCard($0, surface: surface, words: words) }
         let offers = surface.directOffers.map { directOfferCard($0, words: words) }
-        let nothing = slots.isEmpty && offers.isEmpty
+        let nothing = allSlots.isEmpty && offers.isEmpty
         return ControllersPageState(
             rotorTitle: words.controllers,
             registering: surface.controllerRegistering,
-            content: nothing ? .empty(title: words.noControllersConnected, body: words.plugOneIn) : .cards(cards),
+            content: nothing ? .empty(title: words.noControllersYet, body: words.wiredOrBluetooth) : .cards(cards),
+            emptyTile: HomeEmptyVisual(
+                title: words.noControllersYet,
+                hint: words.wiredOrBluetooth,
+                action: words.addAController
+            ),
             tiles: tiles,
             offers: offers,
             footer: telemetryFooter(surface.telemetry, words: words)

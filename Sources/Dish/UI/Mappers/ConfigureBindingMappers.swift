@@ -103,8 +103,31 @@ struct FunctionsSectionState: Equatable {
     let title: String
     let switches: [FunctionSwitchState]
     let touchpad: TouchpadPickState?
+    let lightbar: LightbarPickState?
     /// Said when the pad has nothing to tune.
     let nothing: String?
+
+    init(
+        title: String,
+        switches: [FunctionSwitchState],
+        touchpad: TouchpadPickState? = nil,
+        lightbar: LightbarPickState? = nil,
+        nothing: String? = nil
+    ) {
+        self.title = title
+        self.switches = switches
+        self.touchpad = touchpad
+        self.lightbar = lightbar
+        self.nothing = nothing
+    }
+}
+
+struct LightbarPickState: Equatable {
+    let title: String
+    let detail: String
+    let selected: LightbarMode
+    let offInSettingsLabel: String?
+    let goToSettingsLabel: String?
 }
 
 struct FunctionSwitchState: Equatable, Identifiable {
@@ -325,8 +348,24 @@ func functionsSection(_ candidate: ControllerSlot, global: ForwardingFlags? = ni
             goToSettingsLabel: touchEnabled ? nil : words.goToSettings
         )
         : nil
-    let nothing = switches.isEmpty && touchpad == nil ? words.nothingToTune : nil
-    return FunctionsSectionState(title: words.functionsSection, switches: switches, touchpad: touchpad, nothing: nothing)
+    let lightbarEnabled = global?.lightbar ?? true
+    let lightbar = candidate.capabilities.hasLightbar
+        ? LightbarPickState(
+            title: words.lightBar,
+            detail: words.lightbarDetail,
+            selected: candidate.preferences.lightbar ? .followGame : .off,
+            offInSettingsLabel: lightbarEnabled ? nil : words.offInSettings,
+            goToSettingsLabel: lightbarEnabled ? nil : words.goToSettings
+        )
+        : nil
+    let nothing = switches.isEmpty && touchpad == nil && lightbar == nil ? words.nothingToTune : nil
+    return FunctionsSectionState(
+        title: words.functionsSection,
+        switches: switches,
+        touchpad: touchpad,
+        lightbar: lightbar,
+        nothing: nothing
+    )
 }
 
 private func buildFunctionSwitches(
@@ -385,6 +424,7 @@ func switchEvent(_ key: SlotSwitch, on: Bool) -> BindingDraftEvent {
     case .motion: .setMotion(on)
     case .rumble: .setRumble(on)
     case .touchpad: .setTouchpad(on ? .pad : .off)
+    case .lightbar: .reset
     case .mic: .setMic(on)
     case .speaker: .setSpeaker(on)
     }

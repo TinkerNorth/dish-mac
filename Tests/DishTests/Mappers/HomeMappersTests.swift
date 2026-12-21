@@ -7,9 +7,8 @@ import SwiftUI
 import XCTest
 @testable import Dish
 
-/// Home (Dish 1.0): 2-column deterministic 340 pt Controller cards (C0–C32)
-/// and PC cards (P0–P29), dynamic 16-slot Satellite capacity with "elsewhere"
-/// slots, Protocol v5 mouse-control deny reasons, and shared strip helpers.
+/// Place 1 Home (D-88): pure Bindings ONLY, `B0` empty card, calm `N-1` readiness
+/// pill for unbound physical pads, connected + offline standing bindings, and shared strip helpers.
 final class HomeMappersTests: XCTestCase {
 
     private typealias Fix = MapperFixtures
@@ -32,6 +31,7 @@ final class HomeMappersTests: XCTestCase {
 
     private func state(
         slots: [ControllerSlot] = [],
+        offlineSlots: [ControllerSlot] = [],
         connections: [ConnectionSummary] = [],
         surface: ControllerSurfaceFacts? = nil,
         micPermitted: Bool = true
@@ -39,6 +39,7 @@ final class HomeMappersTests: XCTestCase {
         homePageState(
             HomeInputs(
                 slots: slots,
+                offlineSlots: offlineSlots,
                 connections: connections,
                 surface: surface ?? self.surface(),
                 micPermitted: micPermitted
@@ -46,85 +47,59 @@ final class HomeMappersTests: XCTestCase {
         )
     }
 
-    func testHomeWithNoControllersOrPcsShowsEmptyPlaceholders() {
+    func testEmptyHomeShowsB0PlaceholderWithoutTrailingAddButtonOrReadyPill() {
         let home = state()
-        XCTAssertTrue(home.controllers.isEmpty)
-        XCTAssertTrue(home.pcs.isEmpty)
-        XCTAssertEqual(home.emptyController.title, L10n.app.noControllersYet)
-        XCTAssertEqual(home.emptyPc.title, L10n.app.noPcsYet)
+        XCTAssertEqual(home.bindingsSectionTitle, L10n.app.bindingsTitle)
+        XCTAssertTrue(home.bindings.isEmpty)
+        XCTAssertNil(home.addBindingTitle, "B0 hides trailing + Add a binding")
+        XCTAssertNil(home.readyControllersPill)
+        XCTAssertEqual(home.emptyBinding.title, L10n.app.noActiveBindings)
+        XCTAssertEqual(home.emptyBinding.hint, L10n.app.connectControllerToPcToStart)
+        XCTAssertEqual(home.emptyBinding.action, L10n.app.addABinding)
     }
 
-    func testUnboundControllerCardOffersBindAndUnboundCommandSpec() throws {
-        let home = state(slots: [Fix.pad()])
-        let card = try XCTUnwrap(home.controllers.first)
-        XCTAssertEqual(card.name, "DualSense")
-        XCTAssertEqual(card.visual.statusText, L10n.app.notBound)
-        XCTAssertEqual(card.visual.keyAction?.title, L10n.app.bind)
-        XCTAssertEqual(card.commandSpec, ControllerCardCommandSpec(bound: false, keyAction: .bind))
+    func testUnboundPhysicalPadsSurfaceCalmReadinessPillAboveBindings() {
+        let one = state(slots: [Fix.pad()])
+        XCTAssertTrue(one.bindings.isEmpty, "unbound pads live on Controllers, not Bindings")
+        XCTAssertEqual(one.readyControllersPill?.text, L10n.app.oneControllerReadyToBind)
+
+        let second = ControllerSlot(id: "pad-2", name: "Xbox Wireless")
+        let two = state(slots: [Fix.pad(), second])
+        XCTAssertEqual(two.readyControllersPill?.text, L10n.app.nControllersReadyToBind(2))
     }
 
-    func testBoundControllerCardShowsStreamingDestinationAndEmulation() throws {
+    func testBoundControllersProduceBindingCardsAndRevealTrailingAddButton() throws {
         var pad = Fix.pad(boundTo: Fix.den)
         let ds = PickableType(id: 2, slug: "dualsense", name: "DualSense", shortName: "DualSense", description: "")
         pad.emulation = SlotEmulation(type: 2, isOverride: false, offered: [ds])
-        let home = state(slots: [pad], connections: [Fix.den])
-        let card = try XCTUnwrap(home.controllers.first)
+        let unbound = ControllerSlot(id: "pad-2", name: "Switch Pro")
+        let home = state(slots: [pad, unbound], connections: [Fix.den])
+
+        XCTAssertEqual(home.addBindingTitle, L10n.app.addABinding)
+        XCTAssertEqual(home.readyControllersPill?.text, L10n.app.oneControllerReadyToBind)
+        let card = try XCTUnwrap(home.bindings.first)
+        XCTAssertEqual(card.visual.routeDetail, "→ Den")
         XCTAssertEqual(card.visual.statusText, L10n.app.streaming)
-        XCTAssertEqual(card.visual.sendsToValue, "Den")
         XCTAssertEqual(card.visual.emulateValue, "DualSense")
-        XCTAssertEqual(card.commandSpec, ControllerCardCommandSpec(bound: true))
+        XCTAssertEqual(card.commandSpec, BindingCardCommandSpec())
     }
 
-    func testMicPermissionWarningAppearsOnControllerCard() throws {
-        var pad = Fix.pad(boundTo: Fix.den)
-        pad.preferences.mic = true
-        let home = state(slots: [pad], connections: [Fix.den], micPermitted: false)
-        let card = try XCTUnwrap(home.controllers.first)
-        XCTAssertEqual(card.visual.statusText, L10n.app.microphoneNeedsAccess)
-        XCTAssertEqual(card.commandSpec, ControllerCardCommandSpec(bound: true, fix: .allow))
-    }
-
-    func testPcCardShowsDynamicSixteenSlotsAndElsewhereBreakdown() throws {
-        let pc = ConnectionSummary(
-            id: "den",
-            name: "Den",
-            address: "192.0.2.10",
-            live: .connected,
-            boundSlotId: "pad",
-            compat: .current,
-            kind: .satellite,
-            boundSlotIds: ["pad"],
-            maxControllers: 16,
-            otherSlots: 2
+    func testOfflineStandingBindingsAppearAsB12WhileUnboundOfflinePadsDoNot() {
+        let offlineBound = ControllerSlot(
+            id: "off-1",
+            name: "DualSense",
+            boundConnectionId: Fix.den.id,
+            boundStatus: Fix.den,
+            isConnected: false
         )
-        let home = state(slots: [Fix.pad(boundTo: pc)], connections: [pc])
-        let card = try XCTUnwrap(home.pcs.first)
-        XCTAssertEqual(card.name, "Den")
-        XCTAssertEqual(card.visual.slotsValue, L10n.app.nOfNNYoursNElsewhere(3, 16, 1, 2))
-        XCTAssertEqual(card.commandSpec, PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true))
+        let offlineUnbound = ControllerSlot(id: "off-2", name: "Xbox", isConnected: false)
+        let home = state(offlineSlots: [offlineBound, offlineUnbound], connections: [Fix.den])
+        XCTAssertEqual(home.bindings.map(\.id), ["off-1"])
+        XCTAssertEqual(home.bindings.first?.visual.statusText, L10n.app.waitingForController)
+        XCTAssertNil(home.readyControllersPill, "offline unbound pads are not ready to bind")
     }
 
-    func testPcCardDistinguishesDisabledByHostFromNotSupported() {
-        let off = ConnectionSummary(
-            id: "a",
-            name: "Windows PC",
-            live: .connected,
-            boundSlotId: nil,
-            mouseControlDenyReason: ProtocolConstants.hostDenyDisabledByHost
-        )
-        let unsupported = ConnectionSummary(
-            id: "b",
-            name: "Linux PC",
-            live: .connected,
-            boundSlotId: nil,
-            mouseControlDenyReason: ProtocolConstants.hostDenyNotSupported
-        )
-        let home = state(connections: [off, unsupported])
-        XCTAssertEqual(home.pcs[0].visual.sessionValue, L10n.app.mouseControlIsOff)
-        XCTAssertEqual(home.pcs[1].visual.sessionValue, L10n.app.mouseControlNotSupported)
-    }
-
-    func testStripChipsLeadWithTypeThenToggleableSwitches() throws {
+    func testStripChipsLeadWithTypeThenToggleableSwitchesIncludingLightbar() throws {
         var pad = Fix.pad(boundTo: Fix.den)
         let xbox = PickableType(id: 0, slug: "xbox360", name: "Xbox 360 Controller", shortName: "Xbox", description: "")
         pad.emulation = SlotEmulation(type: 0, isOverride: false, offered: [xbox])
@@ -134,7 +109,7 @@ final class HomeMappersTests: XCTestCase {
         let rumble = try XCTUnwrap(chips.first { $0.text == "Rumble" })
         XCTAssertEqual(rumble.action, .setSwitch(.rumble, on: false))
         let lightbar = try XCTUnwrap(chips.first { $0.text == "Lightbar" })
-        XCTAssertNil(lightbar.action)
+        XCTAssertEqual(lightbar.action, .setSwitch(.lightbar, on: false))
     }
 
     func testMicChipMutesAndLampIsAFact() throws {
@@ -159,104 +134,5 @@ final class HomeMappersTests: XCTestCase {
     func testFooterCarriesRatesAndTotal() {
         let s = surface(telemetry: InputTelemetry(eventsPerSecond: 250, sendsPerSecond: 248, totalSent: 9001))
         XCTAssertEqual(state(surface: s).footer, TelemetryFooterState(rates: "events/s 250   sends/s 248", total: "total 9,001"))
-    }
-
-    // MARK: - D-83 Live Home surfacing, loaders, and distinct CTAs
-
-    func testHomeHeadersAndEmptyCardUseDistinctD83CtaGrammar() {
-        let empty = state()
-        XCTAssertNil(empty.manageConnectionsTitle, "D-84.3: hide Manage connections when pcs are empty")
-        XCTAssertEqual(empty.emptyPc.action, "Add a connection")
-        XCTAssertEqual(empty.customConnectionTitle, "Custom connection")
-
-        let populated = state(connections: [Fix.den])
-        XCTAssertEqual(populated.manageConnectionsTitle, "Manage connections")
-    }
-
-    func testUnprimedEmptyHomeShowsContinuePrimerWithoutScanningLoader() {
-        var facts = ConnectionsFacts()
-        facts.localNetworkPrimed = false
-        facts.discoveryActive = true
-        let home = homePageState(HomeInputs(connectionsFacts: facts))
-        guard case let .priming(card) = home.emptyPcBanner else {
-            return XCTFail("expected inline Local Network primer before cold OS prompt")
-        }
-        XCTAssertEqual(card.action, "Continue")
-        XCTAssertEqual(card.customAction, "Custom connection")
-    }
-
-    func testDeniedEmptyHomeShowsSettingsRecoveryWithoutScanningLoader() {
-        var facts = ConnectionsFacts()
-        facts.localNetworkPrimed = true
-        facts.localNetworkDenied = true
-        facts.discoveryActive = true
-        let home = homePageState(HomeInputs(connectionsFacts: facts))
-        guard case let .denied(_, message, settings) = home.emptyPcBanner else {
-            return XCTFail("expected calm System Settings recovery on denial")
-        }
-        XCTAssertEqual(message, L10n.app.localNetworkDenied)
-        XCTAssertEqual(settings.title, "Open System Settings")
-    }
-
-    func testPrimedEmptyHomeShowsIndeterminateLoaderWhileForegroundDiscoveryRuns() {
-        var facts = ConnectionsFacts()
-        facts.localNetworkPrimed = true
-        facts.discoveryActive = true
-        let home = homePageState(HomeInputs(connectionsFacts: facts))
-        XCTAssertEqual(home.emptyPcBanner, .scanning("Looking for PCs on your network…"))
-    }
-
-    func testHomeSurfacesDiscoveredUnpairedSatellitesAndMoonlightHostsBelowPairedPcs() {
-        let pairedSat = Fix.den
-        let foundSat = ConnectionSummary(
-            id: "mid:sat-found",
-            name: "Living Room",
-            address: "10.0.0.12",
-            live: .found,
-            boundSlotId: nil,
-            kind: .satellite
-        )
-        let foundMoon = ConnectionSummary(
-            id: "moonlight:10.0.0.15",
-            name: "Apollo Box",
-            address: "10.0.0.15",
-            live: .found,
-            boundSlotId: nil,
-            kind: .moonlight
-        )
-        var facts = ConnectionsFacts()
-        facts.localNetworkPrimed = true
-        facts.discoveryActive = true
-        let home = homePageState(HomeInputs(
-            connections: [pairedSat],
-            discovered: [foundSat, foundMoon],
-            connectionsFacts: facts
-        ))
-        XCTAssertEqual(home.emptyPcBanner, .none, "settled Home with 1+ PCs keeps no jumping loader")
-        XCTAssertEqual(home.pcs.map(\.id), [pairedSat.id, foundSat.id, foundMoon.id])
-        XCTAssertEqual(home.pcs[1].visual.statusText, L10n.app.found)
-        XCTAssertEqual(home.pcs[1].visual.action?.title, L10n.app.pair)
-        XCTAssertEqual(home.pcs[1].commandSpec.primary, .pair)
-        XCTAssertEqual(home.pcs[2].visual.statusText, L10n.app.found)
-        XCTAssertEqual(home.pcs[2].visual.action?.title, L10n.app.pair)
-        XCTAssertEqual(home.pcs[2].commandSpec.primary, .pair)
-    }
-
-    func testHomeShowsCancelOnMoonlightHostWhilePairingInFlight() throws {
-        let moon = ConnectionSummary(
-            id: "moonlight:10.0.0.15",
-            name: "Apollo Box",
-            address: "10.0.0.15",
-            live: .stale,
-            boundSlotId: nil,
-            kind: .moonlight
-        )
-        var facts = ConnectionsFacts()
-        facts.moonlight.pairingInFlight = [moon.id]
-        let home = homePageState(HomeInputs(connections: [moon], connectionsFacts: facts))
-        let card = try XCTUnwrap(home.pcs.first)
-        XCTAssertEqual(card.visual.statusText, L10n.app.pairingEllipsis)
-        XCTAssertEqual(card.visual.action?.title, L10n.app.cancel)
-        XCTAssertEqual(card.commandSpec.primary, .cancel)
     }
 }

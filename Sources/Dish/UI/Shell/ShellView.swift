@@ -96,6 +96,10 @@ struct ShellView: View {
                     ToolbarItem(placement: .automatic) {
                         LiveStreamingPillLeaf(baseState: pill, actions: headerActions)
                     }
+                } else if let ready = state.pcReadinessPill {
+                    ToolbarItem(placement: .automatic) {
+                        ReadinessPill(state: ready) { select(.connections) }
+                    }
                 }
                 if let mic = state.mic {
                     ToolbarItem(placement: .automatic) {
@@ -139,6 +143,8 @@ struct ShellView: View {
         case .crashReport: CrashReportPage().shellPage()
         case .licenses: LicensesPage(state: licensesState).shellPage()
         case let .controller(slotId): ControllerPage(slotId: slotId).shellPage()
+        case let .editBinding(slotId, preselected):
+            EditBindingPage(slotId: slotId, preselectedConnectionId: preselected).shellPage()
         case let .pcDetail(connectionId): PcDetailPage(connectionId: connectionId).shellPage()
         case let .deadZones(slotId): DeadZonesPage(slotId: slotId).shellPage()
         case let .setup(seedSlotId): SetupPage(seedSlotId: seedSlotId).shellPage()

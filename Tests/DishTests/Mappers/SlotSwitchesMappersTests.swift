@@ -23,15 +23,14 @@ final class SlotSwitchesMappersTests: XCTestCase {
         try XCTUnwrap(chips.first { $0.label == label })
     }
 
-    func testEachSwitchedFeatureIsAClickableChipAndTheLightBarIsNot() throws {
+    func testEachSwitchedFeatureIsAClickableChipIncludingPerControllerLightbar() throws {
         let chips = capabilityChips(for: slot(), ForwardingFlags())
         XCTAssertEqual(chips.map(\.label), ["Gyro", "Touchpad", "Rumble", "Lightbar"])
         XCTAssertEqual(try chip("Gyro", in: chips).switch, .motion)
         XCTAssertEqual(try chip("Touchpad", in: chips).switch, .touchpad)
         XCTAssertEqual(try chip("Rumble", in: chips).switch, .rumble)
-        XCTAssertNil(try chip("Lightbar", in: chips).switch, "the light bar stays a global switch")
-        XCTAssertFalse(try chip("Lightbar", in: chips).toggle)
-        for label in ["Gyro", "Touchpad", "Rumble"] {
+        XCTAssertEqual(try chip("Lightbar", in: chips).switch, .lightbar)
+        for label in ["Gyro", "Touchpad", "Rumble", "Lightbar"] {
             XCTAssertTrue(try chip(label, in: chips).toggle, label)
             XCTAssertTrue(try chip(label, in: chips).on, label)
         }
@@ -156,11 +155,12 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertNil(micStatusChip(slot), "a silent plan arms nothing")
     }
 
-    func testTheGlobalSwitchesCoverOnlyTheThreeForwardedFeatures() {
+    func testTheGlobalSwitchesCoverAllFourForwardedFeatures() {
         let allOff = ForwardingFlags(motion: false, touchpad: false, rumble: false, lightbar: false, mic: false, speaker: false)
         XCTAssertFalse(globallyAllowed(.motion, allOff))
         XCTAssertFalse(globallyAllowed(.rumble, allOff))
         XCTAssertFalse(globallyAllowed(.touchpad, allOff))
+        XCTAssertFalse(globallyAllowed(.lightbar, allOff))
         XCTAssertTrue(globallyAllowed(.mic, allOff))
         XCTAssertTrue(globallyAllowed(.speaker, allOff))
     }

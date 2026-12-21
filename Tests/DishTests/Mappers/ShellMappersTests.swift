@@ -54,6 +54,7 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.crashReport])), "Crash report")
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.licenses])), "Open source licenses")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.controller(slotId: "a")])), "Controller details")
+        XCTAssertEqual(pageTitle(NavigationState(destination: .home, path: [.editBinding(slotId: "a")])), "Edit binding")
         XCTAssertEqual(pageTitle(NavigationState(destination: .connections, path: [.pcDetail(connectionId: "a")])), "PC details")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.deadZones(slotId: "a")])), "Dead zones & motion")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.checkButtons(slotId: "a")])), "Check the buttons")
@@ -178,5 +179,21 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertNil(restoredRootDestination(storedRawValue: "invalid", state: NavigationState()))
         XCTAssertNil(restoredRootDestination(storedRawValue: "settings", state: NavigationState(path: [.diagnostics])))
         XCTAssertNil(restoredRootDestination(storedRawValue: "settings", state: NavigationState(showingWelcome: true)))
+    }
+
+    func testIdleShellSurfacesCalmPcReadinessPillAndHidesItWhileStreaming() {
+        let readyOne = ConnectionSummary(id: "a", name: "Den PC", live: .ready, boundSlotId: nil)
+        let readyTwo = ConnectionSummary(id: "b", name: "Loft PC", live: .ready, boundSlotId: nil)
+        let idleSingle = shellState(NavigationState(), inputs(connections: [readyOne]))
+        XCTAssertNil(idleSingle.pill)
+        XCTAssertEqual(idleSingle.pcReadinessPill?.text, L10n.app.readySinglePc("Den PC"))
+
+        let idleMany = shellState(NavigationState(), inputs(connections: [readyOne, readyTwo]))
+        XCTAssertEqual(idleMany.pcReadinessPill?.text, L10n.app.nPcsReady(2))
+
+        let live = ConnectionSummary(id: "a", name: "Den PC", live: .connected, boundSlotId: "p1", boundSlotIds: ["p1"])
+        let streaming = shellState(NavigationState(), inputs(wake: WakeState(streamingSlotCount: 1), connections: [live]))
+        XCTAssertNotNil(streaming.pill)
+        XCTAssertNil(streaming.pcReadinessPill, "streaming session pill replaces idle readiness pill")
     }
 }

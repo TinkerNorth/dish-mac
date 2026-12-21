@@ -19,29 +19,64 @@ struct LiveTelemetryFooter: View {
     }
 }
 
-struct HomeControllerRatesLeaf: View {
+/// Isolated 4 Hz / 1 Hz rates leaf for `HomeBindingCard`: renders live mono tabular
+/// `500 Hz · 4 ms` or muted `Paused` without re-evaluating the Home grid.
+struct BindingRatesLeaf: View {
     @Environment(AppModel.self) var model
 
-    let slotId: String
-    let hasMotion: Bool
-    let columnWidth: CGFloat
+    let context: BindingCardLiveRatesContext
 
     private let words = L10n.app
 
     var body: some View {
-        let rates = homeControllerLiveRates(
-            slotId: slotId,
-            hasMotion: hasMotion,
+        let rate = bindingCardLiveRates(
+            context: context,
             telemetry: model.telemetryFacts,
+            hostTelemetry: model.hostTelemetry,
             words: words
         )
-        HomeControllerRatesRow(
-            padRate: rates.padRate,
-            motionRate: rates.motionRate,
-            padRateHelp: words.controllerReportRateHelp,
-            motionRateHelp: words.motionReportRateHelp,
-            columnWidth: columnWidth
+        HomeBindingRatesValue(text: rate.text, isLive: rate.isLive, helpText: rate.help)
+    }
+}
+
+/// Isolated 1 Hz compact telemetry card for `PcDetailPage`: reads `model.hostTelemetry`
+/// inside this leaf so 1 Hz RTT / counter ticks never re-evaluate `PcDetailPage`.
+struct PcDetailTelemetryLeaf: View {
+    @Environment(AppModel.self) var model
+
+    let connectionId: String
+    let isMoonlight: Bool
+
+    private let words = L10n.app
+
+    var body: some View {
+        let rows = pcDetailLiveTelemetryRows(
+            connectionId: connectionId,
+            isMoonlight: isMoonlight,
+            telemetry: model.hostTelemetry,
+            words: words
         )
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: DishSpace.s3) {
+                SectionHeader(title: words.liveTelemetry)
+                VStack(alignment: .leading, spacing: DishSpace.s2) {
+                    ForEach(rows) { row in
+                        HStack {
+                            Text(row.label)
+                                .dishFont(.detail)
+                                .foregroundColor(DishTheme.muted)
+                            Spacer()
+                            Text(row.value)
+                                .dishFont(.monoDetail, tabular: true)
+                                .foregroundColor(DishTheme.onSurface)
+                        }
+                    }
+                }
+                .padding(DishSpace.cardInset)
+                .background(RoundedRectangle(cornerRadius: DishSize.cardRadius).fill(DishTheme.surface))
+                .overlay(RoundedRectangle(cornerRadius: DishSize.cardRadius).stroke(DishTheme.cardStroke, lineWidth: DishSize.hairline))
+            }
+        }
     }
 }
 

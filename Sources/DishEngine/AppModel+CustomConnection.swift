@@ -144,6 +144,103 @@ package extension AppModel {
         }
     }
 
+    /// Validates and probes a replacement address for an existing PC without
+    /// mutating the stored host or TLS cert pin on validation/probe failure.
+    func editConnectionAddress(
+        connectionId: String,
+        request: CustomConnectionRequest
+    ) async -> CustomConnectionOutcome {
+        guard let validated = validateCustomRequest(request) else {
+            return validationFailure(for: request)
+        }
+        cancelCustomConnection()
+        let attemptId = UUID()
+        customConnectionAttemptId = attemptId
+        let task = Task { @MainActor [weak self] () -> CustomConnectionOutcome in
+            guard let self else { return .cancelled }
+            let outcome = await runEditAddressProbe(
+                connectionId: connectionId,
+                proto: request.proto,
+                parsed: validated.parsed,
+                udpPort: validated.udpPort,
+                attemptId: attemptId
+            )
+            clearCustomConnectionAttempt(attemptId)
+            return outcome
+        }
+        customConnectionTask = task
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+            Task { @MainActor [weak self] in
+                self?.clearCustomConnectionAttempt(attemptId)
+            }
+        }
+    }
+
+    private func validateCustomRequest(_ request: CustomConnectionRequest) -> (parsed: ParsedCustomAddress, udpPort: Int)? {
+        guard case let .success(parsed) = CustomConnectionAddressParser.parse(request.rawAddress) else {
+            return nil
+        }
+        switch request.proto {
+        case .satellite:
+            guard !parsed.isIpv6, let udpPort = CustomConnectionAddressParser.parseUdpPort(request.rawUdpPort) else {
+                return nil
+            }
+            return (parsed, udpPort)
+        case .moonlight:
+            return (parsed, CustomConnectionAddressParser.defaultSatelliteUdpPort)
+        }
+    }
+
+    private func validationFailure(for request: CustomConnectionRequest) -> CustomConnectionOutcome {
+        switch CustomConnectionAddressParser.parse(request.rawAddress) {
+        case let .failure(error):
+            return .validationFailed(error)
+        case let .success(parsed):
+            if request.proto == .satellite, parsed.isIpv6 {
+                return .validationFailed(.ipv6Unsupported)
+            }
+            return .invalidUdpPort
+        }
+    }
+
+    private func runEditAddressProbe(
+        connectionId: String,
+        proto: CustomConnectionProtocol,
+        parsed: ParsedCustomAddress,
+        udpPort: Int,
+        attemptId: UUID
+    ) async -> CustomConnectionOutcome {
+        switch proto {
+        case .satellite:
+            let controlPort = parsed.port ?? CustomConnectionAddressParser.defaultSatelliteControlPort
+            let result = await wifi.editRememberedAddress(
+                connectionId: connectionId,
+                host: parsed.host,
+                controlPort: controlPort,
+                udpPort: udpPort,
+                isIpv6: parsed.isIpv6
+            )
+            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return .cancelled }
+            if let migratedId = result.migratedId, migratedId != connectionId {
+                hub.updateBindingTarget(from: connectionId, to: migratedId)
+            }
+            hub.rebuild()
+            return handleSatelliteCustomOutcome(result.outcome, host: parsed.host)
+        case .moonlight:
+            let port = UInt16(parsed.port ?? CustomConnectionAddressParser.defaultMoonlightPort)
+            let result = await moonlight.editRememberedAddress(hostId: connectionId, address: parsed.host, httpPort: port)
+            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return .cancelled }
+            if let migratedId = result.migratedId, migratedId != connectionId {
+                hub.updateBindingTarget(from: connectionId, to: migratedId)
+            }
+            hub.rebuild()
+            return handleMoonlightCustomOutcome(result.outcome, host: parsed.host)
+        }
+    }
+
     private func runCustomConnectionProbe(
         _ proto: CustomConnectionProtocol,
         parsed: ParsedCustomAddress,

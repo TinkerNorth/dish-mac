@@ -5,8 +5,148 @@ import DishCore
 import DishEngine
 import SwiftUI
 
+/// Identity header shared by `ControllerPage` and `EditBindingPage`.
+struct ControllerIdentityHeader: View {
+    let name: String
+    let detailLine: String
+    let batteryText: String?
+
+    var body: some View {
+        HStack(spacing: DishSpace.s5) {
+            Image(systemName: "gamecontroller.fill")
+                .dishFont(.tileGlyph)
+                .foregroundColor(DishTheme.brandGlyph)
+            VStack(alignment: .leading, spacing: DishSpace.s1) {
+                Text(name)
+                    .dishFont(.title3)
+                    .foregroundColor(DishTheme.onSurface)
+                Text(detailLine)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+            }
+            Spacer(minLength: 0)
+            if let battery = batteryText {
+                Text(battery)
+                    .dishFont(.monoDetail, tabular: true)
+                    .foregroundColor(DishTheme.muted)
+            }
+        }
+        .padding(DishSpace.s6)
+        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+        )
+    }
+}
+
+/// Identity header on `EditBindingPage` with a direct `Controller settings ›` link.
+struct EditBindingIdentityHeader: View {
+    let detail: EditBindingLoadedState
+    let openControllerSettings: () -> Void
+
+    var body: some View {
+        HStack(spacing: DishSpace.s5) {
+            Image(systemName: "gamecontroller.fill")
+                .dishFont(.tileGlyph)
+                .foregroundColor(DishTheme.brandGlyph)
+            VStack(alignment: .leading, spacing: DishSpace.s1) {
+                Text(detail.name)
+                    .dishFont(.title3)
+                    .foregroundColor(DishTheme.onSurface)
+                Text(detail.detailLine)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+            }
+            Spacer(minLength: DishSpace.s4)
+            if let battery = detail.batteryText {
+                Text(battery)
+                    .dishFont(.monoDetail, tabular: true)
+                    .foregroundColor(DishTheme.muted)
+            }
+            Button(action: openControllerSettings) {
+                HStack(spacing: DishSpace.s2) {
+                    Text(detail.controllerSettingsLabel)
+                    Image(systemName: "chevron.right")
+                        .dishFont(.caption)
+                }
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        }
+        .padding(DishSpace.s6)
+        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+        )
+    }
+}
+
+/// Top Binding hand-off card on `ControllerPage` (`Streaming · <PC>` + `Open binding ›`, or `Not bound` + filled `Bind`).
+struct ControllerBindingHandOffCard: View {
+    let binding: ControllerBindingSummary
+    let openBinding: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s4) {
+            SectionHeader(title: binding.sectionTitle)
+            HStack(spacing: DishSpace.s4) {
+                VStack(alignment: .leading, spacing: DishSpace.s1) {
+                    HStack(spacing: DishSpace.s3) {
+                        if binding.hasLiveDot {
+                            StatusDot(color: DishTheme.success)
+                        }
+                        Text(binding.statusText)
+                            .dishFont(.body)
+                            .foregroundColor(binding.statusTone)
+                    }
+                    if let emulated = binding.emulatedAs {
+                        Text(emulated)
+                            .dishFont(.caption)
+                            .foregroundColor(DishTheme.muted)
+                    }
+                }
+                Spacer(minLength: DishSpace.s4)
+                if binding.canAct {
+                    actionButton
+                }
+            }
+        }
+        .padding(DishSpace.s6)
+        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+        )
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        if binding.actionProminent {
+            Button(action: openBinding) {
+                Text(binding.actionLabel)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DishTheme.primary)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        } else {
+            Button(action: openBinding) {
+                HStack(spacing: DishSpace.s2) {
+                    Text(binding.actionLabel)
+                    Image(systemName: "chevron.right")
+                        .dishFont(.caption)
+                }
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        }
+    }
+}
+
 /// Selectable `Emulate as` card list with active outline/fill, checkmark, and
-/// D-005 `"Last used on <PC>"` badge (D-82).
+/// D-005 `"Last used on <PC>"` badge (D-82, D-88).
 struct EmulateSelectionSection: View {
     let state: EmulateSelectionState
     let selectType: (Int?) -> Void
@@ -66,11 +206,12 @@ private struct EmulateOptionCard: View {
     }
 }
 
-/// Live 12-feature F1–F3 `What carries` capability matrix card.
+/// Live 12-feature F1–F3 `What reaches your game` capability matrix card with inline quick-fixes (D-88).
 struct ControllerMatrixCard: View {
     let title: String
     let summary: String
     let rows: [FeatureMatrixRow]
+    var onQuickFix: ((FeatureQuickFix) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s3) {
@@ -82,14 +223,22 @@ struct ControllerMatrixCard: View {
                     .foregroundColor(DishTheme.muted)
             }
             ForEach(rows) { row in
-                HStack {
+                HStack(spacing: DishSpace.s3) {
                     Text(row.label)
                         .dishFont(.detail)
                         .foregroundColor(DishTheme.onSurface)
-                    Spacer(minLength: DishSpace.s4)
+                    Spacer(minLength: DishSpace.s3)
                     Text(row.verdict)
                         .dishFont(.caption)
                         .foregroundColor(row.color)
+                    if let quickFix = row.quickFix, let label = row.quickFixLabel, let onQuickFix {
+                        Button(label) {
+                            onQuickFix(quickFix)
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+                        .controlSize(.small)
+                    }
                 }
                 .help(row.help)
             }
@@ -103,23 +252,30 @@ struct ControllerMatrixCard: View {
     }
 }
 
-/// Immediate M-2 per-controller Functions (`Off in Settings` aware) and Tuning
-/// links, clearly separated below the controller's Binding flow (`THIS CONTROLLER`).
+/// Immediate-apply per-controller switches (including per-controller Light bar),
+/// hardware capabilities summary, tuning tools, and offline Forget controller (D-88).
 struct ThisControllerSection: View {
     let sectionTitle: String
     let detail: ControllerDetailLoadedState
     let setSwitch: (SlotSwitch, Bool) -> Void
     let setTouchpad: (TouchpadPick) -> Void
+    let setLightbar: (LightbarMode) -> Void
     let goToSettings: () -> Void
     let openDeadZones: () -> Void
     let openInspector: () -> Void
     let openCheckButtons: () -> Void
     let openHelpSupport: (String) -> Void
+    let requestForget: () -> Void
+
+    private let words = L10n.app
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             SectionHeader(title: sectionTitle)
-            immediateFunctionsCard
+            if detail.isConnected {
+                immediateFunctionsCard
+                capabilitiesCard
+            }
             tuningButtons
         }
     }
@@ -133,10 +289,47 @@ struct ThisControllerSection: View {
             if let touchpad = detail.functions.touchpad {
                 touchpadRow(touchpad)
             }
+            if let lightbar = detail.functions.lightbar {
+                lightbarRow(lightbar)
+            }
             if let nothing = detail.functions.nothing {
                 Text(nothing)
                     .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
+            }
+        }
+        .padding(DishSpace.s6)
+        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+        )
+    }
+
+    private var capabilitiesCard: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s4) {
+            SectionHeader(title: detail.capabilities.title)
+            if detail.capabilities.items.isEmpty {
+                Text(detail.capabilities.fallback)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+            } else {
+                FlowLayout(spacing: DishSpace.s3) {
+                    ForEach(detail.capabilities.items) { item in
+                        HStack(spacing: DishSpace.s2) {
+                            Image(systemName: item.symbol)
+                                .dishFont(.caption)
+                                .foregroundColor(DishTheme.muted)
+                            Text(item.label)
+                                .dishFont(.caption)
+                                .foregroundColor(DishTheme.onSurface)
+                        }
+                        .padding(.horizontal, DishSpace.s4)
+                        .padding(.vertical, DishSpace.s2)
+                        .background(DishTheme.surfaceDim)
+                        .clipShape(RoundedRectangle(cornerRadius: DishSize.chipRadius, style: .continuous))
+                    }
+                }
             }
         }
         .padding(DishSpace.s6)
@@ -184,6 +377,29 @@ struct ThisControllerSection: View {
         }
     }
 
+    private func lightbarRow(_ lightbar: LightbarPickState) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s3) {
+            VStack(alignment: .leading, spacing: DishSpace.s1) {
+                Text(lightbar.title)
+                    .dishFont(.body)
+                    .foregroundColor(DishTheme.onSurface)
+                Text(lightbar.detail)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+            }
+            Picker(lightbar.title, selection: Binding(get: { lightbar.selected }, set: { setLightbar($0) })) {
+                ForEach(LightbarMode.allCases) { mode in
+                    Text(lightbarModeText(mode, words: words)).tag(mode)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            if let offLabel = lightbar.offInSettingsLabel, let settingsLabel = lightbar.goToSettingsLabel {
+                settingsDisabledNotice(offLabel: offLabel, settingsLabel: settingsLabel)
+            }
+        }
+    }
+
     private func settingsDisabledNotice(offLabel: String, settingsLabel: String) -> some View {
         HStack(spacing: DishSpace.s4) {
             StateChip(text: offLabel, color: DishTheme.warning)
@@ -195,12 +411,14 @@ struct ThisControllerSection: View {
 
     private var tuningButtons: some View {
         FlowLayout(spacing: DishSpace.s4) {
-            Button(detail.deadZonesLabel, action: openDeadZones)
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-            Button(detail.inspectorLabel, action: openInspector)
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+            if detail.isConnected {
+                Button(detail.deadZonesLabel, action: openDeadZones)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+                Button(detail.inspectorLabel, action: openInspector)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+            }
             if let check = detail.checkButtonsLabel {
                 Button(check, action: openCheckButtons)
                     .buttonStyle(.bordered)
@@ -208,6 +426,11 @@ struct ThisControllerSection: View {
             }
             if let key = detail.helpSupportDeviceKey {
                 Button(detail.helpSupportLabel) { openHelpSupport(key) }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+            }
+            if let forget = detail.forgetController {
+                Button(forget.buttonLabel, role: .destructive, action: requestForget)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
             }

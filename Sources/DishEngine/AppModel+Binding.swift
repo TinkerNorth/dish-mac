@@ -32,22 +32,40 @@ package extension AppModel {
             .store(in: &cancellables)
     }
 
-    internal func openBindingDraft(slotId: String, allowPreselect: Bool = true) {
+    internal func openBindingDraft(
+        slotId: String,
+        preselectedConnectionId: String? = nil,
+        allowPreselect: Bool = true
+    ) {
         let resolvedId = resolveCurrentSlotId(slotId)
         bindingDraftAppearDepth += 1
-        if allowPreselect,
+        if preselectedConnectionId == nil,
+           allowPreselect,
            let existing = bindingFacts.draft,
            resolveCurrentSlotId(existing.slotId) == resolvedId
         {
             refreshCandidate(slots: slots)
             return
         }
-        resetBindingDraft(slotId: resolvedId, allowPreselect: allowPreselect)
+        resetBindingDraft(
+            slotId: resolvedId,
+            preselectedConnectionId: preselectedConnectionId,
+            allowPreselect: allowPreselect
+        )
     }
 
-    internal func resetBindingDraft(slotId: String, allowPreselect: Bool) {
+    internal func resetBindingDraft(
+        slotId: String,
+        preselectedConnectionId: String? = nil,
+        allowPreselect: Bool
+    ) {
         let original = currentChoice(slotId)
-        let initial = smartInitialChoice(for: original, slotId: slotId, allowPreselect: allowPreselect)
+        let initial = smartInitialChoice(
+            for: original,
+            slotId: slotId,
+            preselectedConnectionId: preselectedConnectionId,
+            allowPreselect: allowPreselect
+        )
         bindingFacts.draft = BindingDraft(slotId: slotId, original: original, initial: initial)
         settleEndedApply()
         refreshCandidate(slots: slots)
@@ -129,8 +147,10 @@ package extension AppModel {
     internal func currentChoice(_ slotId: String) -> BindingChoice {
         let resolvedId = resolveCurrentSlotId(slotId)
         let switches = slotPreferences.preferences(for: resolvedId)
-        let connectionId = hub.bindings[resolvedId]
+        let standing = hub.rememberedBinding(for: resolvedId)
+        let connectionId = hub.bindings[resolvedId] ?? standing?.connectionId
         let type = connectionId.flatMap { wifi.typeOverrides.typeFor(SlotKey(connectionId: $0, slotId: resolvedId)) }
+            ?? standing?.emulatedType
         return BindingChoice(
             connectionId: connectionId,
             emulatedType: type,
@@ -142,7 +162,18 @@ package extension AppModel {
         )
     }
 
-    private func smartInitialChoice(for original: BindingChoice, slotId: String, allowPreselect: Bool) -> BindingChoice {
+    private func smartInitialChoice(
+        for original: BindingChoice,
+        slotId: String,
+        preselectedConnectionId: String?,
+        allowPreselect: Bool
+    ) -> BindingChoice {
+        if let preselectedConnectionId {
+            var seeded = original
+            seeded.connectionId = preselectedConnectionId
+            seeded.emulatedType = rememberedEmulateType(connectionId: preselectedConnectionId, slotId: slotId)
+            return seeded
+        }
         guard allowPreselect, original.connectionId == nil else { return original }
         let candidates = connections.filter { conn in
             (conn.live == .connected || conn.live == .ready) && destinationHasRoom(conn, for: slotId)
@@ -164,16 +195,20 @@ package extension AppModel {
     }
 
     internal func refreshCandidate(slots: [ControllerSlot]) {
-        let draft = bindingFacts.draft
-        let pad = draft.flatMap { openDraft in
-            let resolved = resolveCurrentSlotId(openDraft.slotId)
-            return input.slot(id: resolved)
-        }
-        guard let draft, let pad else {
+        guard let draft = bindingFacts.draft else {
             bindingFacts.candidate = nil
             return
         }
-        bindingFacts.candidate = candidateSlot(pad, draft.current, slots: slots)
+        let resolved = resolveCurrentSlotId(draft.slotId)
+        if let pad = input.slot(id: resolved) {
+            bindingFacts.candidate = candidateSlot(pad, draft.current, slots: slots)
+            return
+        }
+        if let offline = offlineSlots.first(where: { $0.id == resolved }) {
+            bindingFacts.candidate = offlineCandidateSlot(offline, draft.current)
+            return
+        }
+        bindingFacts.candidate = nil
     }
 
     /// The pad as the choice would bind it: the slot's own facts, the
@@ -183,11 +218,24 @@ package extension AppModel {
         var slot = ControllerSlot(id: pad.id, name: pad.name, capabilities: listed?.capabilities ?? pad.capabilities, family: pad.family)
         slot.battery = listed?.battery
         slot.audioRoute = listed?.audioRoute
-        slot.preferences = SlotPreferences(choice)
+        let storedLightbar = listed?.preferences.lightbar ?? slotPreferences.preferences(for: pad.id).lightbar
+        slot.preferences = SlotPreferences(choice, lightbar: storedLightbar)
         guard let connectionId = choice.connectionId else { return slot }
         slot.boundConnectionId = connectionId
         slot.boundStatus = hub.summary(connectionId)
         attachBindingFacts(to: &slot, gc: pad, connectionId: connectionId, facts: candidateFacts(choice, slotId: pad.id))
+        return slot
+    }
+
+    private func offlineCandidateSlot(_ offline: ControllerSlot, _ choice: BindingChoice) -> ControllerSlot {
+        var slot = offline
+        slot.preferences = SlotPreferences(choice, lightbar: offline.preferences.lightbar)
+        slot.boundConnectionId = choice.connectionId
+        slot.boundStatus = choice.connectionId.flatMap { hub.summary($0) }
+        if let connectionId = choice.connectionId {
+            let synthetic = GameControllerInput.Slot(id: offline.id, name: offline.name)
+            attachBindingFacts(to: &slot, gc: synthetic, connectionId: connectionId, facts: candidateFacts(choice, slotId: offline.id))
+        }
         return slot
     }
 
@@ -360,7 +408,14 @@ func sessionIsUp(_ live: LinkState?) -> Bool {
 }
 
 extension SlotPreferences {
-    init(_ choice: BindingChoice) {
-        self.init(motion: choice.motion, rumble: choice.rumble, touchpad: choice.touchpad, mic: choice.mic, speaker: choice.speaker)
+    init(_ choice: BindingChoice, lightbar: Bool = true) {
+        self.init(
+            motion: choice.motion,
+            rumble: choice.rumble,
+            touchpad: choice.touchpad,
+            mic: choice.mic,
+            speaker: choice.speaker,
+            lightbar: lightbar
+        )
     }
 }

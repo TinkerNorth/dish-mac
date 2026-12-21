@@ -28,6 +28,9 @@ final class DeepLinkRouterTests: XCTestCase {
     }
 
     func testDetailAndWorkflowPagesRouteCleanly() {
+        XCTAssertEqual(route("dish://binding/pad-1"), .navigate(.showPage(.editBinding(slotId: "pad-1", preselectedConnectionId: nil))))
+        XCTAssertEqual(route("dish://bindings/pad-1"), .navigate(.showPage(.editBinding(slotId: "pad-1", preselectedConnectionId: nil))))
+        XCTAssertEqual(route("dish://bindings"), .navigate(.showDestination(.home)))
         XCTAssertEqual(route("dish://controllers/pad-1"), .navigate(.showPage(.controller(slotId: "pad-1"))))
         XCTAssertEqual(route("dish://controller/pad-1"), .navigate(.showPage(.controller(slotId: "pad-1"))))
         XCTAssertEqual(route("dish://connections/mid:den"), .navigate(.showPage(.pcDetail(connectionId: "mid:den"))))
@@ -48,6 +51,22 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertEqual(
             resolveDeepLinkRequest(.showPage(.controller(slotId: "missing")), knownSlotIds: slots, knownConnectionIds: pcs),
             ResolvedDeepLink(request: .showDestination(.controllers), notice: .controllerNotFound)
+        )
+        XCTAssertEqual(
+            resolveDeepLinkRequest(
+                .showPage(.editBinding(slotId: "pad-1", preselectedConnectionId: nil)),
+                knownSlotIds: slots,
+                knownConnectionIds: pcs
+            ),
+            ResolvedDeepLink(request: .showPage(.editBinding(slotId: "pad-1", preselectedConnectionId: nil)), notice: nil)
+        )
+        XCTAssertEqual(
+            resolveDeepLinkRequest(
+                .showPage(.editBinding(slotId: "missing", preselectedConnectionId: nil)),
+                knownSlotIds: slots,
+                knownConnectionIds: pcs
+            ),
+            ResolvedDeepLink(request: .showDestination(.home), notice: .controllerNotFound)
         )
         XCTAssertEqual(
             resolveDeepLinkRequest(.showPage(.pcDetail(connectionId: "mid:den")), knownSlotIds: slots, knownConnectionIds: pcs),

@@ -122,19 +122,28 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.contentMaxGrid` | 1440 | Ultrawide max canvas cap for multi-column grids and 2-column Settings (D-80 Law 5) |
 | `DishSize.setupColumn` | 600 | Centered readable column for the 3-stage Setup walk (D-80 Law 5) |
 | `DishSize.sheetMaxWidth` | 560 | Modal overlay and popover maximum width cap (D-80 Law 4) |
-| `DishSize.controllerCardHeightDefault` | 198 | Minimum controller card height at Default text size |
-| `DishSize.controllerCardHeightLarge` | 224 | Minimum controller card height at Large text size |
+| `DishSize.bindingCardHeightDefault` | 198 | Fixed binding card height at Default text size (D-88) |
+| `DishSize.bindingCardHeightLarge` | 226 | Fixed binding card height at Large text size (D-88) |
+| `DishSize.controllerCardHeightDefault` | 178 | Fixed controller card height at Default text size (D-88) |
+| `DishSize.controllerCardHeightLarge` | 202 | Fixed controller card height at Large text size (D-88) |
 | `DishSize.pcCardHeightDefault` | 138 | Minimum PC card height at Default text size |
-| `DishSize.pcCardHeightLarge` | 156 | Minimum PC card height at Large text size |
+| `DishSize.pcCardHeightLarge` | 154 | Minimum PC card height at Large text size |
 | `DishSize.cardTileDefault` | 32 | Card header icon tile side at Default text size |
 | `DishSize.cardTileLarge` | 40 | Card header icon tile side at Large text size |
 | `DishSize.cardTileGlyphLarge` | 24 | Card header icon tile glyph at Large text size |
 | `DishSize.cardLabelColDefault` | 80 | Card fact-row label column width at Default text size |
 | `DishSize.cardLabelColLarge` | 92 | Card fact-row label column width at Large text size |
-| `DishSize.cardIconButtonDefault` | 40 | Card inline icon action square at Default text size |
-| `DishSize.cardIconButtonLarge` | 48 | Card inline icon action square at Large text size |
+| `DishSize.cardIconButtonDefault` | 40 | Card inline icon action width at Default text size |
+| `DishSize.cardIconButtonLarge` | 48 | Card inline icon action width at Large text size |
+| `DishSize.cardActionButtonDefault` | 28 | Card action push-button visual height at Default text size |
+| `DishSize.cardFixButtonDefault` | 24 | Card status-line fix button visual height at Default text size |
+| `DishSize.cardFixButtonLarge` | 28 | Card status-line fix button visual height at Large text size |
 | `DishSize.cardTargetLarge` | 36 | Card primary button target height at Large text size |
 | `DishSize.cardDotLarge` | 10 | Card status dot diameter at Large text size |
+| `DishSize.cardStatusMarkDefault` | 14 | Card status-line mark glyph size at Default text size |
+| `DishSize.cardStatusMarkLarge` | 16 | Card status-line mark glyph size at Large text size |
+| `DishSize.cardSupportsGlyphDefault` | 13 | Controller card Supports strip glyph size at Default text size |
+| `DishSize.cardSupportsGlyphLarge` | 16 | Controller card Supports strip glyph size at Large text size |
 | `DishSize.cardFactRowDefault` | 20 | Minimum card fact row height at Default text size |
 | `DishSize.cardFactRowLarge` | 24 | Minimum card fact row height at Large text size |
 | `DishSize.cardBatteryColDefault` | 60 | Controller card battery column min width at Default text size |
@@ -192,7 +201,7 @@ Interactive push buttons use native AppKit `.bordered` and `.borderedProminent` 
 The shell's own pieces live in `Sources/Dish/UI/Kit` and follow the kit
 rules in [docs/UI_CONTRACT.md](docs/UI_CONTRACT.md): `ShellHeader` (with
 `StreamingPill`, live session popover, and `MicChip`), `RailItem`,
-`HomeControllerCard`, `HomePcCard`, `RovingCardGrid`, `SlotMeterView`,
+`HomeBindingCard`, `HomeControllerCard`, `HomePcCard`, `RovingCardGrid`, `SlotMeterView`,
 `EmptyStateCard`, `TwoColumnLayout`, `PairingCard`, `PinCells`, `ScanHeader`
 and `StateChip`.
 

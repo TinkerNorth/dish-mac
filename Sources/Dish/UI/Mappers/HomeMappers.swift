@@ -6,43 +6,33 @@ import DishEngine
 import Foundation
 import SwiftUI
 
-/// Narrow inputs for Home (V14: never reads `ShellFacts`).
+/// Narrow inputs for pure-Bindings Home (V14: never reads `ShellFacts`).
 struct HomeInputs {
     let slots: [ControllerSlot]
+    let offlineSlots: [ControllerSlot]
     let connections: [ConnectionSummary]
-    let discovered: [ConnectionSummary]
     let surface: ControllerSurfaceFacts
-    let pairingInFlight: Set<String>
-    let connectionsFacts: ConnectionsFacts
     var micPermitted = true
+    var failedApplySlotIds: Set<String> = []
 
     init(
         slots: [ControllerSlot] = [],
+        offlineSlots: [ControllerSlot] = [],
         connections: [ConnectionSummary] = [],
-        discovered: [ConnectionSummary] = [],
         surface: ControllerSurfaceFacts = ControllerSurfaceFacts(),
-        pairingInFlight: Set<String> = [],
-        connectionsFacts: ConnectionsFacts = ConnectionsFacts(),
-        micPermitted: Bool = true
+        micPermitted: Bool = true,
+        failedApplySlotIds: Set<String> = []
     ) {
         self.slots = slots
+        self.offlineSlots = offlineSlots
         self.connections = connections
-        self.discovered = discovered
         self.surface = surface
-        self.pairingInFlight = pairingInFlight
-        self.connectionsFacts = connectionsFacts
         self.micPermitted = micPermitted
+        self.failedApplySlotIds = failedApplySlotIds
     }
 }
 
-enum HomeEmptyPcBanner: Equatable {
-    case priming(PrimingCardState)
-    case denied(title: String, message: String, settings: SettingsLinkState)
-    case scanning(String)
-    case none
-}
-
-/// Pure model for one 340 pt Mac controller card (C1–C31, mac.md).
+/// Pure model for one 340 pt hardware-focused Mac Controller card (`C1`–`C15`, D-88).
 struct HomeControllerCardModel: Identifiable, Equatable {
     let id: String
     let name: String
@@ -53,7 +43,7 @@ struct HomeControllerCardModel: Identifiable, Equatable {
     let boundConnectionId: String?
     let boundPcName: String?
     let isStreaming: Bool
-    let hasMotion: Bool
+    let isConnected: Bool
 }
 
 struct HomeEmptyVisual: Equatable {
@@ -67,17 +57,13 @@ struct TelemetryFooterState: Equatable {
     let total: String
 }
 
-/// Home's 2-section 340 pt card dashboard (Controllers + PCs, D-40, D-49, D-51).
+/// Pure-Bindings Home state (D-88): calm `N-1` unbound-controller readiness pill + `Bindings` grid (`B0`–`B29`).
 struct HomePageState: Equatable {
-    let controllersSectionTitle: String
-    let pcsSectionTitle: String
-    let manageConnectionsTitle: String?
-    let customConnectionTitle: String
-    let emptyPcBanner: HomeEmptyPcBanner
-    let controllers: [HomeControllerCardModel]
-    let pcs: [HomePcCardModel]
-    let emptyController: HomeEmptyVisual
-    let emptyPc: HomeEmptyVisual
+    let bindingsSectionTitle: String
+    let addBindingTitle: String?
+    let readyControllersPill: ReadinessPillState?
+    let bindings: [HomeBindingCardModel]
+    let emptyBinding: HomeEmptyVisual
     let footer: TelemetryFooterState
 }
 
@@ -108,66 +94,37 @@ func unbindDialogTitle(_ unbind: UnbindConfirmation?) -> String {
     unbind?.title ?? ""
 }
 
+func failedApplySlotIds(from binding: BindingFacts) -> Set<String> {
+    guard case .failed = binding.progress, let slotId = binding.draft?.slotId else { return [] }
+    return [slotId]
+}
+
 func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
     PerfSignposts.withInterval("Mapper.HomePage") {
-        let controllers = inputs.slots.map { homeControllerCard($0, inputs: inputs, words: words) }
-        let orderedPcs = inputs.connections + inputs.discovered
-        let moonlightPairingInFlight = inputs.connectionsFacts.moonlight.pairingInFlight
-        let slotsById = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let pcs = orderedPcs.map {
-            homePcCardModel(
-                $0,
-                slotsById: slotsById,
-                pairingInFlight: inputs.pairingInFlight.contains($0.id) || moonlightPairingInFlight.contains($0.id),
-                words: words
-            )
-        }
+        let connectedBound = inputs.slots.filter { $0.boundConnectionId != nil }
+        let offlineBound = inputs.offlineSlots.filter { $0.boundConnectionId != nil }
+        let bindings = (connectedBound + offlineBound).map { homeBindingCard($0, inputs: inputs, words: words) }
+        let unboundCount = inputs.slots.count { $0.isConnected && $0.boundConnectionId == nil }
+        let readyPill = homeReadyControllersPill(unboundCount: unboundCount, words: words)
         return HomePageState(
-            controllersSectionTitle: words.controllers,
-            pcsSectionTitle: words.pcsTitle,
-            manageConnectionsTitle: orderedPcs.isEmpty ? nil : words.manageConnections,
-            customConnectionTitle: words.customConnection,
-            emptyPcBanner: homeEmptyPcBanner(orderedPcs: orderedPcs, facts: inputs.connectionsFacts, words: words),
-            controllers: controllers,
-            pcs: pcs,
-            emptyController: HomeEmptyVisual(
-                title: words.noControllersYet,
-                hint: words.wiredOrBluetooth,
-                action: words.addAController
-            ),
-            emptyPc: HomeEmptyVisual(
-                title: words.noPcsYet,
-                hint: words.installSatelliteOrAddMoonlight,
-                action: words.addAConnection
+            bindingsSectionTitle: words.bindingsTitle,
+            addBindingTitle: bindings.isEmpty ? nil : words.addABinding,
+            readyControllersPill: readyPill,
+            bindings: bindings,
+            emptyBinding: HomeEmptyVisual(
+                title: words.noActiveBindings,
+                hint: words.connectControllerToPcToStart,
+                action: words.addABinding
             ),
             footer: telemetryFooter(inputs.surface.telemetry, words: words)
         )
     }
 }
 
-private func homeEmptyPcBanner(
-    orderedPcs: [ConnectionSummary],
-    facts: ConnectionsFacts,
-    words: L10n
-) -> HomeEmptyPcBanner {
-    guard orderedPcs.isEmpty else { return .none }
-    if let priming = primingCard(facts, words: words) {
-        return .priming(priming)
-    }
-    if facts.localNetworkDenied {
-        return .denied(
-            title: words.noPcsYet,
-            message: words.localNetworkDenied,
-            settings: SettingsLinkState(
-                title: words.openSystemSettings,
-                url: URL(string: DishLinks.localNetworkSettings)
-            )
-        )
-    }
-    if facts.discoveryActive || facts.scanning {
-        return .scanning(words.lookingForPcsOnYourNetwork)
-    }
-    return .none
+func homeReadyControllersPill(unboundCount: Int, words: L10n = .app) -> ReadinessPillState? {
+    guard unboundCount > 0 else { return nil }
+    let text = unboundCount == 1 ? words.oneControllerReadyToBind : words.nControllersReadyToBind(unboundCount)
+    return ReadinessPillState(text: text, help: words.controllers, dotColor: DishTheme.primary)
 }
 
 func telemetryFooter(_ telemetry: InputTelemetry, words: L10n = .app) -> TelemetryFooterState {
@@ -175,223 +132,6 @@ func telemetryFooter(_ telemetry: InputTelemetry, words: L10n = .app) -> Telemet
         rates: words.eventsAndSends(telemetry.eventsPerSecond, telemetry.sendsPerSecond),
         total: words.totalSent(Int(clamping: telemetry.totalSent))
     )
-}
-
-func homeControllerLiveRates(
-    slotId: String,
-    hasMotion: Bool,
-    telemetry: InputTelemetry,
-    words: L10n = .app
-) -> (padRate: String, motionRate: String?) {
-    let rates = telemetry.pads[slotId]
-    let padHz = rateText(rates?.reportHz ?? 0)
-    let motionHz = hasMotion ? rateText(rates?.motionHz ?? 0) : nil
-    return (padHz, motionHz)
-}
-
-func homeControllerCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n = .app) -> HomeControllerCardModel {
-    let path = inputs.surface.inputPaths[slot.id]
-    let diagnosis = controllerDiagnosis(slot, path: path, inputs: inputs, words: words)
-    let boundPc = slot.boundStatus.map { connectionTitle($0) }
-    let isBound = slot.boundConnectionId != nil
-    let isStreaming = slot.boundStatus.map { $0.live == .connected || $0.live == .unstable } ?? false
-    let rates = inputs.surface.telemetry.pads[slot.id]
-    let padHz = rateText(rates?.reportHz ?? 0)
-    let motionHz = slot.capabilities.hasMotion ? rateText(rates?.motionHz ?? 0) : nil
-    let sendsToTone = isBound ? diagnosis.sendsToTone : DishTheme.muted
-    let visual = ControllerTileVisual(
-        name: slot.name,
-        connectionDetail: controllerConnectionDetail(slot, path: path, words: words),
-        battery: slot.battery.map { controllerBatteryVisual($0, words: words) },
-        statusText: diagnosis.statusText,
-        statusTone: diagnosis.statusTone,
-        fixLabel: diagnosis.fixLabel,
-        sendsToLabel: words.sendsToLabel,
-        sendsToValue: boundPc ?? words.notSet,
-        sendsToTone: sendsToTone,
-        emulateLabel: words.emulateAs,
-        emulateValue: isBound ? emulatedTypeName(slot.emulation, words: words) : words.notSet,
-        emulateTone: isBound ? DishTheme.onSurface : DishTheme.muted,
-        ratesLabel: words.ratesLabel,
-        padRate: padHz,
-        padRateHelp: words.controllerReportRateHelp,
-        motionRate: motionHz,
-        motionRateHelp: words.motionReportRateHelp,
-        keyAction: diagnosis.keyAction,
-        configureLabel: words.configureBinding,
-        showsConfigure: isBound,
-        accessibilitySummary: "\(slot.name), \(diagnosis.statusText)"
-    )
-    return HomeControllerCardModel(
-        id: slot.id,
-        name: slot.name,
-        statusSummary: "\(slot.name), \(diagnosis.statusText)",
-        copyableText: slot.name,
-        visual: visual,
-        commandSpec: diagnosis.commandSpec,
-        boundConnectionId: slot.boundConnectionId,
-        boundPcName: boundPc,
-        isStreaming: isStreaming,
-        hasMotion: slot.capabilities.hasMotion
-    )
-}
-
-private struct ControllerCardDiagnosis {
-    let statusText: String
-    let statusTone: Color
-    let sendsToTone: Color
-    let fixLabel: String?
-    let keyAction: ControllerTileVisual.ButtonVisual?
-    let commandSpec: ControllerCardCommandSpec
-}
-
-private func controllerDiagnosis(
-    _ slot: ControllerSlot,
-    path: SlotInputPath?,
-    inputs: HomeInputs,
-    words: L10n
-) -> ControllerCardDiagnosis {
-    guard let bound = slot.boundStatus else {
-        return ControllerCardDiagnosis(
-            statusText: words.notBound,
-            statusTone: DishTheme.muted,
-            sendsToTone: DishTheme.muted,
-            fixLabel: nil,
-            keyAction: ControllerTileVisual.ButtonVisual(title: words.bindMenu, symbol: "link", prominent: true),
-            commandSpec: ControllerCardCommandSpec(bound: false, fix: nil, keyAction: .bind)
-        )
-    }
-    if let linkDiag = controllerLinkDiagnosis(bound, registering: inputs.surface.controllerRegistering, words: words) {
-        return linkDiag
-    }
-    if let warningDiag = controllerWarningDiagnosis(slot, bound: bound, path: path, inputs: inputs, words: words) {
-        return warningDiag
-    }
-    return ControllerCardDiagnosis(
-        statusText: words.streaming,
-        statusTone: DishTheme.success,
-        sendsToTone: DishTheme.success,
-        fixLabel: nil,
-        keyAction: nil,
-        commandSpec: ControllerCardCommandSpec(bound: true, fix: nil, keyAction: nil)
-    )
-}
-
-private func controllerLinkDiagnosis(
-    _ bound: ConnectionSummary,
-    registering: Bool,
-    words: L10n
-) -> ControllerCardDiagnosis? {
-    if registering {
-        return ControllerCardDiagnosis(
-            statusText: words.applyingEllipsis,
-            statusTone: DishTheme.primary,
-            sendsToTone: DishTheme.primary,
-            fixLabel: nil,
-            keyAction: nil,
-            commandSpec: ControllerCardCommandSpec(bound: true)
-        )
-    }
-    switch bound.live {
-    case .connecting:
-        return ControllerCardDiagnosis(
-            statusText: words.waiting,
-            statusTone: DishTheme.primary,
-            sendsToTone: DishTheme.primary,
-            fixLabel: nil,
-            keyAction: nil,
-            commandSpec: ControllerCardCommandSpec(bound: true)
-        )
-    case .unstable:
-        return ControllerCardDiagnosis(
-            statusText: words.stoppedResponding,
-            statusTone: DishTheme.warning,
-            sendsToTone: DishTheme.warning,
-            fixLabel: nil,
-            keyAction: nil,
-            commandSpec: ControllerCardCommandSpec(bound: true)
-        )
-    case .saved, .ready, .stale, .found:
-        return ControllerCardDiagnosis(
-            statusText: words.notStreaming,
-            statusTone: DishTheme.muted,
-            sendsToTone: DishTheme.muted,
-            fixLabel: nil,
-            keyAction: nil,
-            commandSpec: ControllerCardCommandSpec(bound: true)
-        )
-    case .connected:
-        return nil
-    }
-}
-
-private func controllerWarningDiagnosis(
-    _ slot: ControllerSlot,
-    bound: ConnectionSummary,
-    path: SlotInputPath?,
-    inputs: HomeInputs,
-    words: L10n
-) -> ControllerCardDiagnosis? {
-    if !inputs.micPermitted, slot.preferences.mic {
-        return ControllerCardDiagnosis(
-            statusText: words.microphoneNeedsAccess,
-            statusTone: DishTheme.warning,
-            sendsToTone: DishTheme.success,
-            fixLabel: words.allowMenu,
-            keyAction: nil,
-            commandSpec: ControllerCardCommandSpec(bound: true, fix: .allow)
-        )
-    }
-    if bound.mouseControlDenyReason == ProtocolConstants.hostDenyDisabledByHost, slot.preferences.touchpad == .mouse {
-        return ControllerCardDiagnosis(
-            statusText: words.mouseControlIsOff,
-            statusTone: DishTheme.warning,
-            sendsToTone: DishTheme.success,
-            fixLabel: nil,
-            keyAction: nil,
-            commandSpec: ControllerCardCommandSpec(bound: true)
-        )
-    }
-    if path?.source == .standard, inputs.surface.directOffers.contains(where: { $0.name == slot.name }) {
-        return ControllerCardDiagnosis(
-            statusText: words.playerLedsNeedDirect,
-            statusTone: DishTheme.warning,
-            sendsToTone: DishTheme.success,
-            fixLabel: words.useDirect,
-            keyAction: nil,
-            commandSpec: ControllerCardCommandSpec(bound: true, fix: .useDirect)
-        )
-    }
-    return nil
-}
-
-private func controllerConnectionDetail(_ slot: ControllerSlot, path: SlotInputPath?, words: L10n) -> String {
-    guard let path else { return padFamilyName(slot.family) }
-    switch path.source {
-    case .direct: return words.usbDirect
-    case .standard: return words.usbStandard
-    }
-}
-
-private func controllerBatteryVisual(_ reading: BatteryReading, words: L10n) -> ControllerTileVisual.Battery {
-    let level = reading.level ?? 100
-    let low = reading.state == .discharging && level <= 20
-    let critical = reading.state == .discharging && level <= 10
-    let tone = critical ? DishTheme.error : (low ? DishTheme.warning : DishTheme.muted)
-    let symbol = if reading.state == .charging {
-        "battery.100percent.bolt"
-    } else if level >= 88 {
-        "battery.100percent"
-    } else if level >= 63 {
-        "battery.75percent"
-    } else if level >= 38 {
-        "battery.50percent"
-    } else if level >= 15 {
-        "battery.25percent"
-    } else {
-        "battery.0percent"
-    }
-    return ControllerTileVisual.Battery(label: batteryChipText(reading, words: words), symbol: symbol, tone: tone)
 }
 
 /// Shared helpers kept for Controllers / Connections / Setup mappers.

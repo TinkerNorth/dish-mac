@@ -7,8 +7,8 @@ import Foundation
 import XCTest
 @testable import Dish
 
-/// Verifies Dish 1.0 Mac native contracts:
-/// - D-49 & D-61: every Mac context-menu state (`C0`–`C32` and `P0`–`P29`) matches
+/// Verifies Dish 1.0 / D-88 Mac native contracts:
+/// - D-49 & D-61: every Mac context-menu state (`C0`–`C15`, `B0`–`B29`, and `P0`–`P29`) matches
 ///   `Tests/Fixtures/mac-context-menu.json` byte-for-byte in groups, order, and Title Case.
 /// - D-51: single-Tab-stop roving grid navigation and type-select.
 /// - D-65: reactive rail auto-collapse formula.
@@ -25,6 +25,7 @@ final class MacContextMenuContractTests: XCTestCase {
 
         let decision: String
         let controller: [Entry]
+        let binding: [Entry]
         let pc: [Entry]
     }
 
@@ -43,29 +44,49 @@ final class MacContextMenuContractTests: XCTestCase {
 
     private func controllerSpec(for id: String) -> ControllerCardCommandSpec? {
         switch id {
-        case "C0", "C7", "C8", "C9", "C12", "C32":
+        case "C0", "C3", "C5", "C6", "C13":
             return nil
-        case "C1":
-            return ControllerCardCommandSpec(bound: false, keyAction: .bind)
-        case "C2", "C3", "C4", "C5", "C6", "C10", "C11", "C16", "C17", "C18", "C19",
-             "C22", "C23", "C25", "C27", "C28", "C30":
-            return ControllerCardCommandSpec(bound: true)
-        case "C13", "C14":
-            return ControllerCardCommandSpec(bound: true, fix: .seeAll)
+        case "C1", "C2", "C4", "C14":
+            return ControllerCardCommandSpec(connected: true, bound: false, canSwitchToDirect: false)
+        case "C7", "C8", "C9", "C12":
+            return ControllerCardCommandSpec(connected: true, bound: true, canSwitchToDirect: false)
+        case "C10":
+            return ControllerCardCommandSpec(connected: true, bound: false, canSwitchToDirect: true)
+        case "C11":
+            return ControllerCardCommandSpec(connected: true, bound: true, canSwitchToDirect: true)
         case "C15":
-            return ControllerCardCommandSpec(bound: true, fix: .checkButtons)
-        case "C20":
-            return ControllerCardCommandSpec(bound: true, keyAction: .bindElsewhere)
-        case "C21":
-            return ControllerCardCommandSpec(bound: true, keyAction: .tryAgain)
-        case "C24", "C29":
-            return ControllerCardCommandSpec(bound: true, fix: .seeWhy)
-        case "C26":
-            return ControllerCardCommandSpec(bound: true, fix: .allow)
-        case "C31":
-            return ControllerCardCommandSpec(bound: true, fix: .useDirect)
+            return ControllerCardCommandSpec(connected: false, bound: false, canSwitchToDirect: false)
         default:
             XCTFail("Unhandled controller state \(id)")
+            return nil
+        }
+    }
+
+    private func bindingSpec(for id: String) -> BindingCardCommandSpec? {
+        switch id {
+        case "B0", "B5", "B6", "B7", "B13", "B21":
+            return nil
+        case "B1", "B2", "B3", "B4", "B8", "B9", "B10", "B11", "B12",
+             "B23", "B24", "B25", "B26", "B29":
+            return BindingCardCommandSpec()
+        case "B14":
+            return BindingCardCommandSpec(fix: .pair)
+        case "B15":
+            return BindingCardCommandSpec(fix: .reconnect)
+        case "B16", "B17":
+            return BindingCardCommandSpec(primary: .bindElsewhere)
+        case "B18":
+            return BindingCardCommandSpec(primary: .tryAgain)
+        case "B19":
+            return BindingCardCommandSpec(fix: .allow)
+        case "B20":
+            return BindingCardCommandSpec(fix: .switchToDirect)
+        case "B22":
+            return BindingCardCommandSpec(fix: .seeAll)
+        case "B27", "B28":
+            return BindingCardCommandSpec(fix: .seeWhy)
+        default:
+            XCTFail("Unhandled binding state \(id)")
             return nil
         }
     }
@@ -107,7 +128,7 @@ final class MacContextMenuContractTests: XCTestCase {
     func testEveryControllerStateMatchesMacContextMenuContract() throws {
         let contract = try loadContract()
         XCTAssertEqual(contract.decision, "D-49")
-        XCTAssertEqual(contract.controller.count, 33, "C0 through C32")
+        XCTAssertEqual(contract.controller.count, 16, "C0 through C15")
         for entry in contract.controller {
             let spec = controllerSpec(for: entry.id)
             if let expected = entry.groups {
@@ -118,6 +139,28 @@ final class MacContextMenuContractTests: XCTestCase {
                 XCTAssertLessThanOrEqual(groups.count, 3, "\(entry.id): at most 3 groups")
                 XCTAssertLessThanOrEqual(groups.flatMap(\.items).count, 5, "\(entry.id): at most 5 items")
                 XCTAssertEqual(actual.first, ["Open"], "\(entry.id): Open alone in first group")
+                let accessibility = accessibilityCardCommands(from: groups)
+                XCTAssertFalse(accessibility.contains { $0.kind == .open }, "\(entry.id): VoiceOver omits Open")
+            } else {
+                XCTAssertNil(spec, "\(entry.id) has no Mac context menu")
+            }
+        }
+    }
+
+    func testEveryBindingStateMatchesMacContextMenuContract() throws {
+        let contract = try loadContract()
+        XCTAssertEqual(contract.binding.count, 30, "B0 through B29")
+        for entry in contract.binding {
+            let spec = bindingSpec(for: entry.id)
+            if let expected = entry.groups {
+                let unwrapped = try XCTUnwrap(spec, "\(entry.id) must produce a command spec")
+                let groups = bindingCardCommandGroups(unwrapped, words: .app)
+                let actual = groups.map { $0.items.map(\.title) }
+                XCTAssertEqual(actual, expected, "\(entry.id) (\(entry.title)) mismatch")
+                XCTAssertLessThanOrEqual(groups.count, 3, "\(entry.id): at most 3 groups")
+                XCTAssertLessThanOrEqual(groups.flatMap(\.items).count, 5, "\(entry.id): at most 5 items")
+                XCTAssertEqual(actual.first, ["Open"], "\(entry.id): Open alone in first group")
+                XCTAssertEqual(actual.last, ["Unbind"], "\(entry.id): Unbind alone in last group")
                 let accessibility = accessibilityCardCommands(from: groups)
                 XCTAssertFalse(accessibility.contains { $0.kind == .open }, "\(entry.id): VoiceOver omits Open")
             } else {
@@ -195,7 +238,7 @@ final class MacContextMenuContractTests: XCTestCase {
         XCTAssertEqual(troubled.micToggleTitle, L10n.app.unmuteMicrophoneMenu)
         XCTAssertEqual(menuBarIconState(connections: [unstable], slots: [pad], words: .app).symbolName, "exclamationmark.triangle.fill")
         let sessionLabels = troubled.sessions.flatMap { [$0.reconnectTitle, $0.disconnectTitle, $0.showPcTitle].compactMap(\.self) }
-        for forbidden in ["Bind", "Forget", "Unbind", "Configure Binding"] {
+        for forbidden in ["Bind", "Forget", "Unbind", "Edit Binding", "Open Binding"] {
             XCTAssertFalse(sessionLabels.contains(forbidden), "D-50: MenuBarExtra must never expose card-editing command \(forbidden)")
         }
     }

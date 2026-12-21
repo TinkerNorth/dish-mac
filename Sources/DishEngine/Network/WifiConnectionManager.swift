@@ -436,6 +436,15 @@ package final class WifiConnectionManager {
         Task { await signOff(id, endpoint: endpoint, close: close) }
     }
 
+    /// Removes a pooled connection entry and its subscriptions without unpairing or forgetting keys.
+    func removePooled(id: String) {
+        connections.removeValue(forKey: id)
+        perConnCancellables.removeValue(forKey: id)
+        catalogs.removeValue(forKey: id)
+        capabilities.removeValue(forKey: id)
+        recomputeAnyRegistering()
+    }
+
     /// Where a satellite's REST control plane answers.
     struct SatelliteEndpoint {
         let ip: String

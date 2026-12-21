@@ -71,6 +71,7 @@ func capabilityChips(
     let optional: [(present: Bool, label: String, feature: String, key: SlotSwitch)] = [
         (slot.capabilities.hasTouchpad, touchpad, touchpad, .touchpad),
         (slot.capabilities.hasRumble, words.rumble, words.rumble, .rumble),
+        (slot.capabilities.hasLightbar, words.lightbar, words.lightBar, .lightbar),
         (slot.capabilities.hasMic, words.mic, words.microphone, .mic),
         (slot.capabilities.hasSpeaker, words.speaker, words.speaker, .speaker)
     ]
@@ -81,13 +82,7 @@ func capabilityChips(
             words: words
         )
     }
-    let lightbar = slot.capabilities.hasLightbar ? [detectedChip(
-        words.lightbar,
-        feature: words.lightBar,
-        on: effective.lightbar,
-        words: words
-    )] : []
-    return [boundGyro(gyro, slot: slot, effective: effective, words: words)] + switches + lightbar
+    return [boundGyro(gyro, slot: slot, effective: effective, words: words)] + switches
 }
 
 /// A feature with a per-controller switch: off in Settings outranks off
@@ -116,7 +111,7 @@ private func switchChip(
 /// audio, where the sound goes.
 private func switchedOnSentence(_ key: SlotSwitch, feature: String, _ preferences: SlotPreferences, words: L10n) -> String {
     switch key {
-    case .motion, .rumble: words.detectedOn(feature)
+    case .motion, .rumble, .lightbar: words.detectedOn(feature)
     case .touchpad: preferences.touchpad == .mouse ? words.touchpadMovesTheMouse : words.detectedOn(feature)
     case .mic: words.micCarriesYourVoice
     case .speaker: words.hostAudioPlaysOnThePad
@@ -128,7 +123,7 @@ private func switchedOnSentence(_ key: SlotSwitch, feature: String, _ preference
 private func switchedOffSentence(_ key: SlotSwitch, _ preferences: SlotPreferences, words: L10n) -> String {
     switch key {
     case .touchpad: preferences.touchpad == .stick ? words.rightTrackpadIsTheRightStick : words.turnedOffForThisController
-    case .motion, .rumble, .mic, .speaker: words.turnedOffForThisController
+    case .motion, .rumble, .lightbar, .mic, .speaker: words.turnedOffForThisController
     }
 }
 
@@ -170,7 +165,7 @@ func touchpadPickOffered(_ pick: TouchpadPick, _ slot: ControllerSlot) -> Bool {
 /// controller alone.
 func globallyAllowed(_ key: SlotSwitch, _ global: ForwardingFlags) -> Bool {
     switch key {
-    case .motion, .rumble, .touchpad: switchValue(key, global)
+    case .motion, .rumble, .touchpad, .lightbar: switchValue(key, global)
     case .mic, .speaker: true
     }
 }
@@ -230,6 +225,7 @@ func switchValue(_ key: SlotSwitch, _ flags: ForwardingFlags) -> Bool {
     case .motion: flags.motion
     case .rumble: flags.rumble
     case .touchpad: flags.touchpad
+    case .lightbar: flags.lightbar
     case .mic: flags.mic
     case .speaker: flags.speaker
     }
@@ -240,6 +236,7 @@ func switchValue(_ key: SlotSwitch, _ preferences: SlotPreferences) -> Bool {
     case .motion: preferences.motion
     case .rumble: preferences.rumble
     case .touchpad: preferences.touchpad.carriesSurface
+    case .lightbar: preferences.lightbar
     case .mic: preferences.mic
     case .speaker: preferences.speaker
     }
@@ -280,4 +277,192 @@ func touchpadPickTitle(_ slot: ControllerSlot, words: L10n = .app) -> String {
     case .none: words.touchpad
     case .rightStickByDefault, .twoPads: words.trackpads
     }
+}
+
+// MARK: - Hardware-focused Controller card (`C1`–`C15`, D-88)
+
+/// Canonical OS-reachable hardware capability glyphs (max 7) for the `Supports` strip.
+func controllerSupportsGlyphs(_ slot: ControllerSlot, words: L10n = .app) -> [ControllerTileVisual.SupportGlyph] {
+    guard slot.isConnected else { return [] }
+    let caps = slot.capabilities
+    let entries: [(Bool, String, String, String)] = [
+        (caps.hasMotion, "motion", "gyroscope", words.motion),
+        (caps.hasTouchpad, "touchpad", "rectangle.and.hand.point.up.left", words.touchpad),
+        (caps.hasRumble, "rumble", "waveform.path", words.rumble),
+        (caps.hasTriggerEffects, "triggers", "dial.medium", words.adaptiveTriggers),
+        (caps.hasLightbar, "lightbar", "lightbulb", words.lightBar),
+        (caps.hasMic, "mic", "mic", words.microphone),
+        (caps.hasSpeaker, "speaker", "speaker.wave.2", words.speaker)
+    ]
+    return entries.filter(\.0).map { ControllerTileVisual.SupportGlyph(id: $0.1, symbol: $0.2, label: $0.3) }
+}
+
+/// Hardware transport detail shown beneath the controller name on `HomeControllerCard`.
+func controllerConnectionDetail(_ slot: ControllerSlot, path: SlotInputPath?, words: L10n = .app) -> String {
+    guard slot.isConnected else { return words.notConnected }
+    guard let path else { return padFamilyName(slot.family) }
+    if case let .bluetooth(layer) = path.transport {
+        return layer == .le && slot.trackpads != .none ? words.steamBle : words.bluetooth
+    }
+    switch path.source {
+    case .direct: return words.usbDirect
+    case .standard: return words.usbStandard
+    }
+}
+
+/// Builds the hardware-focused Controller card model (`C1`–`C15`, `contracts/controller-card.json`).
+func controllerHardwareCard(
+    _ slot: ControllerSlot,
+    surface: ControllerSurfaceFacts,
+    words: L10n = .app
+) -> HomeControllerCardModel {
+    let path = surface.inputPaths[slot.id]
+    let status = controllerHardwareStatus(slot, path: path, offers: surface.directOffers, words: words)
+    let binding = controllerBindingFact(slot, registering: surface.controllerRegistering, words: words)
+    let isBound = slot.boundConnectionId != nil
+    let boundPc = slot.boundStatus.map { connectionTitle($0) }
+    let isStreaming = slot.boundStatus.map { $0.live == .connected || $0.live == .unstable } ?? false
+    let visual = controllerTileVisual(slot: slot, path: path, status: status, binding: binding, isBound: isBound, words: words)
+    return HomeControllerCardModel(
+        id: slot.id,
+        name: slot.name,
+        statusSummary: "\(slot.name), \(status.text)",
+        copyableText: slot.name,
+        visual: visual,
+        commandSpec: ControllerCardCommandSpec(
+            connected: slot.isConnected,
+            bound: isBound,
+            canSwitchToDirect: status.canSwitchToDirect
+        ),
+        boundConnectionId: slot.boundConnectionId,
+        boundPcName: boundPc,
+        isStreaming: isStreaming,
+        isConnected: slot.isConnected
+    )
+}
+
+private func controllerTileVisual(
+    slot: ControllerSlot,
+    path: SlotInputPath?,
+    status: ControllerHardwareStatus,
+    binding: ControllerBindingFact,
+    isBound: Bool,
+    words: L10n
+) -> ControllerTileVisual {
+    let supports = controllerSupportsGlyphs(slot, words: words)
+    let supportsNames = supports.isEmpty ? words.sticksAndButtons : supports.map(\.label).joined(separator: ", ")
+    let action: ControllerTileVisual.ActionVisual? = if !slot.isConnected {
+        nil
+    } else if isBound {
+        ControllerTileVisual.ActionVisual(title: words.openBinding, symbol: "slider.horizontal.3", prominent: false)
+    } else {
+        ControllerTileVisual.ActionVisual(title: words.bind, symbol: "link", prominent: true)
+    }
+    return ControllerTileVisual(
+        name: slot.name,
+        connectionDetail: controllerConnectionDetail(slot, path: path, words: words),
+        battery: slot.isConnected ? slot.battery.map { cardBatteryVisual($0, words: words) } : nil,
+        statusMark: status.mark,
+        statusText: status.text,
+        statusTone: status.tone,
+        fixLabel: status.fixLabel,
+        supportsLabel: words.supportsLabel,
+        supportsGlyphs: supports,
+        supportsFallback: words.sticksAndButtons,
+        supportsAccessibility: "\(words.supportsLabel): \(supportsNames)",
+        bindingLabel: words.binding,
+        bindingText: binding.text,
+        bindingTone: binding.tone,
+        bindingHasDot: binding.hasDot,
+        action: action,
+        accessibilitySummary: "\(slot.name), \(status.text), \(binding.text)"
+    )
+}
+
+private struct ControllerHardwareStatus {
+    let mark: CardStatusMark
+    let text: String
+    let tone: Color
+    let fixLabel: String?
+    let canSwitchToDirect: Bool
+}
+
+private func controllerHardwareStatus(
+    _ slot: ControllerSlot,
+    path: SlotInputPath?,
+    offers: [DirectOffer],
+    words: L10n
+) -> ControllerHardwareStatus {
+    guard slot.isConnected else {
+        return ControllerHardwareStatus(
+            mark: .ring,
+            text: words.notConnected,
+            tone: DishTheme.muted,
+            fixLabel: nil,
+            canSwitchToDirect: false
+        )
+    }
+    let offer = offers.first { $0.name == slot.name }
+    if let offer, case .refused = offer.standing {
+        return ControllerHardwareStatus(
+            mark: .triangle,
+            text: words.needsDirect,
+            tone: DishTheme.warning,
+            fixLabel: words.switchMenu,
+            canSwitchToDirect: true
+        )
+    }
+    if path?.layoutGuessed == true {
+        return ControllerHardwareStatus(
+            mark: .triangle,
+            text: words.layoutGuessed,
+            tone: DishTheme.warning,
+            fixLabel: nil,
+            canSwitchToDirect: false
+        )
+    }
+    let offersDirect = path?.source == .standard && (path?.picks.contains(.direct) == true || offer != nil)
+    if offersDirect {
+        return ControllerHardwareStatus(
+            mark: .ringPrimary,
+            text: words.directAvailable,
+            tone: DishTheme.primary,
+            fixLabel: words.switchMenu,
+            canSwitchToDirect: true
+        )
+    }
+    return ControllerHardwareStatus(
+        mark: .ringPrimary,
+        text: words.connectedLabel,
+        tone: DishTheme.primary,
+        fixLabel: nil,
+        canSwitchToDirect: false
+    )
+}
+
+private struct ControllerBindingFact {
+    let text: String
+    let tone: Color
+    let hasDot: Bool
+}
+
+private func controllerBindingFact(
+    _ slot: ControllerSlot,
+    registering: Bool,
+    words: L10n
+) -> ControllerBindingFact {
+    guard slot.boundConnectionId != nil else {
+        return ControllerBindingFact(text: words.notBound, tone: DishTheme.muted, hasDot: false)
+    }
+    let destination = slot.boundStatus.map { connectionTitle($0) } ?? words.pcMenu
+    guard slot.isConnected else {
+        return ControllerBindingFact(text: words.waitingDestination(destination), tone: DishTheme.muted, hasDot: false)
+    }
+    if registering || slot.boundStatus?.live == .connecting {
+        return ControllerBindingFact(text: words.checkingDestination(destination), tone: DishTheme.muted, hasDot: false)
+    }
+    if slot.boundStatus?.live == .connected {
+        return ControllerBindingFact(text: words.streamingDestination(destination), tone: DishTheme.onSurface, hasDot: true)
+    }
+    return ControllerBindingFact(text: words.waitingDestination(destination), tone: DishTheme.muted, hasDot: false)
 }

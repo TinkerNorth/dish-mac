@@ -7,10 +7,9 @@ import SwiftUI
 import XCTest
 @testable import Dish
 
-/// Controller detail (D-70, M-2 immediate controls): renders missing state,
-/// immediate switches and family-accurate touchpad picker (Steam 2015 4-pick,
-/// Steam 2026 3-pick, DualSense 3-pick), canonical 12-feature F1–F3 matrix,
-/// and binding summary with live streaming status.
+/// Dedicated 100% immediate-apply Controller settings page (`ControllerPage`, D-88):
+/// top Binding hand-off card, immediate switches (including per-controller Light bar),
+/// hardware capabilities summary, offline `Forget controller`, and twin-slot alias resolution.
 final class ControllerMappersTests: XCTestCase {
 
     func testMissingSlotShowsEmptyState() {
@@ -56,8 +55,6 @@ final class ControllerMappersTests: XCTestCase {
                 type: 2,
                 isOverride: false,
                 offered: [
-                    PickableType(id: 0, slug: "xbox360", name: "Xbox 360 Controller", shortName: "Xbox", description: ""),
-                    PickableType(id: 1, slug: "ds4", name: "DualShock 4", shortName: "DS4", description: ""),
                     PickableType(id: 2, slug: "dualsense", name: "DualSense", shortName: "DualSense", description: "")
                 ]
             ),
@@ -65,17 +62,20 @@ final class ControllerMappersTests: XCTestCase {
         )
         pad.preferences.mic = true
         pad.preferences.speaker = true
+        pad.preferences.lightbar = false
         return pad
     }
 
-    func testLoadedDualSenseShowsTwelveMatrixRowsAndTouchpadLabel() throws {
+    func testLoadedDualSenseShowsBindingHandOffImmediateLightbarAndCapabilities() throws {
         let pad = fullDualSenseFixture()
+        var facts = BindingPageFacts()
+        facts.forwarding.lightbar = false
         let state = controllerPageState(
             ControllerDetailInputs(
                 slotId: "pad-1",
                 slots: [pad],
                 connections: [pad.boundStatus].compactMap(\.self),
-                facts: BindingPageFacts(),
+                facts: facts,
                 micPermitted: true
             ),
             words: .app
@@ -86,26 +86,59 @@ final class ControllerMappersTests: XCTestCase {
         XCTAssertEqual(detail.name, "DualSense")
         XCTAssertTrue(detail.binding.isBound)
         XCTAssertTrue(detail.binding.isStreaming)
-        XCTAssertEqual(detail.binding.destinationName, "Living Room PC")
-        XCTAssertEqual(detail.matrix.count, 12, "F1–F3 matrix has 12 canonical features")
-        XCTAssertEqual(detail.matrix.map(\.id), MatrixFeature.allCases)
+        XCTAssertEqual(detail.binding.statusText, L10n.app.streamingDestination("Living Room PC"))
+        XCTAssertEqual(detail.binding.actionLabel, L10n.app.openBinding)
+        XCTAssertFalse(detail.binding.actionProminent)
+        XCTAssertEqual(detail.capabilities.items.count, 7)
+
+        let lightbar = try XCTUnwrap(detail.functions.lightbar)
+        XCTAssertEqual(lightbar.selected, .off)
+        XCTAssertEqual(lightbar.offInSettingsLabel, L10n.app.offInSettings)
+        XCTAssertEqual(lightbar.goToSettingsLabel, L10n.app.goToSettings)
+
         let touchpadOptions = try XCTUnwrap(detail.functions.touchpad?.options)
-        let padOption = touchpadOptions.first { $0.id == .pad }
-        XCTAssertEqual(padOption?.label, "Touchpad", "D-70: Pad renamed to Touchpad")
+        XCTAssertEqual(touchpadOptions.first { $0.id == .pad }?.label, "Touchpad")
+        XCTAssertNil(detail.forgetController, "connected controller cannot be forgotten")
     }
 
-    func testMicPermissionWarningAppearsInMatrixWhenDenied() {
-        var pad = ControllerSlot(
-            id: "pad-1",
-            name: "DualSense",
-            capabilities: ControllerCapabilities(hasMic: true),
-            family: .dualSense
+    func testOfflineRememberedControllerOffersForgetControllerAndHidesPath() {
+        let offline = ControllerSlot(id: "pad-off", name: "DualSense", isConnected: false)
+        let state = controllerPageState(
+            ControllerDetailInputs(slotId: offline.id, slots: [], offlineSlots: [offline], connections: [], facts: BindingPageFacts())
         )
-        pad.preferences.mic = true
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected offline remembered controller detail")
+        }
+        XCTAssertFalse(detail.isConnected)
+        XCTAssertNil(detail.path)
+        XCTAssertEqual(detail.forgetController?.buttonLabel, L10n.app.forgetController)
+        XCTAssertEqual(detail.commandSpec, ControllerCardCommandSpec(connected: false, bound: false))
+    }
 
-        let rows = featureMatrixRows(slot: pad, global: ForwardingFlags(), micPermitted: false, words: .app)
-        let mic = rows.first { $0.id == .microphone }
-        XCTAssertEqual(mic?.verdict, L10n.app.microphoneNeedsAccess)
+    func testControllerDetailResolvesTwinSlotAliasAndShowsSettingsOffNotice() throws {
+        let pad = ControllerSlot(
+            id: "hid:057e:2009",
+            name: "Switch Pro",
+            capabilities: ControllerCapabilities(hasMotion: true, hasRumble: true),
+            family: .nintendo
+        )
+        var facts = BindingPageFacts()
+        facts.slotAliases = ["gc:switch-1": "hid:057e:2009"]
+        facts.forwarding.motion = false
+
+        let state = controllerPageState(
+            ControllerDetailInputs(slotId: "gc:switch-1", slots: [pad], connections: [], facts: facts)
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded state across twin alias")
+        }
+        XCTAssertEqual(detail.id, "hid:057e:2009")
+        XCTAssertEqual(detail.binding.statusText, L10n.app.notBound)
+        XCTAssertEqual(detail.binding.actionLabel, L10n.app.bind)
+        XCTAssertTrue(detail.binding.actionProminent)
+        let motionSwitch = try XCTUnwrap(detail.functions.switches.first { $0.key == .motion })
+        XCTAssertEqual(motionSwitch.offInSettingsLabel, L10n.app.offInSettings)
+        XCTAssertEqual(motionSwitch.goToSettingsLabel, L10n.app.goToSettings)
     }
 
     func testUnbindConfirmationNamesStreamingPc() {
@@ -115,57 +148,10 @@ final class ControllerMappersTests: XCTestCase {
         XCTAssertEqual(dialog.confirm, L10n.app.unbindMenu)
     }
 
-    // MARK: - D-82 Unified Controller & Binding Flow + Twin Alias Resolution
-
-    func testUnifiedStateResolvesTwinSlotAliasBuildsDestinationRowsAndLastUsedBadge() throws {
-        var pad = fullDualSenseFixture()
-        pad = ControllerSlot(
-            id: "hid:057e:2009",
-            name: "Switch Pro",
-            boundConnectionId: "pc-1",
-            boundStatus: pad.boundStatus,
-            capabilities: pad.capabilities,
-            emulation: pad.emulation,
-            family: .nintendo
-        )
-        var facts = BindingPageFacts()
-        facts.slotAliases = ["gc:switch-1": "hid:057e:2009"]
-        facts.lastUsedEmulateTypes = [SlotKey(connectionId: "pc-1", slotId: "hid:057e:2009"): 1]
-        facts.forwarding.motion = false
-
-        let state = try controllerPageState(
-            ControllerDetailInputs(
-                slotId: "gc:switch-1",
-                slots: [pad],
-                connections: [XCTUnwrap(pad.boundStatus)],
-                facts: facts,
-                micPermitted: true
-            ),
-            words: .app
-        )
-        guard case let .loaded(detail) = state else {
-            return XCTFail("expected unified loaded state across twin alias")
-        }
-        XCTAssertEqual(detail.id, "hid:057e:2009")
-        XCTAssertEqual(detail.thisControllerTitle, L10n.app.thisController)
-        let dest = try XCTUnwrap(detail.destination.satellites.first)
-        XCTAssertEqual(dest.kindLabel, L10n.app.satellite)
-        XCTAssertEqual(dest.borderColor, DishTheme.primary)
-        XCTAssertEqual(dest.checkmarkGlyph, "checkmark.circle.fill")
-        let ds4Row = try XCTUnwrap(detail.emulate?.options.first { $0.id == 1 })
-        XCTAssertEqual(ds4Row.badge, L10n.app.lastUsedOn("Living Room PC"))
-        let motionSwitch = try XCTUnwrap(detail.functions.switches.first { $0.key == .motion })
-        XCTAssertEqual(motionSwitch.offInSettingsLabel, L10n.app.offInSettings)
-        XCTAssertEqual(motionSwitch.goToSettingsLabel, L10n.app.goToSettings)
-    }
-
-    func testTelemetryLeafHelpersIsolateRateFormattingAndStrokeColors() {
+    func testTelemetryLeafHelpersIsolateLinkTextAndStrokeColors() {
         var telemetry = InputTelemetry()
         telemetry.pads["pad-1"] = PadRates(reportHz: 250, motionHz: 100)
         telemetry.reporting = ["pad-1"]
-        let homeRates = homeControllerLiveRates(slotId: "pad-1", hasMotion: true, telemetry: telemetry, words: .app)
-        XCTAssertEqual(homeRates.padRate, "250 Hz")
-        XCTAssertEqual(homeRates.motionRate, "100 Hz")
         XCTAssertEqual(controllerCardLinkText(slotId: "pad-1", family: .dualSense, telemetry: telemetry), "DualSense · 250 Hz")
         XCTAssertEqual(controllerCardStrokeColor(slotId: "pad-1", telemetry: telemetry), DishTheme.primary)
         XCTAssertEqual(controllerCardStrokeColor(slotId: "other", telemetry: telemetry), DishTheme.cardStroke)

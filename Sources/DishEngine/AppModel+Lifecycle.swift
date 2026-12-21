@@ -86,6 +86,7 @@ package enum DiscoverySurface: Hashable {
     case home
     case controllers
     case controllerDetail
+    case editBinding
     case connections
     case setupInput
     case setupDestination
@@ -184,6 +185,7 @@ package extension AppModel {
             return false
         }
         let allowWhileStreaming = activeDiscoverySurfaces.contains(.connections)
+            || activeDiscoverySurfaces.contains(.editBinding)
             || activeDiscoverySurfaces.contains(.setupDestination)
         if streamingCount.state > 0, !allowWhileStreaming {
             return false

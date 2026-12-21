@@ -19,8 +19,10 @@ enum Page: Hashable {
     case inspector(slotId: String)
     case crashReport
     case licenses
-    /// Unified single-page Controller & Binding view (D-82).
+    /// Hardware controller settings detail (100% immediate apply, D-88).
     case controller(slotId: String)
+    /// Dedicated binding draft editor (strictly Draft + Bind/Apply/Unbind, D-88).
+    case editBinding(slotId: String, preselectedConnectionId: String? = nil)
     /// Unified Satellite + Moonlight PC detail page (D-70).
     case pcDetail(connectionId: String)
     case deadZones(slotId: String)
@@ -42,7 +44,7 @@ func homeDestination(of page: Page) -> Destination {
     switch page {
     case .diagnostics, .inspector, .crashReport, .licenses, .help, .supportReport, .support: .settings
     case .pcDetail: .connections
-    case .setup: .home
+    case .setup, .editBinding: .home
     case .controller, .deadZones, .checkButtons, .helpSupport: .controllers
     }
 }
@@ -205,6 +207,9 @@ private func rebindSlotId(_ state: NavigationState, from oldId: String, to newId
         case .controller(oldId):
             changed = true
             return .controller(slotId: newId)
+        case let .editBinding(slotId: currentId, preselectedConnectionId: pcId) where currentId == oldId:
+            changed = true
+            return .editBinding(slotId: newId, preselectedConnectionId: pcId)
         case .deadZones(oldId):
             changed = true
             return .deadZones(slotId: newId)

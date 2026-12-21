@@ -19,7 +19,7 @@ final class ControllersMappersTests: XCTestCase {
 
     func testControllersWithNonePlugInSaysSo() {
         let state = controllersPageState(slots: [], facts: ShellFacts())
-        XCTAssertEqual(state.content, .empty(title: "No controllers connected", body: "Plug one in, then pick where it goes"))
+        XCTAssertEqual(state.content, .empty(title: L10n.app.noControllersYet, body: L10n.app.wiredOrBluetooth))
         XCTAssertFalse(state.registering)
     }
 
@@ -181,12 +181,30 @@ final class ControllersMappersTests: XCTestCase {
         XCTAssertEqual(Set(ids).count, 3)
     }
 
-    func testControllersPageBuildsRovingTilesAndRotorTitleForParityWithHome() {
+    func testControllersPageBuildsHardwareTilesWithSupportsAndBindingFacts() throws {
         let bound = Fix.pad(boundTo: Fix.den)
-        let state = controllersPageState(slots: [bound], surface: ControllerSurfaceFacts(), connections: [Fix.den])
+        let offline = ControllerSlot(id: "pad-off", name: "Xbox", isConnected: false)
+        var surface = ControllerSurfaceFacts()
+        var standard = SlotInputPath(source: .standard, reason: .macOSReads)
+        standard.picks = [.standard, .direct]
+        surface.inputPaths[bound.id] = standard
+        let state = controllersPageState(slots: [bound], offlineSlots: [offline], surface: surface, connections: [Fix.den])
         XCTAssertEqual(state.rotorTitle, L10n.app.controllers)
-        XCTAssertEqual(state.tiles.map(\.id), [bound.id])
-        XCTAssertEqual(state.tiles.first?.copyableText, bound.name)
-        XCTAssertEqual(state.tiles.first?.commandSpec, ControllerCardCommandSpec(bound: true))
+        XCTAssertEqual(state.tiles.map(\.id), [bound.id, offline.id])
+
+        let first = try XCTUnwrap(state.tiles.first)
+        XCTAssertEqual(first.visual.statusText, L10n.app.directAvailable)
+        XCTAssertEqual(first.visual.fixLabel, L10n.app.switchMenu)
+        XCTAssertEqual(first.visual.bindingText, L10n.app.streamingDestination("Den"))
+        XCTAssertTrue(first.visual.bindingHasDot)
+        XCTAssertEqual(first.visual.action?.title, L10n.app.openBinding)
+        XCTAssertEqual(first.commandSpec, ControllerCardCommandSpec(connected: true, bound: true, canSwitchToDirect: true))
+
+        let c15 = try XCTUnwrap(state.tiles.last)
+        XCTAssertEqual(c15.visual.statusText, L10n.app.notConnected)
+        XCTAssertTrue(c15.visual.supportsGlyphs.isEmpty)
+        XCTAssertEqual(c15.visual.supportsFallback, L10n.app.sticksAndButtons)
+        XCTAssertNil(c15.visual.action, "C15 offline card keeps empty reserved action bar")
+        XCTAssertEqual(c15.commandSpec, ControllerCardCommandSpec(connected: false, bound: false))
     }
 }
