@@ -161,6 +161,21 @@ final class SessionFactsLiveTests: XCTestCase {
         XCTAssertEqual(source.state.pads.count, 1, "a stopped source no longer ticks")
     }
 
+    func testARememberedSatelliteWithoutAConnectionRestsInTheSnapshot() async {
+        store.remember(server)
+        manager.markStale(server.id)
+        let listed = await waitUntil { self.hub.connections.first?.id == self.server.id }
+        XCTAssertTrue(listed, "the remembered row reaches the hub")
+        let source = DiagnosticsSource(wifi: manager, hub: hub)
+        source.refresh()
+        let host = source.state.hosts.first
+        XCTAssertEqual(host?.summary.id, server.id)
+        XCTAssertEqual(host?.facts, HostSessionFacts.resting(id: server.id))
+    }
+}
+
+extension SessionFactsLiveTests {
+
     private func connectIdleAndWaitForAck() async throws -> WifiConnection {
         let conn = WifiConnection(id: server.id, server: server)
         manager.register(conn)
@@ -291,15 +306,104 @@ final class SessionFactsLiveTests: XCTestCase {
         XCTAssertTrue(conn.backendUnavailable)
     }
 
-    func testARememberedSatelliteWithoutAConnectionRestsInTheSnapshot() async {
-        store.remember(server)
-        manager.markStale(server.id)
-        let listed = await waitUntil { self.hub.connections.first?.id == self.server.id }
-        XCTAssertTrue(listed, "the remembered row reaches the hub")
-        let source = DiagnosticsSource(wifi: manager, hub: hub)
-        source.refresh()
-        let host = source.state.hosts.first
-        XCTAssertEqual(host?.summary.id, server.id)
-        XCTAssertEqual(host?.facts, HostSessionFacts.resting(id: server.id))
+    func testReconnectWithUnreachableCapabilitiesDoesNotReviveStaleUnavailable() async throws {
+        // Session 1 caches explicit unavailable capabilities on manager.capabilities[id].
+        satellite.ackBackendAvailableOverride = false
+        satellite.capabilitiesJSONOverride = """
+        {"protocolVersion":5,"serverVersion":"1.6.0","maxControllers":16,\
+        "backend":{"id":"vigembus","supported":true,"available":false,"errorCode":"DRIVER_MISSING"}}
+        """
+        let conn = try await connectIdleAndWaitForAck()
+        let flagged = await waitUntil { self.hub.connections.first { $0.id == self.server.id }?.backendUnavailable == true }
+        XCTAssertTrue(flagged)
+        XCTAssertEqual(manager.capabilities[server.id]?.capabilitiesBackendAvailable, false)
+
+        // Disconnect clears session state while manager.capabilities retains the earlier entry.
+        manager.disconnect(id: server.id)
+        let closed = await waitUntil { self.satellite.lastTokenHex == nil && conn.state == .idle }
+        XCTAssertTrue(closed)
+        XCTAssertNil(conn.capabilitiesBackendAvailable)
+        XCTAssertEqual(manager.capabilities[server.id]?.capabilitiesBackendAvailable, false)
+
+        // Session 2 reconnects while GET /api/server/capabilities fails: ConnectionHub must NOT
+        // revive Session 1's stale unavailable verdict.
+        satellite.failCapabilities = true
+        manager.connect(to: server)
+        let reacked = await waitUntil { conn.state == .live && conn.lastHeartbeatAck != nil }
+        XCTAssertTrue(reacked)
+        let facts = hostSessionFacts(of: conn)
+        XCTAssertNil(facts.capabilitiesBackendAvailable)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .idle
+        )
+        XCTAssertFalse(conn.backendUnavailable)
+        XCTAssertEqual(hub.connections.first { $0.id == server.id }?.backendUnavailable, false)
+    }
+
+    func testLiveControllerApplyImmediatelyHealsProbedAndApplyBackendUnavailable() async throws {
+        satellite.ackBackendAvailableOverride = false
+        satellite.capabilitiesJSONOverride = """
+        {"protocolVersion":5,"serverVersion":"1.6.0","maxControllers":16,\
+        "backend":{"id":"vigembus","supported":true,"available":false,"errorCode":"DRIVER_MISSING"}}
+        """
+        let conn = try await connectIdleAndWaitForAck()
+        XCTAssertEqual(conn.probedBackendAvailable, false)
+        XCTAssertTrue(conn.backendUnavailable)
+
+        // Also record a .backendUnavailable apply denial while live.
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        hub.bind(slotId: "slot-denied", connectionId: server.id, capabilities: .none, family: .xbox)
+        let denied = await waitUntil { conn.backendApplyUnavailable }
+        XCTAssertTrue(denied)
+        XCTAssertEqual(conn.probedBackendAvailable, false)
+
+        // Driver is now installed, but GET /api/server/capabilities is failing: a live controller
+        // apply succeeding must immediately heal BOTH backendApplyUnavailable and probedBackendAvailable.
+        satellite.controllerApplyFailure = nil
+        satellite.failCapabilities = true
+        satellite.ackBackendAvailableOverride = true
+        hub.bind(slotId: "slot-healed", connectionId: server.id, capabilities: .none, family: .xbox)
+        let applied = await waitUntil { conn.isSlotApplied("slot-healed") }
+        XCTAssertTrue(applied)
+        XCTAssertFalse(conn.backendApplyUnavailable)
+        XCTAssertEqual(conn.probedBackendAvailable, true)
+        XCTAssertEqual(conn.capabilitiesBackendAvailable, true)
+        XCTAssertFalse(conn.backendUnavailable)
+        let cleared = await waitUntil { self.hub.connections.first { $0.id == self.server.id }?.backendUnavailable == false }
+        XCTAssertTrue(cleared)
+    }
+
+    func testRecordSlotOutcomeLiveImmediatelyHealsWithoutWaitingForCapabilitiesOrAck() {
+        let conn = WifiConnection(id: server.id, server: server)
+        manager.register(conn)
+        conn.setCapabilitiesBackendAvailable(false)
+        conn.markBackendApplyUnavailable()
+        XCTAssertTrue(conn.backendUnavailable)
+
+        conn.attachSlot("slot-a", controllerType: 0, capabilities: .none, family: .xbox)
+        var ok = ControllerApplyDto()
+        ok.ctrlIdx = 0
+        ok.result = "ok"
+        ok.resultCode = .ok
+        manager.recordSlotOutcome(ok, index: 0, conn: conn)
+
+        XCTAssertFalse(conn.backendApplyUnavailable)
+        XCTAssertEqual(conn.probedBackendAvailable, true)
+        XCTAssertEqual(conn.capabilitiesBackendAvailable, true)
+        XCTAssertFalse(conn.backendUnavailable)
+
+        // A stale probe returning available: false while a slot is applied live must not regress it.
+        var stale = ServerCapabilitiesDTO()
+        stale.backendId = "vigembus"
+        stale.backendAvailable = false
+        stale.reachable = true
+        manager.cacheCapabilities(stale, for: server.id)
+        XCTAssertEqual(conn.probedBackendAvailable, true)
+        XCTAssertFalse(conn.backendUnavailable)
     }
 }

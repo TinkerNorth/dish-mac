@@ -67,6 +67,9 @@ extension WifiConnection {
     }
 
     func setCapabilitiesBackendAvailable(_ available: Bool?) {
+        if available == false, !slotTable.appliedSlots().isEmpty, !backendApplyUnavailable {
+            return
+        }
         probedBackendAvailable = available
         refreshBackendUnavailable()
     }
@@ -76,9 +79,17 @@ extension WifiConnection {
         refreshBackendUnavailable()
     }
 
-    func clearBackendApplyUnavailable() {
-        guard backendApplyUnavailable else { return }
+    /// A live controller apply succeeded: clear any prior `.backendUnavailable`
+    /// denial and heal a stale `probedBackendAvailable == false` immediately,
+    /// without waiting for a background capabilities refresh.
+    func markBackendApplySucceeded() {
+        let healedApply = backendApplyUnavailable
+        let healedProbe = probedBackendAvailable == false
+        guard healedApply || healedProbe else { return }
         backendApplyUnavailable = false
+        if healedProbe {
+            probedBackendAvailable = true
+        }
         refreshBackendUnavailable()
     }
 

@@ -162,12 +162,6 @@ final class FakeSatellite {
         set { store.with { $0.serverVersion = newValue } }
     }
 
-    /// Optional raw JSON override for `GET /api/server/capabilities` (nil = default fixture).
-    var capabilitiesJSONOverride: String? {
-        get { store.with { $0.capabilitiesJSONOverride } }
-        set { store.with { $0.capabilitiesJSONOverride = newValue } }
-    }
-
     /// The diagnostics route holds its answer forever.
     var stallConnectionDiagnostics: Bool {
         get { store.with { $0.stallConnectionDiagnostics } }
@@ -460,5 +454,20 @@ final class FakeSatellite {
 
     func awaitUnknownTokenDrops(atLeast: Int, timeout: TimeInterval = 5) -> Bool {
         store.wait(timeout: timeout) { $0.unknownTokenDrops >= atLeast }
+    }
+}
+
+extension FakeSatellite {
+
+    /// Optional raw JSON override for `GET /api/server/capabilities` (nil = default fixture).
+    var capabilitiesJSONOverride: String? {
+        get { store.with { $0.capabilitiesJSONOverride } }
+        set { store.with { $0.capabilitiesJSONOverride = newValue } }
+    }
+
+    /// When true, `GET /api/server/capabilities` answers HTTP 500 with an empty body (unreachable probe).
+    var failCapabilities: Bool {
+        get { store.with { $0.failCapabilities } }
+        set { store.with { $0.failCapabilities = newValue } }
     }
 }

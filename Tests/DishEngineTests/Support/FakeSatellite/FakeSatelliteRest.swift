@@ -160,8 +160,11 @@ final class FakeSatelliteRest: @unchecked Sendable {
         case ("DELETE", "/api/pair"): return selfUnpair(request)
         case ("PUT", "/api/connections"): return putSession(request, on: connection)
         case ("GET", "/api/server/capabilities"):
-            let (audio, version, overrideJSON) = store.with {
-                ($0.controllerAudioEnabled, $0.serverVersion, $0.capabilitiesJSONOverride)
+            let (fail, audio, version, overrideJSON) = store.with {
+                ($0.failCapabilities, $0.controllerAudioEnabled, $0.serverVersion, $0.capabilitiesJSONOverride)
+            }
+            if fail {
+                return FakeSatelliteHttp.Response(status: 500, headers: [], body: Data())
             }
             let body = overrideJSON ?? Self.capabilitiesJSON(controllerAudio: audio, serverVersion: version)
             return FakeSatelliteHttp.json(200, raw: body)

@@ -283,7 +283,7 @@ extension WifiConnectionManager {
         if let applied, applied.slotIsLive {
             conn.markSlotApplied(slotId)
             let wasUnavailable = conn.backendApplyUnavailable || conn.probedBackendAvailable == false
-            conn.clearBackendApplyUnavailable()
+            conn.markBackendApplySucceeded()
             if wasUnavailable, conn.hasLiveSession {
                 Task { await fetchCapabilities(id: conn.id, server: conn.server) }
             }

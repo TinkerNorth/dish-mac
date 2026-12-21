@@ -236,6 +236,8 @@ final class FakeSatelliteStore {
         var serverVersion = "1.6.0"
         /// Optional raw JSON override for `GET /api/server/capabilities`.
         var capabilitiesJSONOverride: String?
+        /// When true, `GET /api/server/capabilities` answers HTTP 500 with an empty body.
+        var failCapabilities = false
         // Records.
         var sessionPuts: [[String: Any]] = []
         var reconcileGets: [String] = []
