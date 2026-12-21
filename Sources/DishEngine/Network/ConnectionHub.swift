@@ -386,19 +386,21 @@ extension ConnectionHub {
 
     /// Migrates live and remembered bindings when a connection's stable ID changes
     /// (for example editing a Moonlight host's address or a legacy `wifi:` row).
-    func updateBindingTarget(from oldConnectionId: String, to newConnectionId: String) {
+    func updateBindingTarget(
+        from oldConnectionId: String,
+        to newConnectionId: String,
+        slotMetadata: [String: (capabilities: ControllerCapabilities, family: PadFamily)] = [:]
+    ) {
         guard oldConnectionId != newConnectionId else { return }
+        wifi.typeOverrides.migrateConnection(from: oldConnectionId, to: newConnectionId)
+        wifi.motionStatus.migrateConnection(from: oldConnectionId, to: newConnectionId)
+        wifi.applyAnswers.migrateConnection(from: oldConnectionId, to: newConnectionId)
+        wifi.clearStale(oldConnectionId)
         var updatedBindings = bindings
-        var changed = false
+        var migratedLiveSlots: [String] = []
         for (slotId, cid) in bindings where cid == oldConnectionId {
             updatedBindings[slotId] = newConnectionId
-            changed = true
-            let oldKey = SlotKey(connectionId: oldConnectionId, slotId: slotId)
-            let newKey = SlotKey(connectionId: newConnectionId, slotId: slotId)
-            if let override = wifi.typeOverrides.typeFor(oldKey) {
-                wifi.typeOverrides.setType(override, for: newKey)
-                wifi.typeOverrides.clear(oldKey)
-            }
+            migratedLiveSlots.append(slotId)
             remember(slotId: slotId, connectionId: newConnectionId)
         }
         for standing in standingBindings() where standing.connectionId == oldConnectionId {
@@ -408,7 +410,16 @@ extension ConnectionHub {
                 rememberOnSatellite(slotId: standing.slotId, satelliteId: newConnectionId, pick: standing.emulatedType)
             }
         }
-        if changed {
+        if !Self.isMoonlight(newConnectionId), let newConn = wifi.get(newConnectionId) {
+            for slotId in migratedLiveSlots.sorted() where newConn.controllerIndex(of: slotId) == nil {
+                let meta = slotMetadata[slotId]
+                let family = meta?.family ?? .other
+                let caps = meta?.capabilities ?? .none
+                let resolved = wifi.resolveControllerType(for: newConnectionId, slotId: slotId, family: family)
+                newConn.attachSlot(slotId, controllerType: resolved, capabilities: caps, family: family)
+            }
+        }
+        if !migratedLiveSlots.isEmpty {
             bindings = updatedBindings
             rebuild()
         }

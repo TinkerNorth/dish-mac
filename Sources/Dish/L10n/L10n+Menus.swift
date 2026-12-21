@@ -46,10 +46,6 @@ extension L10n {
         catalog.text("Try Again")
     }
 
-    var configureBindingMenu: String {
-        catalog.text("Configure Binding")
-    }
-
     var editBindingMenu: String {
         catalog.text("Edit Binding")
     }

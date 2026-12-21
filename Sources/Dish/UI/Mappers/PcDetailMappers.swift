@@ -130,7 +130,7 @@ private func buildPcDetailLoadedState(
         slotsAccessibility: words.nOfNSlotsUsed(total, capacity),
         boundPads: boundPadsList(for: summary, slots: inputs.slots, capacity: capacity, words: words),
         bindablePads: pcDetailBindablePads(inputs.slots, excluding: summary.id),
-        canBindController: summary.hasRoomForAnotherSlot,
+        canBindController: summary.live != .found && summary.hasRoomForAnotherSlot,
         bindControllerLabel: words.bindAController,
         emptyPadsNote: words.noControllersBoundToThisPc,
         appPicker: moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words),

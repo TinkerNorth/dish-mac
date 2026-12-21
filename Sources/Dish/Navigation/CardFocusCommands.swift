@@ -158,6 +158,29 @@ func bindingCardCommandGroups(_ spec: BindingCardCommandSpec, words: L10n = .app
     ]
 }
 
+/// Detail-specific menu bar commands for `EditBindingPage`: exposes only
+/// in-page actions (`Pair`, `Reconnect`, `Switch`, `Allow`, and `Unbind` when
+/// originally bound) and excludes card-level navigation/overflow actions.
+func editBindingDetailCommandGroups(
+    _ spec: BindingCardCommandSpec,
+    isBound: Bool,
+    words: L10n = .app
+) -> [CardCommandGroup] {
+    var groups: [CardCommandGroup] = []
+    if let fix = spec.fix {
+        switch fix {
+        case .pair, .reconnect, .switchToDirect, .allow:
+            groups.append(CardCommandGroup(id: 1, items: [bindingFixItem(fix, words: words)]))
+        case .seeWhy, .seeAll:
+            break
+        }
+    }
+    if isBound {
+        groups.append(CardCommandGroup(id: 2, items: [CardCommandItem(kind: .unbind, title: words.unbindMenu, destructive: true)]))
+    }
+    return groups
+}
+
 /// Builds the exact D-49 / D-61 command groups for a PC card (`P0`–`P29`).
 func pcCardCommandGroups(_ spec: PcCardCommandSpec, words: L10n = .app) -> [CardCommandGroup] {
     var groups: [CardCommandGroup] = [

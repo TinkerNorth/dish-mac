@@ -112,4 +112,29 @@ final class EditBindingMappersTests: XCTestCase {
         let ds4 = try XCTUnwrap(detail.emulate?.options.first { $0.id == 1 })
         XCTAssertEqual(ds4.badge, L10n.app.lastUsedOn("Living Room PC"))
     }
+
+    func testEditBindingStackRetentionPreselectionConsumptionAndDetailCommands() {
+        XCTAssertEqual(activePreselectedConnectionId("pc-1", consumed: false), "pc-1")
+        XCTAssertNil(activePreselectedConnectionId("pc-1", consumed: true))
+
+        let pushedController: [Page] = [
+            .editBinding(slotId: "gc:pad-1", preselectedConnectionId: "pc-1"),
+            .controller(slotId: "gc:pad-1")
+        ]
+        XCTAssertTrue(isEditBindingStillOnStack(path: pushedController, slotId: "gc:pad-1", aliases: [:]))
+        XCTAssertTrue(isEditBindingStillOnStack(path: pushedController, slotId: "hid:pad-1", aliases: ["gc:pad-1": "hid:pad-1"]))
+        XCTAssertFalse(isEditBindingStillOnStack(path: [.controller(slotId: "gc:pad-1")], slotId: "gc:pad-1", aliases: [:]))
+
+        let unboundGroups = editBindingDetailCommandGroups(
+            BindingCardCommandSpec(fix: .seeAll, primary: .bindElsewhere),
+            isBound: false
+        )
+        XCTAssertEqual(unboundGroups, [], "unbound detail menu excludes card-only commands and Unbind")
+
+        let boundDirectGroups = editBindingDetailCommandGroups(
+            BindingCardCommandSpec(fix: .switchToDirect, primary: .tryAgain),
+            isBound: true
+        )
+        XCTAssertEqual(boundDirectGroups.flatMap(\.items).map(\.kind), [.switchToDirect, .unbind])
+    }
 }

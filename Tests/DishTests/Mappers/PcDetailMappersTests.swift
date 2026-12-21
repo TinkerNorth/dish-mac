@@ -206,4 +206,24 @@ final class PcDetailMappersTests: XCTestCase {
         )
         XCTAssertEqual(moonRows.map(\.id), ["latency", "controllers", "reports"])
     }
+
+    func testFoundUnpairedPcDisablesBindControllerAndEditAddress() {
+        let pad = ControllerSlot(id: "pad-1", name: "DualSense")
+        let discovered = ConnectionSummary(
+            id: "mid:new-pc",
+            name: "New PC",
+            address: "192.0.2.50",
+            live: .found,
+            boundSlotId: nil,
+            kind: .satellite
+        )
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: discovered.id, connections: [discovered], slots: [pad], connectionsFacts: ConnectionsFacts())
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded PC detail")
+        }
+        XCTAssertFalse(detail.canBindController, "unpaired .found PCs must not expose + Bind a controller")
+        XCTAssertFalse(detail.canEditAddress)
+    }
 }

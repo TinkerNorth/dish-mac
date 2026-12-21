@@ -213,12 +213,12 @@ struct HomeControllerCard: View {
                             .help(glyph.label)
                     }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(visual.supportsAccessibility)
             }
             Spacer(minLength: 0)
         }
         .frame(minHeight: factHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(visual.supportsAccessibility)
     }
 
     private var bindingRow: some View {

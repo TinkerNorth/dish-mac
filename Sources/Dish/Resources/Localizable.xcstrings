@@ -7374,75 +7374,6 @@
         }
       }
     },
-    "Configure Binding": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podesi vezu"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuweisung konfigurieren"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurar vínculo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurer l’association"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurar vínculo"
-          }
-        }
-      }
-    },
-    "Configure binding": {
-      "comment": "The pushed page's title, and the Edit button's accessibility label.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podesi povezivanje"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuordnung konfigurieren"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurar vínculo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurer la liaison"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurar vínculo"
-          }
-        }
-      }
-    },
     "Configure keep-awake": {
       "comment": "The accessible name of the Configure button beside the streaming pill.",
       "localizations": {
@@ -19180,40 +19111,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Precisa de Direct"
-          }
-        }
-      }
-    },
-    "Needs Direct · %lld features need Direct": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Treba Direct · %lld funkcija treba Direct"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benötigt Direct · %lld Funktionen benötigen Direct"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Necesita Direct · %lld funciones necesitan Direct"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nécessite Direct · %lld fonctions nécessitent Direct"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Precisa de Direct · %lld recursos precisam de Direct"
           }
         }
       }

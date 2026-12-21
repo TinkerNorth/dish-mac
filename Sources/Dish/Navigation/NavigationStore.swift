@@ -54,7 +54,8 @@ final class NavigationStore {
         switch event {
         case .select, .push, .openSetup, .external, .welcome, .pairingCardOpened, .moonlightPinOpened:
             true
-        case .pop, .popToRoot, .toggleRail, .windowMetricsChanged, .guardLeave, .leaveGuard, .setupEnded, .rebindSlotId:
+        case .pop, .popToRoot, .toggleRail, .windowMetricsChanged, .guardLeave, .leaveGuard, .setupEnded, .rebindSlotId,
+             .rebindConnectionId:
             false
         }
     }

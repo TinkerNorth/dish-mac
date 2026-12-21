@@ -51,6 +51,31 @@ extension WifiConnectionManager {
         return await probeNewSatellite(candidate: candidate)
     }
 
+    /// Read-only TLS pin verifier for probing a replacement address: checks the
+    /// presented certificate against `expectedPin` (the existing server's stored
+    /// pin, or any pin already stored at the candidate host) WITHOUT writing to
+    /// `pinVault`. Captures the presented fingerprint in memory so the caller
+    /// commits it only after the probe succeeds and is not cancelled.
+    func makeReadOnlyProbeVerifier(
+        expectedPin: String?,
+        presentedPin: LockedBox<String?>,
+        mismatched: LockedBox<Bool>
+    ) -> PinVerifier {
+        let pins = store.pinVault
+        return { host, der in
+            let presented = sha256FingerprintHex(der)
+            let baseline = expectedPin ?? pins.certPin(host: host)
+            switch tofuVerdict(pinned: baseline, presented: presented) {
+            case .trustFirstUse, .match:
+                presentedPin.set(presented)
+                return true
+            case .mismatch:
+                mismatched.set(true)
+                return false
+            }
+        }
+    }
+
     /// Probes a replacement address for a remembered Satellite before mutating
     /// stored rows, pairing keys, or TLS pins. Returns the updated stable ID on
     /// success; leaves the existing row and TLS pin untouched on any failure.
@@ -70,6 +95,7 @@ extension WifiConnectionManager {
         guard !Task.isCancelled else { return (.cancelled, nil) }
         let existing = store.remembered().first { $0.id == connectionId }
         let existingServer = connections[connectionId]?.server
+        let oldServer = existingServer ?? existing?.toDiscovered()
         let candidate = DiscoveredServer(
             name: existing?.name ?? existingServer?.name ?? host,
             ip: resolvedIp,
@@ -79,7 +105,49 @@ extension WifiConnectionManager {
             machineId: existing?.machineId ?? existingServer?.machineId ?? "",
             source: .manual
         )
-        let probe = await pairing.pair(
+        let expectedPin = oldServer.flatMap { store.certPin(host: $0.ip) }
+        let probeResult = await probeSatelliteReadOnly(candidate: candidate, expectedPin: expectedPin)
+        guard !Task.isCancelled else { return (.cancelled, nil) }
+        if probeResult.mismatched {
+            return (.unreachable(detail: "Security identity changed"), nil)
+        }
+        guard probeResult.probe.reachable else {
+            return (.unreachable(detail: probeResult.probe.error ?? "Server unreachable"), nil)
+        }
+        let endpointChanged = satelliteEndpointChanged(oldServer: oldServer, candidate: candidate)
+        let needsClose = connections[connectionId]?.connectionId != nil && (candidate.id != connectionId || endpointChanged)
+        let closeProof = needsClose ? await proofFor(connectionId) : nil
+        guard !Task.isCancelled else { return (.cancelled, nil) }
+        commitEditedSatellite(
+            oldId: connectionId,
+            candidate: candidate,
+            presentedPin: probeResult.presentedPin,
+            endpointChanged: endpointChanged,
+            closeProof: closeProof
+        )
+        return (.connectedOrUpdated, candidate.id)
+    }
+
+    private func satelliteEndpointChanged(oldServer: DiscoveredServer?, candidate: DiscoveredServer) -> Bool {
+        oldServer.map {
+            $0.ip != candidate.ip || $0.pairPort != candidate.pairPort
+                || $0.httpPort != candidate.httpPort || $0.udpPort != candidate.udpPort
+        } ?? true
+    }
+
+    private func probeSatelliteReadOnly(
+        candidate: DiscoveredServer,
+        expectedPin: String?
+    ) async -> (probe: PairResponse, presentedPin: String?, mismatched: Bool) {
+        let presentedPin = LockedBox<String?>(nil, name: "wifi.editProbe.pin")
+        let mismatched = LockedBox<Bool>(false, name: "wifi.editProbe.mismatch")
+        let verifier = makeReadOnlyProbeVerifier(
+            expectedPin: expectedPin,
+            presentedPin: presentedPin,
+            mismatched: mismatched
+        )
+        let probeClient = PairingClient(pinVerifier: verifier)
+        let probe = await probeClient.pair(
             ip: candidate.ip,
             port: candidate.pairPort,
             deviceId: deviceId,
@@ -87,23 +155,56 @@ extension WifiConnectionManager {
             pin: "",
             protocolVersion: ProtocolConstants.protocolVersion
         )
-        guard !Task.isCancelled else { return (.cancelled, nil) }
-        guard probe.reachable || probe.httpStatus > 0 else {
-            let failure = unreachableFailure(candidate, detail: probe.error ?? "Server unreachable")
-            let detail = failure == .identityChanged ? "Security identity changed" : (probe.error ?? "Server unreachable")
-            return (.unreachable(detail: detail), nil)
-        }
-        if candidate.id != connectionId {
-            disconnect(id: connectionId)
-            store.replaceLegacyRow(oldId: connectionId, with: candidate)
-            removePooled(id: connectionId)
+        return (probe, presentedPin.get(), mismatched.get())
+    }
+
+    private func commitEditedSatellite(
+        oldId: String,
+        candidate: DiscoveredServer,
+        presentedPin: String?,
+        endpointChanged: Bool,
+        closeProof: String?
+    ) {
+        if candidate.id != oldId {
+            let migratedSlots = connections[oldId]?.slotTable.slots.sorted { $0.value.controllerIndex < $1.value.controllerIndex } ?? []
+            let close = closeLocally(oldId)
+            if let close, let closeProof {
+                sendClose(close, proof: closeProof)
+            }
+            store.replaceLegacyRow(oldId: oldId, with: candidate)
+            persistProbedPinIfAbsent(presentedPin, host: candidate.ip)
+            typeOverrides.migrateConnection(from: oldId, to: candidate.id)
+            motionStatus.migrateConnection(from: oldId, to: candidate.id)
+            applyAnswers.migrateConnection(from: oldId, to: candidate.id)
+            clearStale(oldId)
+            clearStale(candidate.id)
+            clearRetry(oldId)
+            removePooled(id: oldId)
+            let newConn = pooledConnection(for: candidate)
+            for (slotId, slot) in migratedSlots {
+                let resolved = resolveControllerType(for: candidate.id, slotId: slotId, family: slot.family)
+                newConn.attachSlot(slotId, controllerType: resolved, capabilities: slot.capabilities, family: slot.family)
+            }
             connect(to: candidate, intent: .userInitiated)
-            return (.connectedOrUpdated, candidate.id)
+            return
+        }
+        if endpointChanged {
+            let close = closeLocally(oldId)
+            if let close, let closeProof {
+                sendClose(close, proof: closeProof)
+            }
         }
         store.remember(candidate)
-        connections[connectionId]?.updateServer(candidate)
+        persistProbedPinIfAbsent(presentedPin, host: candidate.ip)
+        clearStale(oldId)
+        connections[oldId]?.updateServer(candidate)
         connect(to: candidate, intent: .userInitiated)
-        return (.connectedOrUpdated, connectionId)
+    }
+
+    private func persistProbedPinIfAbsent(_ presentedPin: String?, host: String) {
+        if let presentedPin, store.certPin(host: host) == nil {
+            store.setCertPin(host: host, fingerprintHex: presentedPin)
+        }
     }
 
     private func matchingRememberedSatellite(ip: String, udpPort: Int) -> RememberedWifi? {

@@ -104,10 +104,6 @@ extension L10n {
         catalog.format("%lld features need Direct", count)
     }
 
-    func needsDirectCount(_ count: Int) -> String {
-        catalog.format("Needs Direct · %lld features need Direct", count)
-    }
-
     var microphoneNeedsUsb: String {
         catalog.text("Microphone needs USB")
     }

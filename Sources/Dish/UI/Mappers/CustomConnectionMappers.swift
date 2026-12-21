@@ -74,21 +74,26 @@ func editAddressKitVisual(
     )
 }
 
+@MainActor
 func submitEditAddressForm(
     _ model: AppModel,
     connectionId: String,
     isMoonlight: Bool,
     address: String,
     udpPort: String,
-    words: L10n = .app
+    words: L10n = .app,
+    onMigrated: (@MainActor (String) -> Void)? = nil
 ) async -> CustomConnectionSubmitResult {
     let req = CustomConnectionRequest(
         proto: isMoonlight ? .moonlight : .satellite,
         rawAddress: address,
         rawUdpPort: udpPort
     )
-    let outcome = await model.editConnectionAddress(connectionId: connectionId, request: req)
-    return customConnectionSubmitResult(outcome, words: words)
+    let result = await model.editConnectionAddress(connectionId: connectionId, request: req)
+    if result.outcome == .connectedOrUpdated, let migratedId = result.migratedConnectionId, migratedId != connectionId {
+        onMigrated?(migratedId)
+    }
+    return customConnectionSubmitResult(result.outcome, words: words)
 }
 
 func submitCustomConnectionForm(

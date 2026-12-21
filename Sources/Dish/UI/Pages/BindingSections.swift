@@ -79,7 +79,11 @@ struct FunctionsSection: View {
     }
 
     private func switchBinding(_ row: FunctionSwitchState) -> Binding<Bool> {
-        Binding(get: { row.on }, set: { edit(switchEvent(row.key, on: $0)) })
+        Binding(get: { row.on }, set: { on in
+            if let event = switchEvent(row.key, on: on) {
+                edit(event)
+            }
+        })
     }
 
     private func touchpadBinding(_ touchpad: TouchpadPickState) -> Binding<TouchpadPick> {

@@ -101,7 +101,7 @@ extension MoonlightConnectionManager {
     private func commitEditedHost(from oldHostId: String, updatedHost: MoonlightHost, record: RememberedMoonlightHost) {
         let newHostId = updatedHost.id
         if newHostId != oldHostId {
-            disconnect(hostId: oldHostId)
+            stopAndDropConnection(hostId: oldHostId)
             gateway.migratePinIfAbsent(from: oldHostId, to: newHostId)
             store.put(record)
             for binding in store.bindings(forHost: oldHostId) {
@@ -110,10 +110,18 @@ extension MoonlightConnectionManager {
                 store.putBinding(moved)
             }
             store.removeHost(id: oldHostId)
-            connections.removeValue(forKey: oldHostId)
             discoveredHosts.removeAll { $0.id == oldHostId }
             verifiedHostIds.remove(oldHostId)
         } else {
+            let endpointChanged = connections[oldHostId].map {
+                $0.host.address != updatedHost.address
+                    || $0.host.httpPort != updatedHost.httpPort
+                    || $0.host.httpsPort != updatedHost.httpsPort
+            } ?? false
+            if endpointChanged {
+                disconnect(hostId: oldHostId)
+                connections[oldHostId]?.updateHost(updatedHost)
+            }
             store.put(record)
         }
         publishRemembered()
@@ -121,6 +129,7 @@ extension MoonlightConnectionManager {
         if record.paired {
             markVerified(newHostId)
         }
+        retrySessions()
     }
 
     private func matchingPairedRecord(id: String, uniqueId: String) -> RememberedMoonlightHost? {

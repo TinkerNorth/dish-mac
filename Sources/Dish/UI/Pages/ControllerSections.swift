@@ -366,7 +366,9 @@ struct ThisControllerSection: View {
                 .foregroundColor(DishTheme.onSurface)
             Picker(touchpad.title, selection: Binding(get: { touchpad.selected }, set: { setTouchpad($0) })) {
                 ForEach(touchpad.options) { option in
-                    Text(option.label).tag(option.id)
+                    Text(option.label)
+                        .tag(option.id)
+                        .disabled(!option.enabled)
                 }
             }
             .labelsHidden()

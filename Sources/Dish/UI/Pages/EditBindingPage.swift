@@ -18,13 +18,14 @@ struct EditBindingPage: View {
     let preselectedConnectionId: String?
 
     @State private var pendingUnbind: UnbindConfirmation?
+    @State private var consumedPreselection = false
     private let words = L10n.app
 
     private var state: EditBindingPageState {
         editBindingPageState(
             EditBindingInputs(
                 slotId: slotId,
-                preselectedConnectionId: preselectedConnectionId,
+                preselectedConnectionId: activePreselectedConnectionId(preselectedConnectionId, consumed: consumedPreselection),
                 slots: model.slots,
                 offlineSlots: model.offlineSlots,
                 connections: model.connections,
@@ -58,17 +59,26 @@ struct EditBindingPage: View {
                     }
                 }
             }
-            .onChange(of: dirtyFlag(for: state)) { _, dirty in navigation.send(.guardLeave(dirty)) }
+            .onChange(of: dirtyFlag(for: state), initial: true) { _, dirty in navigation.send(.guardLeave(dirty)) }
             .onChange(of: model.bindingPageFacts.slotAliases) { _, aliases in syncTwinSlotId(aliases) }
             .sensoryFeedback(trigger: applyFeedback(for: state)) { _, outcome in
                 sensoryFeedbackForApply(outcome)
             }
             .onAppear {
-                model.pageAppeared(.editBinding(slotId: slotId, preselectedConnectionId: preselectedConnectionId))
+                let seed = activePreselectedConnectionId(preselectedConnectionId, consumed: consumedPreselection)
+                consumedPreselection = true
+                model.pageAppeared(.editBinding(slotId: slotId, preselectedConnectionId: seed))
                 syncTwinSlotId(model.bindingPageFacts.slotAliases)
+                navigation.send(.guardLeave(dirtyFlag(for: state)))
             }
             .onDisappear {
-                model.pageDisappeared(.editBinding(slotId: slotId, preselectedConnectionId: preselectedConnectionId))
+                let aliases = model.bindingPageFacts.slotAliases
+                let stillOnStack = isEditBindingStillOnStack(path: navigation.state.path, slotId: slotId, aliases: aliases)
+                if stillOnStack {
+                    model.pauseEditBindingDiscovery()
+                } else {
+                    model.pageDisappeared(.editBinding(slotId: slotId, preselectedConnectionId: nil))
+                }
             }
     }
 
@@ -231,7 +241,8 @@ struct EditBindingPage: View {
     }
 
     private func sceneTarget(for detail: EditBindingLoadedState) -> FocusedCardTarget {
-        let groups = bindingCardCommandGroups(detail.commandSpec, words: words)
+        let isBound = detail.draft.original.connectionId != nil
+        let groups = editBindingDetailCommandGroups(detail.commandSpec, isBound: isBound, words: words)
         return FocusedCardTarget(
             id: detail.id,
             kind: .binding,
@@ -240,6 +251,14 @@ struct EditBindingPage: View {
             copyableText: detail.name
         ) { command in
             switch command {
+            case .pair:
+                if let cid = editBindingTargetConnectionId(detail) {
+                    model.pairConnection(cid)
+                }
+            case .reconnect:
+                if let cid = editBindingTargetConnectionId(detail) {
+                    model.reconnect(cid)
+                }
             case .allow: model.setSlotSwitch(.mic, on: true, slotId: detail.id)
             case .switchToDirect: _ = model.pickInputPath(slotId: detail.id, .direct)
             case .unbind: requestUnbind(detail)

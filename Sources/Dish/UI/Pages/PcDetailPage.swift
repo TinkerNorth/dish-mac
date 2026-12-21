@@ -69,14 +69,7 @@ struct PcDetailPage: View {
                     editingAddress: $editingAddress,
                     copyAddress: copyAddress,
                     submitEditAddress: { isMoonlight, address, udpPort in
-                        await submitEditAddressForm(
-                            model,
-                            connectionId: detail.id,
-                            isMoonlight: isMoonlight,
-                            address: address,
-                            udpPort: udpPort,
-                            words: words
-                        )
+                        await submitAddress(detail, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
                     }
                 )
                 if detail.isLive {
@@ -85,7 +78,7 @@ struct PcDetailPage: View {
                 PcDetailSlotsCard(
                     detail: detail,
                     openBinding: { slotId in
-                        navigation.send(.push(.editBinding(slotId: slotId, preselectedConnectionId: detail.id)))
+                        navigation.send(.push(.editBinding(slotId: slotId, preselectedConnectionId: nil)))
                     },
                     bindController: { slotId in
                         navigation.send(.push(.editBinding(slotId: slotId, preselectedConnectionId: detail.id)))
@@ -106,6 +99,25 @@ struct PcDetailPage: View {
             .dishReadingColumn()
             .padding(.bottom, DishSize.floatingClearance)
         }
+    }
+
+    private func submitAddress(
+        _ detail: PcDetailLoadedState,
+        isMoonlight: Bool,
+        address: String,
+        udpPort: String
+    ) async -> CustomConnectionSubmitResult {
+        await submitEditAddressForm(
+            model,
+            connectionId: detail.id,
+            isMoonlight: isMoonlight,
+            address: address,
+            udpPort: udpPort,
+            words: words,
+            onMigrated: { migratedId in
+                navigation.send(.rebindConnectionId(from: detail.id, to: migratedId))
+            }
+        )
     }
 
     private func moonlightAppCard(_ picker: AppPickerState, hostId: String) -> some View {

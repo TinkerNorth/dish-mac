@@ -38,7 +38,6 @@ package extension AppModel {
         allowPreselect: Bool = true
     ) {
         let resolvedId = resolveCurrentSlotId(slotId)
-        bindingDraftAppearDepth += 1
         if preselectedConnectionId == nil,
            allowPreselect,
            let existing = bindingFacts.draft,
@@ -47,6 +46,7 @@ package extension AppModel {
             refreshCandidate(slots: slots)
             return
         }
+        bindingDraftAppearDepth += 1
         resetBindingDraft(
             slotId: resolvedId,
             preselectedConnectionId: preselectedConnectionId,

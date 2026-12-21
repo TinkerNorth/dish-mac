@@ -387,7 +387,7 @@ package final class WifiConnectionManager {
 
     /// The row stops linking at once; nil when the satellite holds no
     /// session of ours to close.
-    private func closeLocally(_ id: String) -> SessionClose? {
+    func closeLocally(_ id: String) -> SessionClose? {
         guard let conn = connections[id] else { return nil }
         dropPairing(id)
         let close = conn.connectionId.map { SessionClose(id: id, server: conn.server, connectionId: $0) }
@@ -401,7 +401,7 @@ package final class WifiConnectionManager {
         sendClose(close, proof: proof)
     }
 
-    private func sendClose(_ close: SessionClose, proof: String) {
+    func sendClose(_ close: SessionClose, proof: String) {
         let did = deviceId
         let http = http
         Task.detached(priority: .utility) {

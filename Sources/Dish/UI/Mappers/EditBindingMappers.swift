@@ -91,6 +91,27 @@ func isControllerBindingDirty(_ draft: BindingDraft) -> Bool {
         || draft.current.emulatedType != draft.initial.emulatedType
 }
 
+/// Returns the initial preselected connection ID only before `EditBindingPage` consumes it.
+func activePreselectedConnectionId(_ raw: String?, consumed: Bool) -> String? {
+    consumed ? nil : raw
+}
+
+/// True when the navigation stack still holds this `EditBindingPage` (for example
+/// while `Controller settings ›` is pushed on top of it, or across a twin-slot swap).
+func isEditBindingStillOnStack(path: [Page], slotId: String, aliases: [String: String]) -> Bool {
+    let target = resolveAliasChain(slotId, aliases: aliases)
+    return path.contains { page in
+        guard case let .editBinding(stackSlotId, _) = page else { return false }
+        return resolveAliasChain(stackSlotId, aliases: aliases) == target
+    }
+}
+
+/// Returns the first non-nil destination ID from an `EditBindingLoadedState` draft
+/// for menu-bar `Pair` / `Reconnect` actions.
+func editBindingTargetConnectionId(_ detail: EditBindingLoadedState) -> String? {
+    detail.draft.current.connectionId ?? detail.draft.original.connectionId
+}
+
 func editBindingPageState(_ inputs: EditBindingInputs, words: L10n = .app) -> EditBindingPageState {
     let allSlots = inputs.slots + inputs.offlineSlots
     let resolvedId = inputs.facts.resolveSlotId(inputs.slotId, slots: allSlots)

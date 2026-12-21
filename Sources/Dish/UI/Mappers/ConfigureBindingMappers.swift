@@ -418,13 +418,13 @@ private func functionSwitch(
     )
 }
 
-/// The draft event a function switch sends.
-func switchEvent(_ key: SlotSwitch, on: Bool) -> BindingDraftEvent {
+/// The draft event a function switch sends (`nil` for immediate-only switches like `.lightbar`).
+func switchEvent(_ key: SlotSwitch, on: Bool) -> BindingDraftEvent? {
     switch key {
     case .motion: .setMotion(on)
     case .rumble: .setRumble(on)
     case .touchpad: .setTouchpad(on ? .pad : .off)
-    case .lightbar: .reset
+    case .lightbar: nil
     case .mic: .setMic(on)
     case .speaker: .setSpeaker(on)
     }

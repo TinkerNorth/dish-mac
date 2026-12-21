@@ -101,6 +101,8 @@ final class ConfigureBindingMappersTests: XCTestCase {
         XCTAssertEqual(switchEvent(.rumble, on: true), .setRumble(true))
         XCTAssertEqual(switchEvent(.touchpad, on: false), .setTouchpad(.off))
         XCTAssertEqual(switchEvent(.touchpad, on: true), .setTouchpad(.pad))
+        XCTAssertNil(switchEvent(.lightbar, on: false))
+        XCTAssertNil(switchEvent(.lightbar, on: true))
         XCTAssertEqual(switchEvent(.mic, on: true), .setMic(true))
         XCTAssertEqual(switchEvent(.speaker, on: false), .setSpeaker(false))
     }

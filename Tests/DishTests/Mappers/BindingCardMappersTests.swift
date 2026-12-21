@@ -130,4 +130,45 @@ final class BindingCardMappersTests: XCTestCase {
         XCTAssertEqual(b22.commandSpec, BindingCardCommandSpec(fix: .seeAll))
         XCTAssertTrue(b22.isStreaming)
     }
+
+    func testNeedsDirectB28SpeakerRefusedAndFeatureWarningsAheadOfWaitingStates() {
+        let pc = satellite(live: .connected)
+        var directPad = boundPad(to: pc)
+        var standardPath = SlotInputPath(source: .standard, reason: .macOSReads)
+        standardPath.picks = [.standard, .direct]
+        let b20 = homeBindingCard(
+            directPad,
+            inputs: HomeInputs(
+                slots: [directPad],
+                connections: [pc],
+                surface: ControllerSurfaceFacts(inputPaths: [directPad.id: standardPath])
+            )
+        )
+        XCTAssertEqual(b20.visual.statusText, L10n.app.needsDirect)
+        XCTAssertEqual(b20.visual.fixLabel, L10n.app.switchMenu)
+        XCTAssertEqual(b20.commandSpec, BindingCardCommandSpec(fix: .switchToDirect))
+
+        directPad.preferences.speaker = true
+        directPad.audio = ControllerAudioState(playbackRefused: true)
+        let b28 = homeBindingCard(directPad, inputs: HomeInputs(slots: [directPad], connections: [pc]))
+        XCTAssertEqual(b28.visual.statusText, L10n.app.speakerIsntPlaying)
+        XCTAssertEqual(b28.visual.fixLabel, L10n.app.seeWhy)
+        XCTAssertEqual(b28.commandSpec, BindingCardCommandSpec(fix: .seeWhy))
+
+        let waitingPc = satellite(live: .saved)
+        var guessedPath = SlotInputPath(source: .standard, reason: .macOSReads)
+        guessedPath.layoutGuessed = true
+        let guessedPad = boundPad(to: waitingPc)
+        let guessedWhileWaiting = homeBindingCard(
+            guessedPad,
+            inputs: HomeInputs(
+                slots: [guessedPad],
+                connections: [waitingPc],
+                surface: ControllerSurfaceFacts(inputPaths: [guessedPad.id: guessedPath])
+            )
+        )
+        XCTAssertEqual(guessedWhileWaiting.visual.statusText, L10n.app.layoutGuessed)
+        XCTAssertEqual(guessedWhileWaiting.visual.slotValue, L10n.app.waiting)
+        XCTAssertFalse(guessedWhileWaiting.isStreaming)
+    }
 }

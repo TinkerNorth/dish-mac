@@ -105,8 +105,14 @@ package extension AppModel {
         setDiscoverySurface(.editBinding, active: true)
     }
 
+    /// Pauses Edit binding discovery when a child page (e.g. `Controller settings`)
+    /// is pushed on top without discarding the in-progress binding draft.
+    func pauseEditBindingDiscovery() {
+        setDiscoverySurface(.editBinding, active: false)
+    }
+
     private func hideEditBinding() {
-        closeBindingDraft()
+        closeBindingDraft(force: true)
         setDiscoverySurface(.editBinding, active: false)
     }
 

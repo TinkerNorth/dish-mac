@@ -126,11 +126,21 @@ private func bindingDiagnosis(
     if let critical = bindingCriticalDiagnosis(slot: slot, bound: bound, inputs: inputs, words: words) {
         return critical
     }
+    let isLive = slot.isConnected && bound?.live == .connected
+    if slot.isConnected,
+       let problem = bindingFeatureDiagnosis(
+           slot: slot,
+           bound: bound,
+           path: path,
+           isLive: isLive,
+           inputs: inputs,
+           words: words
+       )
+    {
+        return problem
+    }
     if let waiting = bindingWaitingDiagnosis(slot: slot, bound: bound, registering: inputs.surface.controllerRegistering, words: words) {
         return waiting
-    }
-    if let bound, let problem = bindingFeatureDiagnosis(slot: slot, bound: bound, path: path, inputs: inputs, words: words) {
-        return problem
     }
     return BindingDiagnosis(
         mark: .dot,
@@ -139,7 +149,7 @@ private func bindingDiagnosis(
         fixLabel: nil,
         primaryAction: nil,
         commandSpec: BindingCardCommandSpec(),
-        isLive: true,
+        isLive: isLive,
         isPcFull: false
     )
 }
@@ -259,8 +269,9 @@ private func bindingWaitingDiagnosis(
 
 private func bindingFeatureDiagnosis(
     slot: ControllerSlot,
-    bound: ConnectionSummary,
+    bound: ConnectionSummary?,
     path: SlotInputPath?,
+    isLive: Bool,
     inputs: HomeInputs,
     words: L10n
 ) -> BindingDiagnosis? {
@@ -274,7 +285,7 @@ private func bindingFeatureDiagnosis(
             fixLabel: words.seeAll,
             primaryAction: nil,
             commandSpec: BindingCardCommandSpec(fix: .seeAll),
-            isLive: true,
+            isLive: isLive,
             isPcFull: false
         )
     }
@@ -285,14 +296,14 @@ private func bindingFeatureDiagnosis(
         fixLabel: first.fixLabel,
         primaryAction: nil,
         commandSpec: BindingCardCommandSpec(fix: first.fixCommand),
-        isLive: true,
+        isLive: isLive,
         isPcFull: false
     )
 }
 
 private func collectBindingFeatureProblems(
     slot: ControllerSlot,
-    bound: ConnectionSummary,
+    bound: ConnectionSummary?,
     path: SlotInputPath?,
     inputs: HomeInputs,
     words: L10n
@@ -304,11 +315,7 @@ private func collectBindingFeatureProblems(
     let offersDirect = path?.source == .standard
         && (path?.picks.contains(.direct) == true || inputs.surface.directOffers.contains { $0.name == slot.name })
     if offersDirect {
-        list.append(FeatureProblem(
-            text: words.needsDirectCount(2),
-            fixLabel: words.switchMenu,
-            fixCommand: .switchToDirect
-        ))
+        list.append(FeatureProblem(text: words.needsDirect, fixLabel: words.switchMenu, fixCommand: .switchToDirect))
     }
     if !inputs.micPermitted, slot.preferences.mic {
         list.append(FeatureProblem(text: words.microphoneNeedsAccess, fixLabel: words.allowMenu, fixCommand: .allow))
@@ -316,14 +323,17 @@ private func collectBindingFeatureProblems(
     if slot.preferences.mic, slot.audioRoute == .noAudioFunction {
         list.append(FeatureProblem(text: words.microphoneNeedsUsb, fixLabel: nil, fixCommand: nil))
     }
-    if slot.preferences.mic, bound.kind == .satellite, slot.hostProbe?.mic == false {
+    if slot.preferences.mic, bound?.kind == .satellite, slot.hostProbe?.mic == false {
         list.append(FeatureProblem(text: words.microphoneOffOnPc, fixLabel: nil, fixCommand: nil))
     }
     let effective = effectiveFlags(global: inputs.surface.forwarding, slot: slot.preferences)
     if slot.capabilities.hasMotion, effective.motion, motionIndicatorWarns(motionIndicator(slot, effective)) {
         list.append(FeatureProblem(text: words.motionStopped, fixLabel: words.seeWhy, fixCommand: .seeWhy))
     }
-    if bound.mouseControlDenyReason == ProtocolConstants.hostDenyDisabledByHost, slot.preferences.touchpad == .mouse {
+    if slot.audio?.playbackRefused == true, slot.preferences.speaker {
+        list.append(FeatureProblem(text: words.speakerIsntPlaying, fixLabel: words.seeWhy, fixCommand: .seeWhy))
+    }
+    if bound?.mouseControlDenyReason == ProtocolConstants.hostDenyDisabledByHost, slot.preferences.touchpad == .mouse {
         list.append(FeatureProblem(text: words.mouseControlIsOff, fixLabel: nil, fixCommand: nil))
     }
     return list

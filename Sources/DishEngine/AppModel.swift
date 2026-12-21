@@ -172,6 +172,7 @@ package final class AppModel {
     @ObservationIgnored var activeDiscoverySurfaces: Set<DiscoverySurface> = []
     @ObservationIgnored var localNetworkRecheckTask: Task<Void, Never>?
     @ObservationIgnored var customConnectionTask: Task<CustomConnectionOutcome, Never>?
+    @ObservationIgnored var editAddressTask: Task<EditAddressResult, Never>?
     @ObservationIgnored var customConnectionAttemptId: UUID?
     @ObservationIgnored var applyResendTask: Task<Void, Never>?
     @ObservationIgnored var cancellables = Set<AnyCancellable>()

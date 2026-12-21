@@ -27,6 +27,18 @@ package enum CustomConnectionOutcome: Equatable, Sendable {
     case unreachable(host: String, proto: CustomConnectionProtocol, detail: String)
 }
 
+/// Result of `AppModel.editConnectionAddress`, carrying both the user-facing
+/// outcome and the updated stable connection ID when an edit migrates a row.
+package struct EditAddressResult: Equatable, Sendable {
+    package let outcome: CustomConnectionOutcome
+    package let migratedConnectionId: String?
+
+    package init(outcome: CustomConnectionOutcome, migratedConnectionId: String? = nil) {
+        self.outcome = outcome
+        self.migratedConnectionId = migratedConnectionId
+    }
+}
+
 /// Overlay / modal state tracked by `AppModel` so `Home` empty states, empty
 /// `Destination` cards, and `File > Custom Connection` open one unified dialog
 /// without SwiftUI `.sheet(` (D-83).
@@ -86,6 +98,8 @@ package extension AppModel {
         customConnectionAttemptId = nil
         customConnectionTask?.cancel()
         customConnectionTask = nil
+        editAddressTask?.cancel()
+        editAddressTask = nil
         customConnectionSheet.isSubmitting = false
         if let cancelledHostId = moonlight.cancelCustomPairing(), moonlightPin?.host.id == cancelledHostId {
             moonlightPin = nil
@@ -95,6 +109,7 @@ package extension AppModel {
     private func closeCustomConnectionAfterSuccess() {
         customConnectionAttemptId = nil
         customConnectionTask = nil
+        editAddressTask = nil
         customConnectionSheet.isSubmitting = false
         customConnectionSheet.isPresented = false
     }
@@ -149,16 +164,16 @@ package extension AppModel {
     func editConnectionAddress(
         connectionId: String,
         request: CustomConnectionRequest
-    ) async -> CustomConnectionOutcome {
+    ) async -> EditAddressResult {
         guard let validated = validateCustomRequest(request) else {
-            return validationFailure(for: request)
+            return EditAddressResult(outcome: validationFailure(for: request))
         }
         cancelCustomConnection()
         let attemptId = UUID()
         customConnectionAttemptId = attemptId
-        let task = Task { @MainActor [weak self] () -> CustomConnectionOutcome in
-            guard let self else { return .cancelled }
-            let outcome = await runEditAddressProbe(
+        let task = Task { @MainActor [weak self] () -> EditAddressResult in
+            guard let self else { return EditAddressResult(outcome: .cancelled) }
+            let result = await runEditAddressProbe(
                 connectionId: connectionId,
                 proto: request.proto,
                 parsed: validated.parsed,
@@ -166,9 +181,9 @@ package extension AppModel {
                 attemptId: attemptId
             )
             clearCustomConnectionAttempt(attemptId)
-            return outcome
+            return result
         }
-        customConnectionTask = task
+        editAddressTask = task
         return await withTaskCancellationHandler {
             await task.value
         } onCancel: {
@@ -212,7 +227,8 @@ package extension AppModel {
         parsed: ParsedCustomAddress,
         udpPort: Int,
         attemptId: UUID
-    ) async -> CustomConnectionOutcome {
+    ) async -> EditAddressResult {
+        let slotMetadata = Dictionary(uniqueKeysWithValues: input.currentSlots.map { ($0.id, ($0.capabilities, $0.family)) })
         switch proto {
         case .satellite:
             let controlPort = parsed.port ?? CustomConnectionAddressParser.defaultSatelliteControlPort
@@ -223,21 +239,27 @@ package extension AppModel {
                 udpPort: udpPort,
                 isIpv6: parsed.isIpv6
             )
-            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return .cancelled }
+            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
-                hub.updateBindingTarget(from: connectionId, to: migratedId)
+                hub.updateBindingTarget(from: connectionId, to: migratedId, slotMetadata: slotMetadata)
             }
             hub.rebuild()
-            return handleSatelliteCustomOutcome(result.outcome, host: parsed.host)
+            return EditAddressResult(
+                outcome: handleSatelliteCustomOutcome(result.outcome, host: parsed.host),
+                migratedConnectionId: result.migratedId
+            )
         case .moonlight:
             let port = UInt16(parsed.port ?? CustomConnectionAddressParser.defaultMoonlightPort)
             let result = await moonlight.editRememberedAddress(hostId: connectionId, address: parsed.host, httpPort: port)
-            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return .cancelled }
+            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
-                hub.updateBindingTarget(from: connectionId, to: migratedId)
+                hub.updateBindingTarget(from: connectionId, to: migratedId, slotMetadata: slotMetadata)
             }
             hub.rebuild()
-            return handleMoonlightCustomOutcome(result.outcome, host: parsed.host)
+            return EditAddressResult(
+                outcome: handleMoonlightCustomOutcome(result.outcome, host: parsed.host),
+                migratedConnectionId: result.migratedId
+            )
         }
     }
 
@@ -274,6 +296,7 @@ package extension AppModel {
         guard customConnectionAttemptId == attemptId else { return }
         customConnectionAttemptId = nil
         customConnectionTask = nil
+        editAddressTask = nil
         customConnectionSheet.isSubmitting = false
     }
 
