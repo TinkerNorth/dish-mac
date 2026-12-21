@@ -284,16 +284,14 @@ extension WifiConnectionManager {
             conn.markSlotApplied(slotId)
             let wasUnavailable = conn.backendApplyUnavailable || conn.probedBackendAvailable == false
             conn.markBackendApplySucceeded()
-            if wasUnavailable, conn.hasLiveSession {
-                Task { await fetchCapabilities(id: conn.id, server: conn.server) }
+            if wasUnavailable {
+                refreshCapabilitiesForLiveSession(conn)
             }
             recordMotionStatus(applied, connectionId: conn.id, slotId: slotId)
         } else {
             if applied?.resultCode == .backendUnavailable {
                 conn.markBackendApplyUnavailable()
-                if conn.hasLiveSession {
-                    Task { await fetchCapabilities(id: conn.id, server: conn.server) }
-                }
+                refreshCapabilitiesForLiveSession(conn)
             }
             reportSlotNotApplied(slotId)
         }
@@ -388,15 +386,56 @@ extension WifiConnectionManager {
     // MARK: - Capabilities probe
 
     /// Best-effort, like the catalog: an unreachable or pre-probe satellite
-    /// leaves no entry.
-    func fetchCapabilities(id: String, server: DiscoveredServer) async {
-        await cacheCapabilities(http.getCapabilities(ip: server.ip, port: server.httpPort), for: id)
+    /// leaves no entry. When `expectedSessionId` is supplied (background
+    /// refresh from a live session), a late reply arriving after disconnect or
+    /// session replacement is discarded instead of poisoning the new state.
+    func fetchCapabilities(
+        id: String,
+        server: DiscoveredServer,
+        expectedSessionId: String? = nil,
+        expectedClient: SatelliteClient? = nil
+    ) async {
+        let probe = await http.getCapabilities(ip: server.ip, port: server.httpPort)
+        cacheCapabilities(probe, for: id, expectedSessionId: expectedSessionId, expectedClient: expectedClient)
     }
 
-    func cacheCapabilities(_ probe: ServerCapabilitiesDTO, for id: String) {
+    private func refreshCapabilitiesForLiveSession(_ conn: WifiConnection) {
+        guard conn.hasLiveSession, let sessionId = conn.connectionId else { return }
+        let client = conn.client
+        let id = conn.id
+        let server = conn.server
+        Task {
+            await fetchCapabilities(
+                id: id,
+                server: server,
+                expectedSessionId: sessionId,
+                expectedClient: client
+            )
+        }
+    }
+
+    func cacheCapabilities(
+        _ probe: ServerCapabilitiesDTO,
+        for id: String,
+        expectedSessionId: String? = nil,
+        expectedClient: SatelliteClient? = nil
+    ) {
         guard probe.reachable else { return }
+        if let expectedSessionId {
+            guard let conn = connections[id],
+                  conn.hasLiveSession,
+                  conn.connectionId == expectedSessionId,
+                  expectedClient == nil || conn.client === expectedClient else { return }
+            capabilities[id] = probe
+            applyCapabilities(probe, to: conn)
+            return
+        }
         capabilities[id] = probe
-        guard let conn = connections[id] else { return }
+        guard let conn = connections[id], conn.hasSession else { return }
+        applyCapabilities(probe, to: conn)
+    }
+
+    private func applyCapabilities(_ probe: ServerCapabilitiesDTO, to conn: WifiConnection) {
         conn.setMaxControllers(probe.maxControllers)
         conn.setHostAudio(probe.audioVerdict)
         conn.setHostMouseControl(probe.host.mouseControl.supported && probe.host.mouseControl.available)

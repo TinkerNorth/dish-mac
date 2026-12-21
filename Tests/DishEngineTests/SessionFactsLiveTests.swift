@@ -381,6 +381,7 @@ extension SessionFactsLiveTests {
     func testRecordSlotOutcomeLiveImmediatelyHealsWithoutWaitingForCapabilitiesOrAck() {
         let conn = WifiConnection(id: server.id, server: server)
         manager.register(conn)
+        conn.markConnecting()
         conn.setCapabilitiesBackendAvailable(false)
         conn.markBackendApplyUnavailable()
         XCTAssertTrue(conn.backendUnavailable)
@@ -405,5 +406,54 @@ extension SessionFactsLiveTests {
         manager.cacheCapabilities(stale, for: server.id)
         XCTAssertEqual(conn.probedBackendAvailable, true)
         XCTAssertFalse(conn.backendUnavailable)
+    }
+
+    func testLateCapabilitiesReplyAfterDisconnectOrSessionSwapCannotPoisonConnection() async throws {
+        let conn = try await connectIdleAndWaitForAck()
+        let oldSessionId = try XCTUnwrap(conn.connectionId)
+        let oldClient = try XCTUnwrap(conn.client)
+        var lateUnavailable = ServerCapabilitiesDTO()
+        lateUnavailable.backendId = "vigembus"
+        lateUnavailable.backendAvailable = false
+        lateUnavailable.reachable = true
+
+        // 1. After disconnect, a late reply from the old session must not poison the idle connection.
+        manager.disconnect(id: server.id)
+        let closed = await waitUntil { self.satellite.lastTokenHex == nil && conn.state == .idle }
+        XCTAssertTrue(closed)
+        manager.cacheCapabilities(lateUnavailable, for: server.id, expectedSessionId: oldSessionId, expectedClient: oldClient)
+        XCTAssertNil(conn.probedBackendAvailable)
+        XCTAssertFalse(conn.backendUnavailable)
+
+        // 2. After reconnecting (even reusing the same connectionId with a fresh SatelliteClient),
+        //    a late reply from the prior session must be ignored.
+        manager.connect(to: server)
+        let reacked = await waitUntil { conn.state == .live && conn.lastHeartbeatAck != nil }
+        XCTAssertTrue(reacked)
+        XCTAssertEqual(conn.connectionId, oldSessionId)
+        XCTAssertTrue(conn.client !== oldClient)
+        manager.cacheCapabilities(lateUnavailable, for: server.id, expectedSessionId: oldSessionId, expectedClient: oldClient)
+        manager.cacheCapabilities(lateUnavailable, for: server.id, expectedSessionId: "conn_stale", expectedClient: nil)
+        XCTAssertEqual(conn.probedBackendAvailable, true)
+        XCTAssertFalse(conn.backendUnavailable)
+        XCTAssertEqual(hub.connections.first { $0.id == server.id }?.backendUnavailable, false)
+
+        // 3. Teardown on an idle connection with residual backend state and markConnecting() both reset cleanly.
+        let idleConn = WifiConnection(id: "idle-reset", server: server)
+        idleConn.setCapabilitiesBackendAvailable(false)
+        idleConn.markBackendApplyUnavailable()
+        XCTAssertTrue(idleConn.hasBackendState)
+        idleConn.markDisconnected()
+        XCTAssertNil(idleConn.probedBackendAvailable)
+        XCTAssertFalse(idleConn.backendApplyUnavailable)
+        XCTAssertFalse(idleConn.backendUnavailable)
+
+        idleConn.setCapabilitiesBackendAvailable(false)
+        idleConn.markBackendApplyUnavailable()
+        idleConn.markConnecting()
+        XCTAssertEqual(idleConn.state, .linking)
+        XCTAssertNil(idleConn.probedBackendAvailable)
+        XCTAssertFalse(idleConn.backendApplyUnavailable)
+        XCTAssertFalse(idleConn.backendUnavailable)
     }
 }

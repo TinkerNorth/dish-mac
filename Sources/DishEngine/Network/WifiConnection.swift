@@ -230,6 +230,7 @@ package final class WifiConnection: Identifiable {
             lastCloseReason = nil
             pcBusy = false
             identityChanged = false
+            resetBackendState()
             state = .linking
         }
     }
@@ -379,7 +380,7 @@ package final class WifiConnection: Identifiable {
 
     private func teardown(parkedOn endState: SessionState) {
         let existing = clientRef.get()
-        let nothingToTearDown = state == .idle && existing == nil && endState == .idle
+        let nothingToTearDown = state == .idle && existing == nil && endState == .idle && !hasBackendState
         if nothingToTearDown {
             return
         }
@@ -403,9 +404,7 @@ package final class WifiConnection: Identifiable {
             pointerRefused = false
             otherSlots = 0
             hostAudio = .none
-            probedBackendAvailable = nil
-            backendApplyUnavailable = false
-            backendUnavailable = false
+            resetBackendState()
             hooks = SessionHooks()
             latencyOneWayMs = nil
             latencySamples = 0

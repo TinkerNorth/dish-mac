@@ -104,6 +104,16 @@ extension WifiConnection {
         }
     }
 
+    var hasBackendState: Bool {
+        probedBackendAvailable != nil || backendApplyUnavailable || backendUnavailable
+    }
+
+    func resetBackendState() {
+        probedBackendAvailable = nil
+        backendApplyUnavailable = false
+        backendUnavailable = false
+    }
+
     func setReconcileInFlight(_ inFlight: Bool) {
         reconcileInFlight = inFlight
     }
