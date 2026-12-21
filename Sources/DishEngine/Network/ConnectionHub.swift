@@ -242,6 +242,11 @@ final class ConnectionHub {
         let bound = satelliteSlotIds(id, conn: conn)
         let probe = wifi.capabilities[id]
         let capacity = conn?.maxControllers ?? probe?.maxControllers ?? ProtocolConstants.maxControllersPerConnection
+        let backendUnavailable = conn?.hasLiveSession == true && isSatelliteBackendUnavailable(
+            capabilitiesBackendAvailable: conn?.capabilitiesBackendAvailable ?? probe?.capabilitiesBackendAvailable,
+            ackBackendAvailable: conn?.lastHeartbeatAck?.backendAvailable,
+            ackActiveControllers: conn?.lastHeartbeatAck.map { Int($0.activeCount) }
+        )
         return ConnectionSummary(
             id: id,
             name: server.name,
@@ -265,7 +270,8 @@ final class ConnectionHub {
             lastCloseReason: conn?.lastCloseReason,
             pcBusy: conn?.pcBusy ?? false,
             identityChanged: conn?.identityChanged ?? false,
-            isRetrying: live == .connecting && wifi.isRetryScheduled(for: id)
+            isRetrying: live == .connecting && wifi.isRetryScheduled(for: id),
+            backendUnavailable: backendUnavailable
         )
     }
 

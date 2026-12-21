@@ -55,16 +55,48 @@ public func streamingOf(hostBitmap: UInt16?, controllerIndex: Int) -> Streaming 
     return bitmapHasIndex(hostBitmap, controllerIndex) ? .yes : .no
 }
 
-/// The ack's backend byte: whether the host can create virtual controllers.
+/// Whether the host can create virtual controllers, read from the capabilities
+/// probe and the enriched heartbeat ack together. Satellite lazily opens its
+/// virtual-pad bus on the first plug and closes it when
+/// `totalActiveControllers == 0`, so `ackBackendAvailable == false` with zero
+/// active controllers is `.idle` rather than `.unavailable` unless the
+/// capabilities probe (or an apply denial) reported the backend unavailable.
 public enum HostBackend: Equatable, Sendable {
     case unknown
+    case idle
     case available
     case unavailable
 }
 
-public func hostBackendOf(_ backendAvailable: Bool?) -> HostBackend {
-    guard let backendAvailable else { return .unknown }
-    return backendAvailable ? .available : .unavailable
+public func hostBackendOf(
+    ackBackendAvailable: Bool?,
+    activeControllers: Int?,
+    capabilitiesBackendAvailable: Bool? = nil
+) -> HostBackend {
+    if capabilitiesBackendAvailable == false {
+        return .unavailable
+    }
+    guard let ackBackendAvailable else { return .unknown }
+    if ackBackendAvailable {
+        return .available
+    }
+    return (activeControllers ?? 0) > 0 ? .unavailable : .idle
+}
+
+/// Whether the satellite's virtual-controller backend is unavailable: true when
+/// the capabilities probe (or a `.backendUnavailable` apply denial) says so, or
+/// when the bus reports closed while controllers are still active; false for a
+/// healthy idle bus (`ackBackendAvailable == false`, `ackActiveControllers == 0`).
+public func isSatelliteBackendUnavailable(
+    capabilitiesBackendAvailable: Bool?,
+    ackBackendAvailable: Bool?,
+    ackActiveControllers: Int?
+) -> Bool {
+    hostBackendOf(
+        ackBackendAvailable: ackBackendAvailable,
+        activeControllers: ackActiveControllers,
+        capabilitiesBackendAvailable: capabilitiesBackendAvailable
+    ) == .unavailable
 }
 
 /// A capability a descriptor's caps word can advertise, in wire-bit order.

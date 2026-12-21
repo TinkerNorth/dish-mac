@@ -173,6 +173,40 @@ final class DiagnosticsReportBundleTests: XCTestCase {
         XCTAssertEqual(rtt, ["p50Ms": 2.1, "p99Ms": 4.8, "samples": 120])
     }
 
+    func testTheSessionAckPreservesTheRawWireIdleBusByte() throws {
+        let idleSession = BundleSessionFacts(
+            slots: [],
+            ack: HeartbeatAck(backendAvailable: false, activeCount: 0, epoch: 1, bitmap: 0),
+            latency: LatencySummary(p50RttMs: 1.5, p99RttMs: 2.0, samples: 5, capacity: 64),
+            counts: WireCounts()
+        )
+        let idleHost = BundleHostFacts(
+            names: [],
+            kind: .satellite,
+            version: "2.3.0",
+            protocolVersion: 5,
+            link: "connected",
+            grants: HostAudioVerdict.none,
+            session: idleSession
+        )
+        let file = try object(DiagnosticsBundleFacts(
+            createdAtMs: 0,
+            app: BundleAppFacts(name: "dish-mac", version: "1.4.0", build: "1.4.0", flavor: "github"),
+            device: BundleDeviceFacts(model: "Mac14,2", os: "macOS 26.1", arch: "arm64"),
+            controllerDb: ControllerDbStatus(),
+            pads: [],
+            hosts: [idleHost],
+            log: []
+        ))
+        let session = try XCTUnwrap(((file["hosts"] as? [[String: Any]])?.first)?["session"] as? [String: Any])
+        let ack = try XCTUnwrap(session["ack"] as? [String: AnyHashable])
+        XCTAssertEqual(
+            ack,
+            ["backendAvailable": false, "activeControllers": 0, "epoch": 1, "activeBitmap": "0000"],
+            "the diagnostics bundle must preserve the raw wire ack byte for idle buses"
+        )
+    }
+
     func testEveryKindIsCountedAZeroIncluded() throws {
         let session = try XCTUnwrap(try host()["session"] as? [String: Any])
         let sent = try XCTUnwrap(session["sent"] as? [String: Int])

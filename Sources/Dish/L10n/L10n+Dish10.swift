@@ -356,6 +356,10 @@ extension L10n {
         catalog.text("Not supported")
     }
 
+    var unavailableLabel: String {
+        catalog.text("Unavailable")
+    }
+
     func protocolVersionLabel(_ version: Int) -> String {
         catalog.format("Protocol %lld", version)
     }

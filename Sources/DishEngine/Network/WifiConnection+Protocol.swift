@@ -60,6 +60,39 @@ extension WifiConnection {
         editSlots { $0.hostAudio = verdict }
     }
 
+    /// The probe's backend availability verdict, overridden to `false` when a
+    /// slot apply in this session returned `.backendUnavailable`.
+    var capabilitiesBackendAvailable: Bool? {
+        backendApplyUnavailable ? false : probedBackendAvailable
+    }
+
+    func setCapabilitiesBackendAvailable(_ available: Bool?) {
+        probedBackendAvailable = available
+        refreshBackendUnavailable()
+    }
+
+    func markBackendApplyUnavailable() {
+        backendApplyUnavailable = true
+        refreshBackendUnavailable()
+    }
+
+    func clearBackendApplyUnavailable() {
+        guard backendApplyUnavailable else { return }
+        backendApplyUnavailable = false
+        refreshBackendUnavailable()
+    }
+
+    func refreshBackendUnavailable() {
+        let next = isSatelliteBackendUnavailable(
+            capabilitiesBackendAvailable: capabilitiesBackendAvailable,
+            ackBackendAvailable: lastHeartbeatAck?.backendAvailable,
+            ackActiveControllers: lastHeartbeatAck.map { Int($0.activeCount) }
+        )
+        if next != backendUnavailable {
+            backendUnavailable = next
+        }
+    }
+
     func setReconcileInFlight(_ inFlight: Bool) {
         reconcileInFlight = inFlight
     }
@@ -103,5 +136,19 @@ extension WifiConnection {
         guard let live = clientRef.get(), micSeqs.indices.contains(controllerIndex) else { return }
         let seq = UInt16(truncatingIfNeeded: micSeqs[controllerIndex].incrementAndGet() - 1)
         live.sendMicAudio(AudioFrame(controllerIndex: UInt8(truncatingIfNeeded: controllerIndex), seq: seq, opus: opus))
+    }
+}
+
+/// Lock-guarded holder for the live client: written on the main actor,
+/// read on the controller callback threads.
+final class ClientRef: Sendable {
+    private let box = LockedBox<SatelliteClient?>(nil, name: "connection.client")
+
+    func get() -> SatelliteClient? {
+        box.get()
+    }
+
+    func set(_ newValue: SatelliteClient?) {
+        box.set(newValue)
     }
 }

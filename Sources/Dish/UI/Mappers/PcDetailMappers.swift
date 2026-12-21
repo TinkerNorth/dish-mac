@@ -34,6 +34,9 @@ struct PcDetailTelemetryRow: Equatable, Identifiable {
 
 struct PcDetailCapabilities: Equatable {
     let protocolText: String
+    let backendLabel: String?
+    let backendValue: String?
+    let backendTone: Color?
     let mouseControlLabel: String
     let mouseControlValue: String
     let mouseControlTone: Color
@@ -174,8 +177,12 @@ private func pcDetailCapabilities(_ summary: ConnectionSummary, words: L10n) -> 
     }
     let hapticOn = summary.hapticAudioAvailable
     let version = summary.settledProtocolVersion > 0 ? summary.settledProtocolVersion : ProtocolConstants.protocolVersion
+    let backendWarn = summary.kind == .satellite && summary.backendUnavailable
     return PcDetailCapabilities(
         protocolText: words.protocolVersionLabel(version),
+        backendLabel: backendWarn ? words.virtualControllers : nil,
+        backendValue: backendWarn ? words.unavailableLabel : nil,
+        backendTone: backendWarn ? DishTheme.warning : nil,
         mouseControlLabel: words.mouseControlLabel,
         mouseControlValue: mouseValue,
         mouseControlTone: mouseTone,

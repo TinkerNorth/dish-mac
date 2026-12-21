@@ -282,8 +282,19 @@ extension WifiConnectionManager {
         }
         if let applied, applied.slotIsLive {
             conn.markSlotApplied(slotId)
+            let wasUnavailable = conn.backendApplyUnavailable || conn.probedBackendAvailable == false
+            conn.clearBackendApplyUnavailable()
+            if wasUnavailable, conn.hasLiveSession {
+                Task { await fetchCapabilities(id: conn.id, server: conn.server) }
+            }
             recordMotionStatus(applied, connectionId: conn.id, slotId: slotId)
         } else {
+            if applied?.resultCode == .backendUnavailable {
+                conn.markBackendApplyUnavailable()
+                if conn.hasLiveSession {
+                    Task { await fetchCapabilities(id: conn.id, server: conn.server) }
+                }
+            }
             reportSlotNotApplied(slotId)
         }
     }
@@ -389,6 +400,7 @@ extension WifiConnectionManager {
         conn.setMaxControllers(probe.maxControllers)
         conn.setHostAudio(probe.audioVerdict)
         conn.setHostMouseControl(probe.host.mouseControl.supported && probe.host.mouseControl.available)
+        conn.setCapabilitiesBackendAvailable(probe.capabilitiesBackendAvailable)
     }
 
     // MARK: - Proactive re-key

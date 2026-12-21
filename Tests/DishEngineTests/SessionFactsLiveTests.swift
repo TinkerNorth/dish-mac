@@ -106,7 +106,15 @@ final class SessionFactsLiveTests: XCTestCase {
         XCTAssertEqual(epochAgreement(hostEpoch: facts.hostEpoch, appliedEpoch: facts.appliedEpoch), .inStep)
         XCTAssertEqual(facts.confirmedBitmap, 1)
         XCTAssertEqual(bitmapAgreement(hostBitmap: facts.hostBitmap, confirmedBitmap: facts.confirmedBitmap), .inStep)
-        XCTAssertEqual(hostBackendOf(facts.backendAvailable), .available)
+        XCTAssertEqual(facts.capabilitiesBackendAvailable, true)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .available
+        )
         XCTAssertEqual(facts.activeControllers, 1)
         XCTAssertEqual(facts.missedAcks, 0)
         XCTAssertFalse(facts.mouseControlGranted, "the fake grants no mouse control")
@@ -151,6 +159,136 @@ final class SessionFactsLiveTests: XCTestCase {
         slots = []
         try await Task.sleep(nanoseconds: 1_200_000_000)
         XCTAssertEqual(source.state.pads.count, 1, "a stopped source no longer ticks")
+    }
+
+    private func connectIdleAndWaitForAck() async throws -> WifiConnection {
+        let conn = WifiConnection(id: server.id, server: server)
+        manager.register(conn)
+        manager.connect(to: server)
+        let acked = await waitUntil { conn.state == .live && conn.lastHeartbeatAck != nil }
+        XCTAssertTrue(acked, "the idle session must go live and hear its first enriched ack")
+        return conn
+    }
+
+    func testHealthyIdleBusReadsIdleNotUnavailableAndPreservesRawBundleAck() async throws {
+        satellite.ackBackendAvailableOverride = false
+        let conn = try await connectIdleAndWaitForAck()
+        let facts = hostSessionFacts(of: conn)
+        XCTAssertEqual(facts.backendAvailable, false, "raw wire ack reports idle closed bus")
+        XCTAssertEqual(facts.activeControllers, 0)
+        XCTAssertEqual(facts.capabilitiesBackendAvailable, true)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .idle
+        )
+        XCTAssertFalse(conn.backendUnavailable)
+        XCTAssertEqual(hub.connections.first { $0.id == server.id }?.backendUnavailable, false)
+        let bundle = try XCTUnwrap(manager.sessionFacts(server.id, records: [:]))
+        XCTAssertEqual(bundle.ack?.backendAvailable, false, "BundleSessionFacts preserves raw wire ack byte")
+        XCTAssertEqual(bundle.ack?.activeCount, 0)
+    }
+
+    func testMacOSStubBackendReportsUnavailableWhileIdle() async throws {
+        satellite.ackBackendAvailableOverride = false
+        satellite.capabilitiesJSONOverride = """
+        {"protocolVersion":5,"serverVersion":"1.6.0","maxControllers":16,\
+        "backend":{"id":"none","supported":false,"available":false,"errorCode":null}}
+        """
+        let conn = try await connectIdleAndWaitForAck()
+        let facts = hostSessionFacts(of: conn)
+        XCTAssertEqual(facts.capabilitiesBackendAvailable, false)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .unavailable
+        )
+        XCTAssertTrue(conn.backendUnavailable)
+        let flagged = await waitUntil { self.hub.connections.first { $0.id == self.server.id }?.backendUnavailable == true }
+        XCTAssertTrue(flagged)
+    }
+
+    func testMissingDriverBackendReportsUnavailableWhileIdle() async throws {
+        satellite.ackBackendAvailableOverride = false
+        satellite.capabilitiesJSONOverride = """
+        {"protocolVersion":5,"serverVersion":"1.6.0","maxControllers":16,\
+        "backend":{"id":"vigembus","supported":true,"available":false,"errorCode":"DRIVER_MISSING"}}
+        """
+        let conn = try await connectIdleAndWaitForAck()
+        let facts = hostSessionFacts(of: conn)
+        XCTAssertEqual(facts.capabilitiesBackendAvailable, false)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .unavailable
+        )
+        XCTAssertTrue(conn.backendUnavailable)
+        let flagged = await waitUntil { self.hub.connections.first { $0.id == self.server.id }?.backendUnavailable == true }
+        XCTAssertTrue(flagged)
+    }
+
+    func testLegacySatelliteIdleBusReadsIdleNotUnavailable() async throws {
+        satellite.ackBackendAvailableOverride = false
+        satellite.capabilitiesJSONOverride = #"{"serverVersion":"1.2.0"}"#
+        let conn = try await connectIdleAndWaitForAck()
+        let facts = hostSessionFacts(of: conn)
+        XCTAssertNil(facts.capabilitiesBackendAvailable)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .idle
+        )
+        XCTAssertFalse(conn.backendUnavailable)
+    }
+
+    func testLiveBusCrashWithActiveControllerMarksBackendUnavailable() async throws {
+        let conn = try await bindAndGoLive()
+        XCTAssertFalse(conn.backendUnavailable)
+        satellite.ackBackendAvailableOverride = false
+        let crashed = await waitUntil { conn.lastHeartbeatAck?.backendAvailable == false }
+        XCTAssertTrue(crashed)
+        let facts = hostSessionFacts(of: conn)
+        XCTAssertEqual(facts.activeControllers, 1)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .unavailable
+        )
+        XCTAssertTrue(conn.backendUnavailable)
+        let flagged = await waitUntil { self.hub.connections.first { $0.id == self.server.id }?.backendUnavailable == true }
+        XCTAssertTrue(flagged)
+    }
+
+    func testApplyBackendUnavailableDenialMarksConnectionUnavailable() async throws {
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        satellite.ackBackendAvailableOverride = false
+        let conn = try await bindAndGoLive()
+        let facts = hostSessionFacts(of: conn)
+        XCTAssertEqual(facts.capabilitiesBackendAvailable, false)
+        XCTAssertEqual(
+            hostBackendOf(
+                ackBackendAvailable: facts.backendAvailable,
+                activeControllers: facts.activeControllers,
+                capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+            ),
+            .unavailable
+        )
+        XCTAssertTrue(conn.backendUnavailable)
     }
 
     func testARememberedSatelliteWithoutAConnectionRestsInTheSnapshot() async {

@@ -87,8 +87,13 @@ func controllersText(_ facts: HostSessionFacts, words: L10n = .app) -> String {
 }
 
 func backendText(_ facts: HostSessionFacts, words: L10n = .app) -> String {
-    let word = switch hostBackendOf(facts.backendAvailable) {
+    let word = switch hostBackendOf(
+        ackBackendAvailable: facts.backendAvailable,
+        activeControllers: facts.activeControllers,
+        capabilitiesBackendAvailable: facts.capabilitiesBackendAvailable
+    ) {
     case .available: words.available
+    case .idle: words.idle
     case .unavailable: words.unavailable
     case .unknown: words.unknown
     }

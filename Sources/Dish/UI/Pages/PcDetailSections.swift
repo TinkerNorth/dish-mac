@@ -233,6 +233,12 @@ struct PcDetailCapabilitiesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
             SectionHeader(title: capabilities.protocolText)
+            if let backendLabel = capabilities.backendLabel,
+               let backendValue = capabilities.backendValue,
+               let backendTone = capabilities.backendTone
+            {
+                detailRow(label: backendLabel, value: backendValue, tone: backendTone)
+            }
             detailRow(
                 label: capabilities.mouseControlLabel,
                 value: capabilities.mouseControlValue,

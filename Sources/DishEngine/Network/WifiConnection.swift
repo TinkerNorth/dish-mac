@@ -164,6 +164,16 @@ package final class WifiConnection: Identifiable {
         didSet { emitStructuralChange() }
     }
 
+    /// Backend availability reported by the capabilities probe (`nil` for
+    /// unread or legacy satellites); cleared on session teardown.
+    var probedBackendAvailable: Bool?
+    /// True once a slot apply in this session returned `.backendUnavailable`.
+    var backendApplyUnavailable = false
+    /// Derived backend-unavailability flag for structural UI summaries.
+    var backendUnavailable = false {
+        didSet { emitStructuralChange() }
+    }
+
     /// Each controller index's mic lane sequence, monotonic for this
     /// connection's lifetime: across a mute, a re-key and a reconnect, so the
     /// satellite's reorder window never reads a restart as a burst of late
@@ -308,6 +318,7 @@ package final class WifiConnection: Identifiable {
             rekeyRequested = false
             latencyOneWayMs = nil
             latencySamples = 0
+            refreshBackendUnavailable()
         }
         if hadLatency {
             telemetryChanged.send()
@@ -392,6 +403,9 @@ package final class WifiConnection: Identifiable {
             pointerRefused = false
             otherSlots = 0
             hostAudio = .none
+            probedBackendAvailable = nil
+            backendApplyUnavailable = false
+            backendUnavailable = false
             hooks = SessionHooks()
             latencyOneWayMs = nil
             latencySamples = 0
@@ -468,6 +482,7 @@ extension WifiConnection {
     private func tickSnapshotsAndRekey(_ live: SatelliteClient) {
         let ack = live.heartbeatAckSnapshot()
         lastHeartbeatAck = ack
+        refreshBackendUnavailable()
         let nextOther = ack?.otherSlots ?? 0
         if nextOther != otherSlots {
             otherSlots = nextOther
@@ -480,19 +495,5 @@ extension WifiConnection {
         if !needsRekey {
             rekeyRequested = false
         }
-    }
-}
-
-/// Lock-guarded holder for the live client: written on the main actor,
-/// read on the controller callback threads.
-final class ClientRef: Sendable {
-    private let box = LockedBox<SatelliteClient?>(nil, name: "connection.client")
-
-    func get() -> SatelliteClient? {
-        box.get()
-    }
-
-    func set(_ newValue: SatelliteClient?) {
-        box.set(newValue)
     }
 }

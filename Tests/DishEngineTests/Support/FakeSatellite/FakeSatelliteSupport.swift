@@ -234,6 +234,8 @@ final class FakeSatelliteStore {
         var stallConnectionDiagnostics = false
         /// What the capabilities probe names as the satellite's version.
         var serverVersion = "1.6.0"
+        /// Optional raw JSON override for `GET /api/server/capabilities`.
+        var capabilitiesJSONOverride: String?
         // Records.
         var sessionPuts: [[String: Any]] = []
         var reconcileGets: [String] = []

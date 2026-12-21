@@ -226,4 +226,49 @@ final class PcDetailMappersTests: XCTestCase {
         XCTAssertFalse(detail.canBindController, "unpaired .found PCs must not expose + Bind a controller")
         XCTAssertFalse(detail.canEditAddress)
     }
+
+    func testBackendUnavailableSurfacesWarningOnPcCardAndPcDetailWhileHealthyIdleStaysCalm() {
+        let healthyIdle = ConnectionSummary(
+            id: "sat-idle",
+            name: "Healthy PC",
+            live: .connected,
+            boundSlotId: nil,
+            backendUnavailable: false
+        )
+        let healthyCard = homePcCardModel(healthyIdle, slots: [], pairingInFlight: false, words: .app)
+        XCTAssertEqual(healthyCard.visual.statusTone, DishTheme.success)
+        XCTAssertEqual(healthyCard.visual.sessionLabel, L10n.app.session)
+        XCTAssertEqual(healthyCard.visual.sessionValue, L10n.app.online)
+        let healthyState = pcDetailPageState(
+            PcDetailInputs(connectionId: healthyIdle.id, connections: [healthyIdle], slots: [], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(healthyDetail) = healthyState else {
+            return XCTFail("expected loaded healthy PC detail")
+        }
+        XCTAssertNil(healthyDetail.capabilities.backendLabel)
+
+        let broken = ConnectionSummary(
+            id: "sat-broken",
+            name: "No Driver PC",
+            live: .connected,
+            boundSlotId: nil,
+            backendUnavailable: true
+        )
+        let brokenCard = homePcCardModel(broken, slots: [], pairingInFlight: false, words: .app)
+        XCTAssertEqual(brokenCard.visual.statusTone, DishTheme.warning)
+        XCTAssertEqual(brokenCard.visual.sessionLabel, L10n.app.virtualControllers)
+        XCTAssertEqual(brokenCard.visual.sessionValue, L10n.app.unavailableLabel)
+        XCTAssertEqual(brokenCard.visual.sessionTone, DishTheme.warning)
+        let brokenState = pcDetailPageState(
+            PcDetailInputs(connectionId: broken.id, connections: [broken], slots: [], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(brokenDetail) = brokenState else {
+            return XCTFail("expected loaded unavailable PC detail")
+        }
+        XCTAssertEqual(brokenDetail.capabilities.backendLabel, L10n.app.virtualControllers)
+        XCTAssertEqual(brokenDetail.capabilities.backendValue, L10n.app.unavailableLabel)
+        XCTAssertEqual(brokenDetail.capabilities.backendTone, DishTheme.warning)
+    }
 }

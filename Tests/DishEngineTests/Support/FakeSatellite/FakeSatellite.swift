@@ -162,6 +162,12 @@ final class FakeSatellite {
         set { store.with { $0.serverVersion = newValue } }
     }
 
+    /// Optional raw JSON override for `GET /api/server/capabilities` (nil = default fixture).
+    var capabilitiesJSONOverride: String? {
+        get { store.with { $0.capabilitiesJSONOverride } }
+        set { store.with { $0.capabilitiesJSONOverride = newValue } }
+    }
+
     /// The diagnostics route holds its answer forever.
     var stallConnectionDiagnostics: Bool {
         get { store.with { $0.stallConnectionDiagnostics } }
