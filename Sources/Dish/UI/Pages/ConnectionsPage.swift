@@ -42,13 +42,9 @@ private struct ConnectionsPageContent: View {
     @Binding var searchQuery: String
 
     @Environment(AppModel.self) var model
-    @Environment(NavigationStore.self) var navigation
     @Environment(\.openURL) private var openURL
 
     @State private var addingCustom = false
-    @State private var focusedPcId: String?
-
-    private let words = L10n.app
 
     var body: some View {
         ScrollView {
@@ -104,14 +100,13 @@ private struct ConnectionsPageContent: View {
             .padding(.bottom, DishSize.floatingClearance)
         }
         .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
-        .focusedValue(\.focusedCardTarget, focusedTarget)
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
     }
 
     private func pairedSectionView(_ section: ConnectionsPairedSectionState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             SectionHeader(title: section.title)
-            pcGrid(section.cards, rotorTitle: section.title)
+            PcInventoryGrid(cards: section.cards, rotorTitle: section.title)
             if let pairing = section.openPairing {
                 PairingCardHost(server: pairing.server, attempt: pairing.attempt)
             }
@@ -153,7 +148,7 @@ private struct ConnectionsPageContent: View {
                     .dishFont(.detail)
                 }
             } else {
-                pcGrid(section.cards, rotorTitle: section.title)
+                PcInventoryGrid(cards: section.cards, rotorTitle: section.title)
             }
             if let pairing = section.openPairing {
                 PairingCardHost(server: pairing.server, attempt: pairing.attempt)
@@ -166,58 +161,6 @@ private struct ConnectionsPageContent: View {
                 )
             }
         }
-    }
-
-    private func pcGrid(_ cards: [HomePcCardModel], rotorTitle: String) -> some View {
-        RovingCardGrid(
-            items: cards,
-            rotorTitle: rotorTitle,
-            itemName: \.name,
-            rotorLabel: \.statusSummary,
-            onOpen: { openPc($0.id) },
-            onFocusChange: { focusedPcId = $0 },
-            card: { card, isCurrent in
-                let groups = pcCardCommandGroups(card.commandSpec, words: words)
-                HomePcCard(
-                    visual: card.visual,
-                    buttonsFocusable: isCurrent,
-                    onOpen: { openPc(card.id) },
-                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) },
-                    sessionValueContent: {
-                        PcCardSessionValueLeaf(connectionId: card.id, context: card.sessionLiveContext)
-                    }
-                )
-                .cardCommands(groups) {
-                    runPcCommand($0, card: card, model: model, navigation: navigation) {
-                        model.requestForget(card.id)
-                    }
-                }
-            }
-        )
-    }
-
-    private var focusedTarget: FocusedCardTarget? {
-        guard let id = focusedPcId,
-              let card = state.card(withId: id) else
-        {
-            return nil
-        }
-        let groups = pcCardCommandGroups(card.commandSpec, words: words)
-        return FocusedCardTarget(
-            id: id,
-            kind: .pc,
-            groups: groups,
-            canOpen: true,
-            copyableText: card.copyableText
-        ) { command in
-            runPcCommand(command, card: card, model: model, navigation: navigation) {
-                model.requestForget(card.id)
-            }
-        }
-    }
-
-    private func openPc(_ connectionId: String) {
-        navigation.send(.push(.pcDetail(connectionId: connectionId)))
     }
 
     private func openCustomForm() {
@@ -375,5 +318,68 @@ private struct ConnectionsZeroCanvasView: View {
         }
         .padding(.vertical, DishSpace.s6)
         .frame(maxWidth: DishSize.contentMaxReading, alignment: .leading)
+    }
+}
+
+/// Shared PC actions, live readouts and keyboard focus on Home and Connections.
+struct PcInventoryGrid: View {
+    let cards: [HomePcCardModel]
+    let rotorTitle: String
+    @Environment(AppModel.self) private var model
+    @Environment(NavigationStore.self) private var navigation
+    @State private var focusedPcId: String?
+    private let words = L10n.app
+
+    var body: some View {
+        RovingCardGrid(
+            items: cards,
+            rotorTitle: rotorTitle,
+            itemName: \.name,
+            rotorLabel: \.statusSummary,
+            onOpen: { openPc($0.id) },
+            onFocusChange: { focusedPcId = $0 },
+            card: { card, isCurrent in
+                let groups = pcCardCommandGroups(card.commandSpec, words: words)
+                HomePcCard(
+                    visual: card.visual,
+                    buttonsFocusable: isCurrent,
+                    onOpen: { openPc(card.id) },
+                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) },
+                    sessionValueContent: {
+                        PcCardSessionValueLeaf(connectionId: card.id, context: card.sessionLiveContext)
+                    }
+                )
+                .cardCommands(groups) {
+                    runPcCommand($0, card: card, model: model, navigation: navigation) {
+                        model.requestForget(card.id)
+                    }
+                }
+            }
+        )
+        .focusedValue(\.focusedCardTarget, focusedTarget)
+    }
+
+    private var focusedTarget: FocusedCardTarget? {
+        guard let id = focusedPcId,
+              let card = cards.first(where: { $0.id == id }) else
+        {
+            return nil
+        }
+        let groups = pcCardCommandGroups(card.commandSpec, words: words)
+        return FocusedCardTarget(
+            id: id,
+            kind: .pc,
+            groups: groups,
+            canOpen: true,
+            copyableText: card.copyableText
+        ) { command in
+            runPcCommand(command, card: card, model: model, navigation: navigation) {
+                model.requestForget(card.id)
+            }
+        }
+    }
+
+    private func openPc(_ connectionId: String) {
+        navigation.send(.push(.pcDetail(connectionId: connectionId)))
     }
 }

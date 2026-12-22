@@ -1571,40 +1571,6 @@
         }
       }
     },
-    "%lld PCs ready": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld računara spremno"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld PCs bereit"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld PC listos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld PC prêts"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld PCs prontos"
-          }
-        }
-      }
-    },
     "%lld PCs · Connection issues": {
       "localizations": {
         "bs": {
@@ -2078,40 +2044,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "%lld controllers ready to bind": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld kontrolera spremno za povezivanje"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Controller bereit zum Verknüpfen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld mandos listos para vincular"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld manettes prêtes à lier"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld controles prontos para vincular"
           }
         }
       }
@@ -3025,40 +2957,6 @@
         }
       }
     },
-    "1 controller ready to bind": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 kontroler spreman za povezivanje"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Controller bereit zum Verknüpfen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 mando listo para vincular"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 manette prête à lier"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 controle pronto para vincular"
-          }
-        }
-      }
-    },
     "1 feature needs Direct": {
       "localizations": {
         "bs": {
@@ -3577,6 +3475,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Créditos das bibliotecas em que o Dish é construído."
+          }
+        }
+      }
+    },
+    "Active bindings": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivna povezivanja"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Verknüpfungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vínculos activos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liaisons actives"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vínculos ativos"
           }
         }
       }
@@ -4935,6 +4867,74 @@
         }
       }
     },
+    "Available connections": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostupne veze"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbare Verbindungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexiones disponibles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexions disponibles"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexões disponíveis"
+          }
+        }
+      }
+    },
+    "Available controllers": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostupni kontroleri"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbare Controller"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mandos disponibles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manettes disponibles"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controles disponíveis"
+          }
+        }
+      }
+    },
     "Axis %lld · analog": {
       "comment": "Check the buttons: a trigger reads the pad's axis n (the desktops' words).",
       "localizations": {
@@ -5593,40 +5593,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vínculo"
-          }
-        }
-      }
-    },
-    "Bindings": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Veze"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verknüpfungen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vínculos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liaisons"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vínculos"
           }
         }
       }
@@ -7300,6 +7266,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fechar a janela mantém os controles transmitindo. Saia pelo ícone da barra de menus."
+          }
+        }
+      }
+    },
+    "Collapse session controls": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sažmi kontrole sesije"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungssteuerung einklappen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraer controles de sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire les commandes de session"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recolher controles da sessão"
           }
         }
       }
@@ -12596,6 +12596,40 @@
         }
       }
     },
+    "Expand session controls": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proširi kontrole sesije"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungssteuerung einblenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar controles de sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Développer les commandes de session"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir controles da sessão"
+          }
+        }
+      }
+    },
     "Extended buttons": {
       "localizations": {
         "bs": {
@@ -13498,6 +13532,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Encontrado na rede"
+          }
+        }
+      }
+    },
+    "From PC": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sa PC-a"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom PC"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Del PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do PC"
           }
         }
       }
@@ -25383,40 +25451,6 @@
         }
       }
     },
-    "Ready · %@": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spremno · %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereit · %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listo · %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prêt · %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pronto · %@"
-          }
-        }
-      }
-    },
     "Reason": {
       "comment": "Diagnostics: why a controller is on its input path.",
       "localizations": {
@@ -32572,6 +32606,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Caixinha de gorjeta. Pague um café para nós, sem precisar de conta — o Ko-fi não cobra nada em gorjetas únicas."
+          }
+        }
+      }
+    },
+    "To PC": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na PC"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum PC"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vers le PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para o PC"
           }
         }
       }

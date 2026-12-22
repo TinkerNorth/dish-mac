@@ -862,7 +862,7 @@ Each entry names the decided shape, so a change lands on it.
   and its branch of the shell's switch).
 - **The app layer is tested where it decides.** `Tests/DishTests` covers the
   AppKit signal mapping, the close-to-background rule (with a recording
-  announcer in place of the notification centre), the mappers (Home's binding cards,
+  announcer in place of the notification centre), the mappers (Home's bindings and filtered inventories,
   Controllers' hardware cards, Edit Binding and its apply overlay, the dead
   zones, the capability table, the Diagnostics lines, the crash report) and the
   notification queue.

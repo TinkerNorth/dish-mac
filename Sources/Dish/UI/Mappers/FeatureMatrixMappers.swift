@@ -37,6 +37,7 @@ struct FeatureMatrixRow: Equatable, Identifiable {
     let id: MatrixFeature
     let label: String
     let verdict: String
+    let isActive: Bool
     let color: Color
     let help: String
     let quickFix: FeatureQuickFix?
@@ -48,12 +49,14 @@ struct FeatureMatrixRow: Equatable, Identifiable {
         verdict: String,
         color: Color,
         help: String,
+        isActive: Bool = false,
         quickFix: FeatureQuickFix? = nil,
         quickFixLabel: String? = nil
     ) {
         self.id = id
         self.label = label
         self.verdict = verdict
+        self.isActive = isActive
         self.color = color
         self.help = help
         self.quickFix = quickFix
@@ -184,6 +187,7 @@ private func solvedRow(
         verdict: result.verdictText,
         color: color,
         help: result.help,
+        isActive: result.verdict == .available,
         quickFix: directFix ? .switchToDirect : nil,
         quickFixLabel: directFix ? words.switchToDirect : nil
     )
@@ -200,7 +204,7 @@ private func customRow(
         return FeatureMatrixRow(id: id, label: label, verdict: words.notAvailable, color: DishTheme.muted, help: words.notAvailable)
     }
     if active {
-        return FeatureMatrixRow(id: id, label: label, verdict: words.allowed, color: DishTheme.success, help: words.allowed)
+        return FeatureMatrixRow(id: id, label: label, verdict: words.allowed, color: DishTheme.success, help: words.allowed, isActive: true)
     }
     return FeatureMatrixRow(id: id, label: label, verdict: words.off, color: DishTheme.warning, help: words.off)
 }

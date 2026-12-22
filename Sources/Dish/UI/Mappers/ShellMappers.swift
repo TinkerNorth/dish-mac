@@ -55,14 +55,6 @@ struct StreamingPillState: Equatable {
     var singleSessionId: String?
 }
 
-/// Calm `N-1` readiness pill shown in the shell header (idle PCs ready) or above
-/// Home's `Bindings` section (unbound controllers ready to bind, D-88).
-struct ReadinessPillState: Equatable {
-    let text: String
-    let help: String
-    let dotColor: Color
-}
-
 /// The app-wide microphone chip.
 struct MicChipState: Equatable {
     let text: String
@@ -91,7 +83,6 @@ struct ShellState: Equatable {
     let subtitle: String
     let showsBack: Bool
     let pill: StreamingPillState?
-    let pcReadinessPill: ReadinessPillState?
     let mic: MicChipState?
     let subline: ShellSubline
     let customConnection: CustomConnectionSheetState
@@ -126,7 +117,6 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
     let footer: [Destination] = [.settings]
     let subline = shellSubline(navigation, connections: inputs.connections, words: words)
     let pill = streamingPill(wake: inputs.chrome.wake, connections: inputs.connections, slots: inputs.slots, words: words)
-    let readyPill = pill == nil ? shellPcReadinessPill(connections: inputs.connections, words: words) : nil
     return ShellState(
         top: top.map { railItem($0, navigation: navigation, badge: nil, words: words) },
         setUp: words.setUp,
@@ -138,7 +128,6 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
         subtitle: shellSubtitle(from: subline),
         showsBack: !navigation.path.isEmpty,
         pill: pill,
-        pcReadinessPill: readyPill,
         mic: shellMicChip(inputs.mic, words: words),
         subline: subline,
         customConnection: inputs.customConnection
@@ -474,14 +463,4 @@ func shellSubline(_ navigation: NavigationState, connections: [ConnectionSummary
          .deadZones, .checkButtons, .helpSupport, .supportReport, nil:
         return status
     }
-}
-
-/// Calm idle (`S0`) header pill naming ready PCs (`Ready · Den PC` or `2 PCs ready`, D-88).
-func shellPcReadinessPill(connections: [ConnectionSummary], words: L10n = .app) -> ReadinessPillState? {
-    let ready = connections.filter { $0.live == .ready || $0.live == .connected }
-    guard !ready.isEmpty else { return nil }
-    let text = ready.count == 1
-        ? words.readySinglePc(connectionTitle(ready[0]))
-        : words.nPcsReady(ready.count)
-    return ReadinessPillState(text: text, help: words.connections, dotColor: DishTheme.success)
 }

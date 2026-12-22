@@ -70,7 +70,8 @@ final class MapperScalingPerfTests: XCTestCase {
             connections: fleet.paired
         ))
         XCTAssertEqual(home.bindings.count, 12)
-        XCTAssertEqual(home.readyControllersPill?.text, L10n.app.nControllersReadyToBind(12))
+        XCTAssertEqual(home.controllers.count, 12)
+        XCTAssertEqual(home.connections.count, 60)
 
         let all = connectionsPageState(ConnectionsInputs(
             connections: fleet.paired,

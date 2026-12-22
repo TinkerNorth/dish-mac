@@ -86,13 +86,6 @@ struct ConnectionsPageState: Equatable {
     let searchEmpty: EmptyStateModel?
     let orphanMoonlightPin: ActiveMoonlightPinState?
     let forget: ForgetDialogState
-
-    func card(withId id: String) -> HomePcCardModel? {
-        if let card = paired?.cards.first(where: { $0.id == id }) {
-            return card
-        }
-        return found?.cards.first { $0.id == id }
-    }
 }
 
 func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> ConnectionsPageState {
@@ -214,7 +207,7 @@ private func filterSummaries(
     }
 }
 
-private func connectionsPcCards(
+func connectionsPcCards(
     _ summaries: [ConnectionSummary],
     slotsById: [String: String],
     facts: ConnectionsFacts,

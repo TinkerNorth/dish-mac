@@ -59,7 +59,6 @@ final class BindingCardMappersTests: XCTestCase {
         XCTAssertEqual(card.visual.statusMark, .dot)
         XCTAssertEqual(card.visual.statusText, L10n.app.streaming)
         XCTAssertEqual(card.visual.slotValue, "1 of 16")
-        XCTAssertNil(card.visual.primaryAction)
         XCTAssertEqual(card.commandSpec, BindingCardCommandSpec())
 
         let rates = bindingCardLiveRates(
@@ -67,21 +66,57 @@ final class BindingCardMappersTests: XCTestCase {
             telemetry: InputTelemetry(pads: ["pad-1": PadRates(reportHz: 500, motionHz: 250)]),
             hostTelemetry: [pc.id: HostLiveTelemetry(latencyMs: 3.8)]
         )
-        XCTAssertEqual(rates.text, "500 Hz · 4 ms")
+        XCTAssertEqual(rates.text, "500 Hz · 250 Hz · 4 ms")
         XCTAssertTrue(rates.isLive)
+    }
+
+    func testActiveGlyphsFollowSwitchesAndRuntimeVerdicts() {
+        let pc = satellite()
+        var pad = boundPad(to: pc)
+        pad.typeFeatures = TypeFeatureFacts(
+            motion: true,
+            touchpad: true,
+            rumble: true,
+            lightbar: true,
+            triggerEffects: false,
+            playerLeds: false,
+            mic: true,
+            speaker: true
+        )
+        pad.hostProbe = HostProbeFacts(mouseControl: true, rumble: true, mic: true, speaker: true)
+        let live = homeBindingCard(pad, inputs: HomeInputs(connections: [pc]))
+        XCTAssertEqual(live.visual.features.sent.items.map(\.id), ["gamepad", "motion", "touchpad"])
+        XCTAssertEqual(live.visual.features.received.items.map(\.id), ["rumble", "lightbar"])
+        XCTAssertTrue(live.visual.features.sent.spoken.contains(pc.name))
+        pad.preferences.touchpad = .mouse
+        pad.preferences.lightbar = false
+        pad.motionStatus = MotionBackendStatus(sinkSupportedForType: true, backendOk: false)
+        let surface = ControllerSurfaceFacts(forwarding: ForwardingFlags(rumble: false))
+        let limited = homeBindingCard(pad, inputs: HomeInputs(connections: [pc], surface: surface))
+        XCTAssertEqual(limited.visual.features.sent.items.map(\.id), ["gamepad"])
+        XCTAssertTrue(limited.visual.features.received.items.isEmpty)
+        let waiting = homeBindingCard(boundPad(to: pc, connected: false), inputs: HomeInputs(connections: [pc]))
+        XCTAssertTrue(waiting.visual.features.sent.items.isEmpty)
+        XCTAssertEqual(waiting.visual.emulateTone, DishTheme.muted)
+        XCTAssertEqual(waiting.visual.editBindingLabel, L10n.app.editBinding)
+    }
+
+    func testNoSampleDoesNotClaimAZeroReportRate() {
+        let pc = satellite()
+        let card = homeBindingCard(boundPad(to: pc), inputs: HomeInputs(connections: [pc]))
+        let rates = bindingCardLiveRates(context: card.ratesContext, telemetry: InputTelemetry(), hostTelemetry: [:])
+        XCTAssertEqual(rates.text, "–")
     }
 
     func testNeedsPairingStoppedRespondingAndPcFullStatusesFollowWorstFirstLadder() {
         let stale = satellite(live: .stale)
         let b14 = homeBindingCard(boundPad(to: stale), inputs: HomeInputs(connections: [stale]))
         XCTAssertEqual(b14.visual.statusText, L10n.app.needsPairing)
-        XCTAssertEqual(b14.visual.fixLabel, L10n.app.pair)
         XCTAssertEqual(b14.commandSpec, BindingCardCommandSpec(fix: .pair))
 
         let unstable = satellite(live: .unstable)
         let b15 = homeBindingCard(boundPad(to: unstable), inputs: HomeInputs(connections: [unstable]))
         XCTAssertEqual(b15.visual.statusText, L10n.app.stoppedResponding)
-        XCTAssertEqual(b15.visual.fixLabel, L10n.app.reconnect)
         XCTAssertEqual(b15.commandSpec, BindingCardCommandSpec(fix: .reconnect))
 
         let fullMoon = ConnectionSummary(
@@ -96,7 +131,6 @@ final class BindingCardMappersTests: XCTestCase {
         let b17 = homeBindingCard(boundPad(to: fullMoon), inputs: HomeInputs(connections: [fullMoon]))
         XCTAssertEqual(b17.visual.statusText, L10n.app.noFreeSlot)
         XCTAssertEqual(b17.visual.slotValue, L10n.app.pcFullNOfN(4, 4))
-        XCTAssertEqual(b17.visual.primaryAction?.title, L10n.app.bindElsewhere)
         XCTAssertEqual(b17.commandSpec, BindingCardCommandSpec(primary: .bindElsewhere))
     }
 
@@ -107,7 +141,6 @@ final class BindingCardMappersTests: XCTestCase {
         let card = homeBindingCard(pad, inputs: HomeInputs(slots: [pad], connections: [pc], rejected: [pad.id: refused]))
         XCTAssertEqual(card.visual.statusMark, .cross)
         XCTAssertEqual(card.visual.statusText, L10n.app.couldntApply)
-        XCTAssertEqual(card.visual.primaryAction?.title, L10n.app.tryAgain)
         XCTAssertEqual(card.commandSpec, BindingCardCommandSpec(primary: .tryAgain))
 
         let paused = bindingCardLiveRates(context: card.ratesContext, telemetry: InputTelemetry(), hostTelemetry: [:])
@@ -121,7 +154,7 @@ final class BindingCardMappersTests: XCTestCase {
         let emulation = SlotEmulation(type: 2, isOverride: true, offered: [])
         let refused = BindingTarget(connectionId: pc.id, emulation: emulation)
         let home = homePageState(HomeInputs(slots: [pad], connections: [pc], rejected: [pad.id: refused]))
-        XCTAssertNil(home.readyControllersPill)
+        XCTAssertTrue(home.controllers.isEmpty)
         let card = try XCTUnwrap(home.bindings.first)
         XCTAssertEqual(card.boundConnectionId, pc.id)
         XCTAssertEqual(card.visual.statusText, L10n.app.couldntApply)
@@ -142,7 +175,7 @@ final class BindingCardMappersTests: XCTestCase {
         let free = ControllerSlot(id: pad.id, name: pad.name)
         let forgotten = homePageState(HomeInputs(slots: [free], connections: [pc], rejected: [pad.id: refused]))
         XCTAssertTrue(forgotten.bindings.isEmpty)
-        XCTAssertNotNil(forgotten.readyControllersPill)
+        XCTAssertEqual(forgotten.controllers.map(\.id), [free.id])
     }
 
     func testWaitingStatesAndMultipleFeatureProblemsCollapseToNProblemsWithSeeAll() {
@@ -157,7 +190,6 @@ final class BindingCardMappersTests: XCTestCase {
         pad.preferences.touchpad = .mouse
         let b22 = homeBindingCard(pad, inputs: HomeInputs(slots: [pad], connections: [pc], micPermitted: false))
         XCTAssertEqual(b22.visual.statusText, L10n.app.nProblems(2))
-        XCTAssertEqual(b22.visual.fixLabel, L10n.app.seeAll)
         XCTAssertEqual(b22.commandSpec, BindingCardCommandSpec(fix: .seeAll))
         XCTAssertTrue(b22.isStreaming)
     }
@@ -176,14 +208,12 @@ final class BindingCardMappersTests: XCTestCase {
             )
         )
         XCTAssertEqual(b20.visual.statusText, L10n.app.needsDirect)
-        XCTAssertEqual(b20.visual.fixLabel, L10n.app.switchMenu)
         XCTAssertEqual(b20.commandSpec, BindingCardCommandSpec(fix: .switchToDirect))
 
         directPad.preferences.speaker = true
         directPad.audio = ControllerAudioState(playbackRefused: true)
         let b28 = homeBindingCard(directPad, inputs: HomeInputs(slots: [directPad], connections: [pc]))
         XCTAssertEqual(b28.visual.statusText, L10n.app.speakerIsntPlaying)
-        XCTAssertEqual(b28.visual.fixLabel, L10n.app.seeWhy)
         XCTAssertEqual(b28.commandSpec, BindingCardCommandSpec(fix: .seeWhy))
 
         let waitingPc = satellite(live: .saved)
