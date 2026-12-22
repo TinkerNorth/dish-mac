@@ -54,4 +54,19 @@ package final class MotionBackendStatusStore: StateSource<[SlotKey: MotionBacken
             return next
         }
     }
+
+    /// Address edits that migrate a connection ID preserve recorded motion status.
+    package func migrateConnection(from oldConnectionId: String, to newConnectionId: String) {
+        guard oldConnectionId != newConnectionId else { return }
+        updateState { current in
+            let matching = current.filter { $0.key.connectionId == oldConnectionId }
+            guard !matching.isEmpty else { return current }
+            var next = current
+            for (key, status) in matching {
+                next.removeValue(forKey: key)
+                next[SlotKey(connectionId: newConnectionId, slotId: key.slotId)] = status
+            }
+            return next
+        }
+    }
 }

@@ -320,3 +320,45 @@ final class NavigationMachineTests: XCTestCase {
         XCTAssertTrue(step(guardedPage, .toggleRail).state.railCollapsed)
     }
 }
+
+final class D88NavigationRebindTests: XCTestCase {
+
+    func testRebindConnectionIdKeepsPcDetailAndEditBindingPreselectionAlive() {
+        let initial = NavigationState(
+            destination: .connections,
+            path: [
+                .pcDetail(connectionId: "wifi:192.0.2.10:9876"),
+                .editBinding(slotId: "pad-1", preselectedConnectionId: "wifi:192.0.2.10:9876")
+            ]
+        )
+        let migrated = reduceNavigation(
+            initial,
+            .rebindConnectionId(from: "wifi:192.0.2.10:9876", to: "wifi:10.0.0.9:9876")
+        )
+        XCTAssertEqual(
+            migrated.state.path,
+            [
+                .pcDetail(connectionId: "wifi:10.0.0.9:9876"),
+                .editBinding(slotId: "pad-1", preselectedConnectionId: "wifi:10.0.0.9:9876")
+            ]
+        )
+    }
+
+    func testRebindSlotIdClearsEditBindingPreselection() {
+        let initial = NavigationState(
+            destination: .connections,
+            path: [
+                .pcDetail(connectionId: "mid:den"),
+                .editBinding(slotId: "gc:pad-1", preselectedConnectionId: "mid:den")
+            ]
+        )
+        let rebound = reduceNavigation(initial, .rebindSlotId(from: "gc:pad-1", to: "hid:054c:0ce6"))
+        XCTAssertEqual(
+            rebound.state.path,
+            [
+                .pcDetail(connectionId: "mid:den"),
+                .editBinding(slotId: "hid:054c:0ce6", preselectedConnectionId: nil)
+            ]
+        )
+    }
+}

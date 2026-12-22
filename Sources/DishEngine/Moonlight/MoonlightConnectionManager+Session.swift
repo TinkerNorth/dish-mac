@@ -120,6 +120,18 @@ extension MoonlightConnectionManager {
         }
     }
 
+    /// Stops and removes a host connection whose stable ID is being migrated,
+    /// ensuring the in-flight stream receives `.stopRequested` even after the
+    /// old key is removed from `connections`.
+    func stopAndDropConnection(hostId: String) {
+        guard let oldConn = connections.removeValue(forKey: hostId) else { return }
+        serialized { [weak self] in
+            guard let self else { return }
+            await run(oldConn.apply(.stopRequested), on: oldConn)
+            publishSessionHosts()
+        }
+    }
+
     /// The machine is about to sleep: every session stops the way a user's
     /// disconnect stops it, its pads still claimed and the app left running,
     /// so the wake's converge opens it again and resumes.

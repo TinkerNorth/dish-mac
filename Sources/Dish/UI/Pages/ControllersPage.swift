@@ -5,10 +5,10 @@ import DishCore
 import DishEngine
 import SwiftUI
 
-/// Controllers: unified 340 pt deterministic controller card grid with roving
-/// single-Tab-stop focus (D-51), Mac context menus (D-49), VoiceOver actions
-/// and `Controllers` rotor (D-52), menu-bar `@FocusedValue` targeting (D-50),
-/// D-71 Unbind confirmation/Undo toast, direct-mode offers, and live telemetry.
+/// Place 2: Hardware & Capabilities focused Controllers page (`C0`–`C15`, D-88).
+/// Fixed 340 × 178 / 202 pt cards with roving single-Tab-stop focus (D-51),
+/// exact Mac context menus (D-49), VoiceOver `Controllers` rotor (D-52),
+/// menu-bar `@FocusedValue` targeting (D-50), and Direct offers below.
 struct ControllersPage: View {
 
     @Environment(AppModel.self) var model
@@ -18,6 +18,7 @@ struct ControllersPage: View {
     private var state: ControllersPageState {
         controllersPageState(
             slots: model.slots,
+            offlineSlots: model.offlineSlots,
             surface: model.controllerGridFacts,
             connections: model.connections,
             micPermitted: model.micPermitted,
@@ -92,8 +93,14 @@ private struct ControllersPageContent: View {
     @ViewBuilder
     private var content: some View {
         switch state.content {
-        case let .empty(title, body):
-            EmptyStateCard(title: title, message: body)
+        case .empty:
+            HomeEmptyControllerCard(
+                title: state.emptyTile.title,
+                hint: state.emptyTile.hint,
+                actionLabel: state.emptyTile.action
+            ) {
+                navigation.send(.openSetup(seedSlotId: nil))
+            }
         case .cards:
             if !state.tiles.isEmpty {
                 RovingCardGrid(
@@ -109,12 +116,8 @@ private struct ControllersPageContent: View {
                             visual: card.visual,
                             buttonsFocusable: isCurrent,
                             onOpen: { openController(card.id) },
-                            onFix: { runControllerFix(card, model: model, navigation: navigation) },
-                            onKeyAction: { runControllerKeyAction(card, navigation: navigation) },
-                            onConfigure: { openController(card.id) },
-                            ratesContent: { colWidth in
-                                HomeControllerRatesLeaf(slotId: card.id, hasMotion: card.hasMotion, columnWidth: colWidth)
-                            }
+                            onFix: { runControllerFix(card, model: model) },
+                            onAction: { runControllerAction(card, navigation: navigation) }
                         )
                         .cardCommands(groups) {
                             runControllerCommand($0, card: card, model: model, navigation: navigation) {
@@ -152,7 +155,7 @@ private struct ControllersPageContent: View {
     }
 
     private func pickPath(_ source: InputSource, _ slotId: String) {
-        model.pickInputPath(slotId: slotId, source)
+        _ = model.pickInputPath(slotId: slotId, source)
     }
 
     private func requestUnbind(_ card: HomeControllerCardModel) {

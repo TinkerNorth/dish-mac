@@ -10,8 +10,8 @@ behind all of it are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 [`ShellView`](../Sources/Dish/UI/Shell/ShellView.swift) is the one window's
 content: a `NavigationSplitView` whose sidebar is the rail and whose detail is
-the shell header over a `NavigationStack`. It opens at 980×640 and goes no
-smaller than 900×620, the desktops' numbers. There is no second window and no
+the shell header over a `NavigationStack`. The default and minimum window
+sizes come from `DishLayout` through `DishSize`. There is no second window and no
 `Settings {}` scene.
 
 Navigation is data. [`NavigationMachine.swift`](../Sources/Dish/Navigation/NavigationMachine.swift)
@@ -34,26 +34,18 @@ and send it events; nothing else moves the window.
 | `setupEnded(.applied / .exited)` | The walk ends on Home's root with its guard released: after its apply landed (also `markWelcomeComplete`), or by a blocker's Exit, which asks nothing. |
 | `pairingCardOpened` | A satellite's pairing card opened: Connections comes up, unless the walk is on screen, which draws the card in its Destination step. |
 
-The five destinations, in rail order, are Home, Controllers and Connections at
-the top, then Support Dish and Settings pinned to the footer over the version
-label. Between the two groups is the **Set up** action (`RailAction`, the
-desktops' outlined accent button, a bare plus when the rail is collapsed); it
-is an action, not a destination, and sends `openSetup(nil)`. Pushed pages today: Diagnostics, the
-controller inspector (pushed from Diagnostics), the crash report and the open
-source licenses (pushed from Settings), Moonlight hosts (pushed from
-Connections; a PIN a host mints elsewhere shows it with `external(.showPage)`),
-Controller & binding (`Page.controller(slotId:)`, pushed from a Home row
-or a Controllers card onto the destination that asked, home `Controllers`), Dead
-zones & motion (`Page.deadZones(slotId:)`, pushed from a Controllers card),
-Set up Dish (`Page.setup(seedSlotId:)`, always on Home's stack through
-`openSetup`), Help & FAQ (`Page.help`, pushed from Settings ▸ Setup &
-help), Check the buttons (`Page.checkButtons(slotId:)`, pushed from a
-generic Direct pad's card) and Help support this controller
-(`Page.helpSupport(deviceKey:)`, pushed from a Direct pad's card, a check's
-finding, the inspector or a Diagnostics "Other input devices" card; both
-live on Controllers when shown from outside), and Contact support
-(`Page.supportReport(category:)`, pushed from Diagnostics by Report a
-problem or Ask a question; it lives on Settings).
+The rail has four destinations in order (D-88).
+
+- **Home** shows bindings. Add a binding sends `openSetup(seedSlotId:)`.
+  Edit Binding (`Page.editBinding(slotId:preselectedConnectionId:)`) also
+  opens from a controller or PC. An external request opens it on Home.
+- **Controllers** lists attached and remembered controllers. A card opens
+  `Page.controller(slotId:)`. Dead zones, Check the buttons and Help support
+  this controller belong to this destination.
+- **Connections** lists Satellite and Moonlight PCs. A card opens
+  `Page.pcDetail(connectionId:)` on this stack.
+- **Settings** holds global preferences, Help, Support Dish, licenses and
+  Diagnostics. The inspector and support reports open from Diagnostics.
 
 ### The welcome
 
@@ -80,6 +72,10 @@ never draws its own title bar.
   kept awake", "Streaming · display kept awake", or "Streaming" when the
   preferences hold nothing), with a **Configure** button that selects
   Settings. Do not add a second one.
+- **PC readiness pill** when PCs are ready and there is no streaming pill.
+  It opens Connections. A connected Satellite PC with no controllers
+  bound on this Mac counts as ready. It stays out of the streaming count
+  and popover. Disconnect remains available in PC details and the menu bar.
 - **Microphone chip**: the app-wide word for every armed microphone, live in
   the error tone, muted calm; one click mutes or unmutes them all.
 - **Status line**: the dashboard's headline and summary under their dot, or
@@ -89,7 +85,7 @@ never draws its own title bar.
 ### The leave guard
 
 A page with a draft arms the guard (`guardLeave(true)`) while it shows:
-the unified Controller & binding page (`Page.controller(slotId:)`), whenever its draft differs from what it opened with,
+Edit Binding (`Page.editBinding`) when its draft changes,
 asking "Leave without applying?" (Discard / Keep editing), and the setup
 walk once it is past its first page (`setupLeaveGuarded`), asking "Leave
 setup?" (Discard / Keep setting up). Any
@@ -237,97 +233,56 @@ from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
   (pushing `Page.pcDetail(connectionId:)` on open), alongside inline satellite
   pairing and Moonlight PIN cards.
 - **PC details** ([`PcDetailMappers.swift`](../Sources/Dish/UI/Mappers/PcDetailMappers.swift)):
-  Unified detail page for any Satellite or Moonlight PC, showing status,
-  TOFU fingerprint, slot meter (`yours` / `elsewhere`), bound controllers,
-  capabilities, Moonlight app picker (`pickMoonlightApp`), actions, and Forget
-  confirmation.
+  The page shows the PC's identity, Copy address, Edit address, slot use,
+  capabilities, lifecycle actions and a Forget confirmation. A bound
+  controller opens Edit Binding. Bind a controller opens the same editor
+  with this PC selected. A Moonlight PC has an app picker.
+  `PcDetailTelemetryLeaf` reads live measurements independently of the
+  page, including latency, active controllers, missed acknowledgements
+  for Satellite and reports sent for Moonlight.
+  The Satellite card and details show a driver warning only when the
+  session reports `backendUnavailable`. Diagnostics distinguishes an idle
+  bus from an unavailable driver.
 
-## The controller pages
+## Bindings and controllers
 
-Home, Controllers, unified Controller & binding (`Page.controller(slotId:)`), Dead zones, Check the buttons and
-Help support this controller are drawn from the model's slots and
-connections and from seven parts of `ShellFacts`: the
-global switches (`forwarding`), the stored dead zones (`deadzones`), the
-live rates (`telemetry`, a `TelemetrySource` that ticks while Home or
-Controllers shows: `pageAppeared(.home / .controllers)`; the rates once a
-second, and four times a second `reporting`, the pads whose report count
-moved, published only when that set changes), each pad's input path
-(`inputPaths`), the binding being configured (`binding`), the button walk
-on screen (`buttonCheck`) and the support capture on screen
-(`supportCapture`). No page holds an engine environment object.
+- **Home** ([`HomeMappers.swift`](../Sources/Dish/UI/Mappers/HomeMappers.swift))
+  draws one `HomeBindingCard` per binding, including a remembered binding
+  whose controller is away. The card shows the route, the most important
+  status and its available fix, the emulated type, the slot and live rates.
+  When a PC refuses an Apply, the attached controller keeps one paused
+  card on Home after the editor closes. Try again sends the submitted
+  destination and type with the controller's current settings. Edit
+  Binding opens those choices for revision. Unbind removes the retry.
+  The readiness pill for unbound controllers opens Controllers.
+  Add a binding starts setup from the empty state or the section heading.
+- **Controllers** ([`ControllersMappers.swift`](../Sources/Dish/UI/Mappers/ControllersMappers.swift))
+  draws `HomeControllerCard` for each attached or remembered controller.
+  Hardware status stays separate from the binding line. Supports lists the
+  features the input path can provide. Bind and Open Binding go to the
+  editor. Direct offers live below the inventory. Both card grids use
+  `RovingCardGrid` for keyboard navigation and expose commands for the
+  focused card.
+- **Controller settings** ([`ControllerMappers.swift`](../Sources/Dish/UI/Mappers/ControllerMappers.swift))
+  apply immediately. Open Binding goes to the editor. Input path, motion,
+  rumble, touchpad or trackpads, Light bar and the available audio controls
+  belong to this controller. The page lists capabilities and offers tuning,
+  button checks and support tools where the hardware permits. A remembered
+  controller that is offline can be forgotten.
+- **Edit Binding** ([`EditBindingMappers.swift`](../Sources/Dish/UI/Mappers/EditBindingMappers.swift))
+  starts a `BindingDraft` with the chosen PC, the current destination or a
+  single ready PC. Destination and Emulate as update the draft. What reaches
+  your game shows the selected combination and offers Switch to Direct or
+  microphone access where applicable. Opening Controller settings keeps
+  the draft on the stack. Returning restores the draft without overwriting
+  any hardware changes. Unbinding in Controller settings clears the PC
+  in the editor for that controller. Undo restores the binding. The
+  editor follows a slot ID change when the input path changes.
+  Bind or Apply calls `applyBinding`. The overlay follows `ApplyProgress`.
+  Cancel during an apply stops the watch and restores the previous binding.
+  A failed apply leaves the draft available to correct. Unbind asks first
+  while streaming.
 
-- **Home** ([`HomeMappers.swift`](../Sources/Dish/UI/Mappers/HomeMappers.swift)):
-  the desktops' signal-path diagram. A boxed row per pad: the pad node (its
-  name; its family, battery and "Unbound"; "Player 1 · Direct · its reason"
-  once the paths have facts for it; "Press any button on this controller"
-  until a real change proves its path), the `WireLine` (live only on a
-  session that is up, captioned with the pad's measured rate and the link's
-  latency, else "live"; "idle" and dashed otherwise; crawling while the link
-  comes up or an apply runs for it), and the host node (name, address, "slot n
-  of 4" on a satellite and a Moonlight host alike, the link chip); under it the
-  `BindingStrip`: the emulated type as a fact, then the controller's chips,
-  the switches among them clickable in place (`SlotChipAction`), the mic's
-  word and lamp, and Edit › into `Page.controller(slotId:)`. A pad with no
-  binding is a ghost "Bind…" card that opens the setup walk answered with
-  that pad (`openSetup(seedSlotId:)`); "Set up a controller", under the rows
-  whenever there are any, and the empty state's "Set up Dish ›" open it from
-  its first page. The `TelemetryFooter` carries events/s, sends/s and the total.
-- **Controllers** ([`ControllersMappers.swift`](../Sources/Dish/UI/Mappers/ControllersMappers.swift)):
-  a card per pad with its dot, name, family and measured rate (GameController
-  keeps the transport to itself, so there is no Bluetooth / USB word and no
-  Poll Hz, which is the Direct path's), "Bound · host ›" or "not bound" with
-  Bind…, the Gyro / Touchpad / Lightbar / battery chips, the mic's live or
-  muted button, the motion rate, the pad's path block (`PadPathSection`,
-  from `padPathState` in [`InputPathMappers.swift`](../Sources/Dish/UI/Mappers/InputPathMappers.swift)),
-  and Dead zones… into `Page.deadZones`. The card names the pad's player
-  ("Player 2") beside its name and its outline takes the accent while the
-  pad is in `telemetry.reporting`, so identical pads can be told apart. The
-  path block: "Standard" or "Direct" with its one reason, or, only where
-  the pad's facts offer the other path (`picks`, R6: never the N64), the
-  desktops' "Input path" segmented control, whose pick is `pickInputPath`;
-  "Press any button on this controller" until the path is proven; and the
-  check: "Not responding?" calls `startInputCheck`, the engine's
-  `.running(secondsLeft:)` reads "Press A now · 5 s" counting down, and the
-  finding then shows with its one action: Use Direct (`pickInputPath(.direct)`),
-  Help support this controller (`helpSupportPage(forSlot:slots:paths:)`,
-  the guided capture over the pad's USB identity when the paths know it,
-  else over its name) or the connection hint. A Direct pad's card has a
-  menu (`cardMenu`): Check the buttons where Dish reads it through its
-  declared layout (`SlotInputPath.remappable`), and Help support this
-  controller where the capture can open it (`SlotInputPath.capturable`,
-  never a Steam Controller, whose USB identity names its keyboard and mouse
-  too); a pad whose layout is guessed wears the desktops' "Layout
-  guessed" chip (`layoutChip`), which opens Check the buttons, and its
-  Diagnostics card carries the same word as its chip.
-  The inspector draws the same block under its title, as its "Input path"
-  section. After the pads comes a card per Steam Controller model Dish
-  could read directly (`directOfferCard`, from `ShellFacts.directOffers`,
-  drawn as an `EmptyStateCard`): what reading it does to the pad, Use Direct
-  (`pickInputPath(.direct)` on the model's lane), macOS's refusal in the
-  warning colour with Open System Settings on Privacy & Security › Input
-  Monitoring through `openURL`, a receiver waiting for its controller, and
-  Stop reading directly, the hand-back (`pickInputPath(.standard)`). The
-  empty state shows only when there is neither a pad nor an offer. A pad that drops three times within a minute raises one "… keeps
-  disconnecting" warning toast per burst (`PadNotifier`, from
-  `padKeepsDisconnecting`), and its Diagnostics card says so on a
-  Disconnects line under the path, beside its Player line.
-- **Controller & binding** ([`ControllerMappers.swift`](../Sources/Dish/UI/Mappers/ControllerMappers.swift)):
-  `pageAppeared(.controller(slotId:))` opens a `BindingDraft` (DishCore)
-  seeded from the binding (or smart single-ready-PC preselection when unbound),
-  the type pick and the controller's switches, and the engine keeps the
-  *candidate*, the pad as the draft would bind it, which the type picker and
-  "What carries" read. Inline input path (`Standard` / `Direct`), bordered
-  destination & emulate selection rows, and immediate controller switches live
-  on this single page; `applyBinding(draft)` writes the binding and type
-  and follows the run as `ApplyProgress`: a Moonlight binding is a durable
-  intent and is done at once; a satellite in session takes the PUT at once
-  ("Applying on the host"); one without a session is reached for and waits
-  ("Binding"). Both in-flight phases are cancellable with `cancelApply()`, which
-  ends watching, cancels any resend task, and writes back what was there;
-  the host has 8 s to confirm or refuse. The overlay's Done pops the
-  page; a failure stays with the draft intact. `pageDisappeared` drops the
-  draft, while twin-slot swaps across `Standard <-> Direct` preserve bindings
-  and migrate the active slot ID in place.
 - **Dead zones & motion** ([`DeadZonesMappers.swift`](../Sources/Dish/UI/Mappers/DeadZonesMappers.swift)):
   the pad's stick and trigger flats as `SliderRow`s over 0 to 30 % with
   their readouts, `setStickDeadzone` / `setTriggerDeadzone` on every move,
@@ -401,8 +356,7 @@ now as the privacy policy does.
 
 Set up Dish ([`SetupPage`](../Sources/Dish/UI/Pages/SetupPage.swift),
 [`SetupMappers.swift`](../Sources/Dish/UI/Mappers/SetupMappers.swift)) is the
-desktops' wizard, "the one way a binding is created", as a pushed page and
-never a dialog. Its state is a pure `SetupWizardMachine`
+guided path to a new binding. It opens as a pushed page. Its state is a pure `SetupWizardMachine`
 ([`SetupWizard.swift`](../Sources/DishCore/Reducers/SetupWizard.swift), in
 DishCore): the step (Input · Destination · Type · Session · Feel · Review),
 the three stages its pips draw, the draft (a `BindingDraft`), the chosen
@@ -414,9 +368,8 @@ Destination comes up, `apply` on Review's next). The model keeps it in
 `ShellFacts.setup` (`AppModel+Setup.swift`: `startSetup(seed:)` on
 `pageAppeared(.setup)`, `pickSetupPad`, `pickSetupDestination`, `editSetup`,
 `setupNext`, `setupBack`, `startSetupOver`, `endSetup` on leaving) and mirrors
-its draft into the binding facts, so the type picker, "What carries" and the
-one write are the unified Controller & binding view's own: Review's Bind is `applyBinding`, shown
-by the same `ApplyOverlay`, whose Done sends `setupEnded(.applied)`.
+its draft into the binding facts. Review shares `applyBinding` and
+`ApplyOverlay` with Edit Binding. Done sends `setupEnded(.applied)`.
 
 - The pips (`StepPips`) are pinned above, the footer below: ‹ Back, Cancel
   (and Esc), the step's position ("Step 2 of 3 · Destination") and Continue ›

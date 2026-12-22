@@ -54,6 +54,7 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.crashReport])), "Crash report")
         XCTAssertEqual(pageTitle(NavigationState(destination: .settings, path: [.licenses])), "Open source licenses")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.controller(slotId: "a")])), "Controller details")
+        XCTAssertEqual(pageTitle(NavigationState(destination: .home, path: [.editBinding(slotId: "a")])), "Edit binding")
         XCTAssertEqual(pageTitle(NavigationState(destination: .connections, path: [.pcDetail(connectionId: "a")])), "PC details")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.deadZones(slotId: "a")])), "Dead zones & motion")
         XCTAssertEqual(pageTitle(NavigationState(destination: .controllers, path: [.checkButtons(slotId: "a")])), "Check the buttons")
@@ -178,5 +179,52 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertNil(restoredRootDestination(storedRawValue: "invalid", state: NavigationState()))
         XCTAssertNil(restoredRootDestination(storedRawValue: "settings", state: NavigationState(path: [.diagnostics])))
         XCTAssertNil(restoredRootDestination(storedRawValue: "settings", state: NavigationState(showingWelcome: true)))
+    }
+
+    func testIdleShellSurfacesCalmPcReadinessPillAndHidesItWhileStreaming() {
+        let readyOne = ConnectionSummary(id: "a", name: "Den PC", live: .ready, boundSlotId: nil)
+        let readyTwo = ConnectionSummary(id: "b", name: "Loft PC", live: .ready, boundSlotId: nil)
+        let idleSingle = shellState(NavigationState(), inputs(connections: [readyOne]))
+        XCTAssertNil(idleSingle.pill)
+        XCTAssertEqual(idleSingle.pcReadinessPill?.text, L10n.app.readySinglePc("Den PC"))
+
+        let idleMany = shellState(NavigationState(), inputs(connections: [readyOne, readyTwo]))
+        XCTAssertEqual(idleMany.pcReadinessPill?.text, L10n.app.nPcsReady(2))
+
+        let live = ConnectionSummary(id: "a", name: "Den PC", live: .connected, boundSlotId: "p1", boundSlotIds: ["p1"])
+        let streaming = shellState(NavigationState(), inputs(wake: WakeState(streamingSlotCount: 1), connections: [live]))
+        XCTAssertNotNil(streaming.pill)
+        XCTAssertNil(streaming.pcReadinessPill, "streaming session pill replaces idle readiness pill")
+    }
+
+    func testRefusedFirstPadLeavesThePCReadyAndDisconnectable() {
+        let idle = ConnectionSummary(id: "a", name: "Den", live: .connected, boundSlotId: nil, backendUnavailable: true)
+        let state = shellState(NavigationState(), inputs(connections: [idle]))
+        XCTAssertNil(state.pill)
+        XCTAssertEqual(state.pcReadinessPill?.text, L10n.app.readySinglePc("Den"))
+        let menu = menuBarState(connections: [idle], slots: [])
+        XCTAssertEqual(menu.sessions.first?.disconnectTitle, L10n.app.disconnectMenu)
+        XCTAssertEqual(dockMenuState(connections: [idle], slots: []).stopStreamingTitle, L10n.app.stopStreaming)
+    }
+
+    func testOnlyTheStreamingPCSuppliesTheHeaderAndLatency() throws {
+        let idle = ConnectionSummary(id: "a", name: "Den", live: .connected, boundSlotId: nil, otherSlots: 2)
+        let playing = ConnectionSummary(id: "b", name: "Loft", live: .connected, boundSlotId: "pad")
+        let wake = WakeState(streamingSlotCount: 1)
+        let pill = try XCTUnwrap(streamingPill(wake: wake, connections: [idle, playing]))
+        XCTAssertEqual(pill.rows.map(\.id), [playing.id])
+        let telemetry = [idle.id: HostLiveTelemetry(latencyMs: 8), playing.id: HostLiveTelemetry(latencyMs: 4)]
+        let live = streamingPillWithTelemetry(pill, telemetry: telemetry)
+        XCTAssertEqual(live.text, "Loft · Streaming · 1 pad · 4 ms")
+    }
+
+    func testIdleSatelliteLeavesTroubleAndMoonlightVisible() throws {
+        let idle = ConnectionSummary(id: "a", name: "Den", live: .connected, boundSlotId: nil)
+        let troubled = ConnectionSummary(id: "b", name: "Loft", live: .unstable, boundSlotId: nil)
+        let host = ConnectionSummary(id: "c", name: "Office", live: .connected, boundSlotId: nil, kind: .moonlight)
+        let pill = try XCTUnwrap(streamingPill(wake: WakeState(), connections: [idle, host, troubled]))
+        XCTAssertEqual(pill.rows.map(\.id), [troubled.id, host.id])
+        XCTAssertEqual(pill.text, L10n.app.nPcsStoppedResponding(2))
+        XCTAssertEqual(pill.reconnectGroupLabel, L10n.app.reconnectNPcs(1))
     }
 }

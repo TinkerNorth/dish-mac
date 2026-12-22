@@ -3,23 +3,18 @@
 
 import DishEngine
 
-/// Shared command dispatcher for unified 340 pt controller cards (`HomePage` + `ControllersPage`).
+/// Command dispatcher for hardware-focused 340 pt Controller cards on `ControllersPage` (`C1`–`C15`, D-88).
 @MainActor
-func runControllerFix(_ card: HomeControllerCardModel, model: AppModel, navigation: NavigationStore) {
-    switch card.commandSpec.fix {
-    case .allow: model.setSlotSwitch(.mic, on: true, slotId: card.id)
-    case .useDirect: _ = model.pickInputPath(slotId: card.id, .direct)
-    case .checkButtons: navigation.send(.push(.checkButtons(slotId: card.id)))
-    case .seeWhy, .seeAll, nil: navigation.send(.push(.controller(slotId: card.id)))
+func runControllerFix(_ card: HomeControllerCardModel, model: AppModel) {
+    if card.commandSpec.canSwitchToDirect {
+        _ = model.pickInputPath(slotId: card.id, .direct)
     }
 }
 
 @MainActor
-func runControllerKeyAction(_ card: HomeControllerCardModel, navigation: NavigationStore) {
-    switch card.commandSpec.keyAction {
-    case .bind, .bindElsewhere, .tryAgain: navigation.send(.push(.controller(slotId: card.id)))
-    case nil: break
-    }
+func runControllerAction(_ card: HomeControllerCardModel, navigation: NavigationStore) {
+    guard card.isConnected else { return }
+    navigation.send(.push(.editBinding(slotId: card.id, preselectedConnectionId: nil)))
 }
 
 @MainActor
@@ -31,18 +26,21 @@ func runControllerCommand(
     onUnbind: () -> Void
 ) {
     switch command {
-    case .open, .seeWhy, .seeAll: navigation.send(.push(.controller(slotId: card.id)))
-    case .allow: model.setSlotSwitch(.mic, on: true, slotId: card.id)
-    case .useDirect: _ = model.pickInputPath(slotId: card.id, .direct)
-    case .checkButtons: navigation.send(.push(.checkButtons(slotId: card.id)))
-    case .bind, .bindElsewhere, .tryAgain, .configureBinding: navigation.send(.push(.controller(slotId: card.id)))
-    case .unbind: onUnbind()
-    default: break
+    case .open:
+        navigation.send(.push(.controller(slotId: card.id)))
+    case .switchToDirect:
+        _ = model.pickInputPath(slotId: card.id, .direct)
+    case .bind, .openBinding:
+        navigation.send(.push(.editBinding(slotId: card.id, preselectedConnectionId: nil)))
+    case .unbind:
+        onUnbind()
+    default:
+        break
     }
 }
 
-/// Executes D-71 Unbind: returns a confirmation dialog when live streaming,
-/// or unbinds immediately with an Undo toast when not streaming.
+/// Executes D-71 Unbind from a Controller card context menu: confirms when live
+/// streaming, or unbinds immediately with an Undo toast when not streaming.
 @MainActor
 func performControllerUnbind(
     _ card: HomeControllerCardModel,
@@ -55,7 +53,7 @@ func performControllerUnbind(
     }
     let previousConnection = card.boundConnectionId
     model.unbind(slotId: card.id)
-    if let previousConnection {
+    if let previousConnection, card.isConnected {
         let undo = DishNotification.Action(label: words.undo) {
             model.bind(slotId: card.id, connectionId: previousConnection)
         }

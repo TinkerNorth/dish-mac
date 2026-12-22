@@ -6,11 +6,10 @@ import DishKernel
 import Foundation
 
 /// The switches a controller carries on its own, beneath the global ones in
-/// Settings: motion, rumble and the touchpad's pick (the pad render, the
-/// host's mouse, or off), and the pad's own microphone and speaker. The
-/// light bar stays global, as on the other desktop clients. An unwritten
-/// switch is on, the touchpad renders the pad, and the microphone is off
-/// until asked.
+/// Settings: motion, rumble, light bar, the touchpad's pick (the pad render,
+/// the host's mouse, or off), and the pad's own microphone and speaker. An
+/// unwritten switch is on, the touchpad renders the pad, and the microphone is
+/// off until asked.
 package struct SlotPreferences: Hashable {
     package var motion = true
     package var rumble = true
@@ -20,6 +19,7 @@ package struct SlotPreferences: Hashable {
     package var touchpadStored = false
     package var mic = false
     package var speaker = true
+    package var lightbar = true
 
     package init(
         motion: Bool = true,
@@ -27,7 +27,8 @@ package struct SlotPreferences: Hashable {
         touchpad: TouchpadPick = .pad,
         touchpadStored: Bool = false,
         mic: Bool = false,
-        speaker: Bool = true
+        speaker: Bool = true,
+        lightbar: Bool = true
     ) {
         self.motion = motion
         self.rumble = rumble
@@ -35,6 +36,7 @@ package struct SlotPreferences: Hashable {
         self.touchpadStored = touchpadStored
         self.mic = mic
         self.speaker = speaker
+        self.lightbar = lightbar
     }
 }
 
@@ -65,21 +67,21 @@ package enum SlotSwitch: Equatable {
     case motion
     case rumble
     case touchpad
+    case lightbar
     case mic
     case speaker
 }
 
 /// The switches that reach the wire and the hot path for one controller:
-/// the global switch and the controller's own, both on. The light bar has
-/// no per-controller switch; the pad's audio has no global one; the
-/// touchpad's pick is the controller's alone, sent at all only while the
-/// global switch is on.
+/// the global switch and the controller's own, both on. The pad's audio has no
+/// global switch; the touchpad's pick is the controller's alone, sent at all
+/// only while the global switch is on.
 package func effectiveFlags(global: ForwardingFlags, slot: SlotPreferences) -> ForwardingFlags {
     ForwardingFlags(
         motion: global.motion && slot.motion,
         touchpad: global.touchpad && slot.touchpad.carriesSurface,
         rumble: global.rumble && slot.rumble,
-        lightbar: global.lightbar,
+        lightbar: global.lightbar && slot.lightbar,
         mic: slot.mic,
         speaker: slot.speaker,
         touchpadPick: slot.touchpad
@@ -103,6 +105,7 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
     static let touchpadModeKey = "touchpad_mode_preferences"
     static let micKey = "mic_preferences"
     static let speakerKey = "speaker_preferences"
+    static let lightbarKey = "lightbar_preferences"
 
     private let defaults: UserDefaults
 
@@ -147,6 +150,21 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
         update(slotId) { $0.speaker = enabled }
     }
 
+    package func setLightbar(_ enabled: Bool, for slotId: String) {
+        update(slotId) { $0.lightbar = enabled }
+    }
+
+    /// Forget every saved switch for a remembered controller.
+    package func forget(_ slotId: String) {
+        guard state[slotId] != nil else { return }
+        updateState { current in
+            var all = current
+            all.removeValue(forKey: slotId)
+            return all
+        }
+        write(state)
+    }
+
     /// Twin-slot swaps carry controller-level switches across input-path changes.
     package func migrate(from oldSlotId: String, to newSlotId: String) {
         guard oldSlotId != newSlotId, let carried = state[oldSlotId] else { return }
@@ -179,6 +197,7 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
         defaults.set(Self.modeRows(all), forKey: Self.touchpadModeKey)
         defaults.set(Self.rows(all) { $0.mic }, forKey: Self.micKey)
         defaults.set(Self.rows(all) { $0.speaker }, forKey: Self.speakerKey)
+        defaults.set(Self.rows(all) { $0.lightbar }, forKey: Self.lightbarKey)
     }
 
     /// One row per controller, in a stable order, as the fleet's JSON shape.
@@ -218,6 +237,9 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
         }
         for (slotId, enabled) in parse(defaults.string(forKey: speakerKey)) {
             all[slotId, default: SlotPreferences()].speaker = enabled
+        }
+        for (slotId, enabled) in parse(defaults.string(forKey: lightbarKey)) {
+            all[slotId, default: SlotPreferences()].lightbar = enabled
         }
         return all
     }

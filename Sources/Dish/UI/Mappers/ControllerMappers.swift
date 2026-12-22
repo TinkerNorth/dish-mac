@@ -6,58 +6,67 @@ import DishEngine
 import Foundation
 import SwiftUI
 
-/// Narrow inputs for unified `ControllerPage` (D-82, V14: never reads `ShellFacts`).
+/// Narrow inputs for 100% immediate-apply `ControllerPage` (D-88, V14: never reads `ShellFacts`).
 struct ControllerDetailInputs {
     let slotId: String
     let slots: [ControllerSlot]
+    let offlineSlots: [ControllerSlot]
     let connections: [ConnectionSummary]
     let facts: BindingPageFacts
-    let moonlight: MoonlightFacts
     let micPermitted: Bool
 
     init(
         slotId: String,
         slots: [ControllerSlot],
+        offlineSlots: [ControllerSlot] = [],
         connections: [ConnectionSummary],
         facts: BindingPageFacts,
-        moonlight: MoonlightFacts = MoonlightFacts(),
         micPermitted: Bool = true
     ) {
         self.slotId = slotId
         self.slots = slots
+        self.offlineSlots = offlineSlots
         self.connections = connections
         self.facts = facts
-        self.moonlight = moonlight
         self.micPermitted = micPermitted
     }
 }
 
+/// Top binding hand-off card on `ControllerPage` linking cleanly into `EditBindingPage`.
 struct ControllerBindingSummary: Equatable {
+    let sectionTitle: String
     let isBound: Bool
+    let statusText: String
+    let statusTone: Color
+    let hasLiveDot: Bool
     let destinationName: String
-    let emulatedAs: String
+    let emulatedAs: String?
     let isStreaming: Bool
     let boundConnectionId: String?
-    let configureLabel: String
+    let actionLabel: String
+    let actionProminent: Bool
+    let canAct: Bool
     let unbindLabel: String
 }
 
-struct EmulateOptionRow: Equatable, Identifiable {
-    let id: Int?
-    let label: String
-    let badge: String?
-    let selected: Bool
-    let borderColor: Color
-    let borderWidth: CGFloat
-    let fillColor: Color
-    let checkmarkGlyph: String
-    let checkmarkColor: Color
+/// Confirmation text for forgetting an offline remembered controller (`C15`, D-88).
+struct ForgetControllerConfirmation: Equatable {
+    let slotId: String
+    let buttonLabel: String
+    let title: String
+    let message: String
+    let confirm: String
+    let cancel: String
 }
 
-struct EmulateSelectionState: Equatable {
+func forgetControllerDialogTitle(_ forget: ForgetControllerConfirmation?) -> String {
+    forget?.title ?? ""
+}
+
+struct ControllerCapabilitiesSummaryState: Equatable {
     let title: String
-    let options: [EmulateOptionRow]
-    let detail: String
+    let items: [ControllerTileVisual.SupportGlyph]
+    let fallback: String
 }
 
 struct ControllerDetailLoadedState: Equatable {
@@ -65,28 +74,19 @@ struct ControllerDetailLoadedState: Equatable {
     let name: String
     let detailLine: String
     let batteryText: String?
+    let isConnected: Bool
+    let binding: ControllerBindingSummary
     let path: PadPathState?
-    let draft: BindingDraft
-    let destination: DestinationSectionState
-    let emulate: EmulateSelectionState?
-    let bar: BindingBarState
-    let overlay: ApplyOverlayState?
-    let errorBanner: String?
-    let leave: LeaveDialogState
-    let dirty: Bool
-    let popsOnClose: Bool
-    let applyFeedback: ApplyFeedbackOutcome
+    let directOffers: [DirectOfferCardState]
     let thisControllerTitle: String
     let functions: FunctionsSectionState
-    let matrixTitle: String
-    let matrixSummary: String
-    let matrix: [FeatureMatrixRow]
-    let binding: ControllerBindingSummary
+    let capabilities: ControllerCapabilitiesSummaryState
     let deadZonesLabel: String
     let checkButtonsLabel: String?
     let inspectorLabel: String
     let helpSupportDeviceKey: String?
     let helpSupportLabel: String
+    let forgetController: ForgetControllerConfirmation?
     let commandSpec: ControllerCardCommandSpec
 }
 
@@ -105,210 +105,120 @@ func resolveAliasChain(_ slotId: String, aliases: [String: String]) -> String {
     return current
 }
 
-func isControllerBindingDirty(_ draft: BindingDraft) -> Bool {
-    draft.current.connectionId != draft.initial.connectionId
-        || draft.current.emulatedType != draft.initial.emulatedType
-}
-
 func controllerPageState(_ inputs: ControllerDetailInputs, words: L10n = .app) -> ControllerPageState {
-    let resolvedId = inputs.facts.resolveSlotId(inputs.slotId, slots: inputs.slots)
-    guard let slot = inputs.slots.first(where: { $0.id == resolvedId }) else {
+    let allSlots = inputs.slots + inputs.offlineSlots
+    let resolvedId = inputs.facts.resolveSlotId(inputs.slotId, slots: allSlots)
+    guard let slot = allSlots.first(where: { $0.id == resolvedId }) else {
         return .missing(title: words.noControllersYet, message: words.wiredOrBluetooth)
     }
-    let draft = activeDraft(slot: slot, inputs: inputs)
-    let candidate = inputs.facts.binding.candidate ?? slot
-    let pathInfo = inputs.facts.inputPaths[slot.id]
-    let matrix = featureMatrixRows(slot: candidate, global: inputs.facts.forwarding, micPermitted: inputs.micPermitted, words: words)
-    let carriesCount = matrix.filter { $0.color == DishTheme.success }.count
-    return .loaded(
-        buildLoadedState(
-            slot: slot,
-            candidate: candidate,
-            draft: draft,
-            pathInfo: pathInfo,
-            matrix: matrix,
-            matrixSummary: words.carriedOf(carriesCount, matrix.count),
-            inputs: inputs,
-            words: words
-        )
-    )
+    return .loaded(buildControllerDetailState(slot: slot, inputs: inputs, words: words))
 }
 
-private func buildLoadedState(
+private func buildControllerDetailState(
     slot: ControllerSlot,
-    candidate: ControllerSlot,
-    draft: BindingDraft,
-    pathInfo: SlotInputPath?,
-    matrix: [FeatureMatrixRow],
-    matrixSummary: String,
     inputs: ControllerDetailInputs,
     words: L10n
 ) -> ControllerDetailLoadedState {
-    let dirty = isControllerBindingDirty(draft)
-    let progress = inputs.facts.binding.progress
-    let destName = destinationDisplayName(draft: draft, connections: inputs.connections)
-    return ControllerDetailLoadedState(
-        id: slot.id,
-        name: slot.name,
-        detailLine: padFamilyName(slot.family),
-        batteryText: slot.battery.map { batteryChipText($0, words: words) },
-        path: padPathState(pathInfo, words: words),
-        draft: draft,
-        destination: destinationSection(slot, draft: draft, connections: inputs.connections, moonlight: inputs.moonlight, words: words),
-        emulate: emulateSelectionState(slot: slot, candidate: candidate, draft: draft, inputs: inputs, words: words),
-        bar: unifiedBindingBar(draft, dirty: dirty, progress: progress, words: words),
-        overlay: applyOverlay(progress, pad: slot.name, host: destName, words: words),
-        errorBanner: applyFailureBanner(progress, host: destName, words: words),
-        leave: LeaveDialogState(
-            title: words.discardUnsavedChanges,
-            message: words.bindingHasUnappliedChanges,
-            discard: words.discard,
-            keep: words.keepEditing
-        ),
-        dirty: dirty,
-        popsOnClose: progress == .done,
-        applyFeedback: applyFeedbackOutcome(progress),
-        thisControllerTitle: words.thisController,
-        functions: functionsSection(candidate, global: inputs.facts.forwarding, words: words),
-        matrixTitle: words.whatCarries,
-        matrixSummary: matrixSummary,
-        matrix: matrix,
-        binding: controllerBindingSummary(slot, words: words),
-        deadZonesLabel: words.deadZonesAndMotion,
-        checkButtonsLabel: slot.family == .other ? words.checkTheButtons : nil,
-        inspectorLabel: words.inspectorTitle,
-        helpSupportDeviceKey: helpDeviceKey(slot: slot, pathInfo: pathInfo, inputs: inputs),
-        helpSupportLabel: words.helpSupportThisController,
-        commandSpec: homeCommandSpec(slot: slot, inputs: inputs, words: words)
-    )
-}
-
-private func activeDraft(slot: ControllerSlot, inputs: ControllerDetailInputs) -> BindingDraft {
-    if let existing = inputs.facts.binding.draft,
-       inputs.facts.resolveSlotId(existing.slotId, slots: inputs.slots) == slot.id
-    {
-        return existing.replacingSlotId(slot.id)
-    }
-    let choice = BindingChoice(
-        connectionId: slot.boundConnectionId,
-        emulatedType: slot.emulation.flatMap(emulateSelection),
-        motion: slot.preferences.motion,
-        rumble: slot.preferences.rumble,
-        touchpad: slot.preferences.touchpad,
-        mic: slot.preferences.mic,
-        speaker: slot.preferences.speaker
-    )
-    return BindingDraft(slotId: slot.id, original: choice)
-}
-
-private func helpDeviceKey(slot: ControllerSlot, pathInfo: SlotInputPath?, inputs: ControllerDetailInputs) -> String? {
-    guard pathInfo?.capturable == true else { return nil }
-    return supportTarget(forSlot: slot.id, slots: inputs.slots, paths: inputs.facts.inputPaths).deviceKey
-}
-
-private func homeCommandSpec(slot: ControllerSlot, inputs: ControllerDetailInputs, words: L10n) -> ControllerCardCommandSpec {
+    let pathInfo = inputs.facts.inputPaths[slot.id]
     let surface = ControllerSurfaceFacts(
         forwarding: inputs.facts.forwarding,
         inputPaths: inputs.facts.inputPaths,
         directOffers: inputs.facts.directOffers,
         controllerRegistering: inputs.facts.controllerRegistering
     )
-    let home = HomeInputs(slots: inputs.slots, connections: inputs.connections, surface: surface, micPermitted: inputs.micPermitted)
-    return homeControllerCard(slot, inputs: home, words: words).commandSpec
-}
-
-private func destinationDisplayName(draft: BindingDraft, connections: [ConnectionSummary]) -> String {
-    guard let id = draft.current.connectionId else { return "" }
-    return connections.first { $0.id == id }.map(connectionTitle) ?? id
-}
-
-private func applyFailureBanner(_ progress: ApplyProgress, host: String, words: L10n) -> String? {
-    guard case let .failed(failure) = progress else { return nil }
-    switch failure {
-    case .hostUnreachable, .rejected, .padGone:
-        return failureLine(failure, pad: "", host: host, words: words)
-    case .cancelled:
-        return nil
-    }
-}
-
-private func unifiedBindingBar(
-    _ draft: BindingDraft,
-    dirty: Bool,
-    progress: ApplyProgress,
-    words: L10n
-) -> BindingBarState {
-    let openedBound = draft.original.connectionId != nil
-    let hint = draft.current.connectionId == nil ? words.pickADestination : words.nothingIsSentUntilYouApply
-    return BindingBarState(
-        unbind: openedBound ? words.unbind : nil,
-        hint: hint,
-        cancel: dirty ? words.discard : nil,
-        apply: openedBound ? words.apply : words.bind,
-        applyEnabled: canApply(draft) && !applyInFlight(progress)
+    let card = controllerHardwareCard(slot, surface: surface, words: words)
+    let matchingOffers = inputs.facts.directOffers
+        .filter { $0.name == slot.name }
+        .map { directOfferCard($0, words: words) }
+    return ControllerDetailLoadedState(
+        id: slot.id,
+        name: slot.name,
+        detailLine: controllerConnectionDetail(slot, path: pathInfo, words: words),
+        batteryText: slot.isConnected ? slot.battery.map { batteryChipText($0, words: words) } : nil,
+        isConnected: slot.isConnected,
+        binding: controllerBindingSummary(slot, registering: inputs.facts.controllerRegistering, words: words),
+        path: slot.isConnected ? padPathState(pathInfo, words: words) : nil,
+        directOffers: slot.isConnected ? matchingOffers : [],
+        thisControllerTitle: words.thisController,
+        functions: functionsSection(slot, global: inputs.facts.forwarding, words: words),
+        capabilities: ControllerCapabilitiesSummaryState(
+            title: words.capabilitiesLabel,
+            items: controllerSupportsGlyphs(slot, words: words),
+            fallback: words.sticksAndButtons
+        ),
+        deadZonesLabel: words.deadZonesAndMotion,
+        checkButtonsLabel: slot.isConnected && slot.family == .other ? words.checkTheButtons : nil,
+        inspectorLabel: words.inspectorTitle,
+        helpSupportDeviceKey: helpDeviceKey(slot: slot, pathInfo: pathInfo, inputs: inputs),
+        helpSupportLabel: words.helpSupportThisController,
+        forgetController: forgetControllerConfirmation(slot, words: words),
+        commandSpec: card.commandSpec
     )
 }
 
-private func emulateSelectionState(
-    slot: ControllerSlot,
-    candidate: ControllerSlot,
-    draft: BindingDraft,
-    inputs: ControllerDetailInputs,
-    words: L10n
-) -> EmulateSelectionState? {
-    guard let connectionId = draft.current.connectionId, let emulation = candidate.emulation else { return nil }
-    let picker = emulatePicker(for: candidate, emulation, words: words)
-    let rememberedType = rememberedTypeForConnection(
-        connectionId: connectionId,
-        slot: slot,
-        emulation: emulation,
-        lastUsed: inputs.facts.lastUsedEmulateTypes
+private func forgetControllerConfirmation(_ slot: ControllerSlot, words: L10n) -> ForgetControllerConfirmation? {
+    guard !slot.isConnected else { return nil }
+    return ForgetControllerConfirmation(
+        slotId: slot.id,
+        buttonLabel: words.forgetController,
+        title: words.forgetQuestion(slot.name),
+        message: words.forgetControllerBody(slot.name),
+        confirm: words.forgetController,
+        cancel: words.cancel
     )
-    let pcName = inputs.connections.first { $0.id == connectionId }.map(connectionTitle)
-    let rows = picker.options.map { option -> EmulateOptionRow in
-        let isSelected = option.id == draft.current.emulatedType
-        let showLastUsed = rememberedType != nil && option.id == rememberedType
-        return EmulateOptionRow(
-            id: option.id,
-            label: option.label,
-            badge: showLastUsed ? pcName.map { words.lastUsedOn($0) } : nil,
-            selected: isSelected,
-            borderColor: isSelected ? DishTheme.primary : DishTheme.outlineStrong,
-            borderWidth: isSelected ? DishSize.selectedStroke : DishSize.hairline,
-            fillColor: isSelected ? DishTheme.chipFill : DishTheme.surface,
-            checkmarkGlyph: isSelected ? "checkmark.circle.fill" : "circle",
-            checkmarkColor: isSelected ? DishTheme.primary : DishTheme.muted
-        )
-    }
-    return EmulateSelectionState(title: words.emulateAs, options: rows, detail: picker.detail)
 }
 
-private func rememberedTypeForConnection(
-    connectionId: String,
-    slot: ControllerSlot,
-    emulation: SlotEmulation,
-    lastUsed: [SlotKey: Int]
-) -> Int? {
-    if let cached = lastUsed[SlotKey(connectionId: connectionId, slotId: slot.id)] {
-        return cached
-    }
-    if slot.boundConnectionId == connectionId, emulation.isOverride {
-        return emulation.type
-    }
-    return nil
+private func helpDeviceKey(slot: ControllerSlot, pathInfo: SlotInputPath?, inputs: ControllerDetailInputs) -> String? {
+    guard slot.isConnected, pathInfo?.capturable == true else { return nil }
+    return supportTarget(forSlot: slot.id, slots: inputs.slots, paths: inputs.facts.inputPaths).deviceKey
 }
 
-private func controllerBindingSummary(_ slot: ControllerSlot, words: L10n) -> ControllerBindingSummary {
+private func controllerBindingSummary(
+    _ slot: ControllerSlot,
+    registering: Bool,
+    words: L10n
+) -> ControllerBindingSummary {
     let isBound = slot.boundConnectionId != nil
     let boundPc = slot.boundStatus.map { connectionTitle($0) }
-    let isStreaming = slot.boundStatus.map { $0.live == .connected || $0.live == .unstable } ?? false
+    let destination = boundPc ?? words.notBound
+    let isStreaming = slot.isConnected && (slot.boundStatus?.live == .connected || slot.boundStatus?.live == .unstable)
+    let statusText: String
+    let statusTone: Color
+    let hasLiveDot: Bool
+    if !isBound {
+        statusText = words.notBound
+        statusTone = DishTheme.muted
+        hasLiveDot = false
+    } else if !slot.isConnected {
+        statusText = words.waitingDestination(destination)
+        statusTone = DishTheme.muted
+        hasLiveDot = false
+    } else if registering || slot.boundStatus?.live == .connecting {
+        statusText = words.checkingDestination(destination)
+        statusTone = DishTheme.primary
+        hasLiveDot = false
+    } else if slot.boundStatus?.live == .connected {
+        statusText = words.streamingDestination(destination)
+        statusTone = DishTheme.onSurface
+        hasLiveDot = true
+    } else {
+        statusText = words.waitingDestination(destination)
+        statusTone = DishTheme.muted
+        hasLiveDot = false
+    }
     return ControllerBindingSummary(
+        sectionTitle: words.binding,
         isBound: isBound,
-        destinationName: boundPc ?? words.notBound,
-        emulatedAs: isBound ? emulatedTypeName(slot.emulation, words: words) : words.notSet,
+        statusText: statusText,
+        statusTone: statusTone,
+        hasLiveDot: hasLiveDot,
+        destinationName: destination,
+        emulatedAs: isBound ? emulatedTypeName(slot.emulation, words: words) : nil,
         isStreaming: isStreaming,
         boundConnectionId: slot.boundConnectionId,
-        configureLabel: isBound ? words.configureBinding : words.bindMenu,
+        actionLabel: isBound ? words.openBinding : words.bind,
+        actionProminent: !isBound,
+        canAct: slot.isConnected || isBound,
         unbindLabel: words.unbind
     )
 }

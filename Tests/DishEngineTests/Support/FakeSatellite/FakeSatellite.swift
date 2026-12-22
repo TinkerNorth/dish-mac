@@ -203,24 +203,24 @@ final class FakeSatellite {
         store.with { $0.rejectedOffers }
     }
 
-    /// One-shot: process the next session PUT normally but park its response
-    /// until `releaseHeldSessionPut()` — an in-flight re-PUT whose result the
-    /// client has not seen yet.
-    var holdNextSessionPut: Bool {
-        get { store.with { $0.holdNextSessionPut } }
-        set { store.with { $0.holdNextSessionPut = newValue } }
+    enum PutTarget {
+        case session
+        case controller
     }
 
-    /// Number of session-PUT responses ever parked by the hold knob. Poll
-    /// with an async wait — a blocking wait on the main actor would starve
-    /// the main-actor flow driving the PUT.
-    var heldSessionPutCount: Int {
-        store.with { $0.heldSessionPuts }
+    /// Process the next matching PUT but park its reply until releaseHeldPut().
+    var holdNextPut: PutTarget? {
+        get { store.with { $0.holdNextPut } }
+        set { store.with { $0.holdNextPut = newValue } }
+    }
+
+    var isPutHeld: Bool {
+        rest.isPutHeld
     }
 
     @discardableResult
-    func releaseHeldSessionPut() -> Bool {
-        rest.releaseHeldSessionPut()
+    func releaseHeldPut() -> Bool {
+        rest.releaseHeldPut()
     }
 
     /// One-shot hold for POST /api/pair — parks the caller inside its submit
@@ -454,5 +454,20 @@ final class FakeSatellite {
 
     func awaitUnknownTokenDrops(atLeast: Int, timeout: TimeInterval = 5) -> Bool {
         store.wait(timeout: timeout) { $0.unknownTokenDrops >= atLeast }
+    }
+}
+
+extension FakeSatellite {
+
+    /// Optional raw JSON override for `GET /api/server/capabilities` (nil = default fixture).
+    var capabilitiesJSONOverride: String? {
+        get { store.with { $0.capabilitiesJSONOverride } }
+        set { store.with { $0.capabilitiesJSONOverride = newValue } }
+    }
+
+    /// When true, `GET /api/server/capabilities` answers HTTP 500 with an empty body (unreachable probe).
+    var failCapabilities: Bool {
+        get { store.with { $0.failCapabilities } }
+        set { store.with { $0.failCapabilities = newValue } }
     }
 }

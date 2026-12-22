@@ -91,12 +91,17 @@ struct ShellCommands: Commands {
         }
         CommandMenu(words.controllerMenu) {
             controllerMenuItem(words.bindMenu, command: .bind)
+            controllerMenuItem(words.openBindingMenu, command: .openBinding)
+            controllerMenuItem(words.editBindingMenu, command: .editBinding)
             controllerMenuItem(words.bindElsewhereMenu, command: .bindElsewhere)
             controllerMenuItem(words.tryAgainMenu, command: .tryAgain)
-            controllerMenuItem(words.configureBindingMenu, command: .configureBinding)
             Divider()
-            controllerMenuItem(words.useDirectMenu, command: .useDirect)
-            controllerMenuItem(words.checkButtonsMenu, command: .checkButtons)
+            controllerMenuItem(words.switchMenu, command: .switchToDirect)
+            controllerMenuItem(words.allowMenu, command: .allow)
+            controllerMenuItem(words.pairMenu, command: .pair)
+            controllerMenuItem(words.reconnectMenu, command: .reconnect)
+            controllerMenuItem(words.seeWhyMenu, command: .seeWhy)
+            controllerMenuItem(words.seeAllMenu, command: .seeAll)
             Divider()
             controllerMenuItem(words.unbindMenu, command: .unbind)
         }
@@ -142,7 +147,7 @@ struct ShellCommands: Commands {
     }
 
     private func offersController(_ command: CardCommandKind) -> Bool {
-        guard let target = focusedCard, target.kind == .controller else { return false }
+        guard let target = focusedCard, target.kind == .controller || target.kind == .binding else { return false }
         return target.offers(command)
     }
 

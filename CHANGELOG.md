@@ -19,6 +19,38 @@ the repos share a version number.
 
 ## [Unreleased]
 
+### Changed
+
+- **Home shows your bindings.** Each card names the controller and the PC
+  it sends to, with the slot, emulation and live rates together. Use Add a
+  binding to start setup or Edit Binding to change a destination or type.
+- **Controllers shows what each controller supports.** Open a controller
+  to adjust its input path, light bar or other features. Changes take
+  effect immediately, even when you still have a binding draft open.
+- **Connections brings each PC's details together.** Check the live
+  connection, copy or edit the address, or choose Bind a controller to
+  start a binding with this PC selected.
+
+### Fixed
+
+- Home keeps a paused binding card when a PC refuses a controller.
+  Try again sends the same PC and controller type. A refusal leaves the
+  last saved binding intact.
+- The header no longer shows a Satellite PC as streaming when it has
+  no controllers bound on this Mac, including after a refused binding.
+- A delayed session renewal can no longer bring back a driver warning
+  after a controller retry succeeds or hide a newer refusal.
+- **An idle PC no longer looks like it needs a driver.** Diagnostics
+  distinguishes an idle virtual controller bus from a failed driver.
+  An explicit refusal or a bus that closes while controllers are active
+  still triggers a warning.
+- A late reply from a previous session can no longer replace a newly
+  connected controller's status.
+- A session refresh can confirm a pending binding. A delayed reply can
+  no longer undo that confirmation.
+- Unbinding a controller clears its previous PC in Edit Binding and
+  dismisses any completed setup result for that controller.
+
 ## [1.5.1] - 2026-12-01
 
 The app behaves as 1.5.0 did; this release carries the newer crash reporter.

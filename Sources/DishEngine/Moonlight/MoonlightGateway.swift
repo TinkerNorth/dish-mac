@@ -88,6 +88,16 @@ final class MoonlightGateway: Sendable {
         pins.forgetCertPin(host: hostId)
     }
 
+    /// Migrates a trusted Moonlight cert pin across an explicit address edit
+    /// without overwriting a pin already stored at the new host id.
+    func migratePinIfAbsent(from oldHostId: String, to newHostId: String) {
+        guard oldHostId != newHostId else { return }
+        if pins.certPin(host: newHostId) == nil, let oldPin = pins.certPin(host: oldHostId) {
+            pins.setCertPin(host: newHostId, fingerprintHex: oldPin)
+        }
+        pins.forgetCertPin(host: oldHostId)
+    }
+
     /// One host's two ids filed under one: the pin the trusted record held
     /// stays, two pins that disagree are two machines and neither is kept.
     /// Returns whether they agreed.

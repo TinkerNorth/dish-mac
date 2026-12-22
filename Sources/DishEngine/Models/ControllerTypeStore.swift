@@ -57,4 +57,19 @@ package final class ControllerTypeStore: StateSource<[SlotKey: Int]> {
             return next
         }
     }
+
+    /// Address edits that migrate a connection ID keep per-PC emulated type overrides.
+    package func migrateConnection(from oldConnectionId: String, to newConnectionId: String) {
+        guard oldConnectionId != newConnectionId else { return }
+        updateState { current in
+            let matching = current.filter { $0.key.connectionId == oldConnectionId }
+            guard !matching.isEmpty else { return current }
+            var next = current
+            for (key, type) in matching {
+                next.removeValue(forKey: key)
+                next[SlotKey(connectionId: newConnectionId, slotId: key.slotId)] = type
+            }
+            return next
+        }
+    }
 }

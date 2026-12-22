@@ -46,6 +46,56 @@ func customConnectionKitVisual(
     )
 }
 
+func editAddressKitVisual(
+    isMoonlight: Bool,
+    draftAddress: String,
+    isSubmitting: Bool,
+    words: L10n = .app
+) -> CustomConnectionFormVisual {
+    let trimmed = draftAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+    return CustomConnectionFormVisual(
+        title: words.editAddress,
+        protocolLabel: words.protocolLabel,
+        satelliteLabel: words.satellite,
+        moonlightLabel: words.moonlightHost,
+        addressLabel: words.address,
+        addressPlaceholder: words.hostOrIpPlaceholder,
+        defaultPortHint: words.customConnectionDefaultPortHint,
+        advancedTitle: words.advancedSection,
+        udpPortLabel: words.udpPortLabel,
+        udpPortPlaceholder: words.defaultUdpPortPlaceholder,
+        connectLabel: isSubmitting ? words.connecting : words.saveAddress,
+        cancelLabel: words.cancel,
+        canSubmit: !trimmed.isEmpty && !isSubmitting,
+        canCancel: true,
+        showsUdpSection: !isMoonlight,
+        isSubmitting: isSubmitting,
+        protocolLocked: true
+    )
+}
+
+@MainActor
+func submitEditAddressForm(
+    _ model: AppModel,
+    connectionId: String,
+    isMoonlight: Bool,
+    address: String,
+    udpPort: String,
+    words: L10n = .app,
+    onMigrated: (@MainActor (String) -> Void)? = nil
+) async -> CustomConnectionSubmitResult {
+    let req = CustomConnectionRequest(
+        proto: isMoonlight ? .moonlight : .satellite,
+        rawAddress: address,
+        rawUdpPort: udpPort
+    )
+    let result = await model.editConnectionAddress(connectionId: connectionId, request: req)
+    if result.outcome == .connectedOrUpdated, let migratedId = result.migratedConnectionId, migratedId != connectionId {
+        onMigrated?(migratedId)
+    }
+    return customConnectionSubmitResult(result.outcome, words: words)
+}
+
 func submitCustomConnectionForm(
     _ model: AppModel,
     isMoonlight: Bool,

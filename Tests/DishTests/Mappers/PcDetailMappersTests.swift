@@ -157,4 +157,118 @@ final class PcDetailMappersTests: XCTestCase {
         XCTAssertEqual(streamingDetail.boundPads.map(\.name), ["DualSense"])
         XCTAssertTrue(streamingDetail.forgetConfirm.message.contains("DualSense"))
     }
+
+    func testPcDetailSupportsBindControllerEditAddressAndLiveTelemetryLeaf() {
+        let unboundPad = ControllerSlot(id: "pad-2", name: "Xbox Wireless")
+        let sat = ConnectionSummary(
+            id: "mid:den",
+            name: "Den PC",
+            address: "192.0.2.20",
+            udpPort: 9888,
+            live: .connected,
+            boundSlotId: nil,
+            kind: .satellite,
+            boundSlotIds: [],
+            maxControllers: 16
+        )
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: sat.id, connections: [sat], slots: [unboundPad], connectionsFacts: ConnectionsFacts())
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded PC detail")
+        }
+        XCTAssertTrue(detail.canEditAddress)
+        XCTAssertEqual(detail.udpPortText, "9888")
+        XCTAssertTrue(detail.canBindController)
+        XCTAssertEqual(detail.bindablePads.map(\.id), ["pad-2"])
+        XCTAssertTrue(detail.isLive)
+
+        let satRows = pcDetailLiveTelemetryRows(
+            connectionId: sat.id,
+            isMoonlight: false,
+            telemetry: [
+                sat.id: HostLiveTelemetry(
+                    latencyMs: 3.4,
+                    p99LatencyMs: 6.1,
+                    settledProtocolVersion: 5,
+                    activeControllers: 2,
+                    missedAcks: 0
+                )
+            ]
+        )
+        XCTAssertEqual(satRows.map(\.id), ["latency", "protocol", "controllers", "missed"])
+        XCTAssertEqual(satRows.first?.value, L10n.app.latencyWithP99("3 ms", "6 ms"))
+
+        let moonRows = pcDetailLiveTelemetryRows(
+            connectionId: "ml:1",
+            isMoonlight: true,
+            telemetry: ["ml:1": HostLiveTelemetry(latencyMs: 5.0, activeControllers: 1, moonlightReportsSent: 420)]
+        )
+        XCTAssertEqual(moonRows.map(\.id), ["latency", "controllers", "reports"])
+    }
+
+    func testFoundUnpairedPcDisablesBindControllerAndEditAddress() {
+        let pad = ControllerSlot(id: "pad-1", name: "DualSense")
+        let discovered = ConnectionSummary(
+            id: "mid:new-pc",
+            name: "New PC",
+            address: "192.0.2.50",
+            live: .found,
+            boundSlotId: nil,
+            kind: .satellite
+        )
+        let state = pcDetailPageState(
+            PcDetailInputs(connectionId: discovered.id, connections: [discovered], slots: [pad], connectionsFacts: ConnectionsFacts())
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded PC detail")
+        }
+        XCTAssertFalse(detail.canBindController, "unpaired .found PCs must not expose + Bind a controller")
+        XCTAssertFalse(detail.canEditAddress)
+    }
+
+    func testBackendUnavailableSurfacesWarningOnPcCardAndPcDetailWhileHealthyIdleStaysCalm() {
+        let healthyIdle = ConnectionSummary(
+            id: "sat-idle",
+            name: "Healthy PC",
+            live: .connected,
+            boundSlotId: nil,
+            backendUnavailable: false
+        )
+        let healthyCard = homePcCardModel(healthyIdle, slots: [], pairingInFlight: false, words: .app)
+        XCTAssertEqual(healthyCard.visual.statusTone, DishTheme.success)
+        XCTAssertEqual(healthyCard.visual.sessionLabel, L10n.app.session)
+        XCTAssertEqual(healthyCard.visual.sessionValue, L10n.app.online)
+        let healthyState = pcDetailPageState(
+            PcDetailInputs(connectionId: healthyIdle.id, connections: [healthyIdle], slots: [], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(healthyDetail) = healthyState else {
+            return XCTFail("expected loaded healthy PC detail")
+        }
+        XCTAssertNil(healthyDetail.capabilities.backendLabel)
+
+        let broken = ConnectionSummary(
+            id: "sat-broken",
+            name: "No Driver PC",
+            live: .connected,
+            boundSlotId: nil,
+            backendUnavailable: true
+        )
+        let brokenCard = homePcCardModel(broken, slots: [], pairingInFlight: false, words: .app)
+        XCTAssertEqual(brokenCard.visual.statusTone, DishTheme.warning)
+        XCTAssertEqual(brokenCard.visual.sessionLabel, L10n.app.virtualControllers)
+        XCTAssertEqual(brokenCard.visual.sessionValue, L10n.app.unavailableLabel)
+        XCTAssertEqual(brokenCard.visual.sessionTone, DishTheme.warning)
+        let brokenState = pcDetailPageState(
+            PcDetailInputs(connectionId: broken.id, connections: [broken], slots: [], connectionsFacts: ConnectionsFacts()),
+            words: .app
+        )
+        guard case let .loaded(brokenDetail) = brokenState else {
+            return XCTFail("expected loaded unavailable PC detail")
+        }
+        XCTAssertEqual(brokenDetail.capabilities.backendLabel, L10n.app.virtualControllers)
+        XCTAssertEqual(brokenDetail.capabilities.backendValue, L10n.app.unavailableLabel)
+        XCTAssertEqual(brokenDetail.capabilities.backendTone, DishTheme.warning)
+    }
 }

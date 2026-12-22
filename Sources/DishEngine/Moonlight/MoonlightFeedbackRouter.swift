@@ -67,11 +67,12 @@ final class MoonlightFeedbackRouter {
             rumble(link, controller: controller) { $0.withTriggers(left: left, right: right) }
         case let .rgbLed(controller, red, green, blue):
             let command = LightbarCommand(controllerIndex: UInt8(truncatingIfNeeded: controller), r: red, g: green, b: blue)
-            guard let slotId = link.slot(forController: controller),
-                  ReturnPathRouting.shouldApply(lightbar: command, flags: gate.snapshot()) else
-            {
-                return
+            guard let slotId = link.slot(forController: controller) else { return }
+            var flags = gate.snapshot()
+            if let route = table.get(slotId) {
+                flags.lightbar = flags.lightbar && route.flags.lightbar
             }
+            guard ReturnPathRouting.shouldApply(lightbar: command, flags: flags) else { return }
             Task { @MainActor in self.actuators.lightbar(slotId, red, green, blue) }
         case .motionRequest, .termination, .unknown:
             break

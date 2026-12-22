@@ -13,8 +13,12 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
     var protocolVersion = ProtocolConstants.protocolVersionWhenAbsent
     var serverVersion = ""
     var maxControllers = ProtocolConstants.maxControllersPerConnection
-    /// The preferred backend is up enough to accept controllers.
-    var backendAvailable = false
+    /// Preferred backend identifier when the server emitted a `backend` block
+    /// (e.g. `"vigembus"`, `"uinput"`, `"mac_hid"`, or `"none"` on an unentitled
+    /// macOS stub); empty when a legacy satellite omitted the block.
+    var backendId = ""
+    /// Whether the preferred backend can accept controllers, when reported.
+    var backendAvailable: Bool?
     /// The motion backend works right now.
     var motionAvailable = false
     var host = ServerHostFeatures()
@@ -36,6 +40,11 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
         case protocolVersion, serverVersion, maxControllers, backend, backends, motion, host, controllerAudio
     }
 
+    private struct BackendBlock: Decodable {
+        var id: String?
+        var available: Bool?
+    }
+
     private struct Availability: Decodable {
         var available: Bool?
     }
@@ -52,7 +61,9 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
         serverVersion = try container.decodeIfPresent(String.self, forKey: .serverVersion) ?? ""
         maxControllers = try container.decodeIfPresent(Int.self, forKey: .maxControllers)
             ?? ProtocolConstants.maxControllersPerConnection
-        backendAvailable = try container.decodeIfPresent(Availability.self, forKey: .backend)?.available ?? false
+        let backend = try container.decodeIfPresent(BackendBlock.self, forKey: .backend)
+        backendId = backend?.id ?? ""
+        backendAvailable = backend?.available
         motionAvailable = try container.decodeIfPresent(Availability.self, forKey: .motion)?.available ?? false
         host = try container.decodeIfPresent(ServerHostFeatures.self, forKey: .host) ?? ServerHostFeatures()
         let audio = try container.decodeIfPresent(ServerControllerAudio.self, forKey: .controllerAudio)
@@ -61,6 +72,11 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
         let backends = (try? container.decodeIfPresent([BackendRow].self, forKey: .backends)) ?? []
         anyBackendAudio = backends.contains { ($0.available ?? false) && ($0.audio ?? false) }
         backendRows = try? container.decodeIfPresent(JSONValue.self, forKey: .backends)
+    }
+
+    /// A partial or legacy document leaves the preferred backend unknown.
+    var capabilitiesBackendAvailable: Bool? {
+        backendId.isEmpty ? nil : backendAvailable
     }
 
     /// What the host will carry of the pad's audio, folded as the fleet

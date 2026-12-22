@@ -215,7 +215,7 @@ struct DishApp: App {
     }
 
     private func finishDeepLinkNavigation(_ request: ExternalRequest) {
-        let slotIds = Set(model.slots.map(\.id))
+        let slotIds = Set((model.slots + model.offlineSlots).map(\.id))
         let connectionIds = Set((model.connections + model.discoveredConnections).map(\.id))
         let resolved = resolveDeepLinkRequest(request, knownSlotIds: slotIds, knownConnectionIds: connectionIds)
         show(resolved.request)

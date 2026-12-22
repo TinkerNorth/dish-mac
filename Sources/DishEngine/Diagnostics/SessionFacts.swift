@@ -23,6 +23,9 @@ package struct HostSessionFacts: Equatable {
     package let hostBitmap: UInt16?
     package let confirmedBitmap: UInt16
     package let backendAvailable: Bool?
+    /// Capabilities probe (or `.backendUnavailable` apply denial) verdict;
+    /// `nil` for unread or legacy satellites.
+    package let capabilitiesBackendAvailable: Bool?
     package let activeControllers: Int?
     package let missedAcks: Int
     package let mouseControlGranted: Bool
@@ -32,7 +35,8 @@ package struct HostSessionFacts: Equatable {
 
     package init(
         id: String, live: Bool, offeredProtocol: Int, settledProtocol: Int, compat: ProtocolCompat, appliedEpoch: Int,
-        hostEpoch: Int?, hostBitmap: UInt16?, confirmedBitmap: UInt16, backendAvailable: Bool?, activeControllers: Int?,
+        hostEpoch: Int?, hostBitmap: UInt16?, confirmedBitmap: UInt16, backendAvailable: Bool?,
+        capabilitiesBackendAvailable: Bool? = nil, activeControllers: Int?,
         missedAcks: Int, mouseControlGranted: Bool, latency: LatencySummary, audio: HostAudioVerdict = .none
     ) {
         self.id = id
@@ -45,6 +49,7 @@ package struct HostSessionFacts: Equatable {
         self.hostBitmap = hostBitmap
         self.confirmedBitmap = confirmedBitmap
         self.backendAvailable = backendAvailable
+        self.capabilitiesBackendAvailable = capabilitiesBackendAvailable
         self.activeControllers = activeControllers
         self.missedAcks = missedAcks
         self.mouseControlGranted = mouseControlGranted
@@ -88,6 +93,7 @@ package func hostSessionFacts(of conn: WifiConnection) -> HostSessionFacts {
         hostBitmap: ack?.bitmap,
         confirmedBitmap: confirmed,
         backendAvailable: ack?.backendAvailable,
+        capabilitiesBackendAvailable: conn.capabilitiesBackendAvailable,
         activeControllers: ack.map { Int($0.activeCount) },
         missedAcks: conn.client?.missedAcks.get() ?? 0,
         mouseControlGranted: conn.mouseControlGranted,

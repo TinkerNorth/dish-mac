@@ -86,6 +86,8 @@ package final class WifiConnection: Identifiable {
         isRegisteringSubject.eraseToAnyPublisher()
     }
 
+    /// One local lifetime from linking to teardown. The host can reuse its connection id.
+    private(set) var localSessionId: UUID?
     private(set) var connectionId: String?
     /// Written on the main actor, read on the controller callback threads.
     let clientRef = ClientRef()
@@ -112,6 +114,7 @@ package final class WifiConnection: Identifiable {
     /// The controller indices whose descriptor changed while live and wait
     /// for the manager's per-slot PUT or DELETE.
     private var pendingIndices: Set<Int> = []
+    @ObservationIgnored var slotRequests: [Int: SubmittedSlot] = [:]
 
     /// What the last negotiation said about the satellite's version.
     private(set) var protocolCompat: ProtocolCompat = .unknown {
@@ -161,6 +164,16 @@ package final class WifiConnection: Identifiable {
     /// What the satellite will carry of the pad's audio, from its probe at
     /// session open; nothing until then.
     var hostAudio = HostAudioVerdict.none {
+        didSet { emitStructuralChange() }
+    }
+
+    /// Backend availability reported by the capabilities probe (`nil` for
+    /// unread or legacy satellites); cleared on session teardown.
+    var probedBackendAvailable: Bool?
+    /// True once a slot apply in this session returned `.backendUnavailable`.
+    var backendApplyUnavailable = false
+    /// Derived backend-unavailability flag for structural UI summaries.
+    var backendUnavailable = false {
         didSet { emitStructuralChange() }
     }
 
@@ -217,9 +230,11 @@ package final class WifiConnection: Identifiable {
             return
         }
         withCoalescedChange {
+            localSessionId = localSessionId ?? UUID()
             lastCloseReason = nil
             pcBusy = false
             identityChanged = false
+            resetBackendState()
             state = .linking
         }
     }
@@ -308,6 +323,7 @@ package final class WifiConnection: Identifiable {
             rekeyRequested = false
             latencyOneWayMs = nil
             latencySamples = 0
+            refreshBackendUnavailable()
         }
         if hadLatency {
             telemetryChanged.send()
@@ -316,7 +332,8 @@ package final class WifiConnection: Identifiable {
         client.startReceiveLoop()
         client.startHeartbeat()
         startAliveTick()
-        convergeSlotAttachedWhileLinking()
+        // A slot attached while linking missed the PUT's descriptor snapshot.
+        convergeIndices(slotTable.unappliedIndices)
     }
 
     private func installClientHandlers(_ client: SatelliteClient) {
@@ -346,11 +363,6 @@ package final class WifiConnection: Identifiable {
         }
     }
 
-    /// A slot attached while linking missed the PUT's descriptor snapshot.
-    private func convergeSlotAttachedWhileLinking() {
-        convergeIndices(slotTable.unappliedIndices)
-    }
-
     enum TickOutcome {
         case running
         case sessionEnded
@@ -368,7 +380,7 @@ package final class WifiConnection: Identifiable {
 
     private func teardown(parkedOn endState: SessionState) {
         let existing = clientRef.get()
-        let nothingToTearDown = state == .idle && existing == nil && endState == .idle
+        let nothingToTearDown = state == .idle && existing == nil && endState == .idle && !hasBackendState
         if nothingToTearDown {
             return
         }
@@ -380,11 +392,13 @@ package final class WifiConnection: Identifiable {
         onClientChanged?()
         withCoalescedChange {
             isRegisteringController = false
+            localSessionId = nil
             connectionId = nil
             lastHeartbeatAck = nil
             lastAppliedEpoch = -1
             reconcileInFlight = false
             pendingIndices = []
+            slotRequests = [:]
             slotTable.clearApplied()
             slotTable.hostAudio = .none
             mouseControlGranted = false
@@ -392,6 +406,7 @@ package final class WifiConnection: Identifiable {
             pointerRefused = false
             otherSlots = 0
             hostAudio = .none
+            resetBackendState()
             hooks = SessionHooks()
             latencyOneWayMs = nil
             latencySamples = 0
@@ -468,6 +483,7 @@ extension WifiConnection {
     private func tickSnapshotsAndRekey(_ live: SatelliteClient) {
         let ack = live.heartbeatAckSnapshot()
         lastHeartbeatAck = ack
+        refreshBackendUnavailable()
         let nextOther = ack?.otherSlots ?? 0
         if nextOther != otherSlots {
             otherSlots = nextOther
@@ -480,19 +496,5 @@ extension WifiConnection {
         if !needsRekey {
             rekeyRequested = false
         }
-    }
-}
-
-/// Lock-guarded holder for the live client: written on the main actor,
-/// read on the controller callback threads.
-final class ClientRef: Sendable {
-    private let box = LockedBox<SatelliteClient?>(nil, name: "connection.client")
-
-    func get() -> SatelliteClient? {
-        box.get()
-    }
-
-    func set(_ newValue: SatelliteClient?) {
-        box.set(newValue)
     }
 }

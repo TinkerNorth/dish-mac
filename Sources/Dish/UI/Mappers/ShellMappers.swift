@@ -55,6 +55,14 @@ struct StreamingPillState: Equatable {
     var singleSessionId: String?
 }
 
+/// Calm `N-1` readiness pill shown in the shell header (idle PCs ready) or above
+/// Home's `Bindings` section (unbound controllers ready to bind, D-88).
+struct ReadinessPillState: Equatable {
+    let text: String
+    let help: String
+    let dotColor: Color
+}
+
 /// The app-wide microphone chip.
 struct MicChipState: Equatable {
     let text: String
@@ -83,6 +91,7 @@ struct ShellState: Equatable {
     let subtitle: String
     let showsBack: Bool
     let pill: StreamingPillState?
+    let pcReadinessPill: ReadinessPillState?
     let mic: MicChipState?
     let subline: ShellSubline
     let customConnection: CustomConnectionSheetState
@@ -116,6 +125,8 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
     let top: [Destination] = [.home, .controllers, .connections]
     let footer: [Destination] = [.settings]
     let subline = shellSubline(navigation, connections: inputs.connections, words: words)
+    let pill = streamingPill(wake: inputs.chrome.wake, connections: inputs.connections, slots: inputs.slots, words: words)
+    let readyPill = pill == nil ? shellPcReadinessPill(connections: inputs.connections, words: words) : nil
     return ShellState(
         top: top.map { railItem($0, navigation: navigation, badge: nil, words: words) },
         setUp: words.setUp,
@@ -126,7 +137,8 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
         title: pageTitle(navigation, words: words),
         subtitle: shellSubtitle(from: subline),
         showsBack: !navigation.path.isEmpty,
-        pill: streamingPill(wake: inputs.chrome.wake, connections: inputs.connections, slots: inputs.slots, words: words),
+        pill: pill,
+        pcReadinessPill: readyPill,
         mic: shellMicChip(inputs.mic, words: words),
         subline: subline,
         customConnection: inputs.customConnection
@@ -201,6 +213,7 @@ func pushedPageTitle(_ page: Page, words: L10n = .app) -> String {
     case .crashReport: words.crashReport
     case .licenses: words.openSourceLicenses
     case .controller: words.controllerDetails
+    case .editBinding: words.editBinding
     case .pcDetail: words.pcDetails
     case .deadZones: words.deadZonesAndMotion
     case .setup: words.setUpDish
@@ -233,7 +246,7 @@ func streamingPill(
     slots: [ControllerSlot] = [],
     words: L10n = .app
 ) -> StreamingPillState? {
-    let active = activeSessions(connections: connections, slots: slots)
+    let active = activeSessions(connections: connections, slots: slots).filter(showsInStreamingPill)
     guard !active.isEmpty || wake.streamingSlotCount > 0 else { return nil }
     let sorted = active.sorted(by: worstSessionFirst)
     let trouble = sorted.filter { $0.live == .unstable || $0.live == .connecting }
@@ -262,6 +275,11 @@ func streamingPill(
         rows: rows,
         singleSessionId: active.count == 1 ? active.first?.id : nil
     )
+}
+
+private func showsInStreamingPill(_ session: ConnectionSummary) -> Bool {
+    guard session.kind == .satellite, session.live == .connected else { return true }
+    return !session.boundSlotIds.isEmpty
 }
 
 /// Enriches a structural `StreamingPillState` with 1 Hz latency telemetry inside
@@ -452,8 +470,18 @@ func shellSubline(_ navigation: NavigationState, connections: [ConnectionSummary
     case .setup: return .note(words.nothingIsChangedUntilTheLastStep)
     case .help: return .note(words.helpSubline)
     case .support: return .note(words.donationsKeepItFree)
-    case .diagnostics, .inspector, .crashReport, .controller, .pcDetail,
+    case .diagnostics, .inspector, .crashReport, .controller, .editBinding, .pcDetail,
          .deadZones, .checkButtons, .helpSupport, .supportReport, nil:
         return status
     }
+}
+
+/// Calm idle (`S0`) header pill naming ready PCs (`Ready · Den PC` or `2 PCs ready`, D-88).
+func shellPcReadinessPill(connections: [ConnectionSummary], words: L10n = .app) -> ReadinessPillState? {
+    let ready = connections.filter { $0.live == .ready || $0.live == .connected }
+    guard !ready.isEmpty else { return nil }
+    let text = ready.count == 1
+        ? words.readySinglePc(connectionTitle(ready[0]))
+        : words.nPcsReady(ready.count)
+    return ReadinessPillState(text: text, help: words.connections, dotColor: DishTheme.success)
 }

@@ -56,20 +56,25 @@ final class MapperScalingPerfTests: XCTestCase {
         let fleet = makeFleet(pairedCount: 60, discoveredCount: 60, slotCount: 24)
         var facts = ConnectionsFacts()
         facts.localNetworkPrimed = true
+        let boundSlots = fleet.slots.enumerated().map { index, slot -> ControllerSlot in
+            var copy = slot
+            if index < 12 {
+                copy.boundConnectionId = fleet.paired[index].id
+                copy.boundStatus = fleet.paired[index]
+            }
+            return copy
+        }
 
         let home = homePageState(HomeInputs(
-            slots: fleet.slots,
-            connections: fleet.paired,
-            discovered: fleet.discovered,
-            connectionsFacts: facts
+            slots: boundSlots,
+            connections: fleet.paired
         ))
-        XCTAssertEqual(home.controllers.count, 24)
-        XCTAssertEqual(home.pcs.count, 120)
-        XCTAssertEqual(home.pcs[0].boundSlotNames, ["Controller 0"])
+        XCTAssertEqual(home.bindings.count, 12)
+        XCTAssertEqual(home.readyControllersPill?.text, L10n.app.nControllersReadyToBind(12))
 
         let all = connectionsPageState(ConnectionsInputs(
             connections: fleet.paired,
-            slots: fleet.slots,
+            slots: boundSlots,
             facts: facts,
             openPairing: nil,
             discoveredConnections: fleet.discovered

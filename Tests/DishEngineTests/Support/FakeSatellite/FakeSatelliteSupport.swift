@@ -216,8 +216,7 @@ final class FakeSatelliteStore {
         var settledProtocolVersion = 1
         /// Every offer the range refused, in order.
         var rejectedOffers: [Int] = []
-        var holdNextSessionPut = false
-        var heldSessionPuts = 0
+        var holdNextPut: FakeSatellite.PutTarget?
         var holdNextPair = false
         var heldPairs = 0
         var shuttingDown = false
@@ -234,6 +233,10 @@ final class FakeSatelliteStore {
         var stallConnectionDiagnostics = false
         /// What the capabilities probe names as the satellite's version.
         var serverVersion = "1.6.0"
+        /// Optional raw JSON override for `GET /api/server/capabilities`.
+        var capabilitiesJSONOverride: String?
+        /// When true, `GET /api/server/capabilities` answers HTTP 500 with an empty body.
+        var failCapabilities = false
         // Records.
         var sessionPuts: [[String: Any]] = []
         var reconcileGets: [String] = []

@@ -129,6 +129,8 @@ package struct ControllerSlot: Identifiable, Hashable {
     package var trackpads = SteamTrackpads.none
     /// The pad's family, the word the Controllers card shows for its link.
     package var family = PadFamily.other
+    /// Whether the physical controller is attached right now (false for remembered offline controllers).
+    package var isConnected = true
 
     package init(
         id: String,
@@ -145,7 +147,8 @@ package struct ControllerSlot: Identifiable, Hashable {
         audioRoute: AudioRouteVerdict? = nil,
         audio: ControllerAudioState? = nil,
         micMuted: Bool = false,
-        family: PadFamily = .other
+        family: PadFamily = .other,
+        isConnected: Bool = true
     ) {
         self.id = id
         self.name = name
@@ -162,5 +165,6 @@ package struct ControllerSlot: Identifiable, Hashable {
         self.audio = audio
         self.micMuted = micMuted
         self.family = family
+        self.isConnected = isConnected
     }
 }

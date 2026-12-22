@@ -42,9 +42,14 @@ struct FeedbackRoutes {
         route.pad.post(rumble: command)
     }
 
-    /// The light bar is the global switch.
+    /// The light bar obeys both the global master switch and the controller's own switch.
     func lightbar(_ command: LightbarCommand) {
-        guard ReturnPathRouting.shouldApply(lightbar: command, flags: global), let route = route(command.controllerIndex) else { return }
+        guard ReturnPathRouting.shouldApply(lightbar: command, flags: global),
+              let route = route(command.controllerIndex),
+              ReturnPathRouting.shouldApply(lightbar: command, flags: route.flags) else
+        {
+            return
+        }
         route.pad.post(lightbar: command)
     }
 

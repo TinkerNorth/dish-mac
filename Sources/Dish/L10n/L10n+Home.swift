@@ -23,10 +23,6 @@ extension L10n {
         catalog.text("Edit ›")
     }
 
-    var configureBinding: String {
-        catalog.text("Configure binding")
-    }
-
     var unboundTitle: String {
         catalog.text("Unbound")
     }

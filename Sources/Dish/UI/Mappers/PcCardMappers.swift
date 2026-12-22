@@ -383,6 +383,17 @@ private func connectingLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) 
 
 private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis {
     let status = summary.boundSlotIds.isEmpty ? words.online : words.streaming
+    if summary.backendUnavailable {
+        return PcCardDiagnosis(
+            statusText: status,
+            statusTone: DishTheme.warning,
+            action: nil,
+            secondLabel: words.virtualControllers,
+            secondValue: words.unavailableLabel,
+            secondTone: DishTheme.warning,
+            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
+        )
+    }
     if summary.mouseControlDenyReason == ProtocolConstants.hostDenyDisabledByHost {
         return PcCardDiagnosis(
             statusText: status,

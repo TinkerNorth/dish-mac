@@ -17,12 +17,12 @@ import XCTest
 @MainActor
 final class WifiConnectionManagerDataPlaneTests: XCTestCase {
 
-    private var satellite: FakeSatellite!
+    private(set) var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
     private var defaultsName: String!
     private var store: ConnectionStore!
-    private var manager: WifiConnectionManager!
+    private(set) var manager: WifiConnectionManager!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -48,7 +48,7 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private var server: DiscoveredServer {
+    var server: DiscoveredServer {
         DiscoveredServer(
             name: "Fake",
             ip: "127.0.0.1",
@@ -74,7 +74,7 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
     }
 
     @discardableResult
-    private func connectAndAwaitLive() async throws -> WifiConnection {
+    func connectAndAwaitLive() async throws -> WifiConnection {
         manager.connect(to: server)
         let live = await waitUntil { self.manager.get(self.server.id)?.state == .live }
         XCTAssertTrue(live, "keyed connect must reach .live")
@@ -213,9 +213,9 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
 
         // Park the re-key PUT's response in flight: the server already
         // processed it; only the client-side continuation is late.
-        satellite.holdNextSessionPut = true
+        satellite.holdNextPut = .session
         let rekey = Task { await self.manager.rekeySession(conn) }
-        let parked = await waitUntil { self.satellite.heldSessionPutCount >= 1 }
+        let parked = await waitUntil { self.satellite.isPutHeld }
         XCTAssertTrue(parked, "the re-key PUT must reach the server and park")
 
         // Death + reconnect while the result is in flight: the session now
@@ -231,7 +231,7 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
         XCTAssertTrue(applied)
         let epochBefore = conn.lastAppliedEpoch
 
-        XCTAssertTrue(satellite.releaseHeldSessionPut())
+        XCTAssertTrue(satellite.releaseHeldPut())
         _ = await rekey.value
 
         // The stale snapshot must be dropped whole: no epoch rollback onto
@@ -326,5 +326,172 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
         conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
         let healed = await waitUntil { self.satellite.appliedControllers.count == 1 }
         XCTAssertTrue(healed)
+    }
+}
+
+extension WifiConnectionManagerDataPlaneTests {
+
+    func testLateOpenCannotPublishDenialToReplacement() async throws {
+        let conn = manager.pooledConnection(for: server)
+        conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
+        conn.markConnecting()
+        satellite.holdNextPut = .session
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        let opening = Task { await self.manager.openSession(conn: conn, server: self.server, intent: .userInitiated) }
+        await waitForHeldPut()
+
+        manager.disconnect(id: server.id)
+        satellite.controllerApplyFailure = nil
+        let replacement = try await connectAndAwaitLive()
+        XCTAssertTrue(replacement.isSlotApplied("slot-a"))
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await opening.value
+        XCTAssertFalse(replacement.backendApplyUnavailable)
+        XCTAssertFalse(replacement.backendUnavailable)
+    }
+
+    func testRekeyRecordsBackendDenialAndRecoveryForCurrentSlots() async throws {
+        let conn = manager.pooledConnection(for: server)
+        conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
+        try await connectAndAwaitLive()
+        XCTAssertTrue(conn.isSlotApplied("slot-a"))
+        var failures: [String] = []
+        var bag = Set<AnyCancellable>()
+        manager.slotRegistrationFailed.sink { failures.append($0) }.store(in: &bag)
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+
+        await manager.rekeySession(conn)
+        XCTAssertTrue(conn.backendApplyUnavailable)
+        XCTAssertTrue(conn.backendUnavailable)
+        XCTAssertTrue(failures.isEmpty, "a background refresh must not roll back a binding")
+
+        satellite.controllerApplyFailure = nil
+        await manager.rekeySession(conn)
+        XCTAssertFalse(conn.backendApplyUnavailable)
+        XCTAssertFalse(conn.backendUnavailable)
+        XCTAssertTrue(conn.isSlotApplied("slot-a"))
+    }
+
+    func testRekeyIgnoresDenialForAReusedIndex() async throws {
+        let conn = try await connectAndAwaitLive()
+        conn.onTopologyChanged = nil
+        conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
+        let index = try XCTUnwrap(conn.controllerIndex(of: "slot-a"))
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        let rekey = await holdRekey(on: conn)
+        conn.detachSlot("slot-a")
+        conn.attachSlot("slot-b", controllerType: 0, capabilities: .none)
+        XCTAssertEqual(conn.controllerIndex(of: "slot-b"), index)
+
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await rekey.value
+        XCTAssertFalse(conn.backendUnavailable)
+        XCTAssertFalse(conn.isSlotApplied("slot-b"))
+    }
+
+    func testRekeyCompletesOnlyPendingRegistrationsOnce() async throws {
+        let conn = manager.pooledConnection(for: server)
+        conn.attachSlot("slot-b", controllerType: 0, capabilities: .none)
+        try await connectAndAwaitLive()
+        for count in 1 ... 2 {
+            let put = await holdSlotDenial(on: conn)
+            await manager.rekeySession(conn)
+            XCTAssertTrue(conn.isSlotApplied("slot-a"))
+            XCTAssertEqual(conn.slotTable.applyCount(of: "slot-a"), count)
+            XCTAssertTrue(satellite.releaseHeldPut())
+            await put.value
+            XCTAssertFalse(conn.backendUnavailable)
+            XCTAssertEqual(conn.slotTable.applyCount(of: "slot-a"), count)
+            XCTAssertEqual(conn.slotTable.applyCount(of: "slot-b"), 1)
+        }
+    }
+
+    func testRekeyRefusalEndsPendingRegistrationOnlyOnce() async throws {
+        let conn = try await connectAndAwaitLive()
+        let put = await holdSlotDenial(on: conn)
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        var failures: [String] = []
+        var bag = Set<AnyCancellable>()
+        manager.slotRegistrationFailed.sink { failures.append($0) }.store(in: &bag)
+        await manager.rekeySession(conn)
+        XCTAssertEqual(failures, ["slot-a"])
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await put.value
+        XCTAssertEqual(failures, ["slot-a"])
+        XCTAssertTrue(conn.backendUnavailable)
+    }
+
+    func holdSlotDenial(on conn: WifiConnection) async -> Task<Void, Never> {
+        conn.onTopologyChanged = nil
+        satellite.holdNextPut = .controller
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
+        let put = Task { await self.manager.syncSlots(conn) }
+        await waitForHeldPut()
+        satellite.controllerApplyFailure = nil
+        return put
+    }
+
+    func waitForHeldPut() async {
+        let parked = await waitUntil { self.satellite.isPutHeld }
+        XCTAssertTrue(parked)
+    }
+
+    func testLateSlotDenialCannotRestoreBackendStateAfterDisconnect() async throws {
+        let conn = try await connectAndAwaitLive()
+        let put = await holdSlotDenial(on: conn)
+        manager.disconnect(id: server.id)
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await put.value
+
+        XCTAssertEqual(conn.state, .idle)
+        XCTAssertFalse(conn.hasBackendState)
+    }
+
+    func testLateSlotDenialCannotPoisonAReplacementSessionWithTheSameId() async throws {
+        let conn = try await connectAndAwaitLive()
+        let oldClient = try XCTUnwrap(conn.client)
+        let oldId = try XCTUnwrap(conn.connectionId)
+        let put = await holdSlotDenial(on: conn)
+        conn.markDisconnected()
+        let replacement = try await connectAndAwaitLive()
+        XCTAssertTrue(conn === replacement)
+        XCTAssertTrue(oldClient !== conn.client)
+        XCTAssertEqual(oldId, conn.connectionId)
+        XCTAssertTrue(conn.isSlotApplied("slot-a"))
+
+        conn.setSlotSyncInFlight(true)
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await put.value
+        XCTAssertTrue(conn.isRegisteringController)
+        XCTAssertFalse(conn.backendApplyUnavailable)
+        XCTAssertFalse(conn.backendUnavailable)
+        XCTAssertEqual(conn.capabilitiesBackendAvailable, true)
+    }
+
+    func testLateSlotDenialDoesNotFollowAReusedControllerIndex() async throws {
+        let conn = try await connectAndAwaitLive()
+        let put = await holdSlotDenial(on: conn)
+        let index = try XCTUnwrap(conn.controllerIndex(of: "slot-a"))
+        conn.detachSlot("slot-a")
+        conn.attachSlot("slot-b", controllerType: 0, capabilities: .none)
+        XCTAssertEqual(conn.controllerIndex(of: "slot-b"), index)
+
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await put.value
+        XCTAssertFalse(conn.backendApplyUnavailable)
+        XCTAssertFalse(conn.backendUnavailable)
+    }
+
+    func testLateSlotDenialDoesNotOverrideAChangedDescriptor() async throws {
+        let conn = try await connectAndAwaitLive()
+        let put = await holdSlotDenial(on: conn)
+        let original = try XCTUnwrap(conn.descriptor(for: "slot-a"))
+        conn.setControllerType(Int(original.type) + 1, for: "slot-a")
+        XCTAssertNotEqual(conn.descriptor(for: "slot-a"), original)
+
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await put.value
+        XCTAssertFalse(conn.backendUnavailable)
     }
 }

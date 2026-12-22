@@ -64,4 +64,19 @@ package final class SlotApplyStore: StateSource<[SlotKey: SlotApplyAnswer]> {
             return next
         }
     }
+
+    /// Address edits that migrate a connection ID preserve last apply verdicts.
+    package func migrateConnection(from oldConnectionId: String, to newConnectionId: String) {
+        guard oldConnectionId != newConnectionId else { return }
+        updateState { current in
+            let matching = current.filter { $0.key.connectionId == oldConnectionId }
+            guard !matching.isEmpty else { return current }
+            var next = current
+            for (key, answer) in matching {
+                next.removeValue(forKey: key)
+                next[SlotKey(connectionId: newConnectionId, slotId: key.slotId)] = answer
+            }
+            return next
+        }
+    }
 }

@@ -11,10 +11,28 @@ import Foundation
 package struct HostLiveTelemetry: Equatable, Sendable {
     package var latencyMs: Double?
     package var retryInSeconds: Int?
+    package var p99LatencyMs: Double?
+    package var settledProtocolVersion: Int?
+    package var activeControllers: Int?
+    package var missedAcks: Int?
+    package var moonlightReportsSent: Int?
 
-    package init(latencyMs: Double? = nil, retryInSeconds: Int? = nil) {
+    package init(
+        latencyMs: Double? = nil,
+        retryInSeconds: Int? = nil,
+        p99LatencyMs: Double? = nil,
+        settledProtocolVersion: Int? = nil,
+        activeControllers: Int? = nil,
+        missedAcks: Int? = nil,
+        moonlightReportsSent: Int? = nil
+    ) {
         self.latencyMs = latencyMs
         self.retryInSeconds = retryInSeconds
+        self.p99LatencyMs = p99LatencyMs
+        self.settledProtocolVersion = settledProtocolVersion
+        self.activeControllers = activeControllers
+        self.missedAcks = missedAcks
+        self.moonlightReportsSent = moonlightReportsSent
     }
 }
 
@@ -71,7 +89,19 @@ final class HostTelemetryStore: StateSource<[String: HostLiveTelemetry]> {
             if retry != nil {
                 needsPolling = true
             }
-            if latency != nil || retry != nil {
+            if conn.hasLiveSession {
+                let summary = conn.client?.latencySummary()
+                let p99 = summary?.p99RttMs.map { (($0 / 2.0) * 10).rounded() / 10 }
+                let missed = conn.client?.missedAcks.get()
+                next[id] = HostLiveTelemetry(
+                    latencyMs: latency,
+                    retryInSeconds: retry,
+                    p99LatencyMs: p99,
+                    settledProtocolVersion: conn.settledProtocolVersion,
+                    activeControllers: conn.slotTable.boundSlotIds.count,
+                    missedAcks: missed
+                )
+            } else if latency != nil || retry != nil {
                 next[id] = HostLiveTelemetry(latencyMs: latency, retryInSeconds: retry)
             }
         }
@@ -79,9 +109,14 @@ final class HostTelemetryStore: StateSource<[String: HostLiveTelemetry]> {
         if let moonlight {
             for (id, conn) in moonlight.connections where conn.isStreaming {
                 needsPolling = true
-                if let rtt = conn.controlRoundTripMs {
-                    next[id] = HostLiveTelemetry(latencyMs: Double(rtt) / 2, retryInSeconds: nil)
-                }
+                let latency = conn.controlRoundTripMs.map { Double($0) / 2 }
+                let reports = conn.pads.reduce(0) { $0 + conn.link.reportsSent(for: $1.number) }
+                next[id] = HostLiveTelemetry(
+                    latencyMs: latency,
+                    retryInSeconds: nil,
+                    activeControllers: conn.padCount,
+                    moonlightReportsSent: reports
+                )
             }
         }
 

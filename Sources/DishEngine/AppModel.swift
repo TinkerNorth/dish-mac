@@ -68,6 +68,9 @@ package final class AppModel {
         didSet { slotsSubject.send(slots) }
     }
 
+    /// Remembered controllers that are not currently attached (for C15 / B12 cards).
+    package internal(set) var offlineSlots: [ControllerSlot] = []
+
     package private(set) var connections: [ConnectionSummary] = []
     package internal(set) var discoveredConnections: [ConnectionSummary] = []
     /// Each bound slot's switches in force: the store's, with a Steam
@@ -169,6 +172,7 @@ package final class AppModel {
     @ObservationIgnored var activeDiscoverySurfaces: Set<DiscoverySurface> = []
     @ObservationIgnored var localNetworkRecheckTask: Task<Void, Never>?
     @ObservationIgnored var customConnectionTask: Task<CustomConnectionOutcome, Never>?
+    @ObservationIgnored var editAddressTask: Task<EditAddressResult, Never>?
     @ObservationIgnored var customConnectionAttemptId: UUID?
     @ObservationIgnored var applyResendTask: Task<Void, Never>?
     @ObservationIgnored var cancellables = Set<AnyCancellable>()
@@ -467,6 +471,14 @@ extension AppModel {
         let nextSlots = composeSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: facts)
         if slots != nextSlots {
             slots = nextSlots
+        }
+        let nextOffline = composeOfflineSlots(
+            connectedIds: Set(gcSlots.map(\.id)),
+            connections: connections,
+            facts: facts
+        )
+        if offlineSlots != nextOffline {
+            offlineSlots = nextOffline
         }
         if self.connections != connections {
             self.connections = connections

@@ -16,7 +16,8 @@ final class DiagnosticsMappersTests: XCTestCase {
     }
 
     private func liveFacts(
-        hostEpoch: Int? = 4, hostBitmap: UInt16? = 0b1, backend: Bool? = true, active: Int? = 1,
+        hostEpoch: Int? = 4, hostBitmap: UInt16? = 0b1, backend: Bool? = true,
+        capabilitiesBackend: Bool? = true, active: Int? = 1,
         latency: LatencySummary = LatencySummary(p50RttMs: nil, p99RttMs: nil, samples: 0, capacity: 64)
     ) -> HostSessionFacts {
         HostSessionFacts(
@@ -30,6 +31,7 @@ final class DiagnosticsMappersTests: XCTestCase {
             hostBitmap: hostBitmap,
             confirmedBitmap: 0b1,
             backendAvailable: backend,
+            capabilitiesBackendAvailable: capabilitiesBackend,
             activeControllers: active,
             missedAcks: 0,
             mouseControlGranted: false,
@@ -73,10 +75,21 @@ final class DiagnosticsMappersTests: XCTestCase {
     }
 
     func testBeforeTheFirstAckTheHostSaysSo() {
-        let facts = liveFacts(hostEpoch: nil, hostBitmap: nil, backend: nil, active: nil)
+        let facts = liveFacts(hostEpoch: nil, hostBitmap: nil, backend: nil, capabilitiesBackend: nil, active: nil)
         XCTAssertEqual(epochText(facts), "applied: 4 · waiting for the first heartbeat")
         XCTAssertEqual(controllersText(facts), "confirmed: 0 · waiting for the first heartbeat")
         XCTAssertEqual(backendText(facts), "unknown")
+    }
+
+    func testBackendTextCoversIdleActiveMissingDriverStubCrashLegacyAndPreAck() {
+        XCTAssertEqual(backendText(liveFacts(backend: false, capabilitiesBackend: true, active: 0)), "idle · 0 in use")
+        XCTAssertEqual(backendText(liveFacts(backend: true, capabilitiesBackend: true, active: 1)), "available · 1 in use")
+        XCTAssertEqual(backendText(liveFacts(backend: false, capabilitiesBackend: false, active: 0)), "unavailable · 0 in use")
+        XCTAssertEqual(backendText(liveFacts(backend: nil, capabilitiesBackend: false, active: nil)), "unavailable")
+        XCTAssertEqual(backendText(liveFacts(backend: false, capabilitiesBackend: true, active: 1)), "unavailable · 1 in use")
+        XCTAssertEqual(backendText(liveFacts(backend: false, capabilitiesBackend: nil, active: 0)), "idle · 0 in use")
+        XCTAssertEqual(backendText(liveFacts(backend: true, capabilitiesBackend: nil, active: 1)), "available · 1 in use")
+        XCTAssertEqual(backendText(liveFacts(backend: nil, capabilitiesBackend: true, active: nil)), "unknown")
     }
 
     func testDriftReadsOutOfStep() {

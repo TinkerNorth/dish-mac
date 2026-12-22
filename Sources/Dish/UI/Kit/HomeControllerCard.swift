@@ -4,15 +4,15 @@
 import DishTokens
 import SwiftUI
 
-/// Visual inputs for a 340 pt Mac controller card (C1–C31, mac.md).
+/// Visual inputs for a 340 pt hardware-focused Mac Controller card (`C1`–`C15`, D-88).
 struct ControllerTileVisual: Equatable {
-    struct Battery: Equatable {
-        let label: String
+    struct SupportGlyph: Equatable, Identifiable {
+        let id: String
         let symbol: String
-        let tone: Color
+        let label: String
     }
 
-    struct ButtonVisual: Equatable {
+    struct ActionVisual: Equatable {
         let title: String
         let symbol: String
         let prominent: Bool
@@ -20,37 +20,31 @@ struct ControllerTileVisual: Equatable {
 
     let name: String
     let connectionDetail: String
-    let battery: Battery?
+    let battery: CardBatteryVisual?
+    let statusMark: CardStatusMark
     let statusText: String
     let statusTone: Color
     let fixLabel: String?
-    let sendsToLabel: String
-    let sendsToValue: String
-    let sendsToTone: Color
-    let emulateLabel: String
-    let emulateValue: String
-    let emulateTone: Color
-    let ratesLabel: String
-    let padRate: String
-    let padRateHelp: String
-    let motionRate: String?
-    let motionRateHelp: String
-    let keyAction: ButtonVisual?
-    let configureLabel: String
-    let showsConfigure: Bool
+    let supportsLabel: String
+    let supportsGlyphs: [SupportGlyph]
+    let supportsFallback: String
+    let supportsAccessibility: String
+    let bindingLabel: String
+    let bindingText: String
+    let bindingTone: Color
+    let bindingHasDot: Bool
+    let action: ActionVisual?
     let accessibilitySummary: String
 }
 
-/// 340 pt deterministic Mac controller content tile (minHeight 198 pt Default / 224 pt Large).
-struct HomeControllerCard<RatesContent: View>: View {
+/// 340 pt deterministic Mac Controller content tile (178 pt Default / 202 pt Large, D-88).
+struct HomeControllerCard: View {
 
     let visual: ControllerTileVisual
     let buttonsFocusable: Bool
     let onOpen: () -> Void
     let onFix: () -> Void
-    let onKeyAction: () -> Void
-    let onConfigure: () -> Void
-    @ViewBuilder let ratesContent: (CGFloat) -> RatesContent
+    let onAction: () -> Void
 
     @Environment(\.dishTextSize) private var textSize
 
@@ -78,16 +72,24 @@ struct HomeControllerCard<RatesContent: View>: View {
         isLarge ? DishSize.cardTargetLarge : DishSize.target
     }
 
+    private var fixButtonHeight: CGFloat {
+        isLarge ? DishSize.cardFixButtonLarge : DishSize.cardFixButtonDefault
+    }
+
+    private var actionButtonHeight: CGFloat {
+        isLarge ? DishSize.cardTargetLarge : DishSize.cardActionButtonDefault
+    }
+
     private var dotSize: CGFloat {
         isLarge ? DishSize.cardDotLarge : DishSize.statusDot
     }
 
-    private var batteryCol: CGFloat {
-        isLarge ? DishSize.cardBatteryColLarge : DishSize.cardBatteryColDefault
+    private var supportsGlyphSize: CGFloat {
+        isLarge ? DishSize.cardSupportsGlyphLarge : DishSize.cardSupportsGlyphDefault
     }
 
-    private var iconBtnWidth: CGFloat {
-        isLarge ? DishSize.cardIconButtonLarge : DishSize.cardIconButtonDefault
+    private var batteryCol: CGFloat {
+        isLarge ? DishSize.cardBatteryColLarge : DishSize.cardBatteryColDefault
     }
 
     var body: some View {
@@ -100,8 +102,8 @@ struct HomeControllerCard<RatesContent: View>: View {
                 Spacer(minLength: DishSpace.s4)
                 actionBar
             }
-            .padding(.top, DishSpace.cardInset)
-            .padding(.horizontal, DishSpace.cardInset)
+            .padding(.top, DishSpace.s6)
+            .padding(.horizontal, DishSpace.s6)
             .padding(.bottom, DishSpace.s5)
         }
         .frame(width: DishSize.desktopCardWidth, alignment: .topLeading)
@@ -157,9 +159,7 @@ struct HomeControllerCard<RatesContent: View>: View {
 
     private var statusLine: some View {
         HStack(spacing: DishSpace.s3) {
-            Circle()
-                .fill(visual.statusTone)
-                .frame(width: dotSize, height: dotSize)
+            CardStatusMarkView(mark: visual.statusMark, tone: visual.statusTone)
             Text(visual.statusText)
                 .dishFont(.body)
                 .foregroundColor(visual.statusTone)
@@ -168,12 +168,13 @@ struct HomeControllerCard<RatesContent: View>: View {
             if let fix = visual.fixLabel {
                 Button(action: onFix) {
                     Text(fix)
-                        .dishFont(.body)
+                        .dishFont(.detail)
                         .lineLimit(1)
+                        .frame(minHeight: fixButtonHeight)
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                .controlSize(isLarge ? .large : .regular)
+                .controlSize(isLarge ? .regular : .small)
                 .frame(minHeight: targetHeight)
                 .contentShape(Rectangle())
                 .focusable(buttonsFocusable)
@@ -184,37 +185,61 @@ struct HomeControllerCard<RatesContent: View>: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 0) {
-            factRow(label: visual.sendsToLabel, value: visual.sendsToValue, tone: visual.sendsToTone)
-            factRow(label: visual.emulateLabel, value: visual.emulateValue, tone: visual.emulateTone)
-            ratesRow
+            supportsRow
+            bindingRow
         }
     }
 
-    private func factRow(label: String, value: String, tone: Color) -> some View {
+    private var supportsRow: some View {
         HStack(spacing: DishSpace.s4) {
-            Text(label)
+            Text(visual.supportsLabel)
                 .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .frame(width: labelCol, alignment: .leading)
                 .lineLimit(1)
-            Text(value)
-                .dishFont(.detail)
-                .foregroundColor(tone)
-                .lineLimit(1)
-                .help(value)
+            if visual.supportsGlyphs.isEmpty {
+                Text(visual.supportsFallback)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+                    .lineLimit(1)
+            } else {
+                HStack(spacing: DishSpace.s3) {
+                    ForEach(visual.supportsGlyphs) { glyph in
+                        Image(systemName: glyph.symbol)
+                            .resizable()
+                            .scaledToFit()
+                            .foregroundColor(DishTheme.muted)
+                            .frame(width: supportsGlyphSize, height: supportsGlyphSize)
+                            .help(glyph.label)
+                    }
+                }
+            }
             Spacer(minLength: 0)
         }
         .frame(minHeight: factHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(visual.supportsAccessibility)
     }
 
-    private var ratesRow: some View {
+    private var bindingRow: some View {
         HStack(spacing: DishSpace.s4) {
-            Text(visual.ratesLabel)
+            Text(visual.bindingLabel)
                 .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
                 .frame(width: labelCol, alignment: .leading)
                 .lineLimit(1)
-            ratesContent(labelCol)
+            HStack(spacing: DishSpace.s3) {
+                if visual.bindingHasDot {
+                    Circle()
+                        .fill(DishTheme.success)
+                        .frame(width: dotSize, height: dotSize)
+                }
+                Text(visual.bindingText)
+                    .dishFont(.detail)
+                    .foregroundColor(visual.bindingTone)
+                    .lineLimit(1)
+                    .help(visual.bindingText)
+            }
             Spacer(minLength: 0)
         }
         .frame(minHeight: factHeight)
@@ -222,125 +247,47 @@ struct HomeControllerCard<RatesContent: View>: View {
 
     private var actionBar: some View {
         HStack(spacing: DishSpace.s4) {
-            if let action = visual.keyAction {
-                Button(action: onKeyAction) {
-                    HStack(spacing: DishSpace.s3) {
-                        Image(systemName: action.symbol)
-                        Text(action.title)
-                            .lineLimit(1)
+            if let action = visual.action {
+                if action.prominent {
+                    Button(action: onAction) {
+                        HStack(spacing: DishSpace.s3) {
+                            Image(systemName: action.symbol)
+                            Text(action.title)
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(DishTheme.onPrimary)
+                        .frame(maxWidth: .infinity, minHeight: actionButtonHeight)
                     }
-                    .foregroundColor(DishTheme.onPrimary)
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DishTheme.primary)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                .controlSize(isLarge ? .extraLarge : .large)
-                .frame(minHeight: targetHeight)
-                .contentShape(Rectangle())
-                .focusable(buttonsFocusable)
-
-                if visual.showsConfigure {
-                    Button(action: onConfigure) {
-                        Image(systemName: "slider.horizontal.3")
+                    .buttonStyle(.borderedProminent)
+                    .tint(DishTheme.primary)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+                    .controlSize(isLarge ? .extraLarge : .large)
+                    .frame(minHeight: targetHeight)
+                    .contentShape(Rectangle())
+                    .focusable(buttonsFocusable)
+                } else {
+                    Button(action: onAction) {
+                        HStack(spacing: DishSpace.s3) {
+                            Image(systemName: action.symbol)
+                            Text(action.title)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: actionButtonHeight)
                     }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
                     .controlSize(isLarge ? .extraLarge : .large)
-                    .frame(width: iconBtnWidth)
                     .frame(minHeight: targetHeight)
                     .contentShape(Rectangle())
-                    .help(visual.configureLabel)
-                    .accessibilityLabel(visual.configureLabel)
                     .focusable(buttonsFocusable)
                 }
-            } else if visual.showsConfigure {
-                Button(action: onConfigure) {
-                    HStack(spacing: DishSpace.s3) {
-                        Image(systemName: "slider.horizontal.3")
-                        Text(visual.configureLabel)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                .controlSize(isLarge ? .extraLarge : .large)
-                .frame(minHeight: targetHeight)
-                .contentShape(Rectangle())
-                .focusable(buttonsFocusable)
             }
         }
         .frame(minHeight: targetHeight)
     }
 }
 
-extension HomeControllerCard where RatesContent == HomeControllerRatesRow {
-    init(
-        visual: ControllerTileVisual,
-        buttonsFocusable: Bool,
-        onOpen: @escaping () -> Void,
-        onFix: @escaping () -> Void,
-        onKeyAction: @escaping () -> Void,
-        onConfigure: @escaping () -> Void
-    ) {
-        self.visual = visual
-        self.buttonsFocusable = buttonsFocusable
-        self.onOpen = onOpen
-        self.onFix = onFix
-        self.onKeyAction = onKeyAction
-        self.onConfigure = onConfigure
-        ratesContent = { colWidth in
-            HomeControllerRatesRow(
-                padRate: visual.padRate,
-                motionRate: visual.motionRate,
-                padRateHelp: visual.padRateHelp,
-                motionRateHelp: visual.motionRateHelp,
-                columnWidth: colWidth
-            )
-        }
-    }
-}
-
-/// Pure Kit rate badges for `HomeControllerCard`, also driven by `HomeControllerRatesLeaf` (D-82).
-struct HomeControllerRatesRow: View {
-    let padRate: String
-    let motionRate: String?
-    let padRateHelp: String
-    let motionRateHelp: String
-    let columnWidth: CGFloat
-
-    var body: some View {
-        HStack(spacing: DishSpace.s2) {
-            Image(systemName: "gamecontroller")
-                .dishFont(.caption)
-                .foregroundColor(DishTheme.muted)
-            Text(padRate)
-                .dishFont(.monoDetail, tabular: true)
-                .foregroundColor(DishTheme.onSurface)
-                .lineLimit(1)
-        }
-        .help(padRateHelp)
-        .accessibilityLabel(padRateHelp.isEmpty ? padRate : "\(padRateHelp), \(padRate)")
-        .frame(minWidth: columnWidth, alignment: .leading)
-        if let motionRate {
-            HStack(spacing: DishSpace.s2) {
-                Image(systemName: "gyroscope")
-                    .dishFont(.caption)
-                    .foregroundColor(DishTheme.muted)
-                Text(motionRate)
-                    .dishFont(.monoDetail, tabular: true)
-                    .foregroundColor(DishTheme.onSurface)
-                    .lineLimit(1)
-            }
-            .help(motionRateHelp)
-            .accessibilityLabel(motionRateHelp.isEmpty ? motionRate : "\(motionRateHelp), \(motionRate)")
-            .frame(minWidth: columnWidth, alignment: .leading)
-        }
-    }
-}
-
-/// Empty controller card (C0, mac.md): matching minimum box height, not focusable.
+/// Empty controller card (`C0`, D-88): matching fixed height (178 / 202), not focusable.
 struct HomeEmptyControllerCard: View {
     let title: String
     let hint: String
@@ -348,6 +295,7 @@ struct HomeEmptyControllerCard: View {
     let action: () -> Void
 
     @Environment(\.dishTextSize) private var textSize
+
     private var isLarge: Bool {
         textSize == .large
     }
@@ -393,8 +341,8 @@ struct HomeEmptyControllerCard: View {
                 .frame(minHeight: targetHeight)
                 .contentShape(Rectangle())
             }
-            .padding(.top, DishSpace.cardInset)
-            .padding(.horizontal, DishSpace.cardInset)
+            .padding(.top, DishSpace.s6)
+            .padding(.horizontal, DishSpace.s6)
             .padding(.bottom, DishSpace.s5)
         }
         .frame(width: DishSize.desktopCardWidth)

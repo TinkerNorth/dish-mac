@@ -247,6 +247,37 @@ final class ConnectionStore {
         }
     }
 
+    /// Replaces a remembered legacy `wifi:` row whose stable ID changed when the
+    /// user edited its address. Preserves the existing pairing key and migrates
+    /// the TLS pin without overwriting any pin already trusted at the new IP.
+    func replaceLegacyRow(oldId: String, with server: DiscoveredServer) {
+        guard oldId != server.id else {
+            remember(server)
+            return
+        }
+        let existingRows = remembered()
+        let oldRow = existingRows.first { $0.id == oldId }
+        if sharedKey(for: server.id) == nil, let oldKey = sharedKey(for: oldId) {
+            setSharedKey(oldKey, for: server.id)
+        }
+        if let oldIp = oldRow?.ip, oldIp != server.ip {
+            migratePinOnAddressChange(oldIp: oldIp, newIp: server.ip)
+        }
+        let entry = RememberedWifi(
+            id: server.id,
+            name: server.name,
+            ip: server.ip,
+            udpPort: server.udpPort,
+            pairPort: server.pairPort,
+            httpPort: server.httpPort,
+            machineId: server.machineId
+        )
+        var updated = existingRows.filter { $0.id != oldId && $0.id != server.id }
+        updated.append(entry)
+        persist(updated)
+        keyStore.removePairingKey(for: oldId)
+    }
+
     /// The row and its pin; the key stays until the satellite has been told
     /// (`forgetKey`), since the self-unpair's proof needs it.
     func forget(_ id: String) {

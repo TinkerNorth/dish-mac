@@ -21,8 +21,22 @@ struct PcDetailBoundPad: Equatable, Identifiable {
     let emulatedAs: String
 }
 
+struct PcDetailBindablePad: Equatable, Identifiable {
+    let id: String
+    let name: String
+}
+
+struct PcDetailTelemetryRow: Equatable, Identifiable {
+    let id: String
+    let label: String
+    let value: String
+}
+
 struct PcDetailCapabilities: Equatable {
     let protocolText: String
+    let backendLabel: String?
+    let backendValue: String?
+    let backendTone: Color?
     let mouseControlLabel: String
     let mouseControlValue: String
     let mouseControlTone: Color
@@ -36,10 +50,14 @@ struct PcDetailLoadedState: Equatable {
     let name: String
     let kindLabel: String
     let address: String
+    let udpPortText: String
     let hasAddress: Bool
+    let canEditAddress: Bool
+    let editAddressLabel: String
     let copyableText: String
     let isMoonlight: Bool
     let live: LinkState
+    let isLive: Bool
     let statusText: String
     let statusTone: Color
     let fingerprintLabel: String
@@ -51,6 +69,9 @@ struct PcDetailLoadedState: Equatable {
     let slotsSummary: String
     let slotsAccessibility: String
     let boundPads: [PcDetailBoundPad]
+    let bindablePads: [PcDetailBindablePad]
+    let canBindController: Bool
+    let bindControllerLabel: String
     let emptyPadsNote: String
     let appPicker: AppPickerState?
     let primaryAction: PcCardCommandSpec.PrimaryAction?
@@ -76,34 +97,46 @@ func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetail
     let pairingInFlight = inputs.connectionsFacts.pairingInFlight.contains(summary.id)
         || inputs.connectionsFacts.moonlight.pairingInFlight.contains(summary.id)
     let card = homePcCardModel(summary, slots: inputs.slots, pairingInFlight: pairingInFlight, words: words)
+    return .loaded(buildPcDetailLoadedState(summary: summary, card: card, inputs: inputs, words: words))
+}
+
+private func buildPcDetailLoadedState(
+    summary: ConnectionSummary,
+    card: HomePcCardModel,
+    inputs: PcDetailInputs,
+    words: L10n
+) -> PcDetailLoadedState {
     let capacity = max(1, summary.maxControllers)
-    let yours = summary.boundSlotIds.count
-    let elsewhere = max(0, summary.otherSlots)
-    let total = min(capacity, yours + elsewhere)
-    let boundPads = boundPadsList(for: summary, slots: inputs.slots, capacity: capacity, words: words)
-    let appPicker = moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words)
-    let loaded = PcDetailLoadedState(
+    let total = min(capacity, summary.boundSlotIds.count + max(0, summary.otherSlots))
+    return PcDetailLoadedState(
         id: summary.id,
         name: card.name,
         kindLabel: card.visual.kindLabel,
         address: summary.address,
+        udpPortText: pcDetailUdpPortText(summary),
         hasAddress: !summary.address.isEmpty,
+        canEditAddress: summary.kind != .bluetooth && summary.live != .found,
+        editAddressLabel: words.editAddress,
         copyableText: summary.address.isEmpty ? card.name : summary.address,
         isMoonlight: summary.kind == .moonlight,
         live: summary.live,
+        isLive: summary.live == .connected || summary.live == .unstable,
         statusText: card.visual.statusText,
         statusTone: card.visual.statusTone,
         fingerprintLabel: words.securityFingerprint,
         fingerprintValue: summary.tofuFingerprint ?? words.notPinnedYet,
         capabilities: pcDetailCapabilities(summary, words: words),
-        yoursSlots: yours,
-        elsewhereSlots: elsewhere,
+        yoursSlots: summary.boundSlotIds.count,
+        elsewhereSlots: max(0, summary.otherSlots),
         maxSlots: capacity,
         slotsSummary: card.visual.slotsValue,
         slotsAccessibility: words.nOfNSlotsUsed(total, capacity),
-        boundPads: boundPads,
+        boundPads: boundPadsList(for: summary, slots: inputs.slots, capacity: capacity, words: words),
+        bindablePads: pcDetailBindablePads(inputs.slots, excluding: summary.id),
+        canBindController: summary.live != .found && summary.hasRoomForAnotherSlot,
+        bindControllerLabel: words.bindAController,
         emptyPadsNote: words.noControllersBoundToThisPc,
-        appPicker: appPicker,
+        appPicker: moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words),
         primaryAction: card.commandSpec.primary,
         primaryLabel: card.visual.action?.title,
         primaryProminent: card.visual.action?.prominent ?? false,
@@ -114,7 +147,19 @@ func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetail
         forgetConfirm: forgetPcConfirmation(id: summary.id, name: card.name, boundSlotNames: card.boundSlotNames, words: words),
         commandSpec: card.commandSpec
     )
-    return .loaded(loaded)
+}
+
+private func pcDetailUdpPortText(_ summary: ConnectionSummary) -> String {
+    guard summary.kind == .satellite,
+          let port = summary.udpPort,
+          port != CustomConnectionAddressParser.defaultSatelliteUdpPort else { return "" }
+    return String(port)
+}
+
+private func pcDetailBindablePads(_ slots: [ControllerSlot], excluding connectionId: String) -> [PcDetailBindablePad] {
+    slots
+        .filter { $0.isConnected && $0.boundConnectionId != connectionId }
+        .map { PcDetailBindablePad(id: $0.id, name: $0.name) }
 }
 
 private func pcDetailCapabilities(_ summary: ConnectionSummary, words: L10n) -> PcDetailCapabilities {
@@ -131,8 +176,13 @@ private func pcDetailCapabilities(_ summary: ConnectionSummary, words: L10n) -> 
         mouseTone = DishTheme.muted
     }
     let hapticOn = summary.hapticAudioAvailable
+    let version = summary.settledProtocolVersion > 0 ? summary.settledProtocolVersion : ProtocolConstants.protocolVersion
+    let backendWarn = summary.kind == .satellite && summary.backendUnavailable
     return PcDetailCapabilities(
-        protocolText: words.protocolVersionLabel(ProtocolConstants.protocolVersion),
+        protocolText: words.protocolVersionLabel(version),
+        backendLabel: backendWarn ? words.virtualControllers : nil,
+        backendValue: backendWarn ? words.unavailableLabel : nil,
+        backendTone: backendWarn ? DishTheme.warning : nil,
         mouseControlLabel: words.mouseControlLabel,
         mouseControlValue: mouseValue,
         mouseControlTone: mouseTone,
@@ -193,4 +243,33 @@ func pcDetailLiveStatusSuffix(
         return "· \(words.retryingInNSlotsHeld(retry))"
     }
     return nil
+}
+
+/// Compact live telemetry rows rendered inside `PcDetailTelemetryLeaf` (zero 1 Hz page churn).
+func pcDetailLiveTelemetryRows(
+    connectionId: String,
+    isMoonlight: Bool,
+    telemetry: [String: HostLiveTelemetry],
+    words: L10n = .app
+) -> [PcDetailTelemetryRow] {
+    guard let entry = telemetry[connectionId] else { return [] }
+    var rows: [PcDetailTelemetryRow] = []
+    if let p50 = entry.latencyMs {
+        let p50Text = words.latencyMs(Int(p50.rounded()))
+        let value = entry.p99LatencyMs.map { words.latencyWithP99(p50Text, words.latencyMs(Int($0.rounded()))) } ?? p50Text
+        rows.append(PcDetailTelemetryRow(id: "latency", label: words.latencyLabel, value: value))
+    }
+    if !isMoonlight, let proto = entry.settledProtocolVersion, proto > 0 {
+        rows.append(PcDetailTelemetryRow(id: "protocol", label: words.protocolKey, value: words.protocolVersion(proto)))
+    }
+    if let active = entry.activeControllers {
+        rows.append(PcDetailTelemetryRow(id: "controllers", label: words.activeControllersLabel, value: words.nPads(active)))
+    }
+    if !isMoonlight, let missed = entry.missedAcks {
+        rows.append(PcDetailTelemetryRow(id: "missed", label: words.missedAcksLabel, value: String(missed)))
+    }
+    if isMoonlight, let reports = entry.moonlightReportsSent {
+        rows.append(PcDetailTelemetryRow(id: "reports", label: words.reportsSentLabel, value: words.reportsCount(reports)))
+    }
+    return rows
 }

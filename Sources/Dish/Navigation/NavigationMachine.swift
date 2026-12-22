@@ -19,8 +19,10 @@ enum Page: Hashable {
     case inspector(slotId: String)
     case crashReport
     case licenses
-    /// Unified single-page Controller & Binding view (D-82).
+    /// Hardware controller settings detail (100% immediate apply, D-88).
     case controller(slotId: String)
+    /// Dedicated binding draft editor (strictly Draft + Bind/Apply/Unbind, D-88).
+    case editBinding(slotId: String, preselectedConnectionId: String? = nil)
     /// Unified Satellite + Moonlight PC detail page (D-70).
     case pcDetail(connectionId: String)
     case deadZones(slotId: String)
@@ -42,7 +44,7 @@ func homeDestination(of page: Page) -> Destination {
     switch page {
     case .diagnostics, .inspector, .crashReport, .licenses, .help, .supportReport, .support: .settings
     case .pcDetail: .connections
-    case .setup: .home
+    case .setup, .editBinding: .home
     case .controller, .deadZones, .checkButtons, .helpSupport: .controllers
     }
 }
@@ -104,6 +106,8 @@ enum NavigationEvent: Equatable {
     case moonlightPinOpened
     /// Twin-slot swap migrated a visible controller's slot ID on the stack.
     case rebindSlotId(from: String, to: String)
+    /// Address edit migrated a visible PC's stable connection ID on the stack.
+    case rebindConnectionId(from: String, to: String)
 }
 
 enum NavigationEffect: Equatable {
@@ -194,6 +198,7 @@ func reduceNavigation(_ state: NavigationState, _ event: NavigationEvent) -> Nav
     case .pairingCardOpened: pairingShown(state)
     case .moonlightPinOpened: moonlightPinShown(state)
     case let .rebindSlotId(from, to): rebindSlotId(state, from: from, to: to)
+    case let .rebindConnectionId(from, to): rebindConnectionId(state, from: from, to: to)
     }
 }
 
@@ -205,6 +210,9 @@ private func rebindSlotId(_ state: NavigationState, from oldId: String, to newId
         case .controller(oldId):
             changed = true
             return .controller(slotId: newId)
+        case let .editBinding(slotId: currentId, preselectedConnectionId: _) where currentId == oldId:
+            changed = true
+            return .editBinding(slotId: newId, preselectedConnectionId: nil)
         case .deadZones(oldId):
             changed = true
             return .deadZones(slotId: newId)
@@ -214,6 +222,27 @@ private func rebindSlotId(_ state: NavigationState, from oldId: String, to newId
         case .checkButtons(oldId):
             changed = true
             return .checkButtons(slotId: newId)
+        default:
+            return page
+        }
+    }
+    guard changed else { return NavigationStep(state: state, effects: []) }
+    var next = state
+    next.path = rebound
+    return NavigationStep(state: next, effects: [])
+}
+
+private func rebindConnectionId(_ state: NavigationState, from oldId: String, to newId: String) -> NavigationStep {
+    guard oldId != newId else { return NavigationStep(state: state, effects: []) }
+    var changed = false
+    let rebound = state.path.map { page -> Page in
+        switch page {
+        case .pcDetail(oldId):
+            changed = true
+            return .pcDetail(connectionId: newId)
+        case let .editBinding(slotId: slotId, preselectedConnectionId: currentPcId) where currentPcId == oldId:
+            changed = true
+            return .editBinding(slotId: slotId, preselectedConnectionId: newId)
         default:
             return page
         }

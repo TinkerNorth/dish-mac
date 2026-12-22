@@ -257,6 +257,10 @@ package struct ConnectionSummary: Identifiable, Hashable {
     /// parked on a reconnect backoff schedule (`P11` — "Connection lost" +
     /// "Reconnect now"), leaving the 1 Hz countdown string in `HostTelemetryStore`.
     package var isRetrying: Bool
+    /// True while a live Satellite's virtual-controller backend is unavailable
+    /// (missing driver, macOS stub `"none"`, `.backendUnavailable` apply denial,
+    /// or a closed bus with active controllers). False while idle and healthy.
+    package var backendUnavailable: Bool
 
     package init(
         id: String,
@@ -282,7 +286,8 @@ package struct ConnectionSummary: Identifiable, Hashable {
         lastCloseReason: CloseReason? = nil,
         pcBusy: Bool = false,
         identityChanged: Bool = false,
-        isRetrying: Bool = false
+        isRetrying: Bool = false,
+        backendUnavailable: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -313,6 +318,7 @@ package struct ConnectionSummary: Identifiable, Hashable {
         self.pcBusy = pcBusy
         self.identityChanged = identityChanged
         self.isRetrying = isRetrying
+        self.backendUnavailable = backendUnavailable
     }
 
     /// Whether one more slot may bind here: honours the receiver's dynamic

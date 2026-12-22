@@ -37,6 +37,7 @@ package extension AppModel {
     /// remembered for an absent pad with them.
     func forget(_ id: String) {
         hub.forgetBindings(of: id)
+        clearForgottenBinding(id)
         if ConnectionHub.isMoonlight(id) {
             moonlight.forget(hostId: id)
         } else {
@@ -60,7 +61,9 @@ package extension AppModel {
         let resolvedId = resolveCurrentSlotId(slotId)
         let pad = input.slot(id: resolvedId)
         let capabilities = (pad?.capabilities ?? .none).withAudio(audio.routes.state[resolvedId]?.function)
-        hub.bind(slotId: resolvedId, connectionId: connectionId, capabilities: capabilities, family: pad?.family ?? .other)
+        if hub.bind(slotId: resolvedId, connectionId: connectionId, capabilities: capabilities, family: pad?.family ?? .other) {
+            bindingFacts.rejected[resolvedId] = nil
+        }
     }
 
     func undoUnbindAndBind(slotId: String, connectionId: String) {
@@ -74,7 +77,25 @@ package extension AppModel {
     }
 
     func unbind(slotId: String) {
-        hub.unbind(slotId: resolveCurrentSlotId(slotId))
+        let resolvedId = resolveCurrentSlotId(slotId)
+        removeBinding(slotId: resolvedId)
+        clearUnboundDraft(slotId: resolvedId)
+    }
+
+    /// Cancelling an Apply can also remove a binding, keeping the draft editable.
+    internal func removeBinding(slotId: String) {
+        hub.unbind(slotId: slotId)
+        refreshOfflineSlots()
+    }
+
+    /// Forget a remembered offline controller's binding, switches, and dead zones.
+    func forgetController(slotId: String) {
+        let resolvedId = resolveCurrentSlotId(slotId)
+        unbind(slotId: resolvedId)
+        slotPreferences.forget(resolvedId)
+        deadzonePreferences.reset(resolvedId)
+        audio.mutes.setMuted(false, for: resolvedId)
+        refreshOfflineSlots()
     }
 
     /// Flip one of a controller's own switches; the global one in Settings
@@ -86,6 +107,7 @@ package extension AppModel {
         case .motion: slotPreferences.setMotion(on, for: resolvedId)
         case .rumble: slotPreferences.setRumble(on, for: resolvedId)
         case .touchpad: slotPreferences.setTouchpad(on, for: resolvedId)
+        case .lightbar: slotPreferences.setLightbar(on, for: resolvedId)
         case .mic:
             slotPreferences.setMic(on, for: resolvedId)
             if on {
@@ -94,6 +116,11 @@ package extension AppModel {
         case .speaker: slotPreferences.setSpeaker(on, for: resolvedId)
         }
         syncImmediateSwitchesToDraft(slotId: resolvedId)
+    }
+
+    /// Per-controller Light bar mode (Follow game / Off), persisted per slot.
+    func setSlotLightbarMode(_ mode: LightbarMode, slotId: String) {
+        setSlotSwitch(.lightbar, on: mode == .followGame, slotId: slotId)
     }
 
     /// The touchpad's pick: the pad render, the host's mouse, or off. A

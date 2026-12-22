@@ -245,13 +245,13 @@ final class OperatorApprovalTests: XCTestCase {
         manager.pairWithClientPin(server, clientPin: "6060")
         let filed = await requestFiled("6060")
         XCTAssertTrue(filed)
-        satellite.holdNextSessionPut = true
+        satellite.holdNextPut = .session
         satellite.approveClientPin()
-        let opening = await waitUntil { self.satellite.heldSessionPutCount >= 1 }
+        let opening = await waitUntil { self.satellite.isPutHeld }
         XCTAssertTrue(opening)
         XCTAssertEqual(attempt?.phase, .approved)
         manager.cancelApproval(id)
-        satellite.releaseHeldSessionPut()
+        satellite.releaseHeldPut()
         let live = await waitUntil { self.manager.get(self.id)?.state == .live }
         XCTAssertTrue(live, "the approval already handed off to the session")
     }
@@ -259,12 +259,12 @@ final class OperatorApprovalTests: XCTestCase {
     func testCancelWithNoAttemptLeavesAnOpeningSessionAlone() async {
         satellite.pairingKeyHex = String(repeating: "1f", count: 32)
         store.setSharedKey(String(repeating: "1f", count: 32), for: id)
-        satellite.holdNextSessionPut = true
+        satellite.holdNextPut = .session
         manager.connect(to: server)
-        let opening = await waitUntil { self.satellite.heldSessionPutCount >= 1 }
+        let opening = await waitUntil { self.satellite.isPutHeld }
         XCTAssertTrue(opening)
         manager.cancelApproval(id)
-        satellite.releaseHeldSessionPut()
+        satellite.releaseHeldPut()
         let live = await waitUntil { self.manager.get(self.id)?.state == .live }
         XCTAssertTrue(live, "a cancel with no card open touches nothing")
     }
