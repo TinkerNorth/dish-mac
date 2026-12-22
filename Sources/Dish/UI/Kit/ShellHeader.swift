@@ -156,16 +156,19 @@ private struct LiveSessionRowView: View {
             if let reconnectLabel = row.reconnectLabel {
                 Button(reconnectLabel) { actions.reconnectPc(row.id) }
                     .buttonStyle(.bordered)
+                    .accessibilityValue(Text(row.name))
             }
             if let disconnectLabel = row.disconnectLabel {
                 Button(disconnectLabel) { actions.disconnectPc(row.id) }
                     .buttonStyle(.bordered)
+                    .accessibilityValue(Text(row.name))
             }
             Button(row.openLabel) {
                 dismiss()
                 actions.openPc(row.id)
             }
             .buttonStyle(.bordered)
+            .accessibilityValue(Text(row.name))
         }
     }
 }
