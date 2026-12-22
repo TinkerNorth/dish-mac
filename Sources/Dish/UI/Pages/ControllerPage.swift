@@ -183,7 +183,7 @@ struct ControllerPage: View {
         model.unbind(slotId: detail.id)
         if let previousConnection, detail.isConnected {
             let undo = DishNotification.Action(label: words.undo) {
-                model.bind(slotId: detail.id, connectionId: previousConnection)
+                model.undoUnbindAndBind(slotId: detail.id, connectionId: previousConnection)
             }
             notifications.info(title: words.unboundToast(detail.name), action: undo, key: "unbind.\(detail.id)")
         }

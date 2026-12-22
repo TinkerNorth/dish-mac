@@ -123,9 +123,7 @@ package extension AppModel {
         guard applyCancellable(bindingFacts.progress), let replaced = bindingFacts.replaced,
               let rawSlotId = bindingFacts.draft?.slotId else { return }
         let slotId = resolveCurrentSlotId(rawSlotId)
-        bindingWatch.end()
-        applyResendTask?.cancel()
-        applyResendTask = nil
+        stopApplyWatch()
         write(replaced, slotId: slotId)
         advanceApply(.cancelled)
     }
@@ -137,9 +135,30 @@ package extension AppModel {
     /// The page's Unbind: the pad lets go and the draft clears back to no destination.
     func unbindFromDraft() {
         guard let rawSlotId = bindingFacts.draft?.slotId else { return }
-        let slotId = resolveCurrentSlotId(rawSlotId)
-        unbind(slotId: slotId)
-        resetBindingDraft(slotId: slotId, allowPreselect: false)
+        unbind(slotId: rawSlotId)
+    }
+
+    /// Only the editor or completed setup for the released pad changes.
+    /// A different pad's Apply and an unanswered setup keep their drafts.
+    internal func clearUnboundDraft(slotId: String) {
+        guard let draft = bindingFacts.draft, resolveCurrentSlotId(draft.slotId) == slotId else { return }
+        if let setupFacts, !setupFacts.applied, !applyInFlight(bindingFacts.progress) {
+            return
+        }
+        stopApplyWatch()
+        bindingFacts.replaced = nil
+        bindingFacts.progress = .idle
+        if setupFacts != nil {
+            startSetup(seed: slotId)
+        } else {
+            resetBindingDraft(slotId: slotId, allowPreselect: false)
+        }
+    }
+
+    private func stopApplyWatch() {
+        bindingWatch.end()
+        applyResendTask?.cancel()
+        applyResendTask = nil
     }
 
     // MARK: - The draft's seed and candidate
@@ -257,7 +276,7 @@ package extension AppModel {
     /// already carries the type the choice names.
     private func write(_ choice: BindingChoice, slotId: String) {
         writeSwitches(choice, slotId: slotId)
-        guard let connectionId = choice.connectionId else { return unbind(slotId: slotId) }
+        guard let connectionId = choice.connectionId else { return removeBinding(slotId: slotId) }
         let key = SlotKey(connectionId: connectionId, slotId: slotId)
         writeType(choice.emulatedType, key: key)
         if let type = choice.emulatedType {
@@ -363,9 +382,7 @@ package extension AppModel {
         }
         let ended = applyInFlight(before) && !applyInFlight(next)
         if ended {
-            bindingWatch.end()
-            applyResendTask?.cancel()
-            applyResendTask = nil
+            stopApplyWatch()
         }
         let landed = next == .done && before != .done
         if landed {

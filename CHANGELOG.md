@@ -39,6 +39,10 @@ the repos share a version number.
   still triggers a warning.
 - A late reply from a previous session can no longer replace a newly
   connected controller's status.
+- A session refresh can confirm a pending binding. A delayed reply can
+  no longer undo that confirmation.
+- Unbinding a controller clears its previous PC in Edit Binding and
+  dismisses any completed setup result for that controller.
 
 ## [1.5.1] - 2026-12-01
 

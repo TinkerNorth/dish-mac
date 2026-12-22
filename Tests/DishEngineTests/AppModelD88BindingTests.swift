@@ -247,4 +247,23 @@ final class AppModelD88BindingTests: XCTestCase {
         model.pageDisappeared(.editBinding(slotId: pad.id, preselectedConnectionId: nil))
         XCTAssertNil(facts.draft)
     }
+
+    func testUnbindingFromControllerSettingsClearsTheEditorsPreviousBinding() throws {
+        rememberHost()
+        model.bind(slotId: pad.id, connectionId: host.id)
+        model.pageAppeared(.editBinding(slotId: pad.id, preselectedConnectionId: nil))
+        model.pauseEditBindingDiscovery()
+        model.pageAppeared(.controller(slotId: pad.id))
+        model.unbind(slotId: pad.id)
+        model.pageDisappeared(.controller(slotId: pad.id))
+        model.pageAppeared(.editBinding(slotId: pad.id, preselectedConnectionId: nil))
+        let draft = try XCTUnwrap(facts.draft)
+        XCTAssertNil(draft.original.connectionId)
+        XCTAssertNil(draft.current.connectionId)
+        XCTAssertNil(facts.candidate?.boundConnectionId)
+        XCTAssertFalse(isDirty(draft))
+        model.undoUnbindAndBind(slotId: pad.id, connectionId: host.id)
+        XCTAssertEqual(facts.draft?.original.connectionId, host.id)
+        XCTAssertEqual(facts.draft?.current.connectionId, host.id)
+    }
 }

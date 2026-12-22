@@ -143,6 +143,29 @@ final class AppModelSetupTests: XCTestCase {
         XCTAssertNil(model.shellFacts.binding.draft)
     }
 
+    func testOnlyUnbindingTheAppliedControllerClearsSetupSuccess() {
+        rememberHost()
+        model.pageAppeared(.setup(seedSlotId: pad.id))
+        model.pickSetupDestination(host.id)
+        model.setupNext()
+        model.setupNext()
+        model.setupNext()
+        model.setupNext()
+        XCTAssertEqual(walk?.step, .review)
+        model.setupNext()
+        XCTAssertEqual(walk?.applied, true)
+        model.unbind(slotId: "other")
+        XCTAssertEqual(model.shellFacts.binding.progress, .done)
+        XCTAssertEqual(walk?.applied, true)
+        model.unbind(slotId: pad.id)
+        XCTAssertEqual(model.shellFacts.binding.progress, .idle)
+        XCTAssertEqual(walk?.applied, false)
+        XCTAssertEqual(walk?.step, .destination)
+        XCTAssertEqual(walk?.draft?.slotId, pad.id)
+        XCTAssertNil(walk?.draft?.current.connectionId)
+        XCTAssertNil(model.shellFacts.binding.candidate?.boundConnectionId)
+    }
+
     func testUnpluggingThePickedPadBlocksTheWalkAndPluggingItBackClearsIt() {
         model.pageAppeared(.setup(seedSlotId: pad.id))
         model.input.slots = []

@@ -269,8 +269,9 @@ from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
   your game shows the selected combination and offers Switch to Direct or
   microphone access where applicable. Opening Controller settings keeps
   the draft on the stack. Returning restores the draft without overwriting
-  any hardware changes. The editor follows a slot ID change when the input
-  path changes.
+  any hardware changes. Unbinding in Controller settings clears the PC
+  in the editor for that controller. Undo restores the binding. The
+  editor follows a slot ID change when the input path changes.
   Bind or Apply calls `applyBinding`. The overlay follows `ApplyProgress`.
   Cancel during an apply stops the watch and restores the previous binding.
   A failed apply leaves the draft available to correct. Unbind asks first

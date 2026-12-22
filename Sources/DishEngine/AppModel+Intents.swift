@@ -74,7 +74,14 @@ package extension AppModel {
     }
 
     func unbind(slotId: String) {
-        hub.unbind(slotId: resolveCurrentSlotId(slotId))
+        let resolvedId = resolveCurrentSlotId(slotId)
+        removeBinding(slotId: resolvedId)
+        clearUnboundDraft(slotId: resolvedId)
+    }
+
+    /// Cancelling an Apply can also remove a binding, keeping the draft editable.
+    internal func removeBinding(slotId: String) {
+        hub.unbind(slotId: slotId)
         refreshOfflineSlots()
     }
 

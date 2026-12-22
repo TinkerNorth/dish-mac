@@ -168,6 +168,21 @@ final class AppModelBindingTests: XCTestCase {
         XCTAssertEqual(facts.draft.map(isDirty), true, "the draft is kept for another try")
     }
 
+    func testExplicitUnbindOnlyStopsTheMatchingApply() throws {
+        rememberDen()
+        open()
+        model.editBinding(.chooseDestination(den.id))
+        try model.applyBinding(XCTUnwrap(facts.draft))
+        model.unbind(slotId: "other")
+        XCTAssertEqual(facts.progress, .running(.binding))
+        model.unbind(slotId: pad.id)
+        model.wifi.slotRegistrationFailed.send(pad.id)
+        XCTAssertEqual(facts.progress, .idle)
+        XCTAssertNil(facts.replaced)
+        XCTAssertNil(facts.draft?.current.connectionId)
+        XCTAssertNil(model.hub.bindings[pad.id])
+    }
+
     /// A satellite in session, keyed so the connect goes straight to live.
     private func liveSatellite(_ satellite: FakeSatellite) async throws -> DiscoveredServer {
         let ports = try satellite.start()
