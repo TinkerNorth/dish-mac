@@ -16,7 +16,7 @@ final class ServerCapabilitiesTests: XCTestCase {
         XCTAssertEqual(probe.serverVersion, "1.6.0")
         XCTAssertEqual(probe.maxControllers, 16)
         XCTAssertEqual(probe.backendId, "fake")
-        XCTAssertTrue(probe.backendAvailable)
+        XCTAssertEqual(probe.backendAvailable, true)
         XCTAssertEqual(probe.capabilitiesBackendAvailable, true)
         XCTAssertTrue(probe.motionAvailable)
         XCTAssertTrue(probe.host.catalog.supported)
@@ -36,7 +36,7 @@ final class ServerCapabilitiesTests: XCTestCase {
         let probe = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(#"{"serverVersion":"1.2.0"}"#.utf8))
         XCTAssertEqual(probe.protocolVersion, 1, "absent means a pre-versioning satellite")
         XCTAssertEqual(probe.backendId, "")
-        XCTAssertFalse(probe.backendAvailable)
+        XCTAssertNil(probe.backendAvailable)
         XCTAssertNil(probe.capabilitiesBackendAvailable, "legacy satellite without backend block reads nil")
         XCTAssertFalse(probe.motionAvailable)
         XCTAssertFalse(probe.host.catalog.supported, "no host block means an older satellite")
@@ -47,13 +47,13 @@ final class ServerCapabilitiesTests: XCTestCase {
         let missingDriverJSON = #"{"backend":{"id":"vigembus","supported":true,"available":false,"errorCode":"DRIVER_MISSING"}}"#
         let missingDriver = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(missingDriverJSON.utf8))
         XCTAssertEqual(missingDriver.backendId, "vigembus")
-        XCTAssertFalse(missingDriver.backendAvailable)
+        XCTAssertEqual(missingDriver.backendAvailable, false)
         XCTAssertEqual(missingDriver.capabilitiesBackendAvailable, false)
 
         let macStubJSON = #"{"backend":{"id":"none","supported":false,"available":false,"errorCode":null}}"#
         let macStub = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(macStubJSON.utf8))
         XCTAssertEqual(macStub.backendId, "none")
-        XCTAssertFalse(macStub.backendAvailable)
+        XCTAssertEqual(macStub.backendAvailable, false)
         XCTAssertEqual(macStub.capabilitiesBackendAvailable, false)
 
         let emptyIdJSON = #"{"backend":{"id":"","available":false}}"#
@@ -66,5 +66,19 @@ final class ServerCapabilitiesTests: XCTestCase {
         let probe = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data("{}".utf8))
         XCTAssertEqual(probe, ServerCapabilitiesDTO())
         XCTAssertNil(probe.capabilitiesBackendAvailable)
+    }
+
+    func testAnIdentifiedBackendWithoutAnAvailabilityVerdictIsUnknown() throws {
+        for document in [#"{"backend":{"id":"vigem"}}"#, #"{"backend":{"id":"none","available":null}}"#] {
+            let probe = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(document.utf8))
+            XCTAssertNil(probe.capabilitiesBackendAvailable, document)
+        }
+    }
+
+    func testAnAvailabilityVerdictWithoutABackendIdentityIsUnknown() throws {
+        for document in [#"{"backend":{"available":true}}"#, #"{"backend":{"id":"","available":true}}"#] {
+            let probe = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(document.utf8))
+            XCTAssertNil(probe.capabilitiesBackendAvailable, document)
+        }
     }
 }

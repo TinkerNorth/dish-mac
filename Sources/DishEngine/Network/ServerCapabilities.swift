@@ -17,8 +17,8 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
     /// (e.g. `"vigembus"`, `"uinput"`, `"mac_hid"`, or `"none"` on an unentitled
     /// macOS stub); empty when a legacy satellite omitted the block.
     var backendId = ""
-    /// The preferred backend is up enough to accept controllers.
-    var backendAvailable = false
+    /// Whether the preferred backend can accept controllers, when reported.
+    var backendAvailable: Bool?
     /// The motion backend works right now.
     var motionAvailable = false
     var host = ServerHostFeatures()
@@ -63,7 +63,7 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
             ?? ProtocolConstants.maxControllersPerConnection
         let backend = try container.decodeIfPresent(BackendBlock.self, forKey: .backend)
         backendId = backend?.id ?? ""
-        backendAvailable = backend?.available ?? false
+        backendAvailable = backend?.available
         motionAvailable = try container.decodeIfPresent(Availability.self, forKey: .motion)?.available ?? false
         host = try container.decodeIfPresent(ServerHostFeatures.self, forKey: .host) ?? ServerHostFeatures()
         let audio = try container.decodeIfPresent(ServerControllerAudio.self, forKey: .controllerAudio)
@@ -74,14 +74,9 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
         backendRows = try? container.decodeIfPresent(JSONValue.self, forKey: .backends)
     }
 
-    /// Explicit backend availability when the server emitted a `backend` block
-    /// with a non-empty `id` (or reported `available: true`); `nil` for legacy
-    /// satellites that omit `backend`.
+    /// A partial or legacy document leaves the preferred backend unknown.
     var capabilitiesBackendAvailable: Bool? {
-        if !backendId.isEmpty {
-            return backendAvailable
-        }
-        return backendAvailable ? true : nil
+        backendId.isEmpty ? nil : backendAvailable
     }
 
     /// What the host will carry of the pad's audio, folded as the fleet
