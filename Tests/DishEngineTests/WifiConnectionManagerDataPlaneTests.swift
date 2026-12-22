@@ -17,12 +17,12 @@ import XCTest
 @MainActor
 final class WifiConnectionManagerDataPlaneTests: XCTestCase {
 
-    private var satellite: FakeSatellite!
+    private(set) var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
     private var defaultsName: String!
     private var store: ConnectionStore!
-    private var manager: WifiConnectionManager!
+    private(set) var manager: WifiConnectionManager!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -48,7 +48,7 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private var server: DiscoveredServer {
+    var server: DiscoveredServer {
         DiscoveredServer(
             name: "Fake",
             ip: "127.0.0.1",
@@ -74,7 +74,7 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
     }
 
     @discardableResult
-    private func connectAndAwaitLive() async throws -> WifiConnection {
+    func connectAndAwaitLive() async throws -> WifiConnection {
         manager.connect(to: server)
         let live = await waitUntil { self.manager.get(self.server.id)?.state == .live }
         XCTAssertTrue(live, "keyed connect must reach .live")
@@ -338,8 +338,7 @@ extension WifiConnectionManagerDataPlaneTests {
         satellite.holdNextPut = .session
         satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
         let opening = Task { await self.manager.openSession(conn: conn, server: self.server, intent: .userInitiated) }
-        let parked = await waitUntil { self.satellite.isPutHeld }
-        XCTAssertTrue(parked)
+        await waitForHeldPut()
 
         manager.disconnect(id: server.id)
         satellite.controllerApplyFailure = nil
@@ -379,10 +378,7 @@ extension WifiConnectionManagerDataPlaneTests {
         conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
         let index = try XCTUnwrap(conn.controllerIndex(of: "slot-a"))
         satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
-        satellite.holdNextPut = .session
-        let rekey = Task { await self.manager.rekeySession(conn) }
-        let parked = await waitUntil { self.satellite.isPutHeld }
-        XCTAssertTrue(parked)
+        let rekey = await holdRekey(on: conn)
         conn.detachSlot("slot-a")
         conn.attachSlot("slot-b", controllerType: 0, capabilities: .none)
         XCTAssertEqual(conn.controllerIndex(of: "slot-b"), index)
@@ -425,16 +421,20 @@ extension WifiConnectionManagerDataPlaneTests {
         XCTAssertTrue(conn.backendUnavailable)
     }
 
-    private func holdSlotDenial(on conn: WifiConnection) async -> Task<Void, Never> {
+    func holdSlotDenial(on conn: WifiConnection) async -> Task<Void, Never> {
         conn.onTopologyChanged = nil
         satellite.holdNextPut = .controller
         satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
         conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
         let put = Task { await self.manager.syncSlots(conn) }
-        let parked = await waitUntil { self.satellite.isPutHeld }
-        XCTAssertTrue(parked)
+        await waitForHeldPut()
         satellite.controllerApplyFailure = nil
         return put
+    }
+
+    func waitForHeldPut() async {
+        let parked = await waitUntil { self.satellite.isPutHeld }
+        XCTAssertTrue(parked)
     }
 
     func testLateSlotDenialCannotRestoreBackendStateAfterDisconnect() async throws {

@@ -7,9 +7,17 @@ import Foundation
 /// A registration travels in a slot PUT and can be confirmed by a
 /// subsequent whole-session PUT. Only the first answer settles that request.
 struct SubmittedSlot {
+    enum Origin { case session, controller }
+
     let requestId = UUID()
+    let origin: Origin
     let slotId: String
     let descriptor: ControllerDescriptor
+
+    @MainActor
+    func isCurrent(on conn: WifiConnection) -> Bool {
+        conn.slotRequests[descriptor.ctrlIdx]?.requestId == requestId
+    }
 
     @MainActor
     func matches(_ conn: WifiConnection) -> Bool {
@@ -26,10 +34,14 @@ extension WifiConnectionManager {
     func submittedSlots(on conn: WifiConnection) -> [SubmittedSlot] {
         conn.boundSlotIds.compactMap { slotId in
             guard let descriptor = conn.descriptor(for: slotId) else { return nil }
-            if let pending = conn.pendingSlotPuts[slotId], pending.descriptor == descriptor {
+            if let pending = conn.slotRequests[descriptor.ctrlIdx],
+               pending.origin == .controller, pending.slotId == slotId, pending.descriptor == descriptor
+            {
                 return pending
             }
-            return SubmittedSlot(slotId: slotId, descriptor: descriptor)
+            let slot = SubmittedSlot(origin: .session, slotId: slotId, descriptor: descriptor)
+            conn.slotRequests[descriptor.ctrlIdx] = slot
+            return slot
         }
     }
 
@@ -68,7 +80,7 @@ extension WifiConnectionManager {
         guard let slotId = conn.slotId(at: index), let descriptor = conn.descriptor(for: slotId) else {
             return await deleteSlot(index, conn: conn, connectionId: connectionId, proof: proof)
         }
-        let slot = SubmittedSlot(slotId: slotId, descriptor: descriptor)
+        let slot = SubmittedSlot(origin: .controller, slotId: slotId, descriptor: descriptor)
         await putSlot(slot, conn: conn, connectionId: connectionId, proof: proof)
     }
 
@@ -84,7 +96,7 @@ extension WifiConnectionManager {
     private func putSlot(_ slot: SubmittedSlot, conn: WifiConnection, connectionId: String, proof: String) async {
         let server = conn.server
         let session = conn.localSessionId
-        conn.pendingSlotPuts[slot.slotId] = slot
+        conn.slotRequests[slot.descriptor.ctrlIdx] = slot
         let resp = await http.putController(
             ip: server.ip,
             port: server.httpPort,
@@ -93,8 +105,8 @@ extension WifiConnectionManager {
             hmacProof: proof,
             descriptor: slot.descriptor
         )
-        guard conn.localSessionId == session, conn.pendingSlotPuts[slot.slotId]?.requestId == slot.requestId else { return }
-        conn.pendingSlotPuts[slot.slotId] = nil
+        guard conn.localSessionId == session, slot.isCurrent(on: conn) else { return }
+        conn.slotRequests[slot.descriptor.ctrlIdx] = nil
         if resp.unauthorized || resp.verdict == .unauthorized {
             handleTerminalAuth(conn.id, loud: false)
             return
@@ -132,12 +144,14 @@ extension WifiConnectionManager {
     /// A renewal answers only the pending registrations it actually carried.
     /// Previously confirmed pads keep their counts and bindings intact.
     func recordRenewedSlots(_ results: [ControllerApplyDto], sent: [SubmittedSlot], conn: WifiConnection) {
-        recordSessionBackend(results, sent: sent, conn: conn)
-        for slot in sent where slot.matches(conn) {
-            guard conn.pendingSlotPuts[slot.slotId]?.requestId == slot.requestId,
-                  let applied = results.first(where: { $0.ctrlIdx == slot.descriptor.ctrlIdx }) else { continue }
-            conn.pendingSlotPuts[slot.slotId] = nil
-            recordRegistration(applied, slotId: slot.slotId, conn: conn)
+        let current = sent.filter { $0.isCurrent(on: conn) }
+        recordSessionBackend(results, sent: current, conn: conn)
+        for slot in current where slot.matches(conn) {
+            guard let applied = results.first(where: { $0.ctrlIdx == slot.descriptor.ctrlIdx }) else { continue }
+            conn.slotRequests[slot.descriptor.ctrlIdx] = nil
+            if slot.origin == .controller {
+                recordRegistration(applied, slotId: slot.slotId, conn: conn)
+            }
         }
     }
 
