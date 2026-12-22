@@ -33,6 +33,11 @@ the repos share a version number.
 
 ### Fixed
 
+- Home keeps a paused binding card when a PC refuses a controller.
+  Try again sends the same PC and controller type. A refusal leaves the
+  last saved binding intact.
+- A delayed session renewal can no longer bring back a driver warning
+  after a controller retry succeeds or hide a newer refusal.
 - **An idle PC no longer looks like it needs a driver.** Diagnostics
   distinguishes an idle virtual controller bus from a failed driver.
   An explicit refusal or a bus that closes while controllers are active

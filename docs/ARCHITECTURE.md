@@ -644,7 +644,9 @@ cannot undo the result or confirm another pad's edit.
 disconnect, even when a reconnect reuses the satellite's connection ID.
 Disconnect clears the readings and invalidates outstanding replies.
 Controller results also require the same slot ID and descriptor that went
-out with the request.
+out with the request. Each retry gets a new request ID, even with an
+identical descriptor. A delayed renewal can update driver status only for
+requests that are still current.
 
 `hostBackendOf` in DishCore combines those facts with the heartbeat's bus
 state and active count. `ConnectionHub` exposes the warning on a live PC,
@@ -689,6 +691,14 @@ bindings due (`takeDueStandingBindings`): a remembered binding whose pad is
 attached and unbound and whose destination is known here, tried once while
 its pad stays attached, then again when it returns. Each is bound through the
 same `bind` intent a page uses, its pick written first.
+
+An explicit Apply records the previous choice before asking the PC.
+When a satellite refuses it, `AppModel` restores the saved choice and
+releases the active route. `BindingFacts.rejected` keeps the attempted
+destination and type in memory for each attached pad, independently of
+the editor draft. Home reads that fact for Try again. A retry uses the
+normal apply watch. Unbind, forgetting the PC and detaching the controller
+remove the matching retry.
 
 The main actor owns every published property. `LifecycleSignals` carries the
 host's sleep and wake into the engine as publishers, so the engine never

@@ -21,7 +21,7 @@ struct HomePage: View {
                 connections: model.connections,
                 surface: model.controllerGridFacts,
                 micPermitted: model.micPermitted,
-                failedApplySlotIds: failedApplySlotIds(from: model.bindingFacts)
+                rejected: model.bindingFacts.rejected
             ),
             words: words
         )
@@ -131,7 +131,7 @@ private struct HomePageContent: View {
                             buttonsFocusable: isCurrent,
                             onOpen: { openBinding(card.id) },
                             onFix: { runBindingFix(card, model: model, navigation: navigation) },
-                            onPrimaryAction: { runBindingPrimaryAction(card, navigation: navigation) },
+                            onPrimaryAction: { runBindingPrimaryAction(card, model: model, navigation: navigation) },
                             onEditBinding: { openBinding(card.id) },
                             ratesContent: {
                                 BindingRatesLeaf(context: card.ratesContext)

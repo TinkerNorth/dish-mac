@@ -21,9 +21,11 @@ func runBindingFix(_ card: HomeBindingCardModel, model: AppModel, navigation: Na
 }
 
 @MainActor
-func runBindingPrimaryAction(_ card: HomeBindingCardModel, navigation: NavigationStore) {
+func runBindingPrimaryAction(_ card: HomeBindingCardModel, model: AppModel, navigation: NavigationStore) {
     switch card.commandSpec.primary {
-    case .bindElsewhere, .tryAgain:
+    case .tryAgain:
+        model.retryBinding(slotId: card.id, connectionId: card.boundConnectionId)
+    case .bindElsewhere:
         navigation.send(.push(.editBinding(slotId: card.id, preselectedConnectionId: nil)))
     case nil:
         break
@@ -39,7 +41,9 @@ func runBindingCommand(
     onUnbind: () -> Void
 ) {
     switch command {
-    case .open, .editBinding, .bindElsewhere, .tryAgain, .seeWhy, .seeAll:
+    case .tryAgain:
+        model.retryBinding(slotId: card.id, connectionId: card.boundConnectionId)
+    case .open, .editBinding, .bindElsewhere, .seeWhy, .seeAll:
         navigation.send(.push(.editBinding(slotId: card.id, preselectedConnectionId: nil)))
     case .pair:
         model.pairConnection(card.boundConnectionId)
@@ -70,7 +74,7 @@ func performBindingUnbind(
     }
     let previousConnection = card.boundConnectionId
     model.unbind(slotId: card.id)
-    if !previousConnection.isEmpty, card.isConnected {
+    if !previousConnection.isEmpty, card.isConnected, card.commandSpec.primary != .tryAgain {
         let undo = DishNotification.Action(label: words.undo) {
             model.bind(slotId: card.id, connectionId: previousConnection)
         }

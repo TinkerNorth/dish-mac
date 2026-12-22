@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Combine
 import DishCore
 import XCTest
 @testable import DishEngine
@@ -172,6 +171,7 @@ final class AppModelBindingTests: XCTestCase {
         rememberDen()
         open()
         model.editBinding(.chooseDestination(den.id))
+        model.editBinding(.chooseType(2))
         try model.applyBinding(XCTUnwrap(facts.draft))
         model.unbind(slotId: "other")
         XCTAssertEqual(facts.progress, .running(.binding))
@@ -181,6 +181,9 @@ final class AppModelBindingTests: XCTestCase {
         XCTAssertNil(facts.replaced)
         XCTAssertNil(facts.draft?.current.connectionId)
         XCTAssertNil(model.hub.bindings[pad.id])
+        let key = SlotKey(connectionId: den.id, slotId: pad.id)
+        XCTAssertNil(model.lastUsedEmulateTypes[key])
+        XCTAssertNil(model.wifi.typeOverrides.typeFor(key))
     }
 
     /// A satellite in session, keyed so the connect goes straight to live.
@@ -215,6 +218,174 @@ final class AppModelBindingTests: XCTestCase {
         let landed = await waitUntil { self.facts.progress == .done }
         XCTAssertTrue(landed, "the host's confirmation ends the run")
         model.wifi.disconnect(id: server.id)
+    }
+
+    private func rejectNewBinding(_ satellite: FakeSatellite) async throws -> DiscoveredServer {
+        let server = try await liveSatellite(satellite)
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        let page = ObservedPage.editBinding(slotId: pad.id, preselectedConnectionId: server.id)
+        model.pageAppeared(page)
+        model.editBinding(.chooseType(2))
+        try model.applyBinding(XCTUnwrap(facts.draft))
+        let rejected = await waitUntil { self.facts.progress == .failed(.rejected) }
+        XCTAssertTrue(rejected)
+        model.dismissApply()
+        model.pageDisappeared(page)
+        return server
+    }
+
+    func testRejectedApplyLeavesNoLiveRouteOrSavedEditAfterTheEditorCloses() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        defer { model.disconnect(server.id) }
+        XCTAssertNil(facts.draft)
+        XCTAssertNil(model.hub.bindings[pad.id])
+        XCTAssertNil(model.routing.table.get(pad.id))
+        XCTAssertNil(model.hub.rememberedBinding(for: pad.id))
+        let key = SlotKey(connectionId: server.id, slotId: pad.id)
+        XCTAssertNil(model.lastUsedEmulateTypes[key])
+        XCTAssertNil(model.wifi.typeOverrides.typeFor(key))
+        let refused = try XCTUnwrap(facts.rejected[pad.id])
+        XCTAssertEqual(refused.connectionId, server.id)
+        XCTAssertEqual(refused.emulation.type, 2)
+        XCTAssertTrue(refused.emulation.isOverride)
+    }
+}
+
+extension AppModelBindingTests {
+
+    func testRetryUsesTheSubmittedTypeAndCurrentHardwareSettingsAfterDiscardingEdits() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        defer { model.disconnect(server.id) }
+        let page = ObservedPage.editBinding(slotId: pad.id, preselectedConnectionId: nil)
+        model.pageAppeared(page)
+        XCTAssertEqual(facts.draft?.current.connectionId, server.id)
+        XCTAssertEqual(facts.draft?.current.emulatedType, 2)
+        XCTAssertNil(facts.draft?.original.connectionId)
+        model.editBinding(.chooseType(1))
+        model.setSlotSwitch(.rumble, on: false, slotId: pad.id)
+        model.pageDisappeared(page)
+
+        satellite.controllerApplyFailure = nil
+        model.retryBinding(slotId: pad.id, connectionId: "other")
+        XCTAssertNil(model.hub.bindings[pad.id])
+        model.retryBinding(slotId: pad.id, connectionId: server.id)
+        let landed = await waitUntil { self.facts.progress == .done }
+        XCTAssertTrue(landed)
+        XCTAssertNil(facts.rejected[pad.id])
+        XCTAssertNil(facts.draft)
+        XCTAssertEqual(model.hub.bindings[pad.id], server.id)
+        XCTAssertEqual(model.hub.rememberedBinding(for: pad.id)?.emulatedType, 2)
+        XCTAssertFalse(model.slotPreferences.preferences(for: pad.id).rumble)
+        XCTAssertNotNil(model.routing.table.get(pad.id))
+    }
+
+    func testOnlyUnbindingTheFailedPadClearsItsRetry() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        defer { model.disconnect(server.id) }
+        model.unbind(slotId: "other")
+        XCTAssertNotNil(facts.rejected[pad.id])
+        model.unbind(slotId: pad.id)
+        XCTAssertNil(facts.rejected[pad.id])
+        model.retryBinding(slotId: pad.id, connectionId: server.id)
+        XCTAssertNil(model.hub.bindings[pad.id])
+    }
+
+    func testRetryAsksForPairingWhenThePCNoLongerKnowsTheDevice() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        model.wifi.handleTerminalAuth(server.id, loud: false)
+        XCTAssertEqual(model.hub.summary(server.id)?.live, .stale)
+        model.retryBinding(slotId: pad.id, connectionId: server.id)
+        XCTAssertEqual(model.pairingTarget?.id, server.id)
+        XCTAssertNil(model.hub.bindings[pad.id])
+        model.cancelPairing(server.id)
+    }
+
+    func testForgettingTheFailedPCPreventsAnOldRetryFromBindingAgain() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        model.forget("other")
+        XCTAssertNotNil(facts.rejected[pad.id])
+        model.forget(server.id)
+        XCTAssertNil(facts.rejected[pad.id])
+        model.retryBinding(slotId: pad.id, connectionId: server.id)
+        XCTAssertNil(model.hub.bindings[pad.id])
+    }
+
+    func testCancelledRetryCannotRestoreARejectedBinding() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        defer { model.disconnect(server.id) }
+        model.retryBinding(slotId: pad.id, connectionId: server.id)
+        model.cancelApply()
+        XCTAssertEqual(facts.progress, .failed(.cancelled))
+        XCTAssertNil(facts.rejected[pad.id])
+        XCTAssertNil(model.hub.bindings[pad.id])
+        XCTAssertNil(model.hub.rememberedBinding(for: pad.id))
+        XCTAssertNil(model.routing.table.get(pad.id))
+    }
+
+    func testRefusingAgainLeavesOneRetryUntilThePadIsRemoved() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        defer { model.disconnect(server.id) }
+        model.retryBinding(slotId: pad.id, connectionId: server.id)
+        let refused = await waitUntil { self.facts.progress == .failed(.rejected) }
+        XCTAssertTrue(refused)
+        XCTAssertEqual(facts.rejected.count, 1)
+        XCTAssertNil(model.hub.bindings[pad.id])
+        model.input.slots = []
+        XCTAssertTrue(facts.rejected.isEmpty)
+        model.input.slots = [pad]
+        XCTAssertNil(model.hub.bindings[pad.id])
+    }
+
+    func testForgettingThePCStopsAHomeRetryWithoutAnEditorDraft() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await rejectNewBinding(satellite)
+        model.retryBinding(slotId: pad.id, connectionId: server.id)
+        XCTAssertEqual(facts.progress, .running(.applyingOnHost))
+        model.forget(server.id)
+        model.wifi.slotRegistrationFailed.send(pad.id)
+        XCTAssertEqual(facts.progress, .idle)
+        XCTAssertNil(facts.replaced)
+        XCTAssertTrue(facts.rejected.isEmpty)
+        XCTAssertNil(model.hub.bindings[pad.id])
+        XCTAssertNil(model.lastUsedEmulateTypes[SlotKey(connectionId: server.id, slotId: pad.id)])
+    }
+
+    func testARefusedTypeChangeRetainsOnlyThePreviouslyConfirmedTypeAcrossRestarts() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let server = try await liveSatellite(satellite)
+        defer { model.disconnect(server.id) }
+        model.bind(slotId: pad.id, connectionId: server.id)
+        model.setEmulatedType(slotId: pad.id, type: 1)
+        let ready = await waitUntil { self.model.wifi.get(server.id)?.isSlotApplied(self.pad.id) == true }
+        XCTAssertTrue(ready)
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        open()
+        model.editBinding(.chooseType(2))
+        try model.applyBinding(XCTUnwrap(facts.draft))
+        let rejected = await waitUntil { self.facts.progress == .failed(.rejected) }
+        XCTAssertTrue(rejected)
+        XCTAssertEqual(facts.rejected[pad.id]?.emulation.type, 2)
+        XCTAssertNil(model.hub.bindings[pad.id])
+        XCTAssertEqual(model.hub.rememberedBinding(for: pad.id)?.emulatedType, 1)
+        XCTAssertEqual(model.currentChoice(pad.id).emulatedType, 1)
+        XCTAssertEqual(facts.draft?.current.emulatedType, 2)
+        XCTAssertEqual(facts.draft?.original.emulatedType, 1)
     }
 
     func testReapplyingWhereThePadIsBoundAsksTheHostAgain() async throws {
@@ -323,39 +494,5 @@ final class AppModelBindingTests: XCTestCase {
         model.settings.motionEnabled = false
         let drawn = await waitUntil { self.model.shellFacts.forwarding.motion == false }
         XCTAssertTrue(drawn, "the pages fold the global switches from the facts")
-    }
-}
-
-/// The apply's watch on its own: the budget ends a run the host never
-/// answered, and a run that ended stops its clock.
-@MainActor
-final class BindingApplyWatchTests: XCTestCase {
-
-    func testTheBudgetEndsARunTheHostNeverAnswered() async {
-        let watch = BindingApplyWatch(budgetNs: 50_000_000)
-        var heard: [ApplyEvent] = []
-        watch.begin(sources: [], onEvent: { heard.append($0) })
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        XCTAssertEqual(heard, [.budgetSpent])
-    }
-
-    func testEndingARunStopsItsClock() async {
-        let watch = BindingApplyWatch(budgetNs: 50_000_000)
-        var heard: [ApplyEvent] = []
-        watch.begin(sources: [], onEvent: { heard.append($0) })
-        watch.end()
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        XCTAssertEqual(heard, [])
-    }
-
-    func testTheSourcesWordsReachTheRun() {
-        let watch = BindingApplyWatch(budgetNs: 5_000_000_000)
-        let words = PassthroughSubject<ApplyEvent, Never>()
-        var heard: [ApplyEvent] = []
-        watch.begin(sources: [words.eraseToAnyPublisher()], onEvent: { heard.append($0) })
-        words.send(.hostConfirmed)
-        watch.end()
-        words.send(.hostRejected)
-        XCTAssertEqual(heard, [.hostConfirmed], "an ended run hears nothing")
     }
 }

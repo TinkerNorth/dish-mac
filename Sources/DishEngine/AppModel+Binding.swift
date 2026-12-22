@@ -12,8 +12,8 @@ package struct BindingFacts: Equatable {
     package var draft: BindingDraft?
     package var candidate: ControllerSlot?
     package var progress = ApplyProgress.idle
-    /// What the apply in flight replaced, for a cancel to put back.
-    var replaced: BindingChoice?
+    package internal(set) var rejected: [String: BindingTarget] = [:]
+    var replaced: BindingRollback?
 
     package init() {}
 }
@@ -28,7 +28,7 @@ package extension AppModel {
 
     internal func observeBindingFacts() {
         slotsSubject
-            .sink { [weak self] slots in self?.refreshCandidate(slots: slots) }
+            .sink { [weak self] slots in self?.bindingSlotsChanged(slots) }
             .store(in: &cancellables)
     }
 
@@ -110,9 +110,12 @@ package extension AppModel {
         guard attached else { return advanceApply(.padGone) }
         let path = applyPath(connectionId)
         let boundHere = hub.bindings[resolvedId] == connectionId
-        bindingFacts.replaced = currentChoice(resolvedId)
+        let key = SlotKey(connectionId: connectionId, slotId: resolvedId)
+        bindingFacts.replaced = captureBindingRollback(key, choice: resolvedDraft.current)
+        bindingFacts.rejected[resolvedId] = nil
         write(resolvedDraft.current, slotId: resolvedId)
         advanceApply(.started(path))
+        guard hub.bindings[resolvedId] == connectionId else { return advanceApply(.hostRejected) }
         follow(path, slotId: resolvedId, connectionId: connectionId, boundHere: boundHere)
     }
 
@@ -120,11 +123,9 @@ package extension AppModel {
     /// resend task, writes back what was there (or unbinds a newly created
     /// binding), and transitions to `.failed(.cancelled)`.
     func cancelApply() {
-        guard applyCancellable(bindingFacts.progress), let replaced = bindingFacts.replaced,
-              let rawSlotId = bindingFacts.draft?.slotId else { return }
-        let slotId = resolveCurrentSlotId(rawSlotId)
+        guard applyCancellable(bindingFacts.progress), let replaced = bindingFacts.replaced else { return }
         stopApplyWatch()
-        write(replaced, slotId: slotId)
+        restoreBinding(replaced, cancelled: true)
         advanceApply(.cancelled)
     }
 
@@ -141,12 +142,18 @@ package extension AppModel {
     /// Only the editor or completed setup for the released pad changes.
     /// A different pad's Apply and an unanswered setup keep their drafts.
     internal func clearUnboundDraft(slotId: String) {
-        guard let draft = bindingFacts.draft, resolveCurrentSlotId(draft.slotId) == slotId else { return }
-        if let setupFacts, !setupFacts.applied, !applyInFlight(bindingFacts.progress) {
+        bindingFacts.rejected[slotId] = nil
+        let applying = applyInFlight(bindingFacts.progress)
+        if let replaced = bindingFacts.replaced, resolveCurrentSlotId(replaced.slotId) == slotId {
+            stopApplyWatch()
+            restoreType(replaced, slotId: slotId)
+            bindingFacts.replaced = nil
+            bindingFacts.progress = .idle
+        }
+        guard let draft = bindingFacts.draft, resolveCurrentSlotId(draft.slotId) == slotId, bindingFacts.replaced == nil else { return }
+        if let setupFacts, !setupFacts.applied, !applying {
             return
         }
-        stopApplyWatch()
-        bindingFacts.replaced = nil
         bindingFacts.progress = .idle
         if setupFacts != nil {
             startSetup(seed: slotId)
@@ -193,7 +200,11 @@ package extension AppModel {
             seeded.emulatedType = rememberedEmulateType(connectionId: preselectedConnectionId, slotId: slotId)
             return seeded
         }
-        guard allowPreselect, original.connectionId == nil else { return original }
+        guard allowPreselect else { return original }
+        if let refused = bindingFacts.rejected[slotId] {
+            return refused.retryChoice(original)
+        }
+        guard original.connectionId == nil else { return original }
         let candidates = connections.filter { conn in
             (conn.live == .connected || conn.live == .ready) && destinationHasRoom(conn, for: slotId)
         }
@@ -274,7 +285,7 @@ package extension AppModel {
 
     /// The switches first, then the type, then the binding, so the bind
     /// already carries the type the choice names.
-    private func write(_ choice: BindingChoice, slotId: String) {
+    internal func write(_ choice: BindingChoice, slotId: String) {
         writeSwitches(choice, slotId: slotId)
         guard let connectionId = choice.connectionId else { return removeBinding(slotId: slotId) }
         let key = SlotKey(connectionId: connectionId, slotId: slotId)
@@ -290,7 +301,7 @@ package extension AppModel {
         }
     }
 
-    private func writeSwitches(_ choice: BindingChoice, slotId: String) {
+    internal func writeSwitches(_ choice: BindingChoice, slotId: String) {
         slotPreferences.setMotion(choice.motion, for: slotId)
         slotPreferences.setRumble(choice.rumble, for: slotId)
         slotPreferences.setTouchpadPick(choice.touchpad, for: slotId)
@@ -301,7 +312,7 @@ package extension AppModel {
         slotPreferences.setSpeaker(choice.speaker, for: slotId)
     }
 
-    private func writeType(_ type: Int?, key: SlotKey) {
+    internal func writeType(_ type: Int?, key: SlotKey) {
         guard let type else { return wifi.typeOverrides.clear(key) }
         wifi.typeOverrides.setType(type, for: key)
     }
@@ -383,13 +394,19 @@ package extension AppModel {
         let ended = applyInFlight(before) && !applyInFlight(next)
         if ended {
             stopApplyWatch()
+            if next == .failed(.rejected), let replaced = bindingFacts.replaced {
+                restoreBinding(replaced, cancelled: false)
+            }
         }
         let landed = next == .done && before != .done
-        if landed {
+        if landed, let replaced = bindingFacts.replaced,
+           bindingFacts.draft?.slotId == resolveCurrentSlotId(replaced.slotId)
+        {
             markDraftApplied()
-        }
-        if landed {
             markSetupApplied()
+        }
+        if ended || landed {
+            bindingFacts.replaced = nil
         }
     }
 

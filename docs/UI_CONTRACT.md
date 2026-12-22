@@ -248,6 +248,10 @@ from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
   draws one `HomeBindingCard` per binding, including a remembered binding
   whose controller is away. The card shows the route, the most important
   status and its available fix, the emulated type, the slot and live rates.
+  When a PC refuses an Apply, the attached controller keeps one paused
+  card on Home after the editor closes. Try again sends the submitted
+  destination and type with the controller's current settings. Edit
+  Binding opens those choices for revision. Unbind removes the retry.
   The readiness pill for unbound controllers opens Controllers.
   Add a binding starts setup from the empty state or the section heading.
 - **Controllers** ([`ControllersMappers.swift`](../Sources/Dish/UI/Mappers/ControllersMappers.swift))

@@ -13,7 +13,7 @@ struct HomeInputs {
     let connections: [ConnectionSummary]
     let surface: ControllerSurfaceFacts
     var micPermitted = true
-    var failedApplySlotIds: Set<String> = []
+    let rejected: [String: BindingTarget]
 
     init(
         slots: [ControllerSlot] = [],
@@ -21,14 +21,23 @@ struct HomeInputs {
         connections: [ConnectionSummary] = [],
         surface: ControllerSurfaceFacts = ControllerSurfaceFacts(),
         micPermitted: Bool = true,
-        failedApplySlotIds: Set<String> = []
+        rejected: [String: BindingTarget] = [:]
     ) {
         self.slots = slots
         self.offlineSlots = offlineSlots
         self.connections = connections
         self.surface = surface
         self.micPermitted = micPermitted
-        self.failedApplySlotIds = failedApplySlotIds
+        self.rejected = rejected
+    }
+
+    func refusal(for slot: ControllerSlot) -> BindingTarget? {
+        guard slot.isConnected, let failed = rejected[slot.id] else { return nil }
+        if let bound = slot.boundConnectionId, bound != failed.connectionId {
+            return nil
+        }
+        guard connections.contains(where: { $0.id == failed.connectionId }) else { return nil }
+        return failed
     }
 }
 
@@ -94,17 +103,12 @@ func unbindDialogTitle(_ unbind: UnbindConfirmation?) -> String {
     unbind?.title ?? ""
 }
 
-func failedApplySlotIds(from binding: BindingFacts) -> Set<String> {
-    guard case .failed = binding.progress, let slotId = binding.draft?.slotId else { return [] }
-    return [slotId]
-}
-
 func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
     PerfSignposts.withInterval("Mapper.HomePage") {
-        let connectedBound = inputs.slots.filter { $0.boundConnectionId != nil }
+        let connectedBound = inputs.slots.filter { $0.boundConnectionId != nil || inputs.refusal(for: $0) != nil }
         let offlineBound = inputs.offlineSlots.filter { $0.boundConnectionId != nil }
         let bindings = (connectedBound + offlineBound).map { homeBindingCard($0, inputs: inputs, words: words) }
-        let unboundCount = inputs.slots.count { $0.isConnected && $0.boundConnectionId == nil }
+        let unboundCount = inputs.slots.count { $0.isConnected && $0.boundConnectionId == nil && inputs.refusal(for: $0) == nil }
         let readyPill = homeReadyControllersPill(unboundCount: unboundCount, words: words)
         return HomePageState(
             bindingsSectionTitle: words.bindingsTitle,

@@ -37,6 +37,7 @@ package extension AppModel {
     /// remembered for an absent pad with them.
     func forget(_ id: String) {
         hub.forgetBindings(of: id)
+        clearForgottenBinding(id)
         if ConnectionHub.isMoonlight(id) {
             moonlight.forget(hostId: id)
         } else {
@@ -60,7 +61,9 @@ package extension AppModel {
         let resolvedId = resolveCurrentSlotId(slotId)
         let pad = input.slot(id: resolvedId)
         let capabilities = (pad?.capabilities ?? .none).withAudio(audio.routes.state[resolvedId]?.function)
-        hub.bind(slotId: resolvedId, connectionId: connectionId, capabilities: capabilities, family: pad?.family ?? .other)
+        if hub.bind(slotId: resolvedId, connectionId: connectionId, capabilities: capabilities, family: pad?.family ?? .other) {
+            bindingFacts.rejected[resolvedId] = nil
+        }
     }
 
     func undoUnbindAndBind(slotId: String, connectionId: String) {
@@ -88,7 +91,7 @@ package extension AppModel {
     /// Forget a remembered offline controller's binding, switches, and dead zones.
     func forgetController(slotId: String) {
         let resolvedId = resolveCurrentSlotId(slotId)
-        hub.unbind(slotId: resolvedId)
+        unbind(slotId: resolvedId)
         slotPreferences.forget(resolvedId)
         deadzonePreferences.reset(resolvedId)
         audio.mutes.setMuted(false, for: resolvedId)

@@ -32,7 +32,8 @@ struct HomeBindingCardModel: Identifiable, Equatable {
 
 /// Builds the pure Binding card model for a bound controller slot (connected or offline).
 func homeBindingCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n = .app) -> HomeBindingCardModel {
-    let connectionId = slot.boundConnectionId ?? ""
+    let refusal = inputs.refusal(for: slot)
+    let connectionId = slot.boundConnectionId ?? refusal?.connectionId ?? ""
     let bound = slot.boundStatus ?? inputs.connections.first { $0.id == connectionId }
     let pcName = bound.map { connectionTitle($0) } ?? words.pcMenu
     let path = inputs.surface.inputPaths[slot.id]
@@ -47,7 +48,7 @@ func homeBindingCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n = .
         statusTone: diagnosis.statusTone,
         fixLabel: diagnosis.fixLabel,
         emulateLabel: words.emulateAs,
-        emulateValue: emulatedTypeName(slot.emulation, words: words),
+        emulateValue: emulatedTypeName(refusal?.emulation ?? slot.emulation, words: words),
         emulateTone: DishTheme.onSurface,
         slotLabel: words.slotLabel,
         slotValue: slotFact.text,
@@ -70,13 +71,17 @@ func homeBindingCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n = .
         boundPcName: pcName,
         isStreaming: diagnosis.isLive,
         isConnected: slot.isConnected,
-        ratesContext: BindingCardLiveRatesContext(
-            slotId: slot.id,
-            connectionId: connectionId,
-            isLive: diagnosis.isLive,
-            pausedLabel: words.pausedLabel
-        )
+        ratesContext: bindingRatesContext(slot.id, connectionId, diagnosis, words)
     )
+}
+
+private func bindingRatesContext(
+    _ slotId: String,
+    _ connectionId: String,
+    _ diagnosis: BindingDiagnosis,
+    _ words: L10n
+) -> BindingCardLiveRatesContext {
+    BindingCardLiveRatesContext(slotId: slotId, connectionId: connectionId, isLive: diagnosis.isLive, pausedLabel: words.pausedLabel)
 }
 
 /// Computes the mono tabular live rates text (`500 Hz · 4 ms`) or `Paused` for `BindingRatesLeaf`.
@@ -160,7 +165,7 @@ private func bindingCriticalDiagnosis(
     inputs: HomeInputs,
     words: L10n
 ) -> BindingDiagnosis? {
-    if inputs.failedApplySlotIds.contains(slot.id) {
+    if inputs.refusal(for: slot) != nil {
         return makeCriticalDiagnosis(
             mark: .cross,
             status: words.couldntApply,

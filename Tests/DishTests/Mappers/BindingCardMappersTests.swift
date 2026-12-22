@@ -103,7 +103,8 @@ final class BindingCardMappersTests: XCTestCase {
     func testFailedApplyOffersTryAgainAndPausedRates() {
         let pc = satellite()
         let pad = boundPad(to: pc)
-        let card = homeBindingCard(pad, inputs: HomeInputs(slots: [pad], connections: [pc], failedApplySlotIds: [pad.id]))
+        let refused = BindingTarget(connectionId: pc.id, emulation: SlotEmulation(type: 2, isOverride: true, offered: []))
+        let card = homeBindingCard(pad, inputs: HomeInputs(slots: [pad], connections: [pc], rejected: [pad.id: refused]))
         XCTAssertEqual(card.visual.statusMark, .cross)
         XCTAssertEqual(card.visual.statusText, L10n.app.couldntApply)
         XCTAssertEqual(card.visual.primaryAction?.title, L10n.app.tryAgain)
@@ -112,6 +113,36 @@ final class BindingCardMappersTests: XCTestCase {
         let paused = bindingCardLiveRates(context: card.ratesContext, telemetry: InputTelemetry(), hostTelemetry: [:])
         XCTAssertEqual(paused.text, L10n.app.pausedLabel)
         XCTAssertFalse(paused.isLive)
+    }
+
+    func testHomeRetainsTheRefusedRouteForRetryAfterTheHubReleasedThePad() throws {
+        let pc = satellite(boundSlotIds: [])
+        let pad = ControllerSlot(id: "pad-1", name: "DualSense")
+        let emulation = SlotEmulation(type: 2, isOverride: true, offered: [])
+        let refused = BindingTarget(connectionId: pc.id, emulation: emulation)
+        let home = homePageState(HomeInputs(slots: [pad], connections: [pc], rejected: [pad.id: refused]))
+        XCTAssertNil(home.readyControllersPill)
+        let card = try XCTUnwrap(home.bindings.first)
+        XCTAssertEqual(card.boundConnectionId, pc.id)
+        XCTAssertEqual(card.visual.statusText, L10n.app.couldntApply)
+        XCTAssertEqual(card.visual.routeDetail, "→ Den PC")
+        XCTAssertEqual(card.visual.emulateValue, L10n.app.typeNumber(2))
+        XCTAssertEqual(card.commandSpec.primary, .tryAgain)
+        XCTAssertFalse(card.isStreaming)
+    }
+
+    func testAnotherPCsFailureCannotReplaceALiveRouteOrReviveAForgottenPC() {
+        let pc = satellite()
+        let pad = boundPad(to: pc)
+        let other = satellite(id: "other", name: "Other", boundSlotIds: [])
+        let refused = BindingTarget(connectionId: other.id, emulation: SlotEmulation(type: 1, isOverride: true, offered: []))
+        let active = homePageState(HomeInputs(slots: [pad], connections: [pc, other], rejected: [pad.id: refused]))
+        XCTAssertEqual(active.bindings.first?.boundConnectionId, pc.id)
+        XCTAssertEqual(active.bindings.first?.visual.statusText, L10n.app.streaming)
+        let free = ControllerSlot(id: pad.id, name: pad.name)
+        let forgotten = homePageState(HomeInputs(slots: [free], connections: [pc], rejected: [pad.id: refused]))
+        XCTAssertTrue(forgotten.bindings.isEmpty)
+        XCTAssertNotNil(forgotten.readyControllersPill)
     }
 
     func testWaitingStatesAndMultipleFeatureProblemsCollapseToNProblemsWithSeeAll() {
