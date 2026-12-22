@@ -203,24 +203,24 @@ final class FakeSatellite {
         store.with { $0.rejectedOffers }
     }
 
-    /// One-shot: process the next session PUT normally but park its response
-    /// until `releaseHeldSessionPut()` — an in-flight re-PUT whose result the
-    /// client has not seen yet.
-    var holdNextSessionPut: Bool {
-        get { store.with { $0.holdNextSessionPut } }
-        set { store.with { $0.holdNextSessionPut = newValue } }
+    enum PutTarget {
+        case session
+        case controller
     }
 
-    /// Number of session-PUT responses ever parked by the hold knob. Poll
-    /// with an async wait — a blocking wait on the main actor would starve
-    /// the main-actor flow driving the PUT.
-    var heldSessionPutCount: Int {
-        store.with { $0.heldSessionPuts }
+    /// Process the next matching PUT but park its reply until releaseHeldPut().
+    var holdNextPut: PutTarget? {
+        get { store.with { $0.holdNextPut } }
+        set { store.with { $0.holdNextPut = newValue } }
+    }
+
+    var isPutHeld: Bool {
+        rest.isPutHeld
     }
 
     @discardableResult
-    func releaseHeldSessionPut() -> Bool {
-        rest.releaseHeldSessionPut()
+    func releaseHeldPut() -> Bool {
+        rest.releaseHeldPut()
     }
 
     /// One-shot hold for POST /api/pair — parks the caller inside its submit

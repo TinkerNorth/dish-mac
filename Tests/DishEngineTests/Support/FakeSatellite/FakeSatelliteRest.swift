@@ -30,7 +30,7 @@ final class FakeSatelliteRest: @unchecked Sendable {
     /// the request is processed normally, only the response delivery waits
     /// for the matching release call.
     let heldLock = NSLock()
-    private var heldSessionPut: (NWConnection, Data)?
+    private var heldPut: (NWConnection, Data)?
     var heldPair: (NWConnection, Data)?
     private(set) var transport: FakeSatellite.Transport = .http
     private(set) var port: UInt16 = 0
@@ -77,7 +77,7 @@ final class FakeSatelliteRest: @unchecked Sendable {
         listener?.cancel()
         listener = nil
         heldLock.lock()
-        heldSessionPut = nil
+        heldPut = nil
         heldPair = nil
         heldLock.unlock()
         connectionsLock.lock()
@@ -87,12 +87,16 @@ final class FakeSatelliteRest: @unchecked Sendable {
         open.forEach { $0.cancel() }
     }
 
-    /// Deliver the parked session-PUT response. False when nothing is parked.
+    var isPutHeld: Bool {
+        heldLock.withLock { heldPut != nil }
+    }
+
+    /// Deliver the parked PUT response. False when nothing is parked.
     @discardableResult
-    func releaseHeldSessionPut() -> Bool {
+    func releaseHeldPut() -> Bool {
         heldLock.lock()
-        let parked = heldSessionPut
-        heldSessionPut = nil
+        let parked = heldPut
+        heldPut = nil
         heldLock.unlock()
         guard let (connection, data) = parked else { return false }
         connection.send(content: data, completion: .contentProcessed { _ in })
@@ -150,8 +154,11 @@ final class FakeSatelliteRest: @unchecked Sendable {
             receive(on: connection, buffered: buffer)
         }
     }
+}
 
-    // MARK: - Routing
+// MARK: - Routing
+
+extension FakeSatelliteRest {
 
     private func route(_ request: FakeSatelliteHttp.Request, on connection: NWConnection) -> FakeSatelliteHttp.Response? {
         switch (request.method, request.plainPath) {
@@ -174,13 +181,13 @@ final class FakeSatelliteRest: @unchecked Sendable {
                 return connectionDiagnostics(request)
             }
             if request.plainPath.hasPrefix("/api/connections/") {
-                return connectionSubroute(request)
+                return connectionSubroute(request, on: connection)
             }
             return FakeSatelliteHttp.json(404, ["error": "unknown route"])
         }
     }
 
-    private func connectionSubroute(_ request: FakeSatelliteHttp.Request) -> FakeSatelliteHttp.Response {
+    private func connectionSubroute(_ request: FakeSatelliteHttp.Request, on connection: NWConnection) -> FakeSatelliteHttp.Response? {
         let tail = request.plainPath.dropFirst("/api/connections/".count)
         let parts = tail.split(separator: "/").map(String.init)
         switch (request.method, parts.count) {
@@ -188,7 +195,8 @@ final class FakeSatelliteRest: @unchecked Sendable {
         case ("DELETE", 1): return closeSession(request, id: parts[0])
         case ("PUT", 3) where parts[1] == "controllers":
             guard let idx = Int(parts[2]) else { return FakeSatelliteHttp.json(400, ["error": "bad ctrlIdx"]) }
-            return putSlot(request, id: parts[0], idx: idx)
+            let response = putSlot(request, id: parts[0], idx: idx)
+            return respondOrHold(response, for: .controller, on: connection)
         case ("DELETE", 3) where parts[1] == "controllers":
             guard let idx = Int(parts[2]) else { return FakeSatelliteHttp.json(400, ["error": "bad ctrlIdx"]) }
             return deleteSlot(request, id: parts[0], idx: idx)
@@ -285,7 +293,7 @@ final class FakeSatelliteRest: @unchecked Sendable {
         if let previous = minted.previous {
             udp.sendClose(.replaced, to: previous)
         }
-        return respondOrHold(FakeSatelliteHttp.json(200, minted.response), on: connection)
+        return respondOrHold(FakeSatelliteHttp.json(200, minted.response), for: .session, on: connection)
     }
 
     /// Rotate the token, salt and key, apply the controllers, bump the epoch
@@ -345,16 +353,19 @@ final class FakeSatelliteRest: @unchecked Sendable {
 
     /// The hold knob parks the serialized response until a release call;
     /// nil tells the receive loop nothing is to be sent now.
-    private func respondOrHold(_ response: FakeSatelliteHttp.Response, on connection: NWConnection) -> FakeSatelliteHttp.Response? {
+    private func respondOrHold(
+        _ response: FakeSatelliteHttp.Response,
+        for target: FakeSatellite.PutTarget,
+        on connection: NWConnection
+    ) -> FakeSatelliteHttp.Response? {
         let held = store.with { state -> Bool in
-            guard state.holdNextSessionPut else { return false }
-            state.holdNextSessionPut = false
-            state.heldSessionPuts += 1
+            guard state.holdNextPut == target else { return false }
+            state.holdNextPut = nil
             return true
         }
         guard held else { return response }
         heldLock.lock()
-        heldSessionPut = (connection, FakeSatelliteHttp.serialize(response))
+        heldPut = (connection, FakeSatelliteHttp.serialize(response))
         heldLock.unlock()
         return nil
     }

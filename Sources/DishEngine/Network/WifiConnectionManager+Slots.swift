@@ -10,21 +10,48 @@ import Foundation
 /// lives on either way.
 extension WifiConnectionManager {
 
+    /// One controller in a PUT. A pad can leave, another can take its
+    /// index, or the user can edit the binding while the reply is in flight.
+    struct SubmittedSlot {
+        let slotId: String
+        let descriptor: ControllerDescriptor
+
+        @MainActor
+        func matches(_ conn: WifiConnection) -> Bool {
+            conn.descriptor(for: slotId) == descriptor
+        }
+    }
+
+    func submittedSlots(on conn: WifiConnection) -> [SubmittedSlot] {
+        conn.boundSlotIds.compactMap { slotId in
+            guard let descriptor = conn.descriptor(for: slotId) else { return nil }
+            return SubmittedSlot(slotId: slotId, descriptor: descriptor)
+        }
+    }
+
     /// Converge the indices the connection queued, lowest first, then the
     /// host-feature grant they may have moved.
     func syncSlots(_ conn: WifiConnection) async {
-        guard conn.hasLiveSession, let connectionId = conn.connectionId else { return }
+        guard conn.hasLiveSession, let session = conn.localSessionId, let connectionId = conn.connectionId else { return }
         conn.setSlotSyncInFlight(true)
-        defer { conn.setSlotSyncInFlight(false) }
+        defer {
+            if conn.localSessionId == session {
+                conn.setSlotSyncInFlight(false)
+            }
+        }
         refreshControllerTypes(conn, id: conn.id)
         let pending = conn.takePendingIndices()
-        for index in pending.sorted() where conn.connectionId == connectionId {
-            await syncIndex(index, conn: conn, connectionId: connectionId)
+        for index in pending.sorted() {
+            guard conn.localSessionId == session else { return }
+            let proof = await proofFor(conn.id)
+            guard conn.localSessionId == session else { return }
+            await syncIndex(index, conn: conn, connectionId: connectionId, proof: proof)
         }
+        guard conn.localSessionId == session else { return }
         await convergeHostFeatures(conn)
     }
 
-    /// Ask the satellite again for one bound slot: the Configure binding
+    /// Ask the satellite again for one bound slot: the Edit Binding
     /// page's apply on a binding it already carries, for the host to confirm.
     func resendSlot(_ slotId: String, on conn: WifiConnection) async {
         guard let index = conn.controllerIndex(of: slotId) else { return }
@@ -33,11 +60,12 @@ extension WifiConnectionManager {
     }
 
     /// The index's pad, PUT whole; an index no pad holds is DELETEd.
-    private func syncIndex(_ index: Int, conn: WifiConnection, connectionId: String) async {
+    private func syncIndex(_ index: Int, conn: WifiConnection, connectionId: String, proof: String) async {
         guard let slotId = conn.slotId(at: index), let descriptor = conn.descriptor(for: slotId) else {
-            return await deleteSlot(index, conn: conn, connectionId: connectionId)
+            return await deleteSlot(index, conn: conn, connectionId: connectionId, proof: proof)
         }
-        await putSlot(descriptor, conn: conn, connectionId: connectionId)
+        let slot = SubmittedSlot(slotId: slotId, descriptor: descriptor)
+        await putSlot(slot, conn: conn, connectionId: connectionId, proof: proof)
     }
 
     /// The grant is computed only at the session PUT (contract
@@ -49,33 +77,103 @@ extension WifiConnectionManager {
         await rekeySession(conn)
     }
 
-    private func putSlot(_ descriptor: ControllerDescriptor, conn: WifiConnection, connectionId: String) async {
+    private func putSlot(_ slot: SubmittedSlot, conn: WifiConnection, connectionId: String, proof: String) async {
         let server = conn.server
-        let proof = await proofFor(conn.id)
+        let session = conn.localSessionId
         let resp = await http.putController(
             ip: server.ip,
             port: server.httpPort,
             connectionId: connectionId,
             deviceId: deviceId,
             hmacProof: proof,
-            descriptor: descriptor
+            descriptor: slot.descriptor
         )
+        guard conn.localSessionId == session else { return }
         if resp.unauthorized || resp.verdict == .unauthorized {
             handleTerminalAuth(conn.id, loud: false)
             return
         }
+        guard slot.matches(conn) else { return }
         let landed = resp.controller.map(\.slotIsLive) ?? false
         if landed {
             conn.setLastAppliedEpoch(resp.epoch)
         }
-        recordSlotOutcome(resp.controller, index: descriptor.ctrlIdx, conn: conn)
+        recordSlotOutcome(resp.controller, index: slot.descriptor.ctrlIdx, conn: conn)
+    }
+
+    /// A 200 session reply can mix successes and failures. One explicit
+    /// backend denial takes precedence over a sibling slot's success.
+    func recordSessionBackend(_ results: [ControllerApplyDto], sent: [SubmittedSlot], conn: WifiConnection) {
+        let current = results.filter { result in
+            sent.contains { $0.descriptor.ctrlIdx == result.ctrlIdx && $0.matches(conn) }
+        }
+        recordBackendResults(current, conn: conn)
+    }
+
+    private func recordBackendResults(_ results: [ControllerApplyDto], conn: WifiConnection) {
+        if results.contains(where: { $0.resultCode == .backendUnavailable }) {
+            conn.markBackendApplyUnavailable()
+            refreshCapabilitiesForLiveSession(conn)
+        } else if results.contains(where: \.slotIsLive) {
+            let wasUnavailable = conn.backendApplyUnavailable || conn.probedBackendAvailable == false
+            conn.markBackendApplySucceeded()
+            if wasUnavailable {
+                refreshCapabilitiesForLiveSession(conn)
+            }
+        }
+    }
+
+    /// Record the applied slots before going live so the first converge
+    /// only picks up pads still awaiting a reply.
+    func recordSlotOutcomes(_ response: SessionResponse, sent: [SubmittedSlot], conn: WifiConnection) {
+        recordSessionBackend(response.controllers, sent: sent, conn: conn)
+        for slot in sent where slot.matches(conn) {
+            let applied = response.controllers.first { $0.ctrlIdx == slot.descriptor.ctrlIdx }
+            recordRegistration(applied, slotId: slot.slotId, conn: conn)
+        }
+    }
+
+    func recordSlotOutcome(_ applied: ControllerApplyDto?, index: Int, conn: WifiConnection) {
+        guard let slotId = conn.slotId(at: index) else { return }
+        if let applied {
+            recordBackendResults([applied], conn: conn)
+        }
+        recordRegistration(applied, slotId: slotId, conn: conn)
+    }
+
+    private func recordRegistration(_ applied: ControllerApplyDto?, slotId: String, conn: WifiConnection) {
+        if let applied {
+            recordApplyAnswer(applied, connectionId: conn.id, slotId: slotId)
+        }
+        if let applied, applied.slotIsLive {
+            conn.markSlotApplied(slotId)
+            recordMotionStatus(applied, connectionId: conn.id, slotId: slotId)
+        } else {
+            reportSlotNotApplied(slotId)
+        }
+    }
+
+    /// The satellite's answer for the slot, live or not, for the bundle.
+    private func recordApplyAnswer(_ applied: ControllerApplyDto, connectionId: String, slotId: String) {
+        applyAnswers.setAnswer(
+            SlotApplyAnswer(result: applied.result, appliedType: applied.appliedType, backend: applied.backend),
+            for: SlotKey(connectionId: connectionId, slotId: slotId)
+        )
+    }
+
+    /// The satellite's word on motion for the binding it just applied.
+    private func recordMotionStatus(_ applied: ControllerApplyDto, connectionId: String, slotId: String) {
+        motionStatus.setStatus(
+            MotionBackendStatus(sinkSupportedForType: applied.motionSinkSupportedForType, backendOk: applied.motionBackendOk),
+            for: SlotKey(connectionId: connectionId, slotId: slotId)
+        )
     }
 
     /// Best-effort: a failed DELETE self-heals through the enriched-ack
     /// reconcile or the next session PUT.
-    private func deleteSlot(_ index: Int, conn: WifiConnection, connectionId: String) async {
+    private func deleteSlot(_ index: Int, conn: WifiConnection, connectionId: String, proof: String) async {
         let server = conn.server
-        let proof = await proofFor(conn.id)
+        // The next reconcile retries any deletion the host missed.
         _ = await http.deleteController(
             ip: server.ip,
             port: server.httpPort,

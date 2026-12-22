@@ -216,8 +216,7 @@ final class FakeSatelliteStore {
         var settledProtocolVersion = 1
         /// Every offer the range refused, in order.
         var rejectedOffers: [Int] = []
-        var holdNextSessionPut = false
-        var heldSessionPuts = 0
+        var holdNextPut: FakeSatellite.PutTarget?
         var holdNextPair = false
         var heldPairs = 0
         var shuttingDown = false

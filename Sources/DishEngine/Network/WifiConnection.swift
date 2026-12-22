@@ -86,6 +86,8 @@ package final class WifiConnection: Identifiable {
         isRegisteringSubject.eraseToAnyPublisher()
     }
 
+    /// One local lifetime from linking to teardown. The host can reuse its connection id.
+    private(set) var localSessionId: UUID?
     private(set) var connectionId: String?
     /// Written on the main actor, read on the controller callback threads.
     let clientRef = ClientRef()
@@ -227,6 +229,7 @@ package final class WifiConnection: Identifiable {
             return
         }
         withCoalescedChange {
+            localSessionId = localSessionId ?? UUID()
             lastCloseReason = nil
             pcBusy = false
             identityChanged = false
@@ -328,7 +331,8 @@ package final class WifiConnection: Identifiable {
         client.startReceiveLoop()
         client.startHeartbeat()
         startAliveTick()
-        convergeSlotAttachedWhileLinking()
+        // A slot attached while linking missed the PUT's descriptor snapshot.
+        convergeIndices(slotTable.unappliedIndices)
     }
 
     private func installClientHandlers(_ client: SatelliteClient) {
@@ -356,11 +360,6 @@ package final class WifiConnection: Identifiable {
                 }
             }
         }
-    }
-
-    /// A slot attached while linking missed the PUT's descriptor snapshot.
-    private func convergeSlotAttachedWhileLinking() {
-        convergeIndices(slotTable.unappliedIndices)
     }
 
     enum TickOutcome {
@@ -392,6 +391,7 @@ package final class WifiConnection: Identifiable {
         onClientChanged?()
         withCoalescedChange {
             isRegisteringController = false
+            localSessionId = nil
             connectionId = nil
             lastHeartbeatAck = nil
             lastAppliedEpoch = -1

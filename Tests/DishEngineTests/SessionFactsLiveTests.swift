@@ -378,7 +378,7 @@ extension SessionFactsLiveTests {
         XCTAssertTrue(cleared)
     }
 
-    func testRecordSlotOutcomeLiveImmediatelyHealsWithoutWaitingForCapabilitiesOrAck() {
+    func testRecordSlotOutcomeLiveImmediatelyHealsWithoutWaitingForCapabilitiesOrAck() throws {
         let conn = WifiConnection(id: server.id, server: server)
         manager.register(conn)
         conn.markConnecting()
@@ -403,14 +403,38 @@ extension SessionFactsLiveTests {
         stale.backendId = "vigembus"
         stale.backendAvailable = false
         stale.reachable = true
-        manager.cacheCapabilities(stale, for: server.id)
+        try manager.cacheCapabilities(stale, for: server.id, session: XCTUnwrap(conn.localSessionId))
         XCTAssertEqual(conn.probedBackendAvailable, true)
+        XCTAssertFalse(conn.backendUnavailable)
+    }
+
+    func testSessionBackendUsesOnlyCurrentSlotsAndDenialTakesPrecedence() {
+        let conn = manager.pooledConnection(for: server)
+        conn.markConnecting()
+        conn.attachSlot("slot-a", controllerType: 0, capabilities: .none)
+        conn.attachSlot("slot-b", controllerType: 0, capabilities: .none)
+        let slots = manager.submittedSlots(on: conn)
+        var denial = ControllerApplyDto()
+        denial.ctrlIdx = 0
+        denial.resultCode = .backendUnavailable
+        var success = ControllerApplyDto()
+        success.ctrlIdx = 1
+        success.resultCode = .ok
+
+        manager.recordSessionBackend([denial, success], sent: slots, conn: conn)
+        XCTAssertTrue(conn.backendUnavailable)
+        manager.recordSessionBackend([], sent: slots, conn: conn)
+        XCTAssertTrue(conn.backendUnavailable)
+
+        conn.detachSlot("slot-a")
+        manager.recordSessionBackend([success, denial], sent: slots, conn: conn)
         XCTAssertFalse(conn.backendUnavailable)
     }
 
     func testLateCapabilitiesReplyAfterDisconnectOrSessionSwapCannotPoisonConnection() async throws {
         let conn = try await connectIdleAndWaitForAck()
         let oldSessionId = try XCTUnwrap(conn.connectionId)
+        let oldSession = try XCTUnwrap(conn.localSessionId)
         let oldClient = try XCTUnwrap(conn.client)
         var lateUnavailable = ServerCapabilitiesDTO()
         lateUnavailable.backendId = "vigembus"
@@ -421,7 +445,7 @@ extension SessionFactsLiveTests {
         manager.disconnect(id: server.id)
         let closed = await waitUntil { self.satellite.lastTokenHex == nil && conn.state == .idle }
         XCTAssertTrue(closed)
-        manager.cacheCapabilities(lateUnavailable, for: server.id, expectedSessionId: oldSessionId, expectedClient: oldClient)
+        manager.cacheCapabilities(lateUnavailable, for: server.id, session: oldSession)
         XCTAssertNil(conn.probedBackendAvailable)
         XCTAssertFalse(conn.backendUnavailable)
 
@@ -432,8 +456,8 @@ extension SessionFactsLiveTests {
         XCTAssertTrue(reacked)
         XCTAssertEqual(conn.connectionId, oldSessionId)
         XCTAssertTrue(conn.client !== oldClient)
-        manager.cacheCapabilities(lateUnavailable, for: server.id, expectedSessionId: oldSessionId, expectedClient: oldClient)
-        manager.cacheCapabilities(lateUnavailable, for: server.id, expectedSessionId: "conn_stale", expectedClient: nil)
+        XCTAssertNotEqual(conn.localSessionId, oldSession)
+        manager.cacheCapabilities(lateUnavailable, for: server.id, session: oldSession)
         XCTAssertEqual(conn.probedBackendAvailable, true)
         XCTAssertFalse(conn.backendUnavailable)
         XCTAssertEqual(hub.connections.first { $0.id == server.id }?.backendUnavailable, false)
