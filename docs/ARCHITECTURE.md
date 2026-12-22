@@ -96,8 +96,8 @@ preference into a `Composer<WakeState>` that `WakeStateController`, a
 fleet's keys, and each attached pad gets its stored dead zones as it
 attaches (`observeDeadzones`); `TelemetrySource` turns the processor's
 per-pad tally and the router's send count into the rates Home and
-Controllers show, ticking while one of them is on screen; the Configure
-binding page's draft is the pure `BindingDraft` reducer and its one apply
+Controllers show, ticking while one of them is on screen; the Edit Binding
+page's draft is the pure `BindingDraft` reducer and its one apply
 the pure `reduceApply` over `ApplyProgress`, fed by `BindingApplyWatch` (the
 host's words and the 8 s budget); `ControllerTypeStore` and `MotionBackendStatusStore` are
 `StateSource`s keyed by binding, the first written by the Emulate picker and
@@ -629,28 +629,50 @@ The IOKit classes read for the file are `IOHIDDevice` (properties),
 `IOUSBDeviceInterface100` (IOUSBLib, never opened) and
 `AppleUSBHostController` (counted for `usbHost`).
 
+## Satellite driver status
+
+`ServerCapabilitiesDTO` reads availability only for an identified backend
+with an explicit answer. The connection owns that reading and the driver's
+reply to each controller request. When a session PUT returns mixed results,
+an explicit backend refusal takes precedence. A subsequent successful
+apply clears a previous refusal. A re-key can update this verdict without
+rolling back the binding or completing an edit.
+
+`WifiConnection.localSessionId` identifies one attempt from linking to
+disconnect, even when a reconnect reuses the satellite's connection ID.
+Disconnect clears the readings and invalidates outstanding replies.
+Controller results also require the same slot ID and descriptor that went
+out with the request.
+
+`hostBackendOf` in DishCore combines those facts with the heartbeat's bus
+state and active count. `ConnectionHub` exposes the warning on a live PC,
+and Diagnostics can also show the idle state. The support file keeps the
+original heartbeat fields. See the enriched heartbeat section of
+`satellite/docs/contract.md` and the cases in `SessionFactsLiveTests` and
+`WifiConnectionManagerDataPlaneTests`.
+
 ## Several pads on one satellite
 
-A satellite session carries up to four pads (`SatelliteSlots.maxPerSatellite`
-in the core, the desktops' "slot n of 4"). `WifiConnection` holds them as one
-value, `SatelliteSlotTable`: per slot id the controller index it holds (the
-lowest free one when it attached, `SatelliteSlots.lowestFreeIndex`, kept for
-as long as it stays bound), its type, capabilities and family, the switches
-in force for it and whether the satellite confirmed it. Every edit goes
-through `WifiConnection.editSlots`, which publishes once and queues exactly
-the indices whose descriptor appeared, went or changed; while live the
-manager's `syncSlots` PUTs each queued index's descriptor to
-`/api/connections/{id}/controllers/{idx}`, or DELETEs an index no pad holds,
-and the session PUT (open, re-key, reconcile) always carries the whole set in
-index order. The heartbeat's bitmap is checked against every confirmed index,
+A satellite session carries up to the host's reported limit, capped at 16
+by `SatelliteSlots.maxPerSatellite`. `WifiConnection` keeps each pad's index,
+type, capabilities, family, switches and confirmation status in a
+`SatelliteSlotTable`. A pad takes the lowest free index when it attaches
+(`SatelliteSlots.lowestFreeIndex`) and keeps it until unbound.
+`WifiConnection.editSlots` publishes once per edit and queues only the
+indices whose descriptor appeared, disappeared or changed. In a live session
+`syncSlots` sends a PUT to `/api/connections/{id}/controllers/{idx}` for each
+queued descriptor and a DELETE for each vacated index. The session PUT
+(open, re-key, reconcile) carries the whole set in index order.
+The heartbeat's bitmap is checked against every confirmed index,
 and a drift is healed by the GET and the whole re-PUT. `ConnectionHub.bind`
 lets the satellite take the pad before the binding table publishes, so the
 routing table, the audio bindings and the return paths that follow the table
-already know the pad's index; a fifth pad is refused. What is keyed by slot:
-the descriptor, the switches, the route, the return paths and the audio lanes
-(handlers and the mic sequence by index). What stays per connection: the
-session itself, its token and counters, the host-feature grant (the session
-asks for the mouse when any pad picks it) and the host's audio verdict.
+already know the pad's index. A full satellite refuses another pad.
+
+Each slot has its own descriptor, switches, route, return paths and audio
+lanes (handlers and microphone sequence by index). The session, token,
+counters, host-feature grant and host audio verdict belong to the
+connection. The session requests mouse control if any pad selects it.
 
 ## Bindings across restarts
 
@@ -828,7 +850,7 @@ Each entry names the decided shape, so a change lands on it.
   and its branch of the shell's switch).
 - **The app layer is tested where it decides.** `Tests/DishTests` covers the
   AppKit signal mapping, the close-to-background rule (with a recording
-  announcer in place of the notification centre), the mappers (Home's rows,
-  Controllers' cards, Configure binding and its apply overlay, the dead
+  announcer in place of the notification centre), the mappers (Home's binding cards,
+  Controllers' hardware cards, Edit Binding and its apply overlay, the dead
   zones, the capability table, the Diagnostics lines, the crash report) and the
   notification queue.
