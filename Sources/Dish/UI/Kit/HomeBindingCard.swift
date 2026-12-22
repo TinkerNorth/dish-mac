@@ -279,19 +279,37 @@ struct HomeBindingCard<RatesContent: View>: View {
 
 /// Pure Kit rates value for `HomeBindingCard` (mono tabular live rate or muted `Paused`).
 struct HomeBindingRatesValue: View {
-    let text: String
-    let isLive: Bool
-    let helpText: String
+    let reading: BindingCardReadout
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            Text(text).dishFont(isLive ? .monoDetail : .detail, tabular: isLive)
-            Text(text).dishFont(.caption, tabular: isLive)
+        Group {
+            if reading.items.isEmpty {
+                Text(reading.text).dishFont(.detail)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    values.dishFont(.monoDetail, tabular: true)
+                    values.dishFont(.caption, tabular: true)
+                }
+            }
         }
-        .foregroundColor(isLive ? DishTheme.onSurface : DishTheme.muted)
+        .foregroundColor(reading.isLive ? DishTheme.onSurface : DishTheme.muted)
         .lineLimit(1)
-        .help(helpText)
-        .accessibilityLabel(Text(isLive && text != "–" ? helpText : text))
+        .help(reading.help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(reading.help))
+    }
+
+    private var values: some View {
+        HStack(spacing: DishSpace.s4) {
+            ForEach(reading.items) { item in
+                HStack(spacing: DishSpace.s2) {
+                    if let symbol = item.symbol {
+                        Image(systemName: symbol)
+                    }
+                    Text(item.value)
+                }
+            }
+        }
     }
 }
 

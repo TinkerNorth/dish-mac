@@ -67,6 +67,8 @@ final class BindingCardMappersTests: XCTestCase {
             hostTelemetry: [pc.id: HostLiveTelemetry(latencyMs: 3.8)]
         )
         XCTAssertEqual(rates.text, "500 Hz · 250 Hz · 4 ms")
+        XCTAssertEqual(rates.items.compactMap(\.symbol), ["gamecontroller.fill", "gyroscope"])
+        XCTAssertEqual(rates.help, "Input 500 Hz, Motion 250 Hz, Latency 4 ms")
         XCTAssertTrue(rates.isLive)
     }
 

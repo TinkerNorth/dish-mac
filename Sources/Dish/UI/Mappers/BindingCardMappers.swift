@@ -89,32 +89,46 @@ private func bindingRatesContext(
     )
 }
 
+struct BindingRateItem: Identifiable {
+    let title: String
+    let symbol: String?
+    let value: String
+
+    var id: String {
+        title
+    }
+}
+
+struct BindingCardReadout {
+    let text: String
+    let isLive: Bool
+    let help: String
+    let items: [BindingRateItem]
+}
+
 /// Computes the mono tabular live rates text (`500 Hz · 250 Hz · 4 ms`) or `Paused` for `BindingRatesLeaf`.
 func bindingCardLiveRates(
     context: BindingCardLiveRatesContext,
     telemetry: InputTelemetry,
     hostTelemetry: [String: HostLiveTelemetry],
     words: L10n = .app
-) -> (text: String, isLive: Bool, help: String) {
+) -> BindingCardReadout {
     guard context.isLive else {
-        return (context.pausedLabel, false, context.pausedLabel)
+        return BindingCardReadout(text: context.pausedLabel, isLive: false, help: context.pausedLabel, items: [])
     }
-    var parts: [String] = []
-    var names: [String] = []
+    var parts: [BindingRateItem] = []
     if let reading = telemetry.pads[context.slotId] {
-        parts.append(words.hertz(reading.reportHz))
-        names.append(words.inputSection)
+        parts.append(BindingRateItem(title: words.inputSection, symbol: "gamecontroller.fill", value: words.hertz(reading.reportHz)))
         if context.showsMotion {
-            parts.append(words.hertz(reading.motionHz))
-            names.append(words.motion)
+            parts.append(BindingRateItem(title: words.motion, symbol: "gyroscope", value: words.hertz(reading.motionHz)))
         }
     }
     if let ms = hostTelemetry[context.connectionId]?.latencyMs {
-        parts.append(words.latencyMs(Int(ms.rounded())))
-        names.append(words.latencyLabel)
+        parts.append(BindingRateItem(title: words.latencyLabel, symbol: nil, value: words.latencyMs(Int(ms.rounded()))))
     }
-    let help = zip(names, parts).map { "\($0) \($1)" }.joined(separator: ", ")
-    return (parts.isEmpty ? "–" : parts.joined(separator: " · "), true, help.isEmpty ? words.wireHelp : help)
+    let text = parts.map(\.value).joined(separator: " · ")
+    let help = parts.map { "\($0.title) \($0.value)" }.joined(separator: ", ")
+    return BindingCardReadout(text: parts.isEmpty ? "–" : text, isLive: true, help: parts.isEmpty ? "–" : help, items: parts)
 }
 
 // MARK: - Worst-first Binding status ladder (`contracts/binding-card.json`)

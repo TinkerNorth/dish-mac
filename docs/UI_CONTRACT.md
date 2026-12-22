@@ -254,7 +254,8 @@ important status. Emulate as shares a row with the slot. To PC and From PC
 show the live features as monochrome icons. A dash means the direction is
 empty. An ellipsis replaces whole icons, and VoiceOver and Edit binding
 give the full lists with their destination. Rates keep latency and include
-input and motion where supported. The four rows fit a 340 pt card at
+input and motion where supported. Each Hz reading has its source glyph
+and spoken label. The four rows fit a 340 pt card at
 218 pt Default or 250 pt Large.
 
 A paused route mutes the saved details and replaces rates with Paused.

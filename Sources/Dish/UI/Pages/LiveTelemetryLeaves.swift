@@ -35,7 +35,7 @@ struct BindingRatesLeaf: View {
             hostTelemetry: model.hostTelemetry,
             words: words
         )
-        HomeBindingRatesValue(text: rate.text, isLive: rate.isLive, helpText: rate.help)
+        HomeBindingRatesValue(reading: rate)
     }
 }
 
