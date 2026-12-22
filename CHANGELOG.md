@@ -36,6 +36,8 @@ the repos share a version number.
 - Home keeps a paused binding card when a PC refuses a controller.
   Try again sends the same PC and controller type. A refusal leaves the
   last saved binding intact.
+- The header no longer shows a Satellite PC as streaming when it has
+  no controllers bound on this Mac, including after a refused binding.
 - A delayed session renewal can no longer bring back a driver warning
   after a controller retry succeeds or hide a newer refusal.
 - **An idle PC no longer looks like it needs a driver.** Diagnostics

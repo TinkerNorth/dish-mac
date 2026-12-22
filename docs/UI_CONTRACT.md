@@ -73,7 +73,9 @@ never draws its own title bar.
   preferences hold nothing), with a **Configure** button that selects
   Settings. Do not add a second one.
 - **PC readiness pill** when PCs are ready and there is no streaming pill.
-  It opens Connections.
+  It opens Connections. A connected Satellite PC with no controllers
+  bound on this Mac counts as ready. It stays out of the streaming count
+  and popover. Disconnect remains available in PC details and the menu bar.
 - **Microphone chip**: the app-wide word for every armed microphone, live in
   the error tone, muted calm; one click mutes or unmutes them all.
 - **Status line**: the dashboard's headline and summary under their dot, or

@@ -246,7 +246,7 @@ func streamingPill(
     slots: [ControllerSlot] = [],
     words: L10n = .app
 ) -> StreamingPillState? {
-    let active = activeSessions(connections: connections, slots: slots)
+    let active = activeSessions(connections: connections, slots: slots).filter(showsInStreamingPill)
     guard !active.isEmpty || wake.streamingSlotCount > 0 else { return nil }
     let sorted = active.sorted(by: worstSessionFirst)
     let trouble = sorted.filter { $0.live == .unstable || $0.live == .connecting }
@@ -275,6 +275,11 @@ func streamingPill(
         rows: rows,
         singleSessionId: active.count == 1 ? active.first?.id : nil
     )
+}
+
+private func showsInStreamingPill(_ session: ConnectionSummary) -> Bool {
+    guard session.kind == .satellite, session.live == .connected else { return true }
+    return !session.boundSlotIds.isEmpty
 }
 
 /// Enriches a structural `StreamingPillState` with 1 Hz latency telemetry inside
