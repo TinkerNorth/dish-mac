@@ -4,27 +4,31 @@
 import DishCore
 import Foundation
 
+/// A registration travels in a slot PUT and can be confirmed by a
+/// subsequent whole-session PUT. Only the first answer settles that request.
+struct SubmittedSlot {
+    let requestId = UUID()
+    let slotId: String
+    let descriptor: ControllerDescriptor
+
+    @MainActor
+    func matches(_ conn: WifiConnection) -> Bool {
+        conn.descriptor(for: slotId) == descriptor
+    }
+}
+
 /// The live converge of a session's pads over the per-controller routes
 /// (contract §Controller): each index whose descriptor changed is PUT whole,
 /// or DELETEd once its pad let go, without rotating the token; the session
 /// lives on either way.
 extension WifiConnectionManager {
 
-    /// One controller in a PUT. A pad can leave, another can take its
-    /// index, or the user can edit the binding while the reply is in flight.
-    struct SubmittedSlot {
-        let slotId: String
-        let descriptor: ControllerDescriptor
-
-        @MainActor
-        func matches(_ conn: WifiConnection) -> Bool {
-            conn.descriptor(for: slotId) == descriptor
-        }
-    }
-
     func submittedSlots(on conn: WifiConnection) -> [SubmittedSlot] {
         conn.boundSlotIds.compactMap { slotId in
             guard let descriptor = conn.descriptor(for: slotId) else { return nil }
+            if let pending = conn.pendingSlotPuts[slotId], pending.descriptor == descriptor {
+                return pending
+            }
             return SubmittedSlot(slotId: slotId, descriptor: descriptor)
         }
     }
@@ -80,6 +84,7 @@ extension WifiConnectionManager {
     private func putSlot(_ slot: SubmittedSlot, conn: WifiConnection, connectionId: String, proof: String) async {
         let server = conn.server
         let session = conn.localSessionId
+        conn.pendingSlotPuts[slot.slotId] = slot
         let resp = await http.putController(
             ip: server.ip,
             port: server.httpPort,
@@ -88,7 +93,8 @@ extension WifiConnectionManager {
             hmacProof: proof,
             descriptor: slot.descriptor
         )
-        guard conn.localSessionId == session else { return }
+        guard conn.localSessionId == session, conn.pendingSlotPuts[slot.slotId]?.requestId == slot.requestId else { return }
+        conn.pendingSlotPuts[slot.slotId] = nil
         if resp.unauthorized || resp.verdict == .unauthorized {
             handleTerminalAuth(conn.id, loud: false)
             return
@@ -120,6 +126,18 @@ extension WifiConnectionManager {
             if wasUnavailable {
                 refreshCapabilitiesForLiveSession(conn)
             }
+        }
+    }
+
+    /// A renewal answers only the pending registrations it actually carried.
+    /// Previously confirmed pads keep their counts and bindings intact.
+    func recordRenewedSlots(_ results: [ControllerApplyDto], sent: [SubmittedSlot], conn: WifiConnection) {
+        recordSessionBackend(results, sent: sent, conn: conn)
+        for slot in sent where slot.matches(conn) {
+            guard conn.pendingSlotPuts[slot.slotId]?.requestId == slot.requestId,
+                  let applied = results.first(where: { $0.ctrlIdx == slot.descriptor.ctrlIdx }) else { continue }
+            conn.pendingSlotPuts[slot.slotId] = nil
+            recordRegistration(applied, slotId: slot.slotId, conn: conn)
         }
     }
 

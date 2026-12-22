@@ -114,6 +114,7 @@ package final class WifiConnection: Identifiable {
     /// The controller indices whose descriptor changed while live and wait
     /// for the manager's per-slot PUT or DELETE.
     private var pendingIndices: Set<Int> = []
+    @ObservationIgnored var pendingSlotPuts: [String: SubmittedSlot] = [:]
 
     /// What the last negotiation said about the satellite's version.
     private(set) var protocolCompat: ProtocolCompat = .unknown {
@@ -397,6 +398,7 @@ package final class WifiConnection: Identifiable {
             lastAppliedEpoch = -1
             reconcileInFlight = false
             pendingIndices = []
+            pendingSlotPuts = [:]
             slotTable.clearApplied()
             slotTable.hostAudio = .none
             mouseControlGranted = false

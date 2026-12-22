@@ -635,8 +635,10 @@ The IOKit classes read for the file are `IOHIDDevice` (properties),
 with an explicit answer. The connection owns that reading and the driver's
 reply to each controller request. When a session PUT returns mixed results,
 an explicit backend refusal takes precedence. A subsequent successful
-apply clears a previous refusal. A re-key can update this verdict without
-rolling back the binding or completing an edit.
+apply clears a previous refusal. A re-key updates this verdict. It settles
+an outstanding registration only when it carried the same request. The
+first answer from either PUT completes the request, so a delayed reply
+cannot undo the result or confirm another pad's edit.
 
 `WifiConnection.localSessionId` identifies one attempt from linking to
 disconnect, even when a reconnect reuses the satellite's connection ID.

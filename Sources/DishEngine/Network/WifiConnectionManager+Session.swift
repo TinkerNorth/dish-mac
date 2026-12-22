@@ -423,8 +423,6 @@ extension WifiConnectionManager {
         conn.setMaxControllers(resp.maxControllers)
         conn.setLastAppliedEpoch(resp.epoch)
         conn.setMouseControlGrant(resp.mouseControl)
-        // Background rotation updates the driver verdict without completing
-        // an editor action or rolling back a binding.
-        recordSessionBackend(resp.controllers, sent: sent, conn: conn)
+        recordRenewedSlots(resp.controllers, sent: sent, conn: conn)
     }
 }

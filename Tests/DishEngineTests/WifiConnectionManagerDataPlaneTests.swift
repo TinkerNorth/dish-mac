@@ -393,6 +393,38 @@ extension WifiConnectionManagerDataPlaneTests {
         XCTAssertFalse(conn.isSlotApplied("slot-b"))
     }
 
+    func testRekeyCompletesOnlyPendingRegistrationsOnce() async throws {
+        let conn = manager.pooledConnection(for: server)
+        conn.attachSlot("slot-b", controllerType: 0, capabilities: .none)
+        try await connectAndAwaitLive()
+        for count in 1 ... 2 {
+            let put = await holdSlotDenial(on: conn)
+            await manager.rekeySession(conn)
+            XCTAssertTrue(conn.isSlotApplied("slot-a"))
+            XCTAssertEqual(conn.slotTable.applyCount(of: "slot-a"), count)
+            XCTAssertTrue(satellite.releaseHeldPut())
+            await put.value
+            XCTAssertFalse(conn.backendUnavailable)
+            XCTAssertEqual(conn.slotTable.applyCount(of: "slot-a"), count)
+            XCTAssertEqual(conn.slotTable.applyCount(of: "slot-b"), 1)
+        }
+    }
+
+    func testRekeyRefusalEndsPendingRegistrationOnlyOnce() async throws {
+        let conn = try await connectAndAwaitLive()
+        let put = await holdSlotDenial(on: conn)
+        satellite.controllerApplyFailure = ProtocolConstants.hostDenyBackendUnavailable
+        var failures: [String] = []
+        var bag = Set<AnyCancellable>()
+        manager.slotRegistrationFailed.sink { failures.append($0) }.store(in: &bag)
+        await manager.rekeySession(conn)
+        XCTAssertEqual(failures, ["slot-a"])
+        XCTAssertTrue(satellite.releaseHeldPut())
+        await put.value
+        XCTAssertEqual(failures, ["slot-a"])
+        XCTAssertTrue(conn.backendUnavailable)
+    }
+
     private func holdSlotDenial(on conn: WifiConnection) async -> Task<Void, Never> {
         conn.onTopologyChanged = nil
         satellite.holdNextPut = .controller
