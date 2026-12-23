@@ -36,7 +36,7 @@ and send it events; nothing else moves the window.
 
 The rail has four destinations in order (D-88).
 
-- **Home** shows bindings. Add a binding sends `openSetup(seedSlotId:)`.
+- **Home** shows bindings, unbound controllers and available PCs. Add a binding sends `openSetup(seedSlotId:)`.
   Edit Binding (`Page.editBinding(slotId:preselectedConnectionId:)`) also
   opens from a controller or PC. An external request opens it on Home.
 - **Controllers** lists attached and remembered controllers. A card opens
@@ -72,12 +72,12 @@ never draws its own title bar.
   kept awake", "Streaming · display kept awake", or "Streaming" when the
   preferences hold nothing), with a **Configure** button that selects
   Settings. Do not add a second one.
-- **PC readiness pill** when PCs are ready and there is no streaming pill.
-  It opens Connections. A connected Satellite PC with no controllers
-  bound on this Mac counts as ready. It stays out of the streaming count
-  and popover. Disconnect remains available in PC details and the menu bar.
-- **Microphone chip**: the app-wide word for every armed microphone, live in
-  the error tone, muted calm; one click mutes or unmutes them all.
+- A chevron collapses the summary to actionable toolbar icons. Configure,
+  recovery and armed microphone controls retain names and keyboard targets.
+  The chevron speaks the summary. A ready PC alone shows no pill.
+  The expanded popover keeps each PC's named commands.
+- The **microphone** control mutes or unmutes every armed mic together.
+  Live mics use the error tone and muted mics use the calm tone.
 - **Status line**: the dashboard's headline and summary under their dot, or
   the page's own line where the desktops give it one (Support Dish, Open
   source licenses).
@@ -224,7 +224,11 @@ from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
 `model.discoveredConnections`, and the open pairing card or PIN.
 
 - **Connections** ([`ConnectionsMappers.swift`](../Sources/Dish/UI/Mappers/ConnectionsMappers.swift)):
-  Page chrome owns `Custom connection` and `Scan again` outside cards.
+  The fixed action bar keeps `Custom connection` and `Scan again` above
+  the scroll area. One labelled progress bar stays there during a Satellite
+  or Moonlight scan, including while filtering. Continuous browsing keeps
+  the indicator visible only on an empty canvas. A blocked scan never
+  shows progress. Pairing and PIN waits stay with their PC (D-90).
   Active Local Network priming (`Continue`) or denial (`Open System Settings`)
   renders as a semantic blocker card. When empty and permitted, the page draws
   an unboxed zero-state discovery canvas (`Looking for PCs on your network…`
@@ -246,16 +250,38 @@ from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
 
 ## Bindings and controllers
 
+### Home inventory (D-89)
+
+One scroll area skips empty sections. Active bindings includes saved,
+waiting and failed routes. Each card retains the route, battery and most
+important status. Emulate as shares a row with the slot. To PC and From PC
+show the live features as monochrome icons. A dash means the direction is
+empty. An ellipsis replaces whole icons, and VoiceOver and Edit binding
+give the full lists with their destination. Rates keep latency and include
+input and motion where supported. Each Hz reading has its source glyph
+and spoken label. The four rows fit a 340 pt card at
+218 pt Default or 250 pt Large.
+
+A paused route mutes the saved details and replaces rates with Paused.
+The card body and Edit binding open the same editor. Context commands
+keep the other actions. Available controllers reuses the hardware cards
+for unbound physical controllers, connected first. Available connections
+reuses the saved PC cards. Connected PCs sort by this client's confirmed
+live bindings, most first, then connected or ready PCs with none, followed
+by disconnected PCs. Ties keep inventory order. Discovery and known-full
+online PCs stay in Connections. Add a binding is Home's primary toolbar
+action beside the native window title (D-90). When space is tight the plus
+keeps the same tooltip and spoken name. When all sections are empty a
+single large action starts the same setup flow.
+
+### Actions
+
 - **Home** ([`HomeMappers.swift`](../Sources/Dish/UI/Mappers/HomeMappers.swift))
-  draws one `HomeBindingCard` per binding, including a remembered binding
-  whose controller is away. The card shows the route, the most important
-  status and its available fix, the emulated type, the slot and live rates.
+  preserves retry and unbind commands in the binding context menu.
   When a PC refuses an Apply, the attached controller keeps one paused
   card on Home after the editor closes. Try again sends the submitted
   destination and type with the controller's current settings. Edit
   Binding opens those choices for revision. Unbind removes the retry.
-  The readiness pill for unbound controllers opens Controllers.
-  Add a binding starts setup from the empty state or the section heading.
 - **Controllers** ([`ControllersMappers.swift`](../Sources/Dish/UI/Mappers/ControllersMappers.swift))
   draws `HomeControllerCard` for each attached or remembered controller.
   Hardware status stays separate from the binding line. Supports lists the

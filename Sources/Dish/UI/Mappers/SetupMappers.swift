@@ -72,6 +72,11 @@ struct SetupWalkState: Equatable {
     let blocker: BlockerCardState?
     let footer: SetupFooterState
     let overlay: ApplyOverlayState?
+
+    var searchStatus: String? {
+        guard blocker == nil, case let .destination(step) = content else { return nil }
+        return step.scan.statusLabel
+    }
 }
 
 struct SetupFooterState: Equatable {
@@ -342,7 +347,8 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
     let moonlightFound = setupMoonlightFoundRows(inputs, words: words)
     let moonlightPin = setupInlineMoonlightPin(inputs, moonlightFound: moonlightFound, words: words)
     let nothingToPick = paired.satellites.isEmpty && paired.moonlight.isEmpty && found.isEmpty && moonlightFound.isEmpty
-    let isSearching = facts.localNetworkPrimed && !facts.localNetworkDenied && (facts.scanning || facts.discoveryActive)
+    let scanning = facts.scanning || facts.moonlight.scanning
+    let isSearching = facts.localNetworkPrimed && !facts.localNetworkDenied && (scanning || facts.discoveryActive)
     let showsMoonlight = !paired.moonlight.isEmpty || !moonlightFound.isEmpty || moonlightPin != nil
     let subtitle = isSearching ? words.scanningYourWifiForASatellite : words.pickThePcThisControllerShouldDrive
     return SetupDestinationStep(
@@ -350,7 +356,7 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
         foundTitle: words.foundOnNetwork,
         customConnectionTitle: words.customConnection,
         scan: scanControl(
-            scanning: facts.scanning,
+            scanning: scanning,
             discoveryActive: facts.discoveryActive,
             hasAnyPcs: !nothingToPick,
             denied: facts.localNetworkDenied,
@@ -366,7 +372,7 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
         moonlightFound: moonlightFound,
         moonlightPin: moonlightPin,
         showsMoonlightSection: showsMoonlight,
-        looking: nothingToPick && isSearching ? setupLookingCard(facts, words: words) : nil,
+        looking: nothingToPick && isSearching ? setupLookingCard(scanning: scanning, words: words) : nil,
         empty: nothingToPick && facts.localNetworkPrimed && !isSearching ? noPcsFound(facts, words: words) : nil,
         footnote: found.isEmpty && moonlightFound.isEmpty ? words.dontSeeYourPc : words.pairingIsOneTime,
         getApp: SettingsLinkState(title: words.getSatellite, url: URL(string: DishLinks.satellite))
@@ -406,7 +412,7 @@ private func setupInlineMoonlightPin(
     return ActiveMoonlightPinState(hostId: prompt.host.id, card: card)
 }
 
-private func setupLookingCard(_ facts: ConnectionsFacts, words: L10n) -> LookingForPcsState {
+private func setupLookingCard(scanning: Bool, words: L10n) -> LookingForPcsState {
     LookingForPcsState(
         title: words.lookingForPcsOnYourNetwork,
         message: words.scanningYourWifiForASatellite,
@@ -414,7 +420,7 @@ private func setupLookingCard(_ facts: ConnectionsFacts, words: L10n) -> Looking
         getAppURL: URL(string: DishLinks.satellite),
         customAction: words.customConnection,
         scanAction: words.rescan,
-        scanEnabled: !facts.scanning
+        scanEnabled: !scanning
     )
 }
 

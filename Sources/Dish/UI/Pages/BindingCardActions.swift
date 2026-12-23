@@ -3,35 +3,6 @@
 
 import DishEngine
 
-/// Command dispatcher for 340 pt Binding cards on `HomePage` (`B1`–`B29`, D-88).
-@MainActor
-func runBindingFix(_ card: HomeBindingCardModel, model: AppModel, navigation: NavigationStore) {
-    switch card.commandSpec.fix {
-    case .pair:
-        model.pairConnection(card.boundConnectionId)
-    case .reconnect:
-        model.reconnect(card.boundConnectionId)
-    case .switchToDirect:
-        _ = model.pickInputPath(slotId: card.id, .direct)
-    case .allow:
-        model.setSlotSwitch(.mic, on: true, slotId: card.id)
-    case .seeWhy, .seeAll, nil:
-        navigation.send(.push(.editBinding(slotId: card.id, preselectedConnectionId: nil)))
-    }
-}
-
-@MainActor
-func runBindingPrimaryAction(_ card: HomeBindingCardModel, model: AppModel, navigation: NavigationStore) {
-    switch card.commandSpec.primary {
-    case .tryAgain:
-        model.retryBinding(slotId: card.id, connectionId: card.boundConnectionId)
-    case .bindElsewhere:
-        navigation.send(.push(.editBinding(slotId: card.id, preselectedConnectionId: nil)))
-    case nil:
-        break
-    }
-}
-
 @MainActor
 func runBindingCommand(
     _ command: CardCommandKind,

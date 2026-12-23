@@ -21,9 +21,15 @@ the repos share a version number.
 
 ### Changed
 
-- **Home shows your bindings.** Each card names the controller and the PC
-  it sends to, with the slot, emulation and live rates together. Use Add a
-  binding to start setup or Edit Binding to change a destination or type.
+- **Home shows what is playing and what is available.** Check each
+  binding's live features and rates, or see why it is paused. Open the
+  card to edit it. Unbound controllers and available PCs follow your
+  bindings. Add a binding stays in the Home toolbar as you scroll.
+- **Scan progress stays above the PC list.** Connections and Setup keep
+  the search in view as you browse. Controllers also keeps its status
+  above the list while checking a binding.
+- **Session controls can shrink to icons.** Use the chevron to switch
+  between shortcuts and the full session summary.
 - **Controllers shows what each controller supports.** Open a controller
   to adjust its input path, light bar or other features. Changes take
   effect immediately, even when you still have a binding draft open.

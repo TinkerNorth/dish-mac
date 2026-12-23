@@ -3,10 +3,22 @@
 
 import SwiftUI
 
-/// A section's eyebrow with its Scan button, and the bar under it while a
-/// sweep runs. Discovery is a bounded sweep with nothing to stop, so the
-/// button reports it and the bar is the busy cue. A page may add one more
-/// button beside Scan.
+/// Discovery has one spoken status, including when Reduce Motion parks the bar.
+struct DiscoveryProgress: View {
+    let label: String
+
+    var body: some View {
+        HStack(spacing: DishSpace.s4) {
+            DishBar().accessibilityHidden(true)
+            Text(label)
+                .dishFont(.detail)
+                .foregroundColor(DishTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Setup's section eyebrow and scan commands.
 struct ScanHeader: View {
 
     /// A button the header draws before Scan.
@@ -18,36 +30,22 @@ struct ScanHeader: View {
     let title: String
     let scanTitle: String
     let scanEnabled: Bool
-    let scanning: Bool
-    var statusLabel: String?
     let scan: () -> Void
     var extra: Extra?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            HStack(spacing: DishSpace.s4) {
-                SectionHeader(title: title)
-                Spacer()
-                if let extra {
-                    Button(extra.title, action: extra.action)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                }
-                Button(scanTitle, action: scan)
+        HStack(spacing: DishSpace.s4) {
+            SectionHeader(title: title)
+            Spacer()
+            if let extra {
+                Button(extra.title, action: extra.action)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                    .disabled(!scanEnabled)
             }
-            if scanning {
-                VStack(alignment: .leading, spacing: DishSpace.s2) {
-                    DishBar()
-                    if let statusLabel {
-                        Text(statusLabel)
-                            .dishFont(.caption)
-                            .foregroundColor(DishTheme.muted)
-                    }
-                }
-            }
+            Button(scanTitle, action: scan)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .disabled(!scanEnabled)
         }
     }
 }

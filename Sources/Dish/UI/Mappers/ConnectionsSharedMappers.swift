@@ -64,12 +64,11 @@ func compatChip(_ compat: ProtocolCompat, words: L10n = .app) -> ChipState? {
 
 // MARK: - Shared scan, priming, found rows, actions, and Forget
 
-/// The section header's Scan button and the bar under it while discovery runs.
+/// A populated setup step pins progress above the list. The empty step has its own looking card.
 struct ScanControlState: Equatable {
     let title: String
     let enabled: Bool
-    let showsBar: Bool
-    var statusLabel: String?
+    let statusLabel: String?
 }
 
 func scanControl(
@@ -82,12 +81,12 @@ func scanControl(
     words: L10n = .app
 ) -> ScanControlState {
     let label = idleTitle ?? words.scanAgain
-    let activelySearching = primed && !denied && (scanning || discoveryActive)
+    let permitted = primed && !denied
+    let activelySearching = permitted && (scanning || discoveryActive)
     let showHeaderBar = activelySearching && hasAnyPcs
     return ScanControlState(
-        title: scanning ? words.scanning : label,
-        enabled: !scanning,
-        showsBar: showHeaderBar,
+        title: label,
+        enabled: permitted && !scanning,
         statusLabel: showHeaderBar ? words.searchingEllipsis : nil
     )
 }

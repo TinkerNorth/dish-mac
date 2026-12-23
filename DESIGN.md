@@ -122,8 +122,8 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.contentMaxGrid` | 1440 | Ultrawide max canvas cap for multi-column grids and 2-column Settings (D-80 Law 5) |
 | `DishSize.setupColumn` | 600 | Centered readable column for the 3-stage Setup walk (D-80 Law 5) |
 | `DishSize.sheetMaxWidth` | 560 | Modal overlay and popover maximum width cap (D-80 Law 4) |
-| `DishSize.bindingCardHeightDefault` | 198 | Fixed binding card height at Default text size (D-88) |
-| `DishSize.bindingCardHeightLarge` | 226 | Fixed binding card height at Large text size (D-88) |
+| `DishSize.bindingCardHeightDefault` | 218 | Fixed binding card height at Default text size (D-89) |
+| `DishSize.bindingCardHeightLarge` | 250 | Fixed binding card height at Large text size (D-89) |
 | `DishSize.controllerCardHeightDefault` | 178 | Fixed controller card height at Default text size (D-88) |
 | `DishSize.controllerCardHeightLarge` | 202 | Fixed controller card height at Large text size (D-88) |
 | `DishSize.pcCardHeightDefault` | 138 | Minimum PC card height at Default text size |
@@ -133,8 +133,6 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.cardTileGlyphLarge` | 24 | Card header icon tile glyph at Large text size |
 | `DishSize.cardLabelColDefault` | 80 | Card fact-row label column width at Default text size |
 | `DishSize.cardLabelColLarge` | 92 | Card fact-row label column width at Large text size |
-| `DishSize.cardIconButtonDefault` | 40 | Card inline icon action width at Default text size |
-| `DishSize.cardIconButtonLarge` | 48 | Card inline icon action width at Large text size |
 | `DishSize.cardActionButtonDefault` | 28 | Card action push-button visual height at Default text size |
 | `DishSize.cardFixButtonDefault` | 24 | Card status-line fix button visual height at Default text size |
 | `DishSize.cardFixButtonLarge` | 28 | Card status-line fix button visual height at Large text size |

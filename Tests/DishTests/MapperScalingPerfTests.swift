@@ -70,7 +70,8 @@ final class MapperScalingPerfTests: XCTestCase {
             connections: fleet.paired
         ))
         XCTAssertEqual(home.bindings.count, 12)
-        XCTAssertEqual(home.readyControllersPill?.text, L10n.app.nControllersReadyToBind(12))
+        XCTAssertEqual(home.controllers.count, 12)
+        XCTAssertEqual(home.connections.count, 60)
 
         let all = connectionsPageState(ConnectionsInputs(
             connections: fleet.paired,
@@ -148,7 +149,8 @@ final class MapperScalingPerfTests: XCTestCase {
             openPairing: nil
         ))
         let found = try XCTUnwrap(populated.found)
-        XCTAssertFalse(found.isSearching, "passive background mDNS must not animate DishBar on populated ConnectionsPage")
+        XCTAssertNotNil(found.emptyLine)
+        XCTAssertNil(populated.searching, "passive background mDNS must not animate DishBar on populated ConnectionsPage")
 
         let zeroState = connectionsPageState(ConnectionsInputs(
             connections: [],
@@ -156,7 +158,8 @@ final class MapperScalingPerfTests: XCTestCase {
             facts: facts,
             openPairing: nil
         ))
-        XCTAssertEqual(zeroState.zeroCanvas?.isScanning, true, "D-83.3: zero-state canvas still indicates active discovery")
+        XCTAssertNotNil(zeroState.zeroCanvas)
+        XCTAssertEqual(zeroState.searching, "Looking for PCs on your network…")
     }
 
     func testLeafTelemetryInjectsLatencyAndRetryWithoutRebuildingPcCardModel() {

@@ -12,10 +12,11 @@ struct BindingCardLiveRatesContext: Equatable {
     let slotId: String
     let connectionId: String
     let isLive: Bool
+    let showsMotion: Bool
     let pausedLabel: String
 }
 
-/// Pure model for one 340 pt Mac Binding card (`B1`–`B29`, D-88).
+/// Pure model for one 340 pt Mac Binding card (`B1`–`B29`, D-89).
 struct HomeBindingCardModel: Identifiable, Equatable {
     let id: String
     let name: String
@@ -46,17 +47,15 @@ func homeBindingCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n = .
         statusMark: diagnosis.mark,
         statusText: diagnosis.statusText,
         statusTone: diagnosis.statusTone,
-        fixLabel: diagnosis.fixLabel,
         emulateLabel: words.emulateAs,
         emulateValue: emulatedTypeName(refusal?.emulation ?? slot.emulation, words: words),
-        emulateTone: DishTheme.onSurface,
+        emulateTone: diagnosis.isLive ? DishTheme.onSurface : DishTheme.muted,
+        features: bindingFeatures(slot, inputs: inputs, live: diagnosis.isLive, destination: pcName, words: words),
         slotLabel: words.slotLabel,
         slotValue: slotFact.text,
         slotTone: slotFact.tone,
         ratesLabel: words.ratesLabel,
-        pausedLabel: words.pausedLabel,
         isLive: diagnosis.isLive,
-        primaryAction: diagnosis.primaryAction,
         editBindingLabel: words.editBinding,
         accessibilitySummary: "\(slot.name), \(words.routeToDestination(pcName)), \(diagnosis.statusText)"
     )
@@ -71,35 +70,65 @@ func homeBindingCard(_ slot: ControllerSlot, inputs: HomeInputs, words: L10n = .
         boundPcName: pcName,
         isStreaming: diagnosis.isLive,
         isConnected: slot.isConnected,
-        ratesContext: bindingRatesContext(slot.id, connectionId, diagnosis, words)
+        ratesContext: bindingRatesContext(slot, connectionId, diagnosis, words)
     )
 }
 
 private func bindingRatesContext(
-    _ slotId: String,
+    _ slot: ControllerSlot,
     _ connectionId: String,
     _ diagnosis: BindingDiagnosis,
     _ words: L10n
 ) -> BindingCardLiveRatesContext {
-    BindingCardLiveRatesContext(slotId: slotId, connectionId: connectionId, isLive: diagnosis.isLive, pausedLabel: words.pausedLabel)
+    BindingCardLiveRatesContext(
+        slotId: slot.id,
+        connectionId: connectionId,
+        isLive: diagnosis.isLive,
+        showsMotion: slot.capabilities.hasMotion,
+        pausedLabel: words.pausedLabel
+    )
 }
 
-/// Computes the mono tabular live rates text (`500 Hz · 4 ms`) or `Paused` for `BindingRatesLeaf`.
+struct BindingRateItem: Identifiable {
+    let title: String
+    let symbol: String?
+    let value: String
+
+    var id: String {
+        title
+    }
+}
+
+struct BindingCardReadout {
+    let text: String
+    let isLive: Bool
+    let help: String
+    let items: [BindingRateItem]
+}
+
+/// Computes the mono tabular live rates text (`500 Hz · 250 Hz · 4 ms`) or `Paused` for `BindingRatesLeaf`.
 func bindingCardLiveRates(
     context: BindingCardLiveRatesContext,
     telemetry: InputTelemetry,
     hostTelemetry: [String: HostLiveTelemetry],
     words: L10n = .app
-) -> (text: String, isLive: Bool, help: String) {
+) -> BindingCardReadout {
     guard context.isLive else {
-        return (context.pausedLabel, false, context.pausedLabel)
+        return BindingCardReadout(text: context.pausedLabel, isLive: false, help: context.pausedLabel, items: [])
     }
-    let hz = telemetry.pads[context.slotId]?.reportHz ?? 0
-    if let latencyMs = hostTelemetry[context.connectionId]?.latencyMs {
-        let roundedMs = Int(latencyMs.rounded())
-        return (words.ratesHzAndMs(hz, words.latencyMs(roundedMs)), true, words.wireHelp)
+    var parts: [BindingRateItem] = []
+    if let reading = telemetry.pads[context.slotId] {
+        parts.append(BindingRateItem(title: words.inputSection, symbol: "gamecontroller.fill", value: words.hertz(reading.reportHz)))
+        if context.showsMotion {
+            parts.append(BindingRateItem(title: words.motion, symbol: "gyroscope", value: words.hertz(reading.motionHz)))
+        }
     }
-    return (words.hertz(hz), true, words.wireHelp)
+    if let ms = hostTelemetry[context.connectionId]?.latencyMs {
+        parts.append(BindingRateItem(title: words.latencyLabel, symbol: nil, value: words.latencyMs(Int(ms.rounded()))))
+    }
+    let text = parts.map(\.value).joined(separator: " · ")
+    let help = parts.map { "\($0.title) \($0.value)" }.joined(separator: ", ")
+    return BindingCardReadout(text: parts.isEmpty ? "–" : text, isLive: true, help: parts.isEmpty ? "–" : help, items: parts)
 }
 
 // MARK: - Worst-first Binding status ladder (`contracts/binding-card.json`)
@@ -108,8 +137,6 @@ private struct BindingDiagnosis {
     let mark: CardStatusMark
     let statusText: String
     let statusTone: Color
-    let fixLabel: String?
-    let primaryAction: BindingTileVisual.PrimaryAction?
     let commandSpec: BindingCardCommandSpec
     let isLive: Bool
     let isPcFull: Bool
@@ -117,7 +144,6 @@ private struct BindingDiagnosis {
 
 private struct FeatureProblem {
     let text: String
-    let fixLabel: String?
     let fixCommand: BindingCardCommandSpec.Fix?
 }
 
@@ -151,8 +177,6 @@ private func bindingDiagnosis(
         mark: .dot,
         statusText: words.streaming,
         statusTone: DishTheme.success,
-        fixLabel: nil,
-        primaryAction: nil,
         commandSpec: BindingCardCommandSpec(),
         isLive: isLive,
         isPcFull: false
@@ -170,7 +194,6 @@ private func bindingCriticalDiagnosis(
             mark: .cross,
             status: words.couldntApply,
             tone: DishTheme.error,
-            primary: BindingTileVisual.PrimaryAction(title: words.tryAgain, symbol: "arrow.clockwise"),
             spec: BindingCardCommandSpec(primary: .tryAgain)
         )
     }
@@ -180,7 +203,6 @@ private func bindingCriticalDiagnosis(
             mark: .triangle,
             status: words.needsPairing,
             tone: DishTheme.warning,
-            fix: words.pair,
             spec: BindingCardCommandSpec(fix: .pair)
         )
     }
@@ -189,16 +211,16 @@ private func bindingCriticalDiagnosis(
             mark: .triangle,
             status: words.stoppedResponding,
             tone: DishTheme.warning,
-            fix: words.reconnect,
             spec: BindingCardCommandSpec(fix: .reconnect)
         )
     }
-    if slot.isConnected, !bound.boundSlotIds.contains(slot.id), !bound.hasRoomForAnotherSlot {
+    if slot.isConnected, bound.live == .connected, !bound.boundSlotIds.contains(slot.id),
+       bound.boundSlotIds.count + bound.otherSlots >= bound.maxControllers
+    {
         return makeCriticalDiagnosis(
             mark: .triangle,
             status: words.noFreeSlot,
             tone: DishTheme.warning,
-            primary: BindingTileVisual.PrimaryAction(title: words.bindElsewhere, symbol: "arrow.triangle.branch"),
             spec: BindingCardCommandSpec(primary: .bindElsewhere),
             isPcFull: true
         )
@@ -210,8 +232,6 @@ private func makeCriticalDiagnosis(
     mark: CardStatusMark,
     status: String,
     tone: Color,
-    fix: String? = nil,
-    primary: BindingTileVisual.PrimaryAction? = nil,
     spec: BindingCardCommandSpec,
     isPcFull: Bool = false
 ) -> BindingDiagnosis {
@@ -219,8 +239,6 @@ private func makeCriticalDiagnosis(
         mark: mark,
         statusText: status,
         statusTone: tone,
-        fixLabel: fix,
-        primaryAction: primary,
         commandSpec: spec,
         isLive: false,
         isPcFull: isPcFull
@@ -238,8 +256,6 @@ private func bindingWaitingDiagnosis(
             mark: .ring,
             statusText: words.waitingForController,
             statusTone: DishTheme.muted,
-            fixLabel: nil,
-            primaryAction: nil,
             commandSpec: BindingCardCommandSpec(),
             isLive: false,
             isPcFull: false
@@ -250,8 +266,6 @@ private func bindingWaitingDiagnosis(
             mark: .spinner,
             statusText: words.checking,
             statusTone: DishTheme.primary,
-            fixLabel: nil,
-            primaryAction: nil,
             commandSpec: BindingCardCommandSpec(),
             isLive: false,
             isPcFull: false
@@ -262,8 +276,6 @@ private func bindingWaitingDiagnosis(
             mark: .ring,
             statusText: words.waitingForPc,
             statusTone: DishTheme.muted,
-            fixLabel: nil,
-            primaryAction: nil,
             commandSpec: BindingCardCommandSpec(),
             isLive: false,
             isPcFull: false
@@ -287,8 +299,6 @@ private func bindingFeatureDiagnosis(
             mark: .triangle,
             statusText: words.nProblems(problems.count),
             statusTone: DishTheme.warning,
-            fixLabel: words.seeAll,
-            primaryAction: nil,
             commandSpec: BindingCardCommandSpec(fix: .seeAll),
             isLive: isLive,
             isPcFull: false
@@ -298,8 +308,6 @@ private func bindingFeatureDiagnosis(
         mark: .triangle,
         statusText: first.text,
         statusTone: DishTheme.warning,
-        fixLabel: first.fixLabel,
-        primaryAction: nil,
         commandSpec: BindingCardCommandSpec(fix: first.fixCommand),
         isLive: isLive,
         isPcFull: false
@@ -315,31 +323,31 @@ private func collectBindingFeatureProblems(
 ) -> [FeatureProblem] {
     var list: [FeatureProblem] = []
     if path?.layoutGuessed == true {
-        list.append(FeatureProblem(text: words.layoutGuessed, fixLabel: nil, fixCommand: nil))
+        list.append(FeatureProblem(text: words.layoutGuessed, fixCommand: nil))
     }
     let offersDirect = path?.source == .standard
         && (path?.picks.contains(.direct) == true || inputs.surface.directOffers.contains { $0.name == slot.name })
     if offersDirect {
-        list.append(FeatureProblem(text: words.needsDirect, fixLabel: words.switchMenu, fixCommand: .switchToDirect))
+        list.append(FeatureProblem(text: words.needsDirect, fixCommand: .switchToDirect))
     }
     if !inputs.micPermitted, slot.preferences.mic {
-        list.append(FeatureProblem(text: words.microphoneNeedsAccess, fixLabel: words.allowMenu, fixCommand: .allow))
+        list.append(FeatureProblem(text: words.microphoneNeedsAccess, fixCommand: .allow))
     }
     if slot.preferences.mic, slot.audioRoute == .noAudioFunction {
-        list.append(FeatureProblem(text: words.microphoneNeedsUsb, fixLabel: nil, fixCommand: nil))
+        list.append(FeatureProblem(text: words.microphoneNeedsUsb, fixCommand: nil))
     }
     if slot.preferences.mic, bound?.kind == .satellite, slot.hostProbe?.mic == false {
-        list.append(FeatureProblem(text: words.microphoneOffOnPc, fixLabel: nil, fixCommand: nil))
+        list.append(FeatureProblem(text: words.microphoneOffOnPc, fixCommand: nil))
     }
     let effective = effectiveFlags(global: inputs.surface.forwarding, slot: slot.preferences)
     if slot.capabilities.hasMotion, effective.motion, motionIndicatorWarns(motionIndicator(slot, effective)) {
-        list.append(FeatureProblem(text: words.motionStopped, fixLabel: words.seeWhy, fixCommand: .seeWhy))
+        list.append(FeatureProblem(text: words.motionStopped, fixCommand: .seeWhy))
     }
     if slot.audio?.playbackRefused == true, slot.preferences.speaker {
-        list.append(FeatureProblem(text: words.speakerIsntPlaying, fixLabel: words.seeWhy, fixCommand: .seeWhy))
+        list.append(FeatureProblem(text: words.speakerIsntPlaying, fixCommand: .seeWhy))
     }
     if bound?.mouseControlDenyReason == ProtocolConstants.hostDenyDisabledByHost, slot.preferences.touchpad == .mouse {
-        list.append(FeatureProblem(text: words.mouseControlIsOff, fixLabel: nil, fixCommand: nil))
+        list.append(FeatureProblem(text: words.mouseControlIsOff, fixCommand: nil))
     }
     return list
 }
@@ -355,11 +363,8 @@ private func bindingSlotFact(
     if isFull {
         return (words.pcFullNOfN(capacity, capacity), DishTheme.warning)
     }
-    guard isLive, let bound else {
-        return (words.waiting, DishTheme.muted)
-    }
-    let index = (bound.boundSlotIds.firstIndex(of: slot.id) ?? 0) + 1
-    return (words.nOfN(index, capacity), DishTheme.onSurface)
+    guard isLive, let bound, let index = bound.boundSlotIds.firstIndex(of: slot.id) else { return (words.waiting, DishTheme.muted) }
+    return (words.nOfN(index + 1, capacity), DishTheme.onSurface)
 }
 
 /// Shared trailing battery visual for Binding and Controller cards.

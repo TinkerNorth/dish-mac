@@ -6,13 +6,14 @@ import DishEngine
 import Foundation
 import SwiftUI
 
-/// Narrow inputs for pure-Bindings Home (V14: never reads `ShellFacts`).
+/// Narrow inputs for Home (V14: never reads `ShellFacts`).
 struct HomeInputs {
     let slots: [ControllerSlot]
     let offlineSlots: [ControllerSlot]
     let connections: [ConnectionSummary]
     let surface: ControllerSurfaceFacts
-    var micPermitted = true
+    let pcFacts: ConnectionsFacts
+    let micPermitted: Bool
     let rejected: [String: BindingTarget]
 
     init(
@@ -20,6 +21,7 @@ struct HomeInputs {
         offlineSlots: [ControllerSlot] = [],
         connections: [ConnectionSummary] = [],
         surface: ControllerSurfaceFacts = ControllerSurfaceFacts(),
+        pcFacts: ConnectionsFacts = ConnectionsFacts(),
         micPermitted: Bool = true,
         rejected: [String: BindingTarget] = [:]
     ) {
@@ -27,6 +29,7 @@ struct HomeInputs {
         self.offlineSlots = offlineSlots
         self.connections = connections
         self.surface = surface
+        self.pcFacts = pcFacts
         self.micPermitted = micPermitted
         self.rejected = rejected
     }
@@ -66,11 +69,14 @@ struct TelemetryFooterState: Equatable {
     let total: String
 }
 
-/// Pure-Bindings Home state (D-88): calm `N-1` unbound-controller readiness pill + `Bindings` grid (`B0`–`B29`).
 struct HomePageState: Equatable {
     let bindingsSectionTitle: String
     let addBindingTitle: String?
-    let readyControllersPill: ReadinessPillState?
+    let controllersTitle: String
+    let controllers: [HomeControllerCardModel]
+    let connectionsTitle: String
+    let connections: [HomePcCardModel]
+    let forget: ForgetDialogState
     let bindings: [HomeBindingCardModel]
     let emptyBinding: HomeEmptyVisual
     let footer: TelemetryFooterState
@@ -105,15 +111,30 @@ func unbindDialogTitle(_ unbind: UnbindConfirmation?) -> String {
 
 func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
     PerfSignposts.withInterval("Mapper.HomePage") {
-        let connectedBound = inputs.slots.filter { $0.boundConnectionId != nil || inputs.refusal(for: $0) != nil }
-        let offlineBound = inputs.offlineSlots.filter { $0.boundConnectionId != nil }
-        let bindings = (connectedBound + offlineBound).map { homeBindingCard($0, inputs: inputs, words: words) }
-        let unboundCount = inputs.slots.count { $0.isConnected && $0.boundConnectionId == nil && inputs.refusal(for: $0) == nil }
-        let readyPill = homeReadyControllersPill(unboundCount: unboundCount, words: words)
+        let slots = inputs.slots + inputs.offlineSlots
+        let bound = slots.filter { $0.boundConnectionId != nil || inputs.refusal(for: $0) != nil }
+        let bindings = bound.map { homeBindingCard($0, inputs: inputs, words: words) }
+        let boundIds = Set(bound.map(\.id))
+        let controllers = slots.filter { !boundIds.contains($0.id) }
+            .sorted { $0.isConnected && !$1.isConnected }
+            .map { controllerHardwareCard($0, surface: inputs.surface, words: words) }
+        let available = homeConnections(inputs, bindings: bindings, words: words)
+        let isEmpty = bindings.isEmpty && controllers.isEmpty && available.isEmpty
+        let forget = forgetDialog(
+            inputs.pcFacts.pendingForget,
+            connections: inputs.connections,
+            slots: slots,
+            remembered: inputs.pcFacts.rememberedPads,
+            words: words
+        )
         return HomePageState(
-            bindingsSectionTitle: words.bindingsTitle,
-            addBindingTitle: bindings.isEmpty ? nil : words.addABinding,
-            readyControllersPill: readyPill,
+            bindingsSectionTitle: words.activeBindings,
+            addBindingTitle: isEmpty ? nil : words.addABinding,
+            controllersTitle: words.availableControllers,
+            controllers: controllers,
+            connectionsTitle: words.availableConnections,
+            connections: available,
+            forget: forget,
             bindings: bindings,
             emptyBinding: HomeEmptyVisual(
                 title: words.noActiveBindings,
@@ -125,10 +146,22 @@ func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
     }
 }
 
-func homeReadyControllersPill(unboundCount: Int, words: L10n = .app) -> ReadinessPillState? {
-    guard unboundCount > 0 else { return nil }
-    let text = unboundCount == 1 ? words.oneControllerReadyToBind : words.nControllersReadyToBind(unboundCount)
-    return ReadinessPillState(text: text, help: words.controllers, dotColor: DishTheme.primary)
+private func homeConnections(_ inputs: HomeInputs, bindings: [HomeBindingCardModel], words: L10n) -> [HomePcCardModel] {
+    let streaming = Dictionary(grouping: bindings.filter(\.isStreaming), by: \.boundConnectionId)
+    let ranked = inputs.connections.compactMap { pc -> (pc: ConnectionSummary, rank: Int)? in
+        switch pc.live {
+        case .found: return nil
+        case .connected:
+            guard pc.boundSlotIds.count + pc.otherSlots < pc.maxControllers else { return nil }
+            let confirmed = streaming[pc.id]?.count { pc.boundSlotIds.contains($0.id) } ?? 0
+            return (pc, confirmed)
+        case .ready: return (pc, 0)
+        case .saved, .connecting, .stale, .unstable: return (pc, -1)
+        }
+    }
+    let ordered = ranked.sorted { $0.rank > $1.rank }.map(\.pc)
+    let names = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    return connectionsPcCards(ordered, slotsById: names, facts: inputs.pcFacts, words: words)
 }
 
 func telemetryFooter(_ telemetry: InputTelemetry, words: L10n = .app) -> TelemetryFooterState {

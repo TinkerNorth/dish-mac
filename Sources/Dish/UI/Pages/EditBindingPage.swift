@@ -108,6 +108,7 @@ struct EditBindingPage: View {
                     EditBindingIdentityHeader(detail: detail) {
                         navigation.send(.push(.controller(slotId: detail.id)))
                     }
+                    BindingFeaturesDetail(features: detail.features)
                     bindingColumns(detail)
                 }
                 .dishGridColumn()

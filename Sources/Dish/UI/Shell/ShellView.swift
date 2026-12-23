@@ -94,16 +94,7 @@ struct ShellView: View {
                 }
                 if let pill = state.pill {
                     ToolbarItem(placement: .automatic) {
-                        LiveStreamingPillLeaf(baseState: pill, actions: headerActions)
-                    }
-                } else if let ready = state.pcReadinessPill {
-                    ToolbarItem(placement: .automatic) {
-                        ReadinessPill(state: ready) { select(.connections) }
-                    }
-                }
-                if let mic = state.mic {
-                    ToolbarItem(placement: .automatic) {
-                        MicChip(state: mic, toggle: model.toggleAllMics)
+                        LiveStreamingPillLeaf(baseState: pill, actions: headerActions, mic: state.mic)
                     }
                 }
             }
@@ -118,6 +109,7 @@ struct ShellView: View {
     private var headerActions: ShellHeader.Actions {
         ShellHeader.Actions(
             configure: configure,
+            toggleMic: model.toggleAllMics,
             openPc: openPc,
             reconnectPc: model.reconnect,
             disconnectPc: model.disconnect,

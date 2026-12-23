@@ -79,6 +79,7 @@ struct EditBindingLoadedState: Equatable {
     let isStreaming: Bool
     let destinationName: String
     let commandSpec: BindingCardCommandSpec
+    let features: BindingFeatures?
 }
 
 enum EditBindingPageState: Equatable {
@@ -159,7 +160,7 @@ private func buildEditBindingLoadedState(
     let progress = inputs.facts.binding.progress
     let destName = bindingDestinationName(draft: draft, connections: inputs.connections)
     let isStreaming = slot.boundStatus.map { $0.live == .connected || $0.live == .unstable } ?? false
-    let commandSpec = editBindingCommandSpec(slot: slot, inputs: inputs, words: words)
+    let card = currentBindingCard(slot: slot, inputs: inputs, words: words)
     return EditBindingLoadedState(
         id: slot.id,
         name: slot.name,
@@ -187,15 +188,16 @@ private func buildEditBindingLoadedState(
         applyFeedback: applyFeedbackOutcome(progress),
         isStreaming: isStreaming,
         destinationName: destName,
-        commandSpec: commandSpec
+        commandSpec: card.commandSpec,
+        features: card.isStreaming ? card.visual.features : nil
     )
 }
 
-private func editBindingCommandSpec(
+private func currentBindingCard(
     slot: ControllerSlot,
     inputs: EditBindingInputs,
     words: L10n
-) -> BindingCardCommandSpec {
+) -> HomeBindingCardModel {
     let surface = ControllerSurfaceFacts(
         forwarding: inputs.facts.forwarding,
         inputPaths: inputs.facts.inputPaths,
@@ -209,7 +211,7 @@ private func editBindingCommandSpec(
         surface: surface,
         micPermitted: inputs.micPermitted
     )
-    return homeBindingCard(slot, inputs: home, words: words).commandSpec
+    return homeBindingCard(slot, inputs: home, words: words)
 }
 
 private func activeBindingDraft(

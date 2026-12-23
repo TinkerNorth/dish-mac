@@ -181,27 +181,25 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertNil(restoredRootDestination(storedRawValue: "settings", state: NavigationState(showingWelcome: true)))
     }
 
-    func testIdleShellSurfacesCalmPcReadinessPillAndHidesItWhileStreaming() {
+    func testTheToolbarShowsOnlyManagedSessions() {
         let readyOne = ConnectionSummary(id: "a", name: "Den PC", live: .ready, boundSlotId: nil)
         let readyTwo = ConnectionSummary(id: "b", name: "Loft PC", live: .ready, boundSlotId: nil)
         let idleSingle = shellState(NavigationState(), inputs(connections: [readyOne]))
         XCTAssertNil(idleSingle.pill)
-        XCTAssertEqual(idleSingle.pcReadinessPill?.text, L10n.app.readySinglePc("Den PC"))
 
         let idleMany = shellState(NavigationState(), inputs(connections: [readyOne, readyTwo]))
-        XCTAssertEqual(idleMany.pcReadinessPill?.text, L10n.app.nPcsReady(2))
+        XCTAssertNil(idleMany.pill)
 
         let live = ConnectionSummary(id: "a", name: "Den PC", live: .connected, boundSlotId: "p1", boundSlotIds: ["p1"])
         let streaming = shellState(NavigationState(), inputs(wake: WakeState(streamingSlotCount: 1), connections: [live]))
         XCTAssertNotNil(streaming.pill)
-        XCTAssertNil(streaming.pcReadinessPill, "streaming session pill replaces idle readiness pill")
     }
 
     func testRefusedFirstPadLeavesThePCReadyAndDisconnectable() {
         let idle = ConnectionSummary(id: "a", name: "Den", live: .connected, boundSlotId: nil, backendUnavailable: true)
         let state = shellState(NavigationState(), inputs(connections: [idle]))
         XCTAssertNil(state.pill)
-        XCTAssertEqual(state.pcReadinessPill?.text, L10n.app.readySinglePc("Den"))
+        XCTAssertEqual(homePageState(HomeInputs(connections: [idle])).connections.map(\.id), [idle.id])
         let menu = menuBarState(connections: [idle], slots: [])
         XCTAssertEqual(menu.sessions.first?.disconnectTitle, L10n.app.disconnectMenu)
         XCTAssertEqual(dockMenuState(connections: [idle], slots: []).stopStreamingTitle, L10n.app.stopStreaming)

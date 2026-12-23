@@ -3,15 +3,36 @@
 
 import Foundation
 
-/// D-88 Final 4-Object Reorganization strings: pure-Bindings Home, calm readiness pills,
-/// `HomeBindingCard`, hardware-focused `HomeControllerCard` + `ControllerPage`,
-/// dedicated `EditBindingPage`, and enhanced `PcDetailPage`.
 extension L10n {
 
-    // MARK: - Home: Bindings & readiness pills
+    // MARK: - Home
 
-    var bindingsTitle: String {
-        catalog.text("Bindings")
+    var activeBindings: String {
+        catalog.text("Active bindings")
+    }
+
+    var availableControllers: String {
+        catalog.text("Available controllers")
+    }
+
+    var availableConnections: String {
+        catalog.text("Available connections")
+    }
+
+    var toPC: String {
+        catalog.text("To PC")
+    }
+
+    var fromPC: String {
+        catalog.text("From PC")
+    }
+
+    var expandSessionControls: String {
+        catalog.text("Expand session controls")
+    }
+
+    var collapseSessionControls: String {
+        catalog.text("Collapse session controls")
     }
 
     var addABinding: String {
@@ -24,22 +45,6 @@ extension L10n {
 
     var connectControllerToPcToStart: String {
         catalog.text("Connect a controller to a PC to start playing.")
-    }
-
-    var oneControllerReadyToBind: String {
-        catalog.text("1 controller ready to bind")
-    }
-
-    func nControllersReadyToBind(_ count: Int) -> String {
-        catalog.format("%lld controllers ready to bind", count)
-    }
-
-    func readySinglePc(_ name: String) -> String {
-        catalog.format("Ready · %@", name)
-    }
-
-    func nPcsReady(_ count: Int) -> String {
-        catalog.format("%lld PCs ready", count)
     }
 
     // MARK: - Binding card (B0–B29)

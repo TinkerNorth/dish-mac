@@ -68,43 +68,33 @@ struct CardStatusMarkView: View {
     }
 }
 
-/// Visual inputs for a 340 pt Mac Binding card (`B1`–`B29`, D-88).
+/// Visual inputs for a 340 pt Mac Binding card (`B1`–`B29`, D-89).
 struct BindingTileVisual: Equatable {
-    struct PrimaryAction: Equatable {
-        let title: String
-        let symbol: String
-    }
-
     let name: String
     let routeDetail: String
     let battery: CardBatteryVisual?
     let statusMark: CardStatusMark
     let statusText: String
     let statusTone: Color
-    let fixLabel: String?
     let emulateLabel: String
     let emulateValue: String
     let emulateTone: Color
+    let features: BindingFeatures
     let slotLabel: String
     let slotValue: String
     let slotTone: Color
     let ratesLabel: String
-    let pausedLabel: String
     let isLive: Bool
-    let primaryAction: PrimaryAction?
     let editBindingLabel: String
     let accessibilitySummary: String
 }
 
-/// 340 pt deterministic Mac Binding content tile (198 pt Default / 226 pt Large, D-88).
+/// 340 pt deterministic Mac Binding content tile (218 pt Default / 250 pt Large, D-89).
 struct HomeBindingCard<RatesContent: View>: View {
 
     let visual: BindingTileVisual
     let buttonsFocusable: Bool
     let onOpen: () -> Void
-    let onFix: () -> Void
-    let onPrimaryAction: () -> Void
-    let onEditBinding: () -> Void
     @ViewBuilder let ratesContent: () -> RatesContent
 
     @Environment(\.dishTextSize) private var textSize
@@ -133,20 +123,12 @@ struct HomeBindingCard<RatesContent: View>: View {
         isLarge ? DishSize.cardTargetLarge : DishSize.target
     }
 
-    private var fixButtonHeight: CGFloat {
-        isLarge ? DishSize.cardFixButtonLarge : DishSize.cardFixButtonDefault
-    }
-
     private var actionButtonHeight: CGFloat {
         isLarge ? DishSize.cardTargetLarge : DishSize.cardActionButtonDefault
     }
 
     private var batteryCol: CGFloat {
         isLarge ? DishSize.cardBatteryColLarge : DishSize.cardBatteryColDefault
-    }
-
-    private var iconBtnWidth: CGFloat {
-        isLarge ? DishSize.cardIconButtonLarge : DishSize.cardIconButtonDefault
     }
 
     var body: some View {
@@ -163,7 +145,7 @@ struct HomeBindingCard<RatesContent: View>: View {
             .padding(.horizontal, DishSpace.s6)
             .padding(.bottom, DishSpace.s5)
         }
-        .frame(width: DishSize.desktopCardWidth, alignment: .topLeading)
+        .frame(width: DishSize.desktopCardWidth, height: cardHeight, alignment: .topLeading)
         .background {
             Button(action: onOpen) {
                 Color.clear
@@ -182,14 +164,14 @@ struct HomeBindingCard<RatesContent: View>: View {
                     .fill(DishTheme.surfaceDim)
                 Image(systemName: "gamecontroller.fill")
                     .dishFont(.tileGlyph)
-                    .foregroundColor(DishTheme.brandGlyph)
+                    .foregroundColor(visual.isLive ? DishTheme.brandGlyph : DishTheme.muted)
             }
             .frame(width: tileSize, height: tileSize)
 
             VStack(alignment: .leading, spacing: DishSpace.s1) {
                 Text(visual.name)
                     .dishFont(.title3)
-                    .foregroundColor(DishTheme.onSurface)
+                    .foregroundColor(visual.emulateTone)
                     .lineLimit(1)
                     .help(visual.name)
                 HStack(spacing: DishSpace.s2) {
@@ -223,56 +205,57 @@ struct HomeBindingCard<RatesContent: View>: View {
                 .foregroundColor(visual.statusTone)
                 .lineLimit(1)
             Spacer(minLength: DishSpace.s2)
-            if let fix = visual.fixLabel {
-                Button(action: onFix) {
-                    Text(fix)
-                        .dishFont(.detail)
-                        .lineLimit(1)
-                        .frame(minHeight: fixButtonHeight)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                .controlSize(isLarge ? .regular : .small)
-                .frame(minHeight: targetHeight)
-                .contentShape(Rectangle())
-                .focusable(buttonsFocusable)
-            }
         }
         .frame(minHeight: targetHeight)
     }
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 0) {
-            factRow(label: visual.emulateLabel, value: visual.emulateValue, tone: visual.emulateTone)
-            factRow(label: visual.slotLabel, value: visual.slotValue, tone: visual.slotTone)
+            HStack(spacing: DishSpace.s4) {
+                factLabel(visual.emulateLabel)
+                Text(visual.emulateValue)
+                    .dishFont(.detail)
+                    .foregroundColor(visual.emulateTone)
+                    .lineLimit(1)
+                    .help(visual.emulateValue)
+                Spacer(minLength: 0)
+                HStack(spacing: DishSpace.s2) {
+                    Text(visual.slotLabel).dishFont(.caption).foregroundColor(DishTheme.muted)
+                    Text(visual.slotValue).dishFont(.detail, tabular: true).foregroundColor(visual.slotTone)
+                }
+                .fixedSize()
+            }
+            .frame(height: factHeight)
+            direction(visual.features.sent)
+            direction(visual.features.received)
             ratesRow
         }
     }
 
-    private func factRow(label: String, value: String, tone: Color) -> some View {
+    private func factLabel(_ text: String) -> some View {
+        Text(text)
+            .dishFont(.caption)
+            .foregroundColor(DishTheme.muted)
+            .frame(width: labelCol, alignment: .leading)
+            .lineLimit(1)
+            .help(text)
+    }
+
+    private func direction(_ row: BindingFeatureRow) -> some View {
         HStack(spacing: DishSpace.s4) {
-            Text(label)
-                .dishFont(.caption)
-                .foregroundColor(DishTheme.muted)
-                .frame(width: labelCol, alignment: .leading)
-                .lineLimit(1)
-            Text(value)
-                .dishFont(.detail, tabular: true)
-                .foregroundColor(tone)
-                .lineLimit(1)
-                .help(value)
+            factLabel(row.title).accessibilityHidden(true)
+            BindingGlyphStrip(row: row)
+                .dishFont(.detail)
+                .foregroundColor(visual.emulateTone)
+                .help(row.spoken)
             Spacer(minLength: 0)
         }
-        .frame(minHeight: factHeight)
+        .frame(height: factHeight)
     }
 
     private var ratesRow: some View {
         HStack(spacing: DishSpace.s4) {
-            Text(visual.ratesLabel)
-                .dishFont(.caption)
-                .foregroundColor(DishTheme.muted)
-                .frame(width: labelCol, alignment: .leading)
-                .lineLimit(1)
+            factLabel(visual.ratesLabel)
             ratesContent()
             Spacer(minLength: 0)
         }
@@ -280,75 +263,57 @@ struct HomeBindingCard<RatesContent: View>: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: DishSpace.s4) {
-            if let primary = visual.primaryAction {
-                Button(action: onPrimaryAction) {
-                    HStack(spacing: DishSpace.s3) {
-                        Image(systemName: primary.symbol)
-                        Text(primary.title)
-                            .lineLimit(1)
-                    }
-                    .foregroundColor(DishTheme.onPrimary)
-                    .frame(maxWidth: .infinity, minHeight: actionButtonHeight)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(DishTheme.primary)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                .controlSize(isLarge ? .extraLarge : .large)
-                .frame(minHeight: targetHeight)
-                .contentShape(Rectangle())
-                .focusable(buttonsFocusable)
-
-                Button(action: onEditBinding) {
-                    Image(systemName: "slider.horizontal.3")
-                        .frame(minHeight: actionButtonHeight)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                .controlSize(isLarge ? .extraLarge : .large)
-                .frame(width: iconBtnWidth)
-                .frame(minHeight: targetHeight)
-                .contentShape(Rectangle())
-                .help(visual.editBindingLabel)
-                .accessibilityLabel(visual.editBindingLabel)
-                .focusable(buttonsFocusable)
-            } else {
-                Button(action: onEditBinding) {
-                    HStack(spacing: DishSpace.s3) {
-                        Image(systemName: "slider.horizontal.3")
-                        Text(visual.editBindingLabel)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: actionButtonHeight)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
-                .controlSize(isLarge ? .extraLarge : .large)
-                .frame(minHeight: targetHeight)
-                .contentShape(Rectangle())
-                .focusable(buttonsFocusable)
-            }
+        Button(action: onOpen) {
+            Label(visual.editBindingLabel, systemImage: "slider.horizontal.3")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: actionButtonHeight)
         }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+        .controlSize(isLarge ? .extraLarge : .large)
         .frame(minHeight: targetHeight)
+        .contentShape(Rectangle())
+        .focusable(buttonsFocusable)
     }
 }
 
 /// Pure Kit rates value for `HomeBindingCard` (mono tabular live rate or muted `Paused`).
 struct HomeBindingRatesValue: View {
-    let text: String
-    let isLive: Bool
-    let helpText: String
+    let reading: BindingCardReadout
 
     var body: some View {
-        Text(text)
-            .dishFont(isLive ? .monoDetail : .detail, tabular: isLive)
-            .foregroundColor(isLive ? DishTheme.onSurface : DishTheme.muted)
-            .lineLimit(1)
-            .help(helpText)
+        Group {
+            if reading.items.isEmpty {
+                Text(reading.text).dishFont(.detail)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    values.dishFont(.monoDetail, tabular: true)
+                    values.dishFont(.caption, tabular: true)
+                }
+            }
+        }
+        .foregroundColor(reading.isLive ? DishTheme.onSurface : DishTheme.muted)
+        .lineLimit(1)
+        .help(reading.help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(reading.help))
+    }
+
+    private var values: some View {
+        HStack(spacing: DishSpace.s4) {
+            ForEach(reading.items) { item in
+                HStack(spacing: DishSpace.s2) {
+                    if let symbol = item.symbol {
+                        Image(systemName: symbol)
+                    }
+                    Text(item.value)
+                }
+            }
+        }
     }
 }
 
-/// Empty Binding card (`B0`, D-88): fixed 340 × 198 / 226 desktop box.
+/// Empty Binding card (`B0`, D-88): fixed 340 × 218 / 250 desktop box.
 struct HomeEmptyBindingCard: View {
     let title: String
     let hint: String

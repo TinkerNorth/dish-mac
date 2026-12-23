@@ -9,6 +9,7 @@ enum ShellHeader {
 
     struct Actions {
         let configure: () -> Void
+        let toggleMic: () -> Void
         let openPc: (String) -> Void
         let reconnectPc: (String) -> Void
         let disconnectPc: (String) -> Void
@@ -21,9 +22,48 @@ struct StreamingPill: View {
     let state: StreamingPillState
     let actions: ShellHeader.Actions
 
+    let mic: MicChipState?
+    @State private var collapsed = false
     @State private var popoverPresented = false
 
     var body: some View {
+        HStack(spacing: DishSpace.s3) {
+            if collapsed {
+                if let reconnect = state.reconnectGroupLabel {
+                    iconButton(symbol: "arrow.clockwise", title: reconnect, action: actions.reconnectAllTrouble)
+                }
+                iconButton(symbol: "gearshape", title: state.configureHelp, action: actions.configure)
+            } else {
+                summary
+            }
+            if let mic {
+                MicChip(state: mic, compact: collapsed, toggle: actions.toggleMic)
+            }
+            iconButton(
+                symbol: collapsed ? "chevron.down" : "chevron.up",
+                title: collapsed ? L10n.app.expandSessionControls : L10n.app.collapseSessionControls,
+                action: toggleCompact
+            )
+            .accessibilityValue(Text(state.text))
+        }
+    }
+
+    private func toggleCompact() {
+        popoverPresented = false
+        collapsed.toggle()
+    }
+
+    private func iconButton(symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(minWidth: DishSize.target, minHeight: DishSize.target)
+        }
+        .buttonStyle(DishWashButtonStyle(cornerRadius: DishRadius.pill))
+        .help(title)
+        .accessibilityLabel(Text(title))
+    }
+
+    private var summary: some View {
         Button {
             popoverPresented.toggle()
         } label: {
@@ -116,47 +156,20 @@ private struct LiveSessionRowView: View {
             if let reconnectLabel = row.reconnectLabel {
                 Button(reconnectLabel) { actions.reconnectPc(row.id) }
                     .buttonStyle(.bordered)
+                    .accessibilityValue(Text(row.name))
             }
             if let disconnectLabel = row.disconnectLabel {
                 Button(disconnectLabel) { actions.disconnectPc(row.id) }
                     .buttonStyle(.bordered)
+                    .accessibilityValue(Text(row.name))
             }
             Button(row.openLabel) {
                 dismiss()
                 actions.openPc(row.id)
             }
             .buttonStyle(.bordered)
+            .accessibilityValue(Text(row.name))
         }
-    }
-}
-
-/// Calm `N-1` readiness pill used in the idle shell header (`2 PCs ready ›`) and
-/// above Home's Bindings section (`1 controller ready to bind ›`, D-88).
-struct ReadinessPill: View {
-    let state: ReadinessPillState
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: DishSpace.s3) {
-                StatusDot(color: state.dotColor)
-                Text(state.text)
-                    .dishFont(.detail)
-                    .foregroundColor(DishTheme.onSurface)
-                    .lineLimit(1)
-                Image(systemName: "chevron.right")
-                    .dishFont(.caption)
-                    .foregroundColor(DishTheme.muted)
-            }
-            .padding(.vertical, DishSpace.s2)
-            .padding(.horizontal, DishSpace.s5)
-            .frame(minHeight: DishSize.target)
-            .background(Capsule(style: .continuous).fill(DishTheme.surfaceDim))
-            .overlay(Capsule(style: .continuous).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
-        }
-        .buttonStyle(DishWashButtonStyle(cornerRadius: DishRadius.pill))
-        .help(state.help)
-        .accessibilityLabel(state.text)
     }
 }
 
@@ -164,24 +177,33 @@ struct ReadinessPill: View {
 /// that colour for. Muted stays visible but calm, so the mute can be undone.
 struct MicChip: View {
     let state: MicChipState
+    let compact: Bool
     let toggle: () -> Void
 
     var body: some View {
         Button(action: toggle) {
-            Text(state.text)
-                .textCase(.uppercase)
-                .dishFont(.monoDetail)
-                .tracking(DishTokens.DishFont.eyebrowTracking)
-                .foregroundColor(state.live ? DishTheme.micChipLive : DishTheme.muted)
-                .padding(.vertical, DishSpace.s2)
-                .padding(.horizontal, DishSpace.s5)
-                .frame(minHeight: DishSize.target)
-                .background(RoundedRectangle(cornerRadius: DishSize.chipRadius)
-                    .fill(state.live ? DishTheme.errorFill : DishTheme.surfaceDim))
-                .overlay(RoundedRectangle(cornerRadius: DishSize.chipRadius).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
+            Group {
+                if compact {
+                    Image(systemName: state.live ? "mic.fill" : "mic")
+                        .frame(minWidth: DishSize.target)
+                } else {
+                    Text(state.text)
+                        .textCase(.uppercase)
+                        .dishFont(.monoDetail)
+                        .tracking(DishTokens.DishFont.eyebrowTracking)
+                }
+            }
+            .foregroundColor(state.live ? DishTheme.micChipLive : DishTheme.muted)
+            .padding(.vertical, DishSpace.s2)
+            .padding(.horizontal, DishSpace.s5)
+            .frame(minHeight: DishSize.target)
+            .background(RoundedRectangle(cornerRadius: DishSize.chipRadius)
+                .fill(state.live ? DishTheme.errorFill : DishTheme.surfaceDim))
+            .overlay(RoundedRectangle(cornerRadius: DishSize.chipRadius).stroke(DishTheme.outline, lineWidth: DishSize.hairline))
         }
         .buttonStyle(DishWashButtonStyle())
         .help(state.help)
         .accessibilityLabel(state.help)
+        .accessibilityValue(Text(state.text))
     }
 }

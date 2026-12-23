@@ -20,7 +20,7 @@ struct LiveTelemetryFooter: View {
 }
 
 /// Isolated 4 Hz / 1 Hz rates leaf for `HomeBindingCard`: renders live mono tabular
-/// `500 Hz · 4 ms` or muted `Paused` without re-evaluating the Home grid.
+/// `500 Hz · 250 Hz · 4 ms` or muted `Paused` without re-evaluating the Home grid.
 struct BindingRatesLeaf: View {
     @Environment(AppModel.self) var model
 
@@ -35,7 +35,7 @@ struct BindingRatesLeaf: View {
             hostTelemetry: model.hostTelemetry,
             words: words
         )
-        HomeBindingRatesValue(text: rate.text, isLive: rate.isLive, helpText: rate.help)
+        HomeBindingRatesValue(reading: rate)
     }
 }
 
@@ -157,12 +157,13 @@ struct LiveStreamingPillLeaf: View {
 
     let baseState: StreamingPillState
     let actions: ShellHeader.Actions
+    let mic: MicChipState?
 
     private let words = L10n.app
 
     var body: some View {
         let enriched = streamingPillWithTelemetry(baseState, telemetry: model.hostTelemetry, words: words)
-        StreamingPill(state: enriched, actions: actions)
+        StreamingPill(state: enriched, actions: actions, mic: mic)
     }
 }
 

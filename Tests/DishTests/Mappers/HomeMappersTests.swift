@@ -7,8 +7,6 @@ import SwiftUI
 import XCTest
 @testable import Dish
 
-/// Place 1 Home (D-88): pure Bindings ONLY, `B0` empty card, calm `N-1` readiness
-/// pill for unbound physical pads, connected + offline standing bindings, and shared strip helpers.
 final class HomeMappersTests: XCTestCase {
 
     private typealias Fix = MapperFixtures
@@ -47,25 +45,26 @@ final class HomeMappersTests: XCTestCase {
         )
     }
 
-    func testEmptyHomeShowsB0PlaceholderWithoutTrailingAddButtonOrReadyPill() {
+    func testEmptyHomeShowsOnlyTheLargeAddAction() {
         let home = state()
-        XCTAssertEqual(home.bindingsSectionTitle, L10n.app.bindingsTitle)
+        XCTAssertEqual(home.bindingsSectionTitle, "Active bindings")
         XCTAssertTrue(home.bindings.isEmpty)
         XCTAssertNil(home.addBindingTitle, "B0 hides trailing + Add a binding")
-        XCTAssertNil(home.readyControllersPill)
+        XCTAssertTrue(home.controllers.isEmpty)
+        XCTAssertTrue(home.connections.isEmpty)
         XCTAssertEqual(home.emptyBinding.title, L10n.app.noActiveBindings)
         XCTAssertEqual(home.emptyBinding.hint, L10n.app.connectControllerToPcToStart)
         XCTAssertEqual(home.emptyBinding.action, L10n.app.addABinding)
     }
 
-    func testUnboundPhysicalPadsSurfaceCalmReadinessPillAboveBindings() {
+    func testUnboundControllersKeepTheirHardwareCardAndSourceOrder() {
         let one = state(slots: [Fix.pad()])
         XCTAssertTrue(one.bindings.isEmpty, "unbound pads live on Controllers, not Bindings")
-        XCTAssertEqual(one.readyControllersPill?.text, L10n.app.oneControllerReadyToBind)
+        XCTAssertEqual(one.addBindingTitle, L10n.app.addABinding)
 
         let second = ControllerSlot(id: "pad-2", name: "Xbox Wireless")
         let two = state(slots: [Fix.pad(), second])
-        XCTAssertEqual(two.readyControllersPill?.text, L10n.app.nControllersReadyToBind(2))
+        XCTAssertEqual(two.controllers, controllersPageState(slots: [Fix.pad(), second], surface: surface()).tiles)
     }
 
     func testBoundControllersProduceBindingCardsAndRevealTrailingAddButton() throws {
@@ -76,7 +75,7 @@ final class HomeMappersTests: XCTestCase {
         let home = state(slots: [pad, unbound], connections: [Fix.den])
 
         XCTAssertEqual(home.addBindingTitle, L10n.app.addABinding)
-        XCTAssertEqual(home.readyControllersPill?.text, L10n.app.oneControllerReadyToBind)
+        XCTAssertEqual(home.controllers.map(\.id), [unbound.id])
         let card = try XCTUnwrap(home.bindings.first)
         XCTAssertEqual(card.visual.routeDetail, "→ Den")
         XCTAssertEqual(card.visual.statusText, L10n.app.streaming)
@@ -84,7 +83,7 @@ final class HomeMappersTests: XCTestCase {
         XCTAssertEqual(card.commandSpec, BindingCardCommandSpec())
     }
 
-    func testOfflineStandingBindingsAppearAsB12WhileUnboundOfflinePadsDoNot() {
+    func testAbsentControllerIsEitherPausedOrAvailable() {
         let offlineBound = ControllerSlot(
             id: "off-1",
             name: "DualSense",
@@ -96,7 +95,33 @@ final class HomeMappersTests: XCTestCase {
         let home = state(offlineSlots: [offlineBound, offlineUnbound], connections: [Fix.den])
         XCTAssertEqual(home.bindings.map(\.id), ["off-1"])
         XCTAssertEqual(home.bindings.first?.visual.statusText, L10n.app.waitingForController)
-        XCTAssertNil(home.readyControllersPill, "offline unbound pads are not ready to bind")
+        XCTAssertEqual(home.controllers.map(\.id), ["off-2"])
+        XCTAssertEqual(home.connections.map(\.id), [Fix.den.id])
+    }
+
+    func testConnectionOrderCountsOnlyLiveBindingsAndRetainsStaleCapacity() {
+        let idle = pc("idle", .connected, [], other: 3)
+        let one = pc("one", .connected, ["a"])
+        let two = pc("two", .connected, ["b", "c"])
+        let offline = pc("offline", .saved, ["away"], other: 3)
+        let full = pc("full", .connected, ["d"], other: 3)
+        let ready = pc("ready", .ready, [])
+        let found = pc("found", .found, [])
+        let slots = [one, two, full].flatMap { connection in
+            connection.boundSlotIds.map { ControllerSlot(id: $0, name: $0, boundConnectionId: connection.id, boundStatus: connection) }
+        }
+        let home = state(slots: slots, connections: [offline, idle, one, ready, found, full, two])
+        XCTAssertEqual(home.connections.map(\.id), ["two", "one", "idle", "ready", "offline"])
+        XCTAssertEqual(home.controllersTitle, "Available controllers")
+        XCTAssertEqual(home.connectionsTitle, "Available connections")
+        XCTAssertEqual(state(connections: [offline]).addBindingTitle, "Add a binding")
+        XCTAssertNil(state(connections: [full, found]).addBindingTitle)
+    }
+
+    private func pc(_ id: String, _ live: LinkState, _ slots: [String], other: Int = 0) -> ConnectionSummary {
+        ConnectionSummary(
+            id: id, name: id, live: live, boundSlotId: slots.first, boundSlotIds: slots, maxControllers: 4, otherSlots: other
+        )
     }
 
     func testStripChipsLeadWithTypeThenToggleableSwitchesIncludingLightbar() throws {

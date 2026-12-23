@@ -26,8 +26,6 @@ struct SetupDestinationStepView: View {
                 title: step.foundTitle,
                 scanTitle: step.scan.title,
                 scanEnabled: step.scan.enabled,
-                scanning: step.scan.showsBar,
-                statusLabel: step.scan.statusLabel,
                 scan: model.startScan,
                 extra: ScanHeader.Extra(title: step.customConnectionTitle) {
                     model.openCustomConnection()

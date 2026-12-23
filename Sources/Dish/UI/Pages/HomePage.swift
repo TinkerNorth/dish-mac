@@ -4,9 +4,7 @@
 import DishEngine
 import SwiftUI
 
-/// Place 1: Pure-Bindings Home (D-88).
-/// Displays calm `N-1` readiness pill for unbound controllers and a `RovingCardGrid`
-/// of fixed 340 × 198 / 226 pt `HomeBindingCard`s (or `B0` empty card).
+/// Home reuses both inventories with the applied and waiting routes above them.
 struct HomePage: View {
 
     @Environment(AppModel.self) var model
@@ -20,6 +18,7 @@ struct HomePage: View {
                 offlineSlots: model.offlineSlots,
                 connections: model.connections,
                 surface: model.controllerGridFacts,
+                pcFacts: model.connectionsFacts,
                 micPermitted: model.micPermitted,
                 rejected: model.bindingFacts.rejected
             ),
@@ -61,19 +60,50 @@ private struct HomePageContent: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
-                    if let pill = state.readyControllersPill {
-                        ReadinessPill(state: pill) {
-                            navigation.send(.select(.controllers))
+                    if state.addBindingTitle == nil {
+                        HomeEmptyBindingCard(
+                            title: state.emptyBinding.title,
+                            hint: state.emptyBinding.hint,
+                            actionLabel: state.emptyBinding.action,
+                            action: addBinding
+                        )
+                    }
+                    if !state.bindings.isEmpty {
+                        bindingsSection
+                    }
+                    if !state.controllers.isEmpty {
+                        VStack(alignment: .leading, spacing: DishSpace.s5) {
+                            SectionHeader(title: state.controllersTitle)
+                            ControllerInventoryGrid(tiles: state.controllers, rotorTitle: state.controllersTitle)
                         }
                     }
-                    bindingsSection
+                    if !state.connections.isEmpty {
+                        VStack(alignment: .leading, spacing: DishSpace.s5) {
+                            SectionHeader(title: state.connectionsTitle)
+                            PcInventoryGrid(cards: state.connections, rotorTitle: state.connectionsTitle)
+                        }
+                    }
                 }
                 .dishGridColumn()
                 .padding(.bottom, DishSize.floatingClearance)
             }
             LiveTelemetryFooter()
         }
-        .focusedValue(\.focusedCardTarget, focusedTarget)
+        .toolbar {
+            if let title = state.addBindingTitle {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: addBinding) {
+                        ViewThatFits(in: .horizontal) {
+                            Label(title, systemImage: "plus").labelStyle(.titleAndIcon).fixedSize()
+                            Image(systemName: "plus")
+                        }
+                    }
+                    .help(title)
+                    .accessibilityLabel(title)
+                }
+            }
+        }
+        .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
         .confirmationDialog(
             unbindDialogTitle(pendingUnbind),
             isPresented: unbindPresented,
@@ -90,61 +120,38 @@ private struct HomePageContent: View {
         }
     }
 
+    private func addBinding() {
+        navigation.send(.openSetup(seedSlotId: nil))
+    }
+
     private var bindingsSection: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
-            HStack(spacing: DishSpace.s4) {
-                SectionHeader(title: state.bindingsSectionTitle)
-                Spacer()
-                if let addTitle = state.addBindingTitle {
-                    Button {
-                        navigation.send(.openSetup(seedSlotId: nil))
-                    } label: {
-                        HStack(spacing: DishSpace.s2) {
-                            Image(systemName: "plus")
-                            Text(addTitle)
+            SectionHeader(title: state.bindingsSectionTitle)
+            RovingCardGrid(
+                items: state.bindings,
+                rotorTitle: state.bindingsSectionTitle,
+                itemName: \.name,
+                rotorLabel: \.statusSummary,
+                onOpen: { openBinding($0.id) },
+                onFocusChange: { focusedBindingId = $0 },
+                card: { card, isCurrent in
+                    let groups = bindingCardCommandGroups(card.commandSpec, words: words)
+                    HomeBindingCard(
+                        visual: card.visual,
+                        buttonsFocusable: isCurrent,
+                        onOpen: { openBinding(card.id) },
+                        ratesContent: {
+                            BindingRatesLeaf(context: card.ratesContext)
+                        }
+                    )
+                    .cardCommands(groups) {
+                        runBindingCommand($0, card: card, model: model, navigation: navigation) {
+                            requestUnbind(card)
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
-            }
-            if state.bindings.isEmpty {
-                HomeEmptyBindingCard(
-                    title: state.emptyBinding.title,
-                    hint: state.emptyBinding.hint,
-                    actionLabel: state.emptyBinding.action
-                ) {
-                    navigation.send(.openSetup(seedSlotId: nil))
-                }
-            } else {
-                RovingCardGrid(
-                    items: state.bindings,
-                    rotorTitle: state.bindingsSectionTitle,
-                    itemName: \.name,
-                    rotorLabel: \.statusSummary,
-                    onOpen: { openBinding($0.id) },
-                    onFocusChange: { focusedBindingId = $0 },
-                    card: { card, isCurrent in
-                        let groups = bindingCardCommandGroups(card.commandSpec, words: words)
-                        HomeBindingCard(
-                            visual: card.visual,
-                            buttonsFocusable: isCurrent,
-                            onOpen: { openBinding(card.id) },
-                            onFix: { runBindingFix(card, model: model, navigation: navigation) },
-                            onPrimaryAction: { runBindingPrimaryAction(card, model: model, navigation: navigation) },
-                            onEditBinding: { openBinding(card.id) },
-                            ratesContent: {
-                                BindingRatesLeaf(context: card.ratesContext)
-                            }
-                        )
-                        .cardCommands(groups) {
-                            runBindingCommand($0, card: card, model: model, navigation: navigation) {
-                                requestUnbind(card)
-                            }
-                        }
-                    }
-                )
-            }
+            )
+            .focusedValue(\.focusedCardTarget, focusedTarget)
         }
     }
 

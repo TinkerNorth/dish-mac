@@ -89,8 +89,8 @@ enum DishSize {
     static let setupColumn = DishLayout.setupColumn
     static let sheetMaxWidth = DishLayout.sheetMaxWidth
     /// Minimum macOS card heights at Default and Large text sizes (mac.md, D-80, D-88).
-    static let bindingCardHeightDefault: CGFloat = 198
-    static let bindingCardHeightLarge: CGFloat = 226
+    static let bindingCardHeightDefault: CGFloat = 218
+    static let bindingCardHeightLarge: CGFloat = 250
     static let controllerCardHeightDefault: CGFloat = 178
     static let controllerCardHeightLarge: CGFloat = 202
     static let pcCardHeightDefault: CGFloat = 138
@@ -100,8 +100,6 @@ enum DishSize {
     static let cardTileGlyphLarge: CGFloat = 24
     static let cardLabelColDefault: CGFloat = 80
     static let cardLabelColLarge: CGFloat = 92
-    static let cardIconButtonDefault: CGFloat = 40
-    static let cardIconButtonLarge: CGFloat = 48
     static let cardActionButtonDefault: CGFloat = 28
     static let cardFixButtonDefault: CGFloat = 24
     static let cardFixButtonLarge: CGFloat = 28
