@@ -135,15 +135,15 @@ final class ConnectionsMappersTests: XCTestCase {
     func testTheScanButtonReportsTheSweepAndTheBarRunsWithHostsPresent() {
         XCTAssertEqual(
             scanControl(scanning: false),
-            ScanControlState(title: "Scan again", enabled: true, showsBar: false, statusLabel: nil)
+            ScanControlState(title: "Scan again", enabled: true, statusLabel: nil)
         )
         XCTAssertEqual(
             scanControl(scanning: true, hasAnyPcs: false),
-            ScanControlState(title: "Scanning…", enabled: false, showsBar: false, statusLabel: nil)
+            ScanControlState(title: "Scan again", enabled: false, statusLabel: nil)
         )
         XCTAssertEqual(
             scanControl(scanning: false, discoveryActive: true, hasAnyPcs: true),
-            ScanControlState(title: "Scan again", enabled: true, showsBar: true, statusLabel: "Searching…")
+            ScanControlState(title: "Scan again", enabled: true, statusLabel: "Searching…")
         )
     }
 
@@ -184,8 +184,39 @@ final class ConnectionsMappersTests: XCTestCase {
         XCTAssertEqual(action(.saved, false), [connect])
         XCTAssertEqual(action(.ready, false), [connect])
     }
+}
 
-    // MARK: - D-84.4 Unified Connections page
+// MARK: - D-84.4 Unified Connections page
+
+extension ConnectionsMappersTests {
+
+    func testScanningWithOnlyPairedPCsDoesNotAppendAnEmptyFoundSection() {
+        let state = connectionsPageState(inputs([satellite(.ready)], facts: facts(scanning: true)))
+        XCTAssertNotNil(state.paired)
+        XCTAssertEqual(state.searching, "Searching…")
+        XCTAssertNil(state.found, "The page owns progress above the paired grid")
+    }
+
+    func testMoonlightScanStaysVisibleWhenFilteringHidesEveryCard() {
+        var active = facts()
+        active.moonlight.scanning = true
+        var query = inputs([host()], facts: active)
+        query.searchQuery = "not present"
+        let state = connectionsPageState(query)
+        XCTAssertNotNil(state.searchEmpty)
+        XCTAssertNil(state.zeroCanvas)
+        XCTAssertNil(state.found)
+        XCTAssertEqual(state.searching, "Searching…")
+        XCTAssertFalse(state.scan.enabled)
+    }
+
+    func testAnInFlightScanCannotOutliveItsPermissionInThePageBar() {
+        for blocked in [facts(scanning: true, primed: false), facts(scanning: true, denied: true)] {
+            let state = connectionsPageState(inputs(facts: blocked))
+            XCTAssertNil(state.searching)
+            XCTAssertEqual(state.scan, ConnectionsScanAction(title: "Scan again", enabled: false))
+        }
+    }
 
     func testEmptyPermittedConnectionsShowsUnboxedZeroCanvasWithTopPageBarOnly() {
         let scanningState = connectionsPageState(inputs(facts: facts(discoveryActive: true)))
@@ -194,17 +225,17 @@ final class ConnectionsMappersTests: XCTestCase {
         XCTAssertNil(scanningState.paired, "Nothing paired yet card is retired")
         XCTAssertNil(scanningState.found)
         XCTAssertNil(scanningState.blocker)
+        XCTAssertEqual(scanningState.searching, "Looking for PCs on your network…")
         XCTAssertEqual(scanningState.zeroCanvas, ConnectionsZeroCanvasState(
-            isScanning: true,
-            title: "Looking for PCs on your network…",
+            title: nil,
             message: "Scanning your network over mDNS and UDP broadcast. Hosts appear here as they answer.",
             getApp: "Get Satellite",
             getAppURL: URL(string: DishLinks.satellite)
         ))
 
         let idleState = connectionsPageState(inputs(facts: facts(scanning: false, discoveryActive: false)))
+        XCTAssertNil(idleState.searching)
         XCTAssertEqual(idleState.zeroCanvas, ConnectionsZeroCanvasState(
-            isScanning: false,
             title: "No PCs found yet",
             message: "A PC shows up here once the free Satellite app is running on it and both machines are on the same network.",
             getApp: "Get Satellite",
@@ -215,6 +246,7 @@ final class ConnectionsMappersTests: XCTestCase {
     func testUnprimedAndDeniedBlockersShowSemanticBlockerWhileKeepingPairedPcsVisible() {
         let pairedSat = satellite(.ready)
         let unprimed = connectionsPageState(inputs([pairedSat], facts: facts(primed: false)))
+        XCTAssertFalse(unprimed.scan.enabled)
         XCTAssertEqual(unprimed.paired?.cards.map(\.id), [pairedSat.id])
         XCTAssertNil(unprimed.found)
         XCTAssertNil(unprimed.zeroCanvas)
@@ -226,6 +258,7 @@ final class ConnectionsMappersTests: XCTestCase {
         ))
 
         let denied = connectionsPageState(inputs([pairedSat], facts: facts(denied: true)))
+        XCTAssertFalse(denied.scan.enabled)
         XCTAssertEqual(denied.paired?.cards.map(\.id), [pairedSat.id])
         XCTAssertNil(denied.found)
         XCTAssertNil(denied.zeroCanvas)
@@ -266,7 +299,8 @@ final class ConnectionsMappersTests: XCTestCase {
             discovered: [discoveredSat, discoveredMoon]
         ))
 
-        XCTAssertEqual(state.scan, ConnectionsScanAction(title: "Scanning…", enabled: false))
+        XCTAssertEqual(state.scan, ConnectionsScanAction(title: "Scan again", enabled: false))
+        XCTAssertEqual(state.searching, "Searching…")
         XCTAssertNil(state.blocker)
         XCTAssertNil(state.zeroCanvas)
 
@@ -280,8 +314,6 @@ final class ConnectionsMappersTests: XCTestCase {
 
         let found = try XCTUnwrap(state.found)
         XCTAssertEqual(found.title, "Found on network")
-        XCTAssertTrue(found.isSearching)
-        XCTAssertEqual(found.searchingLabel, "Searching…")
         XCTAssertNil(found.emptyLine)
         XCTAssertEqual(found.cards.map(\.id), [discoveredSat.id, discoveredMoon.id])
         XCTAssertEqual(found.cards[0].commandSpec.primary, .pair)
@@ -293,7 +325,7 @@ final class ConnectionsMappersTests: XCTestCase {
         let state = connectionsPageState(inputs([pairedMoon], facts: facts(scanning: false, discoveryActive: false)))
         XCTAssertNotNil(state.paired)
         let found = try XCTUnwrap(state.found)
-        XCTAssertFalse(found.isSearching)
+        XCTAssertNil(state.searching)
         XCTAssertTrue(found.cards.isEmpty)
         XCTAssertEqual(found.emptyLine, ConnectionsEmptyFoundLineState(
             text: "No new PCs found",

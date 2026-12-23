@@ -42,8 +42,7 @@ enum ConnectionsBlocker: Equatable {
 }
 
 struct ConnectionsZeroCanvasState: Equatable {
-    let isScanning: Bool
-    let title: String
+    let title: String?
     let message: String
     let getApp: String
     let getAppURL: URL?
@@ -64,8 +63,6 @@ struct ConnectionsPairedSectionState: Equatable {
 
 struct ConnectionsFoundSectionState: Equatable {
     let title: String
-    let isSearching: Bool
-    let searchingLabel: String
     let cards: [HomePcCardModel]
     let emptyLine: ConnectionsEmptyFoundLineState?
     let openPairing: OpenPairing?
@@ -76,6 +73,7 @@ struct ConnectionsPageState: Equatable {
     let customConnectionTitle: String
     let customConnectionHelp: String
     let scan: ConnectionsScanAction
+    let searching: String?
     let searchPrompt: String
     let pairedTitle: String
     let foundTitle: String
@@ -105,43 +103,32 @@ private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n)
     let anyScanning = facts.scanning || facts.moonlight.scanning
     let permitted = facts.localNetworkPrimed && !facts.localNetworkDenied
     let blocker = connectionsBlocker(facts, hasFound: !discoveredSummaries.isEmpty, words: words)
+    let showCanvas = !isFiltering && inputs.connections.isEmpty && discoveredSummaries.isEmpty && blocker == nil
+    let searching = permitted && (anyScanning || (showCanvas && facts.discoveryActive))
     let pin = activeMoonlightPin(inputs.moonlightPin, words: words)
     let pairedIds = Set(paired.map(\.id))
     let foundIds = Set(found.map(\.id))
     let foundOptions = FoundSectionOptions(
-        hasPaired: !paired.isEmpty,
-        blocker: blocker,
-        isSearching: permitted && anyScanning,
-        isFiltering: isFiltering,
+        showIdle: !paired.isEmpty && blocker == nil && !isFiltering && !searching,
         pairing: inputs.openPairing,
         pin: pin
-    )
-    let zeroCanvas = isFiltering ? nil : zeroStateCanvas(
-        pairedEmpty: inputs.connections.isEmpty,
-        foundEmpty: discoveredSummaries.isEmpty,
-        blocker: blocker,
-        isSearching: permitted && (anyScanning || facts.discoveryActive),
-        words: words
     )
     return ConnectionsPageState(
         customConnectionTitle: words.customConnection,
         customConnectionHelp: words.customConnectionHelp,
-        scan: connectionsScanAction(scanning: anyScanning, words: words),
+        scan: ConnectionsScanAction(title: words.scanAgain, enabled: permitted && !anyScanning, help: words.scanAgainHelp),
+        searching: searching ? (showCanvas ? words.lookingForPcsOnYourNetwork : words.searchingEllipsis) : nil,
         searchPrompt: words.searchPcsPrompt,
         pairedTitle: words.pairedTitle,
         foundTitle: words.foundOnNetwork,
         paired: pairedSection(paired, pairedIds: pairedIds, pairing: inputs.openPairing, pin: pin, words: words),
         found: foundSection(found, foundIds: foundIds, options: foundOptions, words: words),
         blocker: blocker,
-        zeroCanvas: zeroCanvas,
+        zeroCanvas: showCanvas ? zeroStateCanvas(isSearching: searching, words: words) : nil,
         searchEmpty: connectionsSearchEmpty(isFiltering: isFiltering, paired: paired, found: found, words: words),
         orphanMoonlightPin: pin.flatMap { pairedIds.contains($0.hostId) || foundIds.contains($0.hostId) ? nil : $0 },
         forget: connectionsForget(inputs, words: words)
     )
-}
-
-private func connectionsScanAction(scanning: Bool, words: L10n) -> ConnectionsScanAction {
-    ConnectionsScanAction(title: scanning ? words.scanning : words.scanAgain, enabled: !scanning, help: words.scanAgainHelp)
 }
 
 private func connectionsForget(_ inputs: ConnectionsInputs, words: L10n) -> ForgetDialogState {
@@ -276,17 +263,9 @@ private func connectionsBlocker(_ facts: ConnectionsFacts, hasFound: Bool, words
     return nil
 }
 
-private func zeroStateCanvas(
-    pairedEmpty: Bool,
-    foundEmpty: Bool,
-    blocker: ConnectionsBlocker?,
-    isSearching: Bool,
-    words: L10n
-) -> ConnectionsZeroCanvasState? {
-    guard pairedEmpty, foundEmpty, blocker == nil else { return nil }
-    return ConnectionsZeroCanvasState(
-        isScanning: isSearching,
-        title: isSearching ? words.lookingForPcsOnYourNetwork : words.noPcsFoundYet,
+private func zeroStateCanvas(isSearching: Bool, words: L10n) -> ConnectionsZeroCanvasState {
+    ConnectionsZeroCanvasState(
+        title: isSearching ? nil : words.noPcsFoundYet,
         message: isSearching ? words.scanningOverMdnsAndBroadcast : words.aPcShowsUpHere,
         getApp: words.getSatellite,
         getAppURL: URL(string: DishLinks.satellite)
@@ -310,10 +289,7 @@ private func pairedSection(
 }
 
 private struct FoundSectionOptions {
-    let hasPaired: Bool
-    let blocker: ConnectionsBlocker?
-    let isSearching: Bool
-    let isFiltering: Bool
+    let showIdle: Bool
     let pairing: OpenPairing?
     let pin: ActiveMoonlightPinState?
 }
@@ -324,12 +300,8 @@ private func foundSection(
     options: FoundSectionOptions,
     words: L10n
 ) -> ConnectionsFoundSectionState? {
-    if options.isFiltering {
-        guard !cards.isEmpty else { return nil }
-    } else {
-        guard options.blocker == nil, !cards.isEmpty || options.hasPaired else { return nil }
-    }
-    let emptyLine = !options.isFiltering && cards.isEmpty && !options.isSearching
+    guard !cards.isEmpty || options.showIdle else { return nil }
+    let emptyLine = cards.isEmpty
         ? ConnectionsEmptyFoundLineState(
             text: words.noNewPcsFound,
             getApp: words.getSatellite,
@@ -338,8 +310,6 @@ private func foundSection(
         : nil
     return ConnectionsFoundSectionState(
         title: words.foundOnNetwork,
-        isSearching: options.isSearching && !options.isFiltering,
-        searchingLabel: words.searchingEllipsis,
         cards: cards,
         emptyLine: emptyLine,
         openPairing: options.pairing.flatMap { foundIds.contains($0.server.id) ? $0 : nil },

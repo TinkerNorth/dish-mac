@@ -24,7 +24,10 @@ the repos share a version number.
 - **Home shows what is playing and what is available.** Check each
   binding's live features and rates, or see why it is paused. Open the
   card to edit it. Unbound controllers and available PCs follow your
-  bindings. Add a binding stays in reach as you scroll.
+  bindings. Add a binding stays in the Home toolbar as you scroll.
+- **Scan progress stays above the PC list.** Connections and Setup keep
+  the search in view as you browse. Controllers also keeps its status
+  above the list while checking a binding.
 - **Session controls can shrink to icons.** Use the chevron to switch
   between shortcuts and the full session summary.
 - **Controllers shows what each controller supports.** Open a controller

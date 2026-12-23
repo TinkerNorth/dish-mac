@@ -51,6 +51,9 @@ struct SetupPage: View {
                 VStack(alignment: .leading, spacing: DishSpace.s4) {
                     StepPips(pips: walk.stages)
                     StepPips(pips: walk.subSteps)
+                    if let searchStatus = walk.searchStatus {
+                        DiscoveryProgress(label: searchStatus)
+                    }
                 }
                 .frame(maxWidth: DishSize.setupColumn, alignment: .leading)
                 .padding(.horizontal, DishSpace.page)

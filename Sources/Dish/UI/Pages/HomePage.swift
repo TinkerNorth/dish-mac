@@ -58,15 +58,6 @@ private struct HomePageContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let title = state.addBindingTitle {
-                HStack {
-                    Spacer()
-                    Button(title, systemImage: "plus", action: addBinding)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                }
-                .dishGridColumn()
-            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                     if state.addBindingTitle == nil {
@@ -97,6 +88,20 @@ private struct HomePageContent: View {
                 .padding(.bottom, DishSize.floatingClearance)
             }
             LiveTelemetryFooter()
+        }
+        .toolbar {
+            if let title = state.addBindingTitle {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: addBinding) {
+                        ViewThatFits(in: .horizontal) {
+                            Label(title, systemImage: "plus").labelStyle(.titleAndIcon).fixedSize()
+                            Image(systemName: "plus")
+                        }
+                    }
+                    .help(title)
+                    .accessibilityLabel(title)
+                }
+            }
         }
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
         .confirmationDialog(

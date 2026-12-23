@@ -14,7 +14,7 @@ struct LookingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
-            DishBar()
+            DishBar().accessibilityHidden(true)
             EmptyStateCard(title: state.title, message: state.message) {
                 Button {
                     open(state.getAppURL)

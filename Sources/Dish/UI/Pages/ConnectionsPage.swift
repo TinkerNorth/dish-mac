@@ -46,16 +46,33 @@ private struct ConnectionsPageContent: View {
 
     @State private var addingCustom = false
 
+    private enum InventoryAnchor { case top }
+
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
                 ConnectionsPageActionBar(
                     customTitle: state.customConnectionTitle,
                     customHelp: state.customConnectionHelp,
                     scan: state.scan,
-                    openCustom: openCustomForm,
+                    searching: state.searching,
+                    openCustom: { openCustomForm(proxy) },
                     scanAgain: model.scanAllConnections
                 )
+                .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
+                .padding(.horizontal, DishSpace.page)
+                .padding(.top, DishSpace.s5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                inventory
+            }
+        }
+        .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
+        .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
+    }
+
+    private var inventory: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                 if addingCustom {
                     CustomConnectionFormCard(
                         initialIsMoonlight: false,
@@ -98,9 +115,8 @@ private struct ConnectionsPageContent: View {
             }
             .dishGridColumn()
             .padding(.bottom, DishSize.floatingClearance)
+            .id(InventoryAnchor.top)
         }
-        .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
-        .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
     }
 
     private func pairedSectionView(_ section: ConnectionsPairedSectionState) -> some View {
@@ -122,20 +138,7 @@ private struct ConnectionsPageContent: View {
 
     private func foundSectionView(_ section: ConnectionsFoundSectionState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
-            VStack(alignment: .leading, spacing: DishSpace.s2) {
-                HStack(spacing: DishSpace.s4) {
-                    SectionHeader(title: section.title)
-                    if section.isSearching {
-                        Text(section.searchingLabel)
-                            .dishFont(.caption)
-                            .foregroundColor(DishTheme.muted)
-                    }
-                    Spacer()
-                }
-                if section.isSearching {
-                    DishBar()
-                }
-            }
+            SectionHeader(title: section.title)
             if let emptyLine = section.emptyLine {
                 HStack(spacing: DishSpace.s4) {
                     Text(emptyLine.text)
@@ -163,8 +166,9 @@ private struct ConnectionsPageContent: View {
         }
     }
 
-    private func openCustomForm() {
+    private func openCustomForm(_ proxy: ScrollViewProxy) {
         addingCustom = true
+        proxy.scrollTo(InventoryAnchor.top, anchor: .top)
     }
 
     private func cancelCustomForm() {
@@ -187,10 +191,30 @@ private struct ConnectionsPageActionBar: View {
     let customTitle: String
     let customHelp: String
     let scan: ConnectionsScanAction
+    let searching: String?
     let openCustom: () -> Void
     let scanAgain: () -> Void
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DishSpace.s5) {
+                progress
+                commands
+            }
+            VStack(alignment: .leading, spacing: DishSpace.s4) {
+                commands
+                progress
+            }
+        }
+    }
+
+    @ViewBuilder private var progress: some View {
+        if let searching {
+            DiscoveryProgress(label: searching)
+        }
+    }
+
+    private var commands: some View {
         HStack(spacing: DishSpace.s4) {
             Spacer(minLength: 0)
             Button(action: openCustom) {
@@ -293,13 +317,12 @@ private struct ConnectionsZeroCanvasView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             BrandIcon(kind: .satellite, state: .default, size: DishSize.welcomeMark)
-            if state.isScanning {
-                DishBar()
-            }
             VStack(alignment: .leading, spacing: DishSpace.s2) {
-                Text(state.title)
-                    .dishFont(.title3)
-                    .foregroundColor(DishTheme.onSurface)
+                if let title = state.title {
+                    Text(title)
+                        .dishFont(.title3)
+                        .foregroundColor(DishTheme.onSurface)
+                }
                 Text(state.message)
                     .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)

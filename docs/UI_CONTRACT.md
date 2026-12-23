@@ -224,7 +224,11 @@ from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
 `model.discoveredConnections`, and the open pairing card or PIN.
 
 - **Connections** ([`ConnectionsMappers.swift`](../Sources/Dish/UI/Mappers/ConnectionsMappers.swift)):
-  Page chrome owns `Custom connection` and `Scan again` outside cards.
+  The fixed action bar keeps `Custom connection` and `Scan again` above
+  the scroll area. One labelled progress bar stays there during a Satellite
+  or Moonlight scan, including while filtering. Continuous browsing keeps
+  the indicator visible only on an empty canvas. A blocked scan never
+  shows progress. Pairing and PIN waits stay with their PC (D-90).
   Active Local Network priming (`Continue`) or denial (`Open System Settings`)
   renders as a semantic blocker card. When empty and permitted, the page draws
   an unboxed zero-state discovery canvas (`Looking for PCs on your network…`
@@ -265,9 +269,10 @@ for unbound physical controllers, connected first. Available connections
 reuses the saved PC cards. Connected PCs sort by this client's confirmed
 live bindings, most first, then connected or ready PCs with none, followed
 by disconnected PCs. Ties keep inventory order. Discovery and known-full
-online PCs stay in Connections. The trailing Add a binding action stays
-above the scroll area unless all sections are empty. Then a single large
-action starts the same setup flow.
+online PCs stay in Connections. Add a binding is Home's primary toolbar
+action beside the native window title (D-90). When space is tight the plus
+keeps the same tooltip and spoken name. When all sections are empty a
+single large action starts the same setup flow.
 
 ### Actions
 

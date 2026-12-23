@@ -44,11 +44,20 @@ private struct ControllersPageContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let status = state.registrationStatus {
+                HStack(spacing: DishSpace.s4) {
+                    DishSpinner(size: DishSize.buttonSpinner)
+                        .accessibilityHidden(true)
+                    Text(status)
+                        .dishFont(.detail)
+                        .foregroundColor(DishTheme.muted)
+                }
+                .padding(.horizontal, DishSpace.page)
+                .padding(.top, DishSpace.s5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DishSpace.s5) {
-                    if state.registering {
-                        DishSpinner(size: DishSize.buttonSpinner)
-                    }
                     content
                     ForEach(state.offers) { offer in
                         DirectOfferCard(state: offer, pick: pickPath, retry: model.retryDirectClaim)

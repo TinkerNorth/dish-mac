@@ -14,6 +14,12 @@ final class InteractionFeedbackTests: XCTestCase {
         RepoFiles.swiftFiles(under: "Sources/Dish")
     }
 
+    func testHomeContributesItsPrimaryActionToTheWindowToolbar() throws {
+        let home = try RepoFiles.read("Sources/Dish/UI/Pages/HomePage.swift")
+        XCTAssertTrue(home.contains("ToolbarItem(placement: .primaryAction)"))
+        XCTAssertTrue(home.contains("HomeEmptyBindingCard("), "An empty Home still offers setup in the card")
+    }
+
     func testNoPlainOrBorderlessButtonStyleAnywhere() throws {
         let forbidden = [
             ".buttonStyle(.plain)",

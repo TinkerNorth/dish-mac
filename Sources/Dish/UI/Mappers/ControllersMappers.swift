@@ -12,7 +12,7 @@ import SwiftUI
 /// once the user asks.
 struct ControllersPageState: Equatable {
     let rotorTitle: String
-    let registering: Bool
+    let registrationStatus: String?
     let content: ControllersContent
     let emptyTile: HomeEmptyVisual
     let tiles: [HomeControllerCardModel]
@@ -90,7 +90,7 @@ func controllersPageState(
         let nothing = allSlots.isEmpty && offers.isEmpty
         return ControllersPageState(
             rotorTitle: words.controllers,
-            registering: surface.controllerRegistering,
+            registrationStatus: surface.controllerRegistering ? words.checking : nil,
             content: nothing ? .empty(title: words.noControllersYet, body: words.wiredOrBluetooth) : .cards(cards),
             emptyTile: HomeEmptyVisual(
                 title: words.noControllersYet,

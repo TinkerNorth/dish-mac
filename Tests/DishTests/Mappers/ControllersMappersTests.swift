@@ -20,7 +20,13 @@ final class ControllersMappersTests: XCTestCase {
     func testControllersWithNonePlugInSaysSo() {
         let state = controllersPageState(slots: [], facts: ShellFacts())
         XCTAssertEqual(state.content, .empty(title: L10n.app.noControllersYet, body: L10n.app.wiredOrBluetooth))
-        XCTAssertFalse(state.registering)
+        XCTAssertNil(state.registrationStatus)
+    }
+
+    func testRegistrationHasOnePageStatusAlongsideTheInventory() {
+        let state = controllersPageState(slots: [Fix.pad()], facts: ShellFacts(), registering: true)
+        XCTAssertEqual(state.registrationStatus, "Checking…")
+        XCTAssertEqual(state.tiles.map(\.id), ["pad"])
     }
 
     func testControllersListsACardPerPad() {

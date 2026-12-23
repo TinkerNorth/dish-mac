@@ -153,7 +153,8 @@ final class SetupMappersTests: XCTestCase {
         XCTAssertEqual(step.moonlight.map(\.id), [Fix.host.id])
         XCTAssertEqual(step.foundTitle, "Found on network")
         XCTAssertEqual(step.customConnectionTitle, "Custom connection")
-        XCTAssertEqual(step.scan, ScanControlState(title: "Rescan", enabled: true, showsBar: false, statusLabel: nil))
+        XCTAssertEqual(step.scan, ScanControlState(title: "Rescan", enabled: true, statusLabel: nil))
+        XCTAssertNil(state.walk?.searchStatus)
         XCTAssertNil(step.looking)
         XCTAssertNil(step.empty)
         XCTAssertNil(step.priming)
@@ -164,7 +165,17 @@ final class SetupMappersTests: XCTestCase {
         let state = page(walked(to: .destination)) { $0.connections.scanning = true }
         guard case let .destination(step) = try content(state) else { return XCTFail("destination") }
         XCTAssertEqual(step.heading.subtitle, "Scanning your Wi-Fi for a Satellite host.")
-        XCTAssertEqual(step.scan, ScanControlState(title: "Scanning…", enabled: false, showsBar: true, statusLabel: "Searching…"))
+        XCTAssertEqual(step.scan, ScanControlState(title: "Rescan", enabled: false, statusLabel: "Searching…"))
+        XCTAssertEqual(state.walk?.searchStatus, "Searching…")
+    }
+
+    func testADestinationSearchIncludesMoonlightAndStaysInItsStep() {
+        let active = page(walked(to: .destination)) { $0.connections.moonlight.scanning = true }
+        XCTAssertEqual(active.walk?.searchStatus, "Searching…")
+        let input = page(SetupWizardState()) { $0.connections.moonlight.scanning = true }
+        XCTAssertNil(input.walk?.searchStatus)
+        let blocked = reduceSetup(walked(to: .destination), .padPresent(false)).state
+        XCTAssertNil(page(blocked) { $0.connections.scanning = true }.walk?.searchStatus)
     }
 
     func testDestinationWithNothingToPickShowsLoaderWhileDiscoveringAndCustomConnectionWhenStopped() throws {
@@ -173,6 +184,7 @@ final class SetupMappersTests: XCTestCase {
         XCTAssertEqual(lookingStep.looking?.title, "Looking for PCs on your network…")
         XCTAssertEqual(lookingStep.looking?.customAction, "Custom connection")
         XCTAssertEqual(lookingStep.looking?.scanAction, "Rescan")
+        XCTAssertNil(active.walk?.searchStatus, "The looking card provides the one indicator without results")
         XCTAssertNil(lookingStep.empty)
 
         guard case let .destination(step) = try content(page(walked(to: .destination), connections: [])) else {
@@ -192,6 +204,7 @@ final class SetupMappersTests: XCTestCase {
             return XCTFail("destination")
         }
         XCTAssertEqual(step.priming?.action, "Continue")
+        XCTAssertFalse(step.scan.enabled)
         XCTAssertEqual(step.priming?.customAction, "Custom connection")
         XCTAssertNil(step.empty, "nothing was looked for yet")
     }
