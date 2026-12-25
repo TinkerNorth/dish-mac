@@ -44,7 +44,7 @@ final class ScreenLockLawTests: XCTestCase {
         defer { session.stop() }
 
         try pumpAudioDatagrams(socket: socket, opusPacket: opusPacket, downKey: downKey, streamId: streamId)
-        try exerciseScreenAudioRing(opusPacket: opusPacket)
+        exerciseScreenAudioRing(opusPacket: opusPacket)
 
         let deadline = Date().addingTimeInterval(2.0)
         while session.telemetrySnapshot().acceptedDatagrams < 10, Date() < deadline {
@@ -110,15 +110,20 @@ final class ScreenLockLawTests: XCTestCase {
         }
     }
 
-    private func exerciseScreenAudioRing(opusPacket: Data) throws {
+    private func exerciseScreenAudioRing(opusPacket: Data) {
         let ring = ScreenAudioRing()
+        let decodedFrames = AtomicCounter()
         let audioQueue = ThreadRole.screenAudio.queue(label: "test.screenAudio.locklaw", qos: .userInteractive)
-        let decoder = try XCTUnwrap(ScreenOpusDecoder())
         let group = DispatchGroup()
         group.enter()
         audioQueue.async {
+            defer { group.leave() }
+            guard let decoder = ScreenOpusDecoder() else { return }
             for _ in 0 ..< 12 {
-                decoder.decode(opusPacket) { ring.write($0) }
+                decoder.decode(opusPacket) { samples in
+                    decodedFrames.increment()
+                    ring.write(samples)
+                }
             }
             var scratch = [Float](repeating: 0, count: 480)
             scratch.withUnsafeMutableBufferPointer { buf in
@@ -127,9 +132,9 @@ final class ScreenLockLawTests: XCTestCase {
                     ring.read(into: base, count: 480)
                 }
             }
-            group.leave()
         }
         XCTAssertEqual(group.wait(timeout: .now() + 2.0), .success)
+        XCTAssertGreaterThan(decodedFrames.current(), 0)
     }
     #else
     func testScreenLockLawsNeedLockStatsBuild() throws {
