@@ -22,6 +22,12 @@ package enum ThreadRole: Int, CaseIterable {
     case audioCapture
     /// The Moonlight control socket's queue.
     case moonlightUdp
+    /// The protocol-6 screen/sound UDP media lane receive loop.
+    case mediaReceive
+    /// The protocol-6 VideoToolbox decode queue.
+    case videoDecode
+    /// The protocol-6 PC sound decode queue and DefaultOutput AudioUnit IO thread.
+    case screenAudio
     /// Anything unmarked.
     case other
 
@@ -35,6 +41,9 @@ package enum ThreadRole: Int, CaseIterable {
         case .audioDecode: "AudioDecode"
         case .audioCapture: "AudioCapture"
         case .moonlightUdp: "MoonlightUdp"
+        case .mediaReceive: "MediaReceive"
+        case .videoDecode: "VideoDecode"
+        case .screenAudio: "ScreenAudio"
         case .other: "Other"
         }
     }
