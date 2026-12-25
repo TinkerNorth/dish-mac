@@ -44,6 +44,8 @@ package final class AppModel {
     package let crashLog: CrashLog
     /// Controller audio: the routes, the mutes, the permission, the engine.
     let audio: AudioPipeline
+    /// Protocol-6 screen, sound & apps control plane + media lane coordinator.
+    let screen: ScreenCoordinator
     /// The input inspector, armed on one controller while its page shows.
     package let inspector: InputInspector
     /// The Share crash reports switch; the uploader behind it is the app's.
@@ -92,6 +94,10 @@ package final class AppModel {
     package internal(set) var lastFailure: ConnectionFailure?
     /// Every failure as it happens, for a banner.
     @ObservationIgnored package let failures = PassthroughSubject<ConnectionFailure, Never>()
+    /// Background sound-ended toast events surfaced when Dish is active.
+    @ObservationIgnored package let screenSoundEndedEvents = PassthroughSubject<SoundEndedMessage, Never>()
+    /// Auto-bind notices when playing an app on another screen binds connected unbound pads (D-91).
+    @ObservationIgnored package let playAutoBoundEvents = PassthroughSubject<PlayAutoBindNotice, Never>()
     /// The app-wide microphone word the header's chip shows.
     package private(set) var micIndicator = MicIndicatorState.hidden
     /// Whether the system lets Dish capture a microphone.
@@ -146,7 +152,7 @@ package final class AppModel {
     @ObservationIgnored private let boundPreferencesSubject = CurrentValueSubject<[String: SlotPreferences], Never>([:])
 
     /// Thread-safe mirror of `settings` for the callback threads.
-    private let gate = ForwardingGate()
+    let gate = ForwardingGate()
     let routing = InputRouting()
     private let returnPaths: ReturnPathRouter
     /// A host's rumble and lamp onto the pad bound to the number it names.
@@ -270,6 +276,7 @@ package final class AppModel {
         returnPaths = ReturnPathRouter(feedback: input.feedback)
         moonlightFeedback = MoonlightFeedbackRouter(actuators: .live(input), gate: gate, table: routing.table)
         audio = Self.audioPipeline(hub: hub, wifi: wifi, input: input, slots: prefs.slots, dependencies: audioDependencies)
+        screen = ScreenCoordinator(wifi: wifi)
         (outcomes, bench, inspector) = Self.inspectorTests(input)
         crashReporting = CrashReportingController(defaults: defaults, uploader: crashUploader)
         lidWatch = LidWatch(clamshell: clamshell ?? IOKitClamshellState())
@@ -294,6 +301,7 @@ package final class AppModel {
         updates.start()
         controllerDb.start()
         audio.start()
+        startScreenCoordinator()
         observeMicIndicator()
         observeReturnPathWiring()
         observeSettings()
@@ -415,17 +423,6 @@ extension AppModel {
                 routing.republish(to: input.processor)
             }
         }
-    }
-
-    private func observeSettings() {
-        settings.changes
-            .sink { [weak self] _ in self?.syncGate() }
-            .store(in: &cancellables)
-    }
-
-    /// The light bar's return path reads the global switch alone.
-    private func syncGate() {
-        gate.update(settings.flags)
     }
 
     private func observeEvents() {

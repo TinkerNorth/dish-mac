@@ -149,9 +149,38 @@ package extension ScreenCoordinator {
         displayWake.setWindowState(visible: false, miniaturized: false)
         guard let id = playWindow.connectionId else { return }
         playWindow.isOpen = false
+        playWindowOpenConnectionId = nil
         Task { @MainActor [weak self] in
             await self?.stopPicture(connectionId: id, alsoStopSoundHere: false)
         }
+    }
+
+    /// Stops any local media session for `id` and returns the screen delta to send
+    /// before forgetting the PC (including stopping a Cast picture Dish sent, D-91).
+    func stopDeltaForForget(connectionId id: String) -> ScreenWriteDelta? {
+        let state = snapshots[id]?.state
+        if activeMediaConnectionId == id {
+            stopMediaSession(closeSocket: false)
+            if playWindow.isOpen, playWindow.connectionId == id {
+                closePlayWindowUI()
+            }
+            updatePlayWindowAndMenuBar()
+        }
+        guard let state else { return nil }
+        let clearVideo = switch state.video {
+        case .selfDevice, .cast(_, _, .selfDevice): true
+        case .none, .other, .cast(_, _, .other): false
+        }
+        let clearAudio = state.audio.on == .selfDevice && state.audio.route == .device
+        guard clearVideo || clearAudio else { return nil }
+        return ScreenWriteDelta(video: clearVideo ? "none" : nil, audio: clearAudio ? "none" : nil)
+    }
+
+    /// Cleanly suspends active media sessions when the Mac goes to sleep.
+    func handleSystemSleep() {
+        stopMediaSession(closeSocket: false)
+        displayWake.release()
+        updatePlayWindowAndMenuBar()
     }
 
     /// Track Play window visibility & miniaturization for D-94 display-sleep hold.
@@ -233,6 +262,7 @@ package extension ScreenCoordinator {
                ScreenDecisions.offerMatchesViewer(state.stream, viewerTagHex: viewerTagHex)
             {
                 playWindow.isOpen = true
+                playWindowOpenConnectionId = id
                 onOpenPlayWindow?()
             }
             return
@@ -286,6 +316,8 @@ package extension ScreenCoordinator {
             localEndingTimers.removeValue(forKey: id)
         }
         snapshots[id] = snap
+        wifi.store.rememberScreenApps(state.apps, for: id)
+        refreshRememberedGrants()
 
         // Orphaned self-viewing cleanup (only when no write of ours is in flight).
         if !writeInFlightIds.contains(id),

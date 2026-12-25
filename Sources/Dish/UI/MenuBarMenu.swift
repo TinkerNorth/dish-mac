@@ -39,6 +39,7 @@ struct MenuBarMenu: View {
             mic: model.micIndicator,
             isScanning: model.isScanningConnections,
             canScan: model.canScanLocalNetwork,
+            soundAlone: model.menuBarSoundFacts,
             words: words
         )
     }
@@ -57,6 +58,14 @@ struct MenuBarMenu: View {
                     Button(session.showPcTitle) { show(.showPage(.pcDetail(connectionId: session.id))) }
                 }
             }
+        }
+        if let soundStatus = state.soundAloneStatus,
+           let stopSoundTitle = state.stopSoundTitle,
+           let cid = state.soundAloneConnectionId
+        {
+            Divider()
+            Text(soundStatus)
+            Button(stopSoundTitle) { model.setScreenSoundOff(connectionId: cid) }
         }
         if let micTitle = state.micToggleTitle {
             Divider()

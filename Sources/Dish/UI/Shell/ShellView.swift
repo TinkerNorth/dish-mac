@@ -137,7 +137,8 @@ struct ShellView: View {
         case let .controller(slotId): ControllerPage(slotId: slotId).shellPage()
         case let .editBinding(slotId, preselected):
             EditBindingPage(slotId: slotId, preselectedConnectionId: preselected).shellPage()
-        case let .pcDetail(connectionId): PcDetailPage(connectionId: connectionId).shellPage()
+        case let .pcDetail(connectionId, scrollToScreen):
+            PcDetailPage(connectionId: connectionId, scrollToScreen: scrollToScreen).shellPage()
         case let .deadZones(slotId): DeadZonesPage(slotId: slotId).shellPage()
         case let .setup(seedSlotId): SetupPage(seedSlotId: seedSlotId).shellPage()
         case .help: HelpPage().shellPage()

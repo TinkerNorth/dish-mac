@@ -15,11 +15,13 @@ struct DishApp: App {
     @State private var model: AppModel
     @State private var notifications = DishNotificationCenter()
     @State private var editMenu = EditMenuState()
+    @State private var playWindow = PlayWindowController()
     private let failureNotifier = FailureNotifier()
     private let moonlightNotifier = MoonlightNotifier()
     private let updateNotifier = UpdateNotifier()
     private let lidNotifier = LidNotifier()
     private let padNotifier = PadNotifier()
+    private let playNotifier = PlayNotifier()
     private let systemNotifications = SystemNotificationService()
     private let dockBadge = DockBadgeController()
     private let swipeBack = SwipeBackMonitor()
@@ -72,6 +74,7 @@ struct DishApp: App {
 
     var body: some Scene {
         let initialSize = launchWindowSize(availableScreenHeight: availableScreenHeight())
+        let playSize = playWindowDefaultSize(availableFrame: availableScreenVisibleFrame())
         Window(L10n.app.appName, id: DishWindow.main) {
             ShellView(loadLicenseNotice: licenseNotice.read)
                 .preferredColorScheme(colorScheme(for: model.preferenceFacts.theme))
@@ -98,9 +101,21 @@ struct DishApp: App {
                 notifications: notifications,
                 editMenu: editMenu,
                 show: show,
-                openCustom: openCustomConnection
+                openCustom: openCustomConnection,
+                playWindow: playWindow
             )
         }
+
+        Window(L10n.app.play, id: DishWindow.play) {
+            PlayWindowView(controller: playWindow)
+                .preferredColorScheme(.dark)
+                .environment(\.dishTextSize, dishTextSize)
+                .environment(\.dishAnimationsPaused, model.uiAnimationsPaused)
+                .environment(model)
+                .frame(minWidth: DishSize.playWindowMinWidth, minHeight: DishSize.playWindowMinHeight)
+        }
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: playSize.width, height: playSize.height)
 
         MenuBarExtra(isInserted: menuBarInserted) {
             MenuBarMenu(show: show)
@@ -117,6 +132,23 @@ struct DishApp: App {
         updateNotifier.bind(checker: model.updates, center: notifications)
         lidNotifier.bind(lidPausedStreaming: model.lidPausedStreaming, center: notifications)
         padNotifier.bind(keepsDisconnecting: model.padKeepsDisconnecting, center: notifications)
+        playNotifier.bind(
+            soundEnded: model.screenSoundEndedEvents.eraseToAnyPublisher(),
+            autoBound: model.playAutoBoundEvents.eraseToAnyPublisher(),
+            undoAutoBind: { [weak model] slotIds in model?.undoAutoBind(slotIds: slotIds) },
+            center: notifications
+        )
+        model.setScreenNowPlayingTitle { L10n.app.pcSound }
+        model.setScreenDisplayMetricsProvider { currentDisplayMetrics() }
+        model.setPlayWindowCallbacks(
+            open: {
+                openWindow(id: DishWindow.play)
+                playWindow.raiseWindow()
+            },
+            close: {
+                playWindow.programmaticallyClose()
+            }
+        )
         dockBadge.bind(health: model.liveHealthPublisher)
         bindSystemNotifications()
         bindSwipeBack()
@@ -159,6 +191,7 @@ struct DishApp: App {
             background: model.background,
             announcer: systemNotifications,
             liveStreamNames: { [weak model] in liveStreamingPcNames(model) },
+            holdsActivePlayOrSound: { [weak model] in model?.holdsActivePlayOrSound ?? false },
             stopStreaming: { [weak model] in model?.stopAllStreaming() },
             reopenMainWindow: {
                 openWindow(id: DishWindow.main)
@@ -171,12 +204,14 @@ struct DishApp: App {
                     slots: model.slots,
                     mic: model.micIndicator,
                     isScanning: model.isScanningConnections,
-                    canScan: model.canScanLocalNetwork
+                    canScan: model.canScanLocalNetwork,
+                    soundAlone: model.menuBarSoundFacts
                 )
             },
             dockActions: DockMenuController.Actions(
                 reconnectPc: { [weak model] id in model?.reconnect(id) },
                 stopStreaming: { [weak model] in model?.stopAllStreaming() },
+                stopSoundAlone: { [weak model] id in model?.setScreenSoundOff(connectionId: id) },
                 toggleMic: { [weak model] in model?.toggleAllMics() },
                 showDish: { show(.showDestination(.home)) },
                 scanAgain: { [weak model] in _ = model?.scanIfPermitted() }
@@ -267,9 +302,10 @@ func activateDish() {
     NSApplication.shared.activate(ignoringOtherApps: true)
 }
 
-/// The scene id the menu bar opens.
+/// The scene ids Dish opens.
 enum DishWindow {
     static let main = "main"
+    static let play = "play"
 }
 
 /// Default launch window height (D-80 Law 5): `min(660, availableScreenHeight - 24)`,
@@ -288,7 +324,12 @@ func launchWindowSize(availableScreenHeight: CGFloat?) -> CGSize {
 
 @MainActor
 private func availableScreenHeight() -> CGFloat? {
-    (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.height
+    availableScreenVisibleFrame()?.height
+}
+
+@MainActor
+private func availableScreenVisibleFrame() -> CGRect? {
+    (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
 }
 
 /// The crash-reporting address `bundle.sh` wrote into the plist from the
@@ -311,6 +352,7 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
     private var background: BackgroundPreferenceStore?
     private var announcer: (any BackgroundAnnouncing)?
     private var liveStreamNames: (@MainActor () -> [String])?
+    private var holdsActivePlayOrSound: (@MainActor () -> Bool)?
     private var stopStreaming: (@MainActor () -> Void)?
     private var reopenMainWindow: (@MainActor () -> Void)?
     private var dockState: (@MainActor () -> DockMenuState)?
@@ -321,6 +363,7 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
         background: BackgroundPreferenceStore,
         announcer: any BackgroundAnnouncing,
         liveStreamNames: @escaping @MainActor () -> [String] = { [] },
+        holdsActivePlayOrSound: @escaping @MainActor () -> Bool = { false },
         stopStreaming: @escaping @MainActor () -> Void = {},
         reopenMainWindow: (@MainActor () -> Void)? = nil,
         dockState: (@MainActor () -> DockMenuState)? = nil,
@@ -329,6 +372,7 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
         self.background = background
         self.announcer = announcer
         self.liveStreamNames = liveStreamNames
+        self.holdsActivePlayOrSound = holdsActivePlayOrSound
         self.stopStreaming = stopStreaming
         self.reopenMainWindow = reopenMainWindow
         self.dockState = dockState
@@ -352,6 +396,9 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
+        if holdsActivePlayOrSound?() == true {
+            return false
+        }
         guard let background else { return true }
         let action = decideWindowCloseAction(backgroundEnabled: background.state.runInBackground, trayAvailable: true)
         if shouldAnnounceBackground(action, alreadyAnnounced: background.state.noticeShown) {

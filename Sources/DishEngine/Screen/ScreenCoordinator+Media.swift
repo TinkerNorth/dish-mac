@@ -60,6 +60,7 @@ extension ScreenCoordinator {
         session.start()
         if offer.video != nil, !playWindow.isOpen {
             playWindow.isOpen = true
+            playWindowOpenConnectionId = id
             onOpenPlayWindow?()
         }
     }
@@ -138,6 +139,10 @@ extension ScreenCoordinator {
         if playWindow != nextWindow {
             playWindow = nextWindow
         }
+        let nextOpenId = nextWindow.isOpen ? nextWindow.connectionId : nil
+        if playWindowOpenConnectionId != nextOpenId {
+            playWindowOpenConnectionId = nextOpenId
+        }
         syncNowPlaying(holdingSoundAlone: holdingSoundAlone, activeId: activeId)
     }
 
@@ -211,6 +216,7 @@ extension ScreenCoordinator {
 
     func closePlayWindowUI() {
         playWindow.isOpen = false
+        playWindowOpenConnectionId = nil
         displayWake.setWindowState(visible: false, miniaturized: false)
         onClosePlayWindow?()
     }

@@ -375,7 +375,7 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
 
     func testPairTimeVersionRejectionBelowTheSatellitesFloorNamesTheApp() async {
         let id = server.id
-        satellite.protocolRange = 6 ... 7
+        satellite.protocolRange = (ProtocolConstants.protocolVersion + 1) ... (ProtocolConstants.protocolVersion + 2)
 
         manager.pairWithPin(server, pin: satellite.operatorPin)
 

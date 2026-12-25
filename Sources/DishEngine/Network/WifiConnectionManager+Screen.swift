@@ -87,4 +87,44 @@ extension WifiConnectionManager {
             hmacProof: target.hmacProof
         )
     }
+
+    /// The key is read once for every proof, and dropped once they are made.
+    func signOff(
+        _ id: String,
+        endpoint: SatelliteEndpoint?,
+        close: SessionClose?,
+        stopScreenDelta: ScreenWriteDelta? = nil
+    ) async {
+        let proof = await proofFor(id)
+        if let delta = stopScreenDelta, let endpoint, !proof.isEmpty {
+            _ = await http.postScreen(
+                ip: endpoint.ip,
+                port: endpoint.httpPort,
+                deviceId: deviceId,
+                hmacProof: proof,
+                delta: delta
+            )
+        }
+        selfUnpair(endpoint, proof: proof)
+        if let close {
+            sendClose(close, proof: proof)
+        }
+        store.forgetKey(for: id)
+    }
+
+    func selfUnpair(_ endpoint: SatelliteEndpoint?, proof: String) {
+        guard let endpoint, !proof.isEmpty else { return }
+        let did = deviceId
+        let http = http
+        Task.detached(priority: .utility) {
+            await http.unpair(ip: endpoint.ip, port: endpoint.httpPort, deviceId: did, hmacProof: proof)
+        }
+    }
+
+    func rememberedEndpoint(_ id: String) -> SatelliteEndpoint? {
+        if let pooled = connections[id] {
+            return SatelliteEndpoint(ip: pooled.server.ip, httpPort: pooled.server.httpPort)
+        }
+        return store.remembered().first { $0.id == id }.map { SatelliteEndpoint(ip: $0.ip, httpPort: $0.httpPort) }
+    }
 }

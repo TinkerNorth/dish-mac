@@ -20,7 +20,11 @@ struct HomePage: View {
                 surface: model.controllerGridFacts,
                 pcFacts: model.connectionsFacts,
                 micPermitted: model.micPermitted,
-                rejected: model.bindingFacts.rejected
+                rejected: model.bindingFacts.rejected,
+                screenSnapshots: model.screenSnapshots,
+                rememberedScreenGrants: model.rememberedScreenGrants,
+                playWindowOpenConnectionId: model.playWindowOpenConnectionId,
+                heldScreenViewerTagHex: model.heldScreenViewerTagHex
             ),
             words: words
         )
@@ -29,7 +33,10 @@ struct HomePage: View {
     var body: some View {
         HomePageContent(state: state)
             .onAppear { model.pageAppeared(.home) }
-            .onDisappear { model.pageDisappeared(.home) }
+            .onDisappear {
+                model.cancelPendingPlayTilePress()
+                model.pageDisappeared(.home)
+            }
     }
 }
 
@@ -43,6 +50,7 @@ private struct HomePageContent: View {
     @Environment(NavigationStore.self) var navigation
     @Environment(DishNotificationCenter.self) var notifications
 
+    @State private var focusedPlayId: String?
     @State private var focusedBindingId: String?
     @State private var pendingUnbind: UnbindConfirmation?
 
@@ -60,6 +68,9 @@ private struct HomePageContent: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+                    if !state.playCards.isEmpty {
+                        playSection
+                    }
                     if state.addBindingTitle == nil {
                         HomeEmptyBindingCard(
                             title: state.emptyBinding.title,
@@ -122,6 +133,103 @@ private struct HomePageContent: View {
 
     private func addBinding() {
         navigation.send(.openSetup(seedSlotId: nil))
+    }
+
+    private var playSection: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            SectionHeader(title: state.playSectionTitle)
+            RovingCardGrid(
+                items: state.playCards,
+                rotorTitle: state.playSectionTitle,
+                itemName: \.name,
+                rotorLabel: \.statusSummary,
+                onOpen: { openPcScreenAndSound($0.id) },
+                onFocusChange: { focusedPlayId = $0 },
+                card: { card, isCurrent in
+                    let groups = playCardCommandGroups(card.commandSpec, words: words)
+                    HomePlayCard(
+                        visual: card.visual,
+                        buttonsFocusable: isCurrent,
+                        onOpenPc: { openPcScreenAndSound(card.id) },
+                        onSelectTile: { handlePlayTile(card, tile: $0) },
+                        onToggleSoundHere: { togglePlaySoundHere(card) },
+                        onStop: { stopPlayCard(card) },
+                        onPcFix: { runPlayPcFix(card) }
+                    )
+                    .cardCommands(groups) { command in
+                        runPlayCommand(command, card: card)
+                    }
+                }
+            )
+            .focusedValue(\.focusedCardTarget, focusedPlayTarget)
+        }
+    }
+
+    private var focusedPlayTarget: FocusedCardTarget? {
+        guard let id = focusedPlayId, let card = state.playCards.first(where: { $0.id == id }) else { return nil }
+        let groups = playCardCommandGroups(card.commandSpec, words: words)
+        return FocusedCardTarget(
+            id: id,
+            kind: .play,
+            groups: groups,
+            canOpen: true,
+            copyableText: card.copyableText
+        ) { command in
+            runPlayCommand(command, card: card)
+        }
+    }
+
+    private func openPcScreenAndSound(_ connectionId: String) {
+        navigation.send(.push(.pcDetail(connectionId: connectionId, scrollToScreen: true)))
+    }
+
+    private func handlePlayTile(_ card: HomePlayCardModel, tile: PlayAppTileVisual) {
+        if tile.isAllApps {
+            openPcScreenAndSound(card.id)
+        } else {
+            model.playApp(connectionId: card.id, appId: tile.id)
+        }
+    }
+
+    private func togglePlaySoundHere(_ card: HomePlayCardModel) {
+        if card.soundHereIsOn {
+            model.setScreenSoundWithScreen(connectionId: card.id)
+        } else {
+            model.setScreenSoundHere(connectionId: card.id)
+        }
+    }
+
+    private func stopPlayCard(_ card: HomePlayCardModel) {
+        model.stopScreen(connectionId: card.id, alsoStopSoundHere: card.stopAlsoStopsSoundAlone)
+    }
+
+    private func runPlayPcFix(_ card: HomePlayCardModel) {
+        switch card.commandSpec.pcFix {
+        case .pair, .pairAgain: model.pairConnection(card.id)
+        case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(card.id)
+        case .cancel:
+            model.cancelConnectionPairing(card.id)
+            model.disconnect(card.id)
+        case .howToUpdate, .updateDish: navigation.send(.select(.settings))
+        case nil: break
+        }
+    }
+
+    private func runPlayCommand(_ command: CardCommandKind, card: HomePlayCardModel) {
+        switch command {
+        case .open: openPcScreenAndSound(card.id)
+        case .showHere: model.showScreenHere(connectionId: card.id)
+        case .soundHere: model.setScreenSoundHere(connectionId: card.id)
+        case .soundWithScreen: model.setScreenSoundWithScreen(connectionId: card.id)
+        case .stopScreen: stopPlayCard(card)
+        case .pair, .pairAgain: model.pairConnection(card.id)
+        case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(card.id)
+        case .cancel:
+            model.cancelConnectionPairing(card.id)
+            model.disconnect(card.id)
+        case .howToUpdate, .updateDish: navigation.send(.select(.settings))
+        default: break
+        }
     }
 
     private var bindingsSection: some View {

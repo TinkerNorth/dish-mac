@@ -433,11 +433,12 @@ package final class WifiConnectionManager {
     /// Forget self-unpairs server-side (`DELETE /api/pair`) and closes the
     /// session before the key is dropped, because both proofs need the key;
     /// the row, the pin, the catalog and every retry marker go at once.
-    func forget(id: String) {
+    func forget(id: String, stopScreenDelta: ScreenWriteDelta? = nil) {
         let endpoint = rememberedEndpoint(id)
         dropPairing(id)
         let close = closeLocally(id)
         store.forget(id)
+        store.forgetScreenGrant(for: id)
         connections.removeValue(forKey: id)
         perConnCancellables.removeValue(forKey: id)
         catalogs.removeValue(forKey: id)
@@ -449,7 +450,7 @@ package final class WifiConnectionManager {
         clearRetry(id)
         userDisconnectedIds.remove(id)
         recomputeAnyRegistering()
-        Task { await signOff(id, endpoint: endpoint, close: close) }
+        Task { await signOff(id, endpoint: endpoint, close: close, stopScreenDelta: stopScreenDelta) }
     }
 
     /// Removes a pooled connection entry and its subscriptions without unpairing or forgetting keys.
@@ -465,34 +466,5 @@ package final class WifiConnectionManager {
     struct SatelliteEndpoint {
         let ip: String
         let httpPort: Int
-    }
-}
-
-extension WifiConnectionManager {
-
-    /// The key is read once for both proofs, and dropped once they are made.
-    func signOff(_ id: String, endpoint: SatelliteEndpoint?, close: SessionClose?) async {
-        let proof = await proofFor(id)
-        selfUnpair(endpoint, proof: proof)
-        if let close {
-            sendClose(close, proof: proof)
-        }
-        store.forgetKey(for: id)
-    }
-
-    func selfUnpair(_ endpoint: SatelliteEndpoint?, proof: String) {
-        guard let endpoint, !proof.isEmpty else { return }
-        let did = deviceId
-        let http = http
-        Task.detached(priority: .utility) {
-            await http.unpair(ip: endpoint.ip, port: endpoint.httpPort, deviceId: did, hmacProof: proof)
-        }
-    }
-
-    func rememberedEndpoint(_ id: String) -> SatelliteEndpoint? {
-        if let pooled = connections[id] {
-            return SatelliteEndpoint(ip: pooled.server.ip, httpPort: pooled.server.httpPort)
-        }
-        return store.remembered().first { $0.id == id }.map { SatelliteEndpoint(ip: $0.ip, httpPort: $0.httpPort) }
     }
 }

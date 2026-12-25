@@ -12,6 +12,30 @@ struct PcDetailInputs {
     let connections: [ConnectionSummary]
     let slots: [ControllerSlot]
     let connectionsFacts: ConnectionsFacts
+    let screenSnapshots: [String: PcScreenSnapshot]
+    let rememberedScreenGrants: [String: RememberedScreenGrant]
+    let playWindowOpenConnectionId: String?
+    let heldScreenViewerTagHex: String?
+
+    init(
+        connectionId: String,
+        connections: [ConnectionSummary],
+        slots: [ControllerSlot],
+        connectionsFacts: ConnectionsFacts,
+        screenSnapshots: [String: PcScreenSnapshot] = [:],
+        rememberedScreenGrants: [String: RememberedScreenGrant] = [:],
+        playWindowOpenConnectionId: String? = nil,
+        heldScreenViewerTagHex: String? = nil
+    ) {
+        self.connectionId = connectionId
+        self.connections = connections
+        self.slots = slots
+        self.connectionsFacts = connectionsFacts
+        self.screenSnapshots = screenSnapshots
+        self.rememberedScreenGrants = rememberedScreenGrants
+        self.playWindowOpenConnectionId = playWindowOpenConnectionId
+        self.heldScreenViewerTagHex = heldScreenViewerTagHex
+    }
 }
 
 struct PcDetailBoundPad: Equatable, Identifiable {
@@ -63,6 +87,7 @@ struct PcDetailLoadedState: Equatable {
     let fingerprintLabel: String
     let fingerprintValue: String
     let capabilities: PcDetailCapabilities
+    let screen: PcDetailScreenState?
     let yoursSlots: Int
     let elsewhereSlots: Int
     let maxSlots: Int
@@ -79,6 +104,7 @@ struct PcDetailLoadedState: Equatable {
     let primaryProminent: Bool
     let canDisconnect: Bool
     let disconnectLabel: String
+    let disconnectNote: String?
     let isPaired: Bool
     let forgetLabel: String
     let forgetConfirm: ForgetPcConfirmation
@@ -108,6 +134,7 @@ private func buildPcDetailLoadedState(
 ) -> PcDetailLoadedState {
     let capacity = max(1, summary.maxControllers)
     let total = min(capacity, summary.boundSlotIds.count + max(0, summary.otherSlots))
+    let snap = inputs.screenSnapshots[summary.id]
     return PcDetailLoadedState(
         id: summary.id,
         name: card.name,
@@ -126,6 +153,7 @@ private func buildPcDetailLoadedState(
         fingerprintLabel: words.securityFingerprint,
         fingerprintValue: summary.tofuFingerprint ?? words.notPinnedYet,
         capabilities: pcDetailCapabilities(summary, words: words),
+        screen: pcDetailScreenForLoaded(summary: summary, inputs: inputs, words: words),
         yoursSlots: summary.boundSlotIds.count,
         elsewhereSlots: max(0, summary.otherSlots),
         maxSlots: capacity,
@@ -142,10 +170,45 @@ private func buildPcDetailLoadedState(
         primaryProminent: card.visual.action?.prominent ?? false,
         canDisconnect: card.commandSpec.canDisconnect,
         disconnectLabel: words.disconnect,
+        disconnectNote: pcDetailCastDisconnectNote(snapshot: snap, words: words),
         isPaired: card.commandSpec.isPaired,
         forgetLabel: words.forget,
-        forgetConfirm: forgetPcConfirmation(id: summary.id, name: card.name, boundSlotNames: card.boundSlotNames, words: words),
+        forgetConfirm: pcDetailForgetConfirmation(summary: summary, card: card, screenSnapshot: snap, words: words),
         commandSpec: card.commandSpec
+    )
+}
+
+private func pcDetailScreenForLoaded(
+    summary: ConnectionSummary,
+    inputs: PcDetailInputs,
+    words: L10n
+) -> PcDetailScreenState? {
+    pcDetailScreenState(
+        summary: summary,
+        snapshot: inputs.screenSnapshots[summary.id],
+        remembered: inputs.rememberedScreenGrants[summary.id],
+        isPlayWindowOpen: inputs.playWindowOpenConnectionId == summary.id,
+        heldViewerTagHex: inputs.heldScreenViewerTagHex,
+        words: words
+    )
+}
+
+private func pcDetailForgetConfirmation(
+    summary: ConnectionSummary,
+    card: HomePcCardModel,
+    screenSnapshot: PcScreenSnapshot?,
+    words: L10n
+) -> ForgetPcConfirmation {
+    let base = forgetPcConfirmation(id: summary.id, name: card.name, boundSlotNames: card.boundSlotNames, words: words)
+    guard let castSuffix = pcDetailCastForgetSuffix(snapshot: screenSnapshot, words: words) else {
+        return base
+    }
+    return ForgetPcConfirmation(
+        id: base.id,
+        title: base.title,
+        message: paragraph(base.message, castSuffix),
+        confirm: base.confirm,
+        cancel: base.cancel
     )
 }
 

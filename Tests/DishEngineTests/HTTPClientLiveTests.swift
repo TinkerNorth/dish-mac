@@ -155,11 +155,13 @@ final class HTTPClientLiveTests: XCTestCase {
     // MARK: - Versioning (G5)
 
     func testAnOfferOutsideTheSatellitesRangeDraws409WithTheRange() async {
-        satellite.protocolRange = 6 ... 7
+        let floor = ProtocolConstants.protocolVersion + 1
+        let ceiling = ProtocolConstants.protocolVersion + 2
+        satellite.protocolRange = floor ... ceiling
         let resp = await putSession()
         XCTAssertEqual(resp.httpStatus, 409)
-        XCTAssertEqual(resp.supportedProtocol, 7)
-        XCTAssertEqual(resp.supportedProtocolMin, 6)
+        XCTAssertEqual(resp.supportedProtocol, ceiling)
+        XCTAssertEqual(resp.supportedProtocolMin, floor)
         // Same construction `RestStamped.verdict` wires into the shell.
         let verdict = classifyRest(RestReply(
             status: resp.httpStatus, bodyParsed: resp.reachable, code: resp.code ?? ""

@@ -20,6 +20,7 @@ struct ShellCommands: Commands {
     let editMenu: EditMenuState
     let show: (ExternalRequest) -> Void
     var openCustom: (() -> Void)?
+    var playWindow: PlayWindowController?
     @FocusedValue(\.focusedCardTarget) private var focusedCard
 
     private let words = L10n.app
@@ -89,6 +90,23 @@ struct ShellCommands: Commands {
                 .disabled(model.preferenceFacts.textSize == .default)
             Divider()
         }
+        CommandMenu(words.playMenu) {
+            Button(words.showHereMenu) { run(.showHere) }
+                .disabled(!offersPlay(.showHere))
+            Button(words.soundHereMenu, action: runPlaySoundHere)
+                .disabled(!canRunPlaySoundHere)
+            Button(words.soundWithTheScreenMenu) { run(.soundWithScreen) }
+                .disabled(!offersPlay(.soundWithScreen))
+            Divider()
+            Button(playFullScreenMenuTitle) { playWindow?.toggleFullScreen() }
+                .keyboardShortcut("f", modifiers: [.control, .command])
+                .disabled(!isPlayWindowOpen)
+            Divider()
+            Button(words.closeAppMenu) { playWindow?.requestCloseCurrentApp() }
+                .disabled(!canClosePlayWindowApp)
+            Button(words.stopWord, action: runPlayStop)
+                .disabled(!canRunPlayStop)
+        }
         CommandMenu(words.controllerMenu) {
             controllerMenuItem(words.bindMenu, command: .bind)
             controllerMenuItem(words.openBindingMenu, command: .openBinding)
@@ -154,6 +172,56 @@ struct ShellCommands: Commands {
     private func offersPc(_ command: CardCommandKind) -> Bool {
         guard let target = focusedCard, target.kind == .pc else { return false }
         return target.offers(command)
+    }
+
+    private func offersPlay(_ command: CardCommandKind) -> Bool {
+        guard let target = focusedCard, target.kind == .play else { return false }
+        return target.offers(command)
+    }
+
+    private var isPlayWindowOpen: Bool {
+        model.playWindowFacts.isOpen && model.playWindowFacts.connectionId != nil
+    }
+
+    private var playFullScreenMenuTitle: String {
+        (playWindow?.isFullScreen ?? false) ? words.exitFullScreenMenu : words.fullScreenMenu
+    }
+
+    private var playWindowOffersSoundHere: Bool {
+        isPlayWindowOpen
+            && model.playWindowFacts.hostSoundSupported
+            && model.playWindowFacts.audioOn != .selfDevice
+    }
+
+    private var canRunPlaySoundHere: Bool {
+        playWindowOffersSoundHere || offersPlay(.soundHere)
+    }
+
+    private var canClosePlayWindowApp: Bool {
+        isPlayWindowOpen
+            && !model.playWindowFacts.isDesktop
+            && model.playWindowFacts.appId != nil
+            && model.playWindowFacts.closingAppName == nil
+    }
+
+    private var canRunPlayStop: Bool {
+        isPlayWindowOpen || offersPlay(.stopScreen)
+    }
+
+    private func runPlaySoundHere() {
+        if playWindowOffersSoundHere, let cid = model.playWindowFacts.connectionId {
+            model.setScreenSoundWithScreen(connectionId: cid)
+        } else {
+            run(.soundHere)
+        }
+    }
+
+    private func runPlayStop() {
+        if isPlayWindowOpen, let cid = model.playWindowFacts.connectionId {
+            model.stopScreen(connectionId: cid, alsoStopSoundHere: false)
+        } else {
+            run(.stopScreen)
+        }
     }
 
     private func run(_ command: CardCommandKind) {

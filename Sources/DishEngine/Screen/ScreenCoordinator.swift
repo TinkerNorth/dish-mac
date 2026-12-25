@@ -132,6 +132,10 @@ package final class ScreenCoordinator {
 
     /// Per-PC snapshots observed by Home Play cards and PC Detail `Screen and sound`.
     package internal(set) var snapshots: [String: PcScreenSnapshot] = [:]
+    /// Persisted per-PC screen grants & last-seen apps for offline/connecting Play cards.
+    package internal(set) var rememberedGrants: [String: RememberedScreenGrant] = [:]
+    /// Narrow non-1Hz connection ID currently shown in the Play window (`A34` `Showing here`).
+    package internal(set) var playWindowOpenConnectionId: String?
     /// Dedicated Play window state (D-94).
     package internal(set) var playWindow = PlayWindowFacts()
     /// Background sound-alone state for `MenuBarExtra` & Dock menu (D-94).
@@ -142,8 +146,8 @@ package final class ScreenCoordinator {
     @ObservationIgnored let wifi: WifiConnectionManager
     @ObservationIgnored let displayWake: ScreenDisplayWakeController
     @ObservationIgnored let nowPlaying: any ScreenNowPlayingGateway
-    @ObservationIgnored let nowPlayingTitleProvider: () -> String
-    @ObservationIgnored let displayMetricsProvider: () -> (width: Int, height: Int, refreshHz: Int)
+    @ObservationIgnored var nowPlayingTitleProvider: () -> String
+    @ObservationIgnored var displayMetricsProvider: () -> (width: Int, height: Int, refreshHz: Int)
     @ObservationIgnored let audioPlayerFactory: () -> ScreenAudioPlayer
     @ObservationIgnored var onSoundEndedToast: ((SoundEndedMessage) -> Void)?
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
@@ -188,6 +192,7 @@ package final class ScreenCoordinator {
 
     /// Start observing Wi-Fi connections, `0x0018 SCREEN_STATE`, and 1 Hz maintenance.
     func start() {
+        refreshRememberedGrants()
         wifi.connectionsPublisher
             .sink { [weak self] pool in
                 self?.wireConnections(pool)
@@ -195,6 +200,13 @@ package final class ScreenCoordinator {
             .store(in: &cancellables)
         wireConnections(wifi.connections)
         startMaintenanceLoop()
+    }
+
+    func refreshRememberedGrants() {
+        let next = wifi.store.allScreenGrants()
+        if rememberedGrants != next {
+            rememberedGrants = next
+        }
     }
 
     /// Tear down all background tasks, media sessions, display wake, and Now Playing.
@@ -242,6 +254,7 @@ package final class ScreenCoordinator {
                 updatePlayWindowAndMenuBar()
             }
         }
+        refreshRememberedGrants()
     }
 
     func syncAccess(for id: String, conn: WifiConnection) {

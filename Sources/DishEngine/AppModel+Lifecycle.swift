@@ -151,6 +151,7 @@ package extension AppModel {
     internal func setAppHidden(_ hidden: Bool) {
         guard appHidden != hidden else { return }
         appHidden = hidden
+        screen.setAppActive(!hidden)
         syncUiVisibility()
         syncForegroundDiscovery()
     }
@@ -261,6 +262,7 @@ package extension AppModel {
     }
 
     internal func handleDidBecomeActive() {
+        screen.setAppActive(true)
         refreshLoginItemStatus()
         input.paths.recheckInputMonitoring()
         recheckLocalNetworkDenialRecovery()
@@ -310,7 +312,9 @@ package extension AppModel {
 
     /// The 2015 Steam Controller's quiet settings outlive Dish until the pad
     /// reboots, so its keyboard and mouse are restored before the process ends.
+    /// Active Play picture and PC sound stop cleanly on quit (D-94).
     internal func prepareToQuit() {
+        screen.stopAllForQuit()
         input.paths.releaseClaimsNow()
     }
 
@@ -319,6 +323,7 @@ package extension AppModel {
     internal func prepareForSleep() {
         systemAsleep = true
         syncUiVisibility()
+        screen.handleSystemSleep()
         let streaming = streamingCount.state > 0
         lidWatch.noteSleep(streaming: streaming)
         input.processor.zeroAndSendAll()
