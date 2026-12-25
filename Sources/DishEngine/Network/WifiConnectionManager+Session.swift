@@ -83,7 +83,8 @@ extension WifiConnectionManager {
             pairingKey: pairingKey,
             controllers: slots.map(\.descriptor),
             protocolVersion: offered,
-            mouseControl: conn.wantsMouseControl
+            mouseControl: conn.wantsMouseControl,
+            screen: conn.wantsScreen
         )
         guard conn.localSessionId == session, conn.state == .linking else { return }
         switch Self.classifyOpen(resp) {
@@ -106,7 +107,8 @@ extension WifiConnectionManager {
         pairingKey: Data,
         controllers: [ControllerDescriptor],
         protocolVersion: Int,
-        mouseControl: Bool
+        mouseControl: Bool,
+        screen: Bool
     ) async -> SessionResponse {
         let proof = SessionCrypto.hmacProofHex(pairingKey: pairingKey, deviceId: deviceId)
         return await http.putSession(
@@ -117,7 +119,8 @@ extension WifiConnectionManager {
             hmacProof: proof,
             controllers: controllers,
             protocolVersion: protocolVersion,
-            mouseControl: mouseControl
+            mouseControl: mouseControl,
+            screen: screen
         )
     }
 
@@ -263,6 +266,10 @@ extension WifiConnectionManager {
         clearRetry(id)
         recordSlotOutcomes(response, sent: opened.sent, conn: conn)
         conn.setMouseControlGrant(response.mouseControl)
+        conn.setScreenGrant(response.screen, present: response.screenPresent)
+        if response.screenPresent, response.screen.granted {
+            store.markScreenGranted(for: id)
+        }
         await fetchCatalog(id: id, server: server)
         await fetchCapabilities(id: id, server: server, session: opened.session)
         guard conn.localSessionId == opened.session else { return }
@@ -367,6 +374,13 @@ extension WifiConnectionManager {
         conn.setMaxControllers(probe.maxControllers)
         conn.setHostAudio(probe.audioVerdict)
         conn.setHostMouseControl(probe.host.mouseControl.supported && probe.host.mouseControl.available)
+        conn.setScreenCapabilities(
+            hostScreenPresent: probe.host.screenPresent,
+            hostScreenSupported: probe.host.screen.supported,
+            hostScreenAvailable: probe.host.screen.available,
+            hostSoundSupported: probe.host.sound.supported,
+            hostSoundAvailable: probe.host.sound.available
+        )
         conn.setCapabilitiesBackendAvailable(probe.capabilitiesBackendAvailable)
     }
 
@@ -387,7 +401,8 @@ extension WifiConnectionManager {
             pairingKey: pairingKey,
             controllers: slots.map(\.descriptor),
             protocolVersion: conn.offeredProtocolVersion,
-            mouseControl: conn.wantsMouseControl
+            mouseControl: conn.wantsMouseControl,
+            screen: conn.wantsScreen
         )
         guard conn.localSessionId == session else { return }
         if resp.unauthorized || resp.verdict == .unauthorized {
@@ -423,6 +438,10 @@ extension WifiConnectionManager {
         conn.setMaxControllers(resp.maxControllers)
         conn.setLastAppliedEpoch(resp.epoch)
         conn.setMouseControlGrant(resp.mouseControl)
+        conn.setScreenGrant(resp.screen, present: resp.screenPresent)
+        if resp.screenPresent, resp.screen.granted {
+            store.markScreenGranted(for: conn.id)
+        }
         recordRenewedSlots(resp.controllers, sent: sent, conn: conn)
     }
 }

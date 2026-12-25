@@ -28,6 +28,7 @@ colour scheme with `preferredColorScheme`, and the tokens follow it.
 | `DishTheme.surface` | `#0C1027` | `#FFFFFF` | Cards and rows |
 | `DishTheme.surfaceDim` | `#131A3A` | `#E7ECF6` | Recessed picker rows and icon tiles |
 | `DishTheme.surfaceFloating` | `#131A3A` | `#FFFFFF` | Floating bars, banners, and session chrome (D-82) |
+| `DishTheme.pictureGround` | `#000000` | `#000000` | Letterbox ground behind a live PC screen (`DishColor.pictureGround`, D-91, D-94) |
 | `DishTheme.primary` | `#4FE3FF` | `#0D748E` | The accent (D-2 light contrast) |
 | `DishTheme.primaryDark` | `#2C93AD` | `#0A5E73` | Pressed and disabled accent |
 | `DishTheme.onPrimary` | `#060818` | `#FFFFFF` | Text on the accent |

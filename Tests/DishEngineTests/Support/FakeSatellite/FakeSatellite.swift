@@ -36,8 +36,8 @@ final class FakeSatellite {
     let connectionId = "conn_fake01"
     let identity: FakeSatelliteIdentity
 
-    private let store = FakeSatelliteStore()
-    private let udp: FakeSatelliteUdp
+    let store = FakeSatelliteStore()
+    let udp: FakeSatelliteUdp
     private let rest: FakeSatelliteRest
     private(set) var ports: Ports?
 

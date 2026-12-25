@@ -264,6 +264,9 @@ package extension AppModel {
         refreshLoginItemStatus()
         input.paths.recheckInputMonitoring()
         recheckLocalNetworkDenialRecovery()
+        if connectionsFacts.localNetworkPrimed, !wifi.localNetworkDenied {
+            wifi.autoReconnectAll()
+        }
     }
 
     private func recheckLocalNetworkDenialRecovery() {

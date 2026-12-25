@@ -167,6 +167,10 @@ package final class WifiConnectionManager {
     /// Per-connection reconnect throttle on the backoff curve.
     var retry: [String: RetryState] = [:]
     var retryTasks: [String: Task<Void, Never>] = [:]
+    /// PCs the user explicitly disconnected during this run of Dish. Kept in
+    /// memory only so automatic reconnect sweeps (wake, foreground, network
+    /// recovery) leave them alone until the user asks to connect or Dish restarts.
+    var userDisconnectedIds: Set<String> = []
     /// Per-satellite client catalog, fetched at session open.
     var catalogs: [String: CatalogDTO] = [:]
     /// Per-satellite capabilities probe, fetched at session open.
@@ -338,6 +342,7 @@ package final class WifiConnectionManager {
     func connect(to server: DiscoveredServer, intent: ConnectIntent = .userInitiated) {
         let id = WifiConnection.idFor(server)
         if intent == .userInitiated {
+            userDisconnectedIds.remove(id)
             clearRetry(id)
         }
         if let existing = connections[id], existing.hasSession {
@@ -378,9 +383,19 @@ package final class WifiConnectionManager {
         let connectionId: String
     }
 
-    /// Graceful close: `DELETE /api/connections/{id}`. The row and the key
-    /// survive, and no scheduled retry resurrects a session the user closed.
+    /// Graceful close requested by the user: `DELETE /api/connections/{id}`.
+    /// The row and the key survive, no scheduled retry resurrects the session,
+    /// and automatic reconnect sweeps leave this PC alone until the user asks
+    /// to connect again or Dish restarts.
     func disconnect(id: String) {
+        userDisconnectedIds.insert(id)
+        guard let close = closeLocally(id) else { return }
+        Task { await closeRemotely(close) }
+    }
+
+    /// Graceful close for system sleep: closes the remote session without
+    /// marking the PC user-disconnected so wake reopens it cleanly.
+    func closeForSleep(id: String) {
         guard let close = closeLocally(id) else { return }
         Task { await closeRemotely(close) }
     }
@@ -432,6 +447,7 @@ package final class WifiConnectionManager {
         applyAnswers.clearConnection(id)
         clearStale(id)
         clearRetry(id)
+        userDisconnectedIds.remove(id)
         recomputeAnyRegistering()
         Task { await signOff(id, endpoint: endpoint, close: close) }
     }

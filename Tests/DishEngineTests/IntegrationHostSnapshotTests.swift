@@ -166,7 +166,7 @@ final class IntegrationHostSnapshotTests: XCTestCase {
         try await connectAndAwaitLive()
         let facts = try XCTUnwrap(manager.capabilitiesFacts(server.id))
         XCTAssertEqual(facts.serverVersion, "2.3.0")
-        XCTAssertEqual(facts.protocolVersion, 5)
+        XCTAssertEqual(facts.protocolVersion, 6)
         XCTAssertEqual(facts.controllerAudio, HostAudioBlock(enabled: false, mic: false, speaker: false, hapticAudio: false))
         XCTAssertEqual(facts.catalogVersion, 2)
     }

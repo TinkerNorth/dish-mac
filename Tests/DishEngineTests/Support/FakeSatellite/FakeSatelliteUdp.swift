@@ -78,17 +78,17 @@ final class FakeSatelliteUdp: @unchecked Sendable {
     // MARK: - Uplink
 
     private func handleDatagram(_ raw: Data, on connection: NWConnection) {
-        let outbound = store.with { state -> Data? in
-            guard let header = FakeSatelliteCrypto.parseDatagram(raw) else { return nil }
+        let outbounds = store.with { state -> [Data] in
+            guard let header = FakeSatelliteCrypto.parseDatagram(raw) else { return [] }
             guard let session = state.sessions[header.token] else {
                 state.unknownTokenDrops += 1
-                return nil
+                return []
             }
             // Replay guard (contract §Crypto): drop counter <= last; the
             // first packet is exempt by construction while last == 0.
             guard header.counter > session.lastUpCounter else {
                 state.replayDrops += 1
-                return nil
+                return []
             }
             guard let inner = try? FakeSatelliteCrypto.open(
                 header.box,
@@ -98,28 +98,53 @@ final class FakeSatelliteUdp: @unchecked Sendable {
                 token: header.token
             ), let frame = FakeSatelliteCrypto.parseInner(inner) else {
                 state.authFailDrops += 1
-                return nil
+                return []
             }
             session.lastUpCounter = header.counter
             session.reply = connection
             let payload = Data(frame.payload)
+            let detail = FakeSatelliteFrame.parseDetail(opcode: frame.msgType, payload: payload)
             state.frames.append(FakeSatelliteFrame(
                 opcode: frame.msgType,
                 counter: header.counter,
                 payload: payload,
-                detail: FakeSatelliteFrame.parseDetail(opcode: frame.msgType, payload: payload)
+                detail: detail
             ))
-            guard frame.msgType == FakeSatelliteOpcode.heartbeat else { return nil }
+            guard frame.msgType == FakeSatelliteOpcode.heartbeat else { return [] }
             state.heartbeatCount += 1
-            return Self.sealDown(
-                opcode: FakeSatelliteOpcode.heartbeatAck,
-                payload: Self.ackPayload(state: state),
-                session: session
-            )
+            return Self.heartbeatReplies(state: state, detail: detail, session: session)
         }
-        if let outbound {
+        for outbound in outbounds {
             connection.send(content: outbound, completion: .contentProcessed { _ in })
         }
+    }
+
+    private static func heartbeatReplies(
+        state: FakeSatelliteStore.State,
+        detail: FakeSatelliteFrame.Detail,
+        session: FakeSatelliteSession
+    ) -> [Data] {
+        var replies: [Data] = []
+        if let ack = sealDown(
+            opcode: FakeSatelliteOpcode.heartbeatAck,
+            payload: ackPayload(state: state),
+            session: session
+        ) {
+            replies.append(ack)
+        }
+        if case let .heartbeat(screenEpoch?) = detail,
+           state.lastScreenRequested,
+           state.allowScreen,
+           screenEpoch != state.screenEpoch,
+           let notice = sealDown(
+               opcode: FakeSatelliteOpcode.screenState,
+               payload: FakeSatelliteCrypto.be32(state.screenEpoch),
+               session: session
+           )
+        {
+            replies.append(notice)
+        }
+        return replies
     }
 
     /// Enriched heartbeat ack (contract §0x0003): backendAvailable(1) |

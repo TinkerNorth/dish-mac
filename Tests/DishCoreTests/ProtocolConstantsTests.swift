@@ -11,8 +11,8 @@ import XCTest
 
 final class ProtocolConstantsTests: XCTestCase {
 
-    func testTheClientOffersFiveAndStillSpeaksOne() {
-        XCTAssertEqual(ProtocolConstants.protocolVersion, 5)
+    func testTheClientOffersSixAndStillSpeaksOne() {
+        XCTAssertEqual(ProtocolConstants.protocolVersion, 6)
         XCTAssertEqual(ProtocolConstants.protocolVersionMin, 1)
     }
 
@@ -44,6 +44,24 @@ final class ProtocolConstantsTests: XCTestCase {
         }
         XCTAssertTrue(ProtocolConstants.settledSpeaksV5(5))
         XCTAssertTrue(ProtocolConstants.settledSpeaksV5(6))
+    }
+
+    func testOnlyASessionSettledOnSixOrLaterSpeaksV6() {
+        for version in 1 ... 5 {
+            XCTAssertFalse(ProtocolConstants.settledSpeaksV6(version), "protocol \(version)")
+        }
+        XCTAssertTrue(ProtocolConstants.settledSpeaksV6(6))
+        XCTAssertTrue(ProtocolConstants.settledSpeaksV6(7))
+    }
+
+    func testScreenHeartbeatAndScreenStateNoticeWireShapesMatchV6Contract() {
+        let heartbeat = Encoders.heartbeatPayload(screenEpoch: 0x0102_0304)
+        XCTAssertEqual(heartbeat, Data([0x01, 0x02, 0x03, 0x04]))
+        XCTAssertNil(ScreenStateNotice.parse(Data([0x01, 0x02, 0x03])))
+        XCTAssertEqual(
+            ScreenStateNotice.parse(Data([0x00, 0x00, 0x00, 0x29])),
+            ScreenStateNotice(screenEpoch: 41)
+        )
     }
 
     func testSessionPointerAndPointerRefusedWireShapesMatchV5Contract() {
@@ -111,6 +129,10 @@ final class ProtocolConstantsTests: XCTestCase {
         XCTAssertEqual(ProtocolConstants.msgPointer, 0x0016)
         XCTAssertEqual(ProtocolConstants.msgPointerRefused, 0x0017)
         XCTAssertEqual(ProtocolConstants.pointerRefusedPayloadBytes, 1)
+        XCTAssertEqual(ProtocolConstants.msgScreenState, 0x0018)
+        XCTAssertEqual(ProtocolConstants.screenStatePayloadBytes, 4)
+        XCTAssertEqual(ProtocolConstants.heartbeatV6PayloadBytes, 4)
+        XCTAssertEqual(ProtocolConstants.defaultScreenPort, 9880)
     }
 
     func testVersionTwoFrameAndPayloadSizesMatchContract() {

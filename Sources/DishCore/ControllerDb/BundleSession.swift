@@ -42,6 +42,7 @@ public enum WireReceivedKind: Int, CaseIterable, Sendable {
     case haptic
     case sessionClose
     case pointerRefused
+    case screenState
 
     public var name: String {
         switch self {
@@ -55,6 +56,7 @@ public enum WireReceivedKind: Int, CaseIterable, Sendable {
         case .haptic: "haptic"
         case .sessionClose: "sessionClose"
         case .pointerRefused: "pointerRefused"
+        case .screenState: "screenState"
         }
     }
 }
@@ -87,6 +89,7 @@ public func wireReceivedKind(_ msgType: UInt16) -> WireReceivedKind? {
     case ProtocolConstants.msgHapticAudio: .haptic
     case ProtocolConstants.msgSessionClose: .sessionClose
     case ProtocolConstants.msgPointerRefused: .pointerRefused
+    case ProtocolConstants.msgScreenState: .screenState
     default: nil
     }
 }

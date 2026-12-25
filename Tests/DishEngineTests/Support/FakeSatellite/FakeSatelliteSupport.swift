@@ -35,6 +35,9 @@ enum FakeSatelliteOpcode {
     static let speakerAudio: UInt16 = 0x0013
     static let micLed: UInt16 = 0x0014
     static let hapticAudio: UInt16 = 0x0015
+    static let pointer: UInt16 = 0x0016
+    static let pointerRefused: UInt16 = 0x0017
+    static let screenState: UInt16 = 0x0018
 }
 
 /// Parsed 16-byte touchpad payload (contract §0x000C, version 1), including
@@ -78,7 +81,7 @@ extension FakeSatelliteFrame.Detail {
 /// One successfully decrypted uplink frame, typed where the opcode is known.
 struct FakeSatelliteFrame {
     enum Detail: Equatable {
-        case heartbeat
+        case heartbeat(screenEpoch: UInt32?)
         case input(ctrlIdx: UInt8, report: Data, extButtons: UInt32)
         case motion(ctrlIdx: UInt8, gyro: [Int16], accel: [Int16], timestampDeltaUs: UInt32)
         case battery(ctrlIdx: UInt8, level: UInt8, status: UInt8)
@@ -97,7 +100,14 @@ struct FakeSatelliteFrame {
         let base = payload.startIndex
         switch opcode {
         case FakeSatelliteOpcode.heartbeat:
-            return .heartbeat
+            if payload.count >= 4 {
+                let epoch = UInt32(payload[base]) << 24
+                    | UInt32(payload[base + 1]) << 16
+                    | UInt32(payload[base + 2]) << 8
+                    | UInt32(payload[base + 3])
+                return .heartbeat(screenEpoch: epoch)
+            }
+            return .heartbeat(screenEpoch: nil)
         case FakeSatelliteOpcode.input where payload.count >= 13:
             return inputFrame(payload)
         case FakeSatelliteOpcode.motion where payload.count == 17:
@@ -205,13 +215,22 @@ final class FakeSatelliteStore {
         var epoch: UInt16 = 1
         var controllers: [[String: Any]] = []
         var lastMouseGranted = false
+        var lastScreenRequested = false
+        var allowScreen = false
+        var screenDenyReason = "disabledByHost"
+        var screenEpoch: UInt32 = 1
+        var screenStateJSON: String?
+        var screenTargetsJSON: String?
+        var screenPosts: [[String: Any]] = []
+        var screenDeletes: [String] = []
+        var screenGets = 0
+        var screenTargetsGets = 0
         var lastSessionSaltHex: String?
         /// Knobs.
         var forced401Code: String?
-        /// The range the fake accepts (contract §Versioning); the real
-        /// satellite's is [1, 4].
+        /// The range the fake accepts (contract §Versioning).
         var supportedProtocolMin = 1
-        var supportedProtocol = 5
+        var supportedProtocol = 6
         /// The version the last accepted offer settled on, echoed back.
         var settledProtocolVersion = 1
         /// Every offer the range refused, in order.

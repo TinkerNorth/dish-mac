@@ -107,6 +107,12 @@ extension WifiConnectionManager {
         let benignDrift = appliedMatchesDesired(desired: conn.desiredSlots(), applied: applied)
         if benignDrift {
             conn.setLastAppliedEpoch(view.epoch)
+            if view.screenPresent {
+                conn.setScreenGrant(view.screen, present: true)
+                if view.screen.granted {
+                    store.markScreenGranted(for: conn.id)
+                }
+            }
             if view.mouseControl.granted != conn.wantsMouseControl {
                 await rekeySession(conn)
             }

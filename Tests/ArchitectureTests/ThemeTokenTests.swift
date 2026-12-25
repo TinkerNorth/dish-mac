@@ -18,7 +18,7 @@ final class ThemeTokenTests: XCTestCase {
     /// The cross-repo palette stays whole even where this client has no use
     /// for a name yet.
     private static let sharedPalette: Set = [
-        "background", "surface", "surfaceDim", "primary", "primaryDark", "onPrimary", "onSurface", "muted",
+        "background", "surface", "surfaceDim", "pictureGround", "primary", "primaryDark", "onPrimary", "onSurface", "muted",
         "outline", "success", "error", "warning", "cardStroke"
     ]
 

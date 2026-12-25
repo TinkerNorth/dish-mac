@@ -148,6 +148,7 @@ let package = Package(
             name: "DishCoreTests",
             dependencies: ["DishCore"],
             path: "Tests/DishCoreTests",
+            exclude: ["Fixtures"],
             swiftSettings: warningsAreErrors
         ),
         // Emission probes and the repository contract every kernel user's

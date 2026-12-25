@@ -12,6 +12,7 @@ enum DishTheme {
     static let surface = DishColor.surface
     static let surfaceDim = DishColor.surfaceDim
     static let surfaceFloating = DishColor.surfaceFloating
+    static let pictureGround = DishColor.pictureGround
     static let primary = DishColor.primary
     static let primaryDark = DishColor.primaryStrong
     static let onPrimary = DishColor.onPrimary

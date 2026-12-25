@@ -340,7 +340,7 @@ final class FakeSatelliteRestSelfTests: XCTestCase {
         XCTAssertEqual(satellite.catalogRequests, 2)
         let caps = try await rest.request("GET", "/api/server/capabilities")
         XCTAssertEqual(caps.status, 200)
-        XCTAssertEqual(caps.int("protocolVersion"), 5)
+        XCTAssertEqual(caps.int("protocolVersion"), 6)
         XCTAssertEqual((caps.dict("backend"))?["id"] as? String, "fake")
     }
 
