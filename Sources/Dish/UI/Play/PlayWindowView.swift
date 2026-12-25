@@ -11,6 +11,7 @@ import SwiftUI
 struct PlayWindowView: View {
 
     @Environment(AppModel.self) var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let controller: PlayWindowController
 
     @State private var pendingClose: PcDetailCloseAppConfirmation?
@@ -55,7 +56,7 @@ struct PlayWindowView: View {
             .focused($pillFocused)
             .padding(.top, DishSize.playPillTopInset)
             .opacity(controller.pillVisible ? 1 : 0)
-            .animation(.easeInOut(duration: DishMotion.fast), value: controller.pillVisible)
+            .animation(reduceMotion ? nil : .easeInOut(duration: DishMotion.normal), value: controller.pillVisible)
             .allowsHitTesting(controller.pillVisible)
         }
         .background(

@@ -173,6 +173,7 @@ struct PcDetailScreenSection: View {
             RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
                 .fill(app.rowFill)
         )
+        .accessibilityAddTraits(app.isSelected ? .isSelected : [])
     }
 
     private func showOnRow(_ showOn: PcDetailShowOnState) -> some View {

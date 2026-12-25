@@ -24,6 +24,7 @@ func homePlayCards(
     connections: [ConnectionSummary],
     snapshots: [String: PcScreenSnapshot],
     rememberedGrants: [String: RememberedScreenGrant],
+    sessionVisiblePlayIds: Set<String> = [],
     playWindowOpenConnectionId: String?,
     heldViewerTagHex: String?,
     pairingInFlight: Set<String> = [],
@@ -33,7 +34,9 @@ func homePlayCards(
         guard summary.kind == .satellite, summary.live != .found else { return nil }
         let snap = snapshots[summary.id]
         let remembered = rememberedGrants[summary.id]
-        let grantedEver = snap?.access.screenGranted == true || remembered?.granted == true
+        let grantedEver = snap?.access.screenGranted == true
+            || remembered?.granted == true
+            || sessionVisiblePlayIds.contains(summary.id)
         guard grantedEver else { return nil }
         return buildPlayCard(
             summary: summary,
@@ -153,6 +156,7 @@ private func makePlayCardModel(
     commandSpec: PlayCardCommandSpec,
     words: L10n
 ) -> HomePlayCardModel {
+    let accessibleSummary = "\(words.play), \(name), \(mapped.text)"
     let visual = PlayCardVisual(
         pcName: name,
         address: summary.address,
@@ -163,12 +167,12 @@ private func makePlayCardModel(
         soundButton: buildSoundButton(controls: controls, words: words),
         stopButton: buildStopButton(controls: controls, words: words),
         tiles: tiles,
-        accessibilitySummary: "\(name), \(mapped.text)"
+        accessibilitySummary: accessibleSummary
     )
     return HomePlayCardModel(
         id: summary.id,
         name: name,
-        statusSummary: "\(name), \(mapped.text)",
+        statusSummary: accessibleSummary,
         copyableText: summary.address.isEmpty ? name : summary.address,
         visual: visual,
         commandSpec: commandSpec,
@@ -295,9 +299,13 @@ private func buildPlayCommandSpec(
     }
     let showingAnywhere = controls.selectedAppId != nil
     let showingHere = controls.status == .showingHere || isPlayWindowOpen
-    let canShowHere = !showingHere && summary.live == .connected
-    let canSoundHere = access.hostSoundSupported && !controls.soundHereOn && (showingAnywhere || controls.showSoundHere)
-    let canSoundWithScreen = showingAnywhere && state?.audio.route != .picture
+    let soundOffEverywhere = state?.audio.route == .off
+    let canShowHere = showingAnywhere && !showingHere && summary.live == .connected
+    let canSoundHere = access.hostSoundSupported
+        && controls.showSoundHere
+        && !controls.soundHereOn
+        && !(showingHere && soundOffEverywhere)
+    let canSoundWithScreen = access.hostSoundSupported && showingAnywhere && soundOffEverywhere
     let canStop = controls.showStop || controls.soundHereOn
     return PlayCardCommandSpec(
         pcFix: nil,
@@ -351,7 +359,7 @@ private func buildPlayAppTiles(
         isSelected: hiddenSelected,
         isDisabled: !tilesEnabled,
         isAllApps: true,
-        accessibilityLabel: words.allApps
+        accessibilityLabel: hiddenRunning ? "\(words.allApps), \(words.running)" : words.allApps
     )
     return visible.map { app in
         makeAppTile(
@@ -379,12 +387,19 @@ private func makeAppTile(
     case .other: words.playAppOnPcShownOnAnotherDevice(displayName, pcName)
     case .selfDevice, .none: words.playAppOnPc(displayName, pcName)
     }
-    let voice = app.closing ? "\(baseVoice), \(words.closingEllipsis)" : baseVoice
+    let isRunning = app.running && app.kind != .desktop
+    let voice: String = if app.closing {
+        "\(baseVoice), \(words.closingEllipsis)"
+    } else if isRunning {
+        "\(baseVoice), \(words.running)"
+    } else {
+        baseVoice
+    }
     return PlayAppTileVisual(
         id: app.id,
         name: displayName,
         symbolName: playAppSymbolName(app.kind),
-        isRunning: app.running && app.kind != .desktop,
+        isRunning: isRunning,
         isSelected: selectedAppId == app.id,
         isDisabled: !tilesEnabled,
         isAllApps: false,

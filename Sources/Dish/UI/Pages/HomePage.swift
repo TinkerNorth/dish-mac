@@ -23,6 +23,7 @@ struct HomePage: View {
                 rejected: model.bindingFacts.rejected,
                 screenSnapshots: model.screenSnapshots,
                 rememberedScreenGrants: model.rememberedScreenGrants,
+                sessionVisiblePlayIds: model.sessionVisiblePlayIds,
                 playWindowOpenConnectionId: model.playWindowOpenConnectionId,
                 heldScreenViewerTagHex: model.heldScreenViewerTagHex
             ),

@@ -12,6 +12,12 @@ struct PlayPillStatusVisual: Equatable {
     let mark: PlayStatusMarkVisual
 }
 
+struct PlayPillSoundItem: Equatable {
+    let title: String
+    let isEnabled: Bool
+    let accessibilityHint: String
+}
+
 /// Pure view model for the D-94 dedicated Play window and floating Play pill.
 struct PlayWindowState: Equatable {
     let connectionId: String?
@@ -20,8 +26,7 @@ struct PlayWindowState: Equatable {
     let pillStatus: PlayPillStatusVisual?
     let keepPillVisible: Bool
     let pictureFigures: String?
-    let showsSoundHere: Bool
-    let soundHereTitle: String
+    let soundItem: PlayPillSoundItem?
     let fullScreenTitle: String
     let canCloseApp: Bool
     let closeAppTitle: String
@@ -34,7 +39,8 @@ func playWindowState(
     isFullScreen: Bool,
     words: L10n = .app
 ) -> PlayWindowState {
-    let title = playWindowTitle(facts, words: words)
+    let windowTitle = playWindowTitle(facts, words: words)
+    let pillTitle = facts.pcName.isEmpty ? words.play : facts.pcName
     let pillDecision = ScreenDecisions.playPillStatus(
         isStarting: facts.isStarting,
         isStoppedResponding: facts.isStoppedResponding,
@@ -48,13 +54,12 @@ func playWindowState(
     let closeConfirm = playWindowCloseConfirm(facts, words: words)
     return PlayWindowState(
         connectionId: facts.connectionId,
-        windowTitle: title,
-        pillTitle: title,
+        windowTitle: windowTitle,
+        pillTitle: pillTitle,
         pillStatus: pillStatus,
         keepPillVisible: pillStatus != nil || !facts.hasFirstPicture,
         pictureFigures: screenPictureFiguresText(facts.telemetry, words: words),
-        showsSoundHere: facts.hostSoundSupported && facts.audioOn != .selfDevice,
-        soundHereTitle: words.soundHereMenu,
+        soundItem: playPillSoundItem(facts, words: words),
         fullScreenTitle: isFullScreen ? words.exitFullScreenMenu : words.fullScreenMenu,
         canCloseApp: closeConfirm != nil,
         closeAppTitle: words.closeAppMenu,
@@ -63,9 +68,29 @@ func playWindowState(
     )
 }
 
+private func playPillSoundItem(_ facts: PlayWindowFacts, words: L10n) -> PlayPillSoundItem? {
+    if !facts.hostSoundSupported {
+        return PlayPillSoundItem(
+            title: words.soundHereMenu,
+            isEnabled: false,
+            accessibilityHint: words.soundNotSupported
+        )
+    }
+    guard facts.audioOn != .selfDevice else { return nil }
+    let title = facts.audioRoute == .off ? words.soundWithTheScreenMenu : words.soundHereMenu
+    return PlayPillSoundItem(title: title, isEnabled: true, accessibilityHint: "")
+}
+
 private func playWindowTitle(_ facts: PlayWindowFacts, words: L10n) -> String {
-    if !facts.isDesktop, !facts.appName.isEmpty, !facts.pcName.isEmpty {
-        return "\(facts.appName) · \(facts.pcName)"
+    let appTitle: String = if !facts.appName.isEmpty {
+        facts.appName
+    } else if facts.appId != nil, facts.isDesktop {
+        words.desktopApp
+    } else {
+        ""
+    }
+    if !appTitle.isEmpty, !facts.pcName.isEmpty {
+        return "\(appTitle) · \(facts.pcName)"
     }
     return facts.pcName.isEmpty ? words.play : facts.pcName
 }
@@ -77,7 +102,7 @@ private func playWindowCloseConfirm(_ facts: PlayWindowFacts, words: L10n) -> Pc
         appName: facts.appName,
         title: words.closeAppTitle(facts.appName),
         message: paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture),
-        confirm: words.close,
+        confirm: words.closeApp,
         cancel: words.cancel
     )
 }

@@ -76,14 +76,18 @@ final class PlayCardMappersTests: XCTestCase {
         XCTAssertEqual(cards.count, 1)
         let card = cards[0]
         XCTAssertEqual(card.visual.statusText, "Ready")
+        XCTAssertEqual(card.visual.accessibilitySummary, "Play, Den, Ready")
         XCTAssertNil(card.visual.soundButton)
         XCTAssertNil(card.visual.stopButton)
         XCTAssertEqual(card.visual.tiles.count, 3)
         // A19: Desktop never gets a running dot even if running=true.
         XCTAssertFalse(card.visual.tiles[0].isRunning)
         XCTAssertTrue(card.visual.tiles[1].isRunning)
+        XCTAssertTrue(card.visual.tiles[1].accessibilityLabel.contains("Running"))
         XCTAssertFalse(card.visual.tiles[2].isRunning)
         XCTAssertTrue(card.visual.tiles.allSatisfy { !$0.isDisabled && !$0.isSelected })
+        // Ready card offers only Open in context menu (never Show Here).
+        XCTAssertEqual(playCardCommandGroups(card.commandSpec).flatMap(\.items).map(\.title), ["Open"])
     }
 
     func testA34ShowingHereInDesktopPlayWindow() throws {
@@ -108,6 +112,11 @@ final class PlayCardMappersTests: XCTestCase {
         XCTAssertNil(card.visual.soundButton, "Sound is already with the picture here")
         XCTAssertEqual(card.visual.stopButton?.isEnabled, true)
         XCTAssertTrue(card.visual.tiles[1].isSelected)
+        XCTAssertEqual(
+            playCardCommandGroups(card.commandSpec).flatMap(\.items).map(\.title),
+            ["Open", "Stop"],
+            "A34 with sound already here must not offer Sound Here or Show Here"
+        )
     }
 
     func testA7A32OnNamedTvWithSoundOffHasStruckSpeakerAndTitleCaseMenu() throws {
@@ -180,6 +189,7 @@ final class PlayCardMappersTests: XCTestCase {
         XCTAssertTrue(card.visual.tiles[2].isAllApps)
         XCTAssertEqual(card.visual.tiles[2].name, "All apps")
         XCTAssertTrue(card.visual.tiles[2].isRunning)
+        XCTAssertTrue(card.visual.tiles[2].accessibilityLabel.contains("Running"))
         XCTAssertTrue(card.visual.tiles[2].isSelected)
     }
 
@@ -286,5 +296,97 @@ final class PlayCardMappersTests: XCTestCase {
             heldViewerTagHex: nil
         ).first)
         XCTAssertTrue(card.visual.tiles[1].accessibilityLabel.contains("Closing…"))
+    }
+}
+
+final class PlayCardMappersRegressionTests: XCTestCase {
+
+    private let grantedAccess = ScreenAccessFacts(
+        hostScreenPresent: true,
+        hostScreenSupported: true,
+        hostScreenAvailable: true,
+        hostSoundSupported: true,
+        hostSoundAvailable: true,
+        screenGranted: true
+    )
+
+    private let pc = ConnectionSummary(
+        id: "mid:den",
+        name: "Den",
+        address: "10.0.0.5",
+        live: .connected,
+        boundSlotId: nil,
+        kind: .satellite
+    )
+
+    func testDeviceRouteOmitsSoundWithScreen() throws {
+        let desktop = ScreenApp(id: "desktop", kind: .desktop, name: "Desktop", running: false, closing: false)
+        let steam = ScreenApp(id: "steam-bp", kind: .steamBigPicture, name: "Steam Big Picture", running: true, closing: false)
+        let offer = ScreenStreamOffer(id: 5, port: 9900, salt: "00", viewerTag: "abcd1234", aead: .chacha20poly1305)
+        let selfSoundState = ScreenStateResponse(
+            apps: [desktop, steam],
+            app: ScreenCurrentApp(id: "steam-bp", state: .running),
+            video: .cast(target: "cast:tv1", name: "Living room TV", sentBy: .selfDevice),
+            audio: ScreenAudioState(on: .selfDevice, route: .device),
+            stream: offer
+        )
+        let selfCard = try XCTUnwrap(homePlayCards(
+            connections: [pc],
+            snapshots: ["mid:den": PcScreenSnapshot(connectionId: "mid:den", access: grantedAccess, state: selfSoundState)],
+            rememberedGrants: [:],
+            playWindowOpenConnectionId: nil,
+            heldViewerTagHex: "abcd1234"
+        ).first)
+        XCTAssertEqual(
+            playCardCommandGroups(selfCard.commandSpec).flatMap(\.items).map(\.title),
+            ["Open", "Show Here", "Stop"],
+            "Sound with the Screen must only appear when audio is off everywhere"
+        )
+
+        let otherSoundState = ScreenStateResponse(
+            apps: [desktop, steam],
+            app: ScreenCurrentApp(id: "steam-bp", state: .running),
+            video: .cast(target: "cast:tv1", name: "Living room TV", sentBy: .selfDevice),
+            audio: ScreenAudioState(on: .other, route: .device)
+        )
+        let otherCard = try XCTUnwrap(homePlayCards(
+            connections: [pc],
+            snapshots: ["mid:den": PcScreenSnapshot(connectionId: "mid:den", access: grantedAccess, state: otherSoundState)],
+            rememberedGrants: [:],
+            playWindowOpenConnectionId: nil,
+            heldViewerTagHex: nil
+        ).first)
+        XCTAssertEqual(
+            playCardCommandGroups(otherCard.commandSpec).flatMap(\.items).map(\.title),
+            ["Open", "Show Here", "Sound Here", "Stop"]
+        )
+    }
+
+    func testRevokedCardStaysVisibleOnlyViaSessionIds() {
+        let desktop = ScreenApp(id: "desktop", kind: .desktop, name: "Desktop", running: false, closing: false)
+        var revoked = grantedAccess
+        revoked.screenGranted = false
+        revoked.screenDenyReason = ProtocolConstants.hostDenyDisabledByHost
+        let snap = PcScreenSnapshot(connectionId: "mid:den", access: revoked)
+        let rememberedRevoked = RememberedScreenGrant(granted: false, apps: [desktop])
+        let duringSession = homePlayCards(
+            connections: [pc],
+            snapshots: ["mid:den": snap],
+            rememberedGrants: ["mid:den": rememberedRevoked],
+            sessionVisiblePlayIds: ["mid:den"],
+            playWindowOpenConnectionId: nil,
+            heldViewerTagHex: nil
+        )
+        XCTAssertEqual(duringSession.first?.visual.statusText, "Screen off on the PC")
+
+        let nextLaunch = homePlayCards(
+            connections: [pc],
+            snapshots: ["mid:den": snap],
+            rememberedGrants: ["mid:den": rememberedRevoked],
+            sessionVisiblePlayIds: [],
+            playWindowOpenConnectionId: nil,
+            heldViewerTagHex: nil
+        )
+        XCTAssertTrue(nextLaunch.isEmpty, "Revoked card must disappear on next Dish launch")
     }
 }

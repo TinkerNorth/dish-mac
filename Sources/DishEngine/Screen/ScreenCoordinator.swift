@@ -122,6 +122,27 @@ package struct MenuBarSoundFacts: Equatable, Sendable {
     }
 }
 
+/// Composite key ensuring a given `(connectionId, streamId)` is opened at most
+/// once per viewer salt (prevents AEAD nonce reuse on concurrent refreshes).
+struct OpenedStreamKey: Hashable, Sendable {
+    let connectionId: String
+    let streamId: UInt32
+}
+
+/// Last observed link/grant state per pooled connection for edge detection.
+struct ObservedConnectionState: Equatable {
+    var state: SessionState
+    var screenGranted: Bool
+}
+
+/// Tracks an in-flight polite app close (`DELETE /api/screen/apps/{id}`).
+struct ClosingAppTracker {
+    let appId: String
+    let appName: String
+    var sawClosingTrue: Bool
+    var deleteCompleted: Bool
+}
+
 /// Coordinates protocol-6 control plane, media-lane sessions, display wake, and Now Playing.
 @MainActor
 @Observable
@@ -134,6 +155,8 @@ package final class ScreenCoordinator {
     package internal(set) var snapshots: [String: PcScreenSnapshot] = [:]
     /// Persisted per-PC screen grants & last-seen apps for offline/connecting Play cards.
     package internal(set) var rememberedGrants: [String: RememberedScreenGrant] = [:]
+    /// In-memory set of PCs whose Play card remains visible for this launch even if revoked (D-91).
+    package internal(set) var sessionVisiblePlayIds: Set<String> = []
     /// Narrow non-1Hz connection ID currently shown in the Play window (`A34` `Showing here`).
     package internal(set) var playWindowOpenConnectionId: String?
     /// Dedicated Play window state (D-94).
@@ -148,26 +171,38 @@ package final class ScreenCoordinator {
     @ObservationIgnored let nowPlaying: any ScreenNowPlayingGateway
     @ObservationIgnored var nowPlayingTitleProvider: () -> String
     @ObservationIgnored var displayMetricsProvider: () -> (width: Int, height: Int, refreshHz: Int)
-    @ObservationIgnored let audioPlayerFactory: () -> ScreenAudioPlayer
+    @ObservationIgnored let audioPlayerFactory: @Sendable () -> ScreenAudioPlayer
     @ObservationIgnored var onSoundEndedToast: ((SoundEndedMessage) -> Void)?
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
     @ObservationIgnored var onClosePlayWindow: (() -> Void)?
+    /// Test/instrumentation hook invoked when a new `ScreenMediaSession` is created.
+    @ObservationIgnored var onSessionCreated: ((String, UInt32) -> Void)?
 
     // Viewer identity (in-memory only: viewerSalt is NEVER persisted or logged).
     @ObservationIgnored var viewerSocket: MediaUdpSocket?
     @ObservationIgnored var viewerSalt: Data?
     @ObservationIgnored var viewerTagHex: String?
-    @ObservationIgnored var openedStreamIds: Set<UInt32> = []
+    @ObservationIgnored var openedStreamKeys: Set<OpenedStreamKey> = []
+    @ObservationIgnored var derivedStreamKeys: Set<OpenedStreamKey> = []
+    @ObservationIgnored var openingStreamTasks: [OpenedStreamKey: Task<Void, Never>] = [:]
 
     // Active media session & single-PC tracking.
     @ObservationIgnored var activeSession: ScreenMediaSession?
     @ObservationIgnored var activeMediaConnectionId: String?
     @ObservationIgnored var pausedSoundConnectionId: String?
-    @ObservationIgnored var writeInFlightIds: Set<String> = []
+    @ObservationIgnored var writeInFlightCount: [String: Int] = [:]
+    @ObservationIgnored var lastOrphanCleanupEpoch: [String: UInt32] = [:]
     @ObservationIgnored var pendingTilePress: (connectionId: String, appId: String)?
     @ObservationIgnored var localEndingTimers: [String: Date] = [:]
-    @ObservationIgnored var closingStartedAt: [String: (appId: String, appName: String, at: Date)] = [:]
+    @ObservationIgnored var closingTrackers: [String: ClosingAppTracker] = [:]
+    @ObservationIgnored var stillRunningTimers: [String: Date] = [:]
+    @ObservationIgnored var couldntPlaySoundTimers: [String: Date] = [:]
+    @ObservationIgnored var pendingSoundEndedToastAt: Date?
+    @ObservationIgnored var lastObservedPublishedFrames: Int64 = 0
+    @ObservationIgnored var lastAppliedScreenEpoch: [String: UInt32] = [:]
     @ObservationIgnored var lastNotifiedEndedEpoch: [String: UInt32] = [:]
+    @ObservationIgnored var observedConnections: [String: ObservedConnectionState] = [:]
+    @ObservationIgnored var connectionObservers: [String: (instance: ObjectIdentifier, token: AnyCancellable)] = [:]
     @ObservationIgnored var targetsPollTask: Task<Void, Never>?
     @ObservationIgnored var targetsPollConnectionId: String?
     @ObservationIgnored var maintenanceTask: Task<Void, Never>?
@@ -177,10 +212,10 @@ package final class ScreenCoordinator {
     init(
         wifi: WifiConnectionManager,
         displayWake: ScreenDisplayWakeController = ScreenDisplayWakeController(),
-        nowPlaying: any ScreenNowPlayingGateway = SystemScreenNowPlayingGateway(),
+        nowPlaying: any ScreenNowPlayingGateway = NoopScreenNowPlayingGateway(),
         nowPlayingTitleProvider: @escaping () -> String = { "PC sound" },
         displayMetricsProvider: @escaping () -> (width: Int, height: Int, refreshHz: Int) = { (1920, 1080, 60) },
-        audioPlayerFactory: @escaping () -> ScreenAudioPlayer = { ScreenAudioPlayer() }
+        audioPlayerFactory: @escaping @Sendable () -> ScreenAudioPlayer = { ScreenAudioPlayer() }
     ) {
         self.wifi = wifi
         self.displayWake = displayWake
@@ -207,6 +242,11 @@ package final class ScreenCoordinator {
         if rememberedGrants != next {
             rememberedGrants = next
         }
+        for (id, grant) in next where grant.granted {
+            sessionVisiblePlayIds.insert(id)
+        }
+        let knownIds = Set(wifi.connections.keys).union(next.keys)
+        sessionVisiblePlayIds = sessionVisiblePlayIds.intersection(knownIds)
     }
 
     /// Tear down all background tasks, media sessions, display wake, and Now Playing.
@@ -215,6 +255,10 @@ package final class ScreenCoordinator {
         maintenanceTask = nil
         targetsPollTask?.cancel()
         targetsPollTask = nil
+        connectionObservers.removeAll()
+        observedConnections.removeAll()
+        lastAppliedScreenEpoch.removeAll()
+        lastOrphanCleanupEpoch.removeAll()
         stopMediaSession(closeSocket: true)
         displayWake.release()
         nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
@@ -229,7 +273,6 @@ package final class ScreenCoordinator {
 
     private func wireConnections(_ pool: [String: WifiConnection]) {
         for (id, conn) in pool {
-            syncAccess(for: id, conn: conn)
             conn.onScreenStateNotice = { [weak self] epoch in
                 guard let self else { return }
                 let lastRead = snapshots[id]?.state?.epoch ?? conn.lastScreenEpoch
@@ -239,52 +282,51 @@ package final class ScreenCoordinator {
                     }
                 }
             }
-            conn.onScreenGrantChanged = { [weak self] in
-                guard let self else { return }
-                syncAccess(for: id, conn: conn)
-                handleGrantOrLinkChange(connectionId: id, conn: conn)
+            conn.onScreenGrantChanged = { [weak self, weak conn] in
+                guard let self, let conn else { return }
+                handleConnectionObserved(id: id, conn: conn)
             }
+            let identity = ObjectIdentifier(conn)
+            if connectionObservers[id]?.instance != identity {
+                let token = conn.changed.sink { [weak self, weak conn] in
+                    guard let self, let conn else { return }
+                    handleConnectionObserved(id: id, conn: conn)
+                }
+                connectionObservers[id] = (identity, token)
+            }
+            handleConnectionObserved(id: id, conn: conn)
         }
-        // Prune removed connections cleanly.
-        let validIds = Set(pool.keys)
-        for staleId in snapshots.keys where !validIds.contains(staleId) {
+        pruneRemovedConnections(validIds: Set(pool.keys))
+        refreshRememberedGrants()
+    }
+
+    private func pruneRemovedConnections(validIds: Set<String>) {
+        for staleId in Array(connectionObservers.keys) where !validIds.contains(staleId) {
+            connectionObservers.removeValue(forKey: staleId)
+            observedConnections.removeValue(forKey: staleId)
+            lastAppliedScreenEpoch.removeValue(forKey: staleId)
+            lastOrphanCleanupEpoch.removeValue(forKey: staleId)
+        }
+        for staleId in Array(snapshots.keys) where !validIds.contains(staleId) {
             snapshots.removeValue(forKey: staleId)
             if activeMediaConnectionId == staleId {
                 stopMediaSession(closeSocket: false)
+                if playWindow.isOpen, playWindow.connectionId == staleId {
+                    closePlayWindowUI()
+                }
+                updatePlayWindowAndMenuBar()
+            }
+            if pausedSoundConnectionId == staleId {
+                pausedSoundConnectionId = nil
                 updatePlayWindowAndMenuBar()
             }
         }
-        refreshRememberedGrants()
     }
 
     func syncAccess(for id: String, conn: WifiConnection) {
         var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
         snap.access = conn.screenAccess
         snapshots[id] = snap
-    }
-
-    private func handleGrantOrLinkChange(connectionId id: String, conn: WifiConnection) {
-        if conn.screenAccess.screenGranted, conn.state == .live {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                await refresh(connectionId: id)
-                if let pending = pendingTilePress, pending.connectionId == id {
-                    pendingTilePress = nil
-                    updatePendingTileState(connectionId: id, appId: nil)
-                    await playApp(connectionId: id, appId: pending.appId)
-                }
-            }
-        } else if !conn.screenAccess.screenGranted {
-            if activeMediaConnectionId == id {
-                stopMediaSession(closeSocket: false)
-                closePlayWindowUI()
-            }
-            if let pending = pendingTilePress, pending.connectionId == id {
-                pendingTilePress = nil
-                updatePendingTileState(connectionId: id, appId: nil)
-            }
-        }
-        updatePlayWindowAndMenuBar()
     }
 
     private func startMaintenanceLoop() {
@@ -298,9 +340,8 @@ package final class ScreenCoordinator {
         }
     }
 
-    func maintenanceTick() {
-        let now = Date()
-        // Expire 10-minute local endings.
+    func maintenanceTick(now: Date = Date()) {
+        var needsWindowRefresh = false
         for (id, recordedAt) in localEndingTimers where now.timeIntervalSince(recordedAt) >= 600 {
             localEndingTimers.removeValue(forKey: id)
             if var snap = snapshots[id] {
@@ -308,27 +349,35 @@ package final class ScreenCoordinator {
                 snapshots[id] = snap
             }
         }
-        // Check 10 s close timeout -> surface "Still running" when closing flag cleared while app runs.
-        for (id, info) in closingStartedAt {
-            if let app = snapshots[id]?.state?.apps.first(where: { $0.id == info.appId }),
-               app.running,
-               !app.closing,
-               now.timeIntervalSince(info.at) >= 1.0
-            {
-                closingStartedAt.removeValue(forKey: id)
-                if var snap = snapshots[id] {
-                    snap.closingAppId = nil
-                    snap.stillRunningAppName = info.appName
-                    snapshots[id] = snap
-                }
+        if let toastAt = pendingSoundEndedToastAt, now.timeIntervalSince(toastAt) >= 600 {
+            pendingSoundEndedToast = nil
+            pendingSoundEndedToastAt = nil
+        }
+        for (id, startedAt) in stillRunningTimers where now.timeIntervalSince(startedAt) >= 3.0 {
+            stillRunningTimers.removeValue(forKey: id)
+            if var snap = snapshots[id] {
+                snap.stillRunningAppName = nil
+                snapshots[id] = snap
+                needsWindowRefresh = true
             }
         }
-        // Refresh live telemetry for Play window & evaluate 10-minute still-picture wake lapse.
+        for (id, startedAt) in couldntPlaySoundTimers where now.timeIntervalSince(startedAt) >= 3.0 {
+            couldntPlaySoundTimers.removeValue(forKey: id)
+            if var snap = snapshots[id] {
+                snap.couldntPlaySound = false
+                snapshots[id] = snap
+                needsWindowRefresh = true
+            }
+        }
+        let published = frameMailbox.publishedCount
+        if published != lastObservedPublishedFrames {
+            lastObservedPublishedFrames = published
+            displayWake.noteFrameChanged()
+        }
         displayWake.evaluate()
-        if activeSession != nil {
+        if activeSession != nil || needsWindowRefresh {
             updatePlayWindowAndMenuBar()
         }
-        // Re-check pending tile press if connection failed to come up.
         if let pending = pendingTilePress, let conn = wifi.connections[pending.connectionId], conn.state == .idle || conn.state == .stale {
             pendingTilePress = nil
             updatePendingTileState(connectionId: pending.connectionId, appId: nil)
@@ -374,11 +423,16 @@ package final class ScreenCoordinator {
         activeMediaConnectionId = nil
         displayWake.setReceivingPicture(false)
         if closeSocket {
+            for task in openingStreamTasks.values {
+                task.cancel()
+            }
+            openingStreamTasks.removeAll()
             viewerSocket?.close()
             viewerSocket = nil
             viewerSalt = nil
             viewerTagHex = nil
-            openedStreamIds.removeAll()
+            openedStreamKeys.removeAll()
+            derivedStreamKeys.removeAll()
         }
     }
 }

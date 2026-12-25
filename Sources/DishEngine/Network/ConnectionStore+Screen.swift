@@ -40,6 +40,12 @@ extension ConnectionStore {
         }
     }
 
+    func markScreenRevoked(for id: String) {
+        guard var existing = screenGrant(for: id), existing.granted else { return }
+        existing.granted = false
+        setScreenGrant(existing, for: id)
+    }
+
     func rememberScreenApps(_ apps: [ScreenApp], for id: String) {
         var existing = screenGrant(for: id) ?? RememberedScreenGrant(granted: true)
         existing.granted = true

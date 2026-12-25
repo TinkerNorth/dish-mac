@@ -266,14 +266,24 @@ extension WifiConnectionManager {
         clearRetry(id)
         recordSlotOutcomes(response, sent: opened.sent, conn: conn)
         conn.setMouseControlGrant(response.mouseControl)
-        conn.setScreenGrant(response.screen, present: response.screenPresent)
-        if response.screenPresent, response.screen.granted {
-            store.markScreenGranted(for: id)
-        }
+        applyScreenGrantPersistence(response, conn: conn)
         await fetchCatalog(id: id, server: server)
         await fetchCapabilities(id: id, server: server, session: opened.session)
         guard conn.localSessionId == opened.session else { return }
         conn.markConnected(client: client, connectionId: grant.connectionId, epoch: response.epoch, hooks: makeHooks(id: id))
+    }
+
+    private func applyScreenGrantPersistence(_ response: SessionResponse, conn: WifiConnection) {
+        conn.setScreenGrant(response.screen, present: response.screenPresent)
+        if response.screenPresent {
+            if response.screen.granted {
+                store.markScreenGranted(for: conn.id)
+            } else {
+                store.markScreenRevoked(for: conn.id)
+            }
+        } else if conn.screenAccess.hostScreenPresent, !conn.screenAccess.hostScreenSupported {
+            store.markScreenRevoked(for: conn.id)
+        }
     }
 
     /// Each descriptor's type is resolved as a PUT is built, against the
@@ -381,6 +391,9 @@ extension WifiConnectionManager {
             hostSoundSupported: probe.host.sound.supported,
             hostSoundAvailable: probe.host.sound.available
         )
+        if probe.host.screenPresent, !probe.host.screen.supported {
+            store.markScreenRevoked(for: conn.id)
+        }
         conn.setCapabilitiesBackendAvailable(probe.capabilitiesBackendAvailable)
     }
 
@@ -438,10 +451,7 @@ extension WifiConnectionManager {
         conn.setMaxControllers(resp.maxControllers)
         conn.setLastAppliedEpoch(resp.epoch)
         conn.setMouseControlGrant(resp.mouseControl)
-        conn.setScreenGrant(resp.screen, present: resp.screenPresent)
-        if resp.screenPresent, resp.screen.granted {
-            store.markScreenGranted(for: conn.id)
-        }
+        applyScreenGrantPersistence(resp, conn: conn)
         recordRenewedSlots(resp.controllers, sent: sent, conn: conn)
     }
 }

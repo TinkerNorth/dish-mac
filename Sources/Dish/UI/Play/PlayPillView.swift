@@ -34,8 +34,10 @@ struct PlayPillView: View {
             }
 
             Menu {
-                if state.showsSoundHere {
-                    Button(state.soundHereTitle, action: onSoundHere)
+                if let sound = state.soundItem {
+                    Button(sound.title, action: onSoundHere)
+                        .disabled(!sound.isEnabled)
+                        .accessibilityHint(sound.accessibilityHint)
                 }
                 if let figures = state.pictureFigures {
                     Text(figures)

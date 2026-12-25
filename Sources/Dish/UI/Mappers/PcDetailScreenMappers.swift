@@ -191,6 +191,14 @@ private func screenAccessRow(
         )
         return ScreenAccessRow(value: words.allowed, tone: DishTheme.success, subline: subline, hint: nil)
     }
+    if access.hostScreenPresent, !access.hostScreenSupported {
+        return ScreenAccessRow(
+            value: words.screenNotSupported,
+            tone: DishTheme.muted,
+            subline: nil,
+            hint: words.openSettingsInSatelliteHint
+        )
+    }
     return deniedScreenRow(reason: access.screenDenyReason, words: words)
 }
 
@@ -324,7 +332,7 @@ private func detailAppRow(
             appName: displayName,
             title: words.closeAppTitle(displayName),
             message: closeMessage,
-            confirm: words.close,
+            confirm: words.closeApp,
             cancel: words.cancel
         )
     )
@@ -410,7 +418,7 @@ private func detailSoundState(
         thisMacLabel: words.thisMac,
         offLabel: words.off,
         onAnotherDeviceLabel: words.onAnotherDevice,
-        showsWithScreen: showingAnywhere || on == .selfDevice,
+        showsWithScreen: true,
         showsThisMac: !showingHere,
         showsOff: showingAnywhere || on == .selfDevice
     )

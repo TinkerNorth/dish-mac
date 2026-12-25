@@ -161,6 +161,151 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         verifyIdleAndEnd(host: host, clientAddr: clientAddr, session: session, endedExp: endedExp, endLock: endLock)
     }
 
+    func testDynamicVideoAttachAndDetachOnLiveKeepStreamAndCaptureToDisplayLatency() throws {
+        let keyframe = try XCTUnwrap(AnnexBTestEncoder.encodeFrames(codec: .h264, width: 320, height: 180, count: 1).first)
+        let pairingKeyData = Data(repeating: 0x42, count: 32)
+        let streamSalt = Data(repeating: 0x11, count: 16)
+        let viewerSalt = Data(repeating: 0x22, count: 16)
+        let streamId: UInt32 = 0x2222_3333
+        let upKey = MediaCrypto.deriveMediaKey(
+            pairingKey: pairingKeyData,
+            streamSalt: streamSalt,
+            viewerSalt: viewerSalt,
+            streamId: streamId,
+            direction: .up
+        )
+        let downKey = MediaCrypto.deriveMediaKey(
+            pairingKey: pairingKeyData,
+            streamSalt: streamSalt,
+            viewerSalt: viewerSalt,
+            streamId: streamId,
+            direction: .down
+        )
+        let host = try LoopbackMediaHost(streamId: streamId, clientToHostKey: upKey, hostToClientKey: downKey, aead: .aes256gcm)
+        let socket = try XCTUnwrap(MediaUdpSocket())
+        defer { socket.close() }
+
+        let session = try makeAudioOnlySession(
+            hostPort: host.port,
+            streamId: streamId,
+            streamSalt: streamSalt,
+            viewerSalt: viewerSalt,
+            pairingKeyData: pairingKeyData,
+            socket: socket
+        )
+        session.start()
+        defer { session.stop() }
+        XCTAssertFalse(session.hasVideo)
+
+        let clientAddr = try performZeroOffsetPingPong(host: host)
+        XCTAssertNil(session.telemetrySnapshot().latencyMs)
+
+        try verifyDynamicAttachAndLatency(host: host, clientAddr: clientAddr, keyframe: keyframe, session: session)
+        verifyDynamicDetachZeroesReport(host: host, session: session)
+    }
+
+    private func makeAudioOnlySession(
+        hostPort: UInt16,
+        streamId: UInt32,
+        streamSalt: Data,
+        viewerSalt: Data,
+        pairingKeyData: Data,
+        socket: MediaUdpSocket
+    ) throws -> ScreenMediaSession {
+        let offer = ScreenStreamOffer(
+            id: streamId,
+            port: hostPort,
+            salt: hexEncodeLower(streamSalt),
+            viewerTag: MediaCrypto.viewerTagHex(viewerSalt: viewerSalt),
+            aead: .aes256gcm,
+            video: nil,
+            audio: ScreenAudioStreamSpec(codec: "opus", channels: 2, sampleRate: 48000, frameUs: 5000),
+            reportEveryFrames: 1,
+            maxFrameBytes: 4_194_304
+        )
+        return try XCTUnwrap(
+            ScreenMediaSession(
+                offer: offer,
+                hostAddress: "127.0.0.1",
+                pairingKeyData: pairingKeyData,
+                viewerSalt: viewerSalt,
+                socket: socket,
+                audioPlayerFactory: { ScreenAudioPlayer(outputFactory: { _ in nil }, routeMonitor: NoopLiveRouteMonitor()) }
+            )
+        )
+    }
+
+    private func performZeroOffsetPingPong(host: LoopbackMediaHost) throws -> sockaddr_in {
+        let pingMsg = try XCTUnwrap(host.receiveOne(timeoutSeconds: 3.0))
+        XCTAssertEqual(pingMsg.plaintext.first, ScreenMessageKind.ping.rawValue)
+        let pingSeq = ScreenWire.u32BE(pingMsg.plaintext, at: 4)
+        let clientTime = ScreenWire.u64BE(pingMsg.plaintext, at: 8)
+        let pong = ScreenWire.encodePong(
+            ScreenPongPacket(seq: pingSeq, clientTimeUs: clientTime, hostReceiveUs: clientTime, hostSendUs: clientTime)
+        )
+        host.sendPlaintext(pong, to: pingMsg.from)
+        return pingMsg.from
+    }
+
+    private func verifyDynamicAttachAndLatency(
+        host: LoopbackMediaHost,
+        clientAddr: sockaddr_in,
+        keyframe: [UInt8],
+        session: ScreenMediaSession
+    ) throws {
+        session.updateTracks(
+            video: ScreenVideoStreamSpec(codec: .h264, width: 320, height: 180, fps: 60),
+            audioEnabled: true
+        )
+        XCTAssertTrue(session.hasVideo)
+
+        let nowStreamUs = MediaUdpSocket.monotonicNowUs() &- session.createdAtUs
+        let flight = try XCTUnwrap(ShardRebuild.flightShards(frame: Data(keyframe), shardLimit: 1140, parityShards: 0))
+        for idx in 0 ..< flight.shards.count {
+            let packet = ScreenVideoPacket(
+                flags: .keyframe,
+                frame: 1,
+                refFrame: 0,
+                frameBytes: UInt32(keyframe.count),
+                dataShards: UInt16(flight.plan.dataShards),
+                parityShards: 0,
+                shard: UInt16(idx),
+                sendTimeUs: UInt32(truncatingIfNeeded: nowStreamUs),
+                captureAgeUs: 15000,
+                payload: flight.shards[idx]
+            )
+            host.sendPlaintext(ScreenWire.encodeVideo(packet), to: clientAddr)
+        }
+
+        let deadline = Date().addingTimeInterval(5.0)
+        while !session.telemetrySnapshot().hasFirstPicture, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        let snap = session.telemetrySnapshot()
+        XCTAssertTrue(snap.hasFirstPicture, "dynamically attached video must decode frames")
+        let latencyMs = try XCTUnwrap(snap.latencyMs)
+        XCTAssertGreaterThanOrEqual(latencyMs, 14, "latency must reflect capture-to-display (~15 ms), not 0 ms half-RTT")
+    }
+
+    private func verifyDynamicDetachZeroesReport(host: LoopbackMediaHost, session: ScreenMediaSession) {
+        session.updateTracks(video: nil, audioEnabled: true)
+        XCTAssertFalse(session.hasVideo)
+
+        var sawZeroedReport = false
+        let deadline = Date().addingTimeInterval(2.0)
+        while !sawZeroedReport, Date() < deadline {
+            if let reply = host.receiveOne(timeoutSeconds: 0.5),
+               let report = ScreenWire.decodeReport(reply.plaintext),
+               report.ackFrame == 0,
+               report.highestFrame == 0,
+               report.flags.isEmpty
+            {
+                sawZeroedReport = true
+            }
+        }
+        XCTAssertTrue(sawZeroedReport, "detaching video must restore zeroed sound-only REPORT frame fields")
+    }
+
     private func makeVideoSession(
         hostPort: UInt16,
         streamId: UInt32,
@@ -285,4 +430,9 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         wait(for: [endedExp], timeout: 2.0)
         XCTAssertEqual(endLock.get(), .takenOver)
     }
+}
+
+private final class NoopLiveRouteMonitor: ScreenOutputRouteMonitoring {
+    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
+    func stop() {}
 }

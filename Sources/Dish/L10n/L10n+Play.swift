@@ -167,6 +167,10 @@ extension L10n {
         catalog.text("Sound with the screen")
     }
 
+    var closeApp: String {
+        catalog.text("Close app")
+    }
+
     // MARK: - Dialogs, notes, toasts & Now Playing
 
     func closeAppTitle(_ appName: String) -> String {

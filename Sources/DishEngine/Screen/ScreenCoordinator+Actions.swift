@@ -15,6 +15,8 @@ package extension ScreenCoordinator {
     internal func refresh(connectionId id: String) async {
         guard let reply = await wifi.fetchScreenState(for: id) else { return }
         if reply.httpStatus == 403 {
+            wifi.store.markScreenRevoked(for: id)
+            refreshRememberedGrants()
             if let conn = wifi.connections[id] {
                 syncAccess(for: id, conn: conn)
             }
@@ -131,16 +133,43 @@ package extension ScreenCoordinator {
 
     /// Politely ask a running app on the PC to close (`DELETE /api/screen/apps/{id}`).
     func closeApp(connectionId id: String, appId: String, appName: String) async {
-        closingStartedAt[id] = (appId, appName, Date())
+        closingTrackers[id] = ClosingAppTracker(appId: appId, appName: appName, sawClosingTrue: false, deleteCompleted: false)
+        stillRunningTimers.removeValue(forKey: id)
         if var snap = snapshots[id] {
             snap.closingAppId = appId
             snap.stillRunningAppName = nil
             snapshots[id] = snap
         }
         updatePlayWindowAndMenuBar()
-        guard let reply = await wifi.closeScreenApp(for: id, appId: appId) else { return }
+        guard let reply = await wifi.closeScreenApp(for: id, appId: appId) else {
+            closingTrackers.removeValue(forKey: id)
+            if var snap = snapshots[id] {
+                snap.closingAppId = nil
+                snapshots[id] = snap
+            }
+            updatePlayWindowAndMenuBar()
+            return
+        }
+        if var tracker = closingTrackers[id], tracker.appId == appId {
+            tracker.deleteCompleted = true
+            closingTrackers[id] = tracker
+        }
         if let state = reply.state {
             await applyState(state, for: id)
+        } else {
+            closingTrackers.removeValue(forKey: id)
+            if var snap = snapshots[id] {
+                snap.closingAppId = nil
+                snapshots[id] = snap
+            }
+            if reply.httpStatus == 403 {
+                wifi.store.markScreenRevoked(for: id)
+                refreshRememberedGrants()
+                if let conn = wifi.connections[id] {
+                    syncAccess(for: id, conn: conn)
+                }
+            }
+            updatePlayWindowAndMenuBar()
         }
     }
 
@@ -192,8 +221,12 @@ package extension ScreenCoordinator {
     func setAppActive(_ active: Bool) {
         isAppActive = active
         if active, let toast = pendingSoundEndedToast {
+            let expired = pendingSoundEndedToastAt.map { Date().timeIntervalSince($0) >= 600 } ?? false
             pendingSoundEndedToast = nil
-            onSoundEndedToast?(toast)
+            pendingSoundEndedToastAt = nil
+            if !expired {
+                onSoundEndedToast?(toast)
+            }
         }
     }
 
@@ -225,38 +258,64 @@ package extension ScreenCoordinator {
         }
     }
 
-    /// Quitting Dish stops any active picture or sound held by this Mac.
-    func stopAllForQuit() {
-        let activeId = activeMediaConnectionId
-        let activeState = activeId.flatMap { snapshots[$0]?.state }
+    /// True when quitting Dish requires flushing a `POST /api/screen` stop delta.
+    var hasActiveScreenToFlushOnQuit: Bool {
+        quitStopDelta() != nil
+    }
+
+    /// Quitting Dish stops any active picture or sound held by this Mac and awaits
+    /// the `POST /api/screen` write so Satellite learns before the process exits.
+    func flushStopForQuit() async {
+        let pending = quitStopDelta()
         stopMediaSession(closeSocket: true)
         displayWake.release()
         nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
-        guard let activeId, let activeState else { return }
+        guard let pending else { return }
+        _ = await wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
+    }
+
+    /// Synchronous fallback for `willTerminate` when `flushStopForQuit()` did not run.
+    func stopAllForQuit() {
+        let pending = quitStopDelta()
+        stopMediaSession(closeSocket: true)
+        displayWake.release()
+        nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
+        guard let pending else { return }
+        Task { @MainActor [weak self] in
+            _ = await self?.wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
+        }
+    }
+
+    private func quitStopDelta() -> (connectionId: String, delta: ScreenWriteDelta)? {
+        guard let activeId = activeMediaConnectionId,
+              let activeState = snapshots[activeId]?.state else
+        {
+            return nil
+        }
         let clearVideo = activeState.video == .selfDevice
         let clearAudio = activeState.audio.on == .selfDevice && activeState.audio.route == .device
-        guard clearVideo || clearAudio else { return }
-        let delta = ScreenWriteDelta(video: clearVideo ? "none" : nil, audio: clearAudio ? "none" : nil)
-        Task { @MainActor [weak self] in
-            _ = await self?.wifi.writeScreenDelta(for: activeId, delta: delta)
-        }
+        guard clearVideo || clearAudio else { return nil }
+        return (activeId, ScreenWriteDelta(video: clearVideo ? "none" : nil, audio: clearAudio ? "none" : nil))
     }
 
     // MARK: - Internal convergence
 
     private func sendWrite(connectionId id: String, delta: ScreenWriteDelta, openPlayWindowOnSelfVideo: Bool) async {
-        writeInFlightIds.insert(id)
-        defer { writeInFlightIds.remove(id) }
+        writeInFlightCount[id, default: 0] += 1
+        defer {
+            let remaining = (writeInFlightCount[id] ?? 1) - 1
+            writeInFlightCount[id] = remaining > 0 ? remaining : nil
+        }
         guard let reply = await wifi.writeScreenDelta(for: id, delta: delta) else {
             recordLocalEnding(.connectionLost, for: id)
             return
         }
         if reply.httpStatus == 200, let state = reply.state {
-            if var snap = snapshots[id] {
-                snap.couldntPlaySound = false
-                snapshots[id] = snap
-            }
+            let soundSupported = snapshots[id]?.access.hostSoundSupported ?? true
+            let requestedSound = delta.audio == "self" || delta.audio == "picture"
+            let silentSound = soundSupported && requestedSound && state.app != nil && state.audio.on == .none
             await applyState(state, for: id)
+            updateCouldntPlaySound(for: id, failed: silentSound, videoHere: state.video == .selfDevice)
             if openPlayWindowOnSelfVideo,
                state.video == .selfDevice,
                ScreenDecisions.offerMatchesViewer(state.stream, viewerTagHex: viewerTagHex)
@@ -265,25 +324,48 @@ package extension ScreenCoordinator {
                 playWindowOpenConnectionId = id
                 onOpenPlayWindow?()
             }
+            updatePlayWindowAndMenuBar()
             return
         }
         handleWriteError(reply, for: id, delta: delta)
+    }
+
+    private func updateCouldntPlaySound(for id: String, failed: Bool, videoHere: Bool) {
+        if failed {
+            couldntPlaySoundTimers[id] = Date()
+            var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
+            snap.couldntPlaySound = true
+            snapshots[id] = snap
+            if !videoHere {
+                deliverSoundEndedToast(.couldntPlaySound)
+            }
+        } else {
+            couldntPlaySoundTimers.removeValue(forKey: id)
+            if var snap = snapshots[id], snap.couldntPlaySound {
+                snap.couldntPlaySound = false
+                snapshots[id] = snap
+            }
+        }
     }
 
     private func handleWriteError(_ reply: ScreenStateReply, for id: String, delta: ScreenWriteDelta) {
         switch (reply.httpStatus, reply.error) {
         case (404, "unknownApp"):
             recordLocalEnding(.couldntStart, for: id)
+        case (404, "unknownTarget"):
+            if let targetId = delta.video, var snap = snapshots[id] {
+                snap.targets.removeAll { $0.id == targetId }
+                snapshots[id] = snap
+            }
         case (422, "nothingPlayable"):
             if delta.audio == "self", delta.video == nil {
-                var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
-                snap.couldntPlaySound = true
-                snapshots[id] = snap
-                deliverSoundEndedToast(.couldntPlaySound)
+                updateCouldntPlaySound(for: id, failed: true, videoHere: false)
             } else {
                 recordLocalEnding(.couldntShowScreen, for: id)
             }
         case (403, _):
+            wifi.store.markScreenRevoked(for: id)
+            refreshRememberedGrants()
             if let conn = wifi.connections[id] {
                 syncAccess(for: id, conn: conn)
             }
@@ -296,21 +378,16 @@ package extension ScreenCoordinator {
     }
 
     internal func applyState(_ state: ScreenStateResponse, for id: String) async {
+        if let lastEpoch = lastAppliedScreenEpoch[id], state.epoch < lastEpoch {
+            return
+        }
+        lastAppliedScreenEpoch[id] = state.epoch
         var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
         snap.state = state
         if let conn = wifi.connections[id] {
             snap.access = conn.screenAccess
         }
-        if let activeClosing = closingStartedAt[id] {
-            let app = state.apps.first(where: { $0.id == activeClosing.appId })
-            if app?.running == false {
-                closingStartedAt.removeValue(forKey: id)
-                snap.closingAppId = nil
-                snap.stillRunningAppName = nil
-            } else if app?.closing == true {
-                snap.closingAppId = activeClosing.appId
-            }
-        }
+        reconcileClosingTracker(state: state, for: id, into: &snap)
         if state.video == .selfDevice || state.audio.on == .selfDevice {
             snap.localEnding = nil
             localEndingTimers.removeValue(forKey: id)
@@ -319,11 +396,13 @@ package extension ScreenCoordinator {
         wifi.store.rememberScreenApps(state.apps, for: id)
         refreshRememberedGrants()
 
-        // Orphaned self-viewing cleanup (only when no write of ours is in flight).
-        if !writeInFlightIds.contains(id),
+        // Orphaned self-viewing cleanup (once per epoch, only when no write is in flight).
+        if writeInFlightCount[id, default: 0] == 0,
+           lastOrphanCleanupEpoch[id] != state.epoch,
            ScreenDecisions.isOrphanedSelfViewing(state: state, heldViewerTagHex: viewerTagHex),
            let cleanup = ScreenDecisions.orphanCleanupDelta(state: state)
         {
+            lastOrphanCleanupEpoch[id] = state.epoch
             Task { @MainActor [weak self] in
                 await self?.sendWrite(connectionId: id, delta: cleanup, openPlayWindowOnSelfVideo: false)
             }
@@ -336,6 +415,32 @@ package extension ScreenCoordinator {
         updatePlayWindowAndMenuBar()
     }
 
+    private func reconcileClosingTracker(state: ScreenStateResponse, for id: String, into snap: inout PcScreenSnapshot) {
+        guard var tracker = closingTrackers[id] else { return }
+        let app = state.apps.first(where: { $0.id == tracker.appId })
+        if app?.closing == true {
+            tracker.sawClosingTrue = true
+            closingTrackers[id] = tracker
+            snap.closingAppId = tracker.appId
+            return
+        }
+        guard tracker.sawClosingTrue || tracker.deleteCompleted else {
+            snap.closingAppId = tracker.appId
+            return
+        }
+        if app == nil || app?.running == false {
+            closingTrackers.removeValue(forKey: id)
+            stillRunningTimers.removeValue(forKey: id)
+            snap.closingAppId = nil
+            snap.stillRunningAppName = nil
+        } else {
+            closingTrackers.removeValue(forKey: id)
+            snap.closingAppId = nil
+            snap.stillRunningAppName = tracker.appName
+            stillRunningTimers[id] = Date()
+        }
+    }
+
     private func handleSoundEndingNotice(state: ScreenStateResponse, for id: String) {
         guard let ended = state.ended, ended.what == .sound, lastNotifiedEndedEpoch[id] != ended.epoch else { return }
         lastNotifiedEndedEpoch[id] = ended.epoch
@@ -343,11 +448,12 @@ package extension ScreenCoordinator {
         deliverSoundEndedToast(msg)
     }
 
-    private func deliverSoundEndedToast(_ message: SoundEndedMessage) {
+    internal func deliverSoundEndedToast(_ message: SoundEndedMessage) {
         if isAppActive {
             onSoundEndedToast?(message)
         } else {
             pendingSoundEndedToast = message
+            pendingSoundEndedToastAt = Date()
         }
     }
 

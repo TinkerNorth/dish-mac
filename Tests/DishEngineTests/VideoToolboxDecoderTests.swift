@@ -208,6 +208,68 @@ final class VideoToolboxDecoderTests: XCTestCase {
         try verifyCodec(.hevc)
     }
 
+    func testDecodeCompletionRingHandlesConcurrentMultiProducerStress() {
+        let ring = DecodeCompletionRing()
+        let producerCount = 4
+        let itemsPerProducer = 500
+        let pushedCount = AtomicCounter()
+        let poppedCount = AtomicCounter()
+        let producersDone = AtomicBool(false)
+
+        let consumerDone = expectation(description: "consumer drained all events")
+        DispatchQueue.global(qos: .userInteractive).async {
+            while !producersDone.get() || poppedCount.current() < pushedCount.current() {
+                if ring.pop() != nil {
+                    poppedCount.increment()
+                } else {
+                    Thread.sleep(forTimeInterval: 0.0002)
+                }
+            }
+            consumerDone.fulfill()
+        }
+
+        let group = DispatchGroup()
+        for producer in 0 ..< producerCount {
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                defer { group.leave() }
+                Self.pushStressBatch(ring: ring, producer: producer, count: itemsPerProducer, pushedCount: pushedCount)
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 5.0), .success)
+        producersDone.set(true)
+        wait(for: [consumerDone], timeout: 5.0)
+        XCTAssertEqual(pushedCount.current(), UInt64(producerCount * itemsPerProducer))
+        XCTAssertEqual(poppedCount.current(), UInt64(producerCount * itemsPerProducer))
+    }
+
+    private static func pushStressBatch(ring: DecodeCompletionRing, producer: Int, count: Int, pushedCount: AtomicCounter) {
+        for idx in 0 ..< count {
+            let event: DecodeCompletionEvent = (idx % 3 == 0)
+                ? .failed(generation: Int64(producer))
+                : .decoded(
+                    frame: UInt32(idx + 1),
+                    completeAtUs: UInt64(idx),
+                    outputAtUs: UInt64(idx + 10),
+                    sendTimeUs: UInt32(idx),
+                    captureAgeUs: 100,
+                    width: 320,
+                    height: 180
+                )
+            while !ring.push(event) {
+                Thread.sleep(forTimeInterval: 0.0001)
+            }
+            pushedCount.increment()
+        }
+    }
+
+    func testScreenAudioOutputUnitClampsFrameCountToBufferSize() {
+        XCTAssertEqual(ScreenAudioOutputUnit.clampedFrameCount(requested: 240, dataByteSize: 240 * 8, channels: 2), 240)
+        XCTAssertEqual(ScreenAudioOutputUnit.clampedFrameCount(requested: 240, dataByteSize: 100 * 8, channels: 2), 100)
+        XCTAssertEqual(ScreenAudioOutputUnit.clampedFrameCount(requested: 240, dataByteSize: 4, channels: 2), 0)
+        XCTAssertEqual(ScreenAudioOutputUnit.clampedFrameCount(requested: 240, dataByteSize: 0, channels: 2), 0)
+    }
+
     private func verifyCodec(_ codec: ScreenVideoCodec) throws {
         let frames = try AnnexBTestEncoder.encodeFrames(codec: codec, width: 320, height: 180, count: 3)
         XCTAssertEqual(frames.count, 3)
@@ -240,7 +302,7 @@ final class VideoToolboxDecoderTests: XCTestCase {
         var decoded: [UInt32] = []
         while decoded.count < count, Date() < deadline {
             while let event = completions.pop() {
-                if case let .decoded(frame, _, _, width, height) = event {
+                if case let .decoded(frame, _, _, _, _, width, height) = event {
                     XCTAssertEqual(width, 320)
                     XCTAssertEqual(height, 180)
                     decoded.append(frame)

@@ -20,6 +20,13 @@ private struct PictureQuadUniforms {
     var scaleY: Float
 }
 
+private struct BoundNV12Textures {
+    let luma: MTLTexture
+    let chroma: MTLTexture
+    let lumaRef: CVMetalTexture
+    let chromaRef: CVMetalTexture
+}
+
 /// Zero-copy NV12 -> BGRA8 Metal renderer bound to one `CAMetalLayer`.
 /// Owned by `@MainActor PictureMetalHostView` and driven on the `.main` RunLoop.
 final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
@@ -153,6 +160,18 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
     }
 
     func metalDisplayLink(_: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+        if let fresh = mailbox.takeLatest() {
+            currentFrame = fresh
+            needsRedraw = true
+        }
+        if let layerSize = metalLayer?.drawableSize,
+           layerSize.width > 0,
+           layerSize.height > 0,
+           layerSize != lastDrawnDrawableSize
+        {
+            needsRedraw = true
+        }
+        guard needsRedraw else { return }
         render(drawable: update.drawable)
     }
 
@@ -162,17 +181,9 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
     }
 
     private func render(drawable: CAMetalDrawable) {
-        if let fresh = mailbox.takeLatest() {
-            currentFrame = fresh
-            needsRedraw = true
-        }
         let drawableSize = CGSize(width: drawable.texture.width, height: drawable.texture.height)
         guard drawableSize.width > 0, drawableSize.height > 0 else { return }
-        if drawableSize != lastDrawnDrawableSize {
-            lastDrawnDrawableSize = drawableSize
-            needsRedraw = true
-        }
-        guard needsRedraw else { return }
+        lastDrawnDrawableSize = drawableSize
         needsRedraw = false
 
         guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
@@ -182,10 +193,12 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
 
+        var boundFrame: (frame: ScreenDecodedFrame, bound: BoundNV12Textures)?
         if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) {
             if let frame = currentFrame,
-               let (yTex, cbcrTex) = makeTextures(from: frame.pixelBuffer)
+               let bound = makeTextures(from: frame.pixelBuffer)
             {
+                boundFrame = (frame, bound)
                 var uniforms = aspectFitUniforms(
                     videoWidth: frame.width,
                     videoHeight: frame.height,
@@ -194,17 +207,39 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
                 )
                 encoder.setRenderPipelineState(pipeline)
                 encoder.setVertexBytes(&uniforms, length: MemoryLayout<PictureQuadUniforms>.stride, index: 0)
-                encoder.setFragmentTexture(yTex, index: 0)
-                encoder.setFragmentTexture(cbcrTex, index: 1)
+                encoder.setFragmentTexture(bound.luma, index: 0)
+                encoder.setFragmentTexture(bound.chroma, index: 1)
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
             encoder.endEncoding()
         }
+        if let boundFrame {
+            retainTexturesUntilCompletion(commandBuffer: commandBuffer, frame: boundFrame.frame, bound: boundFrame.bound)
+        }
         commandBuffer.present(drawable)
         commandBuffer.commit()
+        CVMetalTextureCacheFlush(textureCache, 0)
     }
 
-    private func makeTextures(from pixelBuffer: CVPixelBuffer) -> (MTLTexture, MTLTexture)? {
+    private func retainTexturesUntilCompletion(
+        commandBuffer: MTLCommandBuffer,
+        frame: ScreenDecodedFrame,
+        bound: BoundNV12Textures
+    ) {
+        let lumaBits = Int(bitPattern: Unmanaged<AnyObject>.passRetained(bound.lumaRef).toOpaque())
+        let chromaBits = Int(bitPattern: Unmanaged<AnyObject>.passRetained(bound.chromaRef).toOpaque())
+        commandBuffer.addCompletedHandler { _ in
+            _ = frame
+            if let ptr = UnsafeRawPointer(bitPattern: lumaBits) {
+                Unmanaged<AnyObject>.fromOpaque(ptr).release()
+            }
+            if let ptr = UnsafeRawPointer(bitPattern: chromaBits) {
+                Unmanaged<AnyObject>.fromOpaque(ptr).release()
+            }
+        }
+    }
+
+    private func makeTextures(from pixelBuffer: CVPixelBuffer) -> BoundNV12Textures? {
         let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
         let height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
         let chromaWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 1)
@@ -244,7 +279,7 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         {
             return nil
         }
-        return (lumaTex, chromaTex)
+        return BoundNV12Textures(luma: lumaTex, chroma: chromaTex, lumaRef: lumaRef, chromaRef: chromaRef)
     }
 
     private func aspectFitUniforms(

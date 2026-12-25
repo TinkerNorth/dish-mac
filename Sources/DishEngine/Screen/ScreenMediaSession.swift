@@ -52,9 +52,19 @@ package struct ScreenMediaTelemetry: Equatable, Sendable {
 struct ScreenMediaCallbacks: Sendable {
     var onEnded: @Sendable (ScreenEndReason) -> Void = { _ in }
     var onNeedsRestRefresh: @Sendable () -> Void = {}
-    var onFrameChanged: @Sendable () -> Void = {}
     var onAudioOutputLost: @Sendable () -> Void = {}
     var onFatalDecoderError: @Sendable () -> Void = {}
+}
+
+/// Desired live track configuration posted from `@MainActor` to `ThreadRole.mediaReceive`.
+final class MediaTrackConfig: Sendable {
+    let video: ScreenVideoStreamSpec?
+    let audioEnabled: Bool
+
+    init(video: ScreenVideoStreamSpec?, audioEnabled: Bool) {
+        self.video = video
+        self.audioEnabled = audioEnabled
+    }
 }
 
 /// One active protocol-6 media-lane stream over an existing bound `MediaUdpSocket`.
@@ -69,18 +79,17 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     let hostToClientKey: SymmetricKey
     let aead: MediaAead
     let reportEveryFrames: Int
-    let frameIntervalUs: UInt64
-    let hasVideo: Bool
+    let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
+    let audioPlayerFactory: @Sendable () -> ScreenAudioPlayer
 
     let completions = DecodeCompletionRing()
-    var videoDecoder: VideoToolboxDecoder?
-    var audioPlayer: ScreenAudioPlayer?
+    let trackConfigMailbox = Mailbox<MediaTrackConfig>()
 
     // Atomic state read off-thread by `@MainActor` (zero locks).
     let activeFlag = AtomicBool(false)
     let endedNotified = AtomicBool(false)
-    let audioEnabledFlag = AtomicBool(false)
+    let hasVideoFlag: AtomicBool
     let widthWord = AtomicWord.allocate(0)
     let heightWord = AtomicWord.allocate(0)
     let fpsWord = AtomicWord.allocate(0)
@@ -91,8 +100,15 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     let acceptedDatagramsWord = AtomicWord.allocate(0)
     let reportsSentWord = AtomicWord.allocate(0)
 
-    // Protocol state owned EXCLUSIVELY by `ThreadRole.mediaReceive`.
+    // Protocol & codec state owned EXCLUSIVELY by `ThreadRole.mediaReceive`
+    // while active (and by caller before `start()` / after `socket.stopLoop()`).
     let createdAtUs: UInt64
+    var videoDecoder: VideoToolboxDecoder?
+    var audioPlayer: ScreenAudioPlayer?
+    var currentVideoSpec: ScreenVideoStreamSpec?
+    var hasVideoOnLoop: Bool
+    var audioActiveOnLoop: Bool
+    var frameIntervalUs: UInt64
     var sendPacketNumber: UInt64 = 0
     var pingSeq: UInt32 = 0
     var lastPingSentUs: UInt64 = 0
@@ -115,6 +131,10 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     var fpsWindowFrames = 0
     var consecutiveDecodeFailures = 0
 
+    var hasVideo: Bool {
+        hasVideoFlag.get()
+    }
+
     init?(
         offer: ScreenStreamOffer,
         hostAddress: String,
@@ -122,7 +142,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         viewerSalt: Data,
         socket: MediaUdpSocket,
         frameMailbox: ScreenFrameMailbox = ScreenFrameMailbox(),
-        audioPlayer: ScreenAudioPlayer? = nil,
+        audioPlayerFactory: @escaping @Sendable () -> ScreenAudioPlayer = { ScreenAudioPlayer() },
         callbacks: ScreenMediaCallbacks = ScreenMediaCallbacks()
     ) {
         guard let dest = MediaUdpSocket.resolveIPv4(host: hostAddress, port: offer.port),
@@ -145,12 +165,17 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         )
         aead = offer.aead
         reportEveryFrames = max(1, offer.reportEveryFrames)
+        maxFrameBytes = offer.maxFrameBytes
+        currentVideoSpec = offer.video
+        hasVideoOnLoop = offer.video != nil
+        hasVideoFlag = AtomicBool(offer.video != nil)
+        audioActiveOnLoop = offer.audio != nil
         frameIntervalUs = UInt64(1_000_000 / max(1, offer.video?.fps ?? 60))
-        hasVideo = offer.video != nil
+        self.audioPlayerFactory = audioPlayerFactory
         self.callbacks = callbacks
         createdAtUs = MediaUdpSocket.monotonicNowUs()
         frameStore = FrameStore(maxFrameBytes: offer.maxFrameBytes)
-        configureCodecs(offer: offer, socket: socket, audioPlayer: audioPlayer)
+        configureCodecs(offer: offer, socket: socket)
     }
 
     private static func deriveKeyPair(
@@ -177,7 +202,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         )
     }
 
-    private func configureCodecs(offer: ScreenStreamOffer, socket: MediaUdpSocket, audioPlayer: ScreenAudioPlayer?) {
+    private func configureCodecs(offer: ScreenStreamOffer, socket: MediaUdpSocket) {
         if let video = offer.video {
             widthWord.store(Int64(video.width))
             heightWord.store(Int64(video.height))
@@ -190,8 +215,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             )
         }
         if offer.audio != nil {
-            self.audioPlayer = audioPlayer ?? ScreenAudioPlayer()
-            audioEnabledFlag.set(true)
+            audioPlayer = audioPlayerFactory()
         }
     }
 
@@ -207,32 +231,27 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     func start() {
         guard !activeFlag.getAndSet(true) else { return }
-        if audioEnabledFlag.get() {
-            let onLost = callbacks.onAudioOutputLost
-            _ = audioPlayer?.start(onOutputLost: onLost)
+        if audioActiveOnLoop {
+            audioActiveOnLoop = audioPlayer?.start(onOutputLost: callbacks.onAudioOutputLost) ?? false
         }
         socket.start(delegate: self)
         socket.wake()
     }
 
-    func setAudioActive(_ enabled: Bool, audioFactory: () -> ScreenAudioPlayer = { ScreenAudioPlayer() }) {
-        let wasEnabled = audioEnabledFlag.getAndSet(enabled)
-        guard enabled != wasEnabled else { return }
-        if enabled {
-            let player = audioPlayer ?? audioFactory()
-            audioPlayer = player
-            let onLost = callbacks.onAudioOutputLost
-            _ = player.start(onOutputLost: onLost)
-        } else {
-            audioPlayer?.stop()
-        }
+    /// Lock-free track reconfiguration for a live `keep` stream (gaining/losing video or audio).
+    func updateTracks(video: ScreenVideoStreamSpec?, audioEnabled: Bool) {
+        hasVideoFlag.set(video != nil)
+        trackConfigMailbox.post(MediaTrackConfig(video: video, audioEnabled: audioEnabled))
+        socket.wake()
     }
 
     func stop() {
         guard activeFlag.getAndSet(false) else { return }
         socket.stopLoop()
+        audioActiveOnLoop = false
         audioPlayer?.stop()
         videoDecoder?.invalidate()
+        videoDecoder = nil
         frameMailbox.clear()
     }
 
@@ -253,8 +272,13 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     // MARK: - MediaSocketDelegate (runs exclusively on `ThreadRole.mediaReceive`)
 
+    func mediaSocketPollTimeoutMs() -> Int32 {
+        (hasVideoOnLoop && frameStore.hasUnreportedOverdueFrame) ? 1 : MediaUdpSocket.defaultPollIntervalMs
+    }
+
     func mediaSocketDidReceive(_ datagram: UnsafeRawBufferPointer, nowUs: UInt64) {
         guard activeFlag.get() else { return }
+        processPendingTrackConfig()
         guard let header = MediaCrypto.parseHeader(datagram),
               header.streamId == streamId,
               replay.shouldAccept(header.packetNumber),
@@ -279,6 +303,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     func mediaSocketDidTick(nowUs: UInt64) {
         guard activeFlag.get() else { return }
+        processPendingTrackConfig()
         let streamNowUs = nowUs &- createdAtUs
         drainDecodeCompletions(nowUs: nowUs, streamNowUs: streamNowUs)
         checkDecoderStall(streamNowUs: streamNowUs)

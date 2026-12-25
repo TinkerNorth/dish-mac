@@ -66,6 +66,9 @@ public struct FrameStoreStep: Equatable, Sendable {
 
 /// Pure frame reassembly store implementing contract Rules 1 through 5.
 public struct FrameStore: Sendable {
+    private static let maxBufferedFrames = 64
+    private static let submittedRetentionWindow: UInt32 = 256
+
     private let maxFrameBytes: Int
     var frames: [UInt32: PartialVideoFrame] = [:]
     var submittedFrames: Set<UInt32> = []
@@ -87,11 +90,7 @@ public struct FrameStore: Sendable {
 
     /// Feed one authenticated `VIDEO` packet at monotonic client stream time `arrivalUs`.
     public mutating func ingestVideo(_ packet: ScreenVideoPacket, arrivalUs: UInt64) -> FrameStoreStep {
-        guard packet.frame >= 1,
-              Int(packet.frameBytes) >= 1,
-              Int(packet.frameBytes) <= maxFrameBytes,
-              let plan = ShardPlan(frameBytes: Int(packet.frameBytes), dataShards: Int(packet.dataShards)) else
-        {
+        guard let plan = validatedPlan(for: packet) else {
             return FrameStoreStep()
         }
         if packet.frame > highestFrame {
@@ -101,13 +100,12 @@ public struct FrameStore: Sendable {
         guard packet.frame >= nextExpectedFrame else {
             return FrameStoreStep(newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
         }
+        let existed = frames[packet.frame] != nil
         var partial = frames[packet.frame] ?? makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
-        guard partial.plan == plan, partial.refFrame == packet.refFrame else {
-            return FrameStoreStep()
-        }
-        let inserted = partial.insertShard(Int(packet.shard), payload: packet.payload)
-        guard inserted else {
-            frames[packet.frame] = partial
+        guard partial.insertShard(Int(packet.shard), payload: packet.payload) else {
+            if existed {
+                frames[packet.frame] = partial
+            }
             return FrameStoreStep(newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
         }
         var completedCount = 0
@@ -115,9 +113,38 @@ public struct FrameStore: Sendable {
             completedCount = 1
             recordTiming(partial: partial, completeArrivalUs: arrivalUs)
         }
+        if !existed, frames.count >= Self.maxBufferedFrames {
+            evictOldestBufferedFrame()
+        }
         frames[packet.frame] = partial
         let ready = drainDecodable()
         return FrameStoreStep(readyFrames: ready, completedCount: completedCount, newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
+    }
+
+    private func validatedPlan(for packet: ScreenVideoPacket) -> ShardPlan? {
+        guard packet.frame >= 1,
+              Int(packet.frameBytes) >= 1,
+              Int(packet.frameBytes) <= maxFrameBytes,
+              let plan = ShardPlan(frameBytes: Int(packet.frameBytes), dataShards: Int(packet.dataShards)),
+              plan.isValidShard(Int(packet.shard), payloadBytes: packet.payload.count) else
+        {
+            return nil
+        }
+        let isKeyframe = packet.flags.contains(.keyframe)
+        if let existing = frames[packet.frame] {
+            guard existing.plan == plan,
+                  existing.refFrame == packet.refFrame,
+                  existing.isKeyframe == isKeyframe else
+            {
+                return nil
+            }
+        } else if packet.frame >= nextExpectedFrame,
+                  !isKeyframe,
+                  packet.frame >= nextExpectedFrame &+ UInt32(Self.maxBufferedFrames)
+        {
+            return nil
+        }
+        return plan
     }
 
     /// Feed an `IDLE` notice: marks any incomplete/unseen frames `<= newestFrame` overdue.
@@ -129,6 +156,27 @@ public struct FrameStore: Sendable {
             markFramesOverdueUpTo(packet.newestFrame, nowUs: arrivalUs)
         }
         return FrameStoreStep(newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
+    }
+
+    /// True when an overdue incomplete or unseen frame has not yet been reported as a late gap.
+    public var hasUnreportedOverdueFrame: Bool {
+        guard highestFrame >= nextExpectedFrame else { return false }
+        let limit = min(highestFrame, nextExpectedFrame &+ 64)
+        var frame = nextExpectedFrame
+        while frame <= limit {
+            if let partial = frames[frame] {
+                if !partial.isComplete, partial.overdueSinceUs != nil {
+                    return lastReportedGapFrame != frame
+                }
+            } else if unseenOverdueSinceUs[frame] != nil {
+                return lastReportedGapFrame != frame
+            }
+            if frame == UInt32.max {
+                break
+            }
+            frame &+= 1
+        }
+        return false
     }
 
     /// Periodic poll at `nowUs` to detect when an overdue frame crosses the 1,000 µs late threshold.
@@ -188,6 +236,7 @@ public struct FrameStore: Sendable {
                 ackMask |= (1 << (diff &- 1))
             }
         }
+        pruneSubmittedFrames()
     }
 
     /// Decoder error or restart (Rule 5 & Rule 7): forget decoder reference state
@@ -382,6 +431,22 @@ private extension FrameStore {
         for key in unseenOverdueSinceUs.keys where key <= frame {
             unseenOverdueSinceUs.removeValue(forKey: key)
         }
+    }
+
+    mutating func evictOldestBufferedFrame() {
+        if let oldest = frames.keys.min() {
+            frames.removeValue(forKey: oldest)
+        }
+    }
+
+    mutating func pruneSubmittedFrames() {
+        guard ackFrame > Self.submittedRetentionWindow,
+              submittedFrames.count > Int(Self.submittedRetentionWindow) else
+        {
+            return
+        }
+        let floor = ackFrame &- Self.submittedRetentionWindow
+        submittedFrames = submittedFrames.filter { $0 >= floor }
     }
 
     mutating func recordTiming(partial: PartialVideoFrame, completeArrivalUs: UInt64) {

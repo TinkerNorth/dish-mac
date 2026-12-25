@@ -28,6 +28,7 @@ public struct DecoderLoad: Equatable, Sendable {
     public private(set) var minHoldIsGuess = false
     public private(set) var isBehind = false
 
+    private var preGuessMinHold: Int?
     private var submittedSinceLastOutput = false
     private var behindSinceUs: UInt64 = 0
     private var lastOutputTimeUs: UInt64 = 0
@@ -69,14 +70,17 @@ public struct DecoderLoad: Equatable, Sendable {
             hasOutput = true
             minHold = inFlight
             minHoldIsGuess = false
+            preGuessMinHold = nil
         } else {
             if minHoldIsGuess, !submittedSinceLastOutput {
                 // Output returned while nothing new entered: it was slow, not holding back.
-                minHold = inFlight
+                minHold = min(preGuessMinHold ?? inFlight, inFlight)
                 minHoldIsGuess = false
+                preGuessMinHold = nil
             } else if inFlight < minHold {
                 minHold = inFlight
                 minHoldIsGuess = false
+                preGuessMinHold = nil
             }
             if prevOutputHadWaiting, nowUs >= lastOutputTimeUs {
                 samples.append(DecodeSample(timeUs: nowUs, durationUs: nowUs &- lastOutputTimeUs))
@@ -115,8 +119,10 @@ public struct DecoderLoad: Equatable, Sendable {
         if isBehind {
             let silenceAnchor = max(behindSinceUs, lastOutputTimeUs)
             if nowUs >= silenceAnchor, (nowUs &- silenceAnchor) >= ScreenMediaConstants.behindGuessTimeoutUs {
+                preGuessMinHold = minHold
                 minHold = inFlight
                 minHoldIsGuess = true
+                submittedSinceLastOutput = false
                 isBehind = false
                 return .behindChanged(false)
             }

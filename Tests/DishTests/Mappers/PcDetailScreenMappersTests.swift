@@ -61,6 +61,37 @@ final class PcDetailScreenMappersTests: XCTestCase {
         XCTAssertEqual(screen.screenRowHint, "Turn on “Allow screen and sound” in Satellite on the PC.")
     }
 
+    func testUnsupportedScreenShowsScreenNotSupportedWithoutDenyReasonAndSoundAlwaysOffersWithScreen() throws {
+        let unsupported = ScreenAccessFacts(
+            hostScreenPresent: true,
+            hostScreenSupported: false,
+            hostScreenAvailable: false,
+            hostSoundSupported: true,
+            hostSoundAvailable: true,
+            screenGranted: false,
+            screenDenyReason: nil
+        )
+        let unsupportedScreen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: unsupported),
+            remembered: nil,
+            isPlayWindowOpen: false,
+            heldViewerTagHex: nil
+        ))
+        XCTAssertEqual(unsupportedScreen.screenRowValue, "Screen not supported")
+        XCTAssertEqual(unsupportedScreen.screenRowHint, "Open Settings in Satellite on the PC to see why.")
+
+        let idleState = ScreenStateResponse(video: .none, audio: ScreenAudioState(on: .none, route: .picture))
+        let idleScreen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: grantedAccess, state: idleState),
+            remembered: nil,
+            isPlayWindowOpen: false,
+            heldViewerTagHex: nil
+        ))
+        XCTAssertEqual(idleScreen.sound?.showsWithScreen, true, "With the screen must always be offered")
+    }
+
     func testRunningNonDesktopAppCloseConfirmationWarnsWhenCurrentApp() throws {
         let state = ScreenStateResponse(
             apps: [
@@ -90,6 +121,7 @@ final class PcDetailScreenMappersTests: XCTestCase {
         XCTAssertFalse(screen.apps[0].canClose, "Desktop is never closeable")
         XCTAssertTrue(screen.apps[1].canClose)
         XCTAssertTrue(screen.apps[1].isSelected)
+        XCTAssertEqual(screen.apps[1].closeConfirm.confirm, "Close app")
         XCTAssertTrue(screen.apps[1].closeConfirm.message.contains("The picture stops on every device when it has closed."))
         XCTAssertTrue(screen.apps[2].canClose)
         XCTAssertFalse(screen.apps[2].closeConfirm.message.contains("The picture stops on every device when it has closed."))

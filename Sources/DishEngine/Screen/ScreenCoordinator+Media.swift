@@ -9,6 +9,93 @@ import Foundation
 
 extension ScreenCoordinator {
 
+    // MARK: - Connection link & grant edge handling
+
+    func handleConnectionObserved(id: String, conn: WifiConnection) {
+        syncAccess(for: id, conn: conn)
+        refreshRememberedGrants()
+        if conn.screenAccess.screenGranted {
+            sessionVisiblePlayIds.insert(id)
+        }
+        let previous = observedConnections[id]
+        let current = ObservedConnectionState(state: conn.state, screenGranted: conn.screenAccess.screenGranted)
+        guard current != previous else { return }
+        observedConnections[id] = current
+
+        let wasLiveSession = previous?.state == .live || previous?.state == .faltering
+        let isLiveSession = current.state == .live || current.state == .faltering
+
+        if current.state == .live, current.screenGranted, !(previous?.state == .live && previous?.screenGranted == true) {
+            Task { @MainActor [weak self] in
+                await self?.handleEnteredLiveGranted(connectionId: id)
+            }
+        } else if wasLiveSession, !isLiveSession {
+            handleLeftLiveSession(connectionId: id)
+        } else if !current.screenGranted, previous?.screenGranted == true {
+            handleGrantRevoked(connectionId: id)
+        } else if current.state == .idle || current.state == .stale, previous?.state == .linking {
+            clearPendingTilePress(for: id)
+        }
+        updatePlayWindowAndMenuBar()
+    }
+
+    private func handleEnteredLiveGranted(connectionId id: String) async {
+        await refresh(connectionId: id)
+        if let pending = pendingTilePress, pending.connectionId == id {
+            pendingTilePress = nil
+            updatePendingTileState(connectionId: id, appId: nil)
+            await playApp(connectionId: id, appId: pending.appId)
+        }
+    }
+
+    private func handleLeftLiveSession(connectionId id: String) {
+        lastAppliedScreenEpoch.removeValue(forKey: id)
+        lastOrphanCleanupEpoch.removeValue(forKey: id)
+        let wasHoldingVideoHere = activeMediaConnectionId == id
+            && activeSession?.hasVideo == true
+            && snapshots[id]?.state?.video == .selfDevice
+        let wasHoldingSoundAlone = activeMediaConnectionId == id
+            && !wasHoldingVideoHere
+            && snapshots[id]?.state?.audio.on == .selfDevice
+        if activeMediaConnectionId == id {
+            stopMediaSession(closeSocket: false)
+            if playWindow.isOpen, playWindow.connectionId == id {
+                closePlayWindowUI()
+            }
+        }
+        if pausedSoundConnectionId == id {
+            pausedSoundConnectionId = nil
+        }
+        if wasHoldingVideoHere {
+            recordLocalEnding(.connectionLost, for: id)
+        } else if wasHoldingSoundAlone {
+            deliverSoundEndedToast(.soundConnectionLost)
+        }
+        clearPendingTilePress(for: id)
+    }
+
+    private func handleGrantRevoked(connectionId id: String) {
+        if activeMediaConnectionId == id {
+            stopMediaSession(closeSocket: false)
+            if playWindow.isOpen, playWindow.connectionId == id {
+                closePlayWindowUI()
+            }
+        }
+        if pausedSoundConnectionId == id {
+            pausedSoundConnectionId = nil
+        }
+        clearPendingTilePress(for: id)
+    }
+
+    private func clearPendingTilePress(for id: String) {
+        if let pending = pendingTilePress, pending.connectionId == id {
+            pendingTilePress = nil
+            updatePendingTileState(connectionId: id, appId: nil)
+        }
+    }
+
+    // MARK: - Media session reconciliation
+
     func reconcileMediaSession(state: ScreenStateResponse, for id: String) async {
         guard let offer = state.stream,
               ScreenDecisions.offerMatchesViewer(offer, viewerTagHex: viewerTagHex),
@@ -24,41 +111,69 @@ extension ScreenCoordinator {
         }
 
         if let live = activeSession, activeMediaConnectionId == id, live.streamId == offer.id {
-            live.setAudioActive(offer.audio != nil, audioFactory: audioPlayerFactory)
+            let hadVideo = live.hasVideo
+            live.updateTracks(video: offer.video, audioEnabled: offer.audio != nil)
             displayWake.setReceivingPicture(offer.video != nil)
-            if offer.video == nil, playWindow.isOpen, playWindow.connectionId == id {
+            if offer.video != nil, !hadVideo || !playWindow.isOpen {
+                playWindow.isOpen = true
+                playWindowOpenConnectionId = id
+                onOpenPlayWindow?()
+            } else if offer.video == nil, playWindow.isOpen, playWindow.connectionId == id {
                 closePlayWindowUI()
             }
             return
         }
 
-        guard !openedStreamIds.contains(offer.id) else { return }
-        await openNewMediaSession(offer: offer, for: id)
+        let streamKey = OpenedStreamKey(connectionId: id, streamId: offer.id)
+        if let inFlight = openingStreamTasks[streamKey] {
+            await inFlight.value
+            return
+        }
+        guard !openedStreamKeys.contains(streamKey) else { return }
+        openedStreamKeys.insert(streamKey)
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await openNewMediaSession(offer: offer, for: id, streamKey: streamKey)
+            openingStreamTasks.removeValue(forKey: streamKey)
+        }
+        openingStreamTasks[streamKey] = task
+        await task.value
     }
 
-    private func openNewMediaSession(offer: ScreenStreamOffer, for id: String) async {
+    private func openNewMediaSession(offer: ScreenStreamOffer, for id: String, streamKey: OpenedStreamKey) async {
         guard let target = await wifi.screenRestTarget(for: id),
-              let viewer = ensureViewer() else { return }
+              let viewer = ensureViewer(),
+              let latestState = snapshots[id]?.state,
+              let latestOffer = latestState.stream,
+              latestOffer.id == offer.id,
+              ScreenDecisions.offerMatchesViewer(latestOffer, viewerTagHex: viewer.tagHex),
+              latestState.video == .selfDevice || latestState.audio.on == .selfDevice,
+              !derivedStreamKeys.contains(streamKey) else
+        {
+            return
+        }
+        derivedStreamKeys.insert(streamKey)
+        pausedSoundConnectionId = nil
         stopMediaSession(closeSocket: false)
         guard let session = ScreenMediaSession(
-            offer: offer,
+            offer: latestOffer,
             hostAddress: target.ip,
             pairingKeyData: target.pairingKeyData,
             viewerSalt: viewer.salt,
             socket: viewer.socket,
             frameMailbox: frameMailbox,
-            audioPlayer: offer.audio != nil ? audioPlayerFactory() : nil,
-            callbacks: makeMediaCallbacks(connectionId: id, streamId: offer.id)
+            audioPlayerFactory: audioPlayerFactory,
+            callbacks: makeMediaCallbacks(connectionId: id, streamId: latestOffer.id)
         ) else {
             recordLocalEnding(.couldntShowScreen, for: id)
             return
         }
-        openedStreamIds.insert(offer.id)
         activeSession = session
         activeMediaConnectionId = id
-        displayWake.setReceivingPicture(offer.video != nil)
+        onSessionCreated?(id, latestOffer.id)
+        displayWake.setReceivingPicture(latestOffer.video != nil)
         session.start()
-        if offer.video != nil, !playWindow.isOpen {
+        if latestOffer.video != nil, !playWindow.isOpen {
             playWindow.isOpen = true
             playWindowOpenConnectionId = id
             onOpenPlayWindow?()
@@ -82,15 +197,10 @@ extension ScreenCoordinator {
                     await self?.refresh(connectionId: id)
                 }
             },
-            onFrameChanged: { [weak self] in
-                Task { @MainActor [weak self] in
-                    self?.displayWake.noteFrameChanged()
-                }
-            },
             onAudioOutputLost: { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, activeMediaConnectionId == id else { return }
-                    await setSoundOff(connectionId: id, keepNowPlayingPaused: false)
+                    await setSoundOff(connectionId: id, keepNowPlayingPaused: menuBarSound.isHoldingSoundAlone)
                 }
             },
             onFatalDecoderError: { [weak self] in
@@ -195,11 +305,14 @@ extension ScreenCoordinator {
                     }
                 }
             )
-        } else if let pausedId = pausedSoundConnectionId,
-                  let state = snapshots[pausedId]?.state,
-                  state.video != .none,
+        } else if activeId == nil,
+                  let pausedId = pausedSoundConnectionId,
+                  let snap = snapshots[pausedId],
+                  let state = snap.state,
+                  snap.access.screenGranted,
+                  snap.access.hostSoundSupported,
                   state.video != .selfDevice,
-                  state.audio.route == .off
+                  state.audio.on == .none
         {
             nowPlaying.update(
                 state: .paused(title: title),

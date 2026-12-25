@@ -45,7 +45,8 @@ struct DishApp: App {
             appVersion: bundleVersion(Bundle.main),
             crashLog: CrashLog.standard(),
             crashUploader: SentryCrashUploader(dsn: crashReportingAddress(Bundle.main), appVersion: bundleVersion(Bundle.main)),
-            loginItem: SMAppServiceLoginItemGateway()
+            loginItem: SMAppServiceLoginItemGateway(),
+            nowPlaying: SystemScreenNowPlayingGateway()
         )
         let navStore = NavigationStore(
             preferences: UiPreferenceStore(defaults: .standard),
@@ -190,13 +191,17 @@ struct DishApp: App {
         delegate.bind(
             background: model.background,
             announcer: systemNotifications,
-            liveStreamNames: { [weak model] in liveStreamingPcNames(model) },
-            holdsActivePlayOrSound: { [weak model] in model?.holdsActivePlayOrSound ?? false },
-            stopStreaming: { [weak model] in model?.stopAllStreaming() },
-            reopenMainWindow: {
-                openWindow(id: DishWindow.main)
-                activateDish()
-            },
+            lifecycle: DishAppDelegate.LifecycleHooks(
+                liveStreamNames: { [weak model] in liveStreamingPcNames(model) },
+                holdsActivePlayOrSound: { [weak model] in model?.holdsActivePlayOrSound ?? false },
+                needsScreenQuitFlush: { [weak model] in model?.hasActiveScreenToFlushOnQuit ?? false },
+                flushScreenOnQuit: { [weak model] in await model?.flushScreenStopForQuit() },
+                stopStreaming: { [weak model] in model?.stopAllStreaming() },
+                reopenMainWindow: {
+                    openWindow(id: DishWindow.main)
+                    activateDish()
+                }
+            ),
             dockState: { [weak model] in
                 guard let model else { return dockMenuState(connections: [], slots: [], canScan: false) }
                 return dockMenuState(
@@ -349,12 +354,18 @@ func bundleVersion(_ bundle: Bundle) -> String {
 /// The close-to-background, Dock menu/reopen, and live-Quit confirmation rules at the AppKit seam (D-71).
 @MainActor
 final class DishAppDelegate: NSObject, NSApplicationDelegate {
+    struct LifecycleHooks {
+        var liveStreamNames: @MainActor () -> [String] = { [] }
+        var holdsActivePlayOrSound: @MainActor () -> Bool = { false }
+        var needsScreenQuitFlush: @MainActor () -> Bool = { false }
+        var flushScreenOnQuit: (@MainActor () async -> Void)?
+        var stopStreaming: @MainActor () -> Void = {}
+        var reopenMainWindow: (@MainActor () -> Void)?
+    }
+
     private var background: BackgroundPreferenceStore?
     private var announcer: (any BackgroundAnnouncing)?
-    private var liveStreamNames: (@MainActor () -> [String])?
-    private var holdsActivePlayOrSound: (@MainActor () -> Bool)?
-    private var stopStreaming: (@MainActor () -> Void)?
-    private var reopenMainWindow: (@MainActor () -> Void)?
+    private var lifecycle = LifecycleHooks()
     private var dockState: (@MainActor () -> DockMenuState)?
     private var dockActions: DockMenuController.Actions?
     private var dockMenuController: DockMenuController?
@@ -362,19 +373,13 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
     func bind(
         background: BackgroundPreferenceStore,
         announcer: any BackgroundAnnouncing,
-        liveStreamNames: @escaping @MainActor () -> [String] = { [] },
-        holdsActivePlayOrSound: @escaping @MainActor () -> Bool = { false },
-        stopStreaming: @escaping @MainActor () -> Void = {},
-        reopenMainWindow: (@MainActor () -> Void)? = nil,
+        lifecycle: LifecycleHooks = LifecycleHooks(),
         dockState: (@MainActor () -> DockMenuState)? = nil,
         dockActions: DockMenuController.Actions? = nil
     ) {
         self.background = background
         self.announcer = announcer
-        self.liveStreamNames = liveStreamNames
-        self.holdsActivePlayOrSound = holdsActivePlayOrSound
-        self.stopStreaming = stopStreaming
-        self.reopenMainWindow = reopenMainWindow
+        self.lifecycle = lifecycle
         self.dockState = dockState
         self.dockActions = dockActions
     }
@@ -388,7 +393,7 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
-            reopenMainWindow?()
+            lifecycle.reopenMainWindow?()
         } else {
             activateDish()
         }
@@ -396,7 +401,7 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
-        if holdsActivePlayOrSound?() == true {
+        if lifecycle.holdsActivePlayOrSound() {
             return false
         }
         guard let background else { return true }
@@ -409,22 +414,39 @@ final class DishAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        let liveNames = liveStreamNames?() ?? []
-        guard !liveNames.isEmpty else { return .terminateNow }
-        let words = L10n.app
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = words.quitWhileStreamingTitle
-        alert.informativeText = liveNames.count == 1
-            ? words.quitWhileStreamingSingle(liveNames[0])
-            : words.quitWhileStreamingMany(liveNames.count)
-        alert.addButton(withTitle: words.quit)
-        alert.addButton(withTitle: words.cancel)
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
-            stopStreaming?()
+        let liveNames = lifecycle.liveStreamNames()
+        if !liveNames.isEmpty {
+            let words = L10n.app
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = words.quitWhileStreamingTitle
+            alert.informativeText = liveNames.count == 1
+                ? words.quitWhileStreamingSingle(liveNames[0])
+                : words.quitWhileStreamingMany(liveNames.count)
+            alert.addButton(withTitle: words.quit)
+            alert.addButton(withTitle: words.cancel)
+            guard alert.runModal() == .alertFirstButtonReturn else {
+                return .terminateCancel
+            }
+            lifecycle.stopStreaming()
+        }
+        guard lifecycle.needsScreenQuitFlush(), let flush = lifecycle.flushScreenOnQuit else {
             return .terminateNow
         }
-        return .terminateCancel
+        var replied = false
+        let finishQuit: @MainActor () -> Void = {
+            guard !replied else { return }
+            replied = true
+            NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        }
+        Task { @MainActor in
+            await flush()
+            finishQuit()
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            finishQuit()
+        }
+        return .terminateLater
     }
 }

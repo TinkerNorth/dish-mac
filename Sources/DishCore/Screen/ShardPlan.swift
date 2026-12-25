@@ -30,7 +30,12 @@ public struct ShardPlan: Equatable, Sendable {
             return nil
         }
         let shardSize = (frameBytes + dataShards - 1) / dataShards
-        guard shardSize > 0, shardSize <= ScreenMediaConstants.shardLimitProbed else { return nil }
+        guard shardSize > 0,
+              shardSize <= ScreenMediaConstants.shardLimitProbed,
+              (dataShards - 1) * shardSize < frameBytes else
+        {
+            return nil
+        }
         let blocks = (dataShards + ScreenMediaConstants.maxBlockDataShards - 1) / ScreenMediaConstants.maxBlockDataShards
         var perBlock: [Int] = []
         perBlock.reserveCapacity(blocks)
@@ -48,8 +53,17 @@ public struct ShardPlan: Equatable, Sendable {
     public func expectedDataShardLength(index: Int) -> Int? {
         guard index >= 0, index < dataShards else { return nil }
         let offset = index * shardSize
-        guard offset < frameBytes else { return 0 }
+        guard offset < frameBytes else { return nil }
         return min(shardSize, frameBytes - offset)
+    }
+
+    /// True when `shard` index and wire `payloadBytes` fit this plan.
+    public func isValidShard(_ shard: Int, payloadBytes: Int) -> Bool {
+        guard shard >= 0 else { return false }
+        if shard < dataShards {
+            return expectedDataShardLength(index: shard) == payloadBytes
+        }
+        return payloadBytes == shardSize && blockAndRow(forParityShard: shard) != nil
     }
 
     /// Map data shard index `i` to `(block: i % B, position: i / B)`.

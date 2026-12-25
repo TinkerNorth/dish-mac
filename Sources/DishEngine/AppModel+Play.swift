@@ -50,6 +50,11 @@ package extension AppModel {
         screen.rememberedGrants
     }
 
+    /// PCs whose Play card remains visible for this launch even if revoked mid-run (D-91).
+    var sessionVisiblePlayIds: Set<String> {
+        screen.sessionVisiblePlayIds
+    }
+
     /// Narrow non-1Hz ID of the PC currently shown in the Play window (`A34` `Showing here`).
     var playWindowOpenConnectionId: String? {
         screen.playWindowOpenConnectionId
@@ -80,6 +85,16 @@ package extension AppModel {
         screen.playWindow.isOpen || screen.menuBarSound.isHoldingSoundAlone
     }
 
+    /// True when quitting Dish needs to flush a `POST /api/screen` stop delta before exiting.
+    var hasActiveScreenToFlushOnQuit: Bool {
+        screen.hasActiveScreenToFlushOnQuit
+    }
+
+    /// Stops active local picture/sound and awaits the `POST /api/screen` write on quit.
+    func flushScreenStopForQuit() async {
+        await screen.flushStopForQuit()
+    }
+
     // MARK: - Play & screen intents
 
     /// Play an app on a Satellite PC, auto-binding connected unbound controllers (D-91).
@@ -87,16 +102,8 @@ package extension AppModel {
         let bound = autoBindUnboundControllers(to: connectionId)
         let currentVideo = screen.snapshots[connectionId]?.state?.video ?? ScreenVideoPlace.none
         let cardStaysInView = currentVideo != ScreenVideoPlace.none && currentVideo != .selfDevice
-        if cardStaysInView, !bound.isEmpty {
-            let pcName = connections.first(where: { $0.id == connectionId }).map {
-                $0.name.isEmpty ? $0.address : $0.name
-            } ?? ""
-            playAutoBoundEvents.send(PlayAutoBindNotice(
-                connectionId: connectionId,
-                pcName: pcName,
-                controllerNames: bound.map(\.name),
-                slotIds: bound.map(\.id)
-            ))
+        if cardStaysInView {
+            emitAutoBindNotice(connectionId: connectionId, bound: bound)
         }
         Task { @MainActor [weak self] in
             await self?.screen.playApp(connectionId: connectionId, appId: appId)
@@ -111,12 +118,15 @@ package extension AppModel {
     }
 
     func showScreenHere(connectionId: String) {
+        _ = autoBindUnboundControllers(to: connectionId)
         Task { @MainActor [weak self] in
             await self?.screen.showHere(connectionId: connectionId)
         }
     }
 
     func showScreenOnCast(connectionId: String, targetId: String) {
+        let bound = autoBindUnboundControllers(to: connectionId)
+        emitAutoBindNotice(connectionId: connectionId, bound: bound)
         Task { @MainActor [weak self] in
             await self?.screen.showOnCast(connectionId: connectionId, targetId: targetId)
         }
@@ -182,6 +192,19 @@ package extension AppModel {
     }
 
     // MARK: - Private helpers
+
+    private func emitAutoBindNotice(connectionId: String, bound: [(id: String, name: String)]) {
+        guard !bound.isEmpty else { return }
+        let pcName = connections.first(where: { $0.id == connectionId }).map {
+            $0.name.isEmpty ? $0.address : $0.name
+        } ?? ""
+        playAutoBoundEvents.send(PlayAutoBindNotice(
+            connectionId: connectionId,
+            pcName: pcName,
+            controllerNames: bound.map(\.name),
+            slotIds: bound.map(\.id)
+        ))
+    }
 
     private func autoBindUnboundControllers(to connectionId: String) -> [(id: String, name: String)] {
         guard let summary = connections.first(where: { $0.id == connectionId }),

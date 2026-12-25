@@ -30,7 +30,7 @@ final class AppModelPlayTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func makeModel(server: DiscoveredServer) -> AppModel {
+    private func makeModel(server: DiscoveredServer, lifecycle: LifecycleSignals = .none) -> AppModel {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         store.remember(server)
         store.markScreenGranted(for: server.id)
@@ -43,6 +43,7 @@ final class AppModelPlayTests: XCTestCase {
         )
         return AppModel(
             store: store,
+            lifecycle: lifecycle,
             defaults: defaults,
             moonlight: moonlight,
             discovery: WifiConnectionManager.DiscoveryPaths(scan: {
@@ -114,5 +115,80 @@ final class AppModelPlayTests: XCTestCase {
 
         XCTAssertEqual(model.hub.bindings["gc:pad1"], server.id)
         XCTAssertTrue(notices.isEmpty, "Card does not stay in view when Play window opens here")
+    }
+
+    func testShowScreenOnCastAndShowScreenHereAutoBindControllers() {
+        let server = DiscoveredServer(name: "Den", ip: "192.0.2.10", machineId: "den")
+        let model = makeModel(server: server)
+
+        var notices: [PlayAutoBindNotice] = []
+        model.playAutoBoundEvents
+            .sink { notices.append($0) }
+            .store(in: &cancellables)
+
+        model.input.slots = [GameControllerInput.Slot(
+            id: "gc:pad1",
+            name: "DualSense",
+            capabilities: .none,
+            battery: nil,
+            family: .dualSense
+        )]
+
+        model.showScreenOnCast(connectionId: server.id, targetId: "cast:tv1")
+        XCTAssertEqual(model.hub.bindings["gc:pad1"], server.id)
+        XCTAssertEqual(notices.count, 1)
+
+        model.unbind(slotId: "gc:pad1")
+        notices.removeAll()
+        model.showScreenHere(connectionId: server.id)
+        XCTAssertEqual(model.hub.bindings["gc:pad1"], server.id)
+        XCTAssertTrue(notices.isEmpty)
+    }
+
+    func testResignActiveCloseAndMinimizeDeactivateScreenAndCancelPendingTilePress() {
+        let server = DiscoveredServer(name: "Den", ip: "192.0.2.10", machineId: "den")
+        let didResign = PassthroughSubject<Void, Never>()
+        let didBecome = PassthroughSubject<Void, Never>()
+        let didMin = PassthroughSubject<Void, Never>()
+        let didDemin = PassthroughSubject<Void, Never>()
+        let model = makeModel(
+            server: server,
+            lifecycle: LifecycleSignals(
+                willSleep: Empty().eraseToAnyPublisher(),
+                didWake: Empty().eraseToAnyPublisher(),
+                didBecomeActive: didBecome.eraseToAnyPublisher(),
+                didResignActive: didResign.eraseToAnyPublisher(),
+                didMiniaturize: didMin.eraseToAnyPublisher(),
+                didDeminiaturize: didDemin.eraseToAnyPublisher()
+            )
+        )
+
+        var delivered: [SoundEndedMessage] = []
+        model.screenSoundEndedEvents.sink { delivered.append($0) }.store(in: &cancellables)
+
+        model.windowAppeared()
+        model.screen.pendingTilePress = (server.id, "steam-bp")
+
+        didResign.send(())
+        XCTAssertFalse(model.screen.isAppActive)
+        XCTAssertNil(model.screen.pendingTilePress, "resigning active must cancel pending tile press")
+
+        model.screen.deliverSoundEndedToast(.anotherDeviceTookSound)
+        XCTAssertTrue(delivered.isEmpty, "toast must wait until Dish returns to view")
+        XCTAssertEqual(model.screen.pendingSoundEndedToast, .anotherDeviceTookSound)
+
+        didBecome.send(())
+        XCTAssertTrue(model.screen.isAppActive)
+        XCTAssertEqual(delivered, [.anotherDeviceTookSound])
+
+        model.windowDisappeared()
+        XCTAssertFalse(model.screen.isAppActive)
+        model.windowAppeared()
+        XCTAssertTrue(model.screen.isAppActive)
+
+        didMin.send(())
+        XCTAssertFalse(model.screen.isAppActive)
+        didDemin.send(())
+        XCTAssertTrue(model.screen.isAppActive)
     }
 }

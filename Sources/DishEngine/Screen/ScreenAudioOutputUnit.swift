@@ -108,8 +108,25 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
 
     fileprivate func fill(_ list: UnsafeMutablePointer<AudioBufferList>, frames: UInt32) {
         ThreadRole.screenAudio.enterThread()
-        guard let data = list.pointee.mBuffers.mData else { return }
-        render(data.assumingMemoryBound(to: Float.self), Int(frames))
+        guard list.pointee.mNumberBuffers >= 1,
+              let data = list.pointee.mBuffers.mData else
+        {
+            return
+        }
+        let safeFrames = Self.clampedFrameCount(
+            requested: frames,
+            dataByteSize: list.pointee.mBuffers.mDataByteSize,
+            channels: channels
+        )
+        guard safeFrames > 0 else { return }
+        render(data.assumingMemoryBound(to: Float.self), safeFrames)
+    }
+
+    static func clampedFrameCount(requested: UInt32, dataByteSize: UInt32, channels: Int) -> Int {
+        let bytesPerFrame = channels * MemoryLayout<Float>.size
+        guard bytesPerFrame > 0 else { return 0 }
+        let capacityFrames = Int(dataByteSize) / bytesPerFrame
+        return min(Int(requested), capacityFrames)
     }
 
     private static let renderCallback: AURenderCallback = { refCon, _, _, _, frames, ioData in

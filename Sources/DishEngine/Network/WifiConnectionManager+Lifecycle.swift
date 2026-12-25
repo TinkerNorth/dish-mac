@@ -111,6 +111,8 @@ extension WifiConnectionManager {
                 conn.setScreenGrant(view.screen, present: true)
                 if view.screen.granted {
                     store.markScreenGranted(for: conn.id)
+                } else {
+                    store.markScreenRevoked(for: conn.id)
                 }
             }
             if view.mouseControl.granted != conn.wantsMouseControl {

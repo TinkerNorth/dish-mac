@@ -1,6 +1,6 @@
 # Dish for macOS: Privacy Policy
 
-**Effective date:** 2026-11-22.
+**Effective date:** 2026-12-25.
 **Canonical copy:** this file, at
 [`https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md`](https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md).
 
@@ -70,7 +70,7 @@ Preferences are stored with `UserDefaults` in the app's preferences domain
 | Nothing stored: "Help support this controller" | While its page shows, the controller's USB vendor and product id, name, maker, connection, HID report descriptor and the raw reports it sends as you press each control, held in memory | Showing you a plain-text report. Nothing leaves your Mac unless you copy it and paste it somewhere yourself; "Open a GitHub issue" opens the issue page in your browser with only a title, and the report is not attached |
 | `wifi_binding_list` | Which controller is bound to which satellite, by the controller's vendor and kind and the satellite's machine id (both already kept above), and the controller type picked for it | Binding a controller to its satellite again after a restart or a replug |
 | `wifi_screen_grants_v1` | Whether a paired satellite last granted its screen and the app list it last reported | Keeping Play cards and their tiles ready while a paired PC is not connected or reconnecting |
-| Nothing stored: screen viewer salt | A random 32-byte salt generated in memory per launch for protocol-6 screen and sound streams; never written to disk, preferences, keychain, diagnostics, or logs | Deriving per-stream AEAD media keys together with the pairing key and the satellite's stream salt |
+| Nothing stored: screen viewer salt | A random 16-byte salt (32 hex characters) generated in memory per launch for protocol-6 screen and sound streams; never written to disk, preferences, keychain, diagnostics, or logs | Deriving per-stream AEAD media keys together with the pairing key and the satellite's stream salt |
 | `theme_mode` | `system`, `light` or `dark` | Drawing the window in the appearance you chose |
 | `background_run_enabled`, `background_notice_shown` | Whether closing the window keeps Dish running, and whether the one-time notice about it was shown | The close-to-background rule |
 | `keep_awake_mode`, `keep_awake_timeout_minutes`, `keep_awake_display` | Your keep-awake mode, its stillness window and whether the display is held too | Deciding when to hold a power-management assertion |

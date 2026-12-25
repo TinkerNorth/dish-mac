@@ -20,6 +20,7 @@ protocol ScreenOutputRouteMonitoring: AnyObject {
 final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "dish.screen.outputRoute", qos: .utility)
+    private let queueKey = DispatchSpecificKey<UInt8>()
     private var defaultListener: AudioObjectPropertyListenerBlock?
     private var deviceAliveListener: AudioObjectPropertyListenerBlock?
     private var deviceJackListener: AudioObjectPropertyListenerBlock?
@@ -27,12 +28,16 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
     private var watchedWasExternal = false
     private var onOutputLost: (@Sendable () -> Void)?
 
+    init() {
+        queue.setSpecific(key: queueKey, value: 1)
+    }
+
     deinit {
         stop()
     }
 
     func start(onOutputLost: @escaping @Sendable () -> Void) {
-        queue.sync {
+        onQueueSync {
             stopOnQueue()
             self.onOutputLost = onOutputLost
             let device = Self.currentDefaultOutputDevice()
@@ -44,8 +49,16 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
     }
 
     func stop() {
-        queue.sync {
+        onQueueSync {
             stopOnQueue()
+        }
+    }
+
+    private func onQueueSync(_ body: () -> Void) {
+        if DispatchQueue.getSpecific(key: queueKey) != nil {
+            body()
+        } else {
+            queue.sync(execute: body)
         }
     }
 

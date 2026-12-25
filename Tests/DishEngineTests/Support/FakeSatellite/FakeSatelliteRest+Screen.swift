@@ -31,6 +31,9 @@ extension FakeSatelliteRest {
                 return FakeSatelliteHttp.json(403, ["error": "forbidden", "code": "SCREEN_NOT_GRANTED"])
             }
             state.screenPosts.append(body)
+            if let forced = state.forcedScreenPostError {
+                return FakeSatelliteHttp.json(forced.status, ["error": forced.error])
+            }
             state.screenEpoch &+= 1
             let response = state.screenStateJSON ?? Self.defaultScreenJSON(epoch: state.screenEpoch)
             return FakeSatelliteHttp.json(200, raw: response)
@@ -119,6 +122,11 @@ extension FakeSatellite {
     var screenTargetsJSON: String? {
         get { store.with { $0.screenTargetsJSON } }
         set { store.with { $0.screenTargetsJSON = newValue } }
+    }
+
+    var forcedScreenPostError: (status: Int, error: String)? {
+        get { store.with { $0.forcedScreenPostError } }
+        set { store.with { $0.forcedScreenPostError = newValue } }
     }
 
     var screenPosts: [[String: Any]] {

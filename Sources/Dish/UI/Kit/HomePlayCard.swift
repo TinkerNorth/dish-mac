@@ -258,6 +258,7 @@ struct HomePlayCard: View {
         .disabled(!sound.isEnabled)
         .help(sound.tooltip)
         .accessibilityLabel(sound.tooltip)
+        .accessibilityAddTraits(sound.isActive ? .isSelected : [])
         .focusable(buttonsFocusable)
     }
 
@@ -299,6 +300,7 @@ struct HomePlayCard: View {
         .disabled(tile.isDisabled)
         .help(tile.name)
         .accessibilityLabel(tile.accessibilityLabel)
+        .accessibilityAddTraits(tile.isSelected ? .isSelected : [])
         .focusable(buttonsFocusable)
     }
 

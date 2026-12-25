@@ -175,6 +175,7 @@ package final class AppModel {
     @ObservationIgnored var windowMiniaturized = false
     @ObservationIgnored var systemAsleep = false
     @ObservationIgnored var appHidden = false
+    @ObservationIgnored var appIsActive = true
     @ObservationIgnored var activeDiscoverySurfaces: Set<DiscoverySurface> = []
     @ObservationIgnored var localNetworkRecheckTask: Task<Void, Never>?
     @ObservationIgnored var customConnectionTask: Task<CustomConnectionOutcome, Never>?
@@ -191,7 +192,8 @@ package final class AppModel {
         appVersion: String,
         crashLog: CrashLog,
         crashUploader: CrashUploader,
-        loginItem: (any LoginItemGateway)? = nil
+        loginItem: (any LoginItemGateway)? = nil,
+        nowPlaying: (any ScreenNowPlayingGateway)? = nil
     ) {
         let store = ConnectionStore()
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
@@ -213,7 +215,8 @@ package final class AppModel {
             controllerDbGateway: Self.controllerDbClient(),
             controllerDbCache: .live(),
             deviceConditions: .live,
-            loginItem: loginItem
+            loginItem: loginItem,
+            nowPlaying: nowPlaying
         )
         Self.mintMoonlightIdentity(into: moonlight, gateway: gateway)
     }
@@ -239,7 +242,8 @@ package final class AppModel {
         controllerDbCache: ControllerDbCache? = nil,
         machine: HostMachine = .current(),
         deviceConditions: DeviceConditionsReading = .none,
-        loginItem: (any LoginItemGateway)? = nil
+        loginItem: (any LoginItemGateway)? = nil,
+        nowPlaying: (any ScreenNowPlayingGateway)? = nil
     ) {
         let wifi = WifiConnectionManager(store: store, approvalPolling: approvalPolling, discovery: discovery)
         let moonlight = moonlight ?? Self.defaultMoonlight(defaults: defaults, store: store)
@@ -276,7 +280,7 @@ package final class AppModel {
         returnPaths = ReturnPathRouter(feedback: input.feedback)
         moonlightFeedback = MoonlightFeedbackRouter(actuators: .live(input), gate: gate, table: routing.table)
         audio = Self.audioPipeline(hub: hub, wifi: wifi, input: input, slots: prefs.slots, dependencies: audioDependencies)
-        screen = ScreenCoordinator(wifi: wifi)
+        screen = ScreenCoordinator(wifi: wifi, nowPlaying: nowPlaying ?? NoopScreenNowPlayingGateway())
         (outcomes, bench, inspector) = Self.inspectorTests(input)
         crashReporting = CrashReportingController(defaults: defaults, uploader: crashUploader)
         lidWatch = LidWatch(clamshell: clamshell ?? IOKitClamshellState())

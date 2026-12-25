@@ -221,6 +221,7 @@ final class FakeSatelliteStore {
         var screenEpoch: UInt32 = 1
         var screenStateJSON: String?
         var screenTargetsJSON: String?
+        var forcedScreenPostError: (status: Int, error: String)?
         var screenPosts: [[String: Any]] = []
         var screenDeletes: [String] = []
         var screenGets = 0

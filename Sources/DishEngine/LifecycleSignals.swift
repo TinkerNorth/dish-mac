@@ -6,8 +6,9 @@ import Foundation
 
 /// The host-app events the engine reacts to, as publishers, so the engine
 /// never imports AppKit: the app builds them from `NSWorkspace`, tests drive
-/// them with subjects. Losing focus is not one of them: the controller keeps
-/// reaching Dish while another app is in front, so nothing is released then.
+/// them with subjects. Losing focus (`didResignActive`) never releases held
+/// controller input — it only tells the screen coordinator when Dish's main
+/// window is out of view for background sound toasts and pending tile presses.
 package struct LifecycleSignals {
     /// The machine is about to sleep: held buttons are released on the host,
     /// every session is closed the graceful way, and the lid is read.
@@ -22,6 +23,7 @@ package struct LifecycleSignals {
     package let didHide: AnyPublisher<Void, Never>
     package let didUnhide: AnyPublisher<Void, Never>
     package let didBecomeActive: AnyPublisher<Void, Never>
+    package let didResignActive: AnyPublisher<Void, Never>
     package let didMiniaturize: AnyPublisher<Void, Never>
     package let didDeminiaturize: AnyPublisher<Void, Never>
 
@@ -32,6 +34,7 @@ package struct LifecycleSignals {
         didHide: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didUnhide: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didBecomeActive: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        didResignActive: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didMiniaturize: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didDeminiaturize: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
     ) {
@@ -41,6 +44,7 @@ package struct LifecycleSignals {
         self.didHide = didHide
         self.didUnhide = didUnhide
         self.didBecomeActive = didBecomeActive
+        self.didResignActive = didResignActive
         self.didMiniaturize = didMiniaturize
         self.didDeminiaturize = didDeminiaturize
     }

@@ -231,8 +231,7 @@ public struct ReplayWindow: Sendable, Equatable {
         }
     }
 
-    private static let wordCount = ScreenMediaConstants.replayWindowSize / 64
-    private static let mask = UInt64(ScreenMediaConstants.replayWindowSize - 1)
+    private static let wordCount = ScreenMediaConstants.replayWindowSize / 64 + 1
     private static let maxTrackedRuns = 256
 
     public private(set) var hasAccepted = false
@@ -251,7 +250,7 @@ public struct ReplayWindow: Sendable, Equatable {
             return true
         }
         let delta = highestPacket &- packetNumber
-        guard delta < UInt64(ScreenMediaConstants.replayWindowSize) else {
+        guard delta <= UInt64(ScreenMediaConstants.replayWindowSize) else {
             return false
         }
         return !isBitSet(packetNumber)
@@ -271,23 +270,13 @@ public struct ReplayWindow: Sendable, Equatable {
             if advance > 1 {
                 recordLossRun(start: highestPacket &+ 1, end: packetNumber &- 1, nowUs: nowUs)
             }
-            if advance >= UInt64(ScreenMediaConstants.replayWindowSize) {
-                for idx in words.indices {
-                    words[idx] = 0
-                }
-            } else {
-                var cursor = highestPacket &+ 1
-                while cursor < packetNumber {
-                    clearBit(cursor)
-                    cursor &+= 1
-                }
-            }
+            clearAdvancedWords(from: highestPacket, to: packetNumber)
             highestPacket = packetNumber
             setBit(packetNumber)
             receivedPackets &+= 1
         } else {
             let delta = highestPacket &- packetNumber
-            guard delta < UInt64(ScreenMediaConstants.replayWindowSize), !isBitSet(packetNumber) else {
+            guard delta <= UInt64(ScreenMediaConstants.replayWindowSize), !isBitSet(packetNumber) else {
                 return
             }
             setBit(packetNumber)
@@ -335,18 +324,32 @@ public struct ReplayWindow: Sendable, Equatable {
         lossRuns.removeAll { nowUs >= $0.timeUs && (nowUs &- $0.timeUs) > ScreenMediaConstants.lossRunWindowUs }
     }
 
+    private mutating func clearAdvancedWords(from oldHighest: UInt64, to newHighest: UInt64) {
+        let oldWord = oldHighest >> 6
+        let newWord = newHighest >> 6
+        guard newWord > oldWord else { return }
+        let wordAdvance = newWord &- oldWord
+        if wordAdvance >= UInt64(Self.wordCount) {
+            for idx in words.indices {
+                words[idx] = 0
+            }
+            return
+        }
+        for step in UInt64(1) ... wordAdvance {
+            let slot = Int((oldWord &+ step) % UInt64(Self.wordCount))
+            words[slot] = 0
+        }
+    }
+
+    private func wordIndex(_ packetNumber: UInt64) -> Int {
+        Int((packetNumber >> 6) % UInt64(Self.wordCount))
+    }
+
     private func isBitSet(_ packetNumber: UInt64) -> Bool {
-        let slot = Int(packetNumber & Self.mask)
-        return (words[slot >> 6] & (1 << UInt64(slot & 63))) != 0
+        (words[wordIndex(packetNumber)] & (1 << (packetNumber & 63))) != 0
     }
 
     private mutating func setBit(_ packetNumber: UInt64) {
-        let slot = Int(packetNumber & Self.mask)
-        words[slot >> 6] |= 1 << UInt64(slot & 63)
-    }
-
-    private mutating func clearBit(_ packetNumber: UInt64) {
-        let slot = Int(packetNumber & Self.mask)
-        words[slot >> 6] &= ~(1 << UInt64(slot & 63))
+        words[wordIndex(packetNumber)] |= 1 << (packetNumber & 63)
     }
 }

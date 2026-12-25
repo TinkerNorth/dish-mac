@@ -65,7 +65,7 @@ final class DishAppTests: XCTestCase {
         delegate.bind(
             background: BackgroundPreferenceStore(defaults: defaults),
             announcer: RecordingAnnouncer(),
-            reopenMainWindow: { reopens += 1 }
+            lifecycle: DishAppDelegate.LifecycleHooks(reopenMainWindow: { reopens += 1 })
         )
         XCTAssertTrue(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true))
         XCTAssertEqual(reopens, 0)

@@ -14,15 +14,22 @@ import Foundation
 protocol MediaSocketDelegate: AnyObject {
     func mediaSocketDidReceive(_ datagram: UnsafeRawBufferPointer, nowUs: UInt64)
     func mediaSocketDidTick(nowUs: UInt64)
+    func mediaSocketPollTimeoutMs() -> Int32
+}
+
+extension MediaSocketDelegate {
+    func mediaSocketPollTimeoutMs() -> Int32 {
+        MediaUdpSocket.defaultPollIntervalMs
+    }
 }
 
 /// Raw POSIX IPv4 UDP socket with lock-free send and a single-thread `poll()`
 /// receive + periodic tick loop on `ThreadRole.mediaReceive`.
 final class MediaUdpSocket: @unchecked Sendable {
 
+    static let defaultPollIntervalMs: Int32 = 25
     private static let preferredReceiveBufferBytes: Int32 = 4 * 1024 * 1024
     private static let fallbackReceiveBufferBytes: Int32 = 2 * 1024 * 1024
-    private static let pollIntervalMs: Int32 = 25
     private static let receiveCapacity = 2048
 
     let localPort: UInt16
@@ -182,7 +189,8 @@ final class MediaUdpSocket: @unchecked Sendable {
         while running.get() {
             let fd = Int32(truncatingIfNeeded: fdWord.load())
             guard fd >= 0 else { break }
-            let ready = pollOnce(socketFd: fd)
+            let timeoutMs = delegate?.mediaSocketPollTimeoutMs() ?? Self.defaultPollIntervalMs
+            let ready = pollOnce(socketFd: fd, timeoutMs: timeoutMs)
             if ready < 0 {
                 if errno == EINTR {
                     continue
@@ -197,7 +205,7 @@ final class MediaUdpSocket: @unchecked Sendable {
         }
     }
 
-    private func pollOnce(socketFd: Int32) -> Int32 {
+    private func pollOnce(socketFd: Int32, timeoutMs: Int32) -> Int32 {
         var pfds = (
             pollfd(fd: socketFd, events: Int16(POLLIN), revents: 0),
             pollfd(fd: wakeReadFd, events: Int16(POLLIN), revents: 0)
@@ -205,7 +213,7 @@ final class MediaUdpSocket: @unchecked Sendable {
         let nfds: nfds_t = wakeReadFd >= 0 ? 2 : 1
         let ready = withUnsafeMutablePointer(to: &pfds) { ptr in
             ptr.withMemoryRebound(to: pollfd.self, capacity: 2) {
-                Darwin.poll($0, nfds, Self.pollIntervalMs)
+                Darwin.poll($0, nfds, timeoutMs)
             }
         }
         if ready > 0, wakeReadFd >= 0, (pfds.1.revents & Int16(POLLIN)) != 0 {

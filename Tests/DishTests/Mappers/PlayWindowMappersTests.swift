@@ -3,6 +3,7 @@
 
 import DishCore
 import DishEngine
+import MediaPlayer
 import XCTest
 @testable import Dish
 
@@ -24,12 +25,14 @@ final class PlayWindowMappersTests: XCTestCase {
         )
         let windowed = playWindowState(facts: facts, isFullScreen: false)
         XCTAssertEqual(windowed.windowTitle, "Steam Big Picture · Den")
+        XCTAssertEqual(windowed.pillTitle, "Den")
         XCTAssertEqual(windowed.pillStatus?.text, "Sound off")
         XCTAssertTrue(windowed.keepPillVisible)
-        XCTAssertTrue(windowed.showsSoundHere)
-        XCTAssertEqual(windowed.soundHereTitle, "Sound Here")
+        XCTAssertEqual(windowed.soundItem?.title, "Sound with the Screen")
+        XCTAssertEqual(windowed.soundItem?.isEnabled, true)
         XCTAssertEqual(windowed.fullScreenTitle, "Full Screen")
         XCTAssertEqual(windowed.closeAppTitle, "Close App")
+        XCTAssertEqual(windowed.closeConfirm?.confirm, "Close app")
         XCTAssertTrue(windowed.canCloseApp)
         XCTAssertEqual(windowed.pictureFigures, "1920 × 1080 · 60 fps · 12 ms")
 
@@ -37,7 +40,7 @@ final class PlayWindowMappersTests: XCTestCase {
         XCTAssertEqual(fullScreen.fullScreenTitle, "Exit Full Screen")
     }
 
-    func testDesktopPlayWindowUsesPcNameAndCannotCloseDesktop() {
+    func testDesktopPlayWindowUsesDesktopPrefixAndCannotCloseDesktop() {
         let facts = PlayWindowFacts(
             isOpen: true,
             connectionId: "mid:den",
@@ -51,12 +54,106 @@ final class PlayWindowMappersTests: XCTestCase {
             hostSoundSupported: true
         )
         let state = playWindowState(facts: facts, isFullScreen: false)
-        XCTAssertEqual(state.windowTitle, "Den")
+        XCTAssertEqual(state.windowTitle, "Desktop · Den")
+        XCTAssertEqual(state.pillTitle, "Den")
         XCTAssertNil(state.pillStatus)
         XCTAssertFalse(state.keepPillVisible)
-        XCTAssertFalse(state.showsSoundHere)
+        XCTAssertNil(state.soundItem)
         XCTAssertFalse(state.canCloseApp)
         XCTAssertNil(state.closeConfirm)
+    }
+
+    func testPlayPillShowsDisabledSoundHereWhenUnsupportedAndSoundHereWhenOtherHoldsSound() {
+        let unsupported = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            appId: "desktop",
+            appName: "Desktop",
+            isDesktop: true,
+            hasFirstPicture: true,
+            audioRoute: .picture,
+            audioOn: .none,
+            hostSoundSupported: false
+        )
+        let unsupportedState = playWindowState(facts: unsupported, isFullScreen: false)
+        XCTAssertEqual(unsupportedState.soundItem?.title, "Sound Here")
+        XCTAssertEqual(unsupportedState.soundItem?.isEnabled, false)
+        XCTAssertEqual(unsupportedState.soundItem?.accessibilityHint, "Sound not supported")
+
+        let otherSound = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            appId: "desktop",
+            appName: "Desktop",
+            isDesktop: true,
+            hasFirstPicture: true,
+            audioRoute: .device,
+            audioOn: .other,
+            hostSoundSupported: true
+        )
+        let otherState = playWindowState(facts: otherSound, isFullScreen: false)
+        XCTAssertEqual(otherState.soundItem?.title, "Sound Here")
+        XCTAssertEqual(otherState.soundItem?.isEnabled, true)
+    }
+
+    func testPlayMenuRoutesToFocusedCardWhenPlayWindowIsNotKeyAndHandlesSoundOff() {
+        let playWindowFacts = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:a",
+            pcName: "PC A",
+            appId: "steam-bp",
+            appName: "Steam Big Picture",
+            isDesktop: false,
+            hasFirstPicture: true,
+            audioRoute: .off,
+            audioOn: .none,
+            hostSoundSupported: true
+        )
+        let cardSpec = PlayCardCommandSpec(canShowHere: true, canSoundHere: true, canSoundWithScreen: false, canStop: true)
+        let focusedCard = FocusedCardTarget(
+            id: "mid:b",
+            kind: .play,
+            groups: playCardCommandGroups(cardSpec),
+            canOpen: true
+        ) { _ in }
+
+        // Main window key with PC B's card focused while PC A's Play window sits open behind it.
+        let mainActive = playMenuState(facts: playWindowFacts, isPlayWindowActive: false, focusedCard: focusedCard)
+        XCTAssertTrue(mainActive.canShowHere)
+        XCTAssertTrue(mainActive.canSoundHere)
+        XCTAssertFalse(mainActive.soundHereTargetsPlayWindow)
+        XCTAssertTrue(mainActive.canStop)
+        XCTAssertFalse(mainActive.stopTargetsPlayWindow)
+        XCTAssertTrue(mainActive.canToggleFullScreen)
+        XCTAssertFalse(mainActive.canCloseApp)
+
+        // Play window key with sound off everywhere: Sound with the Screen enabled, Sound Here disabled.
+        let playActive = playMenuState(facts: playWindowFacts, isPlayWindowActive: true, focusedCard: focusedCard)
+        XCTAssertFalse(playActive.canShowHere)
+        XCTAssertFalse(playActive.canSoundHere)
+        XCTAssertTrue(playActive.canSoundWithScreen)
+        XCTAssertTrue(playActive.soundWithScreenTargetsPlayWindow)
+        XCTAssertTrue(playActive.canCloseApp)
+        XCTAssertTrue(playActive.canStop)
+        XCTAssertTrue(playActive.stopTargetsPlayWindow)
+    }
+
+    @MainActor
+    func testPlayWindowControllerHoldsPillVisibleWhileMenuIsOpenAndArtworkRenders() {
+        let controller = PlayWindowController()
+        controller.setMenuOpen(true)
+        XCTAssertTrue(controller.shouldKeepPillVisible)
+        controller.setMenuOpen(false)
+
+        let artwork = dishNowPlayingArtwork()
+        let img = artwork.image(at: CGSize(width: 128, height: 128))
+        XCTAssertEqual(img?.size, CGSize(width: 128, height: 128))
+        let info = SystemScreenNowPlayingGateway.infoDictionary(title: "PC sound", playing: true, artwork: artwork)
+        XCTAssertNotNil(info[MPMediaItemPropertyArtwork])
+        XCTAssertEqual(info[MPMediaItemPropertyTitle] as? String, "PC sound")
+        XCTAssertEqual(info[MPMediaItemPropertyArtist] as? String, "Dish")
     }
 
     func testPlayWindowDefaultSizeClampsTo85PercentPreserving16By9AndFloor() {

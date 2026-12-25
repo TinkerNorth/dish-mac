@@ -13,16 +13,12 @@ import DishCore
 import Foundation
 import VideoToolbox
 
-private final class FrameDecodeTag {
+private struct FrameDecodeMetadata: Sendable {
     let frameNumber: UInt32
     let completeAtUs: UInt64
+    let sendTimeUs: UInt32
+    let captureAgeUs: UInt32
     let generation: Int64
-
-    init(frameNumber: UInt32, completeAtUs: UInt64, generation: Int64) {
-        self.frameNumber = frameNumber
-        self.completeAtUs = completeAtUs
-        self.generation = generation
-    }
 }
 
 /// Decodes Annex B H.264 / HEVC frames on `ThreadRole.videoDecode`, delivering
@@ -34,6 +30,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
     private let completions: DecodeCompletionRing
     private let onEventReady: @Sendable () -> Void
     private let decodeQueue = ThreadRole.videoDecode.queue(label: "dish.screen.videoDecode", qos: .userInteractive)
+    private let decodeQueueKey = DispatchSpecificKey<UInt8>()
     private let generationWord = AtomicWord.allocate(0)
     private let hardwareWord = AtomicBool(false)
 
@@ -55,6 +52,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         self.frameMailbox = frameMailbox
         self.completions = completions
         self.onEventReady = onEventReady
+        decodeQueue.setSpecific(key: decodeQueueKey, value: 1)
     }
 
     deinit {
@@ -67,11 +65,28 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         hardwareWord.get()
     }
 
+    /// Current decoder session generation (bumped on every `reset()` / `invalidate()`).
+    var currentGeneration: Int64 {
+        generationWord.load()
+    }
+
     /// Submit one complete Annex B frame for asynchronous decode.
-    func submit(frameNumber: UInt32, bytes: [UInt8], completeAtUs: UInt64) {
-        let gen = generationWord.load()
+    func submit(
+        frameNumber: UInt32,
+        bytes: [UInt8],
+        completeAtUs: UInt64,
+        sendTimeUs: UInt32 = 0,
+        captureAgeUs: UInt32 = 0
+    ) {
+        let meta = FrameDecodeMetadata(
+            frameNumber: frameNumber,
+            completeAtUs: completeAtUs,
+            sendTimeUs: sendTimeUs,
+            captureAgeUs: captureAgeUs,
+            generation: generationWord.load()
+        )
         decodeQueue.async { [weak self] in
-            self?.decodeOnQueue(frameNumber: frameNumber, bytes: bytes, completeAtUs: completeAtUs, generation: gen)
+            self?.decodeOnQueue(bytes: bytes, metadata: meta)
         }
     }
 
@@ -87,23 +102,28 @@ final class VideoToolboxDecoder: @unchecked Sendable {
     /// Permanently invalidate the decoder and drop any pending callbacks.
     func invalidate() {
         _ = generationWord.fetchAdd(1)
-        decodeQueue.sync {
-            invalidated = true
-            teardownSessionOnQueue()
+        let cleanup = {
+            self.invalidated = true
+            self.teardownSessionOnQueue()
+        }
+        if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
+            cleanup()
+        } else {
+            decodeQueue.sync(execute: cleanup)
         }
     }
 
     // MARK: - Decode queue
 
-    private func decodeOnQueue(frameNumber: UInt32, bytes: [UInt8], completeAtUs: UInt64, generation: Int64) {
-        guard !invalidated, generation == generationWord.load() else { return }
+    private func decodeOnQueue(bytes: [UInt8], metadata: FrameDecodeMetadata) {
+        guard !invalidated, metadata.generation == generationWord.load() else { return }
         let parsed = AnnexBParser.parse(bytes, codec: codec)
         updateParameterSets(from: parsed)
 
         guard let format = formatDescription, let session = ensureSession(for: format) else {
             // Parameter sets not yet received (non-keyframe before first keyframe).
             if !parsed.vclNals.isEmpty {
-                emitFailure()
+                emitFailure(generation: metadata.generation)
             }
             return
         }
@@ -112,27 +132,30 @@ final class VideoToolboxDecoder: @unchecked Sendable {
             from: bytes,
             vclNals: parsed.vclNals,
             format: format,
-            frameNumber: frameNumber
+            frameNumber: metadata.frameNumber
         ) else {
-            emitFailure()
+            emitFailure(generation: metadata.generation)
             return
         }
 
-        let tag = FrameDecodeTag(frameNumber: frameNumber, completeAtUs: completeAtUs, generation: generation)
-        let retainedTag = Unmanaged.passRetained(tag).toOpaque()
         var infoFlags = VTDecodeInfoFlags()
         let decodeFlags: VTDecodeFrameFlags = [._EnableAsynchronousDecompression]
         let status = VTDecompressionSessionDecodeFrame(
             session,
             sampleBuffer: sampleBuffer,
             flags: decodeFlags,
-            frameRefcon: retainedTag,
             infoFlagsOut: &infoFlags
-        )
+        ) { [weak self] outputStatus, flags, imageBuffer, _, _ in
+            self?.handleOutput(
+                metadata: metadata,
+                status: outputStatus,
+                infoFlags: flags,
+                imageBuffer: imageBuffer
+            )
+        }
         if status != noErr {
-            Unmanaged<FrameDecodeTag>.fromOpaque(retainedTag).release()
             teardownSessionOnQueue()
-            emitFailure()
+            emitFailure(generation: metadata.generation)
         }
     }
 
@@ -197,17 +220,13 @@ final class VideoToolboxDecoder: @unchecked Sendable {
             kCVPixelBufferMetalCompatibilityKey: true,
             kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any]
         ]
-        var callbackRecord = VTDecompressionOutputCallbackRecord(
-            decompressionOutputCallback: Self.outputCallback,
-            decompressionOutputRefCon: Unmanaged.passUnretained(self).toOpaque()
-        )
         var created: VTDecompressionSession?
         let status = VTDecompressionSessionCreate(
             allocator: kCFAllocatorDefault,
             formatDescription: format,
             decoderSpecification: decoderSpec as CFDictionary,
             imageBufferAttributes: imageBufferAttrs as CFDictionary,
-            outputCallback: &callbackRecord,
+            outputCallback: nil,
             decompressionSessionOut: &created
         )
         guard status == noErr, let created else { return nil }
@@ -231,6 +250,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
 
     private func teardownSessionOnQueue() {
         if let existing = session {
+            VTDecompressionSessionWaitForAsynchronousFrames(existing)
             VTDecompressionSessionInvalidate(existing)
             session = nil
         }
@@ -241,46 +261,40 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         hardwareWord.set(false)
     }
 
-    private func emitFailure() {
-        completions.push(.failed)
+    private func emitFailure(generation: Int64) {
+        completions.push(.failed(generation: generation))
         onEventReady()
     }
 
-    fileprivate func handleOutput(
-        tag: FrameDecodeTag,
+    private func handleOutput(
+        metadata: FrameDecodeMetadata,
         status: OSStatus,
         infoFlags: VTDecodeInfoFlags,
         imageBuffer: CVImageBuffer?
     ) {
-        guard tag.generation == generationWord.load() else { return }
+        guard metadata.generation == generationWord.load() else { return }
         guard status == noErr, !infoFlags.contains(.frameDropped), let pixelBuffer = imageBuffer else {
-            emitFailure()
+            emitFailure(generation: metadata.generation)
             return
         }
         let nowUs = MediaUdpSocket.monotonicNowUs()
         let decoded = ScreenDecodedFrame(
             pixelBuffer: pixelBuffer,
-            frameNumber: tag.frameNumber,
+            frameNumber: metadata.frameNumber,
             deliveredAtUs: nowUs
         )
         frameMailbox.publish(decoded)
         completions.push(
             .decoded(
-                frame: tag.frameNumber,
-                completeAtUs: tag.completeAtUs,
+                frame: metadata.frameNumber,
+                completeAtUs: metadata.completeAtUs,
                 outputAtUs: nowUs,
+                sendTimeUs: metadata.sendTimeUs,
+                captureAgeUs: metadata.captureAgeUs,
                 width: decoded.width,
                 height: decoded.height
             )
         )
         onEventReady()
-    }
-
-    private static let outputCallback: VTDecompressionOutputCallback = { refCon, frameRef, status, flags, buffer, _, _ in
-        guard let frameRef else { return }
-        let tag = Unmanaged<FrameDecodeTag>.fromOpaque(frameRef).takeRetainedValue()
-        guard let refCon else { return }
-        let decoder = Unmanaged<VideoToolboxDecoder>.fromOpaque(refCon).takeUnretainedValue()
-        decoder.handleOutput(tag: tag, status: status, infoFlags: flags, imageBuffer: buffer)
     }
 }

@@ -23,6 +23,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     }
 
     private let decodeQueue = ThreadRole.screenAudio.queue(label: "dish.screen.audioDecode", qos: .userInteractive)
+    private let decodeQueueKey = DispatchSpecificKey<UInt8>()
     private let ring = ScreenAudioRing()
     private let outputFactory: ScreenAudioOutputFactory
     private let routeMonitor: any ScreenOutputRouteMonitoring
@@ -45,6 +46,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     ) {
         self.outputFactory = outputFactory
         self.routeMonitor = routeMonitor
+        decodeQueue.setSpecific(key: decodeQueueKey, value: 1)
     }
 
     deinit {
@@ -90,10 +92,15 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         outputPort?.stop()
         outputPort = nil
         ring.clear()
-        decodeQueue.sync {
-            decoder = nil
-            lastSeq = nil
-            ring.resetWhileStopped()
+        let resetDecoder = {
+            self.decoder = nil
+            self.lastSeq = nil
+            self.ring.resetWhileStopped()
+        }
+        if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
+            resetDecoder()
+        } else {
+            decodeQueue.sync(execute: resetDecoder)
         }
     }
 
@@ -105,7 +112,8 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             _ = pendingPackets.decrementAndGet()
             return
         }
-        decodeQueue.async { [self] in
+        decodeQueue.async { [weak self] in
+            guard let self else { return }
             _ = pendingPackets.decrementAndGet()
             guard active.get() else { return }
             decodeOnQueue(packet)
@@ -115,7 +123,8 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     /// Flush buffered audio on stream restart while keeping the output unit alive.
     func resetStreamState() {
         ring.clear()
-        decodeQueue.async { [self] in
+        decodeQueue.async { [weak self] in
+            guard let self else { return }
             decoder = nil
             lastSeq = nil
         }

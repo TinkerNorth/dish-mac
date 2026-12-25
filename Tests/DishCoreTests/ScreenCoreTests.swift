@@ -27,8 +27,20 @@ final class ScreenCoreTests: XCTestCase {
 
         let far: UInt64 = 20000
         window.commit(far, nowUs: 2_000_000)
-        XCTAssertTrue(window.shouldAccept(far - 16383))
+        XCTAssertTrue(window.shouldAccept(far - 16384))
+        XCTAssertFalse(window.shouldAccept(far - 16385))
+        window.commit(far - 16384, nowUs: 2_000_001)
         XCTAssertFalse(window.shouldAccept(far - 16384))
+
+        // Word-boundary check: advancing from 63 to 16447 must keep bit 63 set; 16448 evicts it.
+        var boundary = ReplayWindow()
+        boundary.commit(63, nowUs: 10)
+        boundary.commit(16447, nowUs: 20)
+        XCTAssertFalse(boundary.shouldAccept(63), "63 is already committed inside the 16,384 window")
+        XCTAssertTrue(boundary.shouldAccept(64))
+        boundary.commit(16448, nowUs: 30)
+        XCTAssertFalse(boundary.shouldAccept(63), "63 fell out of the 16,384 window")
+        XCTAssertTrue(boundary.shouldAccept(64), "64 is at exact edge highest - 16384")
     }
 
     // MARK: - FrameStore (Rules 1-5)
@@ -115,8 +127,10 @@ final class ScreenCoreTests: XCTestCase {
         let pkt = makeVideoPacket(frame: 1, refFrame: 0, keyframe: true, frameBytes: 3000, dataShards: 3, payload: flight.shards[0])
         _ = store.ingestVideo(pkt, arrivalUs: 1000)
         _ = store.ingestIdle(ScreenIdlePacket(state: .quiet, newestFrame: 1, sendTimeUs: 200), arrivalUs: 2000)
+        XCTAssertTrue(store.hasUnreportedOverdueFrame)
         XCTAssertNil(store.currentLateGap(nowUs: 2500))
         XCTAssertEqual(store.pollLateGap(nowUs: 3100), FrameGapReport(gapFrame: 1, needed: [2]))
+        XCTAssertFalse(store.hasUnreportedOverdueFrame)
     }
 
     // MARK: - DecoderLoad
@@ -147,8 +161,10 @@ final class ScreenCoreTests: XCTestCase {
         XCTAssertEqual(load.tick(nowUs: 105_000), .behindChanged(false))
         XCTAssertTrue(load.minHoldIsGuess)
 
-        _ = load.onOutput(nowUs: 110_000)
+        XCTAssertEqual(load.onOutput(nowUs: 110_000), .behindChanged(true))
         XCTAssertFalse(load.minHoldIsGuess)
+        XCTAssertEqual(load.minHold, 0)
+        XCTAssertTrue(load.isBehind)
         XCTAssertEqual(load.tick(nowUs: 2_110_000), .stalled)
     }
 
@@ -188,6 +204,16 @@ final class ScreenCoreTests: XCTestCase {
         )
         XCTAssertTrue(recovered)
         XCTAssertFalse(tracker.isPathBehind)
+    }
+
+    func testWindowedMinimumRingBufferPrunesAcrossManyWrapCycles() {
+        var win = WindowedMinimum(windowUs: 1000)
+        for i in UInt64(0) ..< 500 {
+            let arrival = i * 100
+            let send = UInt32(truncatingIfNeeded: arrival &- (i % 7) * 50)
+            _ = win.observe(arrivalUs: arrival, sendTimeUs: send)
+        }
+        XCTAssertNotNil(win.minimum)
     }
 
     // MARK: - StreamClock
@@ -288,5 +314,104 @@ final class ScreenCoreTests: XCTestCase {
             ScreenDecisions.writeDelta(for: .systemStoppedSound, currentState: onTv, viewer: nil, keepStreamId: nil),
             ScreenWriteDelta(audio: "none")
         )
+    }
+}
+
+final class ScreenCoreBoundsTests: XCTestCase {
+
+    private func makeVideoPacket(
+        frame: UInt32,
+        refFrame: UInt32,
+        keyframe: Bool,
+        frameBytes: Int,
+        dataShards: Int = 1,
+        shard: Int = 0,
+        payload: Data
+    ) -> ScreenVideoPacket {
+        ScreenVideoPacket(
+            flags: keyframe ? [.keyframe] : [],
+            frame: frame,
+            refFrame: refFrame,
+            frameBytes: UInt32(frameBytes),
+            dataShards: UInt16(dataShards),
+            parityShards: 0,
+            shard: UInt16(shard),
+            sendTimeUs: frame * 1000,
+            captureAgeUs: 300,
+            payload: payload
+        )
+    }
+
+    func testShardPlanRejectsZeroLengthTrailingShardAndFrameStoreDropsInvalidBeforeMutating() {
+        XCTAssertNil(ShardPlan(frameBytes: 2, dataShards: 3))
+        XCTAssertNil(ShardPlan(frameBytes: 100, dataShards: 101))
+
+        var store = FrameStore()
+        let bogus = makeVideoPacket(
+            frame: 500,
+            refFrame: 0,
+            keyframe: true,
+            frameBytes: 100,
+            dataShards: 1,
+            shard: 0,
+            payload: Data(repeating: 0xCC, count: 999)
+        )
+        let step = store.ingestVideo(bogus, arrivalUs: 1000)
+        XCTAssertTrue(step.readyFrames.isEmpty)
+        XCTAssertEqual(store.highestFrame, 0)
+        XCTAssertNil(store.currentLateGap(nowUs: 50000))
+        XCTAssertFalse(store.hasUnreportedOverdueFrame)
+
+        let goodPart = makeVideoPacket(
+            frame: 1,
+            refFrame: 0,
+            keyframe: true,
+            frameBytes: 2000,
+            dataShards: 2,
+            shard: 0,
+            payload: Data(repeating: 0xAA, count: 1000)
+        )
+        _ = store.ingestVideo(goodPart, arrivalUs: 2000)
+        let conflicting = makeVideoPacket(
+            frame: 1,
+            refFrame: 0,
+            keyframe: false,
+            frameBytes: 2000,
+            dataShards: 2,
+            shard: 1,
+            payload: Data(repeating: 0xBB, count: 1000)
+        )
+        XCTAssertTrue(store.ingestVideo(conflicting, arrivalUs: 2500).readyFrames.isEmpty)
+    }
+
+    func testFrameStoreBoundsPartialFramesAndPrunesSubmittedHistory() {
+        var store = FrameStore()
+        for frame in UInt32(1) ... 200 {
+            let pkt = makeVideoPacket(
+                frame: frame,
+                refFrame: frame - 1,
+                keyframe: false,
+                frameBytes: 2000,
+                dataShards: 2,
+                shard: 0,
+                payload: Data(repeating: 0x01, count: 1000)
+            )
+            _ = store.ingestVideo(pkt, arrivalUs: UInt64(frame) * 1000)
+        }
+        XCTAssertLessThanOrEqual(store.highestFrame, 64)
+
+        store.resetDecoderState()
+        for frame in UInt32(1) ... 400 {
+            let pkt = makeVideoPacket(
+                frame: frame,
+                refFrame: 0,
+                keyframe: true,
+                frameBytes: 100,
+                payload: Data(repeating: 0x02, count: 100)
+            )
+            _ = store.ingestVideo(pkt, arrivalUs: UInt64(frame) * 16000)
+            store.markDecoded(frame: frame)
+        }
+        XCTAssertEqual(store.ackFrame, 400)
     }
 }

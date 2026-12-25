@@ -92,20 +92,20 @@ struct ShellCommands: Commands {
         }
         CommandMenu(words.playMenu) {
             Button(words.showHereMenu) { run(.showHere) }
-                .disabled(!offersPlay(.showHere))
+                .disabled(!playMenu.canShowHere)
             Button(words.soundHereMenu, action: runPlaySoundHere)
-                .disabled(!canRunPlaySoundHere)
-            Button(words.soundWithTheScreenMenu) { run(.soundWithScreen) }
-                .disabled(!offersPlay(.soundWithScreen))
+                .disabled(!playMenu.canSoundHere)
+            Button(words.soundWithTheScreenMenu, action: runPlaySoundWithScreen)
+                .disabled(!playMenu.canSoundWithScreen)
             Divider()
             Button(playFullScreenMenuTitle) { playWindow?.toggleFullScreen() }
                 .keyboardShortcut("f", modifiers: [.control, .command])
-                .disabled(!isPlayWindowOpen)
+                .disabled(!playMenu.canToggleFullScreen)
             Divider()
             Button(words.closeAppMenu) { playWindow?.requestCloseCurrentApp() }
-                .disabled(!canClosePlayWindowApp)
+                .disabled(!playMenu.canCloseApp)
             Button(words.stopWord, action: runPlayStop)
-                .disabled(!canRunPlayStop)
+                .disabled(!playMenu.canStop)
         }
         CommandMenu(words.controllerMenu) {
             controllerMenuItem(words.bindMenu, command: .bind)
@@ -183,41 +183,44 @@ struct ShellCommands: Commands {
         model.playWindowFacts.isOpen && model.playWindowFacts.connectionId != nil
     }
 
+    private var isPlayWindowActive: Bool {
+        guard isPlayWindowOpen, let controller = playWindow, controller.isKeyWindow else { return false }
+        if let window = controller.window {
+            return NSApp?.keyWindow === window
+        }
+        return true
+    }
+
+    private var playMenu: PlayMenuState {
+        playMenuState(
+            facts: model.playWindowFacts,
+            isPlayWindowActive: isPlayWindowActive,
+            focusedCard: focusedCard
+        )
+    }
+
     private var playFullScreenMenuTitle: String {
         (playWindow?.isFullScreen ?? false) ? words.exitFullScreenMenu : words.fullScreenMenu
     }
 
-    private var playWindowOffersSoundHere: Bool {
-        isPlayWindowOpen
-            && model.playWindowFacts.hostSoundSupported
-            && model.playWindowFacts.audioOn != .selfDevice
-    }
-
-    private var canRunPlaySoundHere: Bool {
-        playWindowOffersSoundHere || offersPlay(.soundHere)
-    }
-
-    private var canClosePlayWindowApp: Bool {
-        isPlayWindowOpen
-            && !model.playWindowFacts.isDesktop
-            && model.playWindowFacts.appId != nil
-            && model.playWindowFacts.closingAppName == nil
-    }
-
-    private var canRunPlayStop: Bool {
-        isPlayWindowOpen || offersPlay(.stopScreen)
-    }
-
     private func runPlaySoundHere() {
-        if playWindowOffersSoundHere, let cid = model.playWindowFacts.connectionId {
+        if playMenu.soundHereTargetsPlayWindow, let cid = model.playWindowFacts.connectionId {
             model.setScreenSoundWithScreen(connectionId: cid)
         } else {
             run(.soundHere)
         }
     }
 
+    private func runPlaySoundWithScreen() {
+        if playMenu.soundWithScreenTargetsPlayWindow, let cid = model.playWindowFacts.connectionId {
+            model.setScreenSoundWithScreen(connectionId: cid)
+        } else {
+            run(.soundWithScreen)
+        }
+    }
+
     private func runPlayStop() {
-        if isPlayWindowOpen, let cid = model.playWindowFacts.connectionId {
+        if playMenu.stopTargetsPlayWindow, let cid = model.playWindowFacts.connectionId {
             model.stopScreen(connectionId: cid, alsoStopSoundHere: false)
         } else {
             run(.stopScreen)
@@ -234,4 +237,50 @@ struct ShellCommands: Commands {
             notifications.info(title: words.copiedToast(copied), key: "copy.card")
         }
     }
+}
+
+/// Pure enablement and routing for macOS `Play` menu items (D-94).
+struct PlayMenuState: Equatable {
+    let canShowHere: Bool
+    let canSoundHere: Bool
+    let canSoundWithScreen: Bool
+    let canToggleFullScreen: Bool
+    let canCloseApp: Bool
+    let canStop: Bool
+    let soundHereTargetsPlayWindow: Bool
+    let soundWithScreenTargetsPlayWindow: Bool
+    let stopTargetsPlayWindow: Bool
+}
+
+func playMenuState(
+    facts: PlayWindowFacts,
+    isPlayWindowActive: Bool,
+    focusedCard: FocusedCardTarget?
+) -> PlayMenuState {
+    let isOpen = facts.isOpen && facts.connectionId != nil
+    let activeWindow = isOpen && isPlayWindowActive
+    let playCardOffers: (CardCommandKind) -> Bool = { cmd in
+        guard let target = focusedCard, target.kind == .play else { return false }
+        return target.offers(cmd)
+    }
+    let windowSoundOff = activeWindow && facts.hostSoundSupported && facts.audioRoute == .off
+    let windowSoundElsewhere = activeWindow
+        && facts.hostSoundSupported
+        && facts.audioOn != .selfDevice
+        && facts.audioRoute != .off
+    let windowCanCloseApp = activeWindow
+        && !facts.isDesktop
+        && facts.appId != nil
+        && facts.closingAppName == nil
+    return PlayMenuState(
+        canShowHere: !activeWindow && playCardOffers(.showHere),
+        canSoundHere: windowSoundElsewhere || (!activeWindow && playCardOffers(.soundHere)),
+        canSoundWithScreen: windowSoundOff || (!activeWindow && playCardOffers(.soundWithScreen)),
+        canToggleFullScreen: isOpen,
+        canCloseApp: windowCanCloseApp,
+        canStop: activeWindow || playCardOffers(.stopScreen),
+        soundHereTargetsPlayWindow: windowSoundElsewhere,
+        soundWithScreenTargetsPlayWindow: windowSoundOff,
+        stopTargetsPlayWindow: activeWindow
+    )
 }

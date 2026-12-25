@@ -18,15 +18,32 @@ public struct WindowedMinimum: Equatable, Sendable {
     private var hasObservation = false
     private var lastRawDiff32: UInt32 = 0
     private var currentRel: Int64 = 0
-    private var deque: [Entry] = []
+    private var buffer: [Entry] = []
+    private var head = 0
+    private var length = 0
 
     public init(windowUs: UInt64 = ScreenMediaConstants.pathDelayWindowUs) {
         self.windowUs = windowUs
     }
 
+    public static func == (lhs: WindowedMinimum, rhs: WindowedMinimum) -> Bool {
+        guard lhs.windowUs == rhs.windowUs,
+              lhs.hasObservation == rhs.hasObservation,
+              lhs.lastRawDiff32 == rhs.lastRawDiff32,
+              lhs.currentRel == rhs.currentRel,
+              lhs.length == rhs.length else
+        {
+            return false
+        }
+        for offset in 0 ..< lhs.length where lhs.element(at: offset) != rhs.element(at: offset) {
+            return false
+        }
+        return true
+    }
+
     /// Current minimum relative delay inside the window, or nil before first observation.
     public var minimum: Int64? {
-        deque.first?.value
+        length > 0 ? buffer[head].value : nil
     }
 
     /// Observe one datagram's arrival time (`arrivalUs`) and wire `sendTimeUs`,
@@ -45,27 +62,55 @@ public struct WindowedMinimum: Equatable, Sendable {
             currentRel += step
         }
         prune(nowUs: arrivalUs)
-        while let tail = deque.last, tail.value >= currentRel {
-            deque.removeLast()
+        while length > 0, element(at: length - 1).value >= currentRel {
+            length -= 1
         }
-        deque.append(Entry(timeUs: arrivalUs, value: currentRel))
-        guard let minVal = deque.first?.value, currentRel > minVal else {
+        pushBack(Entry(timeUs: arrivalUs, value: currentRel))
+        guard let minVal = minimum, currentRel > minVal else {
             return 0
         }
         return UInt64(currentRel - minVal)
     }
 
     private mutating func prune(nowUs: UInt64) {
-        while let head = deque.first, nowUs >= head.timeUs, (nowUs &- head.timeUs) > windowUs {
-            deque.removeFirst()
+        while length > 0 {
+            let entry = buffer[head]
+            guard nowUs >= entry.timeUs, (nowUs &- entry.timeUs) > windowUs else { break }
+            head = (head + 1) & (buffer.count - 1)
+            length -= 1
         }
+    }
+
+    private func element(at offset: Int) -> Entry {
+        buffer[(head + offset) & (buffer.count - 1)]
+    }
+
+    private mutating func pushBack(_ entry: Entry) {
+        if buffer.isEmpty {
+            buffer = [Entry](repeating: entry, count: 64)
+            head = 0
+            length = 1
+            return
+        }
+        if length == buffer.count {
+            let oldCapacity = buffer.count
+            var grown = [Entry](repeating: entry, count: oldCapacity * 2)
+            for idx in 0 ..< length {
+                grown[idx] = buffer[(head + idx) & (oldCapacity - 1)]
+            }
+            buffer = grown
+            head = 0
+        }
+        buffer[(head + length) & (buffer.count - 1)] = entry
+        length += 1
     }
 
     public mutating func reset() {
         hasObservation = false
         lastRawDiff32 = 0
         currentRel = 0
-        deque.removeAll()
+        head = 0
+        length = 0
     }
 }
 

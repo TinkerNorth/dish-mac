@@ -67,49 +67,81 @@ package final class ScreenFrameMailbox: Sendable {
 /// Outcome pushed from `VideoToolboxDecoder` back to `ScreenMediaSession`
 /// without taking a lock on either thread.
 enum DecodeCompletionEvent: Sendable {
-    case decoded(frame: UInt32, completeAtUs: UInt64, outputAtUs: UInt64, width: Int, height: Int)
-    case failed
+    case decoded(
+        frame: UInt32,
+        completeAtUs: UInt64,
+        outputAtUs: UInt64,
+        sendTimeUs: UInt32,
+        captureAgeUs: UInt32,
+        width: Int,
+        height: Int
+    )
+    case failed(generation: Int64)
 }
 
-/// Bounded lock-free SPSC ring carrying decoder completion events to the
-/// `mediaReceive` poll loop.
+/// Bounded lock-free MPSC ring (atomic CAS reservation + per-slot readiness
+/// sequence) carrying decoder completion events from `decodeQueue` and
+/// VideoToolbox's async output threads to the single `mediaReceive` consumer.
 final class DecodeCompletionRing: @unchecked Sendable {
     private static let capacity = 64
+    private static let mask = capacity - 1
 
     private let storage: UnsafeMutablePointer<DecodeCompletionEvent?>
+    private let sequences: UnsafeMutablePointer<Int64>
     private let readPos = AtomicWord.allocate(0)
     private let writePos = AtomicWord.allocate(0)
 
     init() {
         storage = UnsafeMutablePointer<DecodeCompletionEvent?>.allocate(capacity: Self.capacity)
         storage.initialize(repeating: nil, count: Self.capacity)
+        sequences = UnsafeMutablePointer<Int64>.allocate(capacity: Self.capacity)
+        for idx in 0 ..< Self.capacity {
+            sequences.advanced(by: idx).initialize(to: Int64(idx))
+        }
     }
 
     deinit {
         storage.deinitialize(count: Self.capacity)
         storage.deallocate()
+        sequences.deinitialize(count: Self.capacity)
+        sequences.deallocate()
         readPos.deallocate()
         writePos.deallocate()
     }
 
-    /// Producer (VideoToolbox decode callback): push without locking.
-    func push(_ event: DecodeCompletionEvent) {
-        let written = writePos.loadRelaxed()
-        let read = readPos.load()
-        guard Int(written - read) < Self.capacity else { return }
-        storage[Int(written) & (Self.capacity - 1)] = event
-        writePos.store(written + 1)
+    /// Any producer (`decodeQueue` or VideoToolbox output thread): lock-free push.
+    @discardableResult
+    func push(_ event: DecodeCompletionEvent) -> Bool {
+        var pos = writePos.loadRelaxed()
+        while true {
+            let idx = Int(pos) & Self.mask
+            let seqWord = AtomicWord(address: sequences.advanced(by: idx))
+            let diff = seqWord.load() - pos
+            if diff == 0 {
+                if writePos.compareExchange(expected: pos, desired: pos + 1) {
+                    storage[idx] = event
+                    seqWord.store(pos + 1)
+                    return true
+                }
+                pos = writePos.loadRelaxed()
+            } else if diff < 0 {
+                return false
+            } else {
+                pos = writePos.loadRelaxed()
+            }
+        }
     }
 
-    /// Consumer (`mediaReceive` loop): pop next event, or nil when empty.
+    /// Single consumer (`mediaReceive` loop): wait-free pop, or nil when empty.
     func pop() -> DecodeCompletionEvent? {
-        let read = readPos.loadRelaxed()
-        let written = writePos.load()
-        guard read < written else { return nil }
-        let idx = Int(read) & (Self.capacity - 1)
+        let pos = readPos.loadRelaxed()
+        let idx = Int(pos) & Self.mask
+        let seqWord = AtomicWord(address: sequences.advanced(by: idx))
+        guard seqWord.load() == pos + 1 else { return nil }
         let event = storage[idx]
         storage[idx] = nil
-        readPos.store(read + 1)
+        readPos.storeRelaxed(pos + 1)
+        seqWord.store(pos + Int64(Self.capacity))
         return event
     }
 }
