@@ -41,7 +41,8 @@ package extension AppModel {
         if ConnectionHub.isMoonlight(id) {
             moonlight.forget(hostId: id)
         } else {
-            wifi.forget(id: id)
+            let stopDelta = screen.stopDeltaForForget(connectionId: id)
+            wifi.forget(id: id, stopScreenDelta: stopDelta)
         }
     }
 

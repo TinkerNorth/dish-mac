@@ -176,7 +176,13 @@ extension FakeSatelliteRest {
             let body = overrideJSON ?? Self.capabilitiesJSON(controllerAudio: audio, serverVersion: version)
             return FakeSatelliteHttp.json(200, raw: body)
         case ("GET", "/api/catalog"): return catalog(request)
+        case ("GET", "/api/screen"): return getScreen(request)
+        case ("POST", "/api/screen"): return postScreen(request)
+        case ("GET", "/api/screen/targets"): return getScreenTargets(request)
         default:
+            if request.method == "DELETE", request.plainPath.hasPrefix("/api/screen/apps/") {
+                return deleteScreenApp(request)
+            }
             if request.method == "GET", request.plainPath.hasSuffix("/diagnostics") {
                 return connectionDiagnostics(request)
             }
@@ -301,7 +307,9 @@ extension FakeSatelliteRest {
     /// stop decrypting.
     private func mintSession(body: [String: Any], pairingKey: Data) -> (response: [String: Any], previous: FakeSatelliteSession?) {
         let controllers = body["controllers"] as? [[String: Any]] ?? []
-        let wantsMouse = (body["hostFeatures"] as? [String: Any])?["mouseControl"] as? Bool ?? false
+        let features = body["hostFeatures"] as? [String: Any]
+        let wantsMouse = features?["mouseControl"] as? Bool ?? false
+        let wantsScreen = features?["screen"] as? Bool ?? false
         let salt = FakeSatelliteRandom.data(8)
         return store.with { state -> (response: [String: Any], previous: FakeSatelliteSession?) in
             state.sessionPuts.append(body)
@@ -314,6 +322,7 @@ extension FakeSatelliteRest {
                 state.controllers = controllers
             }
             state.lastMouseGranted = wantsMouse
+            state.lastScreenRequested = wantsScreen
             state.tokenCounter &+= 1
             let token = state.tokenCounter
             state.lastSessionSaltHex = FakeSatelliteCrypto.hexString(salt)
@@ -331,10 +340,24 @@ extension FakeSatelliteRest {
                 "maxControllers": 16,
                 "protocolVersion": state.settledProtocolVersion,
                 "controllers": Self.appliedControllers(controllers, failure: failure),
-                "hostFeatures": ["mouseControl": ["granted": wantsMouse]]
+                "hostFeatures": Self.makeHostFeaturesResponse(wantsMouse: wantsMouse, wantsScreen: wantsScreen, state: state)
             ]
             return (response, previous)
         }
+    }
+
+    private static func makeHostFeaturesResponse(
+        wantsMouse: Bool,
+        wantsScreen: Bool,
+        state: FakeSatelliteStore.State
+    ) -> [String: Any] {
+        var out: [String: Any] = ["mouseControl": ["granted": wantsMouse]]
+        if wantsScreen {
+            out["screen"] = state.allowScreen
+                ? ["granted": true]
+                : ["granted": false, "reason": state.screenDenyReason]
+        }
+        return out
     }
 
     /// Every requested descriptor's apply result: the failure knob's code, or

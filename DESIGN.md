@@ -28,12 +28,16 @@ colour scheme with `preferredColorScheme`, and the tokens follow it.
 | `DishTheme.surface` | `#0C1027` | `#FFFFFF` | Cards and rows |
 | `DishTheme.surfaceDim` | `#131A3A` | `#E7ECF6` | Recessed picker rows and icon tiles |
 | `DishTheme.surfaceFloating` | `#131A3A` | `#FFFFFF` | Floating bars, banners, and session chrome (D-82) |
+| `DishTheme.pictureGround` | `#000000` | `#000000` | Letterbox ground behind a live PC screen (`DishColor.pictureGround`, D-91, D-94) |
 | `DishTheme.primary` | `#4FE3FF` | `#0D748E` | The accent (D-2 light contrast) |
 | `DishTheme.primaryDark` | `#2C93AD` | `#0A5E73` | Pressed and disabled accent |
 | `DishTheme.onPrimary` | `#060818` | `#FFFFFF` | Text on the accent |
+| `DishTheme.primaryFill` | accent @ 14 % | accent @ 14 % | Selected Play app tiles and selected PC detail app rows (`DishColor.primaryFill`, D-91) |
+| `DishTheme.onPrimaryFill` | `#4FE3FF` | `#0A5E73` | Foreground text and glyphs on `primaryFill` (`DishColor.onPrimaryFill`, D-91) |
 | `DishTheme.onSurface` | `#E6ECFF` | `#0C1430` | Body text |
 | `DishTheme.muted` | `#93A0C8` | `#5A6680` | Secondary text and resting dots |
 | `DishTheme.mutedStrong` | `#7E8CB4` | `#4B566E` | Secondary labels needing higher contrast |
+| `DishTheme.disabled` | `#6C7799` | `#8A93A6` | Disabled borders under Increase Contrast (`DishColor.disabled`, D-60, D-91) |
 | `DishTheme.outline` | accent @ 18 % | accent @ 20 % | Dividers and outlined chips (Increase Contrast D-60 lifts stroke alpha) |
 | `DishTheme.outlineStrong` | `#6C7799` | `#7E889D` | Interactive card borders and resting selection strokes |
 | `DishTheme.success` | `#22C55E` | `#197B39` | Live, charging, success toasts (D-2) |
@@ -128,6 +132,22 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.controllerCardHeightLarge` | 202 | Fixed controller card height at Large text size (D-88) |
 | `DishSize.pcCardHeightDefault` | 138 | Minimum PC card height at Default text size |
 | `DishSize.pcCardHeightLarge` | 154 | Minimum PC card height at Large text size |
+| `DishSize.playCardHeightDefault` | 174 | Minimum Play card height at Default text size (D-91, mac.md) |
+| `DishSize.playCardHeightLarge` | 190 | Minimum Play card height at Large text size (D-91, mac.md) |
+| `DishSize.playAppTileHeightDefault` | 70 | Play card 2-line app tile height at Default text size (D-91, mac.md) |
+| `DishSize.playAppTileHeightLarge` | 78 | Play card 2-line app tile height at Large text size (D-91, mac.md) |
+| `DishSize.playSelectedBarWidth` | 16 | Play app tile selected foot bar width and PC detail leading bar height (D-91) |
+| `DishSize.playSelectedBarHeight` | 3 | Play app tile selected foot bar height and PC detail leading bar width (D-91) |
+| `DishSize.playSelectedBarInset` | 3 | Play app tile selected foot bar inset from tile bottom edge (D-91) |
+| `DishSize.playSoundActiveBorder` | 2 | Active `Sound here` icon button primary edge width (D-91) |
+| `DishSize.playBarRadius` | 2 | Selected Play indicator bar corner radius (`DishRadius.bar`) |
+| `DishSize.playPillRadius` | 999 | Floating Play pill capsule corner radius (`DishRadius.pill`, D-94) |
+| `DishSize.playWindowDefaultWidth` | 1280 | Dedicated Play window default width before 85% screen clamp (D-94) |
+| `DishSize.playWindowDefaultHeight` | 720 | Dedicated Play window default height before 85% screen clamp (D-94) |
+| `DishSize.playWindowMinWidth` | 480 | Dedicated Play window minimum width (D-94) |
+| `DishSize.playWindowMinHeight` | 270 | Dedicated Play window minimum height (D-94) |
+| `DishSize.playPillTopInset` | 16 | Floating Play pill inset below the Play window top edge (D-94) |
+| `DishSize.playPillHeight` | 36 | Floating Play pill height (D-94) |
 | `DishSize.cardTileDefault` | 32 | Card header icon tile side at Default text size |
 | `DishSize.cardTileLarge` | 40 | Card header icon tile side at Large text size |
 | `DishSize.cardTileGlyphLarge` | 24 | Card header icon tile glyph at Large text size |

@@ -194,10 +194,12 @@ struct CatalogHostFeatures: Decodable, Equatable {
     var mouseControl = CatalogFeature()
     var keyboardControl = CatalogFeature()
     var rumble = CatalogFeature()
+    var screen = CatalogFeature()
+    var sound = CatalogFeature()
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case mouseControl, keyboardControl, rumble }
+    private enum CodingKeys: String, CodingKey { case mouseControl, keyboardControl, rumble, screen, sound }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -205,5 +207,7 @@ struct CatalogHostFeatures: Decodable, Equatable {
         keyboardControl = try container.decodeIfPresent(CatalogFeature.self, forKey: .keyboardControl)
             ?? CatalogFeature()
         rumble = try container.decodeIfPresent(CatalogFeature.self, forKey: .rumble) ?? CatalogFeature()
+        screen = try container.decodeIfPresent(CatalogFeature.self, forKey: .screen) ?? CatalogFeature()
+        sound = try container.decodeIfPresent(CatalogFeature.self, forKey: .sound) ?? CatalogFeature()
     }
 }

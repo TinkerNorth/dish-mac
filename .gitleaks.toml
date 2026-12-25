@@ -5,7 +5,7 @@ title = "dish-mac gitleaks config"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Allowlist for known non-secret strings in dish-mac."
 paths = [
     '''COPYING\.GPL3''',
@@ -13,7 +13,17 @@ paths = [
     # Package.resolved checksums are dependency content hashes, not secrets.
     '''Package\.resolved''',
 ]
-
 regexes = [
-    '''9876|9877|9878|9879''',
+    '''9876|9877|9878|9879|9880''',
+]
+
+[[allowlists]]
+description = "Protocol 6 media-lane derived test vector keys in screen-v1.json (synthetic pairing key 10..2f + salts a0..af / c0..cf)."
+condition = "AND"
+paths = [
+    '''^Tests/DishCoreTests/Fixtures/screen-v1\.json$''',
+]
+regexes = [
+    '''f9ee8c26c0e673dfe2c46808bbcd8ce55423546ac2467947243f11e3c5a02acc''',
+    '''e248be039832766929b6a930dbe215fe5f1df2ce1e788bdd3797ae65065d5e5a''',
 ]

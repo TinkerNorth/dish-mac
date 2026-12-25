@@ -88,6 +88,7 @@ public enum DishColor {
     public static let dimBackground = Color(dishDark: DishHexColor(0x000000), light: DishHexColor(0x000000))
     public static let dimText = Color(dishDark: DishHexColor(0x8F8A80), light: DishHexColor(0x8F8A80))
     public static let dimCard = Color(dishDark: DishHexColor(0x0A0E1C), light: DishHexColor(0x0A0E1C))
+    public static let pictureGround = Color(dishDark: DishHexColor(0x000000), light: DishHexColor(0x000000))
     public static let padFaceGreen = Color(dishDark: DishHexColor(0x7DB82A), light: DishHexColor(0x7DB82A))
     public static let padFaceRed = Color(dishDark: DishHexColor(0xE8492F), light: DishHexColor(0xE8492F))
     public static let padFaceBlue = Color(dishDark: DishHexColor(0x1E9BEA), light: DishHexColor(0x1E9BEA))

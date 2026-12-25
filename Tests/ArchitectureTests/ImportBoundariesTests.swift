@@ -25,7 +25,8 @@ final class ImportBoundariesTests: XCTestCase {
             allowed: [
                 "Foundation", "Combine", "Observation", "CryptoKit", "Darwin", "Network", "dnssd", "SystemConfiguration",
                 "GameController", "CoreHaptics", "IOKit", "IOUSBHost", "Security", "os", "AudioToolbox", "CoreAudio",
-                "AVFoundation", "CoreWLAN", "DishCore", "DishKernel", "DishAtomics"
+                "AVFoundation", "CoreWLAN", "VideoToolbox", "CoreMedia", "CoreVideo",
+                "DishCore", "DishKernel", "DishAtomics"
             ]
         ),
         Layer(directory: "Sources/DishCrashUpload", allowed: ["Foundation", "Sentry", "DishCore", "DishEngine"]),
@@ -34,6 +35,7 @@ final class ImportBoundariesTests: XCTestCase {
             directory: "Sources/Dish",
             allowed: [
                 "Foundation", "Combine", "Observation", "SwiftUI", "AppKit", "UserNotifications", "ServiceManagement", "AppIntents",
+                "MediaPlayer", "Metal", "QuartzCore", "CoreVideo",
                 "DishCore", "DishEngine", "DishKernel", "DishCrashUpload", "DishTokens"
             ]
         ),

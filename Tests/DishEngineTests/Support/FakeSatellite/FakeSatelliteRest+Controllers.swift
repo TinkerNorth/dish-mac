@@ -54,6 +54,14 @@ extension FakeSatelliteRest {
                 }
                 return view
             }
+            var hostFeatures: [String: Any] = ["mouseControl": ["granted": state.lastMouseGranted]]
+            if state.lastScreenRequested {
+                if state.allowScreen {
+                    hostFeatures["screen"] = ["granted": true]
+                } else {
+                    hostFeatures["screen"] = ["granted": false, "reason": state.screenDenyReason]
+                }
+            }
             return FakeSatelliteHttp.json(200, [
                 "connectionId": id,
                 "deviceId": state.pairedDeviceId ?? "",
@@ -61,7 +69,7 @@ extension FakeSatelliteRest {
                 "protocolVersion": state.settledProtocolVersion,
                 "maxControllers": 16,
                 "controllers": controllers,
-                "hostFeatures": ["mouseControl": ["granted": state.lastMouseGranted]]
+                "hostFeatures": hostFeatures
             ])
         }
     }

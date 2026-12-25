@@ -18,8 +18,10 @@ public enum ProtocolConstants {
     /// version 3 added HAPTIC_AUDIO with no frame change; version 4 put the
     /// extended-buttons word behind the INPUT report and added the
     /// `extendedButtons` cap; version 5 adds session-scoped MSG_POINTER
-    /// (0x0016), MSG_POINTER_REFUSED (0x0017) and `disabledByHost`.
-    public static let protocolVersion = 5
+    /// (0x0016), MSG_POINTER_REFUSED (0x0017) and `disabledByHost`; version 6
+    /// adds screen, sound and apps (`hostFeatures.screen`, `/api/screen*`,
+    /// media lane, 4-byte screen-epoch HEARTBEAT and SCREEN_STATE 0x0018).
+    public static let protocolVersion = 6
 
     /// The oldest version this client still speaks end to end. A session
     /// settled on 1 streams the 16-byte TOUCHPAD frame and gets no feedback
@@ -50,6 +52,12 @@ public enum ProtocolConstants {
     /// MSG_POINTER 0x0016, MSG_POINTER_REFUSED 0x0017 and `disabledByHost`).
     public static func settledSpeaksV5(_ settledVersion: Int) -> Bool {
         settledVersion >= 5
+    }
+
+    /// Whether a settled session speaks protocol 6 (screen, sound and apps:
+    /// `hostFeatures.screen`, 4-byte screen-epoch HEARTBEAT and SCREEN_STATE 0x0018).
+    public static func settledSpeaksV6(_ settledVersion: Int) -> Bool {
+        settledVersion >= 6
     }
 
     /// The MSG_INPUT payload a settled session sends: 13 bytes before
@@ -114,6 +122,10 @@ public enum ProtocolConstants {
     /// s→c (version 5): 1-byte `uint8_t state` (`1` = active/refused by UIPI,
     /// `0` = cleared).
     public static let msgPointerRefused: UInt16 = 0x0017
+    /// s→c (version 6): 4-byte `screenEpoch` (u32 BE). Sent to sessions that
+    /// hold the `screen` grant when the screen epoch moves, or in answer to a
+    /// HEARTBEAT whose screen epoch differs.
+    public static let msgScreenState: UInt16 = 0x0018
 
     // MARK: - Wire sizes (contract §Crypto / §UDP messages)
 
@@ -176,6 +188,12 @@ public enum ProtocolConstants {
     public static let micLedPayloadBytes = 2
     /// MSG_POINTER_REFUSED payload: state(1) — 1 refused, 0 cleared.
     public static let pointerRefusedPayloadBytes = 1
+    /// MSG_HEARTBEAT payload on protocol 6 with `screen` grant: screenEpoch(u32 BE).
+    public static let heartbeatV6PayloadBytes = 4
+    /// MSG_SCREEN_STATE payload (version 6): screenEpoch(u32 BE).
+    public static let screenStatePayloadBytes = 4
+    /// Default UDP port for the protocol-6 media lane (the stream offer names it).
+    public static let defaultScreenPort: UInt16 = 9880
 
     // MARK: - Datagram ceiling (contract §Crypto)
 
@@ -280,6 +298,8 @@ public enum ProtocolConstants {
     /// retrying. Carried in the 401 body `{"error":"unauthorized","code":...}`.
     public static let authCodeNotPaired = "NOT_PAIRED"
     public static let authCodeBadProof = "BAD_PROOF"
+    /// 403 machine-readable code on `/api/screen*` when the session lacks the `screen` grant.
+    public static let screenNotGrantedCode = "SCREEN_NOT_GRANTED"
 
     // MARK: - Host-feature deny reasons (protocol constants, never localized)
 

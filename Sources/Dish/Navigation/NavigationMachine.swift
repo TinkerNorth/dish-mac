@@ -23,8 +23,8 @@ enum Page: Hashable {
     case controller(slotId: String)
     /// Dedicated binding draft editor (strictly Draft + Bind/Apply/Unbind, D-88).
     case editBinding(slotId: String, preselectedConnectionId: String? = nil)
-    /// Unified Satellite + Moonlight PC detail page (D-70).
-    case pcDetail(connectionId: String)
+    /// Unified Satellite + Moonlight PC detail page (D-70, D-91).
+    case pcDetail(connectionId: String, scrollToScreen: Bool = false)
     case deadZones(slotId: String)
     /// The setup walk, pre-answered with a pad or not.
     case setup(seedSlotId: String?)
@@ -237,9 +237,9 @@ private func rebindConnectionId(_ state: NavigationState, from oldId: String, to
     var changed = false
     let rebound = state.path.map { page -> Page in
         switch page {
-        case .pcDetail(oldId):
+        case let .pcDetail(currentId, scrollToScreen) where currentId == oldId:
             changed = true
-            return .pcDetail(connectionId: newId)
+            return .pcDetail(connectionId: newId, scrollToScreen: scrollToScreen)
         case let .editBinding(slotId: slotId, preselectedConnectionId: currentPcId) where currentPcId == oldId:
             changed = true
             return .editBinding(slotId: slotId, preselectedConnectionId: newId)

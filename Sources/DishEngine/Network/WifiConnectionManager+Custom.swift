@@ -172,6 +172,7 @@ extension WifiConnectionManager {
                 sendClose(close, proof: closeProof)
             }
             store.replaceLegacyRow(oldId: oldId, with: candidate)
+            store.migrateScreenGrant(from: oldId, to: candidate.id)
             persistProbedPinIfAbsent(presentedPin, host: candidate.ip)
             typeOverrides.migrateConnection(from: oldId, to: candidate.id)
             motionStatus.migrateConnection(from: oldId, to: candidate.id)

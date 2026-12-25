@@ -68,6 +68,10 @@ final class SatelliteClient: @unchecked Sendable {
     /// The version the session settled on, which picks the 0x000C shape:
     /// written by `setConnectionParams`, read by the touchpad sender.
     private let protocolVersionWord = AtomicWord.allocate(Int64(ProtocolConstants.protocolVersionWhenAbsent))
+    /// Protocol-6 heartbeat carriage: when `screen` is granted on a v6 session,
+    /// HEARTBEAT carries the 4-byte BE screen epoch last read from `/api/screen`.
+    let screenGrantActive = AtomicBool(false)
+    let lastReadScreenEpochWord = AtomicWord.allocate(0)
     /// Each new generation, for the receive loop.
     let generationMail = Mailbox<SessionGeneration>()
     /// Owned by the receive loop: the generation it opens datagrams under.
@@ -215,6 +219,19 @@ final class SatelliteClient: @unchecked Sendable {
         set { updateHandlers { $0.pointerRefused = newValue } }
     }
 
+    /// Fired on the receive queue for every parsed MSG_SCREEN_STATE (0x0018, protocol 6).
+    var onScreenState: ((ScreenStateNotice) -> Void)? {
+        get { handlerSet.get().screenState }
+        set { updateHandlers { $0.screenState = newValue } }
+    }
+
+    /// Update the protocol-6 screen-grant flag and last-read screen epoch
+    /// carried on outgoing HEARTBEAT frames.
+    func setScreenHeartbeatState(granted: Bool, epoch: UInt32) {
+        lastReadScreenEpochWord.store(Int64(epoch))
+        screenGrantActive.set(granted)
+    }
+
     /// Fired on the receive queue for an authenticated MSG_SESSION_CLOSE
     /// (0x000F); an unknown FUTURE reason byte degrades to `.shutdown` (the
     /// transient default arm, like the C++ ports). The client also drops
@@ -269,6 +286,8 @@ final class SatelliteClient: @unchecked Sendable {
             sendCounterWord.store(0)
         }
         protocolVersionWord.store(Int64(protocolVersion))
+        screenGrantActive.set(false)
+        lastReadScreenEpochWord.store(0)
         generationMail.post(fresh)
         lastRecvCounter.set(0)
         missedAcks.set(0)
@@ -310,6 +329,7 @@ final class SatelliteClient: @unchecked Sendable {
         fdWord.deallocate()
         sendCounterWord.deallocate()
         protocolVersionWord.deallocate()
+        lastReadScreenEpochWord.deallocate()
         heartbeatAckWord.deallocate()
         pendingAckMs.deallocate()
         receiveBuffer.deallocate()

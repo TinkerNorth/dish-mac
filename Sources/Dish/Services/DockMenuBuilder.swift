@@ -11,9 +11,26 @@ final class DockMenuController: NSObject {
     struct Actions {
         let reconnectPc: @MainActor (String) -> Void
         let stopStreaming: @MainActor () -> Void
+        let stopSoundAlone: @MainActor (String) -> Void
         let toggleMic: @MainActor () -> Void
         let showDish: @MainActor () -> Void
         let scanAgain: @MainActor () -> Void
+
+        init(
+            reconnectPc: @escaping @MainActor (String) -> Void,
+            stopStreaming: @escaping @MainActor () -> Void,
+            stopSoundAlone: @escaping @MainActor (String) -> Void = { _ in },
+            toggleMic: @escaping @MainActor () -> Void,
+            showDish: @escaping @MainActor () -> Void,
+            scanAgain: @escaping @MainActor () -> Void
+        ) {
+            self.reconnectPc = reconnectPc
+            self.stopStreaming = stopStreaming
+            self.stopSoundAlone = stopSoundAlone
+            self.toggleMic = toggleMic
+            self.showDish = showDish
+            self.scanAgain = scanAgain
+        }
     }
 
     private var handlers: [Int: @MainActor () -> Void] = [:]
@@ -24,6 +41,16 @@ final class DockMenuController: NSObject {
         menu.autoenablesItems = false
         addDisabledHeader(state.statusSummary, to: menu)
         addSessionItems(state, actions: actions, to: menu)
+        if let soundStatus = state.soundAloneStatus,
+           let stopSoundTitle = state.stopSoundTitle,
+           let cid = state.soundAloneConnectionId
+        {
+            menu.addItem(.separator())
+            addDisabledHeader(soundStatus, to: menu)
+            addActionItem(stopSoundTitle, enabled: true, to: menu) {
+                actions.stopSoundAlone(cid)
+            }
+        }
         if let micTitle = state.micToggleTitle {
             menu.addItem(.separator())
             addActionItem(micTitle, enabled: true, to: menu, handler: actions.toggleMic)

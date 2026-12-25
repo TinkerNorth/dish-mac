@@ -144,6 +144,7 @@ package extension AppModel {
             foregroundWindowVisible = visible
             windowVisibleSubject.send(visible)
         }
+        syncScreenAppActive()
         syncUiVisibility()
         syncForegroundDiscovery()
     }
@@ -151,6 +152,7 @@ package extension AppModel {
     internal func setAppHidden(_ hidden: Bool) {
         guard appHidden != hidden else { return }
         appHidden = hidden
+        syncScreenAppActive()
         syncUiVisibility()
         syncForegroundDiscovery()
     }
@@ -158,8 +160,18 @@ package extension AppModel {
     internal func setWindowMiniaturized(_ miniaturized: Bool) {
         guard windowMiniaturized != miniaturized else { return }
         windowMiniaturized = miniaturized
+        syncScreenAppActive()
         syncUiVisibility()
         syncForegroundDiscovery()
+    }
+
+    internal func syncScreenAppActive() {
+        let mainWindowInView = !hasWindowAppearanceEvent || foregroundWindowVisible
+        let active = appIsActive && mainWindowInView && !appHidden && !windowMiniaturized && !systemAsleep
+        screen.setAppActive(active)
+        if !active {
+            screen.cancelPendingTilePress()
+        }
     }
 
     internal func syncUiVisibility() {
@@ -252,6 +264,9 @@ package extension AppModel {
         lifecycle.didBecomeActive
             .sink { [weak self] in self?.handleDidBecomeActive() }
             .store(in: &cancellables)
+        lifecycle.didResignActive
+            .sink { [weak self] in self?.handleDidResignActive() }
+            .store(in: &cancellables)
         lifecycle.didMiniaturize
             .sink { [weak self] in self?.setWindowMiniaturized(true) }
             .store(in: &cancellables)
@@ -261,9 +276,19 @@ package extension AppModel {
     }
 
     internal func handleDidBecomeActive() {
+        appIsActive = true
+        syncScreenAppActive()
         refreshLoginItemStatus()
         input.paths.recheckInputMonitoring()
         recheckLocalNetworkDenialRecovery()
+        if connectionsFacts.localNetworkPrimed, !wifi.localNetworkDenied {
+            wifi.autoReconnectAll()
+        }
+    }
+
+    internal func handleDidResignActive() {
+        appIsActive = false
+        syncScreenAppActive()
     }
 
     private func recheckLocalNetworkDenialRecovery() {
@@ -307,7 +332,9 @@ package extension AppModel {
 
     /// The 2015 Steam Controller's quiet settings outlive Dish until the pad
     /// reboots, so its keyboard and mouse are restored before the process ends.
+    /// Active Play picture and PC sound stop cleanly on quit (D-94).
     internal func prepareToQuit() {
+        screen.stopAllForQuit()
         input.paths.releaseClaimsNow()
     }
 
@@ -315,7 +342,9 @@ package extension AppModel {
     /// reports leave on the sessions before they go.
     internal func prepareForSleep() {
         systemAsleep = true
+        syncScreenAppActive()
         syncUiVisibility()
+        screen.handleSystemSleep()
         let streaming = streamingCount.state > 0
         lidWatch.noteSleep(streaming: streaming)
         input.processor.zeroAndSendAll()
@@ -327,6 +356,7 @@ package extension AppModel {
 
     internal func resumeAfterWake() {
         systemAsleep = false
+        syncScreenAppActive()
         syncUiVisibility()
         wifi.resumeAfterWake()
         moonlight.retrySessions()

@@ -45,7 +45,7 @@ package final class WifiConnection: Identifiable {
         didSet { emitStructuralChange() }
     }
 
-    private(set) var state: SessionState = .idle {
+    var state: SessionState = .idle {
         didSet { emitStructuralChange() }
     }
 
@@ -68,9 +68,9 @@ package final class WifiConnection: Identifiable {
     /// Median heartbeat round trip halved, to 0.1 ms, nil until the first
     /// paired ack of the session. Updates travel through `telemetryChanged`
     /// rather than structural `changed`.
-    private(set) var latencyOneWayMs: Double?
+    var latencyOneWayMs: Double?
 
-    private(set) var latencySamples = 0
+    var latencySamples = 0
 
     @ObservationIgnored let changed = PassthroughSubject<Void, Never>()
     @ObservationIgnored let telemetryChanged = PassthroughSubject<Void, Never>()
@@ -105,8 +105,12 @@ package final class WifiConnection: Identifiable {
     var onSessionClose: ((CloseReason) -> Void)?
     /// The live client came or went: the pads' routes hold it.
     var onClientChanged: (() -> Void)?
+    /// Protocol-6 SCREEN_STATE (0x0018) notice received on the 9876 lane.
+    var onScreenStateNotice: ((UInt32) -> Void)?
+    /// Protocol-6 `hostFeatures.screen` grant changed on PUT or reconcile GET.
+    var onScreenGrantChanged: (() -> Void)?
 
-    private(set) var lastHeartbeatAck: HeartbeatAck?
+    var lastHeartbeatAck: HeartbeatAck?
     /// The epoch of the topology we last applied; -1 while no session.
     var lastAppliedEpoch = -1
     /// Set when the manager's reconcile GET launches, cleared when it lands.
@@ -136,8 +140,16 @@ package final class WifiConnection: Identifiable {
         didSet { emitStructuralChange() }
     }
 
+    /// Protocol-6 screen/sound capability and session grant snapshot.
+    var screenAccess = ScreenAccessFacts() {
+        didSet { emitStructuralChange() }
+    }
+
+    /// Last screen epoch read from `GET /api/screen` (carried on v6 HEARTBEAT).
+    var lastScreenEpoch: UInt32 = 0
+
     /// Aggregate slots held by other clients from `HeartbeatAck.otherSlots` (D-66).
-    private(set) var otherSlots = 0 {
+    var otherSlots = 0 {
         didSet { emitStructuralChange() }
     }
 
@@ -191,10 +203,10 @@ package final class WifiConnection: Identifiable {
     /// connection so a retry never repeats the rejected number.
     private(set) var offeredProtocolVersion = ProtocolConstants.protocolVersion
 
-    private var hooks = SessionHooks()
+    var hooks = SessionHooks()
     private let tickIntervalNs: UInt64
     private var aliveTask: Task<Void, Never>?
-    private var rekeyRequested = false
+    var rekeyRequested = false
     /// Cached so a reconnect's fresh client gets every handler again.
     var returnPaths: ReturnPathHandlers
 
@@ -329,6 +341,7 @@ package final class WifiConnection: Identifiable {
             telemetryChanged.send()
         }
         installClientHandlers(client)
+        client.setScreenHeartbeatState(granted: screenAccess.screenGranted, epoch: lastScreenEpoch)
         client.startReceiveLoop()
         client.startHeartbeat()
         startAliveTick()
@@ -341,6 +354,11 @@ package final class WifiConnection: Identifiable {
         client.onPointerRefused = { [weak self] command in
             Task { @MainActor [weak self] in
                 self?.setPointerRefused(command.refused)
+            }
+        }
+        client.onScreenState = { [weak self] notice in
+            Task { @MainActor [weak self] in
+                self?.onScreenStateNotice?(notice.screenEpoch)
             }
         }
         client.onSessionClose = { [weak self] reason in
@@ -404,6 +422,9 @@ package final class WifiConnection: Identifiable {
             mouseControlGranted = false
             mouseControlDenyReason = nil
             pointerRefused = false
+            screenAccess.screenGranted = false
+            screenAccess.screenDenyReason = nil
+            lastScreenEpoch = 0
             otherSlots = 0
             hostAudio = .none
             resetBackendState()
@@ -414,87 +435,6 @@ package final class WifiConnection: Identifiable {
         }
         if hadLatency {
             telemetryChanged.send()
-        }
-    }
-}
-
-extension WifiConnection {
-    /// One alive poll: a latched close first, then death, then the live and
-    /// faltering flip, then the readouts and the drift check.
-    @discardableResult
-    func aliveTick() -> TickOutcome {
-        guard let live = clientRef.get() else {
-            hooks.onDead()
-            return .sessionEnded
-        }
-        tickSnapshotsAndRekey(live)
-        let closeReason = live.sessionCloseReason.get()
-        if closeReason >= 0 {
-            hooks.onClose(UInt8(truncatingIfNeeded: closeReason))
-            return .sessionEnded
-        }
-        guard live.connectionAlive.get() else {
-            hooks.onDead()
-            return .sessionEnded
-        }
-        flipLiveOrFaltering(live)
-        publishLatency(live)
-        evaluateReconcile()
-        return .running
-    }
-
-    private func flipLiveOrFaltering(_ live: SatelliteClient) {
-        let faltering = live.missedAcks.get() >= ProtocolConstants.heartbeatMissNotResponding
-        let want: SessionState = faltering ? .faltering : .live
-        if state != want, hasLiveSession {
-            state = want
-        }
-    }
-
-    /// Mutate only when the displayed figure moved, and publish exclusively on
-    /// `telemetryChanged` so 1 Hz RTT jitter never fires structural `changed`.
-    private func publishLatency(_ live: SatelliteClient) {
-        let snapshot = live.latencySnapshot()
-        publishLatencySample(p50OneWayMs: snapshot.p50OneWayMs, samples: snapshot.samples)
-    }
-
-    func publishLatencySample(p50OneWayMs: Double?, samples: Int) {
-        let rounded = p50OneWayMs.map { ($0 * 10).rounded() / 10 }
-        latencySamples = samples
-        if rounded != latencyOneWayMs {
-            latencyOneWayMs = rounded
-            telemetryChanged.send()
-        }
-    }
-
-    private func evaluateReconcile() {
-        guard !reconcileInFlight, let ack = lastHeartbeatAck else { return }
-        let drifted = reconcileNeeded(
-            serverEpoch: Int(ack.epoch),
-            serverBitmap: Int(ack.bitmap),
-            lastAppliedEpoch: lastAppliedEpoch,
-            expectedBitmap: expectedBitmap(slotTable.appliedSlots())
-        )
-        if drifted {
-            hooks.reconcile()
-        }
-    }
-
-    private func tickSnapshotsAndRekey(_ live: SatelliteClient) {
-        let ack = live.heartbeatAckSnapshot()
-        lastHeartbeatAck = ack
-        refreshBackendUnavailable()
-        let nextOther = ack?.otherSlots ?? 0
-        if nextOther != otherSlots {
-            otherSlots = nextOther
-        }
-        let needsRekey = counterNeedsRepush(live.sendCounter)
-        if needsRekey, !rekeyRequested {
-            rekeyRequested = true
-            onRekeyNeeded?()
-        }
-        if !needsRekey {
-            rekeyRequested = false
         }
     }
 }

@@ -295,6 +295,11 @@ struct PcDetailActionsBar: View {
                 Button(detail.disconnectLabel, action: onDisconnect)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))
+                if let note = detail.disconnectNote {
+                    Text(note)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.muted)
+                }
             }
             Spacer(minLength: 0)
             if detail.isPaired {

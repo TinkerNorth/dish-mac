@@ -155,7 +155,15 @@ extension SatelliteClient {
 
     private func heartbeatTick() {
         guard heartbeatRunning.get() else { return }
-        sendEncrypted(msgType: ProtocolConstants.msgHeartbeat, payloadCount: 0) { _ in }
+        if ProtocolConstants.settledSpeaksV6(settledProtocolVersion), screenGrantActive.get() {
+            let epoch = UInt32(truncatingIfNeeded: lastReadScreenEpochWord.loadRelaxed())
+            sendEncrypted(
+                msgType: ProtocolConstants.msgHeartbeat,
+                payloadCount: ProtocolConstants.heartbeatV6PayloadBytes
+            ) { Encoders.writeHeartbeatPayload(screenEpoch: epoch, into: $0) }
+        } else {
+            sendEncrypted(msgType: ProtocolConstants.msgHeartbeat, payloadCount: 0) { _ in }
+        }
         // The RTT clock starts on this session's own stamp. armPing keeps an
         // in-flight ping's clock (overwriting would pair a late ack with the
         // newer stamp and read artificially low) and reclaims past the 5 s
@@ -366,9 +374,19 @@ extension SatelliteClient {
         case ProtocolConstants.msgMicLed:
             guard let led = MicLedCommand.parse(inner.payload) else { return }
             receiveHandlers.micLed?(led)
+        default:
+            dispatchControlNotice(inner)
+        }
+    }
+
+    private func dispatchControlNotice(_ inner: PacketCodec.InnerMessage) {
+        switch inner.msgType {
         case ProtocolConstants.msgPointerRefused:
             guard let refused = PointerRefusedCommand.parse(inner.payload) else { return }
             receiveHandlers.pointerRefused?(refused)
+        case ProtocolConstants.msgScreenState:
+            guard let notice = ScreenStateNotice.parse(inner.payload) else { return }
+            receiveHandlers.screenState?(notice)
         case ProtocolConstants.msgSessionClose:
             guard let byte = inner.payload.first else { return }
             // Latch the reason and mark dead NOW: the session is already gone

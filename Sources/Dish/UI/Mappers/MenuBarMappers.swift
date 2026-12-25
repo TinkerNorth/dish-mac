@@ -51,11 +51,14 @@ struct MenuBarSessionItem: Equatable, Identifiable {
     let showPcTitle: String
 }
 
-/// Session-scoped state for `MenuBarMenu` (D-50, D-72, D-79).
+/// Session-scoped state for `MenuBarMenu` (D-50, D-72, D-79, D-94).
 struct MenuBarState: Equatable {
     let headline: String
     let showsStopStreaming: Bool
     let sessions: [MenuBarSessionItem]
+    let soundAloneStatus: String?
+    let soundAloneConnectionId: String?
+    let stopSoundTitle: String?
     let micToggleTitle: String?
     let showsScanAgain: Bool
     let scanEnabled: Bool
@@ -67,6 +70,7 @@ func menuBarState(
     mic: MicIndicatorState = .hidden,
     isScanning: Bool = false,
     canScan: Bool = true,
+    soundAlone: MenuBarSoundFacts = MenuBarSoundFacts(),
     words: L10n = .app
 ) -> MenuBarState {
     let live = slots.contains { slot in
@@ -90,10 +94,21 @@ func menuBarState(
     case .live: words.muteMicrophoneMenu
     case .muted: words.unmuteMicrophoneMenu
     }
+    let soundStatus: String? = if soundAlone.isHoldingSoundAlone, let pcName = soundAlone.pcName, !pcName.isEmpty {
+        words.soundOnPc(pcName)
+    } else {
+        nil
+    }
+    let stopSoundTitle: String? = soundAlone.isHoldingSoundAlone && soundAlone.connectionId != nil
+        ? words.stopPlayingTheSoundMenu
+        : nil
     return MenuBarState(
         headline: dashboardStatusText(connections, words: words),
         showsStopStreaming: live || !sorted.isEmpty,
         sessions: sessionItems,
+        soundAloneStatus: soundStatus,
+        soundAloneConnectionId: soundAlone.isHoldingSoundAlone ? soundAlone.connectionId : nil,
+        stopSoundTitle: stopSoundTitle,
         micToggleTitle: micTitle,
         showsScanAgain: !live && sorted.isEmpty,
         scanEnabled: canScan && !isScanning
