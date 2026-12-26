@@ -70,10 +70,11 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         generationWord.load()
     }
 
-    /// Submit one complete Annex B frame for asynchronous decode.
+    /// Submit one complete Annex B frame (`Data`, zero intermediate `[UInt8]` copy)
+    /// for asynchronous decode.
     func submit(
         frameNumber: UInt32,
-        bytes: [UInt8],
+        data: Data,
         completeAtUs: UInt64,
         sendTimeUs: UInt32 = 0,
         captureAgeUs: UInt32 = 0
@@ -86,8 +87,25 @@ final class VideoToolboxDecoder: @unchecked Sendable {
             generation: generationWord.load()
         )
         decodeQueue.async { [weak self] in
-            self?.decodeOnQueue(bytes: bytes, metadata: meta)
+            self?.decodeOnQueue(data: data, metadata: meta)
         }
+    }
+
+    /// Compatibility overload for tests submitting `[UInt8]`.
+    func submit(
+        frameNumber: UInt32,
+        bytes: [UInt8],
+        completeAtUs: UInt64,
+        sendTimeUs: UInt32 = 0,
+        captureAgeUs: UInt32 = 0
+    ) {
+        submit(
+            frameNumber: frameNumber,
+            data: Data(bytes),
+            completeAtUs: completeAtUs,
+            sendTimeUs: sendTimeUs,
+            captureAgeUs: captureAgeUs
+        )
     }
 
     /// Reset the decoder session (e.g. after a 2 s stall per contract Rule 7 or
@@ -99,7 +117,18 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         }
     }
 
-    /// Permanently invalidate the decoder and drop any pending callbacks.
+    /// Non-blocking retirement for live track switches on `ThreadRole.mediaReceive`:
+    /// bumps generation immediately and tears down VideoToolbox asynchronously on
+    /// `decodeQueue` without blocking the media loop.
+    func retire() {
+        _ = generationWord.fetchAdd(1)
+        decodeQueue.async { [self] in
+            invalidated = true
+            teardownSessionOnQueue()
+        }
+    }
+
+    /// Permanently invalidate the decoder synchronously (used on cold session teardown).
     func invalidate() {
         _ = generationWord.fetchAdd(1)
         let cleanup = {
@@ -115,9 +144,9 @@ final class VideoToolboxDecoder: @unchecked Sendable {
 
     // MARK: - Decode queue
 
-    private func decodeOnQueue(bytes: [UInt8], metadata: FrameDecodeMetadata) {
+    private func decodeOnQueue(data: Data, metadata: FrameDecodeMetadata) {
         guard !invalidated, metadata.generation == generationWord.load() else { return }
-        let parsed = AnnexBParser.parse(bytes, codec: codec)
+        let parsed = AnnexBParser.parse(data, codec: codec)
         updateParameterSets(from: parsed)
 
         guard let format = formatDescription, let session = ensureSession(for: format) else {
@@ -129,7 +158,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         }
 
         guard let sampleBuffer = AnnexBParser.makeSampleBuffer(
-            from: bytes,
+            from: data,
             vclNals: parsed.vclNals,
             format: format,
             frameNumber: metadata.frameNumber

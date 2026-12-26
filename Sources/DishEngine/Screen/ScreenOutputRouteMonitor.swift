@@ -19,8 +19,8 @@ protocol ScreenOutputRouteMonitoring: AnyObject {
 /// output dies or unplugs to built-in speakers.
 final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Sendable {
 
-    private let queue = DispatchQueue(label: "dish.screen.outputRoute", qos: .utility)
-    private let queueKey = DispatchSpecificKey<UInt8>()
+    private let queue = DispatchQueue(label: "dish.screen.outputRoute", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let generation = AtomicInt(0)
     private var defaultListener: AudioObjectPropertyListenerBlock?
     private var deviceAliveListener: AudioObjectPropertyListenerBlock?
     private var deviceJackListener: AudioObjectPropertyListenerBlock?
@@ -28,16 +28,16 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
     private var watchedWasExternal = false
     private var onOutputLost: (@Sendable () -> Void)?
 
-    init() {
-        queue.setSpecific(key: queueKey, value: 1)
-    }
+    init() {}
 
     deinit {
-        stop()
+        _ = generation.incrementAndGet()
     }
 
     func start(onOutputLost: @escaping @Sendable () -> Void) {
-        onQueueSync {
+        let token = generation.incrementAndGet()
+        queue.async { [weak self] in
+            guard let self, generation.get() == token else { return }
             stopOnQueue()
             self.onOutputLost = onOutputLost
             let device = Self.currentDefaultOutputDevice()
@@ -49,16 +49,10 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
     }
 
     func stop() {
-        onQueueSync {
+        let token = generation.incrementAndGet()
+        queue.async { [weak self] in
+            guard let self, generation.get() == token else { return }
             stopOnQueue()
-        }
-    }
-
-    private func onQueueSync(_ body: () -> Void) {
-        if DispatchQueue.getSpecific(key: queueKey) != nil {
-            body()
-        } else {
-            queue.sync(execute: body)
         }
     }
 

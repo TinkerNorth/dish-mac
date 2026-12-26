@@ -56,11 +56,11 @@ private protocol Incrementing: Sendable {
 }
 
 /// A count several threads bump through one tracked lock.
-private final class LockedCounter<Primitive: LockPrimitive>: Incrementing, @unchecked Sendable {
-    private var lock: TrackedLock<Primitive>
+private final class LockedCounter: Incrementing, @unchecked Sendable {
+    private let lock: TrackedLock
     private var count = 0
 
-    init(_ lock: TrackedLock<Primitive>) {
+    init(_ lock: TrackedLock) {
         self.lock = lock
     }
 

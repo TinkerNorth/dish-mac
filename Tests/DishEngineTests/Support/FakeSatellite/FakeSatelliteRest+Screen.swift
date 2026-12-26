@@ -52,7 +52,11 @@ extension FakeSatelliteRest {
             if appId == "desktop" {
                 return FakeSatelliteHttp.json(400, ["error": "cannotCloseDesktop"])
             }
-            state.screenDeletes.append(appId)
+            if request.query["force"] == "true" {
+                state.screenForceDeletes.append(appId)
+            } else {
+                state.screenDeletes.append(appId)
+            }
             state.screenEpoch &+= 1
             let response = state.screenStateJSON ?? Self.defaultScreenJSON(epoch: state.screenEpoch)
             return FakeSatelliteHttp.json(200, raw: response)
@@ -135,6 +139,10 @@ extension FakeSatellite {
 
     var screenDeletes: [String] {
         store.with { $0.screenDeletes }
+    }
+
+    var screenForceDeletes: [String] {
+        store.with { $0.screenForceDeletes }
     }
 
     var screenGets: Int {

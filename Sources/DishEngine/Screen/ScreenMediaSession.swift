@@ -13,12 +13,27 @@ import Darwin
 import DishCore
 import Foundation
 
+/// Audio route state shown inside the D-96 Live Telemetry HUD.
+package enum ScreenTelemetryAudioState: Equatable, Hashable, Sendable {
+    case soundOn
+    case soundOff
+    case soundElsewhere
+    case noSound
+}
+
 /// Live telemetry snapshot read lock-free by `@MainActor` UI/coordinator code.
 package struct ScreenMediaTelemetry: Equatable, Sendable {
     package var width: Int
     package var height: Int
     package var fps: Int
     package var latencyMs: Int?
+    package var decodeMs: Double?
+    package var rttMs: Double?
+    package var bitsPerSecond: UInt64
+    package var lossPercent: Double
+    package var codec: ScreenVideoCodec?
+    package var captureStrategy: ScreenCaptureStrategy?
+    package var audioState: ScreenTelemetryAudioState
     package var isStalled: Bool
     package var isCaptureBlocked: Bool
     package var hasFirstPicture: Bool
@@ -30,6 +45,13 @@ package struct ScreenMediaTelemetry: Equatable, Sendable {
         height: Int = 0,
         fps: Int = 0,
         latencyMs: Int? = nil,
+        decodeMs: Double? = nil,
+        rttMs: Double? = nil,
+        bitsPerSecond: UInt64 = 0,
+        lossPercent: Double = 0,
+        codec: ScreenVideoCodec? = nil,
+        captureStrategy: ScreenCaptureStrategy? = nil,
+        audioState: ScreenTelemetryAudioState = .noSound,
         isStalled: Bool = false,
         isCaptureBlocked: Bool = false,
         hasFirstPicture: Bool = false,
@@ -40,6 +62,13 @@ package struct ScreenMediaTelemetry: Equatable, Sendable {
         self.height = height
         self.fps = fps
         self.latencyMs = latencyMs
+        self.decodeMs = decodeMs
+        self.rttMs = rttMs
+        self.bitsPerSecond = bitsPerSecond
+        self.lossPercent = lossPercent
+        self.codec = codec
+        self.captureStrategy = captureStrategy
+        self.audioState = audioState
         self.isStalled = isStalled
         self.isCaptureBlocked = isCaptureBlocked
         self.hasFirstPicture = hasFirstPicture
@@ -60,10 +89,12 @@ struct ScreenMediaCallbacks: Sendable {
 final class MediaTrackConfig: Sendable {
     let video: ScreenVideoStreamSpec?
     let audioEnabled: Bool
+    let captureStrategy: ScreenCaptureStrategy?
 
-    init(video: ScreenVideoStreamSpec?, audioEnabled: Bool) {
+    init(video: ScreenVideoStreamSpec?, audioEnabled: Bool, captureStrategy: ScreenCaptureStrategy? = nil) {
         self.video = video
         self.audioEnabled = audioEnabled
+        self.captureStrategy = captureStrategy
     }
 }
 
@@ -94,6 +125,12 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     let heightWord = AtomicWord.allocate(0)
     let fpsWord = AtomicWord.allocate(0)
     let latencyMsWord = AtomicWord.allocate(-1)
+    let decodeTenthsMsWord = AtomicWord.allocate(-1)
+    let rttTenthsMsWord = AtomicWord.allocate(-1)
+    let bitsPerSecondWord = AtomicWord.allocate(0)
+    let lossTenthsPercentWord = AtomicWord.allocate(0)
+    let codecCodeWord = AtomicWord.allocate(0)
+    let captureStrategyCodeWord = AtomicWord.allocate(0)
     let stalledFlag = AtomicBool(false)
     let captureBlockedFlag = AtomicBool(false)
     let firstPictureFlag = AtomicBool(false)
@@ -129,6 +166,12 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     var lastPipelineUs: UInt16 = 0
     var fpsWindowStartUs: UInt64 = 0
     var fpsWindowFrames = 0
+    var bitrateWindowStartUs: UInt64 = 0
+    var bitrateWindowBytes: UInt64 = 0
+    var lossWindowStartUs: UInt64 = 0
+    var lossWindowShownFrames: UInt64 = 0
+    var lossWindowLostFrames: UInt64 = 0
+    var lastDecodedFrameNumber: UInt32 = 0
     var consecutiveDecodeFailures = 0
 
     var hasVideo: Bool {
@@ -175,6 +218,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         self.callbacks = callbacks
         createdAtUs = MediaUdpSocket.monotonicNowUs()
         frameStore = FrameStore(maxFrameBytes: offer.maxFrameBytes)
+        storeCaptureStrategy(offer.captureStrategy)
         configureCodecs(offer: offer, socket: socket)
     }
 
@@ -206,6 +250,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         if let video = offer.video {
             widthWord.store(Int64(video.width))
             heightWord.store(Int64(video.height))
+            storeCodec(video.codec)
             let wakeSocket = socket
             videoDecoder = VideoToolboxDecoder(
                 codec: video.codec,
@@ -225,6 +270,12 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         heightWord.deallocate()
         fpsWord.deallocate()
         latencyMsWord.deallocate()
+        decodeTenthsMsWord.deallocate()
+        rttTenthsMsWord.deallocate()
+        bitsPerSecondWord.deallocate()
+        lossTenthsPercentWord.deallocate()
+        codecCodeWord.deallocate()
+        captureStrategyCodeWord.deallocate()
         acceptedDatagramsWord.deallocate()
         reportsSentWord.deallocate()
     }
@@ -239,9 +290,13 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     }
 
     /// Lock-free track reconfiguration for a live `keep` stream (gaining/losing video or audio).
-    func updateTracks(video: ScreenVideoStreamSpec?, audioEnabled: Bool) {
+    func updateTracks(
+        video: ScreenVideoStreamSpec?,
+        audioEnabled: Bool,
+        captureStrategy: ScreenCaptureStrategy? = nil
+    ) {
         hasVideoFlag.set(video != nil)
-        trackConfigMailbox.post(MediaTrackConfig(video: video, audioEnabled: audioEnabled))
+        trackConfigMailbox.post(MediaTrackConfig(video: video, audioEnabled: audioEnabled, captureStrategy: captureStrategy))
         socket.wake()
     }
 
@@ -255,19 +310,62 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         frameMailbox.clear()
     }
 
-    func telemetrySnapshot() -> ScreenMediaTelemetry {
+    func telemetrySnapshot(audioState: ScreenTelemetryAudioState = .noSound) -> ScreenMediaTelemetry {
         let rawLatency = latencyMsWord.load()
+        let rawDecode = decodeTenthsMsWord.load()
+        let rawRtt = rttTenthsMsWord.load()
         return ScreenMediaTelemetry(
             width: Int(widthWord.load()),
             height: Int(heightWord.load()),
             fps: Int(fpsWord.load()),
             latencyMs: rawLatency >= 0 ? Int(rawLatency) : nil,
+            decodeMs: rawDecode >= 0 ? Double(rawDecode) / 10.0 : nil,
+            rttMs: rawRtt >= 0 ? Double(rawRtt) / 10.0 : nil,
+            bitsPerSecond: UInt64(bitPattern: bitsPerSecondWord.load()),
+            lossPercent: Double(lossTenthsPercentWord.load()) / 10.0,
+            codec: loadCodec(),
+            captureStrategy: loadCaptureStrategy(),
+            audioState: audioState,
             isStalled: stalledFlag.get(),
             isCaptureBlocked: captureBlockedFlag.get(),
             hasFirstPicture: firstPictureFlag.get(),
             acceptedDatagrams: UInt64(bitPattern: acceptedDatagramsWord.load()),
             reportsSent: UInt64(bitPattern: reportsSentWord.load())
         )
+    }
+
+    func storeCodec(_ codec: ScreenVideoCodec?) {
+        let code: Int64 = switch codec {
+        case .hevc: 1
+        case .h264: 2
+        case nil: 0
+        }
+        codecCodeWord.store(code)
+    }
+
+    func loadCodec() -> ScreenVideoCodec? {
+        switch codecCodeWord.load() {
+        case 1: .hevc
+        case 2: .h264
+        default: nil
+        }
+    }
+
+    func storeCaptureStrategy(_ strategy: ScreenCaptureStrategy?) {
+        let code: Int64 = switch strategy {
+        case .virtual: 1
+        case .mirror: 2
+        case nil: 0
+        }
+        captureStrategyCodeWord.store(code)
+    }
+
+    func loadCaptureStrategy() -> ScreenCaptureStrategy? {
+        switch captureStrategyCodeWord.load() {
+        case 1: .virtual
+        case 2: .mirror
+        default: nil
+        }
     }
 
     // MARK: - MediaSocketDelegate (runs exclusively on `ThreadRole.mediaReceive`)
@@ -297,6 +395,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         lastAcceptedDatagramUs = nowUs
         stalledFlag.set(false)
         acceptedDatagramsWord.fetchAddRelaxed(1)
+        recordReceivedBitrate(bytes: datagram.count, nowUs: nowUs)
 
         handlePlaintext(inner, datagramBytes: datagram.count, nowUs: nowUs, streamNowUs: streamNowUs)
     }

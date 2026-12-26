@@ -7,10 +7,11 @@ import DishCore
 import XCTest
 @testable import DishEngine
 
-/// Every sender holds the send gate from its counter's claim to its
-/// `sendto`: datagrams leave in counter order whoever sends them, a re-key
-/// never pairs one generation's key with the other's counter, and a send the
-/// socket refuses is dropped without holding up the next.
+/// Lock-free MPSC send queue + dedicated `.userInteractive` UDP sender thread:
+/// datagrams leave in strict monotonic counter order whoever sends them, a
+/// re-key never pairs one generation's key with another's counter, a send the
+/// socket refuses is dropped without holding up the next, and a full ring
+/// drops loss-safely without blocking hot producers.
 final class SatelliteClientSendGateTests: XCTestCase {
 
     private static let senders = 4
@@ -19,9 +20,16 @@ final class SatelliteClientSendGateTests: XCTestCase {
     func testConcurrentSendersLeaveInCounterOrder() throws {
         let (fd, port) = try bigLoopbackSocket()
         defer { close(fd) }
-        let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient(port: port))
+        let client = SatelliteClient(sendQueueCapacity: 4096)
+        XCTAssertTrue(client.setConnectionParams(
+            host: "127.0.0.1",
+            udpPort: port,
+            token: DataPlaneTestHelpers.testToken,
+            sessionKey: DataPlaneTestHelpers.testKey
+        ))
         defer { client.closeSocket() }
         sendConcurrently(client)
+        client.flushSends()
 
         let counters = drain(fd).compactMap { DataPlaneTestHelpers.openUplink($0)?.counter }
         XCTAssertGreaterThan(counters.count, Self.senders * Self.sendsEach / 2, "the loopback kept most of the burst")
@@ -33,7 +41,13 @@ final class SatelliteClientSendGateTests: XCTestCase {
     func testARekeyUnderConcurrentSendsNeverMixesGenerations() throws {
         let (fd, port) = try bigLoopbackSocket()
         defer { close(fd) }
-        let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient(port: port))
+        let client = SatelliteClient(sendQueueCapacity: 4096)
+        XCTAssertTrue(client.setConnectionParams(
+            host: "127.0.0.1",
+            udpPort: port,
+            token: DataPlaneTestHelpers.testToken,
+            sessionKey: DataPlaneTestHelpers.testKey
+        ))
         defer { client.closeSocket() }
         var keys = [DataPlaneTestHelpers.testToken: DataPlaneTestHelpers.testKey]
         for generation in 1 ... 20 {
@@ -54,6 +68,7 @@ final class SatelliteClientSendGateTests: XCTestCase {
         }.start()
         sendConcurrently(client)
         XCTAssertEqual(rekeyed.wait(timeout: .now() + 30), .success)
+        client.flushSends()
 
         var lastCounter: [UInt32: UInt32] = [:]
         for datagram in drain(fd) {
@@ -81,31 +96,64 @@ final class SatelliteClientSendGateTests: XCTestCase {
             sessionKey: DataPlaneTestHelpers.testKey
         ))
         client.sendReport(controllerIndex: 0, report: GamepadReport())
-        XCTAssertFalse(client.gate.isTaken, "a refused send gives the gate back")
         client.sendReport(controllerIndex: 0, report: GamepadReport())
+        client.flushSends()
         XCTAssertEqual(attempts.get(), 2, "each send tried once and was not retried")
         XCTAssertEqual(client.sendCounter, 2, "a dropped datagram still spent its counter")
     }
 
-    func testTheGateAdmitsOneHolderAtATime() {
-        final class CounterBox: @unchecked Sendable {
-            var value = 0
+    func testFullSendRingDropsNonBlockingWithoutStallingProducers() {
+        let hold = DispatchSemaphore(value: 0)
+        let entered = DispatchSemaphore(value: 0)
+        let firstBlocked = AtomicBool(false)
+        let client = SatelliteClient(sendQueueCapacity: 4) { _, _, _, _, _, _ in
+            if !firstBlocked.getAndSet(true) {
+                entered.signal()
+                _ = hold.wait(timeout: .now() + 2)
+            }
+            return 0
         }
-        let gate = SendGate()
-        let tally = CounterBox()
-        let group = DispatchGroup()
-        for _ in 0 ..< Self.senders {
-            group.enter()
-            Thread {
-                for _ in 0 ..< 20000 {
-                    gate.hold { tally.value += 1 }
-                }
-                group.leave()
-            }.start()
+        defer {
+            hold.signal()
+            client.closeSocket()
         }
-        XCTAssertEqual(group.wait(timeout: .now() + 20), .success)
-        XCTAssertEqual(tally.value, Self.senders * 20000)
-        XCTAssertFalse(gate.isTaken)
+        XCTAssertTrue(client.setConnectionParams(
+            host: "127.0.0.1",
+            udpPort: 9,
+            token: DataPlaneTestHelpers.testToken,
+            sessionKey: DataPlaneTestHelpers.testKey
+        ))
+        client.sendReport(controllerIndex: 0, report: GamepadReport())
+        XCTAssertEqual(entered.wait(timeout: .now() + 2), .success, "sender thread entered sendto")
+        let counts = enqueueBurst(client: client, count: 32)
+        XCTAssertGreaterThan(counts.dropped, 0, "overflow must drop immediately without spinning or blocking")
+        XCTAssertLessThanOrEqual(counts.accepted, 4)
+        hold.signal()
+        client.flushSends()
+    }
+
+    private func enqueueBurst(client: SatelliteClient, count: Int) -> (accepted: Int, dropped: Int) {
+        var accepted = 0
+        var dropped = 0
+        for frame in 1 ... count {
+            let ok = client.sendQueue.enqueue(
+                msgType: ProtocolConstants.msgInput,
+                payloadCount: ProtocolConstants.inputPayloadBytes
+            ) { out in
+                Encoders.writeInputPayload(
+                    controllerIndex: 0,
+                    report: GamepadReport(rx: Int16(frame)),
+                    settledVersion: 1,
+                    into: out
+                )
+            }
+            if ok {
+                accepted += 1
+            } else {
+                dropped += 1
+            }
+        }
+        return (accepted, dropped)
     }
 
     private func sendConcurrently(_ client: SatelliteClient) {

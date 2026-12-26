@@ -62,6 +62,8 @@ Fills derived from the palette, named so no view multiplies an alpha itself:
 | `DishTheme.pillText` | `#E6ECFF` | `#0C1430` | Foreground text inside the live session pill (`DishColor.sessionPillText`) |
 | `DishTheme.micChipLive` | `#FF6B5C` | `#9C271B` | Live microphone mute chip accent |
 | `DishTheme.scrim` | `#060818` @ 80 % | `#060818` @ 56 % | The wash under an in-page overlay |
+| `DishTheme.playOverlayScrim` | `#060818` @ 72 % | `#060818` @ 72 % | Soft edge gradient scrim behind the on-demand Play command overlay (D-96) |
+| `DishTheme.telemetryHudFill` | `#060818` @ 74 % | `#060818` @ 74 % | Opt-in live Play telemetry HUD dark capsule surface (D-96) |
 
 The one hue beyond the accent, kept for donations (`pulse`):
 
@@ -146,8 +148,10 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.playWindowDefaultHeight` | 720 | Dedicated Play window default height before 85% screen clamp (D-94) |
 | `DishSize.playWindowMinWidth` | 480 | Dedicated Play window minimum width (D-94) |
 | `DishSize.playWindowMinHeight` | 270 | Dedicated Play window minimum height (D-94) |
-| `DishSize.playPillTopInset` | 16 | Floating Play pill inset below the Play window top edge (D-94) |
-| `DishSize.playPillHeight` | 36 | Floating Play pill height (D-94) |
+| `DishSize.playPillTopInset` | 16 | Floating Play status banner and overlay inset from Play window edge (D-94, D-96) |
+| `DishSize.playPillHeight` | 36 | Transient Play status banner height (D-94, D-96) |
+| `DishSize.playOverlayScrimHeight` | 96 | Soft top and bottom edge gradient scrim height behind the Play command overlay (D-96) |
+| `DishSize.playTelemetryClearance` | 48 | Extra top offset shifting the live Play telemetry HUD cleanly below the command overlay title bar (D-96) |
 | `DishSize.cardTileDefault` | 32 | Card header icon tile side at Default text size |
 | `DishSize.cardTileLarge` | 40 | Card header icon tile side at Large text size |
 | `DishSize.cardTileGlyphLarge` | 24 | Card header icon tile glyph at Large text size |

@@ -58,11 +58,13 @@ final class ScreenAudioRing: @unchecked Sendable {
 
     /// Producer (`dish.screen.audioDecode` queue): append `source` stereo floats.
     /// Drops incoming samples when the ring is full so latency never grows unbounded.
+    /// Uses `readPos.load()` (never `discardBefore`) so a concurrent `clear()` can
+    /// never let the producer overwrite samples the CoreAudio RT thread is copying.
     func write(_ source: UnsafeBufferPointer<Float>) {
         let count = source.count
         guard count > 0, let base = source.baseAddress else { return }
         let written = writePos.loadRelaxed()
-        let read = max(readPos.load(), discardBefore.load())
+        let read = readPos.load()
         let available = Int(written - read)
         guard available + count <= capacity else {
             overflowCount.fetchAddRelaxed(1)

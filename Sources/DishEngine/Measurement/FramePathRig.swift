@@ -32,7 +32,7 @@ package final class FramePathRig {
     /// Each pad's feed, as GameController's handlers hold theirs.
     private nonisolated let feeds: [PadFeed]
     private nonisolated let connection: WifiConnection
-    private let client = SatelliteClient()
+    private nonisolated let client = SatelliteClient()
     private let routing: InputRouting
     private let router: ReturnPathRouter
     /// Each command the feedback queue applied, counted on that queue.
@@ -40,6 +40,7 @@ package final class FramePathRig {
     private nonisolated let lightbars: AtomicCounter
     private nonisolated let speakerAudioFrames: AtomicCounter
     private nonisolated let hapticAudioFrames: AtomicCounter
+    private nonisolated let micSeqs: [AtomicCounter]
     private var bindings: [String: String]
     private var lanes: [HidPadLane] = []
 
@@ -68,6 +69,7 @@ package final class FramePathRig {
         self.lightbars = lightbars
         self.speakerAudioFrames = speakerAudioFrames
         self.hapticAudioFrames = hapticAudioFrames
+        micSeqs = (0 ..< pads).map { _ in AtomicCounter() }
         router = ReturnPathRouter(feedback: PadFeedback(actuators: countingActuators(rumbles: rumbles, lightbars: lightbars)))
         for index in indices {
             connection.setPadAudio(
@@ -179,9 +181,12 @@ package final class FramePathRig {
         feeds[pad].publishTouchpad(sample)
     }
 
-    /// One encoded microphone packet, as the capture queue hands it over.
+    /// One encoded microphone packet, as the capture queue hands it over
+    /// directly to the live `SatelliteClient` (matching `MicTransportSink`).
     package nonisolated func sendMic(pad: Int, opus: Data) {
-        connection.sendMicAudio(opus: opus, controllerIndex: controllerIndices[pad])
+        let controllerIndex = controllerIndices[pad]
+        let seq = UInt16(truncatingIfNeeded: micSeqs[pad].incrementAndGet() - 1)
+        client.sendMicAudio(AudioFrame(controllerIndex: UInt8(truncatingIfNeeded: controllerIndex), seq: seq, opus: opus))
     }
 
     private func connect(port: UInt16, token: UInt32, key: SymmetricKey) throws {

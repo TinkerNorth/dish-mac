@@ -55,6 +55,7 @@ package final class AppModel {
     /// The controller data in force and its check against the website.
     package let controllerDb: ControllerDbSource
     package let controllerDbPreferences: ControllerDbPreferenceStore
+    package let playTelemetryPreferences: PlayTelemetryPreferenceStore
     /// "Did it work?" after each inspector test.
     package let outcomes: PadOutcomesStore
     /// The inspector's feedback tests, run from this Mac alone.
@@ -66,27 +67,29 @@ package final class AppModel {
     let appVersion: String
     let loginItem: any LoginItemGateway
 
-    package private(set) var slots: [ControllerSlot] = [] {
+    package internal(set) var slots: [ControllerSlot] = [] {
         didSet { slotsSubject.send(slots) }
     }
 
     /// Remembered controllers that are not currently attached (for C15 / B12 cards).
     package internal(set) var offlineSlots: [ControllerSlot] = []
 
-    package private(set) var connections: [ConnectionSummary] = []
+    package internal(set) var connections: [ConnectionSummary] = []
     package internal(set) var discoveredConnections: [ConnectionSummary] = []
     /// Each bound slot's switches in force: the store's, with a Steam
     /// Controller's trackpad pick resolved against its model and its binding
     /// as the slot list was last rebuilt. The routing table reads these, so
     /// the wire sees the resolution the slot list and the lanes see; an
     /// unbound slot has no route for them to reach.
-    private(set) var boundPreferences: [String: SlotPreferences] = [:] {
+    var boundPreferences: [String: SlotPreferences] = [:] {
         didSet { boundPreferencesSubject.send(boundPreferences) }
     }
 
-    /// The satellite whose row shows the pairing card.
+    /// The satellite whose pairing attempt is active.
     package internal(set) var pairingTarget: DiscoveredServer?
-    /// The Moonlight host that minted a PIN for the user to type into it; its row shows the card.
+    /// Whether the shell-owned pairing overlay is shown (can be minimized without cancelling pairing).
+    package internal(set) var pairingOverlayVisible = true
+    /// The Moonlight host that minted a PIN for the user to type into it.
     package internal(set) var moonlightPin: MoonlightPinPrompt?
     /// Modal-free unified Custom connection overlay presentation (D-83).
     package internal(set) var customConnectionSheet = CustomConnectionSheetState()
@@ -109,6 +112,8 @@ package final class AppModel {
     package internal(set) var updateFacts = UpdateStatus()
     package internal(set) var updateClockFacts = UpdateCheckTime()
     package internal(set) var preferenceFacts = PreferenceFacts()
+    /// D-96 opt-in live telemetry HUD toggle persisted under `play_telemetry_hud_enabled`.
+    package internal(set) var playTelemetryHudEnabled = false
     package internal(set) var crashLogPresent = false
     package internal(set) var crashLogText = ""
     package internal(set) var diagnosticsSnapshot = DiagnosticsSnapshot()
@@ -264,6 +269,8 @@ package final class AppModel {
         (self.controllerDb, controllerDbPreferences, self.machine, self.appVersion, self.crashLog) = (
             controllerDb, prefs.controllerDb, machine, appVersion, crashLog
         )
+        playTelemetryPreferences = prefs.playTelemetry
+        playTelemetryHudEnabled = prefs.playTelemetry.state
         (device, textSize, settings, theme, background, menuBar) = (
             prefs.device, prefs.textSize, prefs.settings, prefs.theme, prefs.background, prefs.menuBar
         )
@@ -446,52 +453,5 @@ extension AppModel {
     func report(_ failure: ConnectionFailure) {
         lastFailure = failure
         failures.send(failure)
-    }
-
-    // MARK: - Slots
-
-    /// Rebuild the slot list and release bindings whose controller is gone;
-    /// their memory stays for the pad's return. The catalogs and probes are
-    /// read here; the rest arrived with the emission.
-    private func rebuildSlots(
-        gcSlots: [GameControllerInput.Slot],
-        connections: [ConnectionSummary],
-        bindings: [String: String],
-        facts: SlotFactsSnapshot
-    ) {
-        if !input.isInSlotBatch {
-            guard gcSlots == input.slots, bindings == hub.bindings else { return }
-            hub.keepPresent(Set(input.slots.map(\.id)))
-            guard bindings == hub.bindings else { return }
-        }
-        var facts = facts
-        facts.catalogs = wifi.catalogs
-        facts.probes = wifi.capabilities
-        facts.moonlightHostTypes = Dictionary(uniqueKeysWithValues: moonlight.rememberedHosts.map { ($0.id, $0.emulatedType) })
-        facts.preferences = effectivePreferences(gcSlots: gcSlots, bindings: bindings, facts: facts)
-        let nextSlots = composeSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: facts)
-        if slots != nextSlots {
-            slots = nextSlots
-        }
-        let nextOffline = composeOfflineSlots(
-            connectedIds: Set(gcSlots.map(\.id)),
-            connections: connections,
-            facts: facts
-        )
-        if offlineSlots != nextOffline {
-            offlineSlots = nextOffline
-        }
-        if self.connections != connections {
-            self.connections = connections
-        }
-        let nextDiscovered = hub.discoveredConnections
-        if discoveredConnections != nextDiscovered {
-            discoveredConnections = nextDiscovered
-        }
-        let nextPreferences = boundSlotPreferences(facts.preferences, bindings: bindings)
-        if boundPreferences != nextPreferences {
-            boundPreferences = nextPreferences
-        }
-        pushTrackpadPicks(facts.preferences)
     }
 }

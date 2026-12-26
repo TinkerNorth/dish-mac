@@ -4,6 +4,7 @@
 #if LOCK_STATS
 import DishCore
 import Foundation
+import os
 
 /// One lock's counts on one thread role.
 package struct LockRoleCounters: Equatable {
@@ -128,7 +129,7 @@ private func pairKey(_ first: Int, _ second: Int) -> Int {
 /// The names and every thread's counts. Its own lock and each thread's are
 /// leaves: nothing is acquired while either is held.
 final class LockStatsRegistry: @unchecked Sendable {
-    private var guardLock = os_unfair_lock_s()
+    private let guardLock = OSAllocatedUnfairLock<Void>()
     private var lockNames: [String] = []
     private var lockIds: [String: Int] = [:]
     private var regionNames: [String] = []
@@ -136,28 +137,28 @@ final class LockStatsRegistry: @unchecked Sendable {
     private var threads: [LockThreadState] = []
 
     func lockId(_ name: String) -> Int {
-        os_unfair_lock_lock(&guardLock)
-        defer { os_unfair_lock_unlock(&guardLock) }
+        guardLock.lock()
+        defer { guardLock.unlock() }
         return Self.intern(name, names: &lockNames, ids: &lockIds)
     }
 
     func regionId(_ name: String) -> Int {
-        os_unfair_lock_lock(&guardLock)
-        defer { os_unfair_lock_unlock(&guardLock) }
+        guardLock.lock()
+        defer { guardLock.unlock() }
         return Self.intern(name, names: &regionNames, ids: &regionIds)
     }
 
     func register(_ thread: LockThreadState) {
-        os_unfair_lock_lock(&guardLock)
+        guardLock.lock()
         threads.append(thread)
-        os_unfair_lock_unlock(&guardLock)
+        guardLock.unlock()
     }
 
     func snapshot() -> LockStatsSnapshot {
-        os_unfair_lock_lock(&guardLock)
+        guardLock.lock()
         let names = LockStatsNames(locks: lockNames, regions: regionNames)
         let everyThread = threads
-        os_unfair_lock_unlock(&guardLock)
+        guardLock.unlock()
         var snapshot = LockStatsSnapshot()
         for thread in everyThread {
             thread.merge(into: &snapshot, names: names)
@@ -166,9 +167,9 @@ final class LockStatsRegistry: @unchecked Sendable {
     }
 
     func reset() {
-        os_unfair_lock_lock(&guardLock)
+        guardLock.lock()
         let everyThread = threads
-        os_unfair_lock_unlock(&guardLock)
+        guardLock.unlock()
         for thread in everyThread {
             thread.clear()
         }
@@ -222,14 +223,32 @@ final class LockThreadState: @unchecked Sendable {
 
     var role: ThreadRole?
     private var held: [Held] = []
-    private var countsLock = os_unfair_lock_s()
+    private let countsLock = OSAllocatedUnfairLock<Void>()
     private var counters: [Int: LockRoleCounters] = [:]
     private var edges: [Int: UInt64] = [:]
     private var blocking: [Int: UInt64] = [:]
     private var regionHits: [Int: UInt64] = [:]
 
+    private static let roleTlsKey: pthread_key_t = {
+        var key = pthread_key_t()
+        let created = pthread_key_create(&key, nil)
+        precondition(created == 0, "LOCK_STATS needs a role TLS key")
+        return key
+    }()
+
     init() {
         held.reserveCapacity(16)
+    }
+
+    /// Allocation-free, lock-free thread role tagging safe on CoreAudio RT threads.
+    static func enter(role: ThreadRole) {
+        let encoded = UnsafeMutableRawPointer(bitPattern: role.rawValue + 1)
+        if pthread_getspecific(roleTlsKey) != encoded {
+            _ = pthread_setspecific(roleTlsKey, encoded)
+        }
+        if let raw = pthread_getspecific(lockThreadStateKey) {
+            Unmanaged<LockThreadState>.fromOpaque(raw).takeUnretainedValue().role = role
+        }
     }
 
     static func current() -> LockThreadState {
@@ -237,6 +256,9 @@ final class LockThreadState: @unchecked Sendable {
             return Unmanaged<LockThreadState>.fromOpaque(raw).takeUnretainedValue()
         }
         let state = LockThreadState()
+        if let roleBits = pthread_getspecific(roleTlsKey) {
+            state.role = ThreadRole(rawValue: Int(bitPattern: roleBits) - 1)
+        }
         lockStatsRegistry.register(state)
         let stored = pthread_setspecific(lockThreadStateKey, Unmanaged.passUnretained(state).toOpaque())
         precondition(stored == 0, "LOCK_STATS could not keep a thread's state")
@@ -248,11 +270,11 @@ final class LockThreadState: @unchecked Sendable {
     func noteAttempt(_ lock: Int) -> ThreadRole {
         let resolved = currentRole()
         guard !held.isEmpty else { return resolved }
-        os_unfair_lock_lock(&countsLock)
+        countsLock.lock()
         for outer in held {
             edges[pairKey(outer.lock, lock), default: 0] += 1
         }
-        os_unfair_lock_unlock(&countsLock)
+        countsLock.unlock()
         return resolved
     }
 
@@ -273,23 +295,23 @@ final class LockThreadState: @unchecked Sendable {
     func record(_ release: Release?) {
         guard let release else { return }
         let key = release.lock * Self.roleCount + release.role.rawValue
-        os_unfair_lock_lock(&countsLock)
+        countsLock.lock()
         counters[key, default: LockRoleCounters()].add(release)
-        os_unfair_lock_unlock(&countsLock)
+        countsLock.unlock()
     }
 
     func noteBlocking(_ region: Int) {
-        os_unfair_lock_lock(&countsLock)
+        countsLock.lock()
         regionHits[region, default: 0] += 1
         for entry in held {
             blocking[pairKey(region, entry.lock), default: 0] += 1
         }
-        os_unfair_lock_unlock(&countsLock)
+        countsLock.unlock()
     }
 
     func merge(into snapshot: inout LockStatsSnapshot, names: LockStatsNames) {
-        os_unfair_lock_lock(&countsLock)
-        defer { os_unfair_lock_unlock(&countsLock) }
+        countsLock.lock()
+        defer { countsLock.unlock() }
         for (key, counts) in counters {
             guard let name = names.lock(key / Self.roleCount), let role = ThreadRole(rawValue: key % Self.roleCount) else { continue }
             snapshot.locks[name, default: [:]][role, default: LockRoleCounters()].merge(counts)
@@ -309,12 +331,12 @@ final class LockThreadState: @unchecked Sendable {
     }
 
     func clear() {
-        os_unfair_lock_lock(&countsLock)
+        countsLock.lock()
         counters = [:]
         edges = [:]
         blocking = [:]
         regionHits = [:]
-        os_unfair_lock_unlock(&countsLock)
+        countsLock.unlock()
     }
 
     private func currentRole() -> ThreadRole {

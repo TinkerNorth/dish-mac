@@ -108,11 +108,11 @@ final class AtomicBool: @unchecked Sendable {
 /// family as the atomics above (PLAN D6: no actor rewrite this initiative).
 final class LockedBox<Value>: @unchecked Sendable {
     private var value: Value
-    private var lock: TrackedLock<os_unfair_lock_s>
+    private let lock: TrackedLock
 
     init(_ initial: Value, name: StaticString = "util.lockedBox") {
         value = initial
-        lock = TrackedLock(os_unfair_lock_s(), name)
+        lock = TrackedLock(name)
     }
 
     func get() -> Value {

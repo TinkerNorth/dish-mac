@@ -150,6 +150,7 @@ final class IntegrationHostSnapshotTests: XCTestCase {
         let client = try XCTUnwrap(conn.client)
         client.sendReport(controllerIndex: 0, report: GamepadReport(buttons: 1))
         client.sendReport(controllerIndex: 0, report: GamepadReport(buttons: 2))
+        client.flushSends()
         let acked = await waitUntil { (client.tally.counts().received[.heartbeatAck] ?? 0) >= 1 }
         XCTAssertTrue(acked, "the ack must be counted")
         let counts = try XCTUnwrap(manager.sessionFacts(server.id, records: [:])?.counts)

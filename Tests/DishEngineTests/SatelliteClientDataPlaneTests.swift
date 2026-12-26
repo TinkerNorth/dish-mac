@@ -169,6 +169,7 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
         XCTAssertEqual(client.sendCounter, 0)
         client.sendReport(controllerIndex: 0, report: GamepadReport(buttons: 0, lt: 0, rt: 0, lx: 0, ly: 0, rx: 0, ry: 0))
         client.sendBattery(controllerIndex: 0, level: 50, status: .charging)
+        client.flushSends()
         XCTAssertEqual(client.sendCounter, 2)
         XCTAssertFalse(counterNeedsRepush(client.sendCounter))
         client.placeSendCounter(UInt64(ProtocolConstants.counterRepushThreshold))
@@ -195,6 +196,7 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
 
         client.sendBattery(controllerIndex: 0, level: 2, status: .unknown)
         client.sendBattery(controllerIndex: 0, level: 3, status: .unknown)
+        client.flushSends()
         XCTAssertNil(
             DataPlaneTestHelpers.receiveDatagram(fd: fd),
             "past exhaustion the session goes silent — no wrapped nonces on the wire"

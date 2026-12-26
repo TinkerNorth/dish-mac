@@ -43,29 +43,46 @@ extension ScreenAppKind: Codable {
     }
 }
 
+public enum ScreenCloseState: String, Codable, Equatable, Hashable, Sendable {
+    case none
+    case closing
+    case stillRunning
+
+    public init(wireName: String?) {
+        switch wireName {
+        case "closing": self = .closing
+        case "stillRunning": self = .stillRunning
+        default: self = .none
+        }
+    }
+}
+
 public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var id: String
     public var kind: ScreenAppKind
     public var name: String
     public var running: Bool
     public var closing: Bool
+    public var closeState: ScreenCloseState
 
     public init(
         id: String,
         kind: ScreenAppKind,
         name: String,
         running: Bool = false,
-        closing: Bool = false
+        closing: Bool = false,
+        closeState: ScreenCloseState? = nil
     ) {
         self.id = id
         self.kind = kind
         self.name = name
         self.running = running
         self.closing = closing
+        self.closeState = closeState ?? (closing ? .closing : .none)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, name, running, closing
+        case id, kind, name, running, closing, closeState
     }
 
     public init(from decoder: Decoder) throws {
@@ -75,6 +92,11 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         running = try container.decodeIfPresent(Bool.self, forKey: .running) ?? false
         closing = try container.decodeIfPresent(Bool.self, forKey: .closing) ?? false
+        if let rawCloseState = try container.decodeIfPresent(String.self, forKey: .closeState) {
+            closeState = ScreenCloseState(wireName: rawCloseState)
+        } else {
+            closeState = closing ? .closing : .none
+        }
     }
 }
 
@@ -261,6 +283,19 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
     }
 }
 
+public enum ScreenCaptureStrategy: String, Codable, Equatable, Hashable, Sendable {
+    case virtual
+    case mirror
+
+    public init?(wireName: String?) {
+        switch wireName {
+        case "virtual": self = .virtual
+        case "mirror": self = .mirror
+        default: return nil
+        }
+    }
+}
+
 public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
     public var id: UInt32
     public var port: UInt16
@@ -271,6 +306,7 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
     public var audio: ScreenAudioStreamSpec?
     public var reportEveryFrames: Int
     public var maxFrameBytes: Int
+    public var captureStrategy: ScreenCaptureStrategy?
 
     public init(
         id: UInt32,
@@ -281,7 +317,8 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
         video: ScreenVideoStreamSpec? = nil,
         audio: ScreenAudioStreamSpec? = nil,
         reportEveryFrames: Int = 1,
-        maxFrameBytes: Int = ScreenMediaConstants.maxFrameBytes
+        maxFrameBytes: Int = ScreenMediaConstants.maxFrameBytes,
+        captureStrategy: ScreenCaptureStrategy? = nil
     ) {
         self.id = id
         self.port = port
@@ -292,12 +329,13 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
         self.audio = audio
         self.reportEveryFrames = reportEveryFrames
         self.maxFrameBytes = maxFrameBytes
+        self.captureStrategy = captureStrategy
     }
 }
 
 extension ScreenStreamOffer: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, port, salt, viewerTag, aead, video, audio, reportEveryFrames, maxFrameBytes
+        case id, port, salt, viewerTag, aead, video, audio, reportEveryFrames, maxFrameBytes, captureStrategy
     }
 
     public init(from decoder: Decoder) throws {
@@ -314,6 +352,8 @@ extension ScreenStreamOffer: Decodable {
         let maxBytes = (try? container.decodeIfPresent(Int.self, forKey: .maxFrameBytes))
             ?? ScreenMediaConstants.maxFrameBytes
         maxFrameBytes = min(max(maxBytes, 1), ScreenMediaConstants.maxFrameBytes)
+        let rawStrategy = try? container.decodeIfPresent(String.self, forKey: .captureStrategy)
+        captureStrategy = ScreenCaptureStrategy(wireName: rawStrategy)
     }
 }
 

@@ -60,8 +60,9 @@ final class MoonlightConnection: Identifiable {
     nonisolated let link: MoonlightPadLink
 
     /// Rumble, trigger rumble and the lamp for the pad a host event names;
-    /// installed from the main actor, called on the transport's queue.
-    private let feedbackHandler = LockedBox<((MoonlightEvent) -> Void)?>(nil, name: "moonlight.feedbackHandler")
+    /// installed from the main actor through a lock-free mailbox and read
+    /// exclusively on `ThreadRole.moonlightUdp` with zero locks.
+    private nonisolated let feedbackSlot = MoonlightFeedbackSlot()
     /// Runs the effects of an event the link raised itself: the host's
     /// goodbye, a dead link.
     private var effectsRunner: (([MoonlightSessionEffect]) -> Void)?
@@ -106,8 +107,8 @@ final class MoonlightConnection: Identifiable {
         self.host = host
     }
 
-    func setFeedbackHandler(_ handler: @escaping (MoonlightEvent) -> Void) {
-        feedbackHandler.set(handler)
+    func setFeedbackHandler(_ handler: @escaping @Sendable (MoonlightEvent) -> Void) {
+        feedbackSlot.set(handler)
     }
 
     func setEffectsRunner(_ runner: @escaping ([MoonlightSessionEffect]) -> Void) {
@@ -190,7 +191,7 @@ final class MoonlightConnection: Identifiable {
         case .termination:
             Task { @MainActor in self.linkEvent(.hostTerminated) }
         case .rumble, .rumbleTriggers, .rgbLed:
-            feedbackHandler.get()?(event)
+            feedbackSlot.deliver(event)
         case .unknown:
             break
         }

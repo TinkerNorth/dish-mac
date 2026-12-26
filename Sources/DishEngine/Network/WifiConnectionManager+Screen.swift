@@ -63,12 +63,13 @@ extension WifiConnectionManager {
         return reply
     }
 
-    func closeScreenApp(for id: String, appId: String) async -> ScreenStateReply? {
+    func closeScreenApp(for id: String, appId: String, force: Bool = false) async -> ScreenStateReply? {
         guard let target = await screenRestTarget(for: id) else { return nil }
         let reply = await http.deleteScreenApp(
             ip: target.ip,
             port: target.httpPort,
             appId: appId,
+            force: force,
             deviceId: target.deviceId,
             hmacProof: target.hmacProof
         )

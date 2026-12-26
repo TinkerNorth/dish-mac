@@ -12,6 +12,9 @@ extension ScreenMediaSession {
 
     func processPendingTrackConfig() {
         guard let config = trackConfigMailbox.take() else { return }
+        if let strategy = config.captureStrategy {
+            storeCaptureStrategy(strategy)
+        }
         reconcileAudioTrackOnLoop(enabled: config.audioEnabled)
         reconcileVideoTrackOnLoop(spec: config.video)
     }
@@ -21,16 +24,17 @@ extension ScreenMediaSession {
         if enabled {
             let player = audioPlayer ?? audioPlayerFactory()
             audioPlayer = player
-            audioActiveOnLoop = player.start(onOutputLost: callbacks.onAudioOutputLost)
+            audioActiveOnLoop = true
+            player.startAsync(onOutputLost: callbacks.onAudioOutputLost)
         } else {
             audioActiveOnLoop = false
-            audioPlayer?.stop()
+            audioPlayer?.stopAsync()
         }
     }
 
     private func reconcileVideoTrackOnLoop(spec: ScreenVideoStreamSpec?) {
         guard spec != currentVideoSpec else { return }
-        videoDecoder?.invalidate()
+        videoDecoder?.retire()
         videoDecoder = nil
         frameMailbox.clear()
         while completions.pop() != nil {}
@@ -41,11 +45,17 @@ extension ScreenMediaSession {
         lastPipelineUs = 0
         fpsWindowStartUs = 0
         fpsWindowFrames = 0
+        lossWindowStartUs = 0
+        lossWindowShownFrames = 0
+        lossWindowLostFrames = 0
+        lastDecodedFrameNumber = 0
         consecutiveDecodeFailures = 0
         captureBlockedFlag.set(false)
         firstPictureFlag.set(false)
         fpsWord.store(0)
         latencyMsWord.store(-1)
+        decodeTenthsMsWord.store(-1)
+        lossTenthsPercentWord.store(0)
         currentVideoSpec = spec
         if let video = spec {
             hasVideoOnLoop = true
@@ -53,6 +63,7 @@ extension ScreenMediaSession {
             frameIntervalUs = UInt64(1_000_000 / max(1, video.fps))
             widthWord.store(Int64(video.width))
             heightWord.store(Int64(video.height))
+            storeCodec(video.codec)
             let wakeSocket = socket
             videoDecoder = VideoToolboxDecoder(
                 codec: video.codec,
@@ -65,6 +76,7 @@ extension ScreenMediaSession {
             hasVideoFlag.set(false)
             widthWord.store(0)
             heightWord.store(0)
+            storeCodec(nil)
         }
     }
 
@@ -90,6 +102,10 @@ extension ScreenMediaSession {
 
     private func handlePong(_ pong: ScreenPongPacket, streamNowUs: UInt64) {
         streamClock.recordPong(pong, receivedAtUs: streamNowUs)
+        if let bestRtt = streamClock.bestRttUs {
+            let tenthsMs = Int64((bestRtt &+ 50) / 100)
+            rttTenthsMsWord.store(tenthsMs)
+        }
     }
 
     private func handleVideoPacket(_ packet: ScreenVideoPacket, nowUs: UInt64, streamNowUs: UInt64) {
@@ -147,7 +163,7 @@ extension ScreenMediaSession {
             }
             videoDecoder.submit(
                 frameNumber: frame.frame,
-                bytes: [UInt8](frame.data),
+                data: frame.data,
                 completeAtUs: frame.completeArrivalUs,
                 sendTimeUs: frame.sendTimeUs,
                 captureAgeUs: frame.captureAgeUs
@@ -173,6 +189,9 @@ extension ScreenMediaSession {
                 let outputStreamUs = outputAtUs >= createdAtUs ? (outputAtUs &- createdAtUs) : streamNowUs
                 let pipelineDelta = outputStreamUs >= completeAtUs ? (outputStreamUs &- completeAtUs) : 0
                 lastPipelineUs = UInt16(min(pipelineDelta, UInt64(UInt16.max)))
+                let decode10 = decoderLoad.decode10us(nowUs: outputStreamUs)
+                let effectiveDecodeUs = decode10 > 0 ? UInt64(decode10) * 10 : pipelineDelta
+                decodeTenthsMsWord.store(Int64((effectiveDecodeUs &+ 50) / 100))
                 if let latencyMs = streamClock.estimatedLatencyMs(
                     sendTimeUs: sendTimeUs,
                     captureAgeUs: captureAgeUs,
@@ -186,6 +205,7 @@ extension ScreenMediaSession {
                 } else if decoderLoad.isBehind {
                     shouldReport = true
                 }
+                recordFrameLoss(frameNumber: frame, nowUs: nowUs)
                 recordFrameRate(nowUs: nowUs)
             case let .failed(generation):
                 guard let decoder = videoDecoder, generation == decoder.currentGeneration else { continue }
@@ -349,6 +369,44 @@ extension ScreenMediaSession {
             fpsWord.store(Int64(measured))
             fpsWindowStartUs = nowUs
             fpsWindowFrames = 0
+        }
+    }
+
+    func recordReceivedBitrate(bytes: Int, nowUs: UInt64) {
+        if bitrateWindowStartUs == 0 {
+            bitrateWindowStartUs = nowUs
+        }
+        bitrateWindowBytes &+= UInt64(max(0, bytes))
+        let elapsedUs = nowUs &- bitrateWindowStartUs
+        if elapsedUs >= 500_000 {
+            let bits = bitrateWindowBytes &* 8
+            let bps = (bits &* 1_000_000) / elapsedUs
+            bitsPerSecondWord.store(Int64(bitPattern: bps))
+            bitrateWindowStartUs = nowUs
+            bitrateWindowBytes = 0
+        }
+    }
+
+    private func recordFrameLoss(frameNumber: UInt32, nowUs: UInt64) {
+        if lossWindowStartUs == 0 {
+            lossWindowStartUs = nowUs
+        }
+        if lastDecodedFrameNumber > 0, frameNumber > lastDecodedFrameNumber &+ 1 {
+            lossWindowLostFrames &+= UInt64(frameNumber &- lastDecodedFrameNumber &- 1)
+        }
+        if frameNumber > lastDecodedFrameNumber {
+            lastDecodedFrameNumber = frameNumber
+        }
+        lossWindowShownFrames &+= 1
+        let total = lossWindowShownFrames &+ lossWindowLostFrames
+        if total > 0 {
+            let tenths = (lossWindowLostFrames &* 1000 &+ total / 2) / total
+            lossTenthsPercentWord.store(Int64(min(tenths, 1000)))
+        }
+        if (nowUs &- lossWindowStartUs) >= 2_000_000 {
+            lossWindowStartUs = nowUs
+            lossWindowShownFrames = 0
+            lossWindowLostFrames = 0
         }
     }
 }

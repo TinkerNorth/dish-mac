@@ -151,6 +151,9 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     /// (`IOHIDRequestAccess` waits on TCC with no timeout), so it runs here,
     /// never on the reader's thread.
     private let accessQueue = DispatchQueue(label: "com.tinkernorth.dish.hid.access", qos: .userInitiated)
+    /// Switch start-sequence `IOHIDDeviceSetReport` writes can block in IOKit,
+    /// so run them off the shared `hidReader` report thread.
+    private let writeQueue = DispatchQueue(label: "com.tinkernorth.dish.hid.writes", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private var wiring: HidPadWiring?
     private var events: HidPadEvents?
     /// What the data adds to the table, read as each device arrives.
@@ -372,17 +375,23 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         watches[slotId] = watch
     }
 
-    /// One packet of the sequence as an output report; a refusal is logged,
-    /// and the watch sends the sequence again on its own schedule.
+    /// One packet of the sequence as an output report dispatched off the
+    /// shared `hidReader` thread so blocking IOKit writes and logging never
+    /// stall other pads' input reports.
     private func send(_ step: SwitchStartStep, to entry: Entry) {
-        var packet = switchStartPacket(step)
+        let packet = switchStartPacket(step)
         let reportId = CFIndex(switchStartReportId(step))
-        blockingRegion("direct.setReport")
-        let status = IOHIDDeviceSetReport(entry.device, kIOHIDReportTypeOutput, reportId, &packet, packet.count)
-        entry.lane.writes.record(route: .setReport, reportId: UInt8(truncatingIfNeeded: reportId), status: status)
+        let deviceBox = LockedBox(entry.device, name: "hid.writeDevice")
+        let writes = entry.lane.writes
         let slotId = entry.lane.slotId
         let stepName = String(describing: step)
-        Self.log.info("DIRECT start id=\(slotId, privacy: .public) step=\(stepName, privacy: .public) status=\(status)")
+        writeQueue.async {
+            var bytes = packet
+            blockingRegion("direct.setReport")
+            let status = IOHIDDeviceSetReport(deviceBox.get(), kIOHIDReportTypeOutput, reportId, &bytes, bytes.count)
+            writes.record(route: .setReport, reportId: UInt8(truncatingIfNeeded: reportId), status: status)
+            Self.log.info("DIRECT start id=\(slotId, privacy: .public) step=\(stepName, privacy: .public) status=\(status)")
+        }
     }
 
     private static func nowMs() -> Int64 {

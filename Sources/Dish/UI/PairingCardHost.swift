@@ -24,6 +24,7 @@ struct PairingCardHost: View {
             newCode: newCode
         )
         .onChange(of: typed) { _, raw in clip(raw) }
+        .onChange(of: attempt.rejections) { _, _ in typed = "" }
     }
 
     /// Typing and pasting land in one field; only the digits stay, four at most.

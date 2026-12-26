@@ -71,6 +71,41 @@
         }
       }
     },
+    "%@ Mbps": {
+      "comment": "Play telemetry HUD received bitrate segment.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Mbps"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Mbit/s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Mbps"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Mbit/s"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Mbps"
+          }
+        }
+      }
+    },
     "%@ across, %@ down": {
       "comment": "Inspector: a finger's place on the pad.",
       "localizations": {
@@ -699,6 +734,41 @@
         }
       }
     },
+    "%@ is still running.": {
+      "comment": "Play status banner when graceful app close times out.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ je još uvijek pokrenuto."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ läuft noch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sigue ejecutándose."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est toujours en cours d'exécution."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ainda está em execução."
+          }
+        }
+      }
+    },
     "%@ keeps disconnecting": {
       "comment": "Toast: a controller dropped three times within a minute.",
       "localizations": {
@@ -1184,6 +1254,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ × %@ · %lld fps · %lld ms"
+          }
+        }
+      }
+    },
+    "%@%% loss": {
+      "comment": "Play telemetry HUD rolling frame loss percentage segment.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%% gubitka"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%% Verlust"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%% pérdida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%% perte"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%% perda"
           }
         }
       }
@@ -7565,7 +7670,8 @@
         }
       }
     },
-    "Close app": {
+    "Close App": {
+      "comment": "macOS Title Case menu item to close the running app on the PC (D-61).",
       "localizations": {
         "bs": {
           "stringUnit": {
@@ -7577,12 +7683,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "App schließen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close app"
           }
         },
         "es": {
@@ -7605,8 +7705,7 @@
         }
       }
     },
-    "Close App": {
-      "comment": "macOS Title Case menu item to close the running app on the PC (D-61).",
+    "Close app": {
       "localizations": {
         "bs": {
           "stringUnit": {
@@ -7618,6 +7717,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "App schließen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close app"
           }
         },
         "es": {
@@ -13315,6 +13420,41 @@
         }
       }
     },
+    "Exit full screen": {
+      "comment": "Play command overlay button (sentence case): leave full screen.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izađi iz punog ekrana"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollbild beenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir de pantalla completa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter le plein écran"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da tela cheia"
+          }
+        }
+      }
+    },
     "Expand session controls": {
       "localizations": {
         "bs": {
@@ -13908,6 +14048,111 @@
         }
       }
     },
+    "Force Close": {
+      "comment": "macOS Play menu (Title Case): force close a stubborn app.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prisilno zatvori"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofort beenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forzar cierre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forcer à quitter"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forçar fechamento"
+          }
+        }
+      }
+    },
+    "Force close": {
+      "comment": "Play command overlay and banner: force close a stubborn app after graceful wait.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prisilno zatvori"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofort beenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forzar cierre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forcer à quitter"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forçar fechamento"
+          }
+        }
+      }
+    },
+    "Force close %@?": {
+      "comment": "Confirmation dialog title for force closing a PC app.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prisilno zatvoriti %@?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sofort beenden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Forzar el cierre de %@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forcer %@ à quitter ?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forçar fechamento de %@?"
+          }
+        }
+      }
+    },
     "Forget": {
       "comment": "Per-row forget action. Maps to Android `action_forget_short`.",
       "localizations": {
@@ -14296,6 +14541,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cijeli ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollbild"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla completa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plein écran"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tela cheia"
+          }
+        }
+      }
+    },
+    "Full screen": {
+      "comment": "Play command overlay button (sentence case): enter full screen.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puni ekran"
           }
         },
         "de": {
@@ -15053,6 +15333,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajude a dar suporte a este controle"
+          }
+        }
+      }
+    },
+    "Hide Telemetry": {
+      "comment": "macOS Play menu (Title Case): turn off the live telemetry HUD.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sakrij telemetriju"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetrie ausblenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar telemetría"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer la télémétrie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar telemetria"
           }
         }
       }
@@ -17044,6 +17359,41 @@
         }
       }
     },
+    "Leave Stream": {
+      "comment": "macOS Play menu (Title Case): stop viewing here while app stays running on PC.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Napusti prijenos"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream verlassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir de la transmisión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter le flux"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da transmissão"
+          }
+        }
+      }
+    },
     "Leave setup?": {
       "comment": "The setup walk: leave setup.",
       "localizations": {
@@ -17075,6 +17425,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sair da configuração?"
+          }
+        }
+      }
+    },
+    "Leave stream": {
+      "comment": "Play command overlay: stop viewing here without closing the app on the PC.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Napusti prijenos"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream verlassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir de la transmisión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter le flux"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da transmissão"
           }
         }
       }
@@ -18610,6 +18995,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "A permissão de microfone está desligada para o Dish. Ligue nas configurações do sistema para usar o microfone do controle."
+          }
+        }
+      }
+    },
+    "Mirror": {
+      "comment": "Play telemetry HUD capture strategy label for mirrored display.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrcalo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spiegel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espejo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miroir"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espelho"
           }
         }
       }
@@ -21297,6 +21717,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sem chave compartilhada — é preciso parear de novo"
+          }
+        }
+      }
+    },
+    "No sound": {
+      "comment": "Play telemetry HUD audio label when sound is unavailable or inactive.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nema zvuka"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Ton"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin sonido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun son"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem som"
           }
         }
       }
@@ -26312,6 +26767,41 @@
         }
       }
     },
+    "RTT %@ ms": {
+      "comment": "Play telemetry HUD network round-trip time segment.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RTT %@ ms"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RTT %@ ms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RTT %@ ms"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RTT %@ ms"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RTT %@ ms"
+          }
+        }
+      }
+    },
     "Range test": {
       "comment": "Inspector: the stick range test, as an answered test names it.",
       "localizations": {
@@ -27540,6 +28030,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deriva em repouso: L %@ · R %@. Zona morta sugerida: %@."
+          }
+        }
+      }
+    },
+    "Resume": {
+      "comment": "Play command overlay: return to clean video.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavi"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reanudar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar"
           }
         }
       }
@@ -30303,6 +30828,41 @@
         }
       }
     },
+    "Show Telemetry": {
+      "comment": "macOS Play menu (Title Case): turn on the live telemetry HUD.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prikaži telemetriju"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetrie einblenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar telemetría"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher la télémétrie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar telemetria"
+          }
+        }
+      }
+    },
     "Show here": {
       "comment": "Inline label for showing a PC's screen on this Mac.",
       "localizations": {
@@ -30788,6 +31348,41 @@
         }
       }
     },
+    "Sound elsewhere": {
+      "comment": "Play telemetry HUD audio label when sound plays on another device or TV.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvuk drugdje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton anderswo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonido en otro lugar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son ailleurs"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Som em outro local"
+          }
+        }
+      }
+    },
     "Sound here": {
       "comment": "Play card button label and tooltip for routing PC sound to this Mac.",
       "localizations": {
@@ -30889,6 +31484,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Som desativado"
+          }
+        }
+      }
+    },
+    "Sound on": {
+      "comment": "Play telemetry HUD audio label when sound is playing here.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvuk uključen"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton an"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonido activado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son activé"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Som ativado"
           }
         }
       }
@@ -31765,41 +32395,6 @@
         }
       }
     },
-    "Still running": {
-      "comment": "Play pill status when an app asked to close did not exit after 10 seconds.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Još radi"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Läuft noch"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sigue en ejecución"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toujours actif"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ainda em execução"
-          }
-        }
-      }
-    },
     "Stop": {
       "comment": "Inspector button: stops the microphone meter.",
       "localizations": {
@@ -32039,6 +32634,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transmissão parada em todos os PCs conectados."
+          }
+        }
+      }
+    },
+    "Stops viewing here. The app keeps running on the PC so you can resume later.": {
+      "comment": "Help text explaining Leave stream.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prekida prikaz ovdje. Aplikacija ostaje pokrenuta na računaru da možete nastaviti kasnije."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beendet die Wiedergabe hier. Die App läuft auf dem PC weiter, damit du später fortsetzen kannst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja de ver aquí. La aplicación sigue ejecutándose en el PC para que puedas reanudar más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrête l'affichage ici. L'application continue de tourner sur le PC pour reprendre plus tard."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para a visualização aqui. O aplicativo continua em execução no PC para você retomar depois."
           }
         }
       }
@@ -32664,6 +33294,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "SOLUÇÃO DE PROBLEMAS"
+          }
+        }
+      }
+    },
+    "Telemetry": {
+      "comment": "Play command overlay: live telemetry HUD toggle label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetrija"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetrie"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetría"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télémétrie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetria"
           }
         }
       }
@@ -36047,6 +36712,41 @@
         }
       }
     },
+    "Unmute": {
+      "comment": "Play command overlay and menu: restore muted PC sound.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uključi zvuk"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton aktivieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar sonido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réactiver le son"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reativar som"
+          }
+        }
+      }
+    },
     "Unmute Microphone": {
       "comment": "Menu bar and Dock menu action to unmute armed microphones.",
       "localizations": {
@@ -36078,6 +36778,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ativar microfone"
+          }
+        }
+      }
+    },
+    "Unsaved progress in %@ will be lost.": {
+      "comment": "Confirmation dialog message when force closing a PC app.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nesačuvani napredak u %@ će biti izgubljen."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gespeicherter Fortschritt in %@ geht verloren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se perderá el progreso no guardado en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La progression non enregistrée dans %@ sera perdue."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O progresso não salvo em %@ será perdido."
           }
         }
       }
@@ -36565,6 +37300,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ver o código no GitHub"
+          }
+        }
+      }
+    },
+    "Virtual": {
+      "comment": "Play telemetry HUD capture strategy label for virtual display.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelni"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuell"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual"
           }
         }
       }
@@ -38763,6 +39533,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "a conexão falhou"
+          }
+        }
+      }
+    },
+    "dec %@ ms": {
+      "comment": "Play telemetry HUD video decoder duration segment.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dek %@ ms"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dek %@ ms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dec %@ ms"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "déc %@ ms"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dec %@ ms"
           }
         }
       }

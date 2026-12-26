@@ -29,9 +29,20 @@ struct ParsedAnnexBFrame {
 /// descriptions and length-prefixed `CMSampleBuffer`s.
 enum AnnexBParser {
 
-    /// Split an Annex B byte buffer (`0x00 0x00 0x01` or `0x00 0x00 0x00 0x01`)
+    /// Split an Annex B `Data` buffer directly without an intermediate `[UInt8]` copy.
+    static func parse(_ data: Data, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
+        data.withUnsafeBytes { raw in
+            parse(raw.bindMemory(to: UInt8.self), codec: codec)
+        }
+    }
+
+    /// Split an Annex B `[UInt8]` buffer (`0x00 0x00 0x01` or `0x00 0x00 0x00 0x01`)
     /// into parameter sets and VCL NAL byte ranges.
     static func parse(_ bytes: [UInt8], codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
+        bytes.withUnsafeBufferPointer { parse($0, codec: codec) }
+    }
+
+    private static func parse(_ bytes: UnsafeBufferPointer<UInt8>, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
         var result = ParsedAnnexBFrame()
         let count = bytes.count
         var cursor = 0
@@ -89,10 +100,38 @@ enum AnnexBParser {
         }
     }
 
+    /// Pack VCL NALs directly from `Data` without an intermediate `[UInt8]` copy.
+    static func makeSampleBuffer(
+        from data: Data,
+        vclNals: [Range<Int>],
+        format: CMVideoFormatDescription,
+        frameNumber: UInt32
+    ) -> CMSampleBuffer? {
+        data.withUnsafeBytes { raw in
+            makeSampleBuffer(
+                from: raw.bindMemory(to: UInt8.self),
+                vclNals: vclNals,
+                format: format,
+                frameNumber: frameNumber
+            )
+        }
+    }
+
     /// Pack VCL NALs as 4-byte big-endian AVCC/HVCC length-prefixed data into
     /// a `CMSampleBuffer` ready for `VTDecompressionSessionDecodeFrame`.
     static func makeSampleBuffer(
         from bytes: [UInt8],
+        vclNals: [Range<Int>],
+        format: CMVideoFormatDescription,
+        frameNumber: UInt32
+    ) -> CMSampleBuffer? {
+        bytes.withUnsafeBufferPointer { buf in
+            makeSampleBuffer(from: buf, vclNals: vclNals, format: format, frameNumber: frameNumber)
+        }
+    }
+
+    private static func makeSampleBuffer(
+        from bytes: UnsafeBufferPointer<UInt8>,
         vclNals: [Range<Int>],
         format: CMVideoFormatDescription,
         frameNumber: UInt32
@@ -120,11 +159,11 @@ enum AnnexBParser {
     }
 
     private static func makeLengthPrefixedBlock(
-        from bytes: [UInt8],
+        from bytes: UnsafeBufferPointer<UInt8>,
         vclNals: [Range<Int>]
     ) -> (CMBlockBuffer, Int)? {
         let totalBytes = vclNals.reduce(0) { $0 + 4 + $1.count }
-        guard !vclNals.isEmpty, totalBytes > 0 else { return nil }
+        guard !vclNals.isEmpty, totalBytes > 0, let srcBase = bytes.baseAddress else { return nil }
         var blockBuffer: CMBlockBuffer?
         let allocStatus = CMBlockBufferCreateWithMemoryBlock(
             allocator: kCFAllocatorDefault,
@@ -152,18 +191,15 @@ enum AnnexBParser {
 
         let dst = UnsafeMutableRawPointer(dataPtr).assumingMemoryBound(to: UInt8.self)
         var offset = 0
-        bytes.withUnsafeBufferPointer { src in
-            guard let srcBase = src.baseAddress else { return }
-            for range in vclNals {
-                let len = UInt32(range.count)
-                dst[offset] = UInt8((len >> 24) & 0xFF)
-                dst[offset + 1] = UInt8((len >> 16) & 0xFF)
-                dst[offset + 2] = UInt8((len >> 8) & 0xFF)
-                dst[offset + 3] = UInt8(len & 0xFF)
-                offset += 4
-                dst.advanced(by: offset).update(from: srcBase.advanced(by: range.lowerBound), count: range.count)
-                offset += range.count
-            }
+        for range in vclNals {
+            let len = UInt32(range.count)
+            dst[offset] = UInt8((len >> 24) & 0xFF)
+            dst[offset + 1] = UInt8((len >> 16) & 0xFF)
+            dst[offset + 2] = UInt8((len >> 8) & 0xFF)
+            dst[offset + 3] = UInt8(len & 0xFF)
+            offset += 4
+            dst.advanced(by: offset).update(from: srcBase.advanced(by: range.lowerBound), count: range.count)
+            offset += range.count
         }
         return (blockBuffer, totalBytes)
     }
@@ -171,7 +207,7 @@ enum AnnexBParser {
     // MARK: - Helpers
 
     private static func findStartCode(
-        in bytes: [UInt8],
+        in bytes: UnsafeBufferPointer<UInt8>,
         from index: Int,
         count: Int
     ) -> (codeStart: Int, payloadStart: Int)? {
@@ -190,7 +226,7 @@ enum AnnexBParser {
         return nil
     }
 
-    private static func trimTrailingZeros(in bytes: [UInt8], start: Int, end: Int) -> Int {
+    private static func trimTrailingZeros(in bytes: UnsafeBufferPointer<UInt8>, start: Int, end: Int) -> Int {
         var trimmed = end
         while trimmed > start, bytes[trimmed - 1] == 0 {
             trimmed -= 1
@@ -199,7 +235,7 @@ enum AnnexBParser {
     }
 
     private static func classify(
-        bytes: [UInt8],
+        bytes: UnsafeBufferPointer<UInt8>,
         range: Range<Int>,
         codec: ScreenVideoCodec,
         into parsed: inout ParsedAnnexBFrame

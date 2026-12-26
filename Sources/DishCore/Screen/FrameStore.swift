@@ -4,6 +4,11 @@
 // Protocol-6 video frame reassembly, RS block recovery, decode-order emission,
 // late-frame gap detection, timing ring, and ackFrame/ackMask tracking
 // (satellite/docs/contract.md §What a viewer does with frames).
+//
+// Hot-path layout: incoming data shards write in place into a single flat
+// contiguous `Data` slab per frame with zero CoW cloning (detached via
+// `frames.removeValue(forKey:)`) and skip `ShardRebuild` completely on the
+// 0%-loss fast path.
 
 import Foundation
 
@@ -100,8 +105,10 @@ public struct FrameStore: Sendable {
         guard packet.frame >= nextExpectedFrame else {
             return FrameStoreStep(newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
         }
-        let existed = frames[packet.frame] != nil
-        var partial = frames[packet.frame] ?? makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
+        // Detach before mutating so refcount == 1 (zero CoW cloning on every shard).
+        let detached = frames.removeValue(forKey: packet.frame)
+        let existed = detached != nil
+        var partial = detached ?? makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
         guard partial.insertShard(Int(packet.shard), payload: packet.payload) else {
             if existed {
                 frames[packet.frame] = partial
@@ -248,100 +255,8 @@ public struct FrameStore: Sendable {
     }
 }
 
-struct PartialVideoFrame: Sendable {
-    struct BlockState: Sendable {
-        let dataCount: Int
-        var dataHave: [Int: [UInt8]] = [:]
-        var parityHave: [Int: [UInt8]] = [:]
-
-        var isComplete: Bool {
-            dataHave.count + parityHave.count >= dataCount
-        }
-
-        var missingCount: Int {
-            max(0, dataCount - (dataHave.count + parityHave.count))
-        }
-    }
-
-    let frame: UInt32
-    let refFrame: UInt32
-    let isKeyframe: Bool
-    let plan: ShardPlan
-    let firstArrivalUs: UInt64
-    let sendTimeUs: UInt32
-    let captureAgeUs: UInt32
-    var blocks: [BlockState]
-    var packetsAccepted = 0
-    var completeArrivalUs: UInt64?
-    var assembledData: Data?
-    var overdueSinceUs: UInt64?
-
-    var isComplete: Bool {
-        assembledData != nil
-    }
-
-    mutating func insertShard(_ shard: Int, payload: Data) -> Bool {
-        guard !isComplete else { return false }
-        if shard < plan.dataShards {
-            guard let expected = plan.expectedDataShardLength(index: shard),
-                  payload.count == expected,
-                  let mapped = plan.blockAndPosition(forDataShard: shard),
-                  blocks[mapped.block].dataHave[mapped.position] == nil else
-            {
-                return false
-            }
-            blocks[mapped.block].dataHave[mapped.position] = [UInt8](payload)
-            packetsAccepted += 1
-            return true
-        }
-        guard payload.count == plan.shardSize,
-              let mapped = plan.blockAndRow(forParityShard: shard),
-              blocks[mapped.block].parityHave[mapped.row] == nil else
-        {
-            return false
-        }
-        blocks[mapped.block].parityHave[mapped.row] = [UInt8](payload)
-        packetsAccepted += 1
-        return true
-    }
-
-    mutating func tryAssemble(nowUs: UInt64) -> Bool {
-        guard !isComplete, blocks.allSatisfy(\.isComplete) else { return false }
-        var rebuiltBlocks: [[[UInt8]]] = []
-        rebuiltBlocks.reserveCapacity(plan.blocks)
-        for block in blocks {
-            guard let recovered = ShardRebuild.rebuildBlock(
-                blockSize: block.dataCount,
-                shardSize: plan.shardSize,
-                dataHave: block.dataHave,
-                parityHave: block.parityHave
-            ) else {
-                return false
-            }
-            rebuiltBlocks.append(recovered)
-        }
-        var raw = Data(capacity: plan.frameBytes)
-        for shardIndex in 0 ..< plan.dataShards {
-            let shardBytes = rebuiltBlocks[shardIndex % plan.blocks][shardIndex / plan.blocks]
-            let take = min(shardBytes.count, plan.frameBytes - raw.count)
-            if take > 0 {
-                raw.append(contentsOf: shardBytes.prefix(take))
-            }
-        }
-        guard raw.count == plan.frameBytes else { return false }
-        assembledData = raw
-        completeArrivalUs = nowUs
-        return true
-    }
-
-    func neededPerBlock() -> [UInt8] {
-        blocks.map { UInt8(clamping: $0.missingCount) }
-    }
-}
-
 private extension FrameStore {
     func makePartial(packet: ScreenVideoPacket, plan: ShardPlan, arrivalUs: UInt64) -> PartialVideoFrame {
-        let blocks = plan.blockData.map { PartialVideoFrame.BlockState(dataCount: $0) }
         var partial = PartialVideoFrame(
             frame: packet.frame,
             refFrame: packet.refFrame,
@@ -349,8 +264,7 @@ private extension FrameStore {
             plan: plan,
             firstArrivalUs: arrivalUs,
             sendTimeUs: packet.sendTimeUs,
-            captureAgeUs: packet.captureAgeUs,
-            blocks: blocks
+            captureAgeUs: packet.captureAgeUs
         )
         if let existingOverdue = unseenOverdueSinceUs[packet.frame] {
             partial.overdueSinceUs = existingOverdue
@@ -367,11 +281,11 @@ private extension FrameStore {
         let clampedMax = min(maxFrame, nextExpectedFrame &+ 64)
         var frame = nextExpectedFrame
         while frame <= clampedMax {
-            if var partial = frames[frame] {
+            if var partial = frames.removeValue(forKey: frame) {
                 if !partial.isComplete, partial.overdueSinceUs == nil {
                     partial.overdueSinceUs = nowUs
-                    frames[frame] = partial
                 }
+                frames[frame] = partial
             } else if unseenOverdueSinceUs[frame] == nil {
                 unseenOverdueSinceUs[frame] = nowUs
             }
@@ -382,17 +296,14 @@ private extension FrameStore {
         }
     }
 
+    /// Drains ready frames in ascending frame order without allocating a sorted keys array.
     mutating func drainDecodable() -> [ReadyVideoFrame] {
         var ready: [ReadyVideoFrame] = []
-        while true {
-            let sorted = frames.keys.sorted()
-            guard let nextKey = sorted.first(where: { isDecodable($0) }),
-                  let partial = frames[nextKey],
-                  let data = partial.assembledData,
-                  let completeUs = partial.completeArrivalUs else
-            {
-                break
-            }
+        while let nextKey = lowestDecodableFrameKey(),
+              let partial = frames[nextKey],
+              let data = partial.assembledData,
+              let completeUs = partial.completeArrivalUs
+        {
             dropOlderFrames(upToAndIncluding: nextKey)
             submittedFrames.insert(nextKey)
             if partial.isKeyframe {
@@ -416,8 +327,17 @@ private extension FrameStore {
         return ready
     }
 
-    func isDecodable(_ frame: UInt32) -> Bool {
-        guard let partial = frames[frame], partial.isComplete else { return false }
+    func lowestDecodableFrameKey() -> UInt32? {
+        var best: UInt32?
+        for (key, partial) in frames where partial.isComplete && isDecodable(partial) {
+            if best == nil || key < (best ?? UInt32.max) {
+                best = key
+            }
+        }
+        return best
+    }
+
+    func isDecodable(_ partial: PartialVideoFrame) -> Bool {
         if partial.isKeyframe {
             return true
         }

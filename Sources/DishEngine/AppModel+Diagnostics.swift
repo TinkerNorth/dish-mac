@@ -118,8 +118,6 @@ package extension AppModel {
 
     private func leaveConnectionsPage() {
         setDiscoverySurface(.connections, active: false)
-        leftConnections()
-        cancelActiveMoonlightPin()
         cancelCustomConnection()
     }
 

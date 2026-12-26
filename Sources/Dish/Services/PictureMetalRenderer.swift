@@ -84,12 +84,16 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
     private let commandQueue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private let textureCache: CVMetalTextureCache
+    private let renderPassDescriptor: MTLRenderPassDescriptor
     private let mailbox: ScreenFrameMailbox
     private weak var metalLayer: CAMetalLayer?
     private var displayLink: CAMetalDisplayLink?
     private var currentFrame: ScreenDecodedFrame?
     private var lastDrawnDrawableSize: CGSize = .zero
     private var needsRedraw = true
+    private var framesSinceCacheFlush = 0
+
+    private static let cacheFlushIntervalFrames = 60
 
     init?(mailbox: ScreenFrameMailbox) {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -118,6 +122,11 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         commandQueue = queue
         self.pipeline = pipeline
         textureCache = cache
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
+        renderPassDescriptor = pass
         self.mailbox = mailbox
         super.init()
     }
@@ -181,44 +190,47 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
     }
 
     private func render(drawable: CAMetalDrawable) {
-        let drawableSize = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-        guard drawableSize.width > 0, drawableSize.height > 0 else { return }
-        lastDrawnDrawableSize = drawableSize
-        needsRedraw = false
+        autoreleasepool {
+            let drawableSize = CGSize(width: drawable.texture.width, height: drawable.texture.height)
+            guard drawableSize.width > 0, drawableSize.height > 0 else { return }
+            lastDrawnDrawableSize = drawableSize
+            needsRedraw = false
 
-        guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
+            guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
+            renderPassDescriptor.colorAttachments[0].texture = drawable.texture
 
-        var boundFrame: (frame: ScreenDecodedFrame, bound: BoundNV12Textures)?
-        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) {
-            if let frame = currentFrame,
-               let bound = makeTextures(from: frame.pixelBuffer)
-            {
-                boundFrame = (frame, bound)
-                var uniforms = aspectFitUniforms(
-                    videoWidth: frame.width,
-                    videoHeight: frame.height,
-                    drawableWidth: Int(drawableSize.width),
-                    drawableHeight: Int(drawableSize.height)
-                )
-                encoder.setRenderPipelineState(pipeline)
-                encoder.setVertexBytes(&uniforms, length: MemoryLayout<PictureQuadUniforms>.stride, index: 0)
-                encoder.setFragmentTexture(bound.luma, index: 0)
-                encoder.setFragmentTexture(bound.chroma, index: 1)
-                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            var boundFrame: (frame: ScreenDecodedFrame, bound: BoundNV12Textures)?
+            if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) {
+                if let frame = currentFrame,
+                   let bound = makeTextures(from: frame.pixelBuffer)
+                {
+                    boundFrame = (frame, bound)
+                    var uniforms = aspectFitUniforms(
+                        videoWidth: frame.width,
+                        videoHeight: frame.height,
+                        drawableWidth: Int(drawableSize.width),
+                        drawableHeight: Int(drawableSize.height)
+                    )
+                    encoder.setRenderPipelineState(pipeline)
+                    encoder.setVertexBytes(&uniforms, length: MemoryLayout<PictureQuadUniforms>.stride, index: 0)
+                    encoder.setFragmentTexture(bound.luma, index: 0)
+                    encoder.setFragmentTexture(bound.chroma, index: 1)
+                    encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                }
+                encoder.endEncoding()
             }
-            encoder.endEncoding()
+            renderPassDescriptor.colorAttachments[0].texture = nil
+            if let boundFrame {
+                retainTexturesUntilCompletion(commandBuffer: commandBuffer, frame: boundFrame.frame, bound: boundFrame.bound)
+            }
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+            framesSinceCacheFlush += 1
+            if framesSinceCacheFlush >= Self.cacheFlushIntervalFrames {
+                framesSinceCacheFlush = 0
+                CVMetalTextureCacheFlush(textureCache, 0)
+            }
         }
-        if let boundFrame {
-            retainTexturesUntilCompletion(commandBuffer: commandBuffer, frame: boundFrame.frame, bound: boundFrame.bound)
-        }
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
-        CVMetalTextureCacheFlush(textureCache, 0)
     }
 
     private func retainTexturesUntilCompletion(
@@ -305,11 +317,18 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
 final class PictureMetalHostView: NSView {
 
     private let renderer: PictureMetalRenderer?
+    private let onSingleClick: () -> Void
     private let onDoubleClick: () -> Void
     private var screenObserver: NSObjectProtocol?
+    private var pendingSingleClick: DispatchWorkItem?
 
-    init(mailbox: ScreenFrameMailbox, onDoubleClick: @escaping () -> Void) {
+    init(
+        mailbox: ScreenFrameMailbox,
+        onSingleClick: @escaping () -> Void = {},
+        onDoubleClick: @escaping () -> Void
+    ) {
         renderer = PictureMetalRenderer(mailbox: mailbox)
+        self.onSingleClick = onSingleClick
         self.onDoubleClick = onDoubleClick
         super.init(frame: .zero)
         wantsLayer = true
@@ -328,6 +347,8 @@ final class PictureMetalHostView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         removeScreenObserver()
+        pendingSingleClick?.cancel()
+        pendingSingleClick = nil
         guard let window, let metalLayer = layer as? CAMetalLayer else {
             renderer?.detach()
             return
@@ -365,7 +386,18 @@ final class PictureMetalHostView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 {
+            pendingSingleClick?.cancel()
+            pendingSingleClick = nil
             onDoubleClick()
+        } else if event.clickCount == 1 {
+            pendingSingleClick?.cancel()
+            let item = DispatchWorkItem { [weak self] in
+                self?.pendingSingleClick = nil
+                self?.onSingleClick()
+            }
+            pendingSingleClick = item
+            let delay = min(max(NSEvent.doubleClickInterval, 0.15), 0.25)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
         } else {
             super.mouseDown(with: event)
         }

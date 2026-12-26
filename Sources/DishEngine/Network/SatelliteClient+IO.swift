@@ -11,117 +11,15 @@ import Foundation
 /// (`PacketCodec` / `SessionCrypto`); this file is the socket shell.
 extension SatelliteClient {
 
-    // MARK: - Encrypt + sendto
+    // MARK: - Lock-free enqueue to dedicated sender thread
 
-    /// Seal one inner frame and fire it at the satellite:
-    ///
-    ///     token(4 BE) | counter(4 BE) | ChaCha20-Poly1305(inner)
-    ///     inner = msgType(2 BE) | msgLen(2 BE) | payload
-    ///
-    /// nonce = `up(0x00) | 0×7 | counter(4 BE)`, AAD = token — via
-    /// `SessionCrypto.seal` with the per-direction counter starting at 1
-    /// (contract §Crypto; gaps G1/G2). `encode` writes every one of the
-    /// `payloadCount` bytes (the writers' tests hold each to that) into a
-    /// stack buffer that already holds the inner header, so CryptoKit's
-    /// sealed box is the send's only allocation. Non-blocking send: a full
-    /// socket buffer under Wi-Fi power-save drops the datagram rather than
-    /// stalling the GameController callback thread — every stream is
-    /// loss-safe.
-    /// Stack-promoted fast-path scratch ceiling (well under Swift's 1,024 B
-    /// stack-promotion threshold): covers all input (45 B), motion (45 B),
-    /// touchpad (47 B), battery (31 B), heartbeat (28 B), and typical Opus
-    /// frames with zero `_swift_slowAlloc` heap allocation.
-    private static let stackScratchBytes = 256
-
+    /// Enqueue one inner frame directly into the lock-free MPSC send ring.
+    /// The dedicated `.userInteractive` sender thread seals in place and
+    /// issues the non-blocking `sendto` in strict monotonic counter order,
+    /// with zero locks and zero heap allocations on the producer thread.
     func sendEncrypted(msgType: UInt16, payloadCount: Int, encode: (UnsafeMutableRawBufferPointer) -> Void) {
         guard isOpen, payloadCount >= 0 else { return }
-        let innerCount = ProtocolConstants.innerHeaderSize + payloadCount
-        let datagramCount = ProtocolConstants.headerSize + innerCount + ProtocolConstants.authTagSize
-        guard datagramCount <= ProtocolConstants.udpDatagramMaxBytes else { return }
-        if datagramCount <= Self.stackScratchBytes {
-            withUnsafeTemporaryAllocation(byteCount: Self.stackScratchBytes, alignment: 16) { scratch in
-                let datagram = UnsafeMutableRawBufferPointer(rebasing: scratch[..<datagramCount])
-                encodeAndDispatch(datagram: datagram, msgType: msgType, payloadCount: payloadCount, innerCount: innerCount, encode: encode)
-            }
-        } else {
-            sendEncryptedLarge(
-                datagramCount: datagramCount,
-                msgType: msgType,
-                payloadCount: payloadCount,
-                innerCount: innerCount,
-                encode: encode
-            )
-        }
-    }
-
-    @inline(never)
-    private func sendEncryptedLarge(
-        datagramCount: Int,
-        msgType: UInt16,
-        payloadCount: Int,
-        innerCount: Int,
-        encode: (UnsafeMutableRawBufferPointer) -> Void
-    ) {
-        withUnsafeTemporaryAllocation(byteCount: datagramCount, alignment: 16) { scratch in
-            let datagram = UnsafeMutableRawBufferPointer(rebasing: scratch[..<datagramCount])
-            encodeAndDispatch(datagram: datagram, msgType: msgType, payloadCount: payloadCount, innerCount: innerCount, encode: encode)
-        }
-    }
-
-    private func encodeAndDispatch(
-        datagram: UnsafeMutableRawBufferPointer,
-        msgType: UInt16,
-        payloadCount: Int,
-        innerCount: Int,
-        encode: (UnsafeMutableRawBufferPointer) -> Void
-    ) {
-        let inner = UnsafeMutableRawBufferPointer(
-            rebasing: datagram[ProtocolConstants.headerSize ..< ProtocolConstants.headerSize + innerCount]
-        )
-        PacketCodec.writeInnerHeader(msgType: msgType, payloadCount: payloadCount, into: inner)
-        encode(UnsafeMutableRawBufferPointer(rebasing: inner[ProtocolConstants.innerHeaderSize...]))
-        gate.hold { sealAndSend(datagram, innerCount: innerCount) }
-        tally.sent(msgType)
-    }
-
-    /// The caller holds the gate, from the counter's claim to the `sendto`,
-    /// so the session's datagrams leave in counter order. The box is sealed
-    /// over the inner frame where it lies.
-    private func sealAndSend(_ datagram: UnsafeMutableRawBufferPointer, innerCount: Int) {
-        let (fd, destination) = sendTarget()
-        guard fd >= 0 else { return }
-        let (generation, sequence) = claimSend()
-        // A counter can never wrap (contract §Crypto): sealing two plaintexts
-        // under one (key, nonce) would be catastrophic, so past 2^32 − 1 the
-        // session goes SILENT instead and self-heals via re-PUT — in practice
-        // the G4 proactive re-key fires at 0xF0000000, 268M packets earlier.
-        guard sequence <= UInt64(UInt32.max) else { return }
-        let counter = UInt32(sequence)
-        let box = UnsafeMutableRawBufferPointer(rebasing: datagram[ProtocolConstants.headerSize...])
-        guard let sealed = try? SessionCrypto.seal(
-            UnsafeRawBufferPointer(rebasing: box[..<innerCount]),
-            into: box,
-            key: generation.key,
-            direction: .up,
-            counter: counter,
-            token: generation.token
-        ) else { return }
-        PacketCodec.writeHeader(token: generation.token, counter: counter, into: datagram)
-        var address = destination
-        blockingRegion("satellite.sendto")
-        // A refused send is a dropped datagram: every stream is loss-safe.
-        _ = withUnsafePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { target in
-                sendDatagram(
-                    fd,
-                    UnsafeRawPointer(datagram.baseAddress),
-                    ProtocolConstants.headerSize + sealed,
-                    MSG_DONTWAIT,
-                    target,
-                    socklen_t(MemoryLayout<sockaddr_in>.size)
-                )
-            }
-        }
+        _ = sendQueue.enqueue(msgType: msgType, payloadCount: payloadCount, encode: encode)
     }
 
     // MARK: - Heartbeat (timer, no busy-wait — gap G19)
@@ -186,7 +84,8 @@ extension SatelliteClient {
         ackQueue.async { [weak self] in
             defer { drained.leave() }
             while let self, ackRunning.get() {
-                if !receiveOne() {
+                let keepGoing = autoreleasepool { receiveOne() }
+                if !keepGoing {
                     break
                 }
             }

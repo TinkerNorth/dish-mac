@@ -101,3 +101,30 @@ final class MoonlightPadSink: InputSink {
         link.sendBattery(slotId, level: level, status: status)
     }
 }
+
+/// One resolved Moonlight pad lane as a feed's route holds it: zero lock lookup
+/// on `ThreadRole.input` — reports, touches, motion, and battery flow straight
+/// through the pad's own lock-free lane.
+final class MoonlightLaneSink: InputSink {
+    let lane: MoonlightPadLane
+
+    init(lane: MoonlightPadLane) {
+        self.lane = lane
+    }
+
+    func sendReport(_ report: GamepadReport) {
+        lane.sendReport(report)
+    }
+
+    func sendMotion(_ sample: MotionSample, timestampDeltaUs _: UInt32) {
+        lane.sendMotion(sample)
+    }
+
+    func sendTouchpad(sample: TouchpadSample, eventTimeMs _: UInt32, scrollV _: Int16) {
+        lane.sendTouchpad(sample: sample)
+    }
+
+    func sendBattery(level: UInt8, status: BatteryStatus) {
+        lane.sendBattery(level: level, status: status)
+    }
+}

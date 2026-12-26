@@ -10,10 +10,14 @@ package enum ThreadRole: Int, CaseIterable {
     case input
     /// The Direct readers: the HID reader's thread and the XUSB reader's queue.
     case hidReader
+    /// The satellite's dedicated UDP sender thread.
+    case send
     /// The satellite's receive loop.
     case receive
     /// The satellite's heartbeat and the Moonlight session's tick.
     case heartbeat
+    /// The dedicated pad feedback actuation queue.
+    case feedback
     /// The main thread, and so the main actor.
     case main
     /// The down lanes: the decode queue and the output device's IO thread.
@@ -35,8 +39,10 @@ package enum ThreadRole: Int, CaseIterable {
         switch self {
         case .input: "Input"
         case .hidReader: "HidReader"
+        case .send: "Send"
         case .receive: "Receive"
         case .heartbeat: "Heartbeat"
+        case .feedback: "Feedback"
         case .main: "Main"
         case .audioDecode: "AudioDecode"
         case .audioCapture: "AudioCapture"
@@ -48,9 +54,10 @@ package enum ThreadRole: Int, CaseIterable {
         }
     }
 
-    /// A serial queue that runs as this role.
+    /// A serial queue that runs as this role, draining ObjC autoreleases after
+    /// every work item so long-running media/input queues never accumulate objects.
     package func queue(label: String, qos: DispatchQoS) -> DispatchQueue {
-        let made = DispatchQueue(label: label, qos: qos)
+        let made = DispatchQueue(label: label, qos: qos, autoreleaseFrequency: .workItem)
         mark(made)
         return made
     }
@@ -65,7 +72,7 @@ package enum ThreadRole: Int, CaseIterable {
     /// owns, or a device's IO thread, never a queue's worker.
     package func enterThread() {
         #if LOCK_STATS
-        LockThreadState.current().role = self
+        LockThreadState.enter(role: self)
         #endif
     }
 }

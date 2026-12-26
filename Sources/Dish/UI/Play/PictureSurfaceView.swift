@@ -8,12 +8,17 @@ import SwiftUI
 struct PictureSurfaceView: View {
 
     let mailbox: ScreenFrameMailbox
+    let onSingleClick: () -> Void
     let onDoubleClick: () -> Void
 
     var body: some View {
         ZStack {
             DishTheme.pictureGround
-            PictureSurfaceRepresentable(mailbox: mailbox, onDoubleClick: onDoubleClick)
+            PictureSurfaceRepresentable(
+                mailbox: mailbox,
+                onSingleClick: onSingleClick,
+                onDoubleClick: onDoubleClick
+            )
         }
         .ignoresSafeArea()
     }
@@ -21,10 +26,15 @@ struct PictureSurfaceView: View {
 
 private struct PictureSurfaceRepresentable: NSViewRepresentable {
     let mailbox: ScreenFrameMailbox
+    let onSingleClick: () -> Void
     let onDoubleClick: () -> Void
 
     func makeNSView(context _: Context) -> PictureMetalHostView {
-        PictureMetalHostView(mailbox: mailbox, onDoubleClick: onDoubleClick)
+        PictureMetalHostView(
+            mailbox: mailbox,
+            onSingleClick: onSingleClick,
+            onDoubleClick: onDoubleClick
+        )
     }
 
     func updateNSView(_: PictureMetalHostView, context _: Context) {}

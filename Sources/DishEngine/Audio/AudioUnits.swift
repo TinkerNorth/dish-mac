@@ -123,8 +123,25 @@ final class PadAudioOutput {
 
     fileprivate func fill(_ list: UnsafeMutablePointer<AudioBufferList>, frames: UInt32) {
         ThreadRole.audioDecode.enterThread()
-        guard let data = list.pointee.mBuffers.mData else { return }
-        render(data.assumingMemoryBound(to: Float.self), Int(frames))
+        guard list.pointee.mNumberBuffers >= 1,
+              let data = list.pointee.mBuffers.mData else
+        {
+            return
+        }
+        let safeFrames = Self.clampedFrameCount(
+            requested: frames,
+            dataByteSize: list.pointee.mBuffers.mDataByteSize,
+            channels: channels
+        )
+        guard safeFrames > 0 else { return }
+        render(data.assumingMemoryBound(to: Float.self), safeFrames)
+    }
+
+    static func clampedFrameCount(requested: UInt32, dataByteSize: UInt32, channels: Int) -> Int {
+        let bytesPerFrame = channels * MemoryLayout<Float>.size
+        guard bytesPerFrame > 0 else { return 0 }
+        let capacityFrames = Int(dataByteSize) / bytesPerFrame
+        return min(Int(requested), capacityFrames)
     }
 }
 
@@ -203,8 +220,11 @@ final class PadAudioInput {
         frames: UInt32
     ) {
         ThreadRole.audioCapture.enterThread()
-        let needed = Int(frames) * channels
-        guard needed <= scratch.count else { return }
+        guard channels > 0 else { return }
+        let maxFrames = scratch.count / channels
+        let safeFrames = min(Int(frames), maxFrames)
+        guard safeFrames > 0 else { return }
+        let needed = safeFrames * channels
         let status = scratch.withUnsafeMutableBytes { raw -> OSStatus in
             var list = AudioBufferList(
                 mNumberBuffers: 1,
@@ -214,12 +234,12 @@ final class PadAudioInput {
                     mData: raw.baseAddress
                 )
             )
-            return AudioUnitRender(unit, flags, time, 1, frames, &list)
+            return AudioUnitRender(unit, flags, time, 1, UInt32(safeFrames), &list)
         }
         guard status == noErr else { return }
         scratch.withUnsafeBufferPointer { buffer in
             guard let base = buffer.baseAddress else { return }
-            capture(base, Int(frames))
+            capture(base, safeFrames)
         }
     }
 }

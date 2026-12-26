@@ -2,77 +2,98 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Foundation
+import os
 
-/// The primitive under a `TrackedLock`: the unfair lock or the `NSLock` the
-/// call site took before the lock had a name.
-protocol LockPrimitive {
-    mutating func lock()
-    mutating func unlock()
-    mutating func lockIfFree() -> Bool
-}
+/// A lock with a stable name, `area.thing`, backed by a fixed-address
+/// heap-allocated `OSAllocatedUnfairLock` (or `NSLock`) so `os_unfair_lock_s`
+/// is never stored by value in a Swift struct or mutated through `mutating`
+/// exclusivity accessors. The plain build holds only the backing lock; a
+/// LOCK_STATS build also counts, per thread role, each acquisition, its wait
+/// and hold, the locks it nests inside and the blocking calls made while held.
+final class TrackedLock: Sendable {
+    private enum Backing: Sendable {
+        case unfair(OSAllocatedUnfairLock<Void>)
+        case mutex(NSLock)
 
-extension os_unfair_lock_s: LockPrimitive {
-    mutating func lock() {
-        os_unfair_lock_lock(&self)
+        func lock() {
+            switch self {
+            case let .unfair(unfair): unfair.lock()
+            case let .mutex(mutex): mutex.lock()
+            }
+        }
+
+        func unlock() {
+            switch self {
+            case let .unfair(unfair): unfair.unlock()
+            case let .mutex(mutex): mutex.unlock()
+            }
+        }
+
+        func lockIfFree() -> Bool {
+            switch self {
+            case let .unfair(unfair): unfair.lockIfAvailable()
+            case let .mutex(mutex): mutex.try()
+            }
+        }
     }
 
-    mutating func unlock() {
-        os_unfair_lock_unlock(&self)
-    }
-
-    mutating func lockIfFree() -> Bool {
-        os_unfair_lock_trylock(&self)
-    }
-}
-
-extension NSLock: LockPrimitive {
-    func lockIfFree() -> Bool {
-        self.try()
-    }
-}
-
-/// A lock with a stable name, `area.thing`. The plain build holds the
-/// primitive and nothing else; a LOCK_STATS build also counts, per thread
-/// role, each acquisition, its wait and hold, the locks it nests inside and
-/// the blocking calls made while it is held.
-struct TrackedLock<Primitive: LockPrimitive> {
-    private var primitive: Primitive
+    private let backing: Backing
     #if LOCK_STATS
     private let id: Int
     #endif
 
-    init(_ primitive: Primitive, _ name: StaticString) {
-        self.primitive = primitive
+    init(_ name: StaticString) {
+        backing = .unfair(OSAllocatedUnfairLock())
+        #if LOCK_STATS
+        id = lockStatsLockId(name)
+        #endif
+    }
+
+    init(_: os_unfair_lock_s, _ name: StaticString) {
+        backing = .unfair(OSAllocatedUnfairLock())
+        #if LOCK_STATS
+        id = lockStatsLockId(name)
+        #endif
+    }
+
+    init(_ primitive: NSLock, _ name: StaticString) {
+        backing = .mutex(primitive)
         #if LOCK_STATS
         id = lockStatsLockId(name)
         #endif
     }
 
     #if LOCK_STATS
-    mutating func lock() {
+    func lock() {
         let thread = LockThreadState.current()
         let role = thread.noteAttempt(id)
         let requestedNs = lockStatsNow()
-        let contended = !primitive.lockIfFree()
+        let contended = !backing.lockIfFree()
         if contended {
-            primitive.lock()
+            backing.lock()
         }
         thread.noteAcquired(id, role: role, requestedNs: requestedNs, contended: contended)
     }
 
-    mutating func unlock() {
+    func unlock() {
         let thread = LockThreadState.current()
         let release = thread.takeHeld(id)
-        primitive.unlock()
+        backing.unlock()
         thread.record(release)
     }
     #else
-    mutating func lock() {
-        primitive.lock()
+    func lock() {
+        backing.lock()
     }
 
-    mutating func unlock() {
-        primitive.unlock()
+    func unlock() {
+        backing.unlock()
     }
     #endif
+
+    func withLock<T>(_ body: () throws -> T) rethrows -> T {
+        lock()
+        defer { unlock() }
+        return try body()
+    }
 }

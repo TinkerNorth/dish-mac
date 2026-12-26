@@ -157,6 +157,7 @@ package struct ForwardingFlags: Equatable {
 final class ForwardingGate: Sendable {
 
     private let box = LockedBox(ForwardingFlags(), name: "forwarding.gate")
+    private let observers = LockedBox<[UUID: @Sendable () -> Void]>([:], name: "forwarding.gate.observers")
 
     func snapshot() -> ForwardingFlags {
         box.get()
@@ -164,5 +165,19 @@ final class ForwardingGate: Sendable {
 
     func update(_ newFlags: ForwardingFlags) {
         box.set(newFlags)
+        for notify in observers.get().values {
+            notify()
+        }
+    }
+
+    @discardableResult
+    func addObserver(_ body: @escaping @Sendable () -> Void) -> UUID {
+        let id = UUID()
+        observers.mutate { $0[id] = body }
+        return id
+    }
+
+    func removeObserver(_ id: UUID) {
+        observers.mutate { _ = $0.removeValue(forKey: id) }
     }
 }

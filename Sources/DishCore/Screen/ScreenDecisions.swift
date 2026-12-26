@@ -296,7 +296,7 @@ public enum ScreenDecisions {
         }
     }
 
-    /// D-94 Play pill status priority (never shows `behind`).
+    /// D-96 transient status banner priority (zero chrome at rest when `.none`).
     public static func playPillStatus(
         isStarting: Bool,
         isStoppedResponding: Bool,
@@ -304,16 +304,17 @@ public enum ScreenDecisions {
         closingAppName: String?,
         stillRunningAppName: String?,
         soundOff: Bool,
-        couldntPlaySound: Bool
+        couldntPlaySound: Bool,
+        hasFirstPicture: Bool = true
     ) -> PlayPillStatus {
+        if !hasFirstPicture || isStarting {
+            return .starting
+        }
         if isStoppedResponding {
             return .stoppedResponding
         }
         if isCaptureBlocked {
             return .screenNotAvailable
-        }
-        if isStarting {
-            return .starting
         }
         if let closingAppName {
             return .closing(appName: closingAppName)

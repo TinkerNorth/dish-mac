@@ -207,10 +207,12 @@ final class AppModelConnectionsTests: XCTestCase {
         XCTAssertEqual(moonlight.rememberedAppName(hostId: host.id), "")
     }
 
-    func testLeavingTheConnectionsPageEndsTheMoonlightPairingItsPinWaitsOn() {
+    func testLeavingTheConnectionsPagePreservesActiveMoonlightPinUntilCancelled() {
         moonlight.events.send(.pairingPinReady(host: host, pin: "0451"))
         XCTAssertNotNil(model.moonlightPin)
         model.pageDisappeared(.connections)
+        XCTAssertNotNil(model.moonlightPin, "navigating away from Connections never cancels an active Moonlight PIN")
+        model.cancelMoonlightPairing(host.id)
         XCTAssertNil(model.moonlightPin)
         XCTAssertEqual(moonlight.pairingGenerations[host.id], 1)
     }

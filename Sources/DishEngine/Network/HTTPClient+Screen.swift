@@ -51,18 +51,20 @@ extension HTTPClient {
         return stampScreenState(raw)
     }
 
-    /// `DELETE /api/screen/apps/{id}` — politely ask a running app to close.
+    /// `DELETE /api/screen/apps/{id}` (or `?force=true` per D-96) — close a running app.
     func deleteScreenApp(
         ip: String,
         port: Int,
         appId: String,
+        force: Bool = false,
         deviceId: String,
         hmacProof: String,
         acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
     ) async -> ScreenStateReply {
         let encodedId = appId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? appId
+        let query = force ? "?force=true" : ""
         let raw = await perform(
-            path: "/api/screen/apps/\(encodedId)",
+            path: "/api/screen/apps/\(encodedId)\(query)",
             ip: ip,
             port: port,
             method: "DELETE",

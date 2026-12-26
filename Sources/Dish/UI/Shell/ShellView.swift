@@ -25,7 +25,10 @@ struct ShellView: View {
                 connections: model.connections,
                 slots: model.slots,
                 mic: model.micIndicator,
-                customConnection: model.customConnectionSheet
+                customConnection: model.customConnectionSheet,
+                openPairing: model.openPairing,
+                pairingOverlayVisible: model.pairingOverlayVisible,
+                moonlightPin: model.moonlightPin
             )
         )
     }
@@ -54,6 +57,24 @@ struct ShellView: View {
                     onCancel: model.dismissCustomConnection
                 )
                 .id(state.customConnection.generation)
+            }
+            if let pairingOverlay = state.pairingOverlay {
+                PairingOverlay(
+                    title: pairingOverlay.title,
+                    closeHelp: pairingOverlay.closeHelp,
+                    openPairing: pairingOverlay.openPairing,
+                    onHide: model.minimizePairingOverlay
+                )
+                .id(pairingOverlay.openPairing.server.id)
+            }
+            if let moonlightOverlay = state.moonlightPinOverlay {
+                MoonlightPinOverlay(
+                    title: moonlightOverlay.title,
+                    state: moonlightOverlay.pin.card,
+                    cancel: { model.cancelMoonlightPairing(moonlightOverlay.pin.hostId) },
+                    newCode: { model.newMoonlightCode(moonlightOverlay.pin.hostId) }
+                )
+                .id(moonlightOverlay.pin.hostId)
             }
         }
         .onAppear {

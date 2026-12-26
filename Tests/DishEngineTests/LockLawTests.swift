@@ -38,7 +38,9 @@ final class LockLawTests: XCTestCase {
         let snapshot = run.snapshot
         expectExactly("Input may acquire", observed: snapshot.acquired(by: .input), listed: LockLaws.inputMayAcquire)
         expectExactly("HidReader may acquire", observed: snapshot.acquired(by: .hidReader), listed: LockLaws.hidReaderMayAcquire)
+        expectExactly("Send may acquire", observed: snapshot.acquired(by: .send), listed: LockLaws.sendMayAcquire)
         expectExactly("Receive may acquire", observed: snapshot.acquired(by: .receive), listed: LockLaws.receiveMayAcquire)
+        expectExactly("Feedback may acquire", observed: snapshot.acquired(by: .feedback), listed: LockLaws.feedbackMayAcquire)
         expectExactly("held across a blocking call", observed: labels(snapshot.blocking.keys), listed: LockLaws.blockingMayHold)
         expectExactly("taken inside another", observed: labels(snapshot.edges.keys), listed: LockLaws.orderMayNest)
         XCTAssertNil(nestingCycle(Array(snapshot.edges.keys)), "the nesting order has a cycle")
@@ -59,6 +61,11 @@ final class LockLawTests: XCTestCase {
             "MoonlightUdp may acquire",
             observed: snapshot.acquired(by: .moonlightUdp),
             listed: MoonlightLockLaws.moonlightUdpMayAcquire
+        )
+        expectExactly(
+            "Feedback may acquire on the Moonlight path",
+            observed: snapshot.acquired(by: .feedback),
+            listed: MoonlightLockLaws.feedbackMayAcquire
         )
         expectExactly(
             "held across a blocking call on the Moonlight path",
@@ -299,7 +306,11 @@ private enum LockLaws {
 
     static let hidReaderMayAcquire: [String: Allowance] = [:]
 
+    static let sendMayAcquire: [String: Allowance] = [:]
+
     static let receiveMayAcquire: [String: Allowance] = [:]
+
+    static let feedbackMayAcquire: [String: Allowance] = [:]
 
     static let blockingMayHold: [String: Allowance] = [:]
 
@@ -307,22 +318,19 @@ private enum LockLaws {
 }
 
 /// Today's locks on the Moonlight path, exactly, from its own run.
+/// Zero `.debt` locks remain: only ENet bookkeeping (`moonlight.session`) is taken by design.
 private enum MoonlightLockLaws {
     static let inputMayAcquire: [String: Allowance] = [
-        "moonlight.padLink": .debt,
         // ENet bookkeeping only: the report is sealed before it and only framed and tracked under it.
         "moonlight.session": .byDesign
     ]
 
     static let moonlightUdpMayAcquire: [String: Allowance] = [
-        "forwarding.gate": .debt,
-        "moonlight.feedbackHandler": .debt,
-        "moonlight.padLink": .debt,
-        "moonlight.rumbleMixes": .debt,
         // ENet bookkeeping only: the acknowledgements and the payloads come out under it, the open is after it.
-        "moonlight.session": .byDesign,
-        "routing.table": .debt
+        "moonlight.session": .byDesign
     ]
+
+    static let feedbackMayAcquire: [String: Allowance] = [:]
 
     static let blockingMayHold: [String: Allowance] = [:]
 

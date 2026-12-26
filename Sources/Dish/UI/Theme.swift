@@ -54,6 +54,10 @@ enum DishTheme {
     static let micChipLive = DishColor.micChipLive
     /// The wash under an in-page overlay.
     static let scrim = DishColor.scrim
+    /// Soft edge gradient scrim under the on-demand Play command overlay (D-96).
+    static let playOverlayScrim = Color(dark: 0x060818, light: 0x060818, alpha: 0.72)
+    /// Semi-transparent dark capsule surface for the opt-in live Play telemetry HUD (D-96).
+    static let telemetryHudFill = Color(dark: 0x060818, light: 0x060818, alpha: 0.74)
     /// The one hue beyond the accent, kept for donations.
     static let pulse = DishColor.pulse
 
@@ -115,6 +119,8 @@ enum DishSize {
     static let playWindowMinHeight: CGFloat = 270
     static let playPillTopInset: CGFloat = 16
     static let playPillHeight: CGFloat = 36
+    static let playOverlayScrimHeight: CGFloat = 96
+    static let playTelemetryClearance: CGFloat = 48
     static let cardTileDefault: CGFloat = 32
     static let cardTileLarge: CGFloat = 40
     static let cardTileGlyphLarge: CGFloat = 24

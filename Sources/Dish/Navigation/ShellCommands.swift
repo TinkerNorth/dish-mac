@@ -97,13 +97,22 @@ struct ShellCommands: Commands {
                 .disabled(!playMenu.canSoundHere)
             Button(words.soundWithTheScreenMenu, action: runPlaySoundWithScreen)
                 .disabled(!playMenu.canSoundWithScreen)
+            Button(playMuteMenuTitle, action: runPlayMuteToggle)
+                .disabled(!playMenu.canToggleMute)
             Divider()
+            Button(playTelemetryMenuTitle) { model.togglePlayTelemetryHud() }
+                .disabled(!playMenu.canToggleTelemetry)
             Button(playFullScreenMenuTitle) { playWindow?.toggleFullScreen() }
                 .keyboardShortcut("f", modifiers: [.control, .command])
                 .disabled(!playMenu.canToggleFullScreen)
             Divider()
+            Button(words.leaveStreamMenu, action: runPlayLeaveStream)
+                .disabled(!playMenu.canLeaveStream)
             Button(words.closeAppMenu) { playWindow?.requestCloseCurrentApp() }
                 .disabled(!playMenu.canCloseApp)
+            Button(words.forceCloseMenu) { playWindow?.requestForceCloseCurrentApp() }
+                .disabled(!playMenu.canForceClose)
+            Divider()
             Button(words.stopWord, action: runPlayStop)
                 .disabled(!playMenu.canStop)
         }
@@ -203,6 +212,14 @@ struct ShellCommands: Commands {
         (playWindow?.isFullScreen ?? false) ? words.exitFullScreenMenu : words.fullScreenMenu
     }
 
+    private var playTelemetryMenuTitle: String {
+        model.playTelemetryHudEnabled ? words.hideTelemetryMenu : words.showTelemetryMenu
+    }
+
+    private var playMuteMenuTitle: String {
+        playMenu.isMuted ? words.unmuteAction : words.muteAction
+    }
+
     private func runPlaySoundHere() {
         if playMenu.soundHereTargetsPlayWindow, let cid = model.playWindowFacts.connectionId {
             model.setScreenSoundWithScreen(connectionId: cid)
@@ -217,6 +234,20 @@ struct ShellCommands: Commands {
         } else {
             run(.soundWithScreen)
         }
+    }
+
+    private func runPlayMuteToggle() {
+        guard let cid = model.playWindowFacts.connectionId else { return }
+        if playMenu.isMuted {
+            model.setScreenSoundWithScreen(connectionId: cid)
+        } else {
+            model.setScreenSoundOff(connectionId: cid)
+        }
+    }
+
+    private func runPlayLeaveStream() {
+        guard let cid = model.playWindowFacts.connectionId else { return }
+        model.stopScreen(connectionId: cid, alsoStopSoundHere: false)
     }
 
     private func runPlayStop() {
@@ -239,13 +270,18 @@ struct ShellCommands: Commands {
     }
 }
 
-/// Pure enablement and routing for macOS `Play` menu items (D-94).
+/// Pure enablement and routing for macOS `Play` menu items (D-94, D-96).
 struct PlayMenuState: Equatable {
     let canShowHere: Bool
     let canSoundHere: Bool
     let canSoundWithScreen: Bool
+    let canToggleMute: Bool
+    let isMuted: Bool
+    let canToggleTelemetry: Bool
     let canToggleFullScreen: Bool
+    let canLeaveStream: Bool
     let canCloseApp: Bool
+    let canForceClose: Bool
     let canStop: Bool
     let soundHereTargetsPlayWindow: Bool
     let soundWithScreenTargetsPlayWindow: Bool
@@ -264,6 +300,7 @@ func playMenuState(
         return target.offers(cmd)
     }
     let windowSoundOff = activeWindow && facts.hostSoundSupported && facts.audioRoute == .off
+    let windowSoundHere = activeWindow && facts.hostSoundSupported && facts.audioOn == .selfDevice
     let windowSoundElsewhere = activeWindow
         && facts.hostSoundSupported
         && facts.audioOn != .selfDevice
@@ -272,12 +309,20 @@ func playMenuState(
         && !facts.isDesktop
         && facts.appId != nil
         && facts.closingAppName == nil
+    let windowCanForceClose = activeWindow
+        && !facts.isDesktop
+        && facts.stillRunningAppId != nil
     return PlayMenuState(
         canShowHere: !activeWindow && playCardOffers(.showHere),
         canSoundHere: windowSoundElsewhere || (!activeWindow && playCardOffers(.soundHere)),
         canSoundWithScreen: windowSoundOff || (!activeWindow && playCardOffers(.soundWithScreen)),
+        canToggleMute: windowSoundHere || windowSoundOff,
+        isMuted: windowSoundOff,
+        canToggleTelemetry: isOpen,
         canToggleFullScreen: isOpen,
+        canLeaveStream: isOpen,
         canCloseApp: windowCanCloseApp,
+        canForceClose: windowCanForceClose,
         canStop: activeWindow || playCardOffers(.stopScreen),
         soundHereTargetsPlayWindow: windowSoundElsewhere,
         soundWithScreenTargetsPlayWindow: windowSoundOff,

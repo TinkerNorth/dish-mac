@@ -67,8 +67,8 @@ extension L10n {
         catalog.text("Closing…")
     }
 
-    var stillRunning: String {
-        catalog.text("Still running")
+    func appIsStillRunning(_ appName: String) -> String {
+        catalog.format("%@ is still running.", appName)
     }
 
     var running: String {
@@ -171,10 +171,74 @@ extension L10n {
         catalog.text("Close app")
     }
 
+    var resume: String {
+        catalog.text("Resume")
+    }
+
+    var leaveStream: String {
+        catalog.text("Leave stream")
+    }
+
+    var leaveStreamDescription: String {
+        catalog.text("Stops viewing here. The app keeps running on the PC so you can resume later.")
+    }
+
+    var forceClose: String {
+        catalog.text("Force close")
+    }
+
+    var telemetry: String {
+        catalog.text("Telemetry")
+    }
+
+    var muteAction: String {
+        catalog.text("Mute")
+    }
+
+    var unmuteAction: String {
+        catalog.text("Unmute")
+    }
+
+    var fullScreenAction: String {
+        catalog.text("Full screen")
+    }
+
+    var exitFullScreenAction: String {
+        catalog.text("Exit full screen")
+    }
+
+    var captureVirtual: String {
+        catalog.text("Virtual")
+    }
+
+    var captureMirror: String {
+        catalog.text("Mirror")
+    }
+
+    var soundOn: String {
+        catalog.text("Sound on")
+    }
+
+    var soundElsewhere: String {
+        catalog.text("Sound elsewhere")
+    }
+
+    var noSound: String {
+        catalog.text("No sound")
+    }
+
     // MARK: - Dialogs, notes, toasts & Now Playing
 
     func closeAppTitle(_ appName: String) -> String {
         catalog.format("Close %@?", appName)
+    }
+
+    func forceCloseAppTitle(_ appName: String) -> String {
+        catalog.format("Force close %@?", appName)
+    }
+
+    func forceCloseAppMessage(_ appName: String) -> String {
+        catalog.format("Unsaved progress in %@ will be lost.", appName)
     }
 
     var closeAppMessage: String {
@@ -219,6 +283,22 @@ extension L10n {
         catalog.format("%@ × %@ · %lld fps", String(width), String(height), fps)
     }
 
+    func telemetryRttMs(_ ms: String) -> String {
+        catalog.format("RTT %@ ms", ms)
+    }
+
+    func telemetryDecodeMs(_ ms: String) -> String {
+        catalog.format("dec %@ ms", ms)
+    }
+
+    func telemetryMbps(_ mbps: String) -> String {
+        catalog.format("%@ Mbps", mbps)
+    }
+
+    func telemetryLossPercent(_ percent: String) -> String {
+        catalog.format("%@%% loss", percent)
+    }
+
     // MARK: - macOS Menu items (Title Case, D-61)
 
     var showHereMenu: String {
@@ -233,6 +313,14 @@ extension L10n {
         catalog.text("Sound with the Screen")
     }
 
+    var showTelemetryMenu: String {
+        catalog.text("Show Telemetry")
+    }
+
+    var hideTelemetryMenu: String {
+        catalog.text("Hide Telemetry")
+    }
+
     var fullScreenMenu: String {
         catalog.text("Full Screen")
     }
@@ -241,8 +329,16 @@ extension L10n {
         catalog.text("Exit Full Screen")
     }
 
+    var leaveStreamMenu: String {
+        catalog.text("Leave Stream")
+    }
+
     var closeAppMenu: String {
         catalog.text("Close App")
+    }
+
+    var forceCloseMenu: String {
+        catalog.text("Force Close")
     }
 
     var stopPlayingTheSoundMenu: String {

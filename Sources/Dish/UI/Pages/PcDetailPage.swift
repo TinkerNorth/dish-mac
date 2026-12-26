@@ -32,7 +32,8 @@ struct PcDetailPage: View {
                 screenSnapshots: model.screenSnapshots,
                 rememberedScreenGrants: model.rememberedScreenGrants,
                 playWindowOpenConnectionId: model.playWindowOpenConnectionId,
-                heldScreenViewerTagHex: model.heldScreenViewerTagHex
+                heldScreenViewerTagHex: model.heldScreenViewerTagHex,
+                openPairing: model.openPairing
             ),
             words: words
         )
@@ -86,6 +87,13 @@ struct PcDetailPage: View {
 
     private func scrollStack(_ detail: PcDetailLoadedState) -> some View {
         LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+            if let pairing = detail.activePairing {
+                PcDetailActivePairingBanner(
+                    state: pairing,
+                    onShowPairing: model.showPairingOverlay,
+                    onCancel: { model.cancelPairing(pairing.serverId) }
+                )
+            }
             PcDetailOverviewCard(
                 detail: detail,
                 editingAddress: $editingAddress,

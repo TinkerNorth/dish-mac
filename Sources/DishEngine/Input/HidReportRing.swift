@@ -32,7 +32,7 @@ final class HidReportRing: @unchecked Sendable {
     private var count = 0
     /// A drain empties the ring but the last report still counts as last.
     private var wroteAny = false
-    private var lock = os_unfair_lock_s()
+    private let lock = OSAllocatedUnfairLock<Void>()
 
     init() {
         storage = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.slotCount * Self.slotBytes)
@@ -57,8 +57,8 @@ final class HidReportRing: @unchecked Sendable {
 
     /// A new capture: nothing held, and no report is the last one yet.
     func restart() {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         count = 0
         wroteAny = false
         restHeld = 0
@@ -67,8 +67,8 @@ final class HidReportRing: @unchecked Sendable {
     /// On the main actor: the capture's first reports, oldest first, each
     /// with the uptime it arrived at.
     func restReports() -> [TimedReport] {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         return (0 ..< restHeld).map { index in
             let bytes = Array(UnsafeBufferPointer(start: restStorage + index * Self.slotBytes, count: restLengths[index]))
             return TimedReport(bytes: bytes, uptimeNs: restTimes[index])
@@ -78,8 +78,8 @@ final class HidReportRing: @unchecked Sendable {
     /// On the capture's thread.
     func write(_ report: UnsafeBufferPointer<UInt8>, uptimeNs: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         let length = min(report.count, Self.slotBytes)
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         holdAtRest(report, length: length, uptimeNs: uptimeNs)
         guard !repeatsLast(report, length: length) else { return }
         let slot = storage + head * Self.slotBytes
@@ -94,8 +94,8 @@ final class HidReportRing: @unchecked Sendable {
 
     /// On the main actor: the reports held, oldest first, and the ring emptied.
     func drain() -> [[UInt8]] {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         let oldest = (head - count + Self.slotCount) % Self.slotCount
         let reports = (0 ..< count).map { offset in report(at: (oldest + offset) % Self.slotCount) }
         count = 0

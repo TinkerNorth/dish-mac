@@ -224,6 +224,7 @@ final class FakeSatelliteStore {
         var forcedScreenPostError: (status: Int, error: String)?
         var screenPosts: [[String: Any]] = []
         var screenDeletes: [String] = []
+        var screenForceDeletes: [String] = []
         var screenGets = 0
         var screenTargetsGets = 0
         var lastSessionSaltHex: String?

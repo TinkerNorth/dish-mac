@@ -102,6 +102,7 @@ final class ConnectionHubTests: XCTestCase {
 
     @discardableResult
     private func pooled(_ sat: DiscoveredServer) -> WifiConnection {
+        store.remember(sat)
         let conn = WifiConnection(id: sat.id, server: sat, tickIntervalNs: .max)
         wifi.register(conn)
         return conn

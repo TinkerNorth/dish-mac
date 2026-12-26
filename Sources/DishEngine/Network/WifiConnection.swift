@@ -74,6 +74,7 @@ package final class WifiConnection: Identifiable {
 
     @ObservationIgnored let changed = PassthroughSubject<Void, Never>()
     @ObservationIgnored let telemetryChanged = PassthroughSubject<Void, Never>()
+    @ObservationIgnored let clientChanged = PassthroughSubject<Void, Never>()
     @ObservationIgnored private var suppressStructuralChanges = false
     @ObservationIgnored private let slotTableSubject = CurrentValueSubject<SatelliteSlotTable, Never>(SatelliteSlotTable())
     @ObservationIgnored private let isRegisteringSubject = CurrentValueSubject<Bool, Never>(false)
@@ -325,6 +326,7 @@ package final class WifiConnection: Identifiable {
         let hadLatency = latencyOneWayMs != nil
         clientRef.set(client)
         onClientChanged?()
+        clientChanged.send()
         withCoalescedChange {
             self.connectionId = connectionId
             self.hooks = hooks
@@ -408,6 +410,7 @@ package final class WifiConnection: Identifiable {
         existing?.closeSocket()
         clientRef.set(nil)
         onClientChanged?()
+        clientChanged.send()
         withCoalescedChange {
             isRegisteringController = false
             localSessionId = nil

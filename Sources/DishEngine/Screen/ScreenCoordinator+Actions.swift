@@ -131,48 +131,6 @@ package extension ScreenCoordinator {
         await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
     }
 
-    /// Politely ask a running app on the PC to close (`DELETE /api/screen/apps/{id}`).
-    func closeApp(connectionId id: String, appId: String, appName: String) async {
-        closingTrackers[id] = ClosingAppTracker(appId: appId, appName: appName, sawClosingTrue: false, deleteCompleted: false)
-        stillRunningTimers.removeValue(forKey: id)
-        if var snap = snapshots[id] {
-            snap.closingAppId = appId
-            snap.stillRunningAppName = nil
-            snapshots[id] = snap
-        }
-        updatePlayWindowAndMenuBar()
-        guard let reply = await wifi.closeScreenApp(for: id, appId: appId) else {
-            closingTrackers.removeValue(forKey: id)
-            if var snap = snapshots[id] {
-                snap.closingAppId = nil
-                snapshots[id] = snap
-            }
-            updatePlayWindowAndMenuBar()
-            return
-        }
-        if var tracker = closingTrackers[id], tracker.appId == appId {
-            tracker.deleteCompleted = true
-            closingTrackers[id] = tracker
-        }
-        if let state = reply.state {
-            await applyState(state, for: id)
-        } else {
-            closingTrackers.removeValue(forKey: id)
-            if var snap = snapshots[id] {
-                snap.closingAppId = nil
-                snapshots[id] = snap
-            }
-            if reply.httpStatus == 403 {
-                wifi.store.markScreenRevoked(for: id)
-                refreshRememberedGrants()
-                if let conn = wifi.connections[id] {
-                    syncAccess(for: id, conn: conn)
-                }
-            }
-            updatePlayWindowAndMenuBar()
-        }
-    }
-
     /// User closed the Play window (⌘W or Close button): stop picture (`video:"none"`).
     func handlePlayWindowClosed() {
         displayWake.setWindowState(visible: false, miniaturized: false)
@@ -387,6 +345,7 @@ package extension ScreenCoordinator {
         if let conn = wifi.connections[id] {
             snap.access = conn.screenAccess
         }
+        reconcileSoundOffBanner(state: state, for: id, into: &snap)
         reconcileClosingTracker(state: state, for: id, into: &snap)
         if state.video == .selfDevice || state.audio.on == .selfDevice {
             snap.localEnding = nil
@@ -413,32 +372,6 @@ package extension ScreenCoordinator {
         handleSoundEndingNotice(state: state, for: id)
         await reconcileMediaSession(state: state, for: id)
         updatePlayWindowAndMenuBar()
-    }
-
-    private func reconcileClosingTracker(state: ScreenStateResponse, for id: String, into snap: inout PcScreenSnapshot) {
-        guard var tracker = closingTrackers[id] else { return }
-        let app = state.apps.first(where: { $0.id == tracker.appId })
-        if app?.closing == true {
-            tracker.sawClosingTrue = true
-            closingTrackers[id] = tracker
-            snap.closingAppId = tracker.appId
-            return
-        }
-        guard tracker.sawClosingTrue || tracker.deleteCompleted else {
-            snap.closingAppId = tracker.appId
-            return
-        }
-        if app == nil || app?.running == false {
-            closingTrackers.removeValue(forKey: id)
-            stillRunningTimers.removeValue(forKey: id)
-            snap.closingAppId = nil
-            snap.stillRunningAppName = nil
-        } else {
-            closingTrackers.removeValue(forKey: id)
-            snap.closingAppId = nil
-            snap.stillRunningAppName = tracker.appName
-            stillRunningTimers[id] = Date()
-        }
     }
 
     private func handleSoundEndingNotice(state: ScreenStateResponse, for id: String) {

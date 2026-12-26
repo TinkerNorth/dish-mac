@@ -6,7 +6,7 @@ import DishTokens
 import Observation
 import SwiftUI
 
-/// Default D-94 Play window size: `1280 × 720`, clamped to 85% of the available
+/// Default D-94/D-96 Play window size: `1280 × 720`, clamped to 85% of the available
 /// screen work area while preserving 16:9 aspect ratio, never below `480 × 270`.
 func playWindowDefaultSize(availableFrame: CGRect?) -> CGSize {
     let minW = DishSize.playWindowMinWidth
@@ -36,59 +36,69 @@ func currentDisplayMetrics() -> (width: Int, height: Int, refreshHz: Int) {
     return (width, height, refreshHz)
 }
 
+/// Outcome of handling the `Escape` key in the D-96 Play window.
+enum PlayEscapeAction: Equatable {
+    /// Let an open confirmation dialog dismiss itself.
+    case passToDialog
+    /// Dismissed the on-demand command overlay (key consumed).
+    case dismissedOverlay
+    /// Exited native macOS fullscreen because the overlay was hidden (key consumed).
+    case exitFullScreen
+    /// Summoned the on-demand command overlay in windowed mode (key consumed).
+    case summonedOverlay
+}
+
 /// Coordinates the dedicated Play `NSWindow` lifecycle, native Space fullscreen,
-/// 3 s pointer-stillness auto-hide, cursor hiding, and `Escape` fullscreen exit (D-94).
+/// D-96 zero-chrome-at-rest command overlay, 4 s idle auto-hide, cursor hiding
+/// in fullscreen without revealing the overlay, and exact `Escape` precedence.
 @MainActor
 @Observable
 final class PlayWindowController {
 
     private(set) var isFullScreen = false
     private(set) var isKeyWindow = false
-    private(set) var pillVisible = true
+    /// D-96: zero persistent chrome at rest — hidden until explicitly summoned.
+    private(set) var overlayVisible = false
     var isCloseDialogOpen = false
+    var isForceCloseDialogOpen = false
     var requestCloseAppSheet = false
+    var requestForceCloseAppSheet = false
 
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var isProgrammaticClose = false
-    @ObservationIgnored private var forceKeepVisible = false
-    @ObservationIgnored private(set) var isHoveringPill = false
+    @ObservationIgnored private(set) var isHoveringOverlay = false
     @ObservationIgnored private var isKeyboardFocused = false
     @ObservationIgnored private var isMenuOpen = false
-    @ObservationIgnored private var hideTimer: Timer?
+    @ObservationIgnored private var overlayHideTimer: Timer?
+    @ObservationIgnored private var cursorHideTimer: Timer?
 
-    private static let autoHideDelay: TimeInterval = 3.0
+    static let autoHideDelay: TimeInterval = 4.0
 
-    var shouldKeepPillVisible: Bool {
-        forceKeepVisible
-            || isHoveringPill
+    var shouldPauseAutoHide: Bool {
+        isHoveringOverlay
             || isKeyboardFocused
             || isMenuOpen
             || isCloseDialogOpen
+            || isForceCloseDialogOpen
             || NSWorkspace.shared.isVoiceOverEnabled
     }
 
-    func updateForceKeepVisible(_ keep: Bool) {
-        guard forceKeepVisible != keep else { return }
-        forceKeepVisible = keep
-        reconcilePillVisibility()
-    }
-
-    func setHoveringPill(_ hovering: Bool) {
-        guard isHoveringPill != hovering else { return }
-        isHoveringPill = hovering
-        reconcilePillVisibility()
+    func setHoveringOverlay(_ hovering: Bool) {
+        guard isHoveringOverlay != hovering else { return }
+        isHoveringOverlay = hovering
+        reconcileOverlayTimer()
     }
 
     func setKeyboardFocused(_ focused: Bool) {
         guard isKeyboardFocused != focused else { return }
         isKeyboardFocused = focused
-        reconcilePillVisibility()
+        reconcileOverlayTimer()
     }
 
     func setMenuOpen(_ open: Bool) {
         guard isMenuOpen != open else { return }
         isMenuOpen = open
-        reconcilePillVisibility()
+        reconcileOverlayTimer()
     }
 
     func noteKeyWindowChanged(_ key: Bool) {
@@ -96,10 +106,63 @@ final class PlayWindowController {
         isKeyWindow = key
     }
 
-    func revealPillAndScheduleHide() {
-        pillVisible = true
+    /// Explicitly summon the D-96 video-player command overlay (click picture,
+    /// windowed `Escape`, `Tab`, or Play menu) and arm the 4 s idle timer.
+    func summonOverlay() {
+        overlayVisible = true
         NSCursor.setHiddenUntilMouseMoves(false)
-        scheduleHideIfAllowed()
+        cancelCursorHideTimer()
+        scheduleOverlayHideIfAllowed()
+    }
+
+    /// Explicitly dismiss the command overlay back to clean video.
+    func dismissOverlay() {
+        overlayHideTimer?.invalidate()
+        overlayHideTimer = nil
+        overlayVisible = false
+        if isFullScreen {
+            scheduleCursorHideIfFullScreen()
+        }
+    }
+
+    /// Single-click picture toggles the on-demand command overlay.
+    func toggleOverlay() {
+        if overlayVisible {
+            dismissOverlay()
+        } else {
+            summonOverlay()
+        }
+    }
+
+    /// D-96: passive mouse movement NEVER summons the command overlay; in
+    /// fullscreen it only unhides the cursor and reschedules the 4 s cursor-hide timer.
+    func handleMouseMoved() {
+        NSCursor.setHiddenUntilMouseMoves(false)
+        if overlayVisible {
+            scheduleOverlayHideIfAllowed()
+        } else if isFullScreen {
+            scheduleCursorHideIfFullScreen()
+        }
+    }
+
+    /// D-96 exact `Escape` precedence:
+    /// 1. close open confirmation dialog -> 2. dismiss command overlay ->
+    /// 3. exit fullscreen when overlay hidden -> 4. summon overlay when windowed & hidden.
+    /// `Escape` NEVER stops the stream or closes the Play window.
+    @discardableResult
+    func handleEscapeKey() -> PlayEscapeAction {
+        if isCloseDialogOpen || isForceCloseDialogOpen {
+            return .passToDialog
+        }
+        if overlayVisible {
+            dismissOverlay()
+            return .dismissedOverlay
+        }
+        if isFullScreen {
+            return .exitFullScreen
+        }
+        summonOverlay()
+        return .summonedOverlay
     }
 
     func toggleFullScreen() {
@@ -123,48 +186,75 @@ final class PlayWindowController {
 
     func requestCloseCurrentApp() {
         requestCloseAppSheet = true
-        revealPillAndScheduleHide()
+        summonOverlay()
+    }
+
+    func requestForceCloseCurrentApp() {
+        requestForceCloseAppSheet = true
+        summonOverlay()
     }
 
     func noteFullScreenChanged(_ fullScreen: Bool) {
         isFullScreen = fullScreen
-        if !fullScreen {
+        if fullScreen {
+            if !overlayVisible {
+                scheduleCursorHideIfFullScreen()
+            }
+        } else {
+            cancelCursorHideTimer()
             NSCursor.setHiddenUntilMouseMoves(false)
         }
-        reconcilePillVisibility()
+        reconcileOverlayTimer()
     }
 
     func cancelAutoHide() {
-        hideTimer?.invalidate()
-        hideTimer = nil
+        overlayHideTimer?.invalidate()
+        overlayHideTimer = nil
+        cancelCursorHideTimer()
         isMenuOpen = false
         NSCursor.setHiddenUntilMouseMoves(false)
     }
 
-    private func reconcilePillVisibility() {
-        if shouldKeepPillVisible {
-            hideTimer?.invalidate()
-            hideTimer = nil
-            pillVisible = true
+    private func reconcileOverlayTimer() {
+        guard overlayVisible else { return }
+        if shouldPauseAutoHide {
+            overlayHideTimer?.invalidate()
+            overlayHideTimer = nil
             NSCursor.setHiddenUntilMouseMoves(false)
         } else {
-            scheduleHideIfAllowed()
+            scheduleOverlayHideIfAllowed()
         }
     }
 
-    private func scheduleHideIfAllowed() {
-        hideTimer?.invalidate()
-        hideTimer = nil
-        guard !shouldKeepPillVisible else { return }
-        hideTimer = Self.makeAutoHideTimer(delay: Self.autoHideDelay) { [weak self] in
+    private func scheduleOverlayHideIfAllowed() {
+        overlayHideTimer?.invalidate()
+        overlayHideTimer = nil
+        guard overlayVisible, !shouldPauseAutoHide else { return }
+        overlayHideTimer = Self.makeAutoHideTimer(delay: Self.autoHideDelay) { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, !shouldKeepPillVisible else { return }
-                pillVisible = false
+                guard let self, overlayVisible, !shouldPauseAutoHide else { return }
+                overlayVisible = false
                 if isFullScreen {
                     NSCursor.setHiddenUntilMouseMoves(true)
                 }
             }
         }
+    }
+
+    private func scheduleCursorHideIfFullScreen() {
+        cancelCursorHideTimer()
+        guard isFullScreen, !overlayVisible, !shouldPauseAutoHide else { return }
+        cursorHideTimer = Self.makeAutoHideTimer(delay: Self.autoHideDelay) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, isFullScreen, !overlayVisible, !shouldPauseAutoHide else { return }
+                NSCursor.setHiddenUntilMouseMoves(true)
+            }
+        }
+    }
+
+    private func cancelCursorHideTimer() {
+        cursorHideTimer?.invalidate()
+        cursorHideTimer = nil
     }
 
     /// Swift 6.3.3 CI-safe timer factory (`nonisolated static func` avoids capturing `@MainActor` isolation).
@@ -178,9 +268,10 @@ final class PlayWindowController {
     }
 }
 
-/// AppKit seam configuring the D-94 Play `NSWindow`: dark appearance, black
+/// AppKit seam configuring the D-94/D-96 Play `NSWindow`: dark appearance, black
 /// `pictureGround`, `480 × 270` content floor, clamped `DishPlayWindow` frame restore,
-/// visibility/miniaturize wake reporting, and `Escape` fullscreen-only handling.
+/// visibility/miniaturize wake reporting, passive cursor-only mouseMoved handling,
+/// and exact D-96 `Escape` / `Tab` routing.
 struct PlayWindowHost: NSViewRepresentable {
     static let autosaveName = "DishPlayWindow"
 
@@ -246,7 +337,8 @@ final class PlayWindowAnchorView: NSView {
         controller.window = window
         controller.noteKeyWindowChanged(window.isKeyWindow)
 
-        // D-94: dark chrome, black letterbox ground, native fullscreen, 480 × 270 content min.
+        // D-94/D-96: dark chrome, black letterbox ground, native fullscreen, 480 × 270 content min,
+        // and ZERO persistent chrome at rest (do not summon overlay on open).
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(DishTheme.pictureGround)
         window.collectionBehavior.insert(.fullScreenPrimary)
@@ -257,7 +349,6 @@ final class PlayWindowAnchorView: NSView {
         installWindowObservers(for: window)
         installEventMonitor(for: window)
         onVisibilityChanged(true, window.isMiniaturized)
-        controller.revealPillAndScheduleHide()
     }
 
     private func configureInitialFrame(for window: NSWindow, minContentSize: NSSize) {
@@ -291,6 +382,7 @@ final class PlayWindowAnchorView: NSView {
         tearDownWindowObservers()
         observeWindowNotification(NSWindow.willCloseNotification, object: window) { view in
             view.controller.cancelAutoHide()
+            view.controller.dismissOverlay()
             view.controller.noteKeyWindowChanged(false)
             view.onVisibilityChanged(false, false)
             let programmatic = view.controller.isProgrammaticClose
@@ -306,7 +398,7 @@ final class PlayWindowAnchorView: NSView {
         observeWindowNotification(NSWindow.didBecomeKeyNotification, object: window) { $0.controller.noteKeyWindowChanged(true) }
         observeWindowNotification(NSWindow.didResignKeyNotification, object: window) { $0.controller.noteKeyWindowChanged(false) }
         observeWindowNotification(NSMenu.didBeginTrackingNotification, object: nil) { view in
-            if view.configuredWindow?.isKeyWindow == true || view.controller.isHoveringPill {
+            if view.configuredWindow?.isKeyWindow == true || view.controller.isHoveringOverlay {
                 view.controller.setMenuOpen(true)
             }
         }
@@ -333,7 +425,6 @@ final class PlayWindowAnchorView: NSView {
         tearDownMonitor()
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [
             .mouseMoved,
-            .leftMouseDown,
             .keyDown
         ]) { [weak self, weak targetWindow] event in
             guard let self, let targetWindow, event.window === targetWindow else {
@@ -345,20 +436,25 @@ final class PlayWindowAnchorView: NSView {
 
     private func handleLocalEvent(_ event: NSEvent, in targetWindow: NSWindow) -> NSEvent? {
         switch event.type {
-        case .mouseMoved, .leftMouseDown:
-            controller.revealPillAndScheduleHide()
+        case .mouseMoved:
+            // D-96: passive mouse movement NEVER summons the overlay.
+            controller.handleMouseMoved()
             return event
         case .keyDown:
-            if event.keyCode == 48 { // Tab reveals pill
-                controller.revealPillAndScheduleHide()
+            if event.keyCode == 48 { // Tab summons the on-demand command overlay
+                controller.summonOverlay()
                 return event
             }
-            if event.keyCode == 53 { // Escape exits fullscreen ONLY; never closes windowed Play window
-                if controller.isFullScreen, !controller.isCloseDialogOpen {
+            if event.keyCode == 53 { // Exact D-96 Escape precedence
+                switch controller.handleEscapeKey() {
+                case .passToDialog:
+                    return event
+                case .dismissedOverlay, .summonedOverlay:
+                    return nil
+                case .exitFullScreen:
                     targetWindow.toggleFullScreen(nil)
                     return nil
                 }
-                return event
             }
             return event
         default:

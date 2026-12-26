@@ -227,26 +227,20 @@ final class NavigationMachineTests: XCTestCase {
         XCTAssertEqual(ended.effects, [])
     }
 
-    func testAPairingCardBringsConnectionsUpUnlessTheWalkHoldsIt() {
-        XCTAssertEqual(step(pushed, .pairingCardOpened).state.destination, .connections)
+    func testPairingOverlayNeverForcesNavigationAwayFromCurrentPage() {
+        XCTAssertEqual(step(pushed, .pairingCardOpened), NavigationStep(state: pushed, effects: []))
+        let onPcDetail = NavigationState(destination: .connections, path: [.pcDetail(connectionId: "mid:desk")])
+        XCTAssertEqual(step(onPcDetail, .pairingCardOpened), NavigationStep(state: onPcDetail, effects: []))
         let walking = step(root, .openSetup(seedSlotId: nil)).state
-        XCTAssertEqual(step(walking, .pairingCardOpened), NavigationStep(state: walking, effects: []), "the walk draws the card itself")
+        XCTAssertEqual(step(walking, .pairingCardOpened), NavigationStep(state: walking, effects: []))
     }
 
-    func testMoonlightPinStaysInlineInSetupAndOpensConnectionsElsewhere() {
-        let fromHome = step(root, .moonlightPinOpened)
-        XCTAssertEqual(fromHome.state.destination, .connections)
-        XCTAssertEqual(fromHome.state.path, [])
-        XCTAssertEqual(fromHome.effects, [.activateWindow])
-
+    func testMoonlightPinOverlayNeverForcesNavigationAwayFromCurrentPage() {
+        XCTAssertEqual(step(root, .moonlightPinOpened), NavigationStep(state: root, effects: []))
         let onConnections = step(root, .select(.connections)).state
-        let fromConnections = step(onConnections, .moonlightPinOpened)
-        XCTAssertEqual(fromConnections.state.destination, .connections)
-        XCTAssertEqual(fromConnections.state.path, [])
-
+        XCTAssertEqual(step(onConnections, .moonlightPinOpened), NavigationStep(state: onConnections, effects: []))
         let walking = step(step(root, .openSetup(seedSlotId: nil)).state, .guardLeave(true)).state
-        let inSetup = step(walking, .moonlightPinOpened)
-        XCTAssertEqual(inSetup, NavigationStep(state: walking, effects: []), "Setup keeps the Moonlight PIN inline")
+        XCTAssertEqual(step(walking, .moonlightPinOpened), NavigationStep(state: walking, effects: []))
     }
 
     func testHelpIsPushedOntoSettings() {

@@ -199,7 +199,11 @@ final class ConnectionHub {
             let remembered = Dictionary(uniqueKeysWithValues: store.remembered().map { ($0.id, $0) })
             let discoveredIds = Set(wifi.discoveredServers.map(\.id))
             let staleIds = wifi.staleSatelliteIds
-            let ids = Set(pool.keys).union(remembered.keys)
+            // Only paired/remembered satellites (or an already-authenticated live session)
+            // belong in `Paired`. An unpaired discovered PC whose connection is merely
+            // pooled during pairing stays in `Found on network` until pairing completes.
+            let livePoolIds = pool.compactMap { $0.value.hasLiveSession ? $0.key : nil }
+            let ids = Set(remembered.keys).union(livePoolIds)
             let out: [ConnectionSummary] = ids.compactMap { id in
                 let conn = pool[id]
                 guard let server = conn?.server ?? remembered[id]?.toDiscovered() else { return nil }

@@ -42,6 +42,7 @@ struct RoutingSnapshot {
 /// reads it: each pad's feed holds its own route.
 final class RoutingTable: Sendable {
     private let box = LockedBox(RoutingSnapshot(), name: "routing.table")
+    private let observers = LockedBox<[UUID: @Sendable () -> Void]>([:], name: "routing.table.observers")
 
     func get(_ slotId: String) -> Route? {
         box.get().bySlot[slotId]
@@ -57,6 +58,20 @@ final class RoutingTable: Sendable {
 
     func set(_ next: RoutingSnapshot) {
         box.set(next)
+        for notify in observers.get().values {
+            notify()
+        }
+    }
+
+    @discardableResult
+    func addObserver(_ body: @escaping @Sendable () -> Void) -> UUID {
+        let id = UUID()
+        observers.mutate { $0[id] = body }
+        return id
+    }
+
+    func removeObserver(_ id: UUID) {
+        observers.mutate { _ = $0.removeValue(forKey: id) }
     }
 }
 
@@ -88,8 +103,15 @@ final class InputRouting: Sendable {
 @MainActor
 func resolvedRoutes(_ snapshot: RoutingSnapshot) -> [String: Route] {
     snapshot.bySlot.compactMapValues { route in
-        guard let pad = route.sink as? SatellitePadSink else { return route }
-        guard let client = pad.connection.client else { return nil }
-        return Route(sink: SatelliteClientSink(client: client, controllerIndex: pad.controllerIndex), flags: route.flags)
+        if let pad = route.sink as? SatellitePadSink {
+            guard let client = pad.connection.client else { return nil }
+            return Route(sink: SatelliteClientSink(client: client, controllerIndex: pad.controllerIndex), flags: route.flags)
+        }
+        if let moon = route.sink as? MoonlightPadSink,
+           let lane = moon.link.lane(for: moon.slotId)
+        {
+            return Route(sink: MoonlightLaneSink(lane: lane), flags: route.flags)
+        }
+        return route
     }
 }

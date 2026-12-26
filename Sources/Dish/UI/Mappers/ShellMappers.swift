@@ -70,6 +70,19 @@ enum ShellSubline: Equatable {
     case note(String)
 }
 
+/// Shell-owned Satellite pairing overlay state (nil while inside Setup or minimized).
+struct ShellPairingOverlayState: Equatable {
+    let title: String
+    let closeHelp: String
+    let openPairing: OpenPairing
+}
+
+/// Shell-owned Moonlight PIN overlay state (nil while inside Setup).
+struct ShellMoonlightPinOverlayState: Equatable {
+    let title: String
+    let pin: ActiveMoonlightPinState
+}
+
 /// Everything the shell draws around a page.
 struct ShellState: Equatable {
     let top: [RailItemState]
@@ -86,6 +99,8 @@ struct ShellState: Equatable {
     let mic: MicChipState?
     let subline: ShellSubline
     let customConnection: CustomConnectionSheetState
+    let pairingOverlay: ShellPairingOverlayState?
+    let moonlightPinOverlay: ShellMoonlightPinOverlayState?
 }
 
 /// What the shell reads beyond the navigation state (narrow slice — V14).
@@ -95,19 +110,28 @@ struct ShellInputs {
     let slots: [ControllerSlot]
     let mic: MicIndicatorState
     let customConnection: CustomConnectionSheetState
+    let openPairing: OpenPairing?
+    let pairingOverlayVisible: Bool
+    let moonlightPin: MoonlightPinPrompt?
 
     init(
         chrome: ShellChromeFacts = ShellChromeFacts(),
         connections: [ConnectionSummary] = [],
         slots: [ControllerSlot] = [],
         mic: MicIndicatorState = .hidden,
-        customConnection: CustomConnectionSheetState = CustomConnectionSheetState()
+        customConnection: CustomConnectionSheetState = CustomConnectionSheetState(),
+        openPairing: OpenPairing? = nil,
+        pairingOverlayVisible: Bool = true,
+        moonlightPin: MoonlightPinPrompt? = nil
     ) {
         self.chrome = chrome
         self.connections = connections
         self.slots = slots
         self.mic = mic
         self.customConnection = customConnection
+        self.openPairing = openPairing
+        self.pairingOverlayVisible = pairingOverlayVisible
+        self.moonlightPin = moonlightPin
     }
 }
 
@@ -117,6 +141,7 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
     let footer: [Destination] = [.settings]
     let subline = shellSubline(navigation, connections: inputs.connections, words: words)
     let pill = streamingPill(wake: inputs.chrome.wake, connections: inputs.connections, slots: inputs.slots, words: words)
+    let inSetup = isSetupPage(navigation.path.last)
     return ShellState(
         top: top.map { railItem($0, navigation: navigation, badge: nil, words: words) },
         setUp: words.setUp,
@@ -130,7 +155,38 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
         pill: pill,
         mic: shellMicChip(inputs.mic, words: words),
         subline: subline,
-        customConnection: inputs.customConnection
+        customConnection: inputs.customConnection,
+        pairingOverlay: shellPairingOverlay(inSetup: inSetup, inputs: inputs, words: words),
+        moonlightPinOverlay: shellMoonlightPinOverlay(inSetup: inSetup, inputs: inputs, words: words)
+    )
+}
+
+private func isSetupPage(_ page: Page?) -> Bool {
+    if case .setup = page {
+        return true
+    }
+    return false
+}
+
+private func shellPairingOverlay(inSetup: Bool, inputs: ShellInputs, words: L10n) -> ShellPairingOverlayState? {
+    guard !inSetup, inputs.pairingOverlayVisible, let open = inputs.openPairing else { return nil }
+    return ShellPairingOverlayState(
+        title: words.pairWith(serverTitle(open.server)),
+        closeHelp: words.close,
+        openPairing: open
+    )
+}
+
+private func shellMoonlightPinOverlay(inSetup: Bool, inputs: ShellInputs, words: L10n) -> ShellMoonlightPinOverlayState? {
+    guard !inSetup,
+          let prompt = inputs.moonlightPin,
+          let card = pinCard(on: prompt.host.id, prompt, words: words) else
+    {
+        return nil
+    }
+    return ShellMoonlightPinOverlayState(
+        title: words.pairWith(moonlightHostTitle(prompt.host)),
+        pin: ActiveMoonlightPinState(hostId: prompt.host.id, card: card)
     )
 }
 
