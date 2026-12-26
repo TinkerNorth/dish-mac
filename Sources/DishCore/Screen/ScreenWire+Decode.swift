@@ -18,6 +18,7 @@ public extension ScreenWire {
         case .pong: return decodePong(inner).map { .pong($0) }
         case .idle: return decodeIdle(inner).map { .idle($0) }
         case .end: return decodeEnd(inner).map { .end($0) }
+        case .cursor: return decodeCursor(inner).map { .cursor($0) }
         case .ping, .report, .probeAck: return nil
         }
     }
@@ -31,15 +32,50 @@ public extension ScreenWire {
         let payloadStart = inner.startIndex + ScreenMediaConstants.videoHeaderBytes
         return ScreenVideoPacket(
             flags: ScreenVideoFlags(rawValue: inner.byte(1)),
+            capture10us: inner.u16BE(2),
             frame: u32BE(inner, at: 4),
             refFrame: u32BE(inner, at: 8),
             frameBytes: u32BE(inner, at: 12),
             dataShards: inner.u16BE(16),
             parityShards: inner.u16BE(18),
             shard: inner.u16BE(20),
+            encode10us: inner.u16BE(22),
             sendTimeUs: u32BE(inner, at: 24),
             captureAgeUs: u32BE(inner, at: 28),
             payload: Data(inner[payloadStart...])
+        )
+    }
+
+    static func decodeCursor(_ inner: Data) -> ScreenCursorPacket? {
+        guard inner.count >= ScreenMediaConstants.cursorHeaderBytes,
+              inner.byte(0) == ScreenMessageKind.cursor.rawValue else
+        {
+            return nil
+        }
+        let flags = ScreenCursorFlags(rawValue: inner.byte(1))
+        let shape: ScreenCursorShapeChunk?
+        if flags.contains(.hasShape) {
+            let minShapeBytes = ScreenMediaConstants.cursorHeaderBytes + ScreenMediaConstants.cursorShapeHeaderBytes
+            guard inner.count >= minShapeBytes else { return nil }
+            let bodyStart = inner.startIndex + minShapeBytes
+            shape = ScreenCursorShapeChunk(
+                width: inner.u16BE(12),
+                height: inner.u16BE(14),
+                chunkIndex: inner.byte(16),
+                chunkTotal: inner.byte(17),
+                bytes: Data(inner[bodyStart...])
+            )
+        } else {
+            shape = nil
+        }
+        return ScreenCursorPacket(
+            flags: flags,
+            shapeGen: inner.u16BE(2),
+            x: Int16(bitPattern: inner.u16BE(4)),
+            y: Int16(bitPattern: inner.u16BE(6)),
+            hotspotX: inner.u16BE(8),
+            hotspotY: inner.u16BE(10),
+            shape: shape
         )
     }
 

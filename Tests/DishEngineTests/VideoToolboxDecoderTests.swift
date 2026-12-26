@@ -22,12 +22,20 @@ enum AnnexBTestEncoder {
         }
     }
 
-    static func encodeFrames(codec: ScreenVideoCodec, width: Int = 320, height: Int = 180, count: Int = 3) throws -> [[UInt8]] {
+    static func encodeFrames(
+        codec: ScreenVideoCodec,
+        width: Int = 320,
+        height: Int = 180,
+        count: Int = 3,
+        hdr10: Bool = false
+    ) throws -> [[UInt8]] {
         let collector = Collector(codec: codec)
-        let session = try makeCompressionSession(codec: codec, width: width, height: height, collector: collector)
+        let session = try makeCompressionSession(codec: codec, width: width, height: height, hdr10: hdr10, collector: collector)
         defer { VTCompressionSessionInvalidate(session) }
         for idx in 0 ..< count {
-            let pb = try makeSolidNV12Buffer(width: width, height: height, luma: UInt8(60 + idx * 40))
+            let pb = hdr10
+                ? try makeSolidP010Buffer(width: width, height: height, luma10: UInt16(200 + idx * 120))
+                : try makeSolidNV12Buffer(width: width, height: height, luma: UInt8(60 + idx * 40))
             let pts = CMTime(value: Int64(idx), timescale: 60)
             let props: CFDictionary? = idx == 0 ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
             let status = VTCompressionSessionEncodeFrame(
@@ -49,6 +57,7 @@ enum AnnexBTestEncoder {
         codec: ScreenVideoCodec,
         width: Int,
         height: Int,
+        hdr10: Bool,
         collector: Collector
     ) throws -> VTCompressionSession {
         let codecType: CMVideoCodecType = codec == .hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264
@@ -77,8 +86,62 @@ enum AnnexBTestEncoder {
         }
         VTSessionSetProperty(session, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
+        if hdr10, codec == .hevc {
+            try configureHdr10Session(session)
+        }
         VTCompressionSessionPrepareToEncodeFrames(session)
         return session
+    }
+
+    private static func configureHdr10Session(_ session: VTCompressionSession) throws {
+        let profileStatus = VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_ProfileLevel,
+            value: kVTProfileLevel_HEVC_Main10_AutoLevel
+        )
+        guard profileStatus == noErr else {
+            VTCompressionSessionInvalidate(session)
+            throw XCTSkip("HEVC Main10 encoder unavailable on this host (status=\(profileStatus))")
+        }
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ColorPrimaries, value: kCVImageBufferColorPrimaries_ITU_R_2020)
+        VTSessionSetProperty(
+            session,
+            key: kVTCompressionPropertyKey_TransferFunction,
+            value: kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
+        )
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_YCbCrMatrix, value: kCVImageBufferYCbCrMatrix_ITU_R_2020)
+    }
+
+    private static func makeSolidP010Buffer(width: Int, height: Int, luma10: UInt16) throws -> CVPixelBuffer {
+        var pixelBuffer: CVPixelBuffer?
+        let attrs: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any]]
+        let status = CVPixelBufferCreate(
+            kCFAllocatorDefault,
+            width,
+            height,
+            kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+            attrs as CFDictionary,
+            &pixelBuffer
+        )
+        XCTAssertEqual(status, kCVReturnSuccess)
+        let pb = try XCTUnwrap(pixelBuffer)
+        CVPixelBufferLockBaseAddress(pb, [])
+        defer { CVPixelBufferUnlockBaseAddress(pb, []) }
+        let yVal = luma10 << 6
+        if let yBase = CVPixelBufferGetBaseAddressOfPlane(pb, 0)?.assumingMemoryBound(to: UInt16.self) {
+            let count = (CVPixelBufferGetBytesPerRowOfPlane(pb, 0) / 2) * CVPixelBufferGetHeightOfPlane(pb, 0)
+            for idx in 0 ..< count {
+                yBase[idx] = yVal
+            }
+        }
+        let neutralChroma: UInt16 = 512 << 6
+        if let uvBase = CVPixelBufferGetBaseAddressOfPlane(pb, 1)?.assumingMemoryBound(to: UInt16.self) {
+            let count = (CVPixelBufferGetBytesPerRowOfPlane(pb, 1) / 2) * CVPixelBufferGetHeightOfPlane(pb, 1)
+            for idx in 0 ..< count {
+                uvBase[idx] = neutralChroma
+            }
+        }
+        return pb
     }
 
     private static func makeSolidNV12Buffer(width: Int, height: Int, luma: UInt8) throws -> CVPixelBuffer {
@@ -208,6 +271,55 @@ final class VideoToolboxDecoderTests: XCTestCase {
         try verifyCodec(.hevc)
     }
 
+    func testOutputPixelFormatSelectsP010ForHevcHdr10AndNv12Otherwise() {
+        XCTAssertEqual(
+            VideoToolboxDecoder.outputPixelFormat(codec: .hevc, isHdr10: true),
+            kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+        )
+        XCTAssertEqual(
+            VideoToolboxDecoder.outputPixelFormat(codec: .hevc, isHdr10: false),
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        )
+        XCTAssertEqual(
+            VideoToolboxDecoder.outputPixelFormat(codec: .h264, isHdr10: false),
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        )
+        XCTAssertEqual(
+            VideoToolboxDecoder.outputPixelFormat(codec: .h264, isHdr10: true),
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        )
+    }
+
+    func testDecodesAnnexBHevcMain10ToIOSurfaceP010() throws {
+        let frames = try AnnexBTestEncoder.encodeFrames(codec: .hevc, width: 320, height: 180, count: 2, hdr10: true)
+        XCTAssertEqual(frames.count, 2)
+
+        let mailbox = ScreenFrameMailbox()
+        let completions = DecodeCompletionRing()
+        let decoder = VideoToolboxDecoder(
+            codec: .hevc,
+            initialHdr10: true,
+            frameMailbox: mailbox,
+            completions: completions,
+            onEventReady: {}
+        )
+        defer { decoder.invalidate() }
+
+        for (idx, frameBytes) in frames.enumerated() {
+            decoder.submit(
+                frameNumber: UInt32(idx + 1),
+                bytes: frameBytes,
+                completeAtUs: UInt64(idx * 16666),
+                isHdr10: true
+            )
+        }
+        XCTAssertEqual(collectDecodedFrames(completions, count: 2), [1, 2])
+        let latest = try XCTUnwrap(mailbox.takeLatest())
+        XCTAssertTrue(latest.isHdr10)
+        XCTAssertEqual(CVPixelBufferGetPixelFormatType(latest.pixelBuffer), kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
+        XCTAssertNotNil(CVPixelBufferGetIOSurface(latest.pixelBuffer), "zero-copy HDR10 Metal requires IOSurface backing")
+    }
+
     func testDecodeCompletionRingHandlesConcurrentMultiProducerStress() {
         let ring = DecodeCompletionRing()
         let producerCount = 4
@@ -251,6 +363,7 @@ final class VideoToolboxDecoderTests: XCTestCase {
                     frame: UInt32(idx + 1),
                     completeAtUs: UInt64(idx),
                     outputAtUs: UInt64(idx + 10),
+                    decodeUs: 10,
                     sendTimeUs: UInt32(idx),
                     captureAgeUs: 100,
                     width: 320,
@@ -302,7 +415,7 @@ final class VideoToolboxDecoderTests: XCTestCase {
         var decoded: [UInt32] = []
         while decoded.count < count, Date() < deadline {
             while let event = completions.pop() {
-                if case let .decoded(frame, _, _, _, _, width, height) = event {
+                if case let .decoded(frame, _, _, _, _, _, width, height) = event {
                     XCTAssertEqual(width, 320)
                     XCTAssertEqual(height, 180)
                     decoded.append(frame)

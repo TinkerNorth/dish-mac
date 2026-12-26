@@ -85,6 +85,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     let completions = DecodeCompletionRing()
     let trackConfigMailbox = Mailbox<MediaTrackConfig>()
+    let telemetryStore = ScreenTelemetryStore()
 
     // Atomic state read off-thread by `@MainActor` (zero locks).
     let activeFlag = AtomicBool(false)
@@ -129,6 +130,14 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     var lastPipelineUs: UInt16 = 0
     var fpsWindowStartUs: UInt64 = 0
     var fpsWindowFrames = 0
+    var rateWindowStartUs: UInt64 = 0
+    var rateWindowBytes: UInt64 = 0
+    var lossWindowStartHighest: UInt64 = 0
+    var lossWindowStartReceived: UInt64 = 0
+    var hasLastVideoJitterSample = false
+    var lastVideoArrivalUs: UInt64 = 0
+    var lastVideoSendTimeUs: UInt32 = 0
+    var jitterEwma16: Int64 = 0
     var consecutiveDecodeFailures = 0
 
     var hasVideo: Bool {
@@ -175,6 +184,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         self.callbacks = callbacks
         createdAtUs = MediaUdpSocket.monotonicNowUs()
         frameStore = FrameStore(maxFrameBytes: offer.maxFrameBytes)
+        telemetryStore.configureFromOffer(video: offer.video, audio: offer.audio, telemetry: offer.telemetry)
         configureCodecs(offer: offer, socket: socket)
     }
 
@@ -209,6 +219,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             let wakeSocket = socket
             videoDecoder = VideoToolboxDecoder(
                 codec: video.codec,
+                initialHdr10: video.isHdr10,
                 frameMailbox: frameMailbox,
                 completions: completions,
                 onEventReady: { wakeSocket.wake() }
@@ -270,6 +281,11 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         )
     }
 
+    /// Lock-free canonical D-95 14-field per-stage telemetry snapshot.
+    func perStageTelemetrySnapshot(encoderName: String? = nil) -> ScreenTelemetrySnapshot {
+        telemetryStore.snapshot(renderUs: frameMailbox.lastRenderUs, encoderName: encoderName)
+    }
+
     // MARK: - MediaSocketDelegate (runs exclusively on `ThreadRole.mediaReceive`)
 
     func mediaSocketPollTimeoutMs() -> Int32 {
@@ -297,6 +313,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         lastAcceptedDatagramUs = nowUs
         stalledFlag.set(false)
         acceptedDatagramsWord.fetchAddRelaxed(1)
+        recordRateAndLoss(datagramBytes: datagram.count, nowUs: nowUs)
 
         handlePlaintext(inner, datagramBytes: datagram.count, nowUs: nowUs, streamNowUs: streamNowUs)
     }

@@ -9,6 +9,8 @@ import Foundation
 /// Tracks host↔client stream clock offset from PING/PONG pairs.
 public struct StreamClock: Equatable, Sendable {
     public private(set) var bestRttUs: UInt64?
+    /// Latest measured net RTT in microseconds (updated on every valid PONG).
+    public private(set) var lastRttUs: UInt64?
     /// `hostUs - clientUs` estimated from the shortest-RTT PING/PONG exchange.
     public private(set) var clockOffsetUs: Int64?
 
@@ -21,6 +23,7 @@ public struct StreamClock: Equatable, Sendable {
         let grossRtt = receivedAtUs &- pong.clientTimeUs
         let hostHold = pong.hostSendUs >= pong.hostReceiveUs ? (pong.hostSendUs &- pong.hostReceiveUs) : 0
         let netRtt = grossRtt >= hostHold ? (grossRtt &- hostHold) : grossRtt
+        lastRttUs = netRtt
         if let best = bestRttUs, netRtt > best {
             return false
         }
@@ -49,6 +52,7 @@ public struct StreamClock: Equatable, Sendable {
 
     public mutating func reset() {
         bestRttUs = nil
+        lastRttUs = nil
         clockOffsetUs = nil
     }
 }

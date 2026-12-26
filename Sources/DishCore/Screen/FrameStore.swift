@@ -12,30 +12,39 @@ public struct ReadyVideoFrame: Equatable, Sendable {
     public let frame: UInt32
     public let refFrame: UInt32
     public let isKeyframe: Bool
+    public let isHdr10: Bool
     public let data: Data
     public let firstArrivalUs: UInt64
     public let completeArrivalUs: UInt64
     public let sendTimeUs: UInt32
     public let captureAgeUs: UInt32
+    public let capture10us: UInt16
+    public let encode10us: UInt16
 
     public init(
         frame: UInt32,
         refFrame: UInt32,
         isKeyframe: Bool,
+        isHdr10: Bool = false,
         data: Data,
         firstArrivalUs: UInt64,
         completeArrivalUs: UInt64,
         sendTimeUs: UInt32,
-        captureAgeUs: UInt32
+        captureAgeUs: UInt32,
+        capture10us: UInt16 = 0,
+        encode10us: UInt16 = 0
     ) {
         self.frame = frame
         self.refFrame = refFrame
         self.isKeyframe = isKeyframe
+        self.isHdr10 = isHdr10
         self.data = data
         self.firstArrivalUs = firstArrivalUs
         self.completeArrivalUs = completeArrivalUs
         self.sendTimeUs = sendTimeUs
         self.captureAgeUs = captureAgeUs
+        self.capture10us = capture10us
+        self.encode10us = encode10us
     }
 }
 
@@ -100,8 +109,10 @@ public struct FrameStore: Sendable {
         guard packet.frame >= nextExpectedFrame else {
             return FrameStoreStep(newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
         }
-        let existed = frames[packet.frame] != nil
-        var partial = frames[packet.frame] ?? makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
+        let detached = frames.removeValue(forKey: packet.frame)
+        let existed = detached != nil
+        var partial = detached ?? makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
+        partial.mergeStageTimings(capture10us: packet.capture10us, encode10us: packet.encode10us)
         guard partial.insertShard(Int(packet.shard), payload: packet.payload) else {
             if existed {
                 frames[packet.frame] = partial
@@ -131,10 +142,12 @@ public struct FrameStore: Sendable {
             return nil
         }
         let isKeyframe = packet.flags.contains(.keyframe)
+        let isHdr10 = packet.flags.contains(.hdr10)
         if let existing = frames[packet.frame] {
             guard existing.plan == plan,
                   existing.refFrame == packet.refFrame,
-                  existing.isKeyframe == isKeyframe else
+                  existing.isKeyframe == isKeyframe,
+                  existing.isHdr10 == isHdr10 else
             {
                 return nil
             }
@@ -248,97 +261,6 @@ public struct FrameStore: Sendable {
     }
 }
 
-struct PartialVideoFrame: Sendable {
-    struct BlockState: Sendable {
-        let dataCount: Int
-        var dataHave: [Int: [UInt8]] = [:]
-        var parityHave: [Int: [UInt8]] = [:]
-
-        var isComplete: Bool {
-            dataHave.count + parityHave.count >= dataCount
-        }
-
-        var missingCount: Int {
-            max(0, dataCount - (dataHave.count + parityHave.count))
-        }
-    }
-
-    let frame: UInt32
-    let refFrame: UInt32
-    let isKeyframe: Bool
-    let plan: ShardPlan
-    let firstArrivalUs: UInt64
-    let sendTimeUs: UInt32
-    let captureAgeUs: UInt32
-    var blocks: [BlockState]
-    var packetsAccepted = 0
-    var completeArrivalUs: UInt64?
-    var assembledData: Data?
-    var overdueSinceUs: UInt64?
-
-    var isComplete: Bool {
-        assembledData != nil
-    }
-
-    mutating func insertShard(_ shard: Int, payload: Data) -> Bool {
-        guard !isComplete else { return false }
-        if shard < plan.dataShards {
-            guard let expected = plan.expectedDataShardLength(index: shard),
-                  payload.count == expected,
-                  let mapped = plan.blockAndPosition(forDataShard: shard),
-                  blocks[mapped.block].dataHave[mapped.position] == nil else
-            {
-                return false
-            }
-            blocks[mapped.block].dataHave[mapped.position] = [UInt8](payload)
-            packetsAccepted += 1
-            return true
-        }
-        guard payload.count == plan.shardSize,
-              let mapped = plan.blockAndRow(forParityShard: shard),
-              blocks[mapped.block].parityHave[mapped.row] == nil else
-        {
-            return false
-        }
-        blocks[mapped.block].parityHave[mapped.row] = [UInt8](payload)
-        packetsAccepted += 1
-        return true
-    }
-
-    mutating func tryAssemble(nowUs: UInt64) -> Bool {
-        guard !isComplete, blocks.allSatisfy(\.isComplete) else { return false }
-        var rebuiltBlocks: [[[UInt8]]] = []
-        rebuiltBlocks.reserveCapacity(plan.blocks)
-        for block in blocks {
-            guard let recovered = ShardRebuild.rebuildBlock(
-                blockSize: block.dataCount,
-                shardSize: plan.shardSize,
-                dataHave: block.dataHave,
-                parityHave: block.parityHave
-            ) else {
-                return false
-            }
-            rebuiltBlocks.append(recovered)
-        }
-        var raw = Data(capacity: plan.frameBytes)
-        for shardIndex in 0 ..< plan.dataShards {
-            let shardBytes = rebuiltBlocks[shardIndex % plan.blocks][shardIndex / plan.blocks]
-            let take = min(shardBytes.count, plan.frameBytes - raw.count)
-            if take > 0 {
-                raw.append(contentsOf: shardBytes.prefix(take))
-            }
-        }
-        guard raw.count == plan.frameBytes else { return false }
-        assembledData = raw
-        completeArrivalUs = nowUs
-        return true
-    }
-
-    func neededPerBlock() -> [UInt8] {
-        blocks.map { UInt8(clamping: $0.missingCount) }
-    }
-}
-
 private extension FrameStore {
     func makePartial(packet: ScreenVideoPacket, plan: ShardPlan, arrivalUs: UInt64) -> PartialVideoFrame {
         let blocks = plan.blockData.map { PartialVideoFrame.BlockState(dataCount: $0) }
@@ -346,10 +268,13 @@ private extension FrameStore {
             frame: packet.frame,
             refFrame: packet.refFrame,
             isKeyframe: packet.flags.contains(.keyframe),
+            isHdr10: packet.flags.contains(.hdr10),
             plan: plan,
             firstArrivalUs: arrivalUs,
             sendTimeUs: packet.sendTimeUs,
             captureAgeUs: packet.captureAgeUs,
+            capture10us: packet.capture10us,
+            encode10us: packet.encode10us,
             blocks: blocks
         )
         if let existingOverdue = unseenOverdueSinceUs[packet.frame] {
@@ -406,11 +331,14 @@ private extension FrameStore {
                 frame: partial.frame,
                 refFrame: partial.refFrame,
                 isKeyframe: partial.isKeyframe,
+                isHdr10: partial.isHdr10,
                 data: data,
                 firstArrivalUs: partial.firstArrivalUs,
                 completeArrivalUs: completeUs,
                 sendTimeUs: partial.sendTimeUs,
-                captureAgeUs: partial.captureAgeUs
+                captureAgeUs: partial.captureAgeUs,
+                capture10us: partial.capture10us,
+                encode10us: partial.encode10us
             ))
         }
         return ready

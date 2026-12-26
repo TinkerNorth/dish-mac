@@ -21,6 +21,15 @@ the repos share a version number.
 
 ### Added
 
+- **Host pipeline status, 10-bit HDR10, and per-stage telemetry (D-95) `[wire-coordinated]`.**
+  PC detail `Screen and sound` shows a read-only `Host pipeline` row
+  summarizing the PC's active display strategy, dynamic range, and sound
+  strategy (with a muted note when the PC uses software encoding). Adds
+  10-bit HEVC Main10 (`P010`) VideoToolbox decode and HDR10 BT.2100 PQ
+  Metal rendering with automatic SDR tone-mapping fallback, additive
+  Protocol 6 `VIDEO` per-frame capture/encode timings and `0x04` HDR10
+  flag parsing, optional `0x07` `CURSOR` decoding, and a lock-free
+  14-field `ScreenTelemetrySnapshot`.
 - **Protocol 6 screen, sound, and apps streaming `[wire-coordinated]`.**
   Pair with a Satellite 2.6 or later PC to launch apps, stream encrypted
   H.264/HEVC video with VideoToolbox and zero-copy Metal rendering, and

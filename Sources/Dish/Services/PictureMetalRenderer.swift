@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Zero-copy Metal renderer for protocol-6 NV12 (`IOSurface`-backed
-// `CVPixelBuffer`) frames: `CAMetalLayer`, `CVMetalTextureCache`, BT.709
-// limited-range YCbCr -> RGB MSL shader, aspect-fit over pure `#000000`
-// (`pictureGround`), EDR-ready `wantsExtendedDynamicRangeContent`, and
-// ProMotion 120 Hz pacing via `CAMetalDisplayLink` + `NSScreen.maximumFramesPerSecond`.
+// Zero-copy Metal renderer for protocol-6 NV12 (`420v`, 8-bit BT.709) and
+// P010 (`x420`, 10-bit BT.2020 PQ HDR10) `IOSurface`-backed `CVPixelBuffer`
+// frames: `CAMetalLayer`, `CVMetalTextureCache`, aspect-fit over `#000000`,
+// dynamic EDR (`CGColorSpace.itur_2100_PQ` + `.bgr10a2Unorm`) with automatic
+// SDR tone-mapping fallback, reused `MTLRenderPassDescriptor`, per-frame
+// `autoreleasepool`, and ProMotion 120 Hz pacing via `CAMetalDisplayLink`.
 
 import AppKit
 import CoreVideo
@@ -20,92 +21,54 @@ private struct PictureQuadUniforms {
     var scaleY: Float
 }
 
-private struct BoundNV12Textures {
+private struct BoundYCbCrTextures {
     let luma: MTLTexture
     let chroma: MTLTexture
     let lumaRef: CVMetalTexture
     let chromaRef: CVMetalTexture
 }
 
-/// Zero-copy NV12 -> BGRA8 Metal renderer bound to one `CAMetalLayer`.
+/// Zero-copy NV12 / P010 Metal renderer bound to one `CAMetalLayer`.
 /// Owned by `@MainActor PictureMetalHostView` and driven on the `.main` RunLoop.
 final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
 
-    private static let shaderSource = """
-    #include <metal_stdlib>
-    using namespace metal;
-
-    struct Uniforms {
-        float scaleX;
-        float scaleY;
-    };
-
-    struct VertexOut {
-        float4 position [[position]];
-        float2 texCoord;
-    };
-
-    vertex VertexOut pictureVertex(uint vid [[vertex_id]], constant Uniforms &u [[buffer(0)]]) {
-        const float2 positions[4] = {
-            float2(-1.0, -1.0),
-            float2( 1.0, -1.0),
-            float2(-1.0,  1.0),
-            float2( 1.0,  1.0)
-        };
-        const float2 uvs[4] = {
-            float2(0.0, 1.0),
-            float2(1.0, 1.0),
-            float2(0.0, 0.0),
-            float2(1.0, 0.0)
-        };
-        VertexOut out;
-        out.position = float4(positions[vid].x * u.scaleX, positions[vid].y * u.scaleY, 0.0, 1.0);
-        out.texCoord = uvs[vid];
-        return out;
-    }
-
-    // ITU-R BT.709 limited-range NV12 (Y in [16..235], Cb/Cr in [16..240] centered at 128).
-    fragment float4 pictureFragment(
-        VertexOut in [[stage_in]],
-        texture2d<float, access::sample> lumaTex [[texture(0)]],
-        texture2d<float, access::sample> chromaTex [[texture(1)]]
-    ) {
-        constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
-        float y = (lumaTex.sample(s, in.texCoord).r - (16.0 / 255.0)) * (255.0 / 219.0);
-        float2 cbcr = chromaTex.sample(s, in.texCoord).rg - float2(128.0 / 255.0);
-        float r = y + 1.79274107 * cbcr.y;
-        float g = y - 0.21324861 * cbcr.x - 0.53290933 * cbcr.y;
-        float b = y + 2.11240179 * cbcr.x;
-        return float4(saturate(float3(r, g, b)), 1.0);
-    }
-    """
-
     private let device: MTLDevice
     private let commandQueue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
+    private let sdrPipeline: MTLRenderPipelineState
+    private let hdr10PqPipeline: MTLRenderPipelineState
+    private let hdr10ToSdrPipeline: MTLRenderPipelineState
     private let textureCache: CVMetalTextureCache
+    private let renderPassDescriptor: MTLRenderPassDescriptor
     private let mailbox: ScreenFrameMailbox
     private weak var metalLayer: CAMetalLayer?
     private var displayLink: CAMetalDisplayLink?
     private var currentFrame: ScreenDecodedFrame?
+    private var activeSurfaceMode: PictureSurfaceMode = .sdrNv12
+    private var displaySupportsEdr = false
     private var lastDrawnDrawableSize: CGSize = .zero
     private var needsRedraw = true
 
     init?(mailbox: ScreenFrameMailbox) {
         guard let device = MTLCreateSystemDefaultDevice(),
               let queue = device.makeCommandQueue(),
-              let library = try? device.makeLibrary(source: Self.shaderSource, options: nil),
+              let library = try? device.makeLibrary(source: PictureMetalShaders.source, options: nil),
               let vertexFn = library.makeFunction(name: "pictureVertex"),
-              let fragmentFn = library.makeFunction(name: "pictureFragment") else
+              let sdr = Self.makePipeline(device: device, library: library, vertex: vertexFn, config: PictureSurfaceMode.sdrNv12.config),
+              let hdrPq = Self.makePipeline(
+                  device: device,
+                  library: library,
+                  vertex: vertexFn,
+                  config: PictureSurfaceMode.hdr10Passthrough.config
+              ),
+              let hdrSdr = Self.makePipeline(
+                  device: device,
+                  library: library,
+                  vertex: vertexFn,
+                  config: PictureSurfaceMode.hdr10ToneMappedToSdr.config
+              ) else
         {
             return nil
         }
-
-        let desc = MTLRenderPipelineDescriptor()
-        desc.vertexFunction = vertexFn
-        desc.fragmentFunction = fragmentFn
-        desc.colorAttachments[0].pixelFormat = .bgra8Unorm
-        guard let pipeline = try? device.makeRenderPipelineState(descriptor: desc) else { return nil }
 
         var cache: CVMetalTextureCache?
         guard CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache) == kCVReturnSuccess,
@@ -114,23 +77,45 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
             return nil
         }
 
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
+
         self.device = device
         commandQueue = queue
-        self.pipeline = pipeline
+        sdrPipeline = sdr
+        hdr10PqPipeline = hdrPq
+        hdr10ToSdrPipeline = hdrSdr
         textureCache = cache
+        renderPassDescriptor = pass
         self.mailbox = mailbox
         super.init()
     }
 
-    func attach(to layer: CAMetalLayer, maxFramesPerSecond: Int) {
+    private static func makePipeline(
+        device: MTLDevice,
+        library: MTLLibrary,
+        vertex: MTLFunction,
+        config: PictureSurfaceConfig
+    ) -> MTLRenderPipelineState? {
+        guard let fragmentFn = library.makeFunction(name: config.fragmentFunctionName) else { return nil }
+        let desc = MTLRenderPipelineDescriptor()
+        desc.vertexFunction = vertex
+        desc.fragmentFunction = fragmentFn
+        desc.colorAttachments[0].pixelFormat = config.layerPixelFormat
+        return try? device.makeRenderPipelineState(descriptor: desc)
+    }
+
+    func attach(to layer: CAMetalLayer, maxFramesPerSecond: Int, displaySupportsEdr: Bool = false) {
         detach()
+        self.displaySupportsEdr = displaySupportsEdr
+        activeSurfaceMode = .sdrNv12
         layer.device = device
-        layer.pixelFormat = .bgra8Unorm
         layer.framebufferOnly = true
-        layer.wantsExtendedDynamicRangeContent = true
-        layer.colorspace = CGColorSpace(name: CGColorSpace.itur_709)
         layer.displaySyncEnabled = true
         layer.backgroundColor = NSColor(DishTheme.pictureGround).cgColor
+        applySurfaceConfig(PictureSurfaceMode.sdrNv12.config, to: layer)
         metalLayer = layer
 
         let link = CAMetalDisplayLink(metalLayer: layer)
@@ -147,6 +132,12 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         }
     }
 
+    func updateDisplayEdr(supported: Bool) {
+        guard displaySupportsEdr != supported else { return }
+        displaySupportsEdr = supported
+        needsRedraw = true
+    }
+
     func markNeedsRedraw() {
         needsRedraw = true
     }
@@ -160,19 +151,21 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
     }
 
     func metalDisplayLink(_: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
-        if let fresh = mailbox.takeLatest() {
-            currentFrame = fresh
-            needsRedraw = true
+        autoreleasepool {
+            if let fresh = mailbox.takeLatest() {
+                currentFrame = fresh
+                needsRedraw = true
+            }
+            if let layerSize = metalLayer?.drawableSize,
+               layerSize.width > 0,
+               layerSize.height > 0,
+               layerSize != lastDrawnDrawableSize
+            {
+                needsRedraw = true
+            }
+            guard needsRedraw else { return }
+            render(drawable: update.drawable)
         }
-        if let layerSize = metalLayer?.drawableSize,
-           layerSize.width > 0,
-           layerSize.height > 0,
-           layerSize != lastDrawnDrawableSize
-        {
-            needsRedraw = true
-        }
-        guard needsRedraw else { return }
-        render(drawable: update.drawable)
     }
 
     private func updateFrameRate(maxFramesPerSecond: Int, link: CAMetalDisplayLink) {
@@ -181,50 +174,93 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
     }
 
     private func render(drawable: CAMetalDrawable) {
+        let startTime = CACurrentMediaTime()
         let drawableSize = CGSize(width: drawable.texture.width, height: drawable.texture.height)
         guard drawableSize.width > 0, drawableSize.height > 0 else { return }
+
+        let desiredMode = PictureSurfaceMode.select(
+            isHdr10Frame: currentFrame?.isHdr10 ?? false,
+            displaySupportsEdr: displaySupportsEdr
+        )
+        let config = desiredMode.config
+        if desiredMode != activeSurfaceMode, let layer = metalLayer {
+            activeSurfaceMode = desiredMode
+            applySurfaceConfig(config, to: layer)
+        }
+        // Wait one tick after a layer pixel-format transition so the drawable matches the pipeline.
+        guard drawable.texture.pixelFormat == config.layerPixelFormat else {
+            needsRedraw = true
+            return
+        }
+
         lastDrawnDrawableSize = drawableSize
         needsRedraw = false
 
         guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
+        renderPassDescriptor.colorAttachments[0].texture = drawable.texture
+        defer { renderPassDescriptor.colorAttachments[0].texture = nil }
 
-        var boundFrame: (frame: ScreenDecodedFrame, bound: BoundNV12Textures)?
-        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) {
-            if let frame = currentFrame,
-               let bound = makeTextures(from: frame.pixelBuffer)
-            {
-                boundFrame = (frame, bound)
-                var uniforms = aspectFitUniforms(
-                    videoWidth: frame.width,
-                    videoHeight: frame.height,
-                    drawableWidth: Int(drawableSize.width),
-                    drawableHeight: Int(drawableSize.height)
-                )
-                encoder.setRenderPipelineState(pipeline)
-                encoder.setVertexBytes(&uniforms, length: MemoryLayout<PictureQuadUniforms>.stride, index: 0)
-                encoder.setFragmentTexture(bound.luma, index: 0)
-                encoder.setFragmentTexture(bound.chroma, index: 1)
-                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-            }
-            encoder.endEncoding()
-        }
+        let boundFrame = encodeCurrentFrame(
+            into: commandBuffer,
+            drawableSize: drawableSize,
+            mode: desiredMode,
+            config: config
+        )
         if let boundFrame {
             retainTexturesUntilCompletion(commandBuffer: commandBuffer, frame: boundFrame.frame, bound: boundFrame.bound)
         }
         commandBuffer.present(drawable)
         commandBuffer.commit()
         CVMetalTextureCacheFlush(textureCache, 0)
+        let elapsedUs = Int(max(0, ((CACurrentMediaTime() - startTime) * 1_000_000).rounded()))
+        mailbox.recordRenderDurationUs(elapsedUs)
+    }
+
+    private func encodeCurrentFrame(
+        into commandBuffer: MTLCommandBuffer,
+        drawableSize: CGSize,
+        mode: PictureSurfaceMode,
+        config: PictureSurfaceConfig
+    ) -> (frame: ScreenDecodedFrame, bound: BoundYCbCrTextures)? {
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else { return nil }
+        defer { encoder.endEncoding() }
+        guard let frame = currentFrame,
+              let bound = makeTextures(from: frame.pixelBuffer, config: config) else
+        {
+            return nil
+        }
+        var uniforms = aspectFitUniforms(
+            videoWidth: frame.width,
+            videoHeight: frame.height,
+            drawableWidth: Int(drawableSize.width),
+            drawableHeight: Int(drawableSize.height)
+        )
+        encoder.setRenderPipelineState(pipelineState(for: mode))
+        encoder.setVertexBytes(&uniforms, length: MemoryLayout<PictureQuadUniforms>.stride, index: 0)
+        encoder.setFragmentTexture(bound.luma, index: 0)
+        encoder.setFragmentTexture(bound.chroma, index: 1)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        return (frame, bound)
+    }
+
+    private func pipelineState(for mode: PictureSurfaceMode) -> MTLRenderPipelineState {
+        switch mode {
+        case .sdrNv12: sdrPipeline
+        case .hdr10Passthrough: hdr10PqPipeline
+        case .hdr10ToneMappedToSdr: hdr10ToSdrPipeline
+        }
+    }
+
+    private func applySurfaceConfig(_ config: PictureSurfaceConfig, to layer: CAMetalLayer) {
+        layer.pixelFormat = config.layerPixelFormat
+        layer.wantsExtendedDynamicRangeContent = config.wantsExtendedDynamicRange
+        layer.colorspace = CGColorSpace(name: config.colorSpace.cgColorSpaceName)
     }
 
     private func retainTexturesUntilCompletion(
         commandBuffer: MTLCommandBuffer,
         frame: ScreenDecodedFrame,
-        bound: BoundNV12Textures
+        bound: BoundYCbCrTextures
     ) {
         let lumaBits = Int(bitPattern: Unmanaged<AnyObject>.passRetained(bound.lumaRef).toOpaque())
         let chromaBits = Int(bitPattern: Unmanaged<AnyObject>.passRetained(bound.chromaRef).toOpaque())
@@ -239,12 +275,17 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         }
     }
 
-    private func makeTextures(from pixelBuffer: CVPixelBuffer) -> BoundNV12Textures? {
+    private func makeTextures(from pixelBuffer: CVPixelBuffer, config: PictureSurfaceConfig) -> BoundYCbCrTextures? {
         let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
         let height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
         let chromaWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 1)
         let chromaHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 1)
         guard width > 0, height > 0, chromaWidth > 0, chromaHeight > 0 else { return nil }
+
+        let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
+        let is10Bit = format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+        let lumaFormat: MTLPixelFormat = is10Bit ? .r16Unorm : config.lumaPixelFormat
+        let chromaFormat: MTLPixelFormat = is10Bit ? .rg16Unorm : config.chromaPixelFormat
 
         var lumaRef: CVMetalTexture?
         let yStatus = CVMetalTextureCacheCreateTextureFromImage(
@@ -252,7 +293,7 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
             textureCache,
             pixelBuffer,
             nil,
-            .r8Unorm,
+            lumaFormat,
             width,
             height,
             0,
@@ -264,7 +305,7 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
             textureCache,
             pixelBuffer,
             nil,
-            .rg8Unorm,
+            chromaFormat,
             chromaWidth,
             chromaHeight,
             1,
@@ -279,7 +320,7 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         {
             return nil
         }
-        return BoundNV12Textures(luma: lumaTex, chroma: chromaTex, lumaRef: lumaRef, chromaRef: chromaRef)
+        return BoundYCbCrTextures(luma: lumaTex, chroma: chromaTex, lumaRef: lumaRef, chromaRef: chromaRef)
     }
 
     private func aspectFitUniforms(
@@ -333,7 +374,11 @@ final class PictureMetalHostView: NSView {
             return
         }
         syncLayerMetrics(metalLayer: metalLayer, screen: window.screen)
-        renderer?.attach(to: metalLayer, maxFramesPerSecond: window.screen?.maximumFramesPerSecond ?? 60)
+        renderer?.attach(
+            to: metalLayer,
+            maxFramesPerSecond: window.screen?.maximumFramesPerSecond ?? 60,
+            displaySupportsEdr: Self.screenSupportsEdr(window.screen)
+        )
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeScreenNotification,
             object: window,
@@ -343,6 +388,7 @@ final class PictureMetalHostView: NSView {
                 guard let self, let win = self.window, let ml = layer as? CAMetalLayer else { return }
                 syncLayerMetrics(metalLayer: ml, screen: win.screen)
                 renderer?.updateFrameRate(maxFramesPerSecond: win.screen?.maximumFramesPerSecond ?? 60)
+                renderer?.updateDisplayEdr(supported: Self.screenSupportsEdr(win.screen))
             }
         }
     }
@@ -369,6 +415,10 @@ final class PictureMetalHostView: NSView {
         } else {
             super.mouseDown(with: event)
         }
+    }
+
+    private static func screenSupportsEdr(_ screen: NSScreen?) -> Bool {
+        (screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0) > 1.0
     }
 
     private func syncLayerMetrics(metalLayer: CAMetalLayer, screen: NSScreen?) {

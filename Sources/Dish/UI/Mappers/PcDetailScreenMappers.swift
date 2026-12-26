@@ -86,6 +86,7 @@ struct PcDetailScreenState: Equatable {
     let apps: [PcDetailAppRowState]
     let showOn: PcDetailShowOnState?
     let sound: PcDetailSoundState?
+    let hostPipeline: PcDetailHostPipelineState?
     let pictureLabel: String
     let showsPictureRow: Bool
 }
@@ -120,12 +121,6 @@ func pcDetailScreenState(
         )
         : []
     let liveGranted = summary.live == .connected && access.screenGranted
-    let showOn = liveGranted
-        ? detailShowOnState(state: state, snapshot: snapshot, isPlayWindowOpen: isPlayWindowOpen, words: words)
-        : nil
-    let sound = liveGranted
-        ? detailSoundState(access: access, state: state, isPlayWindowOpen: isPlayWindowOpen, words: words)
-        : nil
     return PcDetailScreenState(
         sectionTitle: words.screenAndSound,
         screenRowLabel: words.screenLabel,
@@ -135,8 +130,13 @@ func pcDetailScreenState(
         screenRowHint: row.hint,
         appsLabel: words.appsLabel,
         apps: apps,
-        showOn: showOn,
-        sound: sound,
+        showOn: liveGranted
+            ? detailShowOnState(state: state, snapshot: snapshot, isPlayWindowOpen: isPlayWindowOpen, words: words)
+            : nil,
+        sound: liveGranted
+            ? detailSoundState(access: access, state: state, isPlayWindowOpen: isPlayWindowOpen, words: words)
+            : nil,
+        hostPipeline: liveGranted ? detailHostPipelineState(access: access, state: state, words: words) : nil,
         pictureLabel: words.pictureLabel,
         showsPictureRow: liveGranted && isPlayWindowOpen
     )

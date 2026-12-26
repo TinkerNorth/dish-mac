@@ -120,8 +120,8 @@ struct ServerHostFeatures: Decodable, Equatable {
     var mouseControl = ServerHostFeature()
     var keyboardControl = ServerHostFeature()
     var rumble = ServerHostFeature()
-    var screen = ServerHostFeature()
-    var sound = ServerHostFeature()
+    var screen = HostScreenCapabilities()
+    var sound = HostSoundCapabilities()
     /// True when the capabilities document included a `host.screen` object
     /// (protocol 6); false on older satellites.
     var screenPresent = false
@@ -139,10 +139,28 @@ struct ServerHostFeatures: Decodable, Equatable {
         keyboardControl = try container.decodeIfPresent(ServerHostFeature.self, forKey: .keyboardControl)
             ?? ServerHostFeature()
         rumble = try container.decodeIfPresent(ServerHostFeature.self, forKey: .rumble) ?? ServerHostFeature()
-        let screenBlock = try container.decodeIfPresent(ServerHostFeature.self, forKey: .screen)
+        let screenBlock = try container.decodeIfPresent(HostScreenCapabilities.self, forKey: .screen)
         screenPresent = screenBlock != nil
-        screen = screenBlock ?? ServerHostFeature()
-        sound = try container.decodeIfPresent(ServerHostFeature.self, forKey: .sound) ?? ServerHostFeature()
+        screen = screenBlock ?? HostScreenCapabilities()
+        sound = try container.decodeIfPresent(HostSoundCapabilities.self, forKey: .sound) ?? HostSoundCapabilities()
+    }
+
+    /// D-95 host pipeline metadata when advertised; `nil` on pre-D-95 Satellites.
+    var pipelineCapabilities: HostPipelineCapabilities? {
+        guard screen.hasStrategyMetadata || sound.hasStrategyMetadata else { return nil }
+        return HostPipelineCapabilities(
+            strategyConfigured: screen.strategyConfigured,
+            strategyActive: screen.strategyActive,
+            hdrMode: screen.hdrMode,
+            hdr10Supported: screen.hdr10Supported,
+            encoderName: screen.encoderName,
+            softwareEncoder: screen.softwareEncoder ?? false,
+            soundStrategyConfigured: sound.strategyConfigured,
+            soundStrategyActive: sound.strategyActive,
+            driverInstalled: screen.virtualDisplayDriver?.installed,
+            virtualDisplayDriverId: screen.virtualDisplayDriver?.id,
+            soundPeriodMs: sound.periodMs
+        )
     }
 }
 

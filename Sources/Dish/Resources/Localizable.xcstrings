@@ -14777,6 +14777,41 @@
         }
       }
     },
+    "HDR10": {
+      "comment": "D-95 host pipeline dynamic range value for 10-bit PQ HDR10.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR10"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR10"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR10"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR10"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR10"
+          }
+        }
+      }
+    },
     "HID reports": {
       "comment": "Diagnostics: a controller Dish reads from its HID reports.",
       "localizations": {
@@ -15228,6 +15263,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nome do host"
+          }
+        }
+      }
+    },
+    "Host pipeline": {
+      "comment": "D-95 read-only row label in PC detail Screen and sound.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Putanja računara"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC-Pipeline"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canalización del PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaîne du PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pipeline do PC"
           }
         }
       }
@@ -23630,6 +23700,41 @@
         }
       }
     },
+    "Physical monitor": {
+      "comment": "D-95 host pipeline display strategy value when capturing a physical monitor.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fizički monitor"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physischer Monitor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor físico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moniteur physique"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor físico"
+          }
+        }
+      }
+    },
     "POWER": {
       "comment": "Settings section eyebrow, uppercase.",
       "localizations": {
@@ -28313,6 +28418,41 @@
         }
       }
     },
+    "SDR": {
+      "comment": "D-95 host pipeline dynamic range value for standard dynamic range.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDR"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDR"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDR"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDR"
+          }
+        }
+      }
+    },
     "SET_REPORT": {
       "comment": "A write route: a HID SET_REPORT (the HID specification's own term).",
       "localizations": {
@@ -30128,6 +30268,41 @@
         }
       }
     },
+    "Shared speakers": {
+      "comment": "D-95 host pipeline sound strategy value when PC speakers remain active.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dijeljeni zvučnici"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilte Lautsprecher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altavoces compartidos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haut-parleurs partagés"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto-falantes compartilhados"
+          }
+        }
+      }
+    },
     "Show Dish": {
       "comment": "Menu-bar item: reopens the window.",
       "localizations": {
@@ -30644,6 +30819,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Espaços usados"
+          }
+        }
+      }
+    },
+    "Software encoding": {
+      "comment": "D-95 host pipeline fallback value when only software encoding is reported.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Softversko kodiranje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Software-Codierung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codificación por software"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encodage logiciel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codificação por software"
           }
         }
       }
@@ -36359,6 +36569,41 @@
         }
       }
     },
+    "Using software encoding on the PC.": {
+      "comment": "D-95 muted helper note under Host pipeline when PC reports software encoding.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koristi se softversko kodiranje na računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem PC wird Software-Codierung verwendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se usa codificación por software en el PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encodage logiciel utilisé sur le PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usando codificação por software no PC."
+          }
+        }
+      }
+    },
     "Verified": {
       "comment": "A chip: the controller's record was checked on hardware by the maintainer.",
       "localizations": {
@@ -36600,6 +36845,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Controles virtuais"
+          }
+        }
+      }
+    },
+    "Virtual display": {
+      "comment": "D-95 host pipeline display strategy value when capturing a virtual display.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelni ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelle Anzeige"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla virtual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écran virtuel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tela virtual"
+          }
+        }
+      }
+    },
+    "Virtual sound": {
+      "comment": "D-95 host pipeline sound strategy value when PC uses a virtual sound sink.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelni zvuk"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtueller Ton"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonido virtual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son virtuel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Som virtual"
           }
         }
       }

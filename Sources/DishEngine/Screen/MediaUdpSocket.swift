@@ -187,21 +187,24 @@ final class MediaUdpSocket: @unchecked Sendable {
 
     private func runLoop() {
         while running.get() {
-            let fd = Int32(truncatingIfNeeded: fdWord.load())
-            guard fd >= 0 else { break }
-            let timeoutMs = delegate?.mediaSocketPollTimeoutMs() ?? Self.defaultPollIntervalMs
-            let ready = pollOnce(socketFd: fd, timeoutMs: timeoutMs)
-            if ready < 0 {
-                if errno == EINTR {
-                    continue
+            let shouldContinue = autoreleasepool { () -> Bool in
+                let fd = Int32(truncatingIfNeeded: fdWord.load())
+                guard fd >= 0 else { return false }
+                let timeoutMs = delegate?.mediaSocketPollTimeoutMs() ?? Self.defaultPollIntervalMs
+                let ready = pollOnce(socketFd: fd, timeoutMs: timeoutMs)
+                if ready < 0 {
+                    return errno == EINTR
                 }
+                if ready > 0 {
+                    drainSocket(fd)
+                }
+                guard running.get() else { return false }
+                delegate?.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
+                return true
+            }
+            if !shouldContinue {
                 break
             }
-            if ready > 0 {
-                drainSocket(fd)
-            }
-            guard running.get() else { break }
-            delegate?.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
         }
     }
 

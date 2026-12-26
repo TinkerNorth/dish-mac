@@ -389,7 +389,8 @@ extension WifiConnectionManager {
             hostScreenSupported: probe.host.screen.supported,
             hostScreenAvailable: probe.host.screen.available,
             hostSoundSupported: probe.host.sound.supported,
-            hostSoundAvailable: probe.host.sound.available
+            hostSoundAvailable: probe.host.sound.available,
+            hostPipeline: probe.host.pipelineCapabilities
         )
         if probe.host.screenPresent, !probe.host.screen.supported {
             store.markScreenRevoked(for: conn.id)

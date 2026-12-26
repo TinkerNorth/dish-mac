@@ -55,11 +55,55 @@ final class ScreenLockLawTests: XCTestCase {
         let nextPkt = try pumpAudioDatagrams(socket: socket, opusPacket: opusPacket, downKey: downKey, streamId: streamId)
         try pumpVideoKeyframe(socket: socket, keyframe: keyframe, downKey: downKey, streamId: streamId, startPacket: nextPkt)
         awaitMediaHotPath(player: player, fakePort: fakePort, session: session)
+        XCTAssertEqual(session.perStageTelemetrySnapshot().captureUs, 620)
+        XCTAssertEqual(session.perStageTelemetrySnapshot().encodeUs, 1150)
 
         let snapshot = lockStatsSnapshot()
         XCTAssertEqual(snapshot.acquired(by: .mediaReceive), [], "mediaReceive must acquire zero tracked locks")
         XCTAssertEqual(snapshot.acquired(by: .screenAudio), [], "screenAudio must acquire zero tracked locks")
         XCTAssertEqual(snapshot.acquired(by: .videoDecode), [], "videoDecode must acquire zero tracked locks")
+    }
+
+    func testScreenTelemetryStoreHotPathWritesAndConcurrentReadsTakeZeroTrackedLocks() {
+        let store = ScreenTelemetryStore()
+        let receiveQueue = ThreadRole.mediaReceive.queue(label: "test.locklaw.telemetry.rx", qos: .userInteractive)
+        let decodeQueue = ThreadRole.videoDecode.queue(label: "test.locklaw.telemetry.dec", qos: .userInteractive)
+        let done = DispatchGroup()
+
+        resetLockStats()
+        done.enter()
+        receiveQueue.async {
+            for idx in 1 ... 500 {
+                store.recordHostFrameTiming(
+                    capture10us: UInt16(idx % 200),
+                    encode10us: UInt16((idx * 3) % 250),
+                    captureAgeUs: 5000,
+                    isHdr10: idx % 2 == 0
+                )
+                store.recordNetworkRttUs(UInt64(idx * 10))
+                store.recordJitterUs(idx)
+                store.recordBitrateBps(idx * 100_000)
+                store.recordLossPerMillion(idx % 50)
+            }
+            done.leave()
+        }
+        done.enter()
+        decodeQueue.async {
+            for idx in 1 ... 500 {
+                store.recordDecodeCompleted(decodeUs: idx * 5, pipelineUs: idx * 8)
+                store.recordFps(120)
+                _ = store.snapshot(renderUs: 200)
+            }
+            done.leave()
+        }
+        XCTAssertEqual(done.wait(timeout: .now() + 5.0), .success)
+        let snap = store.snapshot(renderUs: 200)
+        XCTAssertEqual(snap.fps, 120)
+        XCTAssertEqual(snap.renderUs, 200)
+
+        let lockSnap = lockStatsSnapshot()
+        XCTAssertEqual(lockSnap.acquired(by: .mediaReceive), [], "telemetry hot writes must acquire zero tracked locks")
+        XCTAssertEqual(lockSnap.acquired(by: .videoDecode), [], "telemetry decode writes/reads must acquire zero tracked locks")
     }
 
     private func awaitMediaHotPath(
@@ -152,14 +196,16 @@ final class ScreenLockLawTests: XCTestCase {
             let video = ScreenWire.encodeVideo(
                 ScreenVideoPacket(
                     flags: .keyframe,
+                    capture10us: 62,
                     frame: 1,
                     refFrame: 0,
                     frameBytes: UInt32(keyframe.count),
                     dataShards: UInt16(flight.plan.dataShards),
                     parityShards: 2,
                     shard: UInt16(idx),
+                    encode10us: 115,
                     sendTimeUs: 100_000,
-                    captureAgeUs: 1000,
+                    captureAgeUs: 2000,
                     payload: flight.shards[idx]
                 )
             )
@@ -180,6 +226,36 @@ final class ScreenLockLawTests: XCTestCase {
         throw XCTSkip("built without LOCK_STATS; run swift test -Xswiftc -DLOCK_STATS")
     }
     #endif
+
+    func testScreenAudioRingConcurrentWriteReadAndClearDoesNotCorruptIndices() {
+        let ring = ScreenAudioRing(capacityWindows: 8)
+        let stopFlag = AtomicBool(false)
+        let done = DispatchGroup()
+        done.enter()
+        DispatchQueue.global(qos: .userInteractive).async {
+            let chunk = [Float](repeating: 0.25, count: 480)
+            for idx in 0 ..< 1000 {
+                chunk.withUnsafeBufferPointer { ring.write($0) }
+                if idx % 25 == 0 {
+                    ring.clear()
+                }
+            }
+            stopFlag.set(true)
+            done.leave()
+        }
+        done.enter()
+        DispatchQueue.global(qos: .userInteractive).async {
+            var out = [Float](repeating: 0, count: 480)
+            while !stopFlag.get() {
+                out.withUnsafeMutableBufferPointer { buf in
+                    guard let base = buf.baseAddress else { return }
+                    ring.read(into: base, count: 480)
+                }
+            }
+            done.leave()
+        }
+        XCTAssertEqual(done.wait(timeout: .now() + 5.0), .success)
+    }
 }
 
 private final class FakeScreenAudioOutputPort: ScreenAudioOutputPort, @unchecked Sendable {

@@ -62,7 +62,7 @@ final class ScreenAudioRing: @unchecked Sendable {
         let count = source.count
         guard count > 0, let base = source.baseAddress else { return }
         let written = writePos.loadRelaxed()
-        let read = max(readPos.load(), discardBefore.load())
+        let read = readPos.load()
         let available = Int(written - read)
         guard available + count <= capacity else {
             overflowCount.fetchAddRelaxed(1)

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import AppKit
+import DishEngine
 import DishTokens
 import Observation
 import SwiftUI
@@ -24,16 +25,28 @@ func playWindowDefaultSize(availableFrame: CGRect?) -> CGSize {
     return CGSize(width: width, height: height)
 }
 
-/// Active screen pixel resolution and refresh rate for Protocol 6 `viewer` negotiation.
+/// Active screen pixel resolution, refresh rate, and HDR10/EDR capability for
+/// Protocol 6 `viewer` negotiation.
 @MainActor
-func currentDisplayMetrics() -> (width: Int, height: Int, refreshHz: Int) {
+func currentDisplayMetrics() -> ScreenDisplayMetrics {
     let screen = NSScreen.main ?? NSScreen.screens.first
     let scale = screen?.backingScaleFactor ?? 2.0
     let frame = screen?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
     let width = max(640, Int((frame.width * scale).rounded()))
     let height = max(360, Int((frame.height * scale).rounded()))
     let refreshHz = max(60, screen?.maximumFramesPerSecond ?? 60)
-    return (width, height, refreshHz)
+    let maxEdr = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0
+    let supportsHdr10 = maxEdr > 1.0
+    let maxLuminanceNits: Int? = supportsHdr10
+        ? min(10000, max(200, Int((maxEdr * 100.0).rounded())))
+        : nil
+    return ScreenDisplayMetrics(
+        width: width,
+        height: height,
+        refreshHz: refreshHz,
+        supportsHdr10: supportsHdr10,
+        maxLuminanceNits: maxLuminanceNits
+    )
 }
 
 /// Coordinates the dedicated Play `NSWindow` lifecycle, native Space fullscreen,
