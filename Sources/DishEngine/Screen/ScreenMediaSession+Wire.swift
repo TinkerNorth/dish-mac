@@ -184,7 +184,6 @@ extension ScreenMediaSession {
                 consecutiveDecodeFailures = 0
                 widthWord.store(Int64(width))
                 heightWord.store(Int64(height))
-                firstPictureFlag.set(true)
                 frameStore.markDecoded(frame: frame)
                 let outputStreamUs = outputAtUs >= createdAtUs ? (outputAtUs &- createdAtUs) : streamNowUs
                 let pipelineDelta = outputStreamUs >= completeAtUs ? (outputStreamUs &- completeAtUs) : 0
@@ -207,6 +206,9 @@ extension ScreenMediaSession {
                 }
                 recordFrameLoss(frameNumber: frame, nowUs: nowUs)
                 recordFrameRate(nowUs: nowUs)
+                // Publish `firstPictureFlag` last so readers observing `hasFirstPicture == true`
+                // are guaranteed to see the first frame's dimensions, decode time, and latency.
+                firstPictureFlag.set(true)
             case let .failed(generation):
                 guard let decoder = videoDecoder, generation == decoder.currentGeneration else { continue }
                 consecutiveDecodeFailures += 1

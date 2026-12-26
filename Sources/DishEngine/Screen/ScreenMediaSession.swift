@@ -311,6 +311,9 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     }
 
     func telemetrySnapshot(audioState: ScreenTelemetryAudioState = .noSound) -> ScreenMediaTelemetry {
+        // Acquire `firstPictureFlag` before reading frame metrics to pair with the
+        // release store at the end of `drainDecodeCompletions`.
+        let hasFirstPicture = firstPictureFlag.get()
         let rawLatency = latencyMsWord.load()
         let rawDecode = decodeTenthsMsWord.load()
         let rawRtt = rttTenthsMsWord.load()
@@ -328,7 +331,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             audioState: audioState,
             isStalled: stalledFlag.get(),
             isCaptureBlocked: captureBlockedFlag.get(),
-            hasFirstPicture: firstPictureFlag.get(),
+            hasFirstPicture: hasFirstPicture,
             acceptedDatagrams: UInt64(bitPattern: acceptedDatagramsWord.load()),
             reportsSent: UInt64(bitPattern: reportsSentWord.load())
         )
