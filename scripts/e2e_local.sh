@@ -82,7 +82,8 @@ else
     log "building satellite (${BUILD_TYPE}) in ${SATELLITE_REPO}/${SATELLITE_BUILD_DIR}"
     cmake -S "${SATELLITE_REPO}" -B "${SATELLITE_REPO}/${SATELLITE_BUILD_DIR}" \
         -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" >/dev/null
-    cmake --build "${SATELLITE_REPO}/${SATELLITE_BUILD_DIR}" --target satellite -j >/dev/null
+    NCPU="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)"
+    cmake --build "${SATELLITE_REPO}/${SATELLITE_BUILD_DIR}" --target satellite -j "${NCPU}" >/dev/null
     # The macOS target drops its bundle at the repo root (build convention).
     SATELLITE_BIN="${SATELLITE_REPO}/satellite.app/Contents/MacOS/satellite"
 fi
@@ -150,7 +151,7 @@ status=0
     DISH_E2E_REST_PORT="${REST_PORT}" \
     DISH_E2E_UDP_PORT="${UDP_PORT}" \
     DISH_E2E_ADMIN_PORT="${ADMIN_PORT}" \
-        swift test --filter IntegrationLiveSatelliteE2ETests
+        swift test --filter IntegrationLiveSatelliteE2ETests --disable-index-store
 ) || status=$?
 
 # ------------------------------------------------------------------ report

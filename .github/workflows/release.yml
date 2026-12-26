@@ -135,19 +135,34 @@ jobs:
           fi
           echo "tag $tag matches VERSION"
 
-      # The crash reporter's unused binary slices stay out of the cache: SwiftPM
-      # downloads every xcframework the sentry-cocoa package declares, three
-      # gigabytes unpacked, and the build needs only `Sentry`; a missing
-      # unused artifact is neither re-fetched nor missed.
+      # Slim SwiftPM cache: exclude stale resource bundles, unused sentry-cocoa
+      # slices, codecov, ModuleCache, index stores, and intermediate dSYMs.
       - name: Cache SwiftPM
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .build
+            !.build/**/*.bundle
+            !.build/**/*.bundle/**
+            !.build/**/codecov
+            !.build/**/codecov/**
+            !.build/**/ModuleCache
+            !.build/**/ModuleCache/**
+            !.build/**/index
+            !.build/**/index/**
+            !.build/**/*.dSYM
+            !.build/**/*.dSYM/**
             !.build/artifacts/sentry-cocoa/Sentry-*
             !.build/artifacts/sentry-cocoa/SentryObjC-*
-          key: ${{ runner.os }}-spm-${{ hashFiles('Package.swift', 'Package.resolved') }}
-          restore-keys: ${{ runner.os }}-spm-
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/ios-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/tvos-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/watchos-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/xros-*
+          key: ${{ runner.os }}-release-spm-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-release-spm-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            ${{ runner.os }}-ci-spm-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            ${{ runner.os }}-spm-deps-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}
 
       # The same script macos-ci.yml runs on every pull request: the release
       # build, the bench's smoke run, bundle.sh.
@@ -244,6 +259,9 @@ jobs:
           name: dish-mac-dsym
           path: dish-*.dSYM.zip
           if-no-files-found: error
+
+      - name: Prune SwiftPM cache bloat
+        run: scripts/prune-spm-cache.sh .build
 
   # =========================================================================
   # latest.json, the update manifest.
@@ -356,11 +374,11 @@ jobs:
       compile-generator: true
 
   # The frame path measured on the tagged commit: measurements-<tag>.md and
-  # .json ride the release beside the app. Its lock gate is reported, not
-  # enforced, until the hot path takes no lock.
+  # .json ride the release beside the app. Runs in parallel with release +
+  # harden + provenance once gates pass, since it checks out the tag directly.
   measurements:
     name: Release measurements
-    needs: [harden]
+    needs: [gates, required-secrets]
     permissions:
       contents: write
     uses: ./.github/workflows/measurements.yml
