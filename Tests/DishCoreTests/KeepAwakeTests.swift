@@ -31,6 +31,14 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertFalse(controllerActive(lastInputMs: 1000, nowMs: 2000, timeoutMs: 1000), "the window is exclusive")
         XCTAssertTrue(controllerActive(lastInputMs: 1000, nowMs: 500, timeoutMs: 1000), "a clock that steps back reads as activity")
         XCTAssertTrue(controllerActive(lastInputMs: 0, nowMs: 1_000_000, timeoutMs: 0), "a non-positive timeout never expires")
+        XCTAssertFalse(
+            controllerActive(lastInputMs: -1, nowMs: 60000, timeoutMs: 300_000),
+            "no input yet stays inactive even on fresh boot"
+        )
+        XCTAssertFalse(
+            controllerActive(lastInputMs: -1, nowMs: 0, timeoutMs: 0),
+            "no input yet stays inactive regardless of timeout"
+        )
     }
 
     func testOffNeverHolds() {

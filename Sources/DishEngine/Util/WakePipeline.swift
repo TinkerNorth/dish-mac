@@ -23,12 +23,18 @@ final class WakePipeline {
     let wake: WakeStateController
     private var activityGate: AnyCancellable?
 
-    init(hub: ConnectionHub, processor: GamepadInputProcessor, keepAwake: KeepAwakePreferenceStore, inhibitor: WakeInhibitor) {
+    init(
+        hub: ConnectionHub,
+        processor: GamepadInputProcessor,
+        keepAwake: KeepAwakePreferenceStore,
+        inhibitor: WakeInhibitor,
+        now: @escaping () -> Int64 = uptimeMs
+    ) {
         let streamingCount = Composer(hub.bindingsPublisher, hub.connectionsPublisher, initial: 0, transform: streamingSlotCount)
         let activity = ControllerActivitySource(
             lastInputMs: { Int64(processor.lastInputMs.get()) },
             timeoutMs: { Int64(keepAwake.state.idleTimeoutMinutes) * 60000 },
-            now: uptimeMs
+            now: now
         )
         let wakeState = Composer(
             streamingCount.statePublisher,
