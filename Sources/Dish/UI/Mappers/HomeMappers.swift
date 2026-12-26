@@ -15,6 +15,11 @@ struct HomeInputs {
     let pcFacts: ConnectionsFacts
     let micPermitted: Bool
     let rejected: [String: BindingTarget]
+    let screenSnapshots: [String: PcScreenSnapshot]
+    let rememberedScreenGrants: [String: RememberedScreenGrant]
+    let sessionVisiblePlayIds: Set<String>
+    let playWindowOpenConnectionId: String?
+    let heldScreenViewerTagHex: String?
 
     init(
         slots: [ControllerSlot] = [],
@@ -23,7 +28,12 @@ struct HomeInputs {
         surface: ControllerSurfaceFacts = ControllerSurfaceFacts(),
         pcFacts: ConnectionsFacts = ConnectionsFacts(),
         micPermitted: Bool = true,
-        rejected: [String: BindingTarget] = [:]
+        rejected: [String: BindingTarget] = [:],
+        screenSnapshots: [String: PcScreenSnapshot] = [:],
+        rememberedScreenGrants: [String: RememberedScreenGrant] = [:],
+        sessionVisiblePlayIds: Set<String> = [],
+        playWindowOpenConnectionId: String? = nil,
+        heldScreenViewerTagHex: String? = nil
     ) {
         self.slots = slots
         self.offlineSlots = offlineSlots
@@ -32,6 +42,11 @@ struct HomeInputs {
         self.pcFacts = pcFacts
         self.micPermitted = micPermitted
         self.rejected = rejected
+        self.screenSnapshots = screenSnapshots
+        self.rememberedScreenGrants = rememberedScreenGrants
+        self.sessionVisiblePlayIds = sessionVisiblePlayIds
+        self.playWindowOpenConnectionId = playWindowOpenConnectionId
+        self.heldScreenViewerTagHex = heldScreenViewerTagHex
     }
 
     func refusal(for slot: ControllerSlot) -> BindingTarget? {
@@ -70,6 +85,8 @@ struct TelemetryFooterState: Equatable {
 }
 
 struct HomePageState: Equatable {
+    let playSectionTitle: String
+    let playCards: [HomePlayCardModel]
     let bindingsSectionTitle: String
     let addBindingTitle: String?
     let controllersTitle: String
@@ -111,6 +128,7 @@ func unbindDialogTitle(_ unbind: UnbindConfirmation?) -> String {
 
 func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
     PerfSignposts.withInterval("Mapper.HomePage") {
+        let playCards = homePlayCardsForInputs(inputs, words: words)
         let slots = inputs.slots + inputs.offlineSlots
         let bound = slots.filter { $0.boundConnectionId != nil || inputs.refusal(for: $0) != nil }
         let bindings = bound.map { homeBindingCard($0, inputs: inputs, words: words) }
@@ -119,7 +137,7 @@ func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
             .sorted { $0.isConnected && !$1.isConnected }
             .map { controllerHardwareCard($0, surface: inputs.surface, words: words) }
         let available = homeConnections(inputs, bindings: bindings, words: words)
-        let isEmpty = bindings.isEmpty && controllers.isEmpty && available.isEmpty
+        let isEmpty = playCards.isEmpty && bindings.isEmpty && controllers.isEmpty && available.isEmpty
         let forget = forgetDialog(
             inputs.pcFacts.pendingForget,
             connections: inputs.connections,
@@ -127,7 +145,14 @@ func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
             remembered: inputs.pcFacts.rememberedPads,
             words: words
         )
+        let emptyBinding = HomeEmptyVisual(
+            title: words.noActiveBindings,
+            hint: words.connectControllerToPcToStart,
+            action: words.addABinding
+        )
         return HomePageState(
+            playSectionTitle: words.play,
+            playCards: playCards,
             bindingsSectionTitle: words.activeBindings,
             addBindingTitle: isEmpty ? nil : words.addABinding,
             controllersTitle: words.availableControllers,
@@ -136,14 +161,23 @@ func homePageState(_ inputs: HomeInputs, words: L10n = .app) -> HomePageState {
             connections: available,
             forget: forget,
             bindings: bindings,
-            emptyBinding: HomeEmptyVisual(
-                title: words.noActiveBindings,
-                hint: words.connectControllerToPcToStart,
-                action: words.addABinding
-            ),
+            emptyBinding: emptyBinding,
             footer: telemetryFooter(inputs.surface.telemetry, words: words)
         )
     }
+}
+
+private func homePlayCardsForInputs(_ inputs: HomeInputs, words: L10n) -> [HomePlayCardModel] {
+    homePlayCards(
+        connections: inputs.connections,
+        snapshots: inputs.screenSnapshots,
+        rememberedGrants: inputs.rememberedScreenGrants,
+        sessionVisiblePlayIds: inputs.sessionVisiblePlayIds,
+        playWindowOpenConnectionId: inputs.playWindowOpenConnectionId,
+        heldViewerTagHex: inputs.heldScreenViewerTagHex,
+        pairingInFlight: inputs.pcFacts.pairingInFlight,
+        words: words
+    )
 }
 
 private func homeConnections(_ inputs: HomeInputs, bindings: [HomeBindingCardModel], words: L10n) -> [HomePcCardModel] {

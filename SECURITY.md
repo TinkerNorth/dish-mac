@@ -54,12 +54,13 @@ In scope:
 
 - All the repos above.
 - Release artifacts attached to GitHub Releases for any of the repos above.
-- The wire protocol (protocol 5, which every client here offers — the single source of truth is
+- The wire protocol (protocol 6, which every client here offers — the single source of truth is
   [`satellite/docs/contract.md`](https://github.com/TinkerNorth/satellite/blob/main/docs/contract.md)):
   the HTTPS `:9443` control plane (TOFU-pinned self-signed TLS, HMAC
-  proof-of-key headers, declarative session PUT) and the UDP `:9876` data
+  proof-of-key headers, declarative session PUT), the UDP `:9876` data
   plane (ChaCha20-Poly1305-IETF under per-session HKDF keys, per-direction
-  counters, replay guard).
+  counters, replay guard), and the UDP `:9880` media lane (AES-256-GCM or
+  ChaCha20-Poly1305-IETF under per-stream HKDF keys with client and host salts).
 - The pairing flow (PIN paths A/B on `:9443`) + the loopback-only admin
   HTTP/SSE web UI exposed by `satellite`.
 

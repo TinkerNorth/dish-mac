@@ -31,6 +31,11 @@ enum CardCommandKind: Hashable, Sendable {
     case updateDish
     case disconnect
     case forget
+    // Play card & screen actions (D-91, D-94)
+    case showHere
+    case soundHere
+    case soundWithScreen
+    case stopScreen
 }
 
 struct CardCommandItem: Equatable, Identifiable {
@@ -202,6 +207,59 @@ func pcCardCommandGroups(_ spec: PcCardCommandSpec, words: L10n = .app) -> [Card
     return groups
 }
 
+/// Pure Play-card command inputs for D-49 / D-50 / D-52 / D-91 / D-94 (`A1`–`A34`).
+struct PlayCardCommandSpec: Equatable {
+    let pcFix: PcCardCommandSpec.PrimaryAction?
+    let canShowHere: Bool
+    let canSoundHere: Bool
+    let canSoundWithScreen: Bool
+    let canStop: Bool
+    let canCloseApp: Bool
+
+    init(
+        pcFix: PcCardCommandSpec.PrimaryAction? = nil,
+        canShowHere: Bool = false,
+        canSoundHere: Bool = false,
+        canSoundWithScreen: Bool = false,
+        canStop: Bool = false,
+        canCloseApp: Bool = false
+    ) {
+        self.pcFix = pcFix
+        self.canShowHere = canShowHere
+        self.canSoundHere = canSoundHere
+        self.canSoundWithScreen = canSoundWithScreen
+        self.canStop = canStop
+        self.canCloseApp = canCloseApp
+    }
+}
+
+/// Builds the exact D-49 / D-61 / D-91 command groups for a Play card (`A1`–`A34`).
+func playCardCommandGroups(_ spec: PlayCardCommandSpec, words: L10n = .app) -> [CardCommandGroup] {
+    var groups: [CardCommandGroup] = [
+        CardCommandGroup(id: 0, items: [CardCommandItem(kind: .open, title: words.openMenu)])
+    ]
+    var middle: [CardCommandItem] = []
+    if let fix = spec.pcFix {
+        middle.append(pcPrimaryItem(fix, words: words))
+    }
+    if spec.canShowHere {
+        middle.append(CardCommandItem(kind: .showHere, title: words.showHereMenu))
+    }
+    if spec.canSoundHere {
+        middle.append(CardCommandItem(kind: .soundHere, title: words.soundHereMenu))
+    }
+    if spec.canSoundWithScreen {
+        middle.append(CardCommandItem(kind: .soundWithScreen, title: words.soundWithTheScreenMenu))
+    }
+    if !middle.isEmpty {
+        groups.append(CardCommandGroup(id: 1, items: middle))
+    }
+    if spec.canStop {
+        groups.append(CardCommandGroup(id: 2, items: [CardCommandItem(kind: .stopScreen, title: words.stopWord)]))
+    }
+    return groups
+}
+
 /// VoiceOver Actions list (D-52): every command after Open, in exact menu order.
 func accessibilityCardCommands(from groups: [CardCommandGroup]) -> [CardCommandItem] {
     groups.flatMap(\.items).filter { $0.kind != .open }
@@ -245,6 +303,7 @@ struct FocusedCardTarget {
         case binding
         case controller
         case pc
+        case play
     }
 
     let id: String

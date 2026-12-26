@@ -76,6 +76,16 @@ final class AppKitLifecycleTests: XCTestCase {
         XCTAssertEqual(didBecomeActive(), 1)
     }
 
+    func testDidResignActiveNotificationFiresFromApplicationsCenter() {
+        let application = NotificationCenter()
+        let signals = appKitLifecycleSignals(workspace: workspace, application: application)
+        let didResignActive = count(signals.didResignActive)
+        workspace.post(name: NSApplication.didResignActiveNotification, object: nil)
+        XCTAssertEqual(didResignActive(), 0, "workspace never posts app deactivation")
+        application.post(name: NSApplication.didResignActiveNotification, object: nil)
+        XCTAssertEqual(didResignActive(), 1)
+    }
+
     @MainActor
     func testDidMiniaturizeSkipsWhenAnotherMainWindowRemainsVisible() {
         @MainActor

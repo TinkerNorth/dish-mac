@@ -237,7 +237,7 @@ public enum SessionCrypto {
 // MARK: - Module-internal hex (the app target keeps its own Util/Hex)
 
 /// Lowercase hex encoding of raw bytes.
-func hexEncodeLower(_ bytes: some Sequence<UInt8>) -> String {
+public func hexEncodeLower(_ bytes: some Sequence<UInt8>) -> String {
     let digits = Array("0123456789abcdef")
     var out = ""
     for byte in bytes {

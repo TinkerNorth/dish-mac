@@ -385,50 +385,6 @@ private func keepAwakeSummary(_ reach: KeepAwakeReach, words: L10n) -> String {
     }
 }
 
-/// Pure Dock icon menu state (`applicationDockMenu`).
-struct DockMenuReconnectItem: Equatable, Identifiable {
-    let id: String
-    let title: String
-}
-
-struct DockMenuState: Equatable {
-    let statusSummary: String
-    let troubledReconnects: [DockMenuReconnectItem]
-    let stopStreamingTitle: String?
-    let micToggleTitle: String?
-    let showDishTitle: String
-    let scanAgainTitle: String
-    let scanEnabled: Bool
-}
-
-func dockMenuState(
-    connections: [ConnectionSummary],
-    slots: [ControllerSlot],
-    mic: MicIndicatorState = .hidden,
-    isScanning: Bool = false,
-    canScan: Bool = true,
-    words: L10n = .app
-) -> DockMenuState {
-    let sorted = activeSessions(connections: connections, slots: slots).sorted(by: worstSessionFirst)
-    let troubled = sorted
-        .filter { $0.live == .unstable || $0.live == .connecting }
-        .map { DockMenuReconnectItem(id: $0.id, title: words.reconnectPcMenu(connectionTitle($0))) }
-    let micTitle: String? = switch mic {
-    case .hidden: nil
-    case .live: words.muteMicrophoneMenu
-    case .muted: words.unmuteMicrophoneMenu
-    }
-    return DockMenuState(
-        statusSummary: dashboardStatusText(connections, words: words),
-        troubledReconnects: troubled,
-        stopStreamingTitle: sorted.isEmpty ? nil : words.stopStreaming,
-        micToggleTitle: micTitle,
-        showDishTitle: words.showDish,
-        scanAgainTitle: words.scanAgainMenu,
-        scanEnabled: canScan && !isScanning
-    )
-}
-
 func sessionStatusLabel(_ live: LinkState, words: L10n) -> String {
     switch live {
     case .unstable: words.stoppedResponding

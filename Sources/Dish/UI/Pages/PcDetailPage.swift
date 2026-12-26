@@ -16,6 +16,7 @@ struct PcDetailPage: View {
     @Environment(\.pasteboard) private var pasteboard
 
     let connectionId: String
+    var scrollToScreen = false
 
     @State private var showingForget = false
     @State private var editingAddress = false
@@ -27,7 +28,11 @@ struct PcDetailPage: View {
                 connectionId: connectionId,
                 connections: model.connections + model.discoveredConnections,
                 slots: model.slots,
-                connectionsFacts: model.connectionsFacts
+                connectionsFacts: model.connectionsFacts,
+                screenSnapshots: model.screenSnapshots,
+                rememberedScreenGrants: model.rememberedScreenGrants,
+                playWindowOpenConnectionId: model.playWindowOpenConnectionId,
+                heldScreenViewerTagHex: model.heldScreenViewerTagHex
             ),
             words: words
         )
@@ -62,43 +67,77 @@ struct PcDetailPage: View {
     }
 
     private func scrollContent(_ detail: PcDetailLoadedState) -> some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
-                PcDetailOverviewCard(
-                    detail: detail,
-                    editingAddress: $editingAddress,
-                    copyAddress: copyAddress,
-                    submitEditAddress: { isMoonlight, address, udpPort in
-                        await submitAddress(detail, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
-                    }
-                )
-                if detail.isLive {
-                    PcDetailTelemetryLeaf(connectionId: detail.id, isMoonlight: detail.isMoonlight)
-                }
-                PcDetailSlotsCard(
-                    detail: detail,
-                    openBinding: { slotId in
-                        navigation.send(.push(.editBinding(slotId: slotId, preselectedConnectionId: nil)))
-                    },
-                    bindController: { slotId in
-                        navigation.send(.push(.editBinding(slotId: slotId, preselectedConnectionId: detail.id)))
-                    },
-                    openSetup: { navigation.send(.openSetup(seedSlotId: nil)) }
-                )
-                PcDetailCapabilitiesCard(capabilities: detail.capabilities)
-                if let picker = detail.appPicker {
-                    moonlightAppCard(picker, hostId: detail.id)
-                }
-                PcDetailActionsBar(
-                    detail: detail,
-                    onPrimary: { runPrimary(detail) },
-                    onDisconnect: { model.disconnect(detail.id) },
-                    onForget: { showingForget = true }
-                )
+        ScrollViewReader { proxy in
+            ScrollView {
+                scrollStack(detail)
+                    .dishReadingColumn()
+                    .padding(.bottom, DishSize.floatingClearance)
             }
-            .dishReadingColumn()
-            .padding(.bottom, DishSize.floatingClearance)
+            .onAppear {
+                if scrollToScreen {
+                    proxy.scrollTo("screen-and-sound", anchor: .top)
+                }
+            }
+            .onDisappear {
+                model.cancelPendingPlayTilePress()
+            }
         }
+    }
+
+    private func scrollStack(_ detail: PcDetailLoadedState) -> some View {
+        LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+            PcDetailOverviewCard(
+                detail: detail,
+                editingAddress: $editingAddress,
+                copyAddress: copyAddress,
+                submitEditAddress: { isMoonlight, address, udpPort in
+                    await submitAddress(detail, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                }
+            )
+            if detail.isLive {
+                PcDetailTelemetryLeaf(connectionId: detail.id, isMoonlight: detail.isMoonlight)
+            }
+            if let screen = detail.screen {
+                screenSectionView(detail, screen: screen)
+                    .id("screen-and-sound")
+            }
+            PcDetailSlotsCard(
+                detail: detail,
+                openBinding: { navigation.send(.push(.editBinding(slotId: $0, preselectedConnectionId: nil))) },
+                bindController: { navigation.send(.push(.editBinding(slotId: $0, preselectedConnectionId: detail.id))) },
+                openSetup: { navigation.send(.openSetup(seedSlotId: nil)) }
+            )
+            PcDetailCapabilitiesCard(capabilities: detail.capabilities)
+            if let picker = detail.appPicker {
+                moonlightAppCard(picker, hostId: detail.id)
+            }
+            PcDetailActionsBar(
+                detail: detail,
+                onPrimary: { runPrimary(detail) },
+                onDisconnect: { model.disconnect(detail.id) },
+                onForget: { showingForget = true }
+            )
+        }
+    }
+
+    private func screenSectionView(_ detail: PcDetailLoadedState, screen: PcDetailScreenState) -> some View {
+        PcDetailScreenSection(
+            connectionId: detail.id,
+            screen: screen,
+            onPlayApp: { model.playApp(connectionId: detail.id, appId: $0) },
+            onCloseApp: { appId, appName in
+                model.closeScreenApp(connectionId: detail.id, appId: appId, appName: appName)
+            },
+            onShowOff: { model.stopScreen(connectionId: detail.id, alsoStopSoundHere: false) },
+            onShowHere: { model.showScreenHere(connectionId: detail.id) },
+            onShowCast: { model.showScreenOnCast(connectionId: detail.id, targetId: $0) },
+            onSoundWithScreen: { model.setScreenSoundWithScreen(connectionId: detail.id) },
+            onSoundHere: { model.setScreenSoundHere(connectionId: detail.id) },
+            onSoundOff: { model.setScreenSoundOff(connectionId: detail.id) },
+            onTargetsPollingChanged: { polling in
+                model.setScreenTargetsPolling(connectionId: polling ? detail.id : nil)
+            }
+        )
     }
 
     private func submitAddress(

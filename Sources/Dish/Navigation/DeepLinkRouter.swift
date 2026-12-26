@@ -136,7 +136,7 @@ func resolveDeepLinkRequest(
             return ResolvedDeepLink(request: request, notice: nil)
         }
         return ResolvedDeepLink(request: .showDestination(.home), notice: .controllerNotFound)
-    case let .showPage(.pcDetail(connectionId)):
+    case let .showPage(.pcDetail(connectionId, _)):
         if knownConnectionIds.contains(connectionId) {
             return ResolvedDeepLink(request: request, notice: nil)
         }

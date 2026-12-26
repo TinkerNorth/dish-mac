@@ -167,6 +167,10 @@ package final class WifiConnectionManager {
     /// Per-connection reconnect throttle on the backoff curve.
     var retry: [String: RetryState] = [:]
     var retryTasks: [String: Task<Void, Never>] = [:]
+    /// PCs the user explicitly disconnected during this run of Dish. Kept in
+    /// memory only so automatic reconnect sweeps (wake, foreground, network
+    /// recovery) leave them alone until the user asks to connect or Dish restarts.
+    var userDisconnectedIds: Set<String> = []
     /// Per-satellite client catalog, fetched at session open.
     var catalogs: [String: CatalogDTO] = [:]
     /// Per-satellite capabilities probe, fetched at session open.
@@ -338,6 +342,7 @@ package final class WifiConnectionManager {
     func connect(to server: DiscoveredServer, intent: ConnectIntent = .userInitiated) {
         let id = WifiConnection.idFor(server)
         if intent == .userInitiated {
+            userDisconnectedIds.remove(id)
             clearRetry(id)
         }
         if let existing = connections[id], existing.hasSession {
@@ -378,9 +383,19 @@ package final class WifiConnectionManager {
         let connectionId: String
     }
 
-    /// Graceful close: `DELETE /api/connections/{id}`. The row and the key
-    /// survive, and no scheduled retry resurrects a session the user closed.
+    /// Graceful close requested by the user: `DELETE /api/connections/{id}`.
+    /// The row and the key survive, no scheduled retry resurrects the session,
+    /// and automatic reconnect sweeps leave this PC alone until the user asks
+    /// to connect again or Dish restarts.
     func disconnect(id: String) {
+        userDisconnectedIds.insert(id)
+        guard let close = closeLocally(id) else { return }
+        Task { await closeRemotely(close) }
+    }
+
+    /// Graceful close for system sleep: closes the remote session without
+    /// marking the PC user-disconnected so wake reopens it cleanly.
+    func closeForSleep(id: String) {
         guard let close = closeLocally(id) else { return }
         Task { await closeRemotely(close) }
     }
@@ -418,11 +433,12 @@ package final class WifiConnectionManager {
     /// Forget self-unpairs server-side (`DELETE /api/pair`) and closes the
     /// session before the key is dropped, because both proofs need the key;
     /// the row, the pin, the catalog and every retry marker go at once.
-    func forget(id: String) {
+    func forget(id: String, stopScreenDelta: ScreenWriteDelta? = nil) {
         let endpoint = rememberedEndpoint(id)
         dropPairing(id)
         let close = closeLocally(id)
         store.forget(id)
+        store.forgetScreenGrant(for: id)
         connections.removeValue(forKey: id)
         perConnCancellables.removeValue(forKey: id)
         catalogs.removeValue(forKey: id)
@@ -432,8 +448,9 @@ package final class WifiConnectionManager {
         applyAnswers.clearConnection(id)
         clearStale(id)
         clearRetry(id)
+        userDisconnectedIds.remove(id)
         recomputeAnyRegistering()
-        Task { await signOff(id, endpoint: endpoint, close: close) }
+        Task { await signOff(id, endpoint: endpoint, close: close, stopScreenDelta: stopScreenDelta) }
     }
 
     /// Removes a pooled connection entry and its subscriptions without unpairing or forgetting keys.
@@ -449,34 +466,5 @@ package final class WifiConnectionManager {
     struct SatelliteEndpoint {
         let ip: String
         let httpPort: Int
-    }
-}
-
-extension WifiConnectionManager {
-
-    /// The key is read once for both proofs, and dropped once they are made.
-    func signOff(_ id: String, endpoint: SatelliteEndpoint?, close: SessionClose?) async {
-        let proof = await proofFor(id)
-        selfUnpair(endpoint, proof: proof)
-        if let close {
-            sendClose(close, proof: proof)
-        }
-        store.forgetKey(for: id)
-    }
-
-    func selfUnpair(_ endpoint: SatelliteEndpoint?, proof: String) {
-        guard let endpoint, !proof.isEmpty else { return }
-        let did = deviceId
-        let http = http
-        Task.detached(priority: .utility) {
-            await http.unpair(ip: endpoint.ip, port: endpoint.httpPort, deviceId: did, hmacProof: proof)
-        }
-    }
-
-    func rememberedEndpoint(_ id: String) -> SatelliteEndpoint? {
-        if let pooled = connections[id] {
-            return SatelliteEndpoint(ip: pooled.server.ip, httpPort: pooled.server.httpPort)
-        }
-        return store.remembered().first { $0.id == id }.map { SatelliteEndpoint(ip: $0.ip, httpPort: $0.httpPort) }
     }
 }

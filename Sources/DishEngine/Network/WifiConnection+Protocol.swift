@@ -33,6 +33,115 @@ extension WifiConnection {
         }
     }
 
+    /// Ask for `hostFeatures.screen` ONLY while the host's capabilities say
+    /// `host.screen.supported` and this connection offers protocol 6+.
+    var wantsScreen: Bool {
+        screenAccess.hostScreenSupported && ProtocolConstants.settledSpeaksV6(offeredProtocolVersion)
+    }
+
+    func setScreenCapabilities(
+        hostScreenPresent: Bool,
+        hostScreenSupported: Bool,
+        hostScreenAvailable: Bool,
+        hostSoundSupported: Bool,
+        hostSoundAvailable: Bool
+    ) {
+        var next = screenAccess
+        next.hostScreenPresent = hostScreenPresent
+        next.hostScreenSupported = hostScreenSupported
+        next.hostScreenAvailable = hostScreenAvailable
+        next.hostSoundSupported = hostSoundSupported
+        next.hostSoundAvailable = hostSoundAvailable
+        if next != screenAccess {
+            screenAccess = next
+        }
+    }
+
+    func setScreenGrant(_ grant: HostFeatureGrant, present: Bool) {
+        guard present else { return }
+        var next = screenAccess
+        next.screenGranted = grant.granted
+        next.screenDenyReason = grant.granted ? nil : grant.reason
+        let changed = next != screenAccess
+        if changed {
+            screenAccess = next
+        }
+        clientRef.get()?.setScreenHeartbeatState(granted: next.screenGranted, epoch: lastScreenEpoch)
+        if changed {
+            onScreenGrantChanged?()
+        }
+    }
+
+    func setLastScreenEpoch(_ epoch: UInt32) {
+        lastScreenEpoch = epoch
+        clientRef.get()?.setScreenHeartbeatState(granted: screenAccess.screenGranted, epoch: epoch)
+    }
+
+    // MARK: - Alive poll
+
+    @discardableResult
+    func aliveTick() -> TickOutcome {
+        guard let live = clientRef.get() else {
+            hooks.onDead()
+            return .sessionEnded
+        }
+        tickSnapshotsAndRekey(live)
+        let closeReason = live.sessionCloseReason.get()
+        if closeReason >= 0 {
+            hooks.onClose(UInt8(truncatingIfNeeded: closeReason))
+            return .sessionEnded
+        }
+        guard live.connectionAlive.get() else {
+            hooks.onDead()
+            return .sessionEnded
+        }
+        let faltering = live.missedAcks.get() >= ProtocolConstants.heartbeatMissNotResponding
+        let want: SessionState = faltering ? .faltering : .live
+        if state != want, hasLiveSession {
+            state = want
+        }
+        let snapshot = live.latencySnapshot()
+        publishLatencySample(p50OneWayMs: snapshot.p50OneWayMs, samples: snapshot.samples)
+        if !reconcileInFlight, let ack = lastHeartbeatAck,
+           reconcileNeeded(
+               serverEpoch: Int(ack.epoch),
+               serverBitmap: Int(ack.bitmap),
+               lastAppliedEpoch: lastAppliedEpoch,
+               expectedBitmap: expectedBitmap(slotTable.appliedSlots())
+           )
+        {
+            hooks.reconcile()
+        }
+        return .running
+    }
+
+    func publishLatencySample(p50OneWayMs: Double?, samples: Int) {
+        let rounded = p50OneWayMs.map { ($0 * 10).rounded() / 10 }
+        latencySamples = samples
+        if rounded != latencyOneWayMs {
+            latencyOneWayMs = rounded
+            telemetryChanged.send()
+        }
+    }
+
+    private func tickSnapshotsAndRekey(_ live: SatelliteClient) {
+        let ack = live.heartbeatAckSnapshot()
+        lastHeartbeatAck = ack
+        refreshBackendUnavailable()
+        let nextOther = ack?.otherSlots ?? 0
+        if nextOther != otherSlots {
+            otherSlots = nextOther
+        }
+        let needsRekey = counterNeedsRepush(live.sendCounter)
+        if needsRekey, !rekeyRequested {
+            rekeyRequested = true
+            onRekeyNeeded?()
+        }
+        if !needsRekey {
+            rekeyRequested = false
+        }
+    }
+
     func setMaxControllers(_ count: Int) {
         let clamped = min(max(count, 1), ProtocolConstants.maxControllersPerConnection)
         if maxControllers != clamped {

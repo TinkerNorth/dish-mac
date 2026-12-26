@@ -39,10 +39,14 @@ extension WifiConnectionManager {
     // MARK: - Reconnect sweeps
 
     /// Reconnect every remembered satellite that is resting and whose retry
-    /// is due. Silent by intent.
+    /// is due, skipping PCs the user explicitly disconnected this run or whose
+    /// session was replaced. Silent by intent.
     func autoReconnectAll() {
         let now = Self.nowMs()
         for remembered in store.remembered() where isResting(remembered.id) {
+            if userDisconnectedIds.contains(remembered.id) {
+                continue
+            }
             if let throttle = retry[remembered.id], throttle.suppressed || now < throttle.nextRetryAtMs {
                 continue
             }
@@ -62,7 +66,7 @@ extension WifiConnectionManager {
     func closeSessionsForSleep() {
         let open = connections.values.filter(\.hasSession).map(\.id)
         for id in open.sorted() {
-            disconnect(id: id)
+            closeForSleep(id: id)
         }
     }
 

@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// VideoToolbox H.264 / HEVC decoder for the protocol-6 media lane:
+// RealTime hardware-preferred decode with automatic Apple software fallback
+// (covering Apple Silicon, Intel/AMD Macs, and VMs), zero-copy IOSurface-backed
+// NV12 (`kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange`) output into
+// `ScreenFrameMailbox`, and lock-free completion reporting.
+
+import CoreMedia
+import CoreVideo
+import DishCore
+import Foundation
+import VideoToolbox
+
+private struct FrameDecodeMetadata: Sendable {
+    let frameNumber: UInt32
+    let completeAtUs: UInt64
+    let sendTimeUs: UInt32
+    let captureAgeUs: UInt32
+    let generation: Int64
+}
+
+/// Decodes Annex B H.264 / HEVC frames on `ThreadRole.videoDecode`, delivering
+/// `IOSurface`-backed NV12 `CVPixelBuffer`s directly to `ScreenFrameMailbox`.
+final class VideoToolboxDecoder: @unchecked Sendable {
+
+    private let codec: ScreenVideoCodec
+    private let frameMailbox: ScreenFrameMailbox
+    private let completions: DecodeCompletionRing
+    private let onEventReady: @Sendable () -> Void
+    private let decodeQueue = ThreadRole.videoDecode.queue(label: "dish.screen.videoDecode", qos: .userInteractive)
+    private let decodeQueueKey = DispatchSpecificKey<UInt8>()
+    private let generationWord = AtomicWord.allocate(0)
+    private let hardwareWord = AtomicBool(false)
+
+    // Owned exclusively by `decodeQueue`.
+    private var formatDescription: CMVideoFormatDescription?
+    private var session: VTDecompressionSession?
+    private var cachedVps: [[UInt8]] = []
+    private var cachedSps: [[UInt8]] = []
+    private var cachedPps: [[UInt8]] = []
+    private var invalidated = false
+
+    init(
+        codec: ScreenVideoCodec,
+        frameMailbox: ScreenFrameMailbox,
+        completions: DecodeCompletionRing,
+        onEventReady: @escaping @Sendable () -> Void
+    ) {
+        self.codec = codec
+        self.frameMailbox = frameMailbox
+        self.completions = completions
+        self.onEventReady = onEventReady
+        decodeQueue.setSpecific(key: decodeQueueKey, value: 1)
+    }
+
+    deinit {
+        invalidate()
+        generationWord.deallocate()
+    }
+
+    /// True when the active `VTDecompressionSession` engaged hardware decode.
+    var isHardwareAccelerated: Bool {
+        hardwareWord.get()
+    }
+
+    /// Current decoder session generation (bumped on every `reset()` / `invalidate()`).
+    var currentGeneration: Int64 {
+        generationWord.load()
+    }
+
+    /// Submit one complete Annex B frame for asynchronous decode.
+    func submit(
+        frameNumber: UInt32,
+        bytes: [UInt8],
+        completeAtUs: UInt64,
+        sendTimeUs: UInt32 = 0,
+        captureAgeUs: UInt32 = 0
+    ) {
+        let meta = FrameDecodeMetadata(
+            frameNumber: frameNumber,
+            completeAtUs: completeAtUs,
+            sendTimeUs: sendTimeUs,
+            captureAgeUs: captureAgeUs,
+            generation: generationWord.load()
+        )
+        decodeQueue.async { [weak self] in
+            self?.decodeOnQueue(bytes: bytes, metadata: meta)
+        }
+    }
+
+    /// Reset the decoder session (e.g. after a 2 s stall per contract Rule 7 or
+    /// decode error) so the next keyframe builds a clean session.
+    func reset() {
+        _ = generationWord.fetchAdd(1)
+        decodeQueue.async { [weak self] in
+            self?.teardownSessionOnQueue()
+        }
+    }
+
+    /// Permanently invalidate the decoder and drop any pending callbacks.
+    func invalidate() {
+        _ = generationWord.fetchAdd(1)
+        let cleanup = {
+            self.invalidated = true
+            self.teardownSessionOnQueue()
+        }
+        if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
+            cleanup()
+        } else {
+            decodeQueue.sync(execute: cleanup)
+        }
+    }
+
+    // MARK: - Decode queue
+
+    private func decodeOnQueue(bytes: [UInt8], metadata: FrameDecodeMetadata) {
+        guard !invalidated, metadata.generation == generationWord.load() else { return }
+        let parsed = AnnexBParser.parse(bytes, codec: codec)
+        updateParameterSets(from: parsed)
+
+        guard let format = formatDescription, let session = ensureSession(for: format) else {
+            // Parameter sets not yet received (non-keyframe before first keyframe).
+            if !parsed.vclNals.isEmpty {
+                emitFailure(generation: metadata.generation)
+            }
+            return
+        }
+
+        guard let sampleBuffer = AnnexBParser.makeSampleBuffer(
+            from: bytes,
+            vclNals: parsed.vclNals,
+            format: format,
+            frameNumber: metadata.frameNumber
+        ) else {
+            emitFailure(generation: metadata.generation)
+            return
+        }
+
+        var infoFlags = VTDecodeInfoFlags()
+        let decodeFlags: VTDecodeFrameFlags = [._EnableAsynchronousDecompression]
+        let status = VTDecompressionSessionDecodeFrame(
+            session,
+            sampleBuffer: sampleBuffer,
+            flags: decodeFlags,
+            infoFlagsOut: &infoFlags
+        ) { [weak self] outputStatus, flags, imageBuffer, _, _ in
+            self?.handleOutput(
+                metadata: metadata,
+                status: outputStatus,
+                infoFlags: flags,
+                imageBuffer: imageBuffer
+            )
+        }
+        if status != noErr {
+            teardownSessionOnQueue()
+            emitFailure(generation: metadata.generation)
+        }
+    }
+
+    private func updateParameterSets(from parsed: ParsedAnnexBFrame) {
+        switch codec {
+        case .h264:
+            guard parsed.hasH264ParameterSets else { return }
+            let changed = parsed.sps != cachedSps || parsed.pps != cachedPps
+            guard changed || formatDescription == nil,
+                  let format = AnnexBParser.makeH264FormatDescription(sps: parsed.sps, pps: parsed.pps) else { return }
+            cachedSps = parsed.sps
+            cachedPps = parsed.pps
+            applyNewFormatDescription(format)
+        case .hevc:
+            guard parsed.hasHevcParameterSets else { return }
+            let changed = parsed.vps != cachedVps || parsed.sps != cachedSps || parsed.pps != cachedPps
+            guard changed || formatDescription == nil, let format = AnnexBParser.makeHevcFormatDescription(
+                vps: parsed.vps,
+                sps: parsed.sps,
+                pps: parsed.pps
+            ) else { return }
+            cachedVps = parsed.vps
+            cachedSps = parsed.sps
+            cachedPps = parsed.pps
+            applyNewFormatDescription(format)
+        }
+    }
+
+    private func applyNewFormatDescription(_ format: CMVideoFormatDescription) {
+        if let current = session, VTDecompressionSessionCanAcceptFormatDescription(current, formatDescription: format) {
+            formatDescription = format
+            return
+        }
+        teardownSessionOnQueue()
+        formatDescription = format
+    }
+
+    private func ensureSession(for format: CMVideoFormatDescription) -> VTDecompressionSession? {
+        if let existing = session {
+            return existing
+        }
+        if let hwSession = createSession(format: format, enableHardware: true) {
+            session = hwSession
+            hardwareWord.set(readHardwareActive(hwSession))
+            return hwSession
+        }
+        if let swSession = createSession(format: format, enableHardware: false) {
+            session = swSession
+            hardwareWord.set(false)
+            return swSession
+        }
+        return nil
+    }
+
+    private func createSession(format: CMVideoFormatDescription, enableHardware: Bool) -> VTDecompressionSession? {
+        let decoderSpec: [CFString: Any] = [
+            kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder: enableHardware,
+            kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder: false
+        ]
+        let imageBufferAttrs: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferMetalCompatibilityKey: true,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any]
+        ]
+        var created: VTDecompressionSession?
+        let status = VTDecompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            formatDescription: format,
+            decoderSpecification: decoderSpec as CFDictionary,
+            imageBufferAttributes: imageBufferAttrs as CFDictionary,
+            outputCallback: nil,
+            decompressionSessionOut: &created
+        )
+        guard status == noErr, let created else { return nil }
+        VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+        VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_MaximizePowerEfficiency, value: kCFBooleanFalse)
+        return created
+    }
+
+    private func readHardwareActive(_ session: VTDecompressionSession) -> Bool {
+        var rawPtr: UnsafeMutableRawPointer?
+        let status = VTSessionCopyProperty(
+            session,
+            key: kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder,
+            allocator: kCFAllocatorDefault,
+            valueOut: &rawPtr
+        )
+        guard status == noErr, let rawPtr else { return false }
+        let cfValue = Unmanaged<CFTypeRef>.fromOpaque(rawPtr).takeRetainedValue()
+        return CFEqual(cfValue, kCFBooleanTrue)
+    }
+
+    private func teardownSessionOnQueue() {
+        if let existing = session {
+            VTDecompressionSessionWaitForAsynchronousFrames(existing)
+            VTDecompressionSessionInvalidate(existing)
+            session = nil
+        }
+        formatDescription = nil
+        cachedVps.removeAll(keepingCapacity: false)
+        cachedSps.removeAll(keepingCapacity: false)
+        cachedPps.removeAll(keepingCapacity: false)
+        hardwareWord.set(false)
+    }
+
+    private func emitFailure(generation: Int64) {
+        completions.push(.failed(generation: generation))
+        onEventReady()
+    }
+
+    private func handleOutput(
+        metadata: FrameDecodeMetadata,
+        status: OSStatus,
+        infoFlags: VTDecodeInfoFlags,
+        imageBuffer: CVImageBuffer?
+    ) {
+        guard metadata.generation == generationWord.load() else { return }
+        guard status == noErr, !infoFlags.contains(.frameDropped), let pixelBuffer = imageBuffer else {
+            emitFailure(generation: metadata.generation)
+            return
+        }
+        let nowUs = MediaUdpSocket.monotonicNowUs()
+        let decoded = ScreenDecodedFrame(
+            pixelBuffer: pixelBuffer,
+            frameNumber: metadata.frameNumber,
+            deliveredAtUs: nowUs
+        )
+        frameMailbox.publish(decoded)
+        completions.push(
+            .decoded(
+                frame: metadata.frameNumber,
+                completeAtUs: metadata.completeAtUs,
+                outputAtUs: nowUs,
+                sendTimeUs: metadata.sendTimeUs,
+                captureAgeUs: metadata.captureAgeUs,
+                width: decoded.width,
+                height: decoded.height
+            )
+        )
+        onEventReady()
+    }
+}

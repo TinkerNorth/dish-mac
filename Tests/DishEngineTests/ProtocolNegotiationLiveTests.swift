@@ -103,11 +103,11 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
 
     // MARK: - Settlement keys the frames and the chip
 
-    func testAVersionFiveSatelliteSettlesCurrentAndStreamsThePointerFrame() async throws {
+    func testAVersionSixSatelliteSettlesCurrentAndStreamsThePointerFrame() async throws {
         prePair()
         let conn = try await connectAndAwaitLive()
         XCTAssertEqual(offers, [ProtocolConstants.protocolVersion])
-        XCTAssertEqual(conn.settledProtocolVersion, 5)
+        XCTAssertEqual(conn.settledProtocolVersion, 6)
         XCTAssertEqual(conn.protocolCompat, .current)
 
         conn.sendTouchpad(sample: touchpadSample, eventTimeMs: 7, controllerIndex: 0)
@@ -125,7 +125,7 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         prePair()
         satellite.protocolRange = 1 ... 1
         let conn = try await connectAndAwaitLive()
-        XCTAssertEqual(satellite.rejectedOffers, [5])
+        XCTAssertEqual(satellite.rejectedOffers, [6])
         XCTAssertEqual(offers, [1], "the 409 lowers the offer to the satellite's ceiling at once")
         XCTAssertEqual(conn.settledProtocolVersion, 1)
         XCTAssertEqual(conn.offeredProtocolVersion, 1, "the lowered offer sticks to the connection")
@@ -148,20 +148,20 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         let idle = await waitUntil { self.manager.get(self.server.id)?.state == .idle }
         XCTAssertTrue(idle)
         _ = try await connectAndAwaitLive()
-        XCTAssertEqual(satellite.rejectedOffers, [5], "the second connect never repeats the rejected offer")
+        XCTAssertEqual(satellite.rejectedOffers, [6], "the second connect never repeats the rejected offer")
         XCTAssertEqual(offers, [1, 1])
         XCTAssertEqual(conn.settledProtocolVersion, 1)
     }
 
     func testAFloorAboveOursSetsTheRedChipAndKeepsTheKey() async {
         prePair()
-        satellite.protocolRange = 6 ... 7
+        satellite.protocolRange = 7 ... 8
         manager.connect(to: server)
         let surfaced = await waitUntil { self.failures.contains(.dishUpdateRequired) }
         XCTAssertTrue(surfaced)
         XCTAssertEqual(manager.get(server.id)?.protocolCompat, .dishUpdateRequired)
         XCTAssertNotNil(store.sharedKey(for: server.id))
-        XCTAssertEqual(satellite.rejectedOffers, [5], "a disjoint range is not re-offered")
+        XCTAssertEqual(satellite.rejectedOffers, [6], "a disjoint range is not re-offered")
         XCTAssertEqual(offers, [])
     }
 
@@ -191,7 +191,7 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         manager.connect(to: server)
         let asked = await waitUntil { self.pairingAsked }
         XCTAssertTrue(asked, "the re-offered pair must reach the PIN step: \(failures)")
-        XCTAssertEqual(satellite.rejectedOffers, [5], "only the first offer is refused")
+        XCTAssertEqual(satellite.rejectedOffers, [6], "only the first offer is refused")
         XCTAssertEqual(manager.get(server.id)?.offeredProtocolVersion, 1, "the lowered offer sticks to the connection")
         XCTAssertTrue(failures.isEmpty)
     }
@@ -201,7 +201,7 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         manager.pairWithClientPin(server, clientPin: "8642")
         let staged = await waitUntil { self.satellite.lastClientPin == "8642" }
         XCTAssertTrue(staged, "the re-offered request must reach the operator with the same code: \(failures)")
-        XCTAssertEqual(satellite.rejectedOffers, [5], "only the first offer is refused")
+        XCTAssertEqual(satellite.rejectedOffers, [6], "only the first offer is refused")
         XCTAssertEqual(manager.pairingAttempts.state[server.id]?.phase, .awaiting)
         satellite.approveClientPin()
         let live = await waitUntil { self.manager.get(self.server.id)?.state == .live }
@@ -226,7 +226,7 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         _ = try await connectAndAwaitLive()
         let probe = try XCTUnwrap(manager.capabilities[server.id])
         XCTAssertTrue(probe.reachable)
-        XCTAssertEqual(probe.protocolVersion, 5)
+        XCTAssertEqual(probe.protocolVersion, 6)
         XCTAssertTrue(probe.host.catalog.supported)
     }
 

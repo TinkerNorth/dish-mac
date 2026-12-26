@@ -84,6 +84,7 @@ struct HostFeatureGrant: Decodable, Equatable {
 /// Shared lenient decode of the `hostFeatures` response object.
 private struct HostFeaturesDto: Decodable {
     var mouseControl: HostFeatureGrant?
+    var screen: HostFeatureGrant?
 }
 
 /// `PUT /api/connections` response. Also doubles as the error body
@@ -106,6 +107,8 @@ struct SessionResponse: Decodable {
     var supportedProtocolMin = 0
     var controllers: [ControllerApplyDto] = []
     var mouseControl = HostFeatureGrant()
+    var screen = HostFeatureGrant()
+    var screenPresent = false
     var error: String?
     /// Machine-readable 401 cause: `NOT_PAIRED` | `BAD_PROOF`. Either is terminal.
     var code: String?
@@ -143,6 +146,8 @@ struct SessionResponse: Decodable {
         controllers = try container.decodeIfPresent([ControllerApplyDto].self, forKey: .controllers) ?? []
         let hostFeatures = try container.decodeIfPresent(HostFeaturesDto.self, forKey: .hostFeatures)
         mouseControl = hostFeatures?.mouseControl ?? HostFeatureGrant()
+        screenPresent = hostFeatures?.screen != nil
+        screen = hostFeatures?.screen ?? HostFeatureGrant()
         self.error = try nonEmpty(container.decodeIfPresent(String.self, forKey: .error))
         code = try nonEmpty(container.decodeIfPresent(String.self, forKey: .code))
     }
@@ -203,6 +208,8 @@ struct SessionViewDto: Decodable {
     var epoch = 0
     var controllers: [SessionViewControllerDto] = []
     var mouseControl = HostFeatureGrant()
+    var screen = HostFeatureGrant()
+    var screenPresent = false
     var error: String?
     var code: String?
     var httpStatus = 0
@@ -227,6 +234,8 @@ struct SessionViewDto: Decodable {
         ) ?? []
         let hostFeatures = try container.decodeIfPresent(HostFeaturesDto.self, forKey: .hostFeatures)
         mouseControl = hostFeatures?.mouseControl ?? HostFeatureGrant()
+        screenPresent = hostFeatures?.screen != nil
+        screen = hostFeatures?.screen ?? HostFeatureGrant()
         self.error = try nonEmpty(container.decodeIfPresent(String.self, forKey: .error))
         code = try nonEmpty(container.decodeIfPresent(String.self, forKey: .code))
     }
@@ -339,3 +348,45 @@ extension RestStamped {
 extension SessionResponse: RestStamped {}
 extension ControllerPutResponse: RestStamped {}
 extension SessionViewDto: RestStamped {}
+extension ScreenStateReply: RestStamped {}
+extension ScreenTargetsReply: RestStamped {}
+
+/// Stamped reply from `GET /api/screen`, `POST /api/screen`, or `DELETE /api/screen/apps/{id}`.
+struct ScreenStateReply: Equatable, Sendable {
+    var state: ScreenStateResponse?
+    var error: String?
+    var code: String?
+    var httpStatus = 0
+    var reachable = false
+
+    var unauthorized: Bool {
+        isTerminalAuthCode(code)
+    }
+
+    var forbidden: Bool {
+        httpStatus == 403
+    }
+}
+
+/// Stamped reply from `GET /api/screen/targets`.
+struct ScreenTargetsReply: Equatable, Sendable {
+    var response: ScreenTargetsResponse?
+    var error: String?
+    var code: String?
+    var httpStatus = 0
+    var reachable = false
+
+    var unauthorized: Bool {
+        isTerminalAuthCode(code)
+    }
+
+    var forbidden: Bool {
+        httpStatus == 403
+    }
+}
+
+/// Minimal error-envelope decoder for `/api/screen*` non-200 bodies.
+struct RestErrorBody: Decodable {
+    var error: String?
+    var code: String?
+}

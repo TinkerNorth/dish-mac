@@ -186,6 +186,30 @@ struct PcDetailLatencyLeaf: View {
     }
 }
 
+/// Isolated 1 Hz picture telemetry row for `PcDetailPage` (`Screen and sound › Picture`).
+struct PcDetailPictureLeaf: View {
+    @Environment(AppModel.self) var model
+
+    let label: String
+
+    private let words = L10n.app
+
+    var body: some View {
+        let figures = screenPictureFiguresText(model.playWindowFacts.telemetry, words: words)
+        if let figures {
+            HStack {
+                Text(label)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+                Spacer(minLength: DishSpace.s4)
+                Text(figures)
+                    .dishFont(.monoDetail, tabular: true)
+                    .foregroundColor(DishTheme.onSurface)
+            }
+        }
+    }
+}
+
 /// Isolated 1 Hz latency label inside `DestinationRow` (`ControllerPage` / `SetupPage`).
 struct DestinationLatencyLeaf: View {
     @Environment(AppModel.self) var model

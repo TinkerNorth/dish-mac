@@ -11,6 +11,19 @@ import Foundation
 /// inner payload only — wrap with `PacketCodec.innerFrame` + `SessionCrypto.seal`.
 public enum Encoders {
 
+    /// MSG_HEARTBEAT (0x0002, protocol 6 with `screen` grant): `screenEpoch(u32 BE)` = 4 bytes.
+    public static func heartbeatPayload(screenEpoch: UInt32) -> Data {
+        payload(ProtocolConstants.heartbeatV6PayloadBytes) {
+            writeHeartbeatPayload(screenEpoch: screenEpoch, into: $0)
+        }
+    }
+
+    /// `heartbeatPayload` written into the first 4 bytes of `out`.
+    @inlinable
+    public static func writeHeartbeatPayload(screenEpoch: UInt32, into out: UnsafeMutableRawBufferPointer) {
+        storeU32BE(screenEpoch, into: out, at: 0)
+    }
+
     /// MSG_INPUT (0x0001): `ctrlIdx(1) + XUSB_REPORT(12 LE)` = 13 bytes, and
     /// on a session settled on version 4 or later `+ extButtons(u32 LE)` =
     /// 17 bytes, the reserved bits written as 0.
@@ -361,5 +374,24 @@ public struct PointerRefusedCommand: Equatable, Sendable {
         let state = payload.byte(0)
         guard state == 0 || state == 1 else { return nil }
         return PointerRefusedCommand(refused: state == 1)
+    }
+}
+
+/// Decoded MSG_SCREEN_STATE (0x0018, version 6): 4-byte `screenEpoch(u32 BE)`.
+public struct ScreenStateNotice: Equatable, Sendable {
+    public var screenEpoch: UInt32
+
+    public init(screenEpoch: UInt32) {
+        self.screenEpoch = screenEpoch
+    }
+
+    /// Parse the 4-byte big-endian screen epoch; nil on truncation.
+    public static func parse(_ payload: Data) -> ScreenStateNotice? {
+        guard payload.count >= ProtocolConstants.screenStatePayloadBytes else { return nil }
+        let epoch = UInt32(payload.byte(0)) << 24
+            | UInt32(payload.byte(1)) << 16
+            | UInt32(payload.byte(2)) << 8
+            | UInt32(payload.byte(3))
+        return ScreenStateNotice(screenEpoch: epoch)
     }
 }

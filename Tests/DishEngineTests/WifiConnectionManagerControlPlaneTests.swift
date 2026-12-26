@@ -162,7 +162,7 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
 
     func testASatelliteFloorAboveOurVersionIsTerminalAndKeepsTheKey() async {
         prePair()
-        satellite.protocolRange = 6 ... 7
+        satellite.protocolRange = (ProtocolConstants.protocolVersion + 1) ... (ProtocolConstants.protocolVersion + 2)
 
         manager.connect(to: server)
 

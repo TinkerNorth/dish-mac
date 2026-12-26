@@ -52,14 +52,24 @@ final class HTTPClient: Sendable {
 
         struct HostFeaturesBody: Encodable {
             let mouseControl: Bool
+            let screen: Bool?
+
+            private enum CodingKeys: String, CodingKey { case mouseControl, screen }
+
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(mouseControl, forKey: .mouseControl)
+                if let screen {
+                    try container.encode(screen, forKey: .screen)
+                }
+            }
         }
     }
 
     /// `PUT /api/connections` — declarative session upsert. `controllers` is
     /// the WHOLE desired set (empty = a valid zero-controller session);
     /// `protocolVersion` is this connection's offer (contract §Versioning);
-    /// `mouseControl` is the requested host feature (false until the
-    /// touchpad-mouse UI lands, but the grant still parses).
+    /// `screen` is sent ONLY when the host's capabilities say `host.screen.supported`.
     func putSession(
         ip: String,
         port: Int,
@@ -68,7 +78,8 @@ final class HTTPClient: Sendable {
         hmacProof: String,
         controllers: [ControllerDescriptor],
         protocolVersion: Int = ProtocolConstants.protocolVersion,
-        mouseControl: Bool = false
+        mouseControl: Bool = false,
+        screen: Bool = false
     ) async -> SessionResponse {
         let body = try? JSONEncoder().encode(PutSessionBody(
             deviceId: deviceId,
@@ -76,7 +87,7 @@ final class HTTPClient: Sendable {
             protocolVersion: protocolVersion,
             hmacProof: hmacProof,
             controllers: controllers,
-            hostFeatures: .init(mouseControl: mouseControl)
+            hostFeatures: .init(mouseControl: mouseControl, screen: screen ? true : nil)
         ))
         let raw = await perform(
             path: "/api/connections",
@@ -259,7 +270,7 @@ final class HTTPClient: Sendable {
 
     /// One exchange's raw result, before route-specific DTO parsing.
     /// `status == 0` means the transport never produced a response.
-    private struct RawReply {
+    struct RawReply {
         var status = 0
         var body = Data()
         /// The request outlived its timeout.
@@ -271,7 +282,7 @@ final class HTTPClient: Sendable {
         }
     }
 
-    private func perform(
+    func perform(
         path: String,
         ip: String,
         port: Int,
@@ -279,7 +290,8 @@ final class HTTPClient: Sendable {
         body: Data?,
         deviceId: String,
         hmacProof: String,
-        timeout: TimeInterval? = nil
+        timeout: TimeInterval? = nil,
+        acceptLanguage: String? = nil
     ) async -> RawReply {
         guard let url = URL(string: "https://\(ip):\(port)\(path)") else { return RawReply() }
         var req = URLRequest(url: url)
@@ -288,6 +300,9 @@ final class HTTPClient: Sendable {
         }
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let acceptLanguage, !acceptLanguage.isEmpty {
+            req.setValue(acceptLanguage, forHTTPHeaderField: "Accept-Language")
+        }
         // Every authenticated route carries the device id + a proof of the
         // pairing key (contract §hmacProof). Empty values are omitted — the
         // pairing bootstrap routes are the only unauthenticated ones.
@@ -310,7 +325,7 @@ final class HTTPClient: Sendable {
 
     /// Lenient decode: an unreachable reply or an unparseable body yields the
     /// DTO's defaults (mirrors dish-linux `parseObject` returning `{}`).
-    private func decode<T: Decodable>(_ type: T.Type, from raw: RawReply) -> T? {
+    func decode<T: Decodable>(_ type: T.Type, from raw: RawReply) -> T? {
         guard raw.reachable, !raw.body.isEmpty else { return nil }
         return try? JSONDecoder().decode(type, from: raw.body)
     }

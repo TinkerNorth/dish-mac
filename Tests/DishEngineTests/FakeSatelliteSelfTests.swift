@@ -8,6 +8,7 @@
 // replay/AAD rejection, and the 409 / terminal-401 knobs.
 
 import CryptoKit
+import DishCore
 import Foundation
 import Security
 import XCTest
@@ -272,7 +273,7 @@ final class FakeSatelliteRestSelfTests: XCTestCase {
             json: ["deviceId": "d3", "deviceName": "n", "pin": "1234", "protocolVersion": 9]
         )
         XCTAssertEqual(rejected.status, 409)
-        XCTAssertEqual(rejected.int("supported"), 5, "the fake speaks the real satellite's newest version")
+        XCTAssertEqual(rejected.int("supported"), ProtocolConstants.protocolVersion, "the fake speaks the real satellite's newest version")
         XCTAssertEqual(rejected.int("supportedMin"), 1)
         // Absent protocolVersion means 1 (contract §Versioning).
         let absent = try await rest.request("POST", "/api/pair", json: ["deviceId": "d3", "deviceName": "n", "pin": "1234"])
@@ -340,7 +341,7 @@ final class FakeSatelliteRestSelfTests: XCTestCase {
         XCTAssertEqual(satellite.catalogRequests, 2)
         let caps = try await rest.request("GET", "/api/server/capabilities")
         XCTAssertEqual(caps.status, 200)
-        XCTAssertEqual(caps.int("protocolVersion"), 5)
+        XCTAssertEqual(caps.int("protocolVersion"), 6)
         XCTAssertEqual((caps.dict("backend"))?["id"] as? String, "fake")
     }
 

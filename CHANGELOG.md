@@ -19,6 +19,25 @@ the repos share a version number.
 
 ## [Unreleased]
 
+### Added
+
+- **Protocol 6 screen, sound, and apps streaming `[wire-coordinated]`.**
+  Pair with a Satellite 2.6 or later PC to launch apps, stream encrypted
+  H.264/HEVC video with VideoToolbox and zero-copy Metal rendering, and
+  play 5 ms Opus PC sound on your Mac over your local network.
+- **Home Play cards and PC detail Screen and sound.** Home puts Play cards
+  first for every PC that grants its screen, with live tiles while not
+  connected or connecting, automatic binding of connected unbound
+  controllers (with Undo when the card stays in view), per-app polite close
+  confirmations, Cast TV target routing, and live resolution, frame rate,
+  and latency figures.
+- **Dedicated Play window, Play menu, and background PC sound.** Open a PC's
+  screen in its own dark-chrome window (`1280 × 720` default, `480 × 270`
+  minimum) with native macOS full screen, an auto-hiding floating Play pill,
+  a top-level Title Case `Play` menu, display-sleep hold that lapses after
+  ten minutes of a still picture, and background PC sound controls in the
+  menu bar, Dock menu, and system Now Playing (`PC sound` / `Dish`).
+
 ### Changed
 
 - **Home shows what is playing and what is available.** Check each
@@ -56,6 +75,9 @@ the repos share a version number.
   no longer undo that confirmation.
 - Unbinding a controller clears its previous PC in Edit Binding and
   dismisses any completed setup result for that controller.
+- Explicitly disconnecting a PC no longer auto-reconnects when Dish returns
+  to the foreground or wakes from sleep, until you connect again or restart
+  Dish.
 
 ## [1.5.1] - 2026-12-01
 

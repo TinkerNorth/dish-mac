@@ -70,6 +70,8 @@ Diagnostics shows what each connection and controller is doing. Its inspector te
 
 Dish doesn't need Satellite to play on a Sunshine, Apollo or Wolf host. Connections has a page for Moonlight hosts that finds them on your network or takes an address, and Dish shows a PIN to type into the host. Dish is then the controller for that host; it never shows the stream. This path is tested against a stand-in host and not yet against a live one.
 
+With Satellite 2.6 or later (protocol 6), Dish can also play a paired PC's apps, screen, and sound directly from Home Play cards and PC details. A dedicated Play window decodes encrypted H.264 or HEVC video with VideoToolbox and renders zero-copy frames with Metal, plays low-latency 5 ms Opus PC sound (including background sound alone from the menu bar, Dock, and Now Playing), and lets you route the PC's picture to Cast TVs on your local network.
+
 Dish can keep the Mac awake while you play. A closed lid still puts the Mac to sleep; Dish closes its sessions cleanly before it sleeps and opens them again when it wakes. It follows the system's light or dark appearance, or the one you pick, and speaks English, Bosnian, German, Spanish, French and Brazilian Portuguese.
 
 ## Requirements

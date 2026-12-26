@@ -12,7 +12,7 @@ final class ServerCapabilitiesTests: XCTestCase {
     func testTheFakeFixtureParses() throws {
         let json = FakeSatelliteRest.capabilitiesJSON(controllerAudio: false)
         let probe = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(json.utf8))
-        XCTAssertEqual(probe.protocolVersion, 5)
+        XCTAssertEqual(probe.protocolVersion, 6)
         XCTAssertEqual(probe.serverVersion, "1.6.0")
         XCTAssertEqual(probe.maxControllers, 16)
         XCTAssertEqual(probe.backendId, "fake")
@@ -22,6 +22,9 @@ final class ServerCapabilitiesTests: XCTestCase {
         XCTAssertTrue(probe.host.catalog.supported)
         XCTAssertTrue(probe.host.mouseControl.available)
         XCTAssertFalse(probe.host.keyboardControl.supported)
+        XCTAssertTrue(probe.host.screenPresent)
+        XCTAssertTrue(probe.host.screen.supported)
+        XCTAssertTrue(probe.host.sound.supported)
         XCTAssertFalse(probe.controllerAudio.enabled)
         XCTAssertFalse(probe.reachable, "the stamp is the gateway's, not the body's")
     }

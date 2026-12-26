@@ -211,7 +211,7 @@ final class RestModelsTests: XCTestCase {
             CatalogDTO.self, from: Data(FakeSatelliteRest.catalogJSON.utf8)
         )
         XCTAssertEqual(catalog.locale, "en")
-        XCTAssertEqual(catalog.protocolVersion, 5)
+        XCTAssertEqual(catalog.protocolVersion, 6)
         XCTAssertEqual(catalog.catalogVersion, 2)
         XCTAssertEqual(catalog.serverVersion, "1.6.0")
         XCTAssertEqual(catalog.controllerTypes.map(\.id), [0, 1, 2, 3, 4])

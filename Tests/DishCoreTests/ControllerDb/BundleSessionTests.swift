@@ -37,7 +37,8 @@ final class BundleSessionTests: XCTestCase {
             (ProtocolConstants.msgSpeakerAudio, .speaker),
             (ProtocolConstants.msgHapticAudio, .haptic),
             (ProtocolConstants.msgSessionClose, .sessionClose),
-            (ProtocolConstants.msgPointerRefused, .pointerRefused)
+            (ProtocolConstants.msgPointerRefused, .pointerRefused),
+            (ProtocolConstants.msgScreenState, .screenState)
         ]
         for (type, kind) in expected {
             XCTAssertEqual(wireReceivedKind(type), kind, "type \(type)")

@@ -113,7 +113,7 @@ final class ConnectionStore {
         }
     }
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private let keyStore: KeyStore
     /// The pairing keys as the manager reads them, off the main actor.
     let keyReader: PairingKeyReader
@@ -276,6 +276,7 @@ final class ConnectionStore {
         updated.append(entry)
         persist(updated)
         keyStore.removePairingKey(for: oldId)
+        migrateScreenGrant(from: oldId, to: server.id)
     }
 
     /// The row and its pin; the key stays until the satellite has been told
@@ -288,6 +289,7 @@ final class ConnectionStore {
         }
         list.removeAll { $0.id == id }
         persist(list)
+        forgetScreenGrant(for: id)
     }
 
     private func persist(_ list: [RememberedWifi]) {
@@ -334,6 +336,7 @@ final class ConnectionStore {
                 setSharedKey(ghostKey, for: stableId)
             }
             keyStore.removePairingKey(for: row.id)
+            migrateScreenGrant(from: row.id, to: stableId)
             changed = true
         }
         if changed {
