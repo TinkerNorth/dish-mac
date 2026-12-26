@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 echo "== swift build --build-tests -DLOCK_STATS =="
-swift build --build-tests -Xswiftc -DLOCK_STATS
+swift build --build-tests -Xswiftc -DLOCK_STATS --disable-index-store
 
 echo "== lock statistics tests =="
 swift test --skip-build --filter 'TrackedLockStatsTests|LockLawTests'

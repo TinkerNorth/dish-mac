@@ -21,7 +21,7 @@ for arg in "$@"; do
 done
 
 echo "== swift build --build-tests (debug, warnings are errors) =="
-swift build --build-tests --enable-code-coverage
+swift build --build-tests --enable-code-coverage --disable-index-store
 
 # Some toolchains' SwiftPM copies the String Catalog verbatim, which nothing
 # reads at run time; the tests read the compiled tables.
@@ -30,5 +30,134 @@ find .build -type d -name 'Dish_Dish.bundle' -exec ./scripts/compile-catalog.sh 
 
 if [ "$RUN_TESTS" -eq 1 ]; then
     echo "== swift test =="
-    swift test --skip-build --parallel --enable-code-coverage
+    BIN_DIR="$(swift build --build-tests --enable-code-coverage --show-bin-path)"
+    CODECOV_JSON="$(swift test --skip-build --enable-code-coverage --show-codecov-path)"
+    CODECOV_DIR="$(dirname "$CODECOV_JSON")"
+    rm -rf "$CODECOV_DIR"
+    mkdir -p "$CODECOV_DIR"
+
+    WORK_DIR="$(mktemp -d)"
+    trap 'rm -rf "$WORK_DIR"' EXIT
+
+    # `swift test --parallel --enable-code-coverage` spawns one xctest process
+    # (and one .profraw file) per test method — 3,400+ processes and ~5 GB of
+    # raw profiles that take >2 minutes just for llvm-profdata to merge.
+    # Sharding test classes across a small pool of xctest workers runs every
+    # test concurrently with ~6 .profraw files and merges coverage in ~1 s.
+    swift test list --skip-build --disable-swift-testing 2>/dev/null \
+        | awk '/^[A-Za-z0-9_]+\.[A-Za-z0-9_]+\// { sub(/\/.*/, ""); print }' \
+        | LC_ALL=C sort -u > "$WORK_DIR/classes.txt"
+
+    CLASS_COUNT="$(wc -l < "$WORK_DIR/classes.txt" | tr -d '[:space:]')"
+    if [ "$CLASS_COUNT" -eq 0 ]; then
+        echo "No XCTest classes discovered; falling back to swift test." >&2
+        swift test --skip-build --parallel --enable-code-coverage
+        exit 0
+    fi
+
+    WORKERS="${DISH_TEST_WORKERS:-8}"
+    if [ "$CLASS_COUNT" -lt "$WORKERS" ]; then
+        WORKERS="$CLASS_COUNT"
+    fi
+
+    # Round-robin across alphabetically sorted classes spreads adjacent live /
+    # integration suites evenly across all workers.
+    awk -v n="$WORKERS" -v dir="$WORK_DIR" '{
+        idx = (NR - 1) % n
+        print >> (dir "/shard-" idx ".txt")
+    }' "$WORK_DIR/classes.txt"
+
+    COMBINED_BUNDLE="$BIN_DIR/DishPackageTests.xctest"
+    PIDS=()
+    for ((i = 0; i < WORKERS; i++)); do
+        SHARD_FILE="$WORK_DIR/shard-${i}.txt"
+        [ -s "$SHARD_FILE" ] || continue
+        (
+            if [ -d "$COMBINED_BUNDLE" ]; then
+                CLASSES_CSV="$(paste -sd, "$SHARD_FILE")"
+                LLVM_PROFILE_FILE="${CODECOV_DIR}/shard-${i}.profraw" \
+                    xcrun xctest -XCTest "$CLASSES_CSV" "$COMBINED_BUNDLE"
+            else
+                # Swift Build produces one .xctest bundle per test target.
+                # Group each shard's classes by target and merge profiles with %m.
+                shard_status=0
+                while IFS= read -r target; do
+                    [ -n "$target" ] || continue
+                    bundle="$BIN_DIR/${target}.xctest"
+                    target_csv="$(awk -v t="$target." 'index($0, t) == 1' "$SHARD_FILE" | paste -sd, -)"
+                    LLVM_PROFILE_FILE="${CODECOV_DIR}/shard-${i}-%m.profraw" \
+                        xcrun xctest -XCTest "$target_csv" "$bundle" || shard_status=$?
+                done < <(cut -d. -f1 "$SHARD_FILE" | LC_ALL=C sort -u)
+                exit "$shard_status"
+            fi
+        ) > "$WORK_DIR/shard-${i}.log" 2>&1 &
+        PIDS+=("$!")
+    done
+
+    # Also run any Swift Testing (@Test) suites if present (0.1 s when empty).
+    SWIFT_TESTING_STATUS=0
+    LLVM_PROFILE_FILE="${CODECOV_DIR}/swift-testing-%m.profraw" \
+        swift test --skip-build --disable-xctest > "$WORK_DIR/swift-testing.log" 2>&1 || SWIFT_TESTING_STATUS=$?
+
+    FAILED=0
+    for ((i = 0; i < ${#PIDS[@]}; i++)); do
+        s=0
+        wait "${PIDS[$i]}" || s=$?
+        if [ "$s" -ne 0 ]; then
+            FAILED=1
+            echo "--- shard ${i} FAILED (exit ${s}) ---" >&2
+            grep -E "failed|error:|Executed |Test Case .* failed" "$WORK_DIR/shard-${i}.log" >&2 || tail -n 80 "$WORK_DIR/shard-${i}.log" >&2
+        else
+            summary="$(grep -E "Test Suite 'Selected tests' passed|Executed " "$WORK_DIR/shard-${i}.log" | tail -n 2 | tr '\n' ' ')"
+            echo "[shard ${i}] ${summary}"
+        fi
+    done
+
+    if [ "$SWIFT_TESTING_STATUS" -ne 0 ]; then
+        FAILED=1
+        echo "--- Swift Testing FAILED (exit ${SWIFT_TESTING_STATUS}) ---" >&2
+        cat "$WORK_DIR/swift-testing.log" >&2
+    fi
+
+    TOTAL_EXECUTED="$(awk '/Test Suite '\''Selected tests'\''/{getline; if ($1 == "Executed") sum += $2} END {print sum + 0}' "$WORK_DIR"/shard-*.log)"
+    TOTAL_SKIPPED="$(awk '/Test Suite '\''Selected tests'\''/{getline; if ($1 == "Executed" && match($0, /with [0-9]+ tests? skipped/)) { s = substr($0, RSTART, RLENGTH); split(s, a, " "); sum += a[2] }} END {print sum + 0}' "$WORK_DIR"/shard-*.log)"
+    echo "Executed ${TOTAL_EXECUTED} XCTest tests (${TOTAL_SKIPPED} skipped) across ${CLASS_COUNT} classes in ${WORKERS} shards."
+
+    if [ "$TOTAL_EXECUTED" -eq 0 ]; then
+        echo "Expected >0 executed tests, got 0." >&2
+        exit 1
+    fi
+    if [ "$FAILED" -ne 0 ]; then
+        exit 1
+    fi
+
+    # Merge the shard profiles into the exact default.profdata and JSON paths
+    # SwiftPM reports via `--show-codecov-path`, then drop the raw profiles.
+    shopt -s nullglob
+    PROFRAWS=("${CODECOV_DIR}"/*.profraw)
+    shopt -u nullglob
+    if [ "${#PROFRAWS[@]}" -gt 0 ]; then
+        xcrun llvm-profdata merge -sparse "${PROFRAWS[@]}" -o "${CODECOV_DIR}/default.profdata"
+        COV_ARGS=()
+        if [ -x "$COMBINED_BUNDLE/Contents/MacOS/DishPackageTests" ]; then
+            COV_ARGS=("$COMBINED_BUNDLE/Contents/MacOS/DishPackageTests")
+        else
+            first=1
+            for bundle in "$BIN_DIR"/*.xctest; do
+                name="$(basename "$bundle" .xctest)"
+                bin="$bundle/Contents/MacOS/$name"
+                [ -x "$bin" ] || continue
+                if [ "$first" -eq 1 ]; then
+                    COV_ARGS+=("$bin")
+                    first=0
+                else
+                    COV_ARGS+=(-object "$bin")
+                fi
+            done
+        fi
+        if [ "${#COV_ARGS[@]}" -gt 0 ]; then
+            xcrun llvm-cov export --format=text --instr-profile="${CODECOV_DIR}/default.profdata" "${COV_ARGS[@]}" > "$CODECOV_JSON"
+        fi
+        rm -f "${PROFRAWS[@]}"
+    fi
 fi

@@ -41,6 +41,7 @@ fetch_pinned() {
     curl -fsSL --retry 3 -o "$zip" "$url"
     echo "$sha  $zip" | shasum -a 256 -c -
     unzip -q -o "$zip" -d "$TOOLS"
+    rm -f "$zip"
     chmod +x "$TOOLS/$binary"
     echo "$sha" > "$TOOLS/$name.version"
 }
@@ -99,6 +100,7 @@ fetch_gitleaks() {
         "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz"
     echo "$GITLEAKS_SHA256  $archive" | shasum -a 256 -c -
     tar -xzf "$archive" -C "$TOOLS" gitleaks
+    rm -f "$archive"
     chmod +x "$TOOLS/gitleaks"
     echo "$GITLEAKS_SHA256" > "$TOOLS/gitleaks.version"
 }

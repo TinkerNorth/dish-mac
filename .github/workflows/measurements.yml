@@ -87,38 +87,70 @@ jobs:
           fi
           echo "MEASURE_VERSION=${version}" >> "${GITHUB_ENV}"
 
-      # The same exclusions as macos-ci.yml: no stale resource bundles, none
-      # of the crash reporter's unused binary slices. A key of its own, since
-      # this job leaves release objects behind.
+      # Separate scratch paths (.build for plain release, .build-lockstats for
+      # -DLOCK_STATS release and LockLawTests) so the two configurations never
+      # clobber each other's incremental objects. Bloat is pruned before save.
       - name: Cache SwiftPM
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .build
+            .build-lockstats
             !.build/**/*.bundle
+            !.build/**/*.bundle/**
+            !.build/**/codecov
+            !.build/**/codecov/**
+            !.build/**/ModuleCache
+            !.build/**/ModuleCache/**
+            !.build/**/index
+            !.build/**/index/**
+            !.build/**/*.dSYM
+            !.build/**/*.dSYM/**
             !.build/artifacts/sentry-cocoa/Sentry-*
             !.build/artifacts/sentry-cocoa/SentryObjC-*
-          key: ${{ runner.os }}-measurements-spm-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**/Resources/**') }}
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/ios-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/tvos-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/watchos-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/xros-*
+            !.build-lockstats/**/*.bundle
+            !.build-lockstats/**/*.bundle/**
+            !.build-lockstats/**/codecov
+            !.build-lockstats/**/codecov/**
+            !.build-lockstats/**/ModuleCache
+            !.build-lockstats/**/ModuleCache/**
+            !.build-lockstats/**/index
+            !.build-lockstats/**/index/**
+            !.build-lockstats/**/*.dSYM
+            !.build-lockstats/**/*.dSYM/**
+            !.build-lockstats/artifacts/sentry-cocoa/Sentry-*
+            !.build-lockstats/artifacts/sentry-cocoa/SentryObjC-*
+            !.build-lockstats/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/ios-*
+            !.build-lockstats/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/tvos-*
+            !.build-lockstats/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/watchos-*
+            !.build-lockstats/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/xros-*
+          key: ${{ runner.os }}-measurements-spm-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-measurements-spm-
-            ${{ runner.os }}-spm-
+            ${{ runner.os }}-measurements-spm-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            ${{ runner.os }}-spm-deps-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}
 
       # The plain build gives the latency; the LOCK_STATS build only the lock
       # counts, since its bookkeeping costs a few clock reads per lock.
+      # Keeping LOCK_STATS in its own scratch path prevents the two release
+      # builds from overwriting each other's cached objects.
       - name: Build the benches
         run: |
           set -euo pipefail
           mkdir -p bench
           swift build --configuration release -Xswiftc -cross-module-optimization --product DishBench
           cp .build/release/DishBench bench/DishBench-plain
-          swift build --configuration release -Xswiftc -cross-module-optimization --product DishBench -Xswiftc -DLOCK_STATS
-          cp .build/release/DishBench bench/DishBench-lockstats
+          swift build --configuration release -Xswiftc -cross-module-optimization --product DishBench -Xswiftc -DLOCK_STATS --scratch-path .build-lockstats
+          cp .build-lockstats/release/DishBench bench/DishBench-lockstats
 
       - name: Lock laws
         run: |
           set -euo pipefail
-          swift build --build-tests -Xswiftc -DLOCK_STATS
-          swift test --skip-build --filter LockLawTests
+          swift build --build-tests -Xswiftc -DLOCK_STATS --scratch-path .build-lockstats --disable-index-store
+          swift test --skip-build --filter LockLawTests --scratch-path .build-lockstats
 
       - name: Fetch the previous release's measurements
         env:
@@ -188,6 +220,9 @@ jobs:
           path: measurements-raw/
           retention-days: 90
           if-no-files-found: warn
+
+      - name: Prune SwiftPM cache bloat
+        run: scripts/prune-spm-cache.sh .build .build-lockstats
 
   attach:
     name: Attach to the release

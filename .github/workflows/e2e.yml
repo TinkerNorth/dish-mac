@@ -22,8 +22,8 @@ on:
     branches: [main]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -57,37 +57,78 @@ jobs:
 
       # The satellite's own macOS lane's list. The runner image ships some of
       # these already, and `brew install` of a present formula warns, so only
-      # the missing ones are installed.
+      # the missing ones are installed in a single batch. Record linked library
+      # versions so a Homebrew ABI bump automatically invalidates the cached
+      # satellite binary below.
       - name: Install the satellite's build dependencies
+        id: sat-deps
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
         run: |
+          set -euo pipefail
+          missing=()
           for formula in cmake pkg-config libsodium opus; do
-            brew list --versions "$formula" > /dev/null 2>&1 || brew install "$formula"
+            brew list --versions "$formula" > /dev/null 2>&1 || missing+=("$formula")
           done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            brew install "${missing[@]}"
+          fi
           cmake --version
-          pkg-config --modversion libsodium
-          pkg-config --modversion opus
+          sodium_ver="$(pkg-config --modversion libsodium)"
+          opus_ver="$(pkg-config --modversion opus)"
+          openssl_ver="$(brew list --versions openssl@3 | awk '{print $2}')"
+          echo "libsodium ${sodium_ver}, opus ${opus_ver}, openssl@3 ${openssl_ver}"
+          echo "versions=sodium-${sodium_ver}-opus-${opus_ver}-ssl-${openssl_ver}" >> "$GITHUB_OUTPUT"
 
-      # The crash reporter's unused binary slices stay out too: SwiftPM
-      # downloads every xcframework the sentry-cocoa package declares, three
-      # gigabytes unpacked, and the build needs only `Sentry`; a missing
-      # unused artifact is neither re-fetched nor missed.
+      # SATELLITE_TAG is a pinned immutable release tag, so caching the built
+      # satellite.app bundle skips recompiling C++ satellite on every PR/push.
+      - name: Cache built satellite
+        id: satellite-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: satellite/satellite.app
+          key: ${{ runner.os }}-satellite-${{ env.SATELLITE_TAG }}-xcode26.6-${{ steps.sat-deps.outputs.versions }}
+
+      # Dedicated rolling SwiftPM cache for the E2E lane so it never collides
+      # with macos-ci.yml on save and keeps only slim incremental build state.
       - name: Cache SwiftPM
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .build
             !.build/**/*.bundle
+            !.build/**/*.bundle/**
+            !.build/**/codecov
+            !.build/**/codecov/**
+            !.build/**/ModuleCache
+            !.build/**/ModuleCache/**
+            !.build/**/index
+            !.build/**/index/**
+            !.build/**/*.dSYM
+            !.build/**/*.dSYM/**
             !.build/artifacts/sentry-cocoa/Sentry-*
             !.build/artifacts/sentry-cocoa/SentryObjC-*
-          key: ${{ runner.os }}-spm-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**/Resources/**') }}
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/ios-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/tvos-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/watchos-*
+            !.build/artifacts/sentry-cocoa/Sentry/Sentry.xcframework/xros-*
+          key: ${{ runner.os }}-e2e-spm-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-spm-
+            ${{ runner.os }}-e2e-spm-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+            ${{ runner.os }}-spm-deps-v2-xcode26.6-${{ hashFiles('Package.swift', 'Package.resolved') }}
 
       # The script builds the satellite (Release, its own CMake convention
-      # drops the bundle at the repo root), starts it headless with an
-      # isolated HOME, waits for both surfaces, runs the env-gated driver and
-      # tears everything down; a failure prints the satellite's log tail.
+      # drops the bundle at the repo root) when SATELLITE_BIN is unset, starts
+      # it headless with an isolated HOME, waits for both surfaces, runs the
+      # env-gated driver and tears everything down; a failure prints the
+      # satellite's log tail.
       - name: Build the satellite and drive the session
         env:
           SATELLITE_REPO: ${{ github.workspace }}/satellite
+          SATELLITE_BIN: ${{ steps.satellite-cache.outputs.cache-hit == 'true' && format('{0}/satellite/satellite.app/Contents/MacOS/satellite', github.workspace) || '' }}
         run: bash scripts/e2e_local.sh
+
+      - name: Prune SwiftPM cache bloat
+        run: scripts/prune-spm-cache.sh .build
