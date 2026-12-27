@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishCore
 import DishTokens
 import SwiftUI
 
@@ -80,48 +81,77 @@ struct PlayStatusBannerView: View {
     }
 }
 
-/// D-96 on-demand Video-Player Command Overlay: soft top and bottom edge
-/// gradient scrims, `<App> · <PC>` title bar with dismiss control, and a
-/// floating dark bottom bar with peer controls (`Resume`, `Leave stream`,
-/// `Close app`, `Force close`, `Telemetry`, `Sound`, `Full screen`).
-struct PlayCommandOverlayView: View {
-
-    let state: PlayWindowState
+/// Callbacks for the D-96/D-99/D-101 on-demand Command Overlay.
+struct PlayCommandOverlayActions {
     let onResume: () -> Void
     let onLeaveStream: () -> Void
     let onCloseApp: () -> Void
     let onForceClose: () -> Void
     let onSound: () -> Void
     let onToggleFullScreen: () -> Void
+    let onToggleInputMode: () -> Void
+    let onTogglePointerLock: () -> Void
+    let onSendSpecialKey: (SpecialKeyChord) -> Void
+    let onSendClipboard: () -> Void
+    let onToggleClipboardSync: (Bool) -> Void
+    let onChangeQuickSettings: (StreamQuickSettings) -> Void
+    let onResetQuickSettings: () -> Void
+    let onSwitchApp: (PlaySwitchAppItem) -> Void
+    let onLowerBitrate: () -> Void
     let onHoverChange: (Bool) -> Void
+}
+
+/// D-96/D-99/D-101 on-demand Video-Player Command Overlay:
+/// - Soft top and bottom gradient scrims
+/// - Top bar with `<App> · <PC>`, D-96 muted/elsewhere sound badge, and dismiss button
+/// - Responsive wrapping `FlowLayout` bottom command bar safe at `480 px` & `+40%` `en-XA`
+/// - `Force close` substitutes in place for `Close app`
+/// - `Input: Game / Desktop`, `Special keys`, opt-in `Clipboard`, `Quality`, `Switch app` strip
+struct PlayCommandOverlayView: View {
+
+    let state: PlayWindowState
+    let actions: PlayCommandOverlayActions
+
+    @State private var specialKeysOpen = false
+    @State private var clipboardOpen = false
+    @State private var qualityOpen = false
 
     var body: some View {
         ZStack {
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [DishTheme.playOverlayScrim, .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: DishSize.playOverlayScrimHeight)
-                Spacer(minLength: 0)
-                LinearGradient(
-                    colors: [.clear, DishTheme.playOverlayScrim],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: DishSize.playOverlayScrimHeight)
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-
-            VStack(spacing: 0) {
+            scrimLayer
+            VStack(spacing: DishSpace.s3) {
                 topBar
                 Spacer(minLength: 0)
+                if let hint = state.congestionHint, let actionTitle = state.lowerBitrateTitle {
+                    congestionStrip(hint: hint, actionTitle: actionTitle)
+                }
+                if !state.switchApps.isEmpty {
+                    switchAppStrip
+                }
                 bottomCommandBar
             }
             .padding(DishSize.playPillTopInset)
         }
+    }
+
+    private var scrimLayer: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [DishTheme.playOverlayScrim, .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: DishSize.playOverlayScrimHeight)
+            Spacer(minLength: 0)
+            LinearGradient(
+                colors: [.clear, DishTheme.playOverlayScrim],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: DishSize.playOverlayScrimHeight)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     private var topBar: some View {
@@ -130,8 +160,29 @@ struct PlayCommandOverlayView: View {
                 .dishFont(.heading)
                 .foregroundColor(DishTheme.onSurface)
                 .lineLimit(1)
+            if let badge = state.topBarSoundBadge {
+                HStack(spacing: DishSpace.s2) {
+                    Image(systemName: badge.symbolName)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.muted)
+                    Text(badge.text)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.muted)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, DishSpace.s3)
+                .padding(.vertical, DishSpace.s1)
+                .background(
+                    RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
+                        .fill(DishTheme.surfaceFloating)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
+                        .strokeBorder(DishTheme.outlineStrong, lineWidth: DishSize.hairline)
+                )
+            }
             Spacer(minLength: 0)
-            Button(action: onResume) {
+            Button(action: actions.onResume) {
                 Image(systemName: "xmark")
                     .dishFont(.detail)
                     .foregroundColor(DishTheme.onSurface)
@@ -141,73 +192,80 @@ struct PlayCommandOverlayView: View {
             .help(state.dismissHelp)
             .accessibilityLabel(state.dismissHelp)
         }
-        .onHover(perform: onHoverChange)
+        .onHover(perform: actions.onHoverChange)
+    }
+
+    private func congestionStrip(hint: String, actionTitle: String) -> some View {
+        HStack(spacing: DishSpace.s3) {
+            Image(systemName: state.congestionSymbolName)
+                .dishFont(.caption)
+                .foregroundColor(DishTheme.warning)
+            Text(hint)
+                .dishFont(.caption)
+                .foregroundColor(DishTheme.onSurface)
+                .lineLimit(2)
+            Button(actionTitle, action: actions.onLowerBitrate)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .controlSize(.small)
+        }
+        .padding(.horizontal, DishSpace.s5)
+        .padding(.vertical, DishSpace.s2)
+        .background(
+            RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
+                .fill(DishTheme.surfaceFloating)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
+                .strokeBorder(DishTheme.warning, lineWidth: DishSize.hairline)
+        )
+        .onHover(perform: actions.onHoverChange)
+    }
+
+    private var switchAppStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: DishSpace.s2) {
+                ForEach(state.switchApps) { item in
+                    Button {
+                        actions.onSwitchApp(item)
+                    } label: {
+                        HStack(spacing: DishSpace.s2) {
+                            Image(systemName: item.symbolName)
+                                .dishFont(.caption)
+                            Text(item.name)
+                                .dishFont(.caption)
+                                .lineLimit(1)
+                            if item.isRunning {
+                                StatusDot(color: DishTheme.success)
+                            }
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(item.tint)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                    .controlSize(.small)
+                }
+            }
+        }
+        .frame(maxWidth: DishSize.contentMaxReading)
+        .onHover(perform: actions.onHoverChange)
     }
 
     private var bottomCommandBar: some View {
-        HStack(spacing: DishSpace.s3) {
-            Button(action: onResume) {
-                HStack(spacing: DishSpace.s2) {
-                    Image(systemName: "play.fill")
-                        .dishFont(.detail)
-                    Text(state.resumeTitle)
-                        .dishFont(.detail)
-                        .foregroundColor(DishTheme.onPrimary)
-                }
+        FlowLayout(spacing: DishSpace.s3) {
+            resumeButton
+            leaveStreamButton
+            closeOrForceCloseButton
+            inputModeButton
+            if state.showsPointerLockAction {
+                pointerLockButton
             }
-            .buttonStyle(.borderedProminent)
-            .tint(DishTheme.primary)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-
-            Button(action: onLeaveStream) {
-                HStack(spacing: DishSpace.s2) {
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                        .dishFont(.detail)
-                    Text(state.leaveStreamTitle)
-                        .dishFont(.detail)
-                }
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-            .help(state.leaveStreamHelp)
-
-            if state.canCloseApp {
-                Button(state.closeAppTitle, role: .destructive, action: onCloseApp)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-            }
-
-            if state.canForceClose {
-                Button(state.forceCloseTitle, role: .destructive, action: onForceClose)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-            }
-
+            specialKeysButton
+            clipboardButton
+            qualityButton
             PlayTelemetryToggleLeaf()
-
-            Button(action: onSound) {
-                HStack(spacing: DishSpace.s2) {
-                    Image(systemName: state.soundAction.symbolName)
-                        .dishFont(.detail)
-                    Text(state.soundAction.title)
-                        .dishFont(.detail)
-                }
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-            .disabled(!state.soundAction.isEnabled)
-            .accessibilityHint(state.soundAction.accessibilityHint)
-
-            Button(action: onToggleFullScreen) {
-                HStack(spacing: DishSpace.s2) {
-                    Image(systemName: state.fullScreenSymbolName)
-                        .dishFont(.detail)
-                    Text(state.fullScreenTitle)
-                        .dishFont(.detail)
-                }
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            soundButton
+            fullScreenButton
         }
         .padding(.horizontal, DishSpace.s5)
         .padding(.vertical, DishSpace.s3)
@@ -225,6 +283,197 @@ struct PlayCommandOverlayView: View {
             x: DishShadow.floating.x,
             y: DishShadow.floating.y
         )
-        .onHover(perform: onHoverChange)
+        .onHover(perform: actions.onHoverChange)
+    }
+
+    private var resumeButton: some View {
+        Button(action: actions.onResume) {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: "play.fill")
+                    .dishFont(.detail)
+                Text(state.resumeTitle)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.onPrimary)
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(DishTheme.primary)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+    }
+
+    private var leaveStreamButton: some View {
+        Button(action: actions.onLeaveStream) {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                    .dishFont(.detail)
+                Text(state.leaveStreamTitle)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .help(state.leaveStreamHelp)
+    }
+
+    @ViewBuilder
+    private var closeOrForceCloseButton: some View {
+        if state.canForceClose {
+            Button(state.forceCloseTitle, role: .destructive, action: actions.onForceClose)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        } else if state.canCloseApp {
+            Button(state.closeAppTitle, role: .destructive, action: actions.onCloseApp)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        }
+    }
+
+    private var inputModeButton: some View {
+        Button(action: actions.onToggleInputMode) {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: state.inputModeSymbolName)
+                    .dishFont(.detail)
+                Text(state.inputModeLabel)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+    }
+
+    private var pointerLockButton: some View {
+        Button(action: actions.onTogglePointerLock) {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: "cursorarrow.click.2")
+                    .dishFont(.detail)
+                Text(state.pointerLockTitle)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+    }
+
+    private var specialKeysButton: some View {
+        Button {
+            specialKeysOpen.toggle()
+        } label: {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: "keyboard")
+                    .dishFont(.detail)
+                Text(state.specialKeysTitle)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .popover(isPresented: $specialKeysOpen, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: DishSpace.s2) {
+                specialKeyRow(state.winCmdTitle, chord: .metaKey)
+                specialKeyRow(state.altTabTitle, chord: .altTab)
+                specialKeyRow(state.ctrlAltDelTitle, chord: .ctrlAltDel)
+                specialKeyRow(state.escTitle, chord: .escape)
+            }
+            .padding(DishSpace.s4)
+        }
+    }
+
+    private func specialKeyRow(_ title: String, chord: SpecialKeyChord) -> some View {
+        Button(title) {
+            specialKeysOpen = false
+            actions.onSendSpecialKey(chord)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+    }
+
+    private var clipboardButton: some View {
+        Button {
+            clipboardOpen.toggle()
+        } label: {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: "doc.on.clipboard")
+                    .dishFont(.detail)
+                Text(state.clipboardTitle)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .popover(isPresented: $clipboardOpen, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: DishSpace.s4) {
+                Button(state.sendClipboardTitle) {
+                    clipboardOpen = false
+                    actions.onSendClipboard()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+
+                Toggle(
+                    state.clipboardSyncLabel,
+                    isOn: Binding(
+                        get: { state.clipboardSyncEnabled },
+                        set: { actions.onToggleClipboardSync($0) }
+                    )
+                )
+            }
+            .padding(DishSpace.s5)
+            .frame(minWidth: DishSize.railExpanded)
+        }
+    }
+}
+
+private extension PlayCommandOverlayView {
+    var qualityButton: some View {
+        Button {
+            qualityOpen.toggle()
+        } label: {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: "slider.horizontal.3")
+                    .dishFont(.detail)
+                Text(state.quickSettingsTitle)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .popover(isPresented: $qualityOpen, arrowEdge: .top) {
+            StreamQuickSettingsForm(
+                visual: state.quickSettings,
+                onChange: actions.onChangeQuickSettings,
+                onReset: actions.onResetQuickSettings
+            )
+            .padding(DishSpace.s5)
+            .frame(minWidth: DishSize.overlayWidth)
+        }
+    }
+
+    var soundButton: some View {
+        Button(action: actions.onSound) {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: state.soundAction.symbolName)
+                    .dishFont(.detail)
+                Text(state.soundAction.title)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .disabled(!state.soundAction.isEnabled)
+        .accessibilityHint(state.soundAction.accessibilityHint)
+    }
+
+    var fullScreenButton: some View {
+        Button(action: actions.onToggleFullScreen) {
+            HStack(spacing: DishSpace.s2) {
+                Image(systemName: state.fullScreenSymbolName)
+                    .dishFont(.detail)
+                Text(state.fullScreenTitle)
+                    .dishFont(.detail)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
     }
 }

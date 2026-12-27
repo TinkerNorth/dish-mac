@@ -17,6 +17,11 @@ struct PcDetailInputs {
     let playWindowOpenConnectionId: String?
     let heldScreenViewerTagHex: String?
     let openPairing: OpenPairing?
+    let wakingConnectionIds: Set<String>
+    let wakeFailedConnectionIds: Set<String>
+    let quickSettings: StreamQuickSettings
+    let clipboardSyncEnabled: Bool
+    let swapCommandControl: Bool
 
     init(
         connectionId: String,
@@ -27,7 +32,12 @@ struct PcDetailInputs {
         rememberedScreenGrants: [String: RememberedScreenGrant] = [:],
         playWindowOpenConnectionId: String? = nil,
         heldScreenViewerTagHex: String? = nil,
-        openPairing: OpenPairing? = nil
+        openPairing: OpenPairing? = nil,
+        wakingConnectionIds: Set<String> = [],
+        wakeFailedConnectionIds: Set<String> = [],
+        quickSettings: StreamQuickSettings = StreamQuickSettings(),
+        clipboardSyncEnabled: Bool = false,
+        swapCommandControl: Bool = false
     ) {
         self.connectionId = connectionId
         self.connections = connections
@@ -38,6 +48,11 @@ struct PcDetailInputs {
         self.playWindowOpenConnectionId = playWindowOpenConnectionId
         self.heldScreenViewerTagHex = heldScreenViewerTagHex
         self.openPairing = openPairing
+        self.wakingConnectionIds = wakingConnectionIds
+        self.wakeFailedConnectionIds = wakeFailedConnectionIds
+        self.quickSettings = quickSettings
+        self.clipboardSyncEnabled = clipboardSyncEnabled
+        self.swapCommandControl = swapCommandControl
     }
 }
 
@@ -93,14 +108,14 @@ struct PcDetailLoadedState: Equatable {
     let udpPortText: String
     let hasAddress: Bool
     let canEditAddress: Bool
-    let editAddressLabel: String
+    var editAddressLabel = ""
     let copyableText: String
     let isMoonlight: Bool
     let live: LinkState
     let isLive: Bool
     let statusText: String
     let statusTone: Color
-    let fingerprintLabel: String
+    var fingerprintLabel = ""
     let fingerprintValue: String
     let activePairing: PcDetailActivePairingState?
     let capabilities: PcDetailCapabilities
@@ -113,19 +128,21 @@ struct PcDetailLoadedState: Equatable {
     let boundPads: [PcDetailBoundPad]
     let bindablePads: [PcDetailBindablePad]
     let canBindController: Bool
-    let bindControllerLabel: String
-    let emptyPadsNote: String
+    var bindControllerLabel = ""
+    var emptyPadsNote = ""
     let appPicker: AppPickerState?
     let primaryAction: PcCardCommandSpec.PrimaryAction?
     let primaryLabel: String?
     let primaryProminent: Bool
     let canDisconnect: Bool
-    let disconnectLabel: String
+    var disconnectLabel = ""
     let disconnectNote: String?
     let isPaired: Bool
-    let forgetLabel: String
+    var forgetLabel = ""
     let forgetConfirm: ForgetPcConfirmation
     let commandSpec: PcCardCommandSpec
+    let streamQuality: StreamQuickSettingsVisual?
+    let advanced: PcDetailAdvancedState?
 }
 
 enum PcDetailPageState: Equatable {
@@ -139,7 +156,14 @@ func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetail
     }
     let pairingInFlight = inputs.connectionsFacts.pairingInFlight.contains(summary.id)
         || inputs.connectionsFacts.moonlight.pairingInFlight.contains(summary.id)
-    let card = homePcCardModel(summary, slots: inputs.slots, pairingInFlight: pairingInFlight, words: words)
+    let card = homePcCardModel(
+        summary,
+        slots: inputs.slots,
+        pairingInFlight: pairingInFlight,
+        isWaking: inputs.wakingConnectionIds.contains(summary.id),
+        wakeFailed: inputs.wakeFailedConnectionIds.contains(summary.id),
+        words: words
+    )
     return .loaded(buildPcDetailLoadedState(summary: summary, card: card, inputs: inputs, words: words))
 }
 
@@ -152,22 +176,21 @@ private func buildPcDetailLoadedState(
     let capacity = max(1, summary.maxControllers)
     let total = min(capacity, summary.boundSlotIds.count + max(0, summary.otherSlots))
     let snap = inputs.screenSnapshots[summary.id]
-    return PcDetailLoadedState(
+    let showDetail = summary.live != .found
+    var state = PcDetailLoadedState(
         id: summary.id,
         name: card.name,
         kindLabel: card.visual.kindLabel,
         address: summary.address,
         udpPortText: pcDetailUdpPortText(summary),
         hasAddress: !summary.address.isEmpty,
-        canEditAddress: summary.kind != .bluetooth && summary.live != .found,
-        editAddressLabel: words.editAddress,
+        canEditAddress: summary.kind != .bluetooth && showDetail,
         copyableText: summary.address.isEmpty ? card.name : summary.address,
         isMoonlight: summary.kind == .moonlight,
         live: summary.live,
         isLive: summary.live == .connected || summary.live == .unstable,
         statusText: card.visual.statusText,
         statusTone: card.visual.statusTone,
-        fingerprintLabel: words.securityFingerprint,
         fingerprintValue: summary.tofuFingerprint ?? words.notPinnedYet,
         activePairing: pcDetailActivePairing(summary: summary, openPairing: inputs.openPairing, words: words),
         capabilities: pcDetailCapabilities(summary, words: words),
@@ -179,20 +202,61 @@ private func buildPcDetailLoadedState(
         slotsAccessibility: words.nOfNSlotsUsed(total, capacity),
         boundPads: boundPadsList(for: summary, slots: inputs.slots, capacity: capacity, words: words),
         bindablePads: pcDetailBindablePads(inputs.slots, excluding: summary.id),
-        canBindController: summary.live != .found && summary.hasRoomForAnotherSlot,
-        bindControllerLabel: words.bindAController,
-        emptyPadsNote: words.noControllersBoundToThisPc,
+        canBindController: showDetail && summary.hasRoomForAnotherSlot,
         appPicker: moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words),
         primaryAction: card.commandSpec.primary,
         primaryLabel: card.visual.action?.title,
         primaryProminent: card.visual.action?.prominent ?? false,
         canDisconnect: card.commandSpec.canDisconnect,
-        disconnectLabel: words.disconnect,
         disconnectNote: pcDetailCastDisconnectNote(snapshot: snap, words: words),
         isPaired: card.commandSpec.isPaired,
-        forgetLabel: words.forget,
         forgetConfirm: pcDetailForgetConfirmation(summary: summary, card: card, screenSnapshot: snap, words: words),
-        commandSpec: card.commandSpec
+        commandSpec: card.commandSpec,
+        streamQuality: showDetail ? streamQuickSettingsVisual(inputs.quickSettings, words: words) : nil,
+        advanced: showDetail ? pcDetailAdvancedState(summary: summary, name: card.name, inputs: inputs, words: words) : nil
+    )
+    applyPcDetailStaticLabels(&state, words: words)
+    return state
+}
+
+private func applyPcDetailStaticLabels(_ state: inout PcDetailLoadedState, words: L10n) {
+    state.editAddressLabel = words.editAddress
+    state.fingerprintLabel = words.securityFingerprint
+    state.bindControllerLabel = words.bindAController
+    state.emptyPadsNote = words.noControllersBoundToThisPc
+    state.disconnectLabel = words.disconnect
+    state.forgetLabel = words.forget
+}
+
+private func pcDetailAdvancedState(
+    summary: ConnectionSummary,
+    name: String,
+    inputs: PcDetailInputs,
+    words: L10n
+) -> PcDetailAdvancedState {
+    PcDetailAdvancedState(
+        sectionTitle: words.advancedSection,
+        protocolLabel: words.protocolOverrideLabel,
+        autoLabel: words.auto,
+        satelliteLabel: words.satellite,
+        moonlightLabel: words.sunshineApolloLabel,
+        punktfunkLabel: words.punktfunkLabel,
+        showsProtocolPicker: summary.availableProtocols.count > 1,
+        availableProtocols: summary.availableProtocols,
+        preferredProtocol: summary.preferredProtocol,
+        macAddressLabel: words.macAddressLabel,
+        macAddressPlaceholder: words.macAddressPlaceholder,
+        initialMacAddress: summary.macAddress ?? "",
+        clipboardSyncLabel: words.clipboardSyncLabel,
+        clipboardSyncEnabled: inputs.clipboardSyncEnabled,
+        swapCmdCtrlLabel: words.swapCmdCtrlLabel,
+        swapCmdCtrlEnabled: inputs.swapCommandControl,
+        powerTitle: words.powerSection,
+        canSleep: summary.sleepSupported && summary.sleepAllowed && summary.live == .connected,
+        sleepLabel: words.putPcToSleep,
+        sleepConfirmTitle: words.putPcToSleepTitle(name),
+        sleepConfirmMessage: words.putPcToSleepMessage(name),
+        cancelLabel: words.cancel
     )
 }
 

@@ -228,7 +228,7 @@ extension ConnectionsMappersTests {
         XCTAssertEqual(scanningState.searching, "Looking for PCs on your network…")
         XCTAssertEqual(scanningState.zeroCanvas, ConnectionsZeroCanvasState(
             title: nil,
-            message: "Scanning your network over mDNS and UDP broadcast. Hosts appear here as they answer.",
+            message: "Scanning your network over mDNS and UDP broadcast. PCs appear here as they answer.",
             getApp: "Get Satellite",
             getAppURL: URL(string: DishLinks.satellite)
         ))

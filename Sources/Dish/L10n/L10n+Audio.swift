@@ -32,11 +32,11 @@ extension L10n {
     }
 
     var micCarriesYourVoice: String {
-        catalog.text("The pad’s mic carries your voice to the host. Off sends nothing.")
+        catalog.text("The pad’s mic carries your voice to the PC. Off sends nothing.")
     }
 
     var hostAudioPlaysOnThePad: String {
-        catalog.text("Audio from the host plays on the pad’s speaker or headset.")
+        catalog.text("Audio from the PC plays on the pad’s speaker or headset.")
     }
 
     var micLamp: String {

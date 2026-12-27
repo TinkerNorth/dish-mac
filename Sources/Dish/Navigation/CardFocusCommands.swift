@@ -23,6 +23,7 @@ enum CardCommandKind: Hashable, Sendable {
     case pair
     case pairAgain
     case connect
+    case wakePc
     case cancel
     case reconnect
     case reconnectNow
@@ -103,6 +104,7 @@ struct PcCardCommandSpec: Equatable {
         case pair
         case pairAgain
         case connect
+        case wakePc
         case cancel
         case reconnect
         case reconnectNow
@@ -288,6 +290,7 @@ private func pcPrimaryItem(_ action: PcCardCommandSpec.PrimaryAction, words: L10
     case .pair: CardCommandItem(kind: .pair, title: words.pairMenu)
     case .pairAgain: CardCommandItem(kind: .pairAgain, title: words.pairAgainMenu)
     case .connect: CardCommandItem(kind: .connect, title: words.connectMenu)
+    case .wakePc: CardCommandItem(kind: .wakePc, title: words.wakePcMenu)
     case .cancel: CardCommandItem(kind: .cancel, title: words.cancelMenu)
     case .reconnect: CardCommandItem(kind: .reconnect, title: words.reconnectMenu)
     case .reconnectNow: CardCommandItem(kind: .reconnectNow, title: words.reconnectNowMenu)

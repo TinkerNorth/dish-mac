@@ -57,7 +57,7 @@ final class ConnectionHub {
     }
 
     let wifi: WifiConnectionManager
-    private let store: ConnectionStore
+    let store: ConnectionStore
     let moonlight: MoonlightConnectionManager?
     /// The satellite bindings kept across restarts; a Moonlight host's live
     /// in its manager's store.
@@ -209,7 +209,8 @@ final class ConnectionHub {
                 guard let server = conn?.server ?? remembered[id]?.toDiscovered() else { return nil }
                 return satelliteSummary(id: id, server: server, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
             }
-            let nextConnections = (out + moonlightSummaries()).sorted { $0.recordName < $1.recordName }
+            let nextConnections = Self.deduplicateSummaries(out + moonlightSummaries())
+                .sorted { $0.recordName < $1.recordName }
             if connections != nextConnections {
                 connections = nextConnections
             }
@@ -271,7 +272,14 @@ final class ConnectionHub {
             pcBusy: conn?.pcBusy ?? false,
             identityChanged: conn?.identityChanged ?? false,
             isRetrying: live == .connecting && wifi.isRetryScheduled(for: id),
-            backendUnavailable: backendUnavailable
+            backendUnavailable: backendUnavailable,
+            availableProtocols: [.satellite],
+            macAddress: normalizeMacAddress(server.macAddress) ?? store.macAddress(for: id),
+            preferredProtocol: store.preferredProtocol(for: id),
+            sleepSupported: probe?.sleepSupported ?? false,
+            sleepAllowed: probe?.sleepAllowed ?? false,
+            keyboardControlGranted: conn?.keyboardControlGranted ?? false,
+            clipboardGranted: conn?.clipboardGranted ?? false
         )
     }
 
@@ -309,6 +317,7 @@ extension ConnectionHub {
         bindings = current
         rebuild()
         if toHost {
+            moonlight?.userDisconnectedHostIds.remove(connectionId)
             moonlight?.rememberInterest(hostId: connectionId)
         }
         remember(slotId: slotId, connectionId: connectionId)

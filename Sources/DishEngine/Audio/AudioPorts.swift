@@ -46,12 +46,13 @@ final class WindowRing: @unchecked Sendable {
 
     private let storage: UnsafeMutablePointer<Float>
     private let capacity: Int
-    private let readPos = AtomicWord.allocate(0)
-    private let writePos = AtomicWord.allocate(0)
-    private let discardBefore = AtomicWord.allocate(0)
-    private let underrunCount = AtomicWord.allocate(0)
-    /// Owned solely by the consumer (Core Audio IO thread) while running.
-    private var playing = false
+    private let readPos = AtomicWord.allocatePadded(0)
+    private let writePos = AtomicWord.allocatePadded(0)
+    private let discardBefore = AtomicWord.allocatePadded(0)
+    private let underrunCount = AtomicWord.allocatePadded(0)
+    /// Owned solely by the consumer (Core Audio IO thread) while running;
+    /// stored as a padded atomic word to avoid Swift `swift_beginAccess` on RT.
+    private let playingWord = AtomicWord.allocatePadded(0)
     private let windowSamples: Int
     private let channels: Int
     let capacityWindows: Int
@@ -67,10 +68,11 @@ final class WindowRing: @unchecked Sendable {
 
     deinit {
         storage.deallocate()
-        readPos.deallocate()
-        writePos.deallocate()
-        discardBefore.deallocate()
-        underrunCount.deallocate()
+        readPos.deallocatePadded()
+        writePos.deallocatePadded()
+        discardBefore.deallocatePadded()
+        underrunCount.deallocatePadded()
+        playingWord.deallocatePadded()
     }
 
     var underruns: Int {
@@ -145,16 +147,16 @@ final class WindowRing: @unchecked Sendable {
         if read < discard {
             read = discard
             readPos.store(read)
-            playing = false
+            playingWord.storeRelaxed(0)
         }
         let written = writePos.load()
         let available = Int(written - read)
-        if !playing {
+        if playingWord.loadRelaxed() == 0 {
             guard available >= Self.startThresholdFrames * windowSamples else { return nil }
-            playing = true
+            playingWord.storeRelaxed(1)
         }
         guard available >= count else {
-            playing = false
+            playingWord.storeRelaxed(0)
             underrunCount.fetchAddRelaxed(1)
             return nil
         }
@@ -186,7 +188,7 @@ final class WindowRing: @unchecked Sendable {
         readPos.store(0)
         writePos.store(0)
         discardBefore.store(0)
-        playing = false
+        playingWord.storeRelaxed(0)
     }
 }
 

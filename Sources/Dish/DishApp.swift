@@ -108,12 +108,15 @@ struct DishApp: App {
         }
 
         Window(L10n.app.play, id: DishWindow.play) {
-            PlayWindowView(controller: playWindow)
-                .preferredColorScheme(.dark)
-                .environment(\.dishTextSize, dishTextSize)
-                .environment(\.dishAnimationsPaused, model.uiAnimationsPaused)
-                .environment(model)
-                .frame(minWidth: DishSize.playWindowMinWidth, minHeight: DishSize.playWindowMinHeight)
+            PlayWindowView(
+                controller: playWindow,
+                onOpenAppLibrary: { cid in show(.showPage(.appLibrary(connectionId: cid))) }
+            )
+            .preferredColorScheme(.dark)
+            .environment(\.dishTextSize, dishTextSize)
+            .environment(\.dishAnimationsPaused, model.uiAnimationsPaused)
+            .environment(model)
+            .frame(minWidth: DishSize.playWindowMinWidth, minHeight: DishSize.playWindowMinHeight)
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: playSize.width, height: playSize.height)
@@ -141,6 +144,9 @@ struct DishApp: App {
         )
         model.setScreenNowPlayingTitle { L10n.app.pcSound }
         model.setScreenDisplayMetricsProvider { currentDisplayMetrics() }
+        model.setRemoteClipboardHandler { _, text in
+            PlayClipboardBridge.writeRemoteText(text)
+        }
         model.setPlayWindowCallbacks(
             open: {
                 openWindow(id: DishWindow.play)

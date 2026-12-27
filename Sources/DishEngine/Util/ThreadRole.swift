@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishAtomics
 import Foundation
 
 /// The job of the thread a tracked lock is taken on. A queue is marked where
@@ -30,6 +31,8 @@ package enum ThreadRole: Int, CaseIterable {
     case mediaReceive
     /// The protocol-6 VideoToolbox decode queue.
     case videoDecode
+    /// The off-main RT Metal presentation thread (`THREAD_TIME_CONSTRAINT_POLICY`).
+    case videoRender
     /// The protocol-6 PC sound decode queue and DefaultOutput AudioUnit IO thread.
     case screenAudio
     /// Anything unmarked.
@@ -49,6 +52,7 @@ package enum ThreadRole: Int, CaseIterable {
         case .moonlightUdp: "MoonlightUdp"
         case .mediaReceive: "MediaReceive"
         case .videoDecode: "VideoDecode"
+        case .videoRender: "VideoRender"
         case .screenAudio: "ScreenAudio"
         case .other: "Other"
         }
@@ -74,6 +78,12 @@ package enum ThreadRole: Int, CaseIterable {
         #if LOCK_STATS
         LockThreadState.enter(role: self)
         #endif
+    }
+
+    /// Requests macOS `THREAD_TIME_CONSTRAINT_POLICY` on the calling thread.
+    @discardableResult
+    package static func enterTimeConstraint(periodNs: UInt64, computationCapNs: UInt64 = 2_000_000) -> Bool {
+        dish_enter_time_constraint(periodNs, computationCapNs)
     }
 }
 

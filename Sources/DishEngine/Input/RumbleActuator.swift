@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import CoreHaptics
+import Darwin
 import Foundation
 import GameController
 
@@ -17,20 +18,11 @@ struct HapticPair: Equatable {
 }
 
 /// Per-controller haptic actuator: `GCController.haptics` and two
-/// `CHHapticEngine`s, one per side of the pair, so one satellite rumble
-/// drives both handles and one bench buzz the triggers it names. Vibration
-/// only: the light bar has its own return path. It runs on the feedback
-/// queue, which owns it.
-///
-/// Engines are kept started: starting one per command adds ~5–10 ms. Each
-/// motor keeps the player for the level it is playing and restarts that same
-/// player when a command repeats the level (SDL's rule: a repeated rumble is
-/// not a new one); only a new level builds a new pattern and player, and a
-/// zero level stops the motor at once.
-///
-/// A controller that exposes no haptics (legacy MFi pads, some PS3
-/// adapters), or none at the pair's localities, makes `init?` fail, and the
-/// caller skips actuation.
+/// `CHHapticEngine`s, one per side of the pair. Each motor keeps a persistent
+/// `CHHapticAdvancedPatternPlayer` for its hold duration and modulates rumble
+/// intensity in place via `sendParameters(.hapticIntensityControl)` instead of
+/// rebuilding XPC players on every intensity change; a zero level stops
+/// playback while retaining the cached player. Vibration only.
 final class RumbleActuator {
     private let controller: GCController
     private var leftMotor: HapticMotor?
@@ -54,14 +46,8 @@ final class RumbleActuator {
         rightMotor = nil
     }
 
-    /// The longest one packet may run the motors. The satellite owns a held
-    /// level: it re-sends it every 200 ms, well inside the 500 ms it stamps,
-    /// and sends the stop itself, so the duration is only the safety net
-    /// against a dead host, and a continuous packet (`durationMs == 0`) holds
-    /// for this long too rather than until the next packet.
     static let maxHoldMs: UInt16 = 1500
 
-    /// How long a packet runs the motors.
     static func holdSeconds(durationMs: UInt16) -> TimeInterval {
         let capped = durationMs == 0 ? maxHoldMs : min(durationMs, maxHoldMs)
         return TimeInterval(capped) / 1000.0
@@ -77,41 +63,61 @@ final class RumbleActuator {
     }
 }
 
-/// One motor's level: what its player plays, and for how long.
-struct MotorLevel: Equatable {
-    let magnitude: UInt16
-    let duration: TimeInterval
-}
-
-/// What a motor does with one command.
+/// What a motor does with one command on its persistent `CHHapticAdvancedPatternPlayer`.
 enum MotorStep: Equatable {
-    /// The level repeats: the player it has starts again.
-    case restart
-    /// A new level: a new pattern and player.
-    case replace(MotorLevel)
-    /// Zero: the motor stops.
+    case update(intensity: Float)
+    case rebuild(duration: TimeInterval, intensity: Float)
     case stop
 }
 
-/// The step for a command of `magnitude` held for `duration` while the
-/// motor plays `playing` (nil while it has no player).
-func motorStep(playing: MotorLevel?, magnitude: UInt16, duration: TimeInterval) -> MotorStep {
-    guard magnitude > 0 else { return .stop }
-    let level = MotorLevel(magnitude: magnitude, duration: duration)
-    return level == playing ? .restart : .replace(level)
+/// How an existing persistent `CHHapticAdvancedPatternPlayer` restarts its hold
+/// window when a new non-zero command arrives at the same duration.
+enum PlaybackRestartAction: Equatable {
+    case seekOnly
+    case seekAndStart
 }
 
-/// One motor's engine and the player for the level it plays.
+let hapticCompletionSafetyMarginNs: UInt64 = 10_000_000
+
+func playbackRestartAction(
+    wasPlaying: Bool,
+    completed: Bool,
+    nowNs: UInt64,
+    expiresAtNs: UInt64
+) -> PlaybackRestartAction {
+    guard wasPlaying, !completed, nowNs &+ hapticCompletionSafetyMarginNs < expiresAtNs else {
+        return .seekAndStart
+    }
+    return .seekOnly
+}
+
+func motorStep(playerDuration: TimeInterval?, magnitude: UInt16, duration: TimeInterval) -> MotorStep {
+    guard magnitude > 0 else { return .stop }
+    let intensity = Float(magnitude) / 65535.0
+    if playerDuration == duration {
+        return .update(intensity: intensity)
+    }
+    return .rebuild(duration: duration, intensity: intensity)
+}
+
+/// One motor's engine and persistent `CHHapticAdvancedPatternPlayer`.
 private final class HapticMotor {
     private let engine: CHHapticEngine
-    private var player: CHHapticPatternPlayer?
-    private var playing: MotorLevel?
+    private var player: (any CHHapticAdvancedPatternPlayer)?
+    private var playerDuration: TimeInterval?
+    private var isPlaying = false
+    private var expiresAtNs: UInt64 = 0
+    private let playerCompleted = AtomicBool(false)
+    private let needsRebuild = AtomicBool(false)
 
     init?(engine: CHHapticEngine) {
-        // Auto-restart after the system reclaims the engine's resources;
-        // without it the next wave of rumble after a long idle fails.
+        let rebuildFlag = needsRebuild
         engine.resetHandler = { [weak engine] in
+            rebuildFlag.set(true)
             try? engine?.start()
+        }
+        engine.stoppedHandler = { _ in
+            rebuildFlag.set(true)
         }
         do {
             try engine.start()
@@ -122,53 +128,115 @@ private final class HapticMotor {
     }
 
     func shutdown() {
-        silence()
+        discardPlayer()
         engine.stop(completionHandler: nil)
     }
 
     func drive(magnitude: UInt16, duration: TimeInterval) {
-        switch motorStep(playing: player == nil ? nil : playing, magnitude: magnitude, duration: duration) {
+        if needsRebuild.getAndSet(false) {
+            discardPlayer()
+            try? engine.start()
+        }
+        switch motorStep(playerDuration: player == nil ? nil : playerDuration, magnitude: magnitude, duration: duration) {
         case .stop:
-            silence()
-        case .restart:
-            try? player?.stop(atTime: CHHapticTimeImmediate)
-            start()
-        case let .replace(level):
-            silence()
-            player = makePlayer(level)
-            playing = level
-            start()
+            stopPlayback()
+        case let .update(intensity):
+            applyIntensity(intensity, duration: duration)
+        case let .rebuild(newDuration, intensity):
+            rebuildAndStart(duration: newDuration, intensity: intensity, retrying: false)
         }
     }
 
-    /// A reset engine invalidates its players: one that fails to start is
-    /// dropped, and the next command builds a fresh one.
-    private func start() {
+    private func applyIntensity(_ intensity: Float, duration: TimeInterval) {
+        guard let player else {
+            rebuildAndStart(duration: duration, intensity: intensity, retrying: false)
+            return
+        }
+        let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let action = playbackRestartAction(
+            wasPlaying: isPlaying,
+            completed: playerCompleted.get(),
+            nowNs: now,
+            expiresAtNs: expiresAtNs
+        )
         do {
-            try player?.start(atTime: CHHapticTimeImmediate)
+            try sendIntensity(intensity, to: player)
+            try player.seek(toOffset: 0)
+            if action == .seekAndStart {
+                playerCompleted.set(false)
+                try player.start(atTime: CHHapticTimeImmediate)
+            }
+            isPlaying = true
+            expiresAtNs = now &+ UInt64(duration * 1_000_000_000)
         } catch {
-            player = nil
+            try? engine.start()
+            rebuildAndStart(duration: duration, intensity: intensity, retrying: true)
         }
     }
 
-    private func silence() {
+    private func rebuildAndStart(duration: TimeInterval, intensity: Float, retrying: Bool) {
+        discardPlayer()
+        guard let fresh = makeAdvancedPlayer(duration: duration) else {
+            if !retrying {
+                try? engine.start()
+                rebuildAndStart(duration: duration, intensity: intensity, retrying: true)
+            }
+            return
+        }
+        player = fresh
+        playerDuration = duration
+        do {
+            playerCompleted.set(false)
+            try sendIntensity(intensity, to: fresh)
+            try fresh.seek(toOffset: 0)
+            try fresh.start(atTime: CHHapticTimeImmediate)
+            isPlaying = true
+            expiresAtNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &+ UInt64(duration * 1_000_000_000)
+        } catch {
+            discardPlayer()
+            if !retrying {
+                try? engine.start()
+                rebuildAndStart(duration: duration, intensity: intensity, retrying: true)
+            }
+        }
+    }
+
+    private func sendIntensity(_ intensity: Float, to player: any CHHapticAdvancedPatternPlayer) throws {
+        let param = CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: intensity, relativeTime: 0)
+        try player.sendParameters([param], atTime: CHHapticTimeImmediate)
+    }
+
+    private func stopPlayback() {
+        try? player?.stop(atTime: CHHapticTimeImmediate)
+        isPlaying = false
+        expiresAtNs = 0
+        playerCompleted.set(false)
+    }
+
+    private func discardPlayer() {
         try? player?.stop(atTime: CHHapticTimeImmediate)
         player = nil
-        playing = nil
+        playerDuration = nil
+        isPlaying = false
+        expiresAtNs = 0
+        playerCompleted.set(false)
     }
 
-    /// `hapticContinuous` drives a motor for the whole duration; sharpness 0.5
-    /// is neutral, and devices that cannot shape the spectrum ignore it.
-    private func makePlayer(_ level: MotorLevel) -> CHHapticPatternPlayer? {
-        let intensity = CHHapticEventParameter(parameterID: .hapticIntensity, value: Float(level.magnitude) / 65535.0)
+    private func makeAdvancedPlayer(duration: TimeInterval) -> (any CHHapticAdvancedPatternPlayer)? {
+        let intensity = CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0)
         let sharpness = CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.5)
         let event = CHHapticEvent(
             eventType: .hapticContinuous,
             parameters: [intensity, sharpness],
             relativeTime: 0,
-            duration: level.duration
+            duration: duration
         )
-        guard let pattern = try? CHHapticPattern(events: [event], parameters: []) else { return nil }
-        return try? engine.makePlayer(with: pattern)
+        guard let pattern = try? CHHapticPattern(events: [event], parameters: []),
+              let advanced = try? engine.makeAdvancedPlayer(with: pattern) else { return nil }
+        let completedFlag = playerCompleted
+        advanced.completionHandler = { _ in
+            completedFlag.set(true)
+        }
+        return advanced
     }
 }

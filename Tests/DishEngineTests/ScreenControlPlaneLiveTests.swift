@@ -77,7 +77,7 @@ final class ScreenControlPlaneLiveTests: XCTestCase {
         satellite.allowScreen = false
         let conn = try await connectAndAwaitLive()
 
-        XCTAssertEqual(conn.settledProtocolVersion, 6)
+        XCTAssertEqual(conn.settledProtocolVersion, ProtocolConstants.protocolVersion)
         XCTAssertTrue(conn.screenAccess.hostScreenPresent)
         XCTAssertTrue(conn.screenAccess.hostScreenSupported)
         XCTAssertFalse(conn.screenAccess.screenGranted)

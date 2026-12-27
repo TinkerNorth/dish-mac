@@ -16,11 +16,23 @@ import Foundation
 import Observation
 
 /// The live session as the connection drives it: the control session in production.
-protocol MoonlightLiveSession: MoonlightPadSending {
+protocol MoonlightLiveSession: MoonlightPadSending, Sendable {
     var roundTripMs: Int64? { get }
     var linkReport: String { get }
     func tick()
     func stop()
+    func beginStop()
+    func finishStop()
+    func sendControlPlaintext(_ plaintext: Data)
+}
+
+extension MoonlightLiveSession {
+    func beginStop() {
+        stop()
+    }
+
+    func finishStop() {}
+    func sendControlPlaintext(_: Data) {}
 }
 
 extension MoonlightControlSession: MoonlightLiveSession {}
@@ -68,8 +80,16 @@ final class MoonlightConnection: Identifiable {
     private var effectsRunner: (([MoonlightSessionEffect]) -> Void)?
     private var session: MoonlightLiveSession?
     private var pinger: MoonlightMediaPinger?
+    private(set) var mediaSession: MoonlightMediaSession?
     private var ticker: DispatchSourceTimer?
     private let tickQueue = ThreadRole.heartbeat.queue(label: "dish.moonlight.tick", qos: .userInteractive)
+    private static let lifecycleQueue = DispatchQueue(
+        label: "dish.moonlight.lifecycle",
+        qos: .userInitiated,
+        autoreleaseFrequency: .workItem
+    )
+    private nonisolated let hdrModeSlot = WaitFreeBox<HdrHandlerBox>(nil, name: "moonlight.hdrMode")
+    private nonisolated let controlSessionSlot = WaitFreeBox<LiveSessionBox>(nil, name: "moonlight.controlSession")
 
     init(id: String, host: MoonlightHost, link: MoonlightPadLink = MoonlightPadLink()) {
         self.id = id
@@ -115,6 +135,36 @@ final class MoonlightConnection: Identifiable {
         effectsRunner = runner
     }
 
+    func setHdrModeHandler(_ handler: (@Sendable (Bool, MoonlightHdrMetadata?) -> Void)?) {
+        hdrModeSlot.store(handler.map(HdrHandlerBox.init))
+    }
+
+    nonisolated func sendControlPlaintext(_ plaintext: Data) {
+        controlSessionSlot.withValue { $0?.session.sendControlPlaintext(plaintext) }
+    }
+
+    func attachMediaSession(_ media: MoonlightMediaSession?) {
+        let oldMedia = mediaSession
+        mediaSession = media
+        oldMedia?.requestStop()
+        let oldPinger: MoonlightMediaPinger?
+        if let media {
+            oldPinger = pinger
+            pinger = nil
+            setHdrModeHandler { enabled, _ in
+                media.setHdr10(enabled)
+            }
+        } else {
+            oldPinger = nil
+            setHdrModeHandler(nil)
+        }
+        Self.lifecycleQueue.async {
+            oldMedia?.stop()
+            oldPinger?.stop()
+            media?.start()
+        }
+    }
+
     // MARK: - The lifecycle
 
     /// One step of the session's lifecycle; the effects are the manager's to
@@ -132,6 +182,7 @@ final class MoonlightConnection: Identifiable {
     /// running on.
     func adopt(session: MoonlightLiveSession, pinger: MoonlightMediaPinger?, appId: String?, appName: String?) {
         self.session = session
+        controlSessionSlot.store(LiveSessionBox(session))
         self.pinger = pinger
         sessionAppId = appId
         sessionAppName = appName
@@ -139,22 +190,37 @@ final class MoonlightConnection: Identifiable {
         startTicking(session)
     }
 
-    /// The `sendTermination` effect: the session is told it is ending.
+    /// The `sendTermination` effect: the session is told it is ending without blocking `@MainActor`.
     func sendTermination() {
-        session?.stop()
+        guard let current = session else { return }
+        current.beginStop()
+        Self.lifecycleQueue.async {
+            current.finishStop()
+        }
     }
 
     /// The `teardown` effect: the clocks and the pings stopped, the session
-    /// stopped and forgotten, the host-side pad state forgotten. The pads
-    /// stay claimed by their bindings.
+    /// stopped and forgotten, the host-side pad state forgotten. Blocking thread
+    /// joins run off `@MainActor` on `lifecycleQueue`.
     func teardown() {
         ticker?.cancel()
         ticker = nil
-        pinger?.stop()
+        let oldMedia = mediaSession
+        mediaSession = nil
+        setHdrModeHandler(nil)
+        let oldPinger = pinger
         pinger = nil
-        session?.stop()
+        controlSessionSlot.store(nil)
+        let oldSession = session
         session = nil
         link.clear()
+        oldMedia?.requestStop()
+        oldSession?.beginStop()
+        Self.lifecycleQueue.async {
+            oldMedia?.stop()
+            oldPinger?.stop()
+            oldSession?.finishStop()
+        }
     }
 
     // MARK: - Pads
@@ -190,7 +256,9 @@ final class MoonlightConnection: Identifiable {
             link.onMotionRequest(controller: controller, rateHz: rateHz, type: type)
         case .termination:
             Task { @MainActor in self.linkEvent(.hostTerminated) }
-        case .rumble, .rumbleTriggers, .rgbLed:
+        case let .hdrMode(enabled, metadata):
+            hdrModeSlot.withValue { $0?.handle(enabled, metadata) }
+        case .rumble, .rumbleTriggers, .rgbLed, .adaptiveTriggers, .playerLeds:
             feedbackSlot.deliver(event)
         case .unknown:
             break
@@ -229,5 +297,21 @@ final class MoonlightConnection: Identifiable {
         timer.setEventHandler { session.tick() }
         timer.resume()
         return timer
+    }
+}
+
+private final class HdrHandlerBox: Sendable {
+    let handle: @Sendable (Bool, MoonlightHdrMetadata?) -> Void
+
+    init(_ handle: @escaping @Sendable (Bool, MoonlightHdrMetadata?) -> Void) {
+        self.handle = handle
+    }
+}
+
+private final class LiveSessionBox: Sendable {
+    let session: MoonlightLiveSession
+
+    init(_ session: MoonlightLiveSession) {
+        self.session = session
     }
 }

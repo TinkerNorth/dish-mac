@@ -12,13 +12,22 @@ public struct ScreenViewerVideoCap: Encodable, Equatable, Sendable {
     public var maxHeight: Int
     public var maxFps: Int
     public var hdr10: Bool
+    public var chroma: [ScreenChromaSubsampling]
 
-    public init(codec: ScreenVideoCodec, maxWidth: Int, maxHeight: Int, maxFps: Int, hdr10: Bool = false) {
+    public init(
+        codec: ScreenVideoCodec,
+        maxWidth: Int,
+        maxHeight: Int,
+        maxFps: Int,
+        hdr10: Bool = false,
+        chroma: [ScreenChromaSubsampling] = [.yuv420]
+    ) {
         self.codec = codec
         self.maxWidth = maxWidth
         self.maxHeight = maxHeight
         self.maxFps = maxFps
         self.hdr10 = hdr10
+        self.chroma = chroma
     }
 }
 
@@ -113,27 +122,36 @@ public struct ScreenWriteDelta: Encodable, Equatable, Sendable {
     public var audio: String?
     public var keep: UInt32?
     public var viewer: ScreenViewerDescriptor?
+    public var sessionMode: String?
+    public var onGameExit: String?
+    public var quickSettings: StreamQuickSettingsWire?
 
     public init(
         app: String? = nil,
         video: String? = nil,
         audio: String? = nil,
         keep: UInt32? = nil,
-        viewer: ScreenViewerDescriptor? = nil
+        viewer: ScreenViewerDescriptor? = nil,
+        sessionMode: String? = nil,
+        onGameExit: String? = nil,
+        quickSettings: StreamQuickSettingsWire? = nil
     ) {
         self.app = app
         self.video = video
         self.audio = audio
         self.keep = keep
         self.viewer = viewer
+        self.sessionMode = sessionMode
+        self.onGameExit = onGameExit
+        self.quickSettings = quickSettings
     }
 
     public var isEmpty: Bool {
-        app == nil && video == nil && audio == nil
+        app == nil && video == nil && audio == nil && sessionMode == nil && quickSettings == nil
     }
 
     private enum CodingKeys: String, CodingKey {
-        case app, video, audio, keep, viewer
+        case app, video, audio, keep, viewer, sessionMode, onGameExit, quickSettings
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -152,6 +170,15 @@ public struct ScreenWriteDelta: Encodable, Equatable, Sendable {
         }
         if let viewer {
             try container.encode(viewer, forKey: .viewer)
+        }
+        if let sessionMode {
+            try container.encode(sessionMode, forKey: .sessionMode)
+        }
+        if let onGameExit {
+            try container.encode(onGameExit, forKey: .onGameExit)
+        }
+        if let quickSettings {
+            try container.encode(quickSettings, forKey: .quickSettings)
         }
     }
 }

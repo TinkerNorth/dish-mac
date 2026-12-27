@@ -89,6 +89,37 @@ extension WifiConnectionManager {
         )
     }
 
+    func fetchScreenLibrary(for id: String) async -> ScreenLibraryResponse? {
+        guard let target = await screenRestTarget(for: id) else { return nil }
+        return await http.getScreenLibrary(
+            ip: target.ip,
+            port: target.httpPort,
+            deviceId: target.deviceId,
+            hmacProof: target.hmacProof
+        )
+    }
+
+    func fetchScreenAppArt(for id: String, appId: String) async -> Data? {
+        guard let target = await screenRestTarget(for: id) else { return nil }
+        return await http.getScreenAppArt(
+            ip: target.ip,
+            port: target.httpPort,
+            appId: appId,
+            deviceId: target.deviceId,
+            hmacProof: target.hmacProof
+        )
+    }
+
+    func sleepHost(for id: String) async -> Bool {
+        guard let target = await screenRestTarget(for: id) else { return false }
+        return await http.postHostSleep(
+            ip: target.ip,
+            port: target.httpPort,
+            deviceId: target.deviceId,
+            hmacProof: target.hmacProof
+        )
+    }
+
     /// The key is read once for every proof, and dropped once they are made.
     func signOff(
         _ id: String,

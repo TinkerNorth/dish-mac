@@ -154,7 +154,7 @@ final class CapabilityMappersTests: XCTestCase {
         ])
         let gamepad = try row(.gamepad, in: table)
         XCTAssertEqual(gamepad.verdictText, "Supported")
-        XCTAssertEqual(gamepad.help, "Every layer carries it: the pad, this Mac, the DualSense type and the host.")
+        XCTAssertEqual(gamepad.help, "Every layer carries it: the pad, this Mac, the DualSense type and the PC.")
         let mouse = try row(.mouse, in: table)
         XCTAssertEqual(mouse.verdictText, "Off", "the pick routes the touchpad to the pad render, not the mouse")
         XCTAssertEqual(mouse.help, "Switched off in Settings.")
@@ -174,7 +174,7 @@ final class CapabilityMappersTests: XCTestCase {
         slot.emulation = SlotEmulation(type: 4, isOverride: true, offered: offeredWithEdge)
         let extras = try row(.extendedButtons, in: capabilityTable(slot, ForwardingFlags()))
         XCTAssertEqual(extras.verdictText, "Supported")
-        XCTAssertEqual(extras.help, "Every layer carries it: the pad, this Mac, the DualSense Edge type and the host.")
+        XCTAssertEqual(extras.help, "Every layer carries it: the pad, this Mac, the DualSense Edge type and the PC.")
         var plainPad = slot
         plainPad.capabilities = ControllerCapabilities(hasRumble: true)
         XCTAssertEqual(try row(.extendedButtons, in: capabilityTable(plainPad, ForwardingFlags())).help, "The pad has no Extra buttons.")
@@ -188,7 +188,7 @@ final class CapabilityMappersTests: XCTestCase {
         XCTAssertEqual(try row(.mouse, in: table).verdictText, "Supported")
         XCTAssertEqual(try row(.touchpad, in: table).verdictText, "Off")
         let noMouseHost = dualSense(probe: HostProbeFacts(mouseControl: false, rumble: true, mic: false, speaker: false))
-        XCTAssertEqual(try row(.mouse, in: capabilityTable(noMouseHost, flags)).help, "The host doesn’t carry Mouse.")
+        XCTAssertEqual(try row(.mouse, in: capabilityTable(noMouseHost, flags)).help, "The PC doesn’t carry Mouse.")
         let mouseOnly = TypeFeatureFacts(
             motion: true,
             touchpad: true,
@@ -215,7 +215,7 @@ final class CapabilityMappersTests: XCTestCase {
             dualSense(probe: HostProbeFacts(mouseControl: false, rumble: false, mic: false, speaker: false)), ForwardingFlags()
         )
         XCTAssertEqual(try row(.rumble, in: noRumble).verdictText, "Not available")
-        XCTAssertEqual(try row(.rumble, in: noRumble).help, "The host doesn’t carry Rumble.")
+        XCTAssertEqual(try row(.rumble, in: noRumble).help, "The PC doesn’t carry Rumble.")
     }
 
     func testAnUnprobedHostReadsPendingThroughout() throws {
@@ -223,7 +223,7 @@ final class CapabilityMappersTests: XCTestCase {
         slot.hostProbe = nil
         let table = capabilityTable(slot, ForwardingFlags())
         XCTAssertEqual(Set(table.map(\.verdictText)), ["Pending"])
-        XCTAssertEqual(try row(.motion, in: table).help, "Waiting for the host’s catalog and capabilities.")
+        XCTAssertEqual(try row(.motion, in: table).help, "Waiting for the PC’s catalog and capabilities.")
     }
 
     func testEveryVerdictHasItsColour() {
@@ -278,7 +278,7 @@ final class CapabilityMappersTests: XCTestCase {
         XCTAssertEqual(motionIndicatorText(.unavailable), "Motion: no gyroscope")
         XCTAssertEqual(motionIndicatorText(.userDisabled), "Motion: turned off")
         XCTAssertEqual(motionIndicatorText(.notForwarded), "Motion: not sent")
-        XCTAssertEqual(motionIndicatorText(.noHostSink), "Motion: host can’t receive")
+        XCTAssertEqual(motionIndicatorText(.noHostSink), "Motion: PC can’t receive")
         XCTAssertEqual(motionIndicatorText(.backendBroken), "Motion: server can’t deliver")
         XCTAssertEqual(motionIndicatorText(.forwarding), "Motion: streaming")
         XCTAssertTrue(motionIndicatorWarns(.noHostSink))
@@ -294,7 +294,7 @@ final class CapabilityMappersTests: XCTestCase {
         XCTAssertEqual(chip.label, "Gyro")
         XCTAssertFalse(chip.on)
         XCTAssertTrue(chip.warning)
-        XCTAssertEqual(chip.help, "Motion: host can’t receive Click to turn it off for this controller.")
+        XCTAssertEqual(chip.help, "Motion: PC can’t receive Click to turn it off for this controller.")
         slot.motionStatus = nil
         let streaming = try XCTUnwrap(capabilityChips(for: slot, ForwardingFlags()).first)
         XCTAssertTrue(streaming.on)
@@ -307,7 +307,7 @@ final class CapabilityMappersTests: XCTestCase {
         slot.boundConnectionId = nil
         slot.boundStatus = nil
         let chip = try XCTUnwrap(capabilityChips(for: slot, ForwardingFlags()).first)
-        XCTAssertEqual(chip.help, "Motion detected: forwarding to the host is on Click to turn it off for this controller.")
+        XCTAssertEqual(chip.help, "Motion detected: forwarding to the PC is on Click to turn it off for this controller.")
         XCTAssertFalse(chip.warning)
     }
 

@@ -127,7 +127,7 @@ final class PairingMappersTests: XCTestCase {
 
     func testAnApprovalSaysSoInTheSuccessColour() throws {
         let approved = try request(.approved)
-        XCTAssertEqual(approved.status, "Approved — connecting…")
+        XCTAssertEqual(approved.status, "Approved. Connecting…")
         XCTAssertEqual(approved.statusColor, DishTheme.success)
         XCTAssertFalse(approved.showsProgress)
         XCTAssertNil(approved.hint)
@@ -145,7 +145,7 @@ final class PairingMappersTests: XCTestCase {
 
     func testAnExpiryOffersANewCodeWithoutAlarm() throws {
         let expired = try request(.timedOut)
-        XCTAssertEqual(expired.status, "No approval — the code expired.")
+        XCTAssertEqual(expired.status, "No approval. The code expired.")
         XCTAssertEqual(expired.statusColor, DishTheme.muted)
         XCTAssertEqual(expired.newCodeTitle, "New code")
         XCTAssertFalse(expired.showsProgress)

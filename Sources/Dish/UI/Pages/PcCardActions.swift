@@ -9,6 +9,7 @@ func runPcPrimaryAction(_ card: HomePcCardModel, model: AppModel, navigation: Na
     switch card.commandSpec.primary {
     case .pair, .pairAgain: model.pairConnection(card.id)
     case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(card.id)
+    case .wakePc: model.wakePc(connectionId: card.id)
     case .cancel:
         model.cancelConnectionPairing(card.id)
         model.disconnect(card.id)
@@ -30,6 +31,7 @@ func runPcCommand(
     case .open: navigation.send(.push(.pcDetail(connectionId: card.id)))
     case .pair, .pairAgain: model.pairConnection(card.id)
     case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(card.id)
+    case .wakePc: model.wakePc(connectionId: card.id)
     case .cancel:
         model.cancelConnectionPairing(card.id)
         model.disconnect(card.id)

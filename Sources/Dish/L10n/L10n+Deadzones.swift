@@ -32,11 +32,11 @@ extension L10n {
     }
 
     var forwardMotionDetail: String {
-        catalog.text("Send gyroscope and accelerometer readings to the host.")
+        catalog.text("Send gyroscope and accelerometer readings to the PC.")
     }
 
     var motionForwardingUnavailable: String {
-        catalog.text("Motion forwarding unavailable — this device has no gyroscope.")
+        catalog.text("Motion forwarding unavailable. This device has no gyroscope.")
     }
 
     var overridesArePerDevice: String {

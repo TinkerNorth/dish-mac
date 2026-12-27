@@ -33,6 +33,8 @@ package struct DiscoveredServer: Codable, Hashable, Identifiable, Sendable {
     /// keys remembered satellites on this — never on ip/port — see `id`
     /// (contract §Identity).
     package var machineId = ""
+    /// Learned or mDNS-advertised MAC address for zero-config Wake-on-LAN (D-101).
+    package var macAddress: String?
     /// Discovery path this server was heard on. Excluded from `CodingKeys`
     /// (not a wire field); stays `.broadcast` when decoded from a beacon.
     package var source: DiscoverySource = .broadcast
@@ -54,6 +56,7 @@ package struct DiscoveredServer: Codable, Hashable, Identifiable, Sendable {
         pairPort: Int = 9443,
         httpPort: Int = 9443,
         machineId: String = "",
+        macAddress: String? = nil,
         source: DiscoverySource = .broadcast
     ) {
         self.name = name
@@ -62,6 +65,7 @@ package struct DiscoveredServer: Codable, Hashable, Identifiable, Sendable {
         self.pairPort = pairPort
         self.httpPort = httpPort
         self.machineId = machineId
+        self.macAddress = macAddress
         self.source = source
     }
 
@@ -71,7 +75,7 @@ package struct DiscoveredServer: Codable, Hashable, Identifiable, Sendable {
     /// one that falls back to each field's default when absent. See
     /// `satellite/src/net/discovery.cpp` for the wire format.
     private enum CodingKeys: String, CodingKey {
-        case name, ip, udpPort, pairPort, httpPort, machineId
+        case name, ip, udpPort, pairPort, httpPort, machineId, macAddress
     }
 
     package init(from decoder: Decoder) throws {
@@ -82,6 +86,7 @@ package struct DiscoveredServer: Codable, Hashable, Identifiable, Sendable {
         pairPort = try container.decodeIfPresent(Int.self, forKey: .pairPort) ?? 9443
         httpPort = try container.decodeIfPresent(Int.self, forKey: .httpPort) ?? 9443
         machineId = try container.decodeIfPresent(String.self, forKey: .machineId) ?? ""
+        macAddress = try container.decodeIfPresent(String.self, forKey: .macAddress)
     }
 
     /// Manual "add by address" entry — the escape hatch when discovery is
@@ -261,6 +266,20 @@ package struct ConnectionSummary: Identifiable, Hashable {
     /// (missing driver, macOS stub `"none"`, `.backendUnavailable` apply denial,
     /// or a closed bus with active controllers). False while idle and healthy.
     package var backendUnavailable: Bool
+    /// Protocols detected on the same physical PC after LAN IP/MAC deduplication (D-98).
+    package var availableProtocols: [HostProtocolKind]
+    /// Detected server product for Moonlight/GameStream family hosts (Apollo, Vibepollo, Sunshine, Wolf, Punktfunk).
+    package var vendor: MoonlightVendorKind?
+    /// Learned or user-supplied MAC address enabling Wake-on-LAN (D-101).
+    package var macAddress: String?
+    /// Optional user protocol override inside `Connection Detail › Advanced`.
+    package var preferredProtocol: HostProtocolKind?
+    /// Host power sleep capability & permission (Protocol 7 `GET /api/host`, D-101).
+    package var sleepSupported: Bool
+    package var sleepAllowed: Bool
+    /// Protocol 7 Desktop Mode keyboard & clipboard grants.
+    package var keyboardControlGranted: Bool
+    package var clipboardGranted: Bool
 
     package init(
         id: String,
@@ -287,7 +306,15 @@ package struct ConnectionSummary: Identifiable, Hashable {
         pcBusy: Bool = false,
         identityChanged: Bool = false,
         isRetrying: Bool = false,
-        backendUnavailable: Bool = false
+        backendUnavailable: Bool = false,
+        availableProtocols: [HostProtocolKind] = [],
+        vendor: MoonlightVendorKind? = nil,
+        macAddress: String? = nil,
+        preferredProtocol: HostProtocolKind? = nil,
+        sleepSupported: Bool = false,
+        sleepAllowed: Bool = false,
+        keyboardControlGranted: Bool = false,
+        clipboardGranted: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -298,12 +325,7 @@ package struct ConnectionSummary: Identifiable, Hashable {
         self.compat = compat
         self.kind = kind
         self.boundSlotIds = boundSlotIds.isEmpty ? boundSlotId.map { [$0] } ?? [] : boundSlotIds
-        let defaultMax = switch kind {
-        case .satellite: ProtocolConstants.maxControllersPerConnection
-        case .moonlight: MoonlightProtocol.maxPads
-        case .bluetooth: 1
-        }
-        self.maxControllers = maxControllers ?? defaultMax
+        self.maxControllers = maxControllers ?? Self.defaultMaxControllers(for: kind)
         self.otherSlots = otherSlots
         self.mouseControlGranted = mouseControlGranted
         self.mouseControlDenyReason = mouseControlDenyReason
@@ -319,6 +341,22 @@ package struct ConnectionSummary: Identifiable, Hashable {
         self.identityChanged = identityChanged
         self.isRetrying = isRetrying
         self.backendUnavailable = backendUnavailable
+        if availableProtocols.isEmpty {
+            self.availableProtocols = switch kind {
+            case .satellite: [.satellite]
+            case .moonlight: [vendor == .punktfunk ? .punktfunk : .moonlight]
+            case .bluetooth: []
+            }
+        } else {
+            self.availableProtocols = availableProtocols
+        }
+        self.vendor = vendor
+        self.macAddress = macAddress
+        self.preferredProtocol = preferredProtocol
+        self.sleepSupported = sleepSupported
+        self.sleepAllowed = sleepAllowed
+        self.keyboardControlGranted = keyboardControlGranted
+        self.clipboardGranted = clipboardGranted
     }
 
     /// Whether one more slot may bind here: honours the receiver's dynamic
@@ -328,6 +366,14 @@ package struct ConnectionSummary: Identifiable, Hashable {
         case .satellite: boundSlotIds.count < maxControllers
         case .moonlight: boundSlotIds.count < MoonlightProtocol.maxPads
         case .bluetooth: boundSlotIds.isEmpty
+        }
+    }
+
+    private static func defaultMaxControllers(for kind: ConnectionKind) -> Int {
+        switch kind {
+        case .satellite: ProtocolConstants.maxControllersPerConnection
+        case .moonlight: MoonlightProtocol.maxPads
+        case .bluetooth: 1
         }
     }
 }
@@ -347,6 +393,7 @@ package struct RememberedWifi: Codable, Hashable, Identifiable {
     /// decoder) and are upgraded in place by `ConnectionStore.remember` the
     /// first time the box is seen with a stable id.
     var machineId: String
+    var macAddress: String?
 
     init(
         id: String,
@@ -355,7 +402,8 @@ package struct RememberedWifi: Codable, Hashable, Identifiable {
         udpPort: Int,
         pairPort: Int,
         httpPort: Int,
-        machineId: String = ""
+        machineId: String = "",
+        macAddress: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -364,6 +412,7 @@ package struct RememberedWifi: Codable, Hashable, Identifiable {
         self.pairPort = pairPort
         self.httpPort = httpPort
         self.machineId = machineId
+        self.macAddress = macAddress
     }
 
     /// Rows persisted before protocol-1 lack `machineId`; the synthesized
@@ -378,6 +427,7 @@ package struct RememberedWifi: Codable, Hashable, Identifiable {
         pairPort = try container.decode(Int.self, forKey: .pairPort)
         httpPort = try container.decode(Int.self, forKey: .httpPort)
         machineId = try container.decodeIfPresent(String.self, forKey: .machineId) ?? ""
+        macAddress = try container.decodeIfPresent(String.self, forKey: .macAddress)
     }
 
     package func toDiscovered() -> DiscoveredServer {
@@ -387,7 +437,8 @@ package struct RememberedWifi: Codable, Hashable, Identifiable {
             udpPort: udpPort,
             pairPort: pairPort,
             httpPort: httpPort,
-            machineId: machineId
+            machineId: machineId,
+            macAddress: macAddress
         )
     }
 }

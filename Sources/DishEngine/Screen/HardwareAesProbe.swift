@@ -49,6 +49,11 @@ package enum ScreenViewerProbe {
         #endif
     }
 
+    /// True when VideoToolbox hardware AV1 decode is supported (Apple Silicon M3+ / M4+).
+    package static func supportsAv1HardwareDecode() -> Bool {
+        VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
+    }
+
     /// True when VideoToolbox hardware HEVC Main10 (10-bit) decode is supported.
     package static func supportsHdr10HardwareDecode() -> Bool {
         VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
@@ -59,33 +64,52 @@ package enum ScreenViewerProbe {
         MediaCrypto.preferredAeads(hardwareAesAvailable: hasHardwareAes())
     }
 
-    /// Video codecs this Mac can decode in preference order, favouring HEVC
-    /// when hardware decode is available and always retaining H.264. Advertises
-    /// `hdr10: true` on HEVC only when both hardware decode and the Mac display
-    /// support HDR10/EDR.
+    /// Video codecs this Mac can decode in preference order (`AV1 > HEVC > H.264`
+    /// when hardware decode is available), advertising `hdr10` and `4:4:4` support.
     package static func supportedVideoCapabilities(
         refreshHz: Int,
         displaySupportsHdr10: Bool = false
     ) -> [ScreenViewerVideoCap] {
         let clampedRefresh = max(30, min(240, refreshHz))
+        let av1Hw = supportsAv1HardwareDecode()
         let hevcHw = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
         let h264Hw = VTIsHardwareDecodeSupported(kCMVideoCodecType_H264)
-        let hevcHdr10 = hevcHw && displaySupportsHdr10
+        let chromaSupport: [ScreenChromaSubsampling] = [.yuv420, .yuv444]
+        var caps: [ScreenViewerVideoCap] = []
+        if av1Hw {
+            caps.append(ScreenViewerVideoCap(
+                codec: .av1,
+                maxWidth: 3840,
+                maxHeight: 2160,
+                maxFps: min(120, clampedRefresh),
+                hdr10: displaySupportsHdr10,
+                chroma: chromaSupport
+            ))
+        }
         let hevcCap = ScreenViewerVideoCap(
             codec: .hevc,
             maxWidth: 3840,
             maxHeight: 2160,
             maxFps: hevcHw ? min(120, clampedRefresh) : 60,
-            hdr10: hevcHdr10
+            hdr10: hevcHw && displaySupportsHdr10,
+            chroma: hevcHw ? chromaSupport : [.yuv420]
         )
         let h264Cap = ScreenViewerVideoCap(
             codec: .h264,
             maxWidth: h264Hw ? 3840 : 1920,
             maxHeight: h264Hw ? 2160 : 1080,
             maxFps: h264Hw ? min(120, clampedRefresh) : 60,
-            hdr10: false
+            hdr10: false,
+            chroma: [.yuv420]
         )
-        return hevcHw ? [hevcCap, h264Cap] : [h264Cap, hevcCap]
+        if hevcHw {
+            caps.append(hevcCap)
+            caps.append(h264Cap)
+        } else {
+            caps.append(h264Cap)
+            caps.append(hevcCap)
+        }
+        return caps
     }
 
     /// Build a complete viewer descriptor for `POST /api/screen`.
@@ -98,7 +122,8 @@ package enum ScreenViewerProbe {
         displaySupportsHdr10: Bool = false,
         maxLuminanceNits: Int? = nil,
         link: ScreenLinkKind = .wifi,
-        cursor: Bool = false
+        cursor: Bool = true,
+        maxAudioChannels: Int = ScreenMediaConstants.maxAudioChannels
     ) -> ScreenViewerDescriptor {
         let clampedWidth = max(640, displayWidth)
         let clampedHeight = max(360, displayHeight)
@@ -115,7 +140,7 @@ package enum ScreenViewerProbe {
                 hdr10: hdr10Ready,
                 maxLuminanceNits: hdr10Ready ? maxLuminanceNits : nil
             ),
-            audio: ScreenViewerAudioCap(codecs: ["opus"], maxChannels: ScreenMediaConstants.audioChannels),
+            audio: ScreenViewerAudioCap(codecs: ["opus"], maxChannels: max(2, min(8, maxAudioChannels))),
             aead: supportedAeads(),
             link: link,
             cursor: cursor

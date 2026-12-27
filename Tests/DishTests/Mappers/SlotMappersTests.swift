@@ -96,7 +96,7 @@ final class SlotMappersTests: XCTestCase {
                 label: "No gyro",
                 on: false,
                 available: false,
-                help: "Motion not available — this controller has no gyroscope or accelerometer."
+                help: "Motion not available. This controller has no gyroscope or accelerometer."
             )
         ])
     }
@@ -105,11 +105,11 @@ final class SlotMappersTests: XCTestCase {
         let caps = ControllerCapabilities(hasMotion: true)
         XCTAssertEqual(
             capabilityChips(caps, ForwardingFlags(motion: true)),
-            [CapabilityChipModel(label: "Gyro", on: true, available: true, help: "Motion detected: forwarding to the host is on")]
+            [CapabilityChipModel(label: "Gyro", on: true, available: true, help: "Motion detected: forwarding to the PC is on")]
         )
         XCTAssertEqual(
             capabilityChips(caps, ForwardingFlags(motion: false)),
-            [CapabilityChipModel(label: "Gyro", on: false, available: true, help: "Motion detected — turned off in Settings")]
+            [CapabilityChipModel(label: "Gyro", on: false, available: true, help: "Motion detected, turned off in Settings")]
         )
     }
 
@@ -126,7 +126,7 @@ final class SlotMappersTests: XCTestCase {
             label: "Lightbar",
             on: false,
             available: true,
-            help: "Light bar detected — turned off in Settings"
+            help: "Light bar detected, turned off in Settings"
         ))
     }
 }

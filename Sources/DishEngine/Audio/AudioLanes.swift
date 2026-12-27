@@ -21,8 +21,8 @@ final class LanePacketRing: @unchecked Sendable {
     private let lanes: UnsafeMutablePointer<LanePlayout.Lane>
     private let frames: UnsafeMutablePointer<AudioFrame?>
     private let sequences: UnsafeMutablePointer<Int64>
-    private let readPos = AtomicWord.allocate(0)
-    private let writePos = AtomicWord.allocate(0)
+    private let readPos = AtomicWord.allocatePadded(0)
+    private let writePos = AtomicWord.allocatePadded(0)
 
     init() {
         lanes = UnsafeMutablePointer<LanePlayout.Lane>.allocate(capacity: Self.capacity)
@@ -43,8 +43,8 @@ final class LanePacketRing: @unchecked Sendable {
         frames.deallocate()
         sequences.deinitialize(count: Self.capacity)
         sequences.deallocate()
-        readPos.deallocate()
-        writePos.deallocate()
+        readPos.deallocatePadded()
+        writePos.deallocatePadded()
     }
 
     func push(_ lane: LanePlayout.Lane, _ frame: AudioFrame) -> Bool {

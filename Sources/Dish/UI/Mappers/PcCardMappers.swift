@@ -34,10 +34,19 @@ func homePcCardModel(
     _ summary: ConnectionSummary,
     slots: [ControllerSlot],
     pairingInFlight: Bool = false,
+    isWaking: Bool = false,
+    wakeFailed: Bool = false,
     words: L10n = .app
 ) -> HomePcCardModel {
     let slotsById = Dictionary(slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-    return homePcCardModel(summary, slotsById: slotsById, pairingInFlight: pairingInFlight, words: words)
+    return homePcCardModel(
+        summary,
+        slotsById: slotsById,
+        pairingInFlight: pairingInFlight,
+        isWaking: isWaking,
+        wakeFailed: wakeFailed,
+        words: words
+    )
 }
 
 /// Builds a PC card model reusing a pre-indexed `slotId -> name` map so mapping
@@ -46,12 +55,20 @@ func homePcCardModel(
     _ summary: ConnectionSummary,
     slotsById: [String: String],
     pairingInFlight: Bool = false,
+    isWaking: Bool = false,
+    wakeFailed: Bool = false,
     words: L10n = .app
 ) -> HomePcCardModel {
     let name = connectionTitle(summary)
     let isMoonlight = summary.kind == .moonlight
-    let kindLabel = isMoonlight ? words.moonlightHost : words.satellite
-    let diagnosis = pcCardDiagnosis(summary, pairingInFlight: pairingInFlight, words: words)
+    let kindLabel = isMoonlight ? (summary.vendor?.displayName ?? words.moonlightHost) : words.satellite
+    let diagnosis = pcCardDiagnosis(
+        summary,
+        pairingInFlight: pairingInFlight,
+        isWaking: isWaking,
+        wakeFailed: wakeFailed,
+        words: words
+    )
     let boundNames = summary.boundSlotIds.map { slotsById[$0] ?? padName(fromSlotId: $0) }
     let slotsLine = pcSlotsLine(summary, words: words)
     let visual = PcTileVisual(
@@ -201,7 +218,13 @@ private struct PcCardDiagnosis {
     }
 }
 
-private func pcCardDiagnosis(_ summary: ConnectionSummary, pairingInFlight: Bool, words: L10n) -> PcCardDiagnosis {
+private func pcCardDiagnosis(
+    _ summary: ConnectionSummary,
+    pairingInFlight: Bool,
+    isWaking: Bool,
+    wakeFailed: Bool,
+    words: L10n
+) -> PcCardDiagnosis {
     if summary.identityChanged {
         return PcCardDiagnosis(
             statusText: words.securityIdentityChanged,
@@ -238,7 +261,7 @@ private func pcCardDiagnosis(_ summary: ConnectionSummary, pairingInFlight: Bool
             commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, isPaired: false)
         )
     }
-    return linkStateDiagnosis(summary, words: words)
+    return linkStateDiagnosis(summary, isWaking: isWaking, wakeFailed: wakeFailed, words: words)
 }
 
 private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis? {
@@ -268,7 +291,12 @@ private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) 
     }
 }
 
-private func linkStateDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis {
+private func linkStateDiagnosis(
+    _ summary: ConnectionSummary,
+    isWaking: Bool,
+    wakeFailed: Bool,
+    words: L10n
+) -> PcCardDiagnosis {
     switch summary.live {
     case .found:
         PcCardDiagnosis(
@@ -291,7 +319,7 @@ private func linkStateDiagnosis(_ summary: ConnectionSummary, words: L10n) -> Pc
             commandSpec: PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, isPaired: true)
         )
     case .saved:
-        savedLinkDiagnosis(summary, words: words)
+        savedLinkDiagnosis(summary, isWaking: isWaking, wakeFailed: wakeFailed, words: words)
     case .ready:
         readyLinkDiagnosis(summary, words: words)
     case .connecting:
@@ -311,7 +339,12 @@ private func linkStateDiagnosis(_ summary: ConnectionSummary, words: L10n) -> Pc
     }
 }
 
-private func savedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis {
+private func savedLinkDiagnosis(
+    _ summary: ConnectionSummary,
+    isWaking: Bool,
+    wakeFailed: Bool,
+    words: L10n
+) -> PcCardDiagnosis {
     if summary.lastCloseReason == .replaced {
         return PcCardDiagnosis(
             statusText: words.sessionEndedTitle,
@@ -321,6 +354,28 @@ private func savedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> Pc
             secondValue: words.replacedByANewerSession,
             secondTone: DishTheme.muted,
             commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, isPaired: true)
+        )
+    }
+    if isWaking {
+        return PcCardDiagnosis(
+            statusText: words.wakingEllipsis,
+            statusTone: DishTheme.primary,
+            action: nil,
+            secondLabel: words.session,
+            secondValue: words.reachingThePc,
+            secondTone: DishTheme.muted,
+            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: false, isPaired: true)
+        )
+    }
+    if summary.macAddress != nil {
+        return PcCardDiagnosis(
+            statusText: wakeFailed ? words.didNotWake : words.offline,
+            statusTone: wakeFailed ? DishTheme.warning : DishTheme.muted,
+            action: PcTileVisual.ActionVisual(title: words.wakePc, prominent: true),
+            secondLabel: words.session,
+            secondValue: words.asleepOrOffTheNetwork,
+            secondTone: DishTheme.muted,
+            commandSpec: PcCardCommandSpec(primary: .wakePc, canDisconnect: false, isPaired: true)
         )
     }
     return PcCardDiagnosis(
@@ -426,23 +481,4 @@ private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -
         showsLatency: true,
         commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
     )
-}
-
-private func pcSlotsLine(_ summary: ConnectionSummary, words: L10n) -> (value: String, tone: Color) {
-    let capacity = max(1, summary.maxControllers)
-    let yours = summary.boundSlotIds.count
-    let elsewhere = max(0, summary.otherSlots)
-    let total = min(capacity, yours + elsewhere)
-    let full = total >= capacity
-    let tone = full ? DishTheme.warning : (total > 0 ? DishTheme.onSurface : DishTheme.muted)
-    if yours > 0, elsewhere > 0 {
-        return (words.nOfNNYoursNElsewhere(total, capacity, yours, elsewhere), tone)
-    }
-    if elsewhere > 0 {
-        return (words.nOfNNElsewhere(total, capacity, elsewhere), tone)
-    }
-    if yours > 0 {
-        return (words.nOfNNYours(total, capacity, yours), tone)
-    }
-    return (words.nOfN(total, capacity), tone)
 }

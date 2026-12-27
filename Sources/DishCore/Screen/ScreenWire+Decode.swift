@@ -54,6 +54,7 @@ public extension ScreenWire {
         }
         let flags = ScreenCursorFlags(rawValue: inner.byte(1))
         let shape: ScreenCursorShapeChunk?
+        var standardShapeId: UInt8?
         if flags.contains(.hasShape) {
             let minShapeBytes = ScreenMediaConstants.cursorHeaderBytes + ScreenMediaConstants.cursorShapeHeaderBytes
             guard inner.count >= minShapeBytes else { return nil }
@@ -67,6 +68,10 @@ public extension ScreenWire {
             )
         } else {
             shape = nil
+            if flags.contains(.standardShape) {
+                guard inner.count >= ScreenMediaConstants.cursorHeaderBytes + 1 else { return nil }
+                standardShapeId = inner.byte(12)
+            }
         }
         return ScreenCursorPacket(
             flags: flags,
@@ -75,7 +80,8 @@ public extension ScreenWire {
             y: Int16(bitPattern: inner.u16BE(6)),
             hotspotX: inner.u16BE(8),
             hotspotY: inner.u16BE(10),
-            shape: shape
+            shape: shape,
+            standardShapeId: standardShapeId
         )
     }
 

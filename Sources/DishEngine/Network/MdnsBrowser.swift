@@ -14,7 +14,7 @@ enum MdnsBrowser {
     static let defaultTimeoutMs = BonjourScan.defaultTimeoutMs
     /// `mid` is the satellite's stable machineId (contract §Identity), the
     /// key remembered satellites are stored under.
-    static let txtKeys = ["udp", "pair", "http", "mid"]
+    static let txtKeys = ["udp", "pair", "http", "mid", "mac"]
 
     /// Browse for `timeoutMs`, resolving every advertised satellite to a
     /// `DiscoveredServer`, and say whether macOS refused the app the local
@@ -43,6 +43,7 @@ enum MdnsBrowser {
             pairPort: Int(txt["pair"] ?? "") ?? 9443,
             httpPort: Int(txt["http"] ?? "") ?? 9443,
             machineId: txt["mid"] ?? "",
+            macAddress: normalizeMacAddress(txt["mac"]),
             source: .mdns
         )
     }

@@ -7,11 +7,12 @@
 // on `ThreadRole.mediaReceive`.
 
 import Darwin
+import DishAtomics
 import DishCore
 import Foundation
 
 /// Event handler invoked exclusively on the socket's `ThreadRole.mediaReceive` thread.
-protocol MediaSocketDelegate: AnyObject {
+protocol MediaSocketDelegate: AnyObject, Sendable {
     func mediaSocketDidReceive(_ datagram: UnsafeRawBufferPointer, nowUs: UInt64)
     func mediaSocketDidTick(nowUs: UInt64)
     func mediaSocketPollTimeoutMs() -> Int32
@@ -31,6 +32,7 @@ final class MediaUdpSocket: @unchecked Sendable {
     private static let preferredReceiveBufferBytes: Int32 = 4 * 1024 * 1024
     private static let fallbackReceiveBufferBytes: Int32 = 2 * 1024 * 1024
     private static let receiveCapacity = 2048
+    private static let receiveBatchSize = 32
 
     let localPort: UInt16
     let receiveBufferBytes: Int
@@ -40,23 +42,22 @@ final class MediaUdpSocket: @unchecked Sendable {
     private let wakeWriteFd: Int32
     private let running = AtomicBool(false)
     private let stopped = DispatchGroup()
-    private let receiveBuffer: UnsafeMutableRawBufferPointer
+    private let receiveBatchBuffer: UnsafeMutablePointer<UInt8>
+    private let receiveBatchLengths: UnsafeMutablePointer<Int>
     private let queue = ThreadRole.mediaReceive.queue(label: "dish.screen.mediaReceive", qos: .userInteractive)
     private let queueKey = DispatchSpecificKey<UInt8>()
-    private weak var delegate: (any MediaSocketDelegate)?
 
     init?() {
         guard let (fd, port) = Self.openBoundSocket() else { return nil }
         localPort = port
         receiveBufferBytes = Self.readReceiveBufferBytes(fd)
-        fdWord = AtomicWord.allocate(Int64(fd))
+        fdWord = AtomicWord.allocatePadded(Int64(fd))
         let pipes = Self.openWakePipe()
         wakeReadFd = pipes.read
         wakeWriteFd = pipes.write
-        receiveBuffer = UnsafeMutableRawBufferPointer.allocate(
-            byteCount: Self.receiveCapacity,
-            alignment: MemoryLayout<UInt64>.alignment
-        )
+        receiveBatchBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.receiveBatchSize * Self.receiveCapacity)
+        receiveBatchLengths = UnsafeMutablePointer<Int>.allocate(capacity: Self.receiveBatchSize)
+        receiveBatchLengths.initialize(repeating: 0, count: Self.receiveBatchSize)
         queue.setSpecific(key: queueKey, value: 1)
     }
 
@@ -110,20 +111,22 @@ final class MediaUdpSocket: @unchecked Sendable {
         if wakeWriteFd >= 0 {
             Darwin.close(wakeWriteFd)
         }
-        fdWord.deallocate()
-        receiveBuffer.deallocate()
+        fdWord.deallocatePadded()
+        receiveBatchBuffer.deallocate()
+        receiveBatchLengths.deallocate()
     }
 
     /// Start the `poll()` loop on `ThreadRole.mediaReceive`.
+    /// Captures `delegate` strongly on the receive loop thread for its lifetime
+    /// (zero cross-thread weak-ref race and zero per-packet `swift_weakLoadStrong`).
     func start(delegate: any MediaSocketDelegate) {
-        self.delegate = delegate
         guard !running.getAndSet(true) else { return }
         drainWakePipe()
         let group = stopped
         group.enter()
-        queue.async { [weak self] in
+        queue.async { [weak self, delegate] in
             defer { group.leave() }
-            self?.runLoop()
+            self?.runLoop(delegate: delegate)
         }
     }
 
@@ -158,7 +161,6 @@ final class MediaUdpSocket: @unchecked Sendable {
             _ = stopped.wait(timeout: .now() + 1.0)
             drainWakePipe()
         }
-        delegate = nil
     }
 
     /// Non-blocking lock-free datagram send.
@@ -191,21 +193,21 @@ final class MediaUdpSocket: @unchecked Sendable {
 
     // MARK: - Loop
 
-    private func runLoop() {
+    private func runLoop(delegate: any MediaSocketDelegate) {
         while running.get() {
             let keepGoing = autoreleasepool { () -> Bool in
                 let fd = Int32(truncatingIfNeeded: fdWord.load())
                 guard fd >= 0 else { return false }
-                let timeoutMs = delegate?.mediaSocketPollTimeoutMs() ?? Self.defaultPollIntervalMs
+                let timeoutMs = delegate.mediaSocketPollTimeoutMs()
                 let ready = pollOnce(socketFd: fd, timeoutMs: timeoutMs)
                 if ready < 0 {
                     return errno == EINTR
                 }
                 if ready > 0 {
-                    drainSocket(fd)
+                    drainSocket(fd, delegate: delegate)
                 }
                 guard running.get() else { return false }
-                delegate?.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
+                delegate.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
                 return true
             }
             if !keepGoing {
@@ -231,22 +233,27 @@ final class MediaUdpSocket: @unchecked Sendable {
         return ready
     }
 
-    private func drainSocket(_ fd: Int32) {
-        var from = sockaddr_in()
-        var fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+    private func drainSocket(_ fd: Int32, delegate: any MediaSocketDelegate) {
         while running.get() {
-            fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let count = withUnsafeMutablePointer(to: &from) { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    Darwin.recvfrom(fd, receiveBuffer.baseAddress, receiveBuffer.count, MSG_DONTWAIT, sa, &fromLen)
-                }
+            let received = Int(dish_udp_recv_batch(
+                fd,
+                receiveBatchBuffer,
+                Self.receiveCapacity,
+                UInt32(Self.receiveBatchSize),
+                receiveBatchLengths
+            ))
+            guard received > 0 else { break }
+            let nowUs = Self.monotonicNowUs()
+            for idx in 0 ..< received {
+                guard running.get() else { return }
+                let length = receiveBatchLengths[idx]
+                guard length > 0 else { continue }
+                let ptr = UnsafeRawPointer(receiveBatchBuffer.advanced(by: idx * Self.receiveCapacity))
+                delegate.mediaSocketDidReceive(UnsafeRawBufferPointer(start: ptr, count: length), nowUs: nowUs)
             }
-            if count <= 0 {
+            if received < Self.receiveBatchSize {
                 break
             }
-            let nowUs = Self.monotonicNowUs()
-            let slice = UnsafeRawBufferPointer(rebasing: receiveBuffer[..<count])
-            delegate?.mediaSocketDidReceive(slice, nowUs: nowUs)
         }
     }
 
@@ -260,9 +267,10 @@ final class MediaUdpSocket: @unchecked Sendable {
         configureNonBlocking(fd)
         var one: Int32 = 1
         _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        // DSCP AF41 (TOS 0x88), best-effort per contract §Marking.
+        // DSCP AF41 (TOS 0x88) + Wi-Fi WMM AC_VI (`SO_NET_SERVICE_TYPE`), best-effort.
         var tos = ScreenMediaConstants.dscpAf41Tos
         _ = setsockopt(fd, IPPROTO_IP, IP_TOS, &tos, socklen_t(MemoryLayout<Int32>.size))
+        _ = dish_socket_set_service_type(fd, DISH_NET_SERVICE_VI)
         // Don't-fragment for path MTU probing, best-effort.
         _ = setsockopt(fd, IPPROTO_IP, IP_DONTFRAG, &one, socklen_t(MemoryLayout<Int32>.size))
         // 4 MiB receive buffer with 2 MiB fallback for bursty 4K/120 keyframe flights.

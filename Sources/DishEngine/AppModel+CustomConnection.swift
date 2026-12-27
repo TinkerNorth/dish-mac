@@ -44,7 +44,7 @@ package struct EditAddressResult: Equatable, Sendable {
 /// without SwiftUI `.sheet(` (D-83).
 package struct CustomConnectionSheetState: Equatable, Sendable {
     package var isPresented = false
-    package var proto: CustomConnectionProtocol = .satellite
+    package var proto: CustomConnectionProtocol = .auto
     package var isSubmitting = false
     package var initialAddress = ""
     package var initialUdpPort = ""
@@ -52,7 +52,7 @@ package struct CustomConnectionSheetState: Equatable, Sendable {
 
     package init(
         isPresented: Bool = false,
-        proto: CustomConnectionProtocol = .satellite,
+        proto: CustomConnectionProtocol = .auto,
         isSubmitting: Bool = false,
         initialAddress: String = "",
         initialUdpPort: String = "",
@@ -70,7 +70,7 @@ package struct CustomConnectionSheetState: Equatable, Sendable {
 package extension AppModel {
 
     func openCustomConnection(
-        proto: CustomConnectionProtocol = .satellite,
+        proto: CustomConnectionProtocol = .auto,
         initialAddress: String = "",
         initialUdpPort: String = ""
     ) {
@@ -135,7 +135,12 @@ package extension AppModel {
                 return .invalidUdpPort
             }
             udpPort = parsedUdpPort
-        case .moonlight:
+        case .auto:
+            guard let parsedUdpPort = CustomConnectionAddressParser.parseUdpPort(request.rawUdpPort) else {
+                return .invalidUdpPort
+            }
+            udpPort = parsedUdpPort
+        case .moonlight, .punktfunk:
             udpPort = CustomConnectionAddressParser.defaultSatelliteUdpPort
         }
         cancelCustomConnection()
@@ -204,7 +209,12 @@ package extension AppModel {
                 return nil
             }
             return (parsed, udpPort)
-        case .moonlight:
+        case .auto:
+            guard let udpPort = CustomConnectionAddressParser.parseUdpPort(request.rawUdpPort) else {
+                return nil
+            }
+            return (parsed, udpPort)
+        case .moonlight, .punktfunk:
             return (parsed, CustomConnectionAddressParser.defaultSatelliteUdpPort)
         }
     }
@@ -248,7 +258,7 @@ package extension AppModel {
                 outcome: handleSatelliteCustomOutcome(result.outcome, host: parsed.host),
                 migratedConnectionId: result.migratedId
             )
-        case .moonlight:
+        case .moonlight, .punktfunk, .auto:
             let port = UInt16(parsed.port ?? CustomConnectionAddressParser.defaultMoonlightPort)
             let result = await moonlight.editRememberedAddress(hostId: connectionId, address: parsed.host, httpPort: port)
             guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
@@ -270,6 +280,8 @@ package extension AppModel {
         attemptId: UUID
     ) async -> CustomConnectionOutcome {
         switch proto {
+        case .auto:
+            return await runAutoCustomProbe(parsed: parsed, udpPort: udpPort, attemptId: attemptId)
         case .satellite:
             let controlPort = parsed.port ?? CustomConnectionAddressParser.defaultSatelliteControlPort
             let outcome = await wifi.probeAndConnectCustom(
@@ -282,7 +294,7 @@ package extension AppModel {
                 return .cancelled
             }
             return handleSatelliteCustomOutcome(outcome, host: parsed.host)
-        case .moonlight:
+        case .moonlight, .punktfunk:
             let port = UInt16(parsed.port ?? CustomConnectionAddressParser.defaultMoonlightPort)
             let outcome = await moonlight.probeAndConnectCustom(address: parsed.host, httpPort: port)
             guard !Task.isCancelled, customConnectionAttemptId == attemptId else {
@@ -290,6 +302,78 @@ package extension AppModel {
             }
             return handleMoonlightCustomOutcome(outcome, host: parsed.host)
         }
+    }
+
+    /// D-98 `< 800 ms` LAN (`2500 ms` WAN) parallel multi-protocol auto-probe:
+    /// explicit port probes a single protocol; omitted port races Satellite and
+    /// Moonlight/Sunshine/Apollo/Vibepollo/Wolf/Punktfunk concurrently.
+    private func runAutoCustomProbe(
+        parsed: ParsedCustomAddress,
+        udpPort: Int,
+        attemptId: UUID
+    ) async -> CustomConnectionOutcome {
+        if let port = parsed.port, let single = CustomConnectionAutoProbePolicy.singleProtocolForExplicitPort(port) {
+            let mapped: CustomConnectionProtocol = single == .satellite ? .satellite : .moonlight
+            return await runCustomConnectionProbe(mapped, parsed: parsed, udpPort: udpPort, attemptId: attemptId)
+        }
+        let satPort = parsed.port ?? CustomConnectionAddressParser.defaultSatelliteControlPort
+        let moonPort = UInt16(parsed.port ?? CustomConnectionAddressParser.defaultMoonlightPort)
+        let deadlineNs = CustomConnectionAutoProbePolicy.timeoutNs(for: parsed.host)
+
+        let winner = await probeProtocolsInParallel(
+            parsed: parsed,
+            satPort: satPort,
+            udpPort: udpPort,
+            moonPort: moonPort,
+            deadlineNs: deadlineNs
+        )
+        guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return .cancelled }
+        switch winner {
+        case let .satellite(host, controlPort, udp):
+            let outcome = await wifi.probeAndConnectCustom(
+                host: host,
+                controlPort: controlPort,
+                udpPort: udp,
+                isIpv6: parsed.isIpv6
+            )
+            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return .cancelled }
+            return handleSatelliteCustomOutcome(outcome, host: host)
+        case let .moonlight(host, httpPort, _):
+            let outcome = await moonlight.probeAndConnectCustom(address: host, httpPort: httpPort)
+            guard !Task.isCancelled, customConnectionAttemptId == attemptId else { return .cancelled }
+            return handleMoonlightCustomOutcome(outcome, host: host)
+        case nil:
+            return .unreachable(host: parsed.host, proto: .auto, detail: parsed.host)
+        }
+    }
+
+    private func probeProtocolsInParallel(
+        parsed: ParsedCustomAddress,
+        satPort: Int,
+        udpPort: Int,
+        moonPort: UInt16,
+        deadlineNs: UInt64
+    ) async -> AutoProbeMatch? {
+        let satTask: Task<AutoProbeMatch?, Never> = Task { @MainActor [weak self] in
+            guard let self, !parsed.isIpv6 else { return nil }
+            let ok = await wifi.isSatelliteReachable(host: parsed.host, controlPort: satPort)
+            return ok ? .satellite(host: parsed.host, controlPort: satPort, udpPort: udpPort) : nil
+        }
+        let moonTask: Task<AutoProbeMatch?, Never> = Task { @MainActor [weak self] in
+            guard let self else { return nil }
+            let endpoint = MoonlightEndpoint(address: parsed.host, httpPort: moonPort)
+            guard let info = await moonlight.plainServerInfo(endpoint) else { return nil }
+            return .moonlight(host: parsed.host, httpPort: info.externalPort ?? moonPort, vendor: info.vendor)
+        }
+        let timeoutTask = Task {
+            try? await Task.sleep(nanoseconds: deadlineNs)
+            satTask.cancel()
+            moonTask.cancel()
+        }
+        let satMatch = await satTask.value
+        let moonMatch = await moonTask.value
+        timeoutTask.cancel()
+        return CustomConnectionAutoProbePolicy.chooseWinner(from: [satMatch, moonMatch].compactMap(\.self))
     }
 
     private func clearCustomConnectionAttempt(_ attemptId: UUID) {

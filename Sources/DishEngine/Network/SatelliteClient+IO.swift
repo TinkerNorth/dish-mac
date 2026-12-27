@@ -286,6 +286,12 @@ extension SatelliteClient {
         case ProtocolConstants.msgScreenState:
             guard let notice = ScreenStateNotice.parse(inner.payload) else { return }
             receiveHandlers.screenState?(notice)
+        case ProtocolConstants.msgClipboard:
+            guard let chunk = Protocol7Wire.parseClipboardChunk(inner.payload) else { return }
+            receiveHandlers.clipboard?(chunk)
+        case ProtocolConstants.msgSessionMode:
+            guard let mode = Protocol7Wire.parseSessionMode(inner.payload) else { return }
+            receiveHandlers.sessionMode?(mode)
         case ProtocolConstants.msgSessionClose:
             guard let byte = inner.payload.first else { return }
             // Latch the reason and mark dead NOW: the session is already gone

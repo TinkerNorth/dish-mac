@@ -112,7 +112,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     let reportEveryFrames: Int
     let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
-    let audioPlayerFactory: @Sendable () -> ScreenAudioPlayer
+    let audioPlayerFactory: (@Sendable () -> ScreenAudioPlayer)?
 
     let completions = DecodeCompletionRing()
     let trackConfigMailbox = Mailbox<MediaTrackConfig>()
@@ -155,7 +155,9 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     var lastRestRefreshUs: UInt64 = 0
     var acceptedAnyDatagram = false
     var replay = ReplayWindow()
-    var frameStore: FrameStore
+    var frameStore: SimdFrameReassembler
+    var cursorAssembler = ScreenCursorAssembler()
+    var audioChannelsOnLoop = 2
     var decoderLoad = DecoderLoad()
     var pathBehind = PathBehindTracker()
     var streamClock = StreamClock()
@@ -194,7 +196,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         viewerSalt: Data,
         socket: MediaUdpSocket,
         frameMailbox: ScreenFrameMailbox = ScreenFrameMailbox(),
-        audioPlayerFactory: @escaping @Sendable () -> ScreenAudioPlayer = { ScreenAudioPlayer() },
+        audioPlayerFactory: (@Sendable () -> ScreenAudioPlayer)? = nil,
         callbacks: ScreenMediaCallbacks = ScreenMediaCallbacks()
     ) {
         guard let dest = MediaUdpSocket.resolveIPv4(host: hostAddress, port: offer.port),
@@ -226,7 +228,8 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         self.audioPlayerFactory = audioPlayerFactory
         self.callbacks = callbacks
         createdAtUs = MediaUdpSocket.monotonicNowUs()
-        frameStore = FrameStore(maxFrameBytes: offer.maxFrameBytes)
+        frameStore = SimdFrameReassembler(maxFrameBytes: offer.maxFrameBytes)
+        audioChannelsOnLoop = offer.audio?.channels ?? 2
         storeCaptureStrategy(offer.captureStrategy)
         telemetryStore.configureFromOffer(video: offer.video, audio: offer.audio, telemetry: offer.telemetry)
         configureCodecs(offer: offer, socket: socket)
@@ -265,14 +268,22 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             videoDecoder = VideoToolboxDecoder(
                 codec: video.codec,
                 initialHdr10: video.isHdr10,
+                initialChroma444: video.chroma == .yuv444,
                 frameMailbox: frameMailbox,
                 completions: completions,
                 onEventReady: { wakeSocket.wake() }
             )
         }
-        if offer.audio != nil {
-            audioPlayer = audioPlayerFactory()
+        if let audio = offer.audio {
+            audioPlayer = makeAudioPlayer(channels: audio.channels)
         }
+    }
+
+    func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
+        if let factory = audioPlayerFactory {
+            return factory()
+        }
+        return ScreenAudioPlayer(channels: channels)
     }
 
     deinit {
@@ -416,6 +427,8 @@ extension ScreenMediaSession {
         let code: Int64 = switch codec {
         case .hevc: 1
         case .h264: 2
+        case .av1: 3
+        case .pyrowave: 4
         case nil: 0
         }
         codecCodeWord.store(code)
@@ -425,6 +438,8 @@ extension ScreenMediaSession {
         switch codecCodeWord.load() {
         case 1: .hevc
         case 2: .h264
+        case 3: .av1
+        case 4: .pyrowave
         default: nil
         }
     }
@@ -449,49 +464,5 @@ extension ScreenMediaSession {
     /// Lock-free canonical D-95 14-field per-stage telemetry snapshot.
     func perStageTelemetrySnapshot(encoderName: String? = nil) -> ScreenTelemetrySnapshot {
         telemetryStore.snapshot(renderUs: frameMailbox.lastRenderUs, encoderName: encoderName)
-    }
-
-    // MARK: - MediaSocketDelegate (runs exclusively on `ThreadRole.mediaReceive`)
-
-    func mediaSocketPollTimeoutMs() -> Int32 {
-        (hasVideoOnLoop && frameStore.hasUnreportedOverdueFrame) ? 1 : MediaUdpSocket.defaultPollIntervalMs
-    }
-
-    func mediaSocketDidReceive(_ datagram: UnsafeRawBufferPointer, nowUs: UInt64) {
-        guard activeFlag.get() else { return }
-        processPendingTrackConfig()
-        guard let header = MediaCrypto.parseHeader(datagram),
-              header.streamId == streamId,
-              replay.shouldAccept(header.packetNumber),
-              let (_, inner) = try? MediaCrypto.openDatagram(
-                  datagram,
-                  aead: aead,
-                  key: hostToClientKey,
-                  expectedStreamId: streamId
-              ) else
-        {
-            return
-        }
-        let streamNowUs = nowUs &- createdAtUs
-        replay.commit(header.packetNumber, nowUs: streamNowUs)
-        acceptedAnyDatagram = true
-        lastAcceptedDatagramUs = nowUs
-        stalledFlag.set(false)
-        acceptedDatagramsWord.fetchAddRelaxed(1)
-        recordReceivedBitrate(bytes: datagram.count, nowUs: nowUs)
-        recordRateAndLoss(datagramBytes: datagram.count, nowUs: nowUs)
-
-        handlePlaintext(inner, datagramBytes: datagram.count, nowUs: nowUs, streamNowUs: streamNowUs)
-    }
-
-    func mediaSocketDidTick(nowUs: UInt64) {
-        guard activeFlag.get() else { return }
-        processPendingTrackConfig()
-        let streamNowUs = nowUs &- createdAtUs
-        drainDecodeCompletions(nowUs: nowUs, streamNowUs: streamNowUs)
-        checkDecoderStall(streamNowUs: streamNowUs)
-        checkPingCadence(nowUs: nowUs, streamNowUs: streamNowUs)
-        checkPeriodicReport(nowUs: nowUs, streamNowUs: streamNowUs)
-        checkLinkStall(nowUs: nowUs)
     }
 }

@@ -110,6 +110,10 @@ package final class WifiConnection: Identifiable {
     var onScreenStateNotice: ((UInt32) -> Void)?
     /// Protocol-6 `hostFeatures.screen` grant changed on PUT or reconcile GET.
     var onScreenGrantChanged: (() -> Void)?
+    /// Protocol-7 SESSION_MODE (0x0020) notice received on the 9876 lane.
+    var onSessionModeNotice: ((SessionModePacket) -> Void)?
+    /// Protocol-7 CLIPBOARD (0x001F) chunk received on the 9876 lane.
+    var onClipboardChunk: ((ClipboardChunkPacket) -> Void)?
 
     var lastHeartbeatAck: HeartbeatAck?
     /// The epoch of the topology we last applied; -1 while no session.
@@ -133,6 +137,15 @@ package final class WifiConnection: Identifiable {
 
     /// Protocol-constant deny reason (`disabledByHost` vs `notSupported`), nil when granted or unset.
     var mouseControlDenyReason: String? {
+        didSet { emitStructuralChange() }
+    }
+
+    /// Protocol 7 Desktop Mode keyboard & clipboard session grants.
+    var keyboardControlGranted = false {
+        didSet { emitStructuralChange() }
+    }
+
+    var clipboardGranted = false {
         didSet { emitStructuralChange() }
     }
 
@@ -299,24 +312,6 @@ package final class WifiConnection: Identifiable {
         return taken
     }
 
-    // MARK: - Protocol version
-
-    /// A 409 left a lower version to offer.
-    func setOfferedProtocolVersion(_ version: Int) {
-        offeredProtocolVersion = version
-    }
-
-    /// The PUT settled: the frames key off this, and the chip follows.
-    func adoptProtocol(_ outcome: ProtocolOutcome) {
-        settledProtocolVersion = outcome.settledVersion
-        protocolCompat = compatForOutcome(outcome)
-    }
-
-    /// A terminal 409: the row keeps saying which end must update.
-    func setProtocolCompat(_ compat: ProtocolCompat) {
-        protocolCompat = compat
-    }
-
     // MARK: - Session lifecycle
 
     /// Go live: start the receive loop, the heartbeat and the alive tick.
@@ -361,6 +356,16 @@ package final class WifiConnection: Identifiable {
         client.onScreenState = { [weak self] notice in
             Task { @MainActor [weak self] in
                 self?.onScreenStateNotice?(notice.screenEpoch)
+            }
+        }
+        client.onSessionMode = { [weak self] packet in
+            Task { @MainActor [weak self] in
+                self?.onSessionModeNotice?(packet)
+            }
+        }
+        client.onClipboard = { [weak self] packet in
+            Task { @MainActor [weak self] in
+                self?.onClipboardChunk?(packet)
             }
         }
         client.onSessionClose = { [weak self] reason in
@@ -424,6 +429,8 @@ package final class WifiConnection: Identifiable {
             slotTable.hostAudio = .none
             mouseControlGranted = false
             mouseControlDenyReason = nil
+            keyboardControlGranted = false
+            clipboardGranted = false
             pointerRefused = false
             screenAccess.screenGranted = false
             screenAccess.screenDenyReason = nil
@@ -439,5 +446,25 @@ package final class WifiConnection: Identifiable {
         if hadLatency {
             telemetryChanged.send()
         }
+    }
+}
+
+// MARK: - Protocol version
+
+extension WifiConnection {
+    /// A 409 left a lower version to offer.
+    func setOfferedProtocolVersion(_ version: Int) {
+        offeredProtocolVersion = version
+    }
+
+    /// The PUT settled: the frames key off this, and the chip follows.
+    func adoptProtocol(_ outcome: ProtocolOutcome) {
+        settledProtocolVersion = outcome.settledVersion
+        protocolCompat = compatForOutcome(outcome)
+    }
+
+    /// A terminal 409: the row keeps saying which end must update.
+    func setProtocolCompat(_ compat: ProtocolCompat) {
+        protocolCompat = compat
     }
 }

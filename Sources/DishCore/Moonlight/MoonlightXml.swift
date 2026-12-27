@@ -48,6 +48,50 @@ public struct MoonlightServerInfo: Equatable, Sendable {
     public var localIp: String?
     public var appVersion: String?
     public var gfeVersion: String?
+    public var serverCodecModeSupport: UInt32
+    public var vendor: MoonlightVendorKind
+    public var supportsVirtualDisplay: Bool
+    public var supportsOtpPair: Bool
+    public var permissions: UInt32?
+    public var adminWebPort: UInt16?
+
+    public init(
+        hostname: String,
+        uniqueId: String,
+        pairStatus: Int,
+        currentGame: Int,
+        state: String,
+        httpsPort: UInt16? = nil,
+        externalPort: UInt16? = nil,
+        mac: String? = nil,
+        localIp: String? = nil,
+        appVersion: String? = nil,
+        gfeVersion: String? = nil,
+        serverCodecModeSupport: UInt32 = MoonlightCodecSupportFlags.h264,
+        vendor: MoonlightVendorKind = .sunshine,
+        supportsVirtualDisplay: Bool = false,
+        supportsOtpPair: Bool = false,
+        permissions: UInt32? = nil,
+        adminWebPort: UInt16? = nil
+    ) {
+        self.hostname = hostname
+        self.uniqueId = uniqueId
+        self.pairStatus = pairStatus
+        self.currentGame = currentGame
+        self.state = state
+        self.httpsPort = httpsPort
+        self.externalPort = externalPort
+        self.mac = mac
+        self.localIp = localIp
+        self.appVersion = appVersion
+        self.gfeVersion = gfeVersion
+        self.serverCodecModeSupport = serverCodecModeSupport
+        self.vendor = vendor
+        self.supportsVirtualDisplay = supportsVirtualDisplay
+        self.supportsOtpPair = supportsOtpPair
+        self.permissions = permissions
+        self.adminWebPort = adminWebPort
+    }
 
     public var paired: Bool {
         pairStatus == 1
@@ -55,6 +99,33 @@ public struct MoonlightServerInfo: Equatable, Sendable {
 
     public var busy: Bool {
         currentGame != 0 || state.hasSuffix("SERVER_BUSY")
+    }
+
+    public var supportsHevc: Bool {
+        (serverCodecModeSupport & MoonlightCodecSupportFlags.hevc) != 0
+    }
+
+    public var supportsAv1: Bool {
+        (serverCodecModeSupport & MoonlightCodecSupportFlags.av1Main8) != 0
+    }
+
+    public var supportsHdr10: Bool {
+        (serverCodecModeSupport & (MoonlightCodecSupportFlags.hevcMain10 | MoonlightCodecSupportFlags.av1Main10)) != 0
+    }
+
+    public var supportsChroma444: Bool {
+        let mask = MoonlightCodecSupportFlags.h264High8YUV444
+            | MoonlightCodecSupportFlags.hevcRext8YUV444
+            | MoonlightCodecSupportFlags.hevcRext10YUV444
+            | MoonlightCodecSupportFlags.av1High8YUV444
+            | MoonlightCodecSupportFlags.av1High10YUV444
+        return (serverCodecModeSupport & mask) != 0
+    }
+
+    /// True when Apollo/Vibepollo granted a view-only role without input permission.
+    public var isViewOnlyPermissions: Bool {
+        guard let permissions else { return false }
+        return (permissions & ApolloPermissionFlags.allInput) == 0
     }
 }
 
@@ -109,8 +180,27 @@ public enum MoonlightXml {
 
     public static func serverInfo(_ xml: String) -> MoonlightServerInfo? {
         guard let root = XmlElement.root(of: xml) else { return nil }
+        let hostname = root.text("hostname") ?? ""
+        let appVersion = root.text("appversion")
+        let gfeVersion = root.text("GfeVersion")
+        let serverVersion = root.text("ServerVersion") ?? root.text("version")
+        let codecSupport = root.uint32("ServerCodecModeSupport") ?? MoonlightCodecSupportFlags.h264
+        let hasVda = root.int("VirtualDisplay") == 1 || root.text("SudoVDA") != nil || root.int("virtual_display") == 1
+        let hasOtp = root.int("OtpPair") == 1 || root.text("otp") != nil
+        let permissions = root.uint32("Permission")
+        let hasPunktfunk = root.text("Punktfunk") != nil || root.text("PyroWave") != nil
+        let vendor = MoonlightVendorDetector.detect(
+            appVersion: appVersion,
+            gfeVersion: gfeVersion,
+            serverVersion: serverVersion,
+            hostname: hostname,
+            hasVirtualDisplayMarker: hasVda,
+            hasOtpMarker: hasOtp,
+            hasPermissionMarker: permissions != nil,
+            hasPunktfunkMarker: hasPunktfunk
+        )
         return MoonlightServerInfo(
-            hostname: root.text("hostname") ?? "",
+            hostname: hostname,
             uniqueId: root.text("uniqueid") ?? "",
             pairStatus: root.int("PairStatus") ?? 0,
             currentGame: root.int("currentgame") ?? 0,
@@ -119,8 +209,14 @@ public enum MoonlightXml {
             externalPort: root.port("ExternalPort"),
             mac: root.text("mac"),
             localIp: root.text("LocalIP"),
-            appVersion: root.text("appversion"),
-            gfeVersion: root.text("GfeVersion")
+            appVersion: appVersion,
+            gfeVersion: gfeVersion,
+            serverCodecModeSupport: codecSupport,
+            vendor: vendor,
+            supportsVirtualDisplay: hasVda || vendor.supportsApolloExtensions,
+            supportsOtpPair: hasOtp || vendor.supportsApolloExtensions,
+            permissions: permissions,
+            adminWebPort: root.port("WebPort") ?? vendor.defaultAdminWebPort
         )
     }
 
@@ -193,6 +289,14 @@ final class XmlElement {
 
     func int(_ name: String) -> Int? {
         text(name).flatMap(Int.init)
+    }
+
+    func uint32(_ name: String) -> UInt32? {
+        guard let raw = text(name) else { return nil }
+        if raw.hasPrefix("0x") || raw.hasPrefix("0X") {
+            return UInt32(raw.dropFirst(2), radix: 16)
+        }
+        return UInt32(raw)
     }
 
     func port(_ name: String) -> UInt16? {

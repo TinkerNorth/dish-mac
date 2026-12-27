@@ -84,6 +84,8 @@ struct HostFeatureGrant: Decodable, Equatable {
 /// Shared lenient decode of the `hostFeatures` response object.
 private struct HostFeaturesDto: Decodable {
     var mouseControl: HostFeatureGrant?
+    var keyboardControl: HostFeatureGrant?
+    var clipboard: HostFeatureGrant?
     var screen: HostFeatureGrant?
 }
 
@@ -107,6 +109,8 @@ struct SessionResponse: Decodable {
     var supportedProtocolMin = 0
     var controllers: [ControllerApplyDto] = []
     var mouseControl = HostFeatureGrant()
+    var keyboardControl = HostFeatureGrant()
+    var clipboard = HostFeatureGrant()
     var screen = HostFeatureGrant()
     var screenPresent = false
     var error: String?
@@ -146,6 +150,8 @@ struct SessionResponse: Decodable {
         controllers = try container.decodeIfPresent([ControllerApplyDto].self, forKey: .controllers) ?? []
         let hostFeatures = try container.decodeIfPresent(HostFeaturesDto.self, forKey: .hostFeatures)
         mouseControl = hostFeatures?.mouseControl ?? HostFeatureGrant()
+        keyboardControl = hostFeatures?.keyboardControl ?? HostFeatureGrant()
+        clipboard = hostFeatures?.clipboard ?? HostFeatureGrant()
         screenPresent = hostFeatures?.screen != nil
         screen = hostFeatures?.screen ?? HostFeatureGrant()
         self.error = try nonEmpty(container.decodeIfPresent(String.self, forKey: .error))
@@ -208,6 +214,8 @@ struct SessionViewDto: Decodable {
     var epoch = 0
     var controllers: [SessionViewControllerDto] = []
     var mouseControl = HostFeatureGrant()
+    var keyboardControl = HostFeatureGrant()
+    var clipboard = HostFeatureGrant()
     var screen = HostFeatureGrant()
     var screenPresent = false
     var error: String?
@@ -234,6 +242,8 @@ struct SessionViewDto: Decodable {
         ) ?? []
         let hostFeatures = try container.decodeIfPresent(HostFeaturesDto.self, forKey: .hostFeatures)
         mouseControl = hostFeatures?.mouseControl ?? HostFeatureGrant()
+        keyboardControl = hostFeatures?.keyboardControl ?? HostFeatureGrant()
+        clipboard = hostFeatures?.clipboard ?? HostFeatureGrant()
         screenPresent = hostFeatures?.screen != nil
         screen = hostFeatures?.screen ?? HostFeatureGrant()
         self.error = try nonEmpty(container.decodeIfPresent(String.self, forKey: .error))

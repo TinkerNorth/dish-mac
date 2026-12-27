@@ -47,15 +47,15 @@ final class WordMappersTests: XCTestCase {
         XCTAssertEqual(failureText(.approvalDeclined), "The satellite declined the pairing request.")
         XCTAssertEqual(failureText(.approvalTimedOut), "No response from the satellite. The pairing request timed out.")
         XCTAssertEqual(failureText(.repairNeeded), "This satellite no longer recognizes this device. Re-pair needed.")
-        XCTAssertEqual(failureText(.unreachable(detail: "timeout")), "Server unreachable — has it moved networks? (timeout)")
-        XCTAssertEqual(failureText(.noSharedKey), "No shared key — re-pair needed")
+        XCTAssertEqual(failureText(.unreachable(detail: "timeout")), "PC unreachable. Has it moved networks? (timeout)")
+        XCTAssertEqual(failureText(.noSharedKey), "No shared key. Re-pair needed.")
         XCTAssertEqual(failureText(.badSessionMaterial), "Bad token from server")
         XCTAssertEqual(
             failureText(.sessionLinkFailed),
             "The satellite accepted, but the controller link would not open. Try again."
         )
         XCTAssertEqual(failureText(.controllerNotApplied), "Server could not apply the controller")
-        XCTAssertEqual(failureText(.noServersFound), "No servers found — check your network")
+        XCTAssertEqual(failureText(.noServersFound), "No PCs found. Check your network.")
         XCTAssertEqual(
             failureText(.localNetworkDenied),
             "macOS is blocking Dish from the local network. Check Privacy & Security › Local Network, or add the satellite by address."

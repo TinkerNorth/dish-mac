@@ -57,15 +57,15 @@ extension L10n {
     }
 
     var motionUnavailableHelp: String {
-        catalog.text("Motion not available — this controller has no gyroscope or accelerometer.")
+        catalog.text("Motion not available. This controller has no gyroscope or accelerometer.")
     }
 
     func detectedOn(_ feature: String) -> String {
-        catalog.format("%@ detected: forwarding to the host is on", feature)
+        catalog.format("%@ detected: forwarding to the PC is on", feature)
     }
 
     func detectedOff(_ feature: String) -> String {
-        catalog.format("%@ detected — turned off in Settings", feature)
+        catalog.format("%@ detected, turned off in Settings", feature)
     }
 }
 
@@ -94,7 +94,7 @@ extension L10n {
     }
 
     func batteryPercentCharging(_ level: Int) -> String {
-        catalog.format("Battery %lld%% — charging", level)
+        catalog.format("Battery %lld%%, charging", level)
     }
 }
 

@@ -164,6 +164,8 @@ final class ScreenTelemetryStore: Sendable {
         case nil: 0
         case .h264: 1
         case .hevc: 2
+        case .av1: 3
+        case .pyrowave: 4
         }
     }
 
@@ -171,6 +173,8 @@ final class ScreenTelemetryStore: Sendable {
         switch raw {
         case 1: .h264
         case 2: .hevc
+        case 3: .av1
+        case 4: .pyrowave
         default: nil
         }
     }

@@ -137,6 +137,17 @@ public enum MoonlightInput {
         return writer.data
     }
 
+    /// Absolute pointer position in reference viewport coordinates (`0x00000005`).
+    public static func mouseMoveAbs(x: Int16, y: Int16, referenceWidth: Int16, referenceHeight: Int16) -> Data {
+        var writer = beginInput(length: MoonlightProtocol.mouseMoveAbsLength, type: MoonlightInputType.mouseMoveAbs)
+        writer.i16BE(x)
+        writer.i16BE(y)
+        writer.i16BE(0)
+        writer.i16BE(referenceWidth)
+        writer.i16BE(referenceHeight)
+        return writer.data
+    }
+
     public static func mouseButton(down: Bool, button: UInt8) -> Data {
         let type = down ? MoonlightInputType.mouseButtonDown : MoonlightInputType.mouseButtonUp
         var writer = beginInput(length: MoonlightProtocol.mouseButtonLength, type: type)
@@ -151,6 +162,161 @@ public enum MoonlightInput {
         writer.i16BE(amount)
         writer.i16BE(amount)
         writer.i16BE(0)
+        return writer.data
+    }
+
+    /// Horizontal scroll (`0x55000003`), big-endian signed amount (120 per notch).
+    public static func mouseHScroll(amount: Int16) -> Data {
+        var writer = beginInput(length: MoonlightProtocol.mouseHScrollLength, type: MoonlightInputType.mouseHScroll)
+        writer.i16BE(amount)
+        return writer.data
+    }
+
+    /// Keyboard down (`0x00000003`) or up (`0x00000004`) carrying Win32 VK (`0x8000 | vk`).
+    public static func keyboard(down: Bool, keyCode: UInt16, modifiers: UInt8, flags: UInt8 = 0) -> Data {
+        let type = down ? MoonlightInputType.keyboardDown : MoonlightInputType.keyboardUp
+        var writer = beginInput(length: MoonlightProtocol.keyboardLength, type: type)
+        writer.u8(flags)
+        writer.u16LE(keyCode | 0x8000)
+        writer.u8(modifiers)
+        writer.u16LE(0)
+        writer.u16LE(0)
+        return writer.data
+    }
+
+    /// UTF-8 composed text input (`0x00000017`, truncated cleanly at 32 UTF-8 bytes).
+    public static func utf8Text(_ text: String) -> Data {
+        let bytes = Array(text.utf8.prefix(MoonlightProtocol.maxUtf8TextBytes))
+        let total = MoonlightProtocol.controlHeaderLength + 8 + bytes.count
+        var writer = beginInput(length: total, type: MoonlightInputType.utf8Text)
+        writer.append(Data(bytes))
+        return writer.data
+    }
+
+    /// Touch input (`0x55000001`) normalized `[0, 1]`.
+    public static func touchInput(
+        eventType: UInt8,
+        pointerId: UInt32,
+        x: Float,
+        y: Float,
+        pressure: Float,
+        contactAreaMajor: Float = 0,
+        contactAreaMinor: Float = 0,
+        rotation: UInt16 = 0
+    ) -> Data {
+        var writer = beginInput(length: MoonlightProtocol.touchInputLength, type: MoonlightInputType.touch)
+        writer.u8(eventType)
+        writer.u8(0)
+        writer.u16LE(rotation)
+        writer.u32LE(pointerId)
+        writer.f32LE(x)
+        writer.f32LE(y)
+        writer.f32LE(pressure)
+        writer.f32LE(contactAreaMajor)
+        writer.f32LE(contactAreaMinor)
+        return writer.data
+    }
+
+    /// Pen/stylus input (`0x55000002`) normalized `[0, 1]`.
+    public static func penInput(
+        eventType: UInt8,
+        toolType: UInt8,
+        penButtons: UInt8,
+        x: Float,
+        y: Float,
+        pressure: Float,
+        rotation: UInt16 = 0,
+        tilt: UInt8 = 0
+    ) -> Data {
+        var writer = beginInput(length: MoonlightProtocol.penInputLength, type: MoonlightInputType.pen)
+        writer.u8(eventType)
+        writer.u8(toolType)
+        writer.u8(penButtons)
+        writer.u8(0)
+        writer.f32LE(x)
+        writer.f32LE(y)
+        writer.f32LE(pressure)
+        writer.f32LE(0)
+        writer.f32LE(0)
+        writer.u16LE(rotation)
+        writer.u8(tilt)
+        writer.u8(0)
+        return writer.data
+    }
+
+    /// Video IDR keyframe request (`0x0302`).
+    public static func requestIdr() -> Data {
+        var writer = ByteWriter(capacity: MoonlightProtocol.requestIdrLength)
+        writer.u16LE(MoonlightProtocol.packetRequestIdr)
+        writer.u16LE(0)
+        return writer.data
+    }
+
+    /// Video reference frame invalidation (`0x0301`).
+    public static func invalidateReferenceFrames(firstFrame: UInt64, lastFrame: UInt64) -> Data {
+        var writer = ByteWriter(capacity: MoonlightProtocol.refFrameInvalidationLength)
+        writer.u16LE(MoonlightProtocol.packetRefFrameInvalidation)
+        writer.u16LE(16)
+        writer.u64LE(firstFrame)
+        writer.u64LE(lastFrame)
+        return writer.data
+    }
+
+    /// Fields for video frame FEC status / long-term reference acknowledgement (`0x5502`).
+    public struct FrameFecStatus: Equatable, Sendable {
+        public var frameIndex: UInt32
+        public var highestReceivedSeq: UInt16
+        public var nextContiguousSeq: UInt16
+        public var missingPacketsBeforeHighest: UInt16
+        public var totalDataPackets: UInt16
+        public var totalParityPackets: UInt16
+        public var receivedDataPackets: UInt16
+        public var receivedParityPackets: UInt16
+        public var fecPercentage: UInt8
+        public var multiFecBlockIndex: UInt8
+
+        public init(
+            frameIndex: UInt32,
+            highestReceivedSeq: UInt16,
+            nextContiguousSeq: UInt16,
+            missingPacketsBeforeHighest: UInt16,
+            totalDataPackets: UInt16,
+            totalParityPackets: UInt16,
+            receivedDataPackets: UInt16,
+            receivedParityPackets: UInt16,
+            fecPercentage: UInt8,
+            multiFecBlockIndex: UInt8
+        ) {
+            self.frameIndex = frameIndex
+            self.highestReceivedSeq = highestReceivedSeq
+            self.nextContiguousSeq = nextContiguousSeq
+            self.missingPacketsBeforeHighest = missingPacketsBeforeHighest
+            self.totalDataPackets = totalDataPackets
+            self.totalParityPackets = totalParityPackets
+            self.receivedDataPackets = receivedDataPackets
+            self.receivedParityPackets = receivedParityPackets
+            self.fecPercentage = fecPercentage
+            self.multiFecBlockIndex = multiFecBlockIndex
+        }
+    }
+
+    /// Video frame FEC status / long-term reference acknowledgement (`0x5502`).
+    public static func frameFecStatus(_ status: FrameFecStatus) -> Data {
+        var writer = ByteWriter(capacity: MoonlightProtocol.frameFecStatusLength)
+        writer.u16LE(MoonlightProtocol.packetFrameFecStatus)
+        writer.u16LE(UInt16(MoonlightProtocol.frameFecStatusLength - MoonlightProtocol.controlHeaderLength))
+        writer.u32LE(status.frameIndex)
+        writer.u16LE(status.highestReceivedSeq)
+        writer.u16LE(status.nextContiguousSeq)
+        writer.u16LE(status.missingPacketsBeforeHighest)
+        writer.u16LE(status.totalDataPackets)
+        writer.u16LE(status.totalParityPackets)
+        writer.u16LE(status.receivedDataPackets)
+        writer.u16LE(status.receivedParityPackets)
+        writer.u8(status.fecPercentage)
+        writer.u8(status.multiFecBlockIndex)
+        writer.u32LE(0)
+        writer.u32LE(0)
         return writer.data
     }
 

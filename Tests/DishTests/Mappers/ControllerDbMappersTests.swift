@@ -160,7 +160,7 @@ final class ControllerDbMappersTests: XCTestCase {
 
     func testAnEmptySectionSaysWhyInTheSummary() throws {
         let page = try diagnosticsPageState(facts: ShellFacts(), locale: english, timeZone: utc())
-        XCTAssertTrue(diagnosticsSummaryText(page).contains("Hosts\n" + words.noSatellitesYet))
+        XCTAssertTrue(diagnosticsSummaryText(page).contains("PCs\n" + words.noSatellitesYet))
     }
 
     // MARK: - Did it work?

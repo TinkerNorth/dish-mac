@@ -37,7 +37,7 @@ final class WelcomeMappersTests: XCTestCase {
     func testTheThirdPageOffersTheSatelliteDownload() {
         let state = welcomeState(page: 2)
         XCTAssertEqual(state.eyebrow, "One more thing")
-        XCTAssertEqual(state.title, "Install Satellite on the host PC")
+        XCTAssertEqual(state.title, "Install Satellite on your PC")
         XCTAssertEqual(
             state.download,
             WelcomeLink(title: "Open download page", url: URL(string: "https://dish.tinkernorth.com/downloads/satellite"))

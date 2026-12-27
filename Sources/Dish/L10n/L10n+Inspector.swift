@@ -60,7 +60,7 @@ extension L10n {
     }
 
     var inputAfterDeadZones: String {
-        catalog.text("This is the input as it goes to the host, after the dead zones.")
+        catalog.text("This is the input as it goes to the PC, after the dead zones.")
     }
 
     // MARK: - Motion and touch

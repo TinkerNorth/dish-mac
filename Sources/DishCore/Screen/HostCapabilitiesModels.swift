@@ -23,6 +23,12 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
     public var encoderName: String?
     public var softwareEncoder: Bool?
     public var displays: [HostDisplayInfo] = []
+    public var codecs: [ScreenVideoCodec] = []
+    public var chroma444 = false
+    public var pyrowave = false
+    public var maxAudioChannels: Int = ScreenMediaConstants.audioChannels
+    public var librarySupported = false
+    public var forceCloseSupported = false
 
     public init(
         supported: Bool = false,
@@ -39,7 +45,13 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         blankPhysicalEnabled: Bool? = nil,
         encoderName: String? = nil,
         softwareEncoder: Bool? = nil,
-        displays: [HostDisplayInfo] = []
+        displays: [HostDisplayInfo] = [],
+        codecs: [ScreenVideoCodec] = [],
+        chroma444: Bool = false,
+        pyrowave: Bool = false,
+        maxAudioChannels: Int = ScreenMediaConstants.audioChannels,
+        librarySupported: Bool = false,
+        forceCloseSupported: Bool = false
     ) {
         self.supported = supported
         self.available = available
@@ -56,6 +68,12 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         self.encoderName = encoderName
         self.softwareEncoder = softwareEncoder
         self.displays = displays
+        self.codecs = codecs
+        self.chroma444 = chroma444
+        self.pyrowave = pyrowave
+        self.maxAudioChannels = maxAudioChannels
+        self.librarySupported = librarySupported
+        self.forceCloseSupported = forceCloseSupported
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -63,6 +81,7 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         case virtualDisplayDriver, hdrMode, hdr10Supported, matchClientMode
         case refreshMultiplier, blankPhysicalSupported, blankPhysicalEnabled
         case encoderName, softwareEncoder, displays
+        case codecs, chroma444, pyrowave, maxAudioChannels, librarySupported, forceCloseSupported
     }
 
     public init(from decoder: Decoder) throws {
@@ -83,6 +102,13 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         encoderName = (rawEncoder?.isEmpty ?? true) ? nil : rawEncoder
         softwareEncoder = try container.decodeIfPresent(Bool.self, forKey: .softwareEncoder)
         displays = (try? container.decodeIfPresent([HostDisplayInfo].self, forKey: .displays)) ?? []
+        let rawCodecs = (try? container.decodeIfPresent([String].self, forKey: .codecs)) ?? []
+        codecs = rawCodecs.compactMap(ScreenVideoCodec.init(rawValue:))
+        chroma444 = try container.decodeIfPresent(Bool.self, forKey: .chroma444) ?? false
+        pyrowave = try container.decodeIfPresent(Bool.self, forKey: .pyrowave) ?? false
+        maxAudioChannels = try container.decodeIfPresent(Int.self, forKey: .maxAudioChannels) ?? ScreenMediaConstants.audioChannels
+        librarySupported = try container.decodeIfPresent(Bool.self, forKey: .librarySupported) ?? false
+        forceCloseSupported = try container.decodeIfPresent(Bool.self, forKey: .forceCloseSupported) ?? false
     }
 
     /// True when the host advertised any D-95 strategy or encoder metadata.
@@ -105,6 +131,7 @@ public struct HostSoundCapabilities: Decodable, Equatable, Hashable, Sendable {
     public var strategyActive: ScreenSoundStrategy?
     public var strategies: [HostStrategyOption] = []
     public var periodMs: Double?
+    public var maxChannels: Int = ScreenMediaConstants.audioChannels
 
     public init(
         supported: Bool = false,
@@ -112,7 +139,8 @@ public struct HostSoundCapabilities: Decodable, Equatable, Hashable, Sendable {
         strategyConfigured: ScreenSoundStrategy? = nil,
         strategyActive: ScreenSoundStrategy? = nil,
         strategies: [HostStrategyOption] = [],
-        periodMs: Double? = nil
+        periodMs: Double? = nil,
+        maxChannels: Int = ScreenMediaConstants.audioChannels
     ) {
         self.supported = supported
         self.available = available
@@ -120,10 +148,11 @@ public struct HostSoundCapabilities: Decodable, Equatable, Hashable, Sendable {
         self.strategyActive = strategyActive
         self.strategies = strategies
         self.periodMs = periodMs
+        self.maxChannels = maxChannels
     }
 
     private enum CodingKeys: String, CodingKey {
-        case supported, available, strategyConfigured, strategyActive, strategies, periodMs
+        case supported, available, strategyConfigured, strategyActive, strategies, periodMs, maxChannels
     }
 
     public init(from decoder: Decoder) throws {
@@ -134,6 +163,7 @@ public struct HostSoundCapabilities: Decodable, Equatable, Hashable, Sendable {
         strategyActive = try container.decodeIfPresent(ScreenSoundStrategy.self, forKey: .strategyActive)
         strategies = (try? container.decodeIfPresent([HostStrategyOption].self, forKey: .strategies)) ?? []
         periodMs = try container.decodeIfPresent(Double.self, forKey: .periodMs)
+        maxChannels = try container.decodeIfPresent(Int.self, forKey: .maxChannels) ?? ScreenMediaConstants.audioChannels
     }
 
     public var hasStrategyMetadata: Bool {

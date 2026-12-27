@@ -77,6 +77,12 @@ package struct PlayWindowFacts: Equatable, Sendable {
     package var couldntPlaySound: Bool
     package var soundOffBannerActive: Bool
     package var telemetry: ScreenMediaTelemetry
+    package var sessionMode: ScreenSessionMode
+    package var isMoonlight: Bool
+    package var switchableApps: [ScreenApp]
+    package var quickSettings: StreamQuickSettings
+    package var clipboardSyncEnabled: Bool
+    package var swapCommandControl: Bool
 
     package init(
         isOpen: Bool = false,
@@ -97,7 +103,13 @@ package struct PlayWindowFacts: Equatable, Sendable {
         hostSoundSupported: Bool = true,
         couldntPlaySound: Bool = false,
         soundOffBannerActive: Bool = false,
-        telemetry: ScreenMediaTelemetry = ScreenMediaTelemetry()
+        telemetry: ScreenMediaTelemetry = ScreenMediaTelemetry(),
+        sessionMode: ScreenSessionMode = .game,
+        isMoonlight: Bool = false,
+        switchableApps: [ScreenApp] = [],
+        quickSettings: StreamQuickSettings = StreamQuickSettings(),
+        clipboardSyncEnabled: Bool = false,
+        swapCommandControl: Bool = false
     ) {
         self.isOpen = isOpen
         self.connectionId = connectionId
@@ -118,6 +130,12 @@ package struct PlayWindowFacts: Equatable, Sendable {
         self.couldntPlaySound = couldntPlaySound
         self.soundOffBannerActive = soundOffBannerActive
         self.telemetry = telemetry
+        self.sessionMode = sessionMode
+        self.isMoonlight = isMoonlight
+        self.switchableApps = switchableApps
+        self.quickSettings = quickSettings
+        self.clipboardSyncEnabled = clipboardSyncEnabled
+        self.swapCommandControl = swapCommandControl
     }
 }
 
@@ -156,6 +174,35 @@ struct ClosingAppTracker {
     var deleteCompleted: Bool
 }
 
+/// Metadata for an active Moonlight-family stream shown in the unified Play Window.
+package struct MoonlightPlayContext: Equatable, Sendable {
+    package var hostId: String
+    package var pcName: String
+    package var appId: String
+    package var appName: String
+    package var isDesktop: Bool
+    package var switchableApps: [ScreenApp]
+    package var quickSettings: StreamQuickSettings
+
+    package init(
+        hostId: String,
+        pcName: String,
+        appId: String,
+        appName: String,
+        isDesktop: Bool,
+        switchableApps: [ScreenApp],
+        quickSettings: StreamQuickSettings
+    ) {
+        self.hostId = hostId
+        self.pcName = pcName
+        self.appId = appId
+        self.appName = appName
+        self.isDesktop = isDesktop
+        self.switchableApps = switchableApps
+        self.quickSettings = quickSettings
+    }
+}
+
 /// Coordinates protocol-6 control plane, media-lane sessions, display wake, and Now Playing.
 @MainActor
 @Observable
@@ -176,6 +223,14 @@ package final class ScreenCoordinator {
     package internal(set) var playWindow = PlayWindowFacts()
     /// Isolated 2 Hz telemetry slice observed ONLY by `PlayTelemetryHudLeaf` and `PcDetailPictureLeaf`.
     package internal(set) var playTelemetry = ScreenMediaTelemetry()
+    /// Isolated 2 Hz D-95 14-field per-stage telemetry slice observed ONLY by `PlayTelemetryHudLeaf` in `Full` mode.
+    package internal(set) var playPerStageTelemetry = ScreenTelemetrySnapshot()
+    /// Optional external telemetry provider for Moonlight/Sunshine/Apollo/Vibepollo/Wolf/Punktfunk Play sessions.
+    @ObservationIgnored var moonlightTelemetryProvider: ((String) -> (ScreenMediaTelemetry, ScreenTelemetrySnapshot)?)?
+    /// Active Moonlight Play Window metadata (when Play Window displays a Moonlight-family host).
+    @ObservationIgnored var activeMoonlightPlay: MoonlightPlayContext?
+    /// Explicit per-session user override of Game Mode vs Desktop Mode (`D-99`).
+    @ObservationIgnored var sessionModeOverrides: [String: ScreenSessionMode] = [:]
     /// Background sound-alone state for `MenuBarExtra` & Dock menu (D-94).
     package internal(set) var menuBarSound = MenuBarSoundFacts()
     /// Pending tier-4 toast for background sound ending out of sight (consumed once on foreground).
@@ -190,6 +245,9 @@ package final class ScreenCoordinator {
     @ObservationIgnored var onSoundEndedToast: ((SoundEndedMessage) -> Void)?
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
     @ObservationIgnored var onClosePlayWindow: (() -> Void)?
+    @ObservationIgnored var onMoonlightStopRequested: ((String) -> Void)?
+    @ObservationIgnored var onRemoteClipboardReceived: ((String, String) -> Void)?
+    @ObservationIgnored private var clipboardAssemblers: [String: ClipboardChunkAssembler] = [:]
     /// Test/instrumentation hook invoked when a new `ScreenMediaSession` is created.
     @ObservationIgnored var onSessionCreated: ((String, UInt32) -> Void)?
 
@@ -318,19 +376,7 @@ package final class ScreenCoordinator {
 
     private func wireConnections(_ pool: [String: WifiConnection]) {
         for (id, conn) in pool {
-            conn.onScreenStateNotice = { [weak self] epoch in
-                guard let self else { return }
-                let lastRead = snapshots[id]?.state?.epoch ?? conn.lastScreenEpoch
-                if epoch != lastRead || snapshots[id]?.state == nil {
-                    Task { @MainActor [weak self] in
-                        await self?.refresh(connectionId: id)
-                    }
-                }
-            }
-            conn.onScreenGrantChanged = { [weak self, weak conn] in
-                guard let self, let conn else { return }
-                handleConnectionObserved(id: id, conn: conn)
-            }
+            wireConnectionCallbacks(id: id, conn: conn)
             let identity = ObjectIdentifier(conn)
             if connectionObservers[id]?.instance != identity {
                 let token = conn.changed.sink { [weak self, weak conn] in
@@ -345,12 +391,53 @@ package final class ScreenCoordinator {
         refreshRememberedGrants()
     }
 
+    private func wireConnectionCallbacks(id: String, conn: WifiConnection) {
+        conn.onScreenStateNotice = { [weak self] epoch in
+            guard let self else { return }
+            let lastRead = snapshots[id]?.state?.epoch ?? conn.lastScreenEpoch
+            if epoch != lastRead || snapshots[id]?.state == nil {
+                Task { @MainActor [weak self] in await self?.refresh(connectionId: id) }
+            }
+        }
+        conn.onScreenGrantChanged = { [weak self, weak conn] in
+            guard let self, let conn else { return }
+            handleConnectionObserved(id: id, conn: conn)
+        }
+        conn.onSessionModeNotice = { [weak self] packet in
+            self?.handleSessionModeNotice(id: id, packet: packet)
+        }
+        conn.onClipboardChunk = { [weak self] chunk in
+            self?.handleClipboardChunk(id: id, chunk: chunk)
+        }
+    }
+
+    private func handleSessionModeNotice(id: String, packet: SessionModePacket) {
+        if packet.reason != .userOverride {
+            sessionModeOverrides.removeValue(forKey: id)
+        }
+        if playWindow.isOpen, playWindow.connectionId == id, playWindow.sessionMode != packet.mode {
+            var next = playWindow
+            next.sessionMode = packet.mode
+            playWindow = next
+        }
+    }
+
+    private func handleClipboardChunk(id: String, chunk: ClipboardChunkPacket) {
+        guard wifi.store.clipboardSyncEnabled(for: id) else { return }
+        var assembler = clipboardAssemblers[id] ?? ClipboardChunkAssembler()
+        if let text = assembler.ingest(chunk) {
+            onRemoteClipboardReceived?(id, text)
+        }
+        clipboardAssemblers[id] = assembler
+    }
+
     private func pruneRemovedConnections(validIds: Set<String>) {
         for staleId in Array(connectionObservers.keys) where !validIds.contains(staleId) {
             connectionObservers.removeValue(forKey: staleId)
             observedConnections.removeValue(forKey: staleId)
             lastAppliedScreenEpoch.removeValue(forKey: staleId)
             lastOrphanCleanupEpoch.removeValue(forKey: staleId)
+            clipboardAssemblers.removeValue(forKey: staleId)
         }
         for staleId in Array(snapshots.keys) where !validIds.contains(staleId) {
             snapshots.removeValue(forKey: staleId)
@@ -373,87 +460,4 @@ package final class ScreenCoordinator {
         snap.access = conn.screenAccess
         snapshots[id] = snap
     }
-
-    private func startMaintenanceLoop() {
-        maintenanceTask?.cancel()
-        maintenanceTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !Task.isCancelled, let self else { return }
-                maintenanceTick()
-            }
-        }
-    }
-
-    func maintenanceTick(now: Date = Date()) {
-        pruneExpiredLocalEndings(now: now)
-        let escalated = escalateTimedOutCloses(now: now)
-        let clearedBanners = clearTransientBanners(now: now)
-        let published = frameMailbox.publishedCount
-        if published != lastObservedPublishedFrames {
-            lastObservedPublishedFrames = published
-            displayWake.noteFrameChanged()
-        }
-        displayWake.evaluate()
-        if activeSession != nil || escalated || clearedBanners {
-            updatePlayWindowAndMenuBar()
-        }
-        if let pending = pendingTilePress, let conn = wifi.connections[pending.connectionId], conn.state == .idle || conn.state == .stale {
-            pendingTilePress = nil
-            updatePendingTileState(connectionId: pending.connectionId, appId: nil)
-        }
-    }
-
-    private func pruneExpiredLocalEndings(now: Date) {
-        for (id, recordedAt) in localEndingTimers where now.timeIntervalSince(recordedAt) >= 600 {
-            localEndingTimers.removeValue(forKey: id)
-            if var snap = snapshots[id] {
-                snap.localEnding = nil
-                snapshots[id] = snap
-            }
-        }
-        if let toastAt = pendingSoundEndedToastAt, now.timeIntervalSince(toastAt) >= 600 {
-            pendingSoundEndedToast = nil
-            pendingSoundEndedToastAt = nil
-        }
-    }
-
-    /// D-96: after 8 s of waiting on graceful close, surface `Force close` until dismissed/forced/exited.
-    private func escalateTimedOutCloses(now: Date) -> Bool {
-        var changed = false
-        for (id, tracker) in closingTrackers where now.timeIntervalSince(tracker.startedAt) >= Self.closeGraceSeconds {
-            closingTrackers.removeValue(forKey: id)
-            if var snap = snapshots[id] {
-                snap.closingAppId = nil
-                snap.stillRunningAppId = tracker.appId
-                snap.stillRunningAppName = tracker.appName
-                snapshots[id] = snap
-                changed = true
-            }
-        }
-        return changed
-    }
-
-    private func clearTransientBanners(now: Date) -> Bool {
-        var changed = false
-        for (id, startedAt) in couldntPlaySoundTimers where now.timeIntervalSince(startedAt) >= 3.0 {
-            couldntPlaySoundTimers.removeValue(forKey: id)
-            if var snap = snapshots[id] {
-                snap.couldntPlaySound = false
-                snapshots[id] = snap
-                changed = true
-            }
-        }
-        for (id, startedAt) in soundOffBannerTimers where now.timeIntervalSince(startedAt) >= 3.0 {
-            soundOffBannerTimers.removeValue(forKey: id)
-            if var snap = snapshots[id] {
-                snap.soundOffBannerActive = false
-                snapshots[id] = snap
-                changed = true
-            }
-        }
-        return changed
-    }
-
-    static let closeGraceSeconds: TimeInterval = 8.0
 }

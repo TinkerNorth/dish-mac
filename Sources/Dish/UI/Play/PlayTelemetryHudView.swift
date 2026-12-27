@@ -5,8 +5,9 @@ import DishEngine
 import DishTokens
 import SwiftUI
 
-/// Isolated 2 Hz leaf view rendering the opt-in non-interactive D-96 Telemetry HUD.
-/// Observing `model.playTelemetryHud` exclusively inside this leaf guarantees
+/// Isolated 2 Hz leaf view rendering the opt-in non-interactive D-96 / D-101 Telemetry HUD
+/// (`Off | Compact | Full`). Observing `model.playTelemetryHud` and
+/// `model.playPerStageTelemetryHud` exclusively inside this leaf guarantees
 /// `PlayWindowView` never recomposes at 2 Hz or 60 Hz during live streaming.
 struct PlayTelemetryHudLeaf: View {
 
@@ -18,8 +19,9 @@ struct PlayTelemetryHudLeaf: View {
 
     private var state: PlayTelemetryHudState? {
         playTelemetryHudLeafState(
-            enabled: model.playTelemetryHudEnabled,
+            mode: model.playTelemetryHudMode,
             telemetry: model.playTelemetryHud,
+            perStage: model.playPerStageTelemetryHud,
             words: words
         )
     }
@@ -58,14 +60,14 @@ struct PlayTelemetryHudLeaf: View {
     }
 }
 
-/// Isolated toggle button leaf for the live Telemetry HUD inside the bottom command bar.
+/// Isolated `Off | Compact | Full` cycle button leaf inside the bottom command bar.
 struct PlayTelemetryToggleLeaf: View {
 
     @Environment(AppModel.self) private var model
     private let words = L10n.app
 
     private var state: PlayTelemetryToggleState {
-        playTelemetryToggleState(enabled: model.playTelemetryHudEnabled, words: words)
+        playTelemetryToggleState(mode: model.playTelemetryHudMode, words: words)
     }
 
     var body: some View {

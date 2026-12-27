@@ -47,7 +47,7 @@ final class DeadZonesMappersTests: XCTestCase {
         pad.preferences.motion = false
         XCTAssertEqual(
             try card(slot: pad).motion,
-            .toggle(title: "Forward motion (gyro)", detail: "Send gyroscope and accelerometer readings to the host.", on: false)
+            .toggle(title: "Forward motion (gyro)", detail: "Send gyroscope and accelerometer readings to the PC.", on: false)
         )
         XCTAssertEqual(try card(slot: pad).gyro.text, "Gyro")
     }
@@ -55,7 +55,7 @@ final class DeadZonesMappersTests: XCTestCase {
     func testAPadWithoutAGyroSaysWhyThereIsNoSwitch() throws {
         let bare = ControllerSlot(id: "pad", name: "Pad")
         let card = try card(slot: bare)
-        XCTAssertEqual(card.motion, .unavailable("Motion forwarding unavailable — this device has no gyroscope."))
+        XCTAssertEqual(card.motion, .unavailable("Motion forwarding unavailable. This device has no gyroscope."))
         XCTAssertEqual(card.gyro.text, "No gyro")
         XCTAssertTrue(card.gyro.look.absent)
     }

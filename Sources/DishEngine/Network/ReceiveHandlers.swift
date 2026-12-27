@@ -17,6 +17,8 @@ struct ReceiveHandlers {
     var micLed: ((MicLedCommand) -> Void)?
     var pointerRefused: ((PointerRefusedCommand) -> Void)?
     var screenState: ((ScreenStateNotice) -> Void)?
+    var clipboard: ((ClipboardChunkPacket) -> Void)?
+    var sessionMode: ((SessionModePacket) -> Void)?
     var sessionClose: ((CloseReason) -> Void)?
 }
 

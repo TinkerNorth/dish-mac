@@ -46,16 +46,38 @@ public struct MoonlightLaunchRequest: Equatable, Sendable {
     public static let surroundAudioInfo = "196610"
 
     public var appId: String
-    /// The 16-byte key the control stream is sealed with, minted per launch.
+    /// The 16-byte key the control & audio streams are sealed with, minted per launch.
     public var rikey: Data
     /// Four random bytes read little-endian as a signed 32-bit number and
     /// sent in decimal, as real clients do; a host keys nothing on its sign.
     public var rikeyId: Int32
+    public var mode: String
+    public var surroundAudioInfo: String
+    public var localAudioPlayMode: Bool
+    public var virtualDisplay: Bool
+    public var scaleFactor: Int?
+    public var clientName: String?
 
-    public init(appId: String, rikey: Data, rikeyId: Int32) {
+    public init(
+        appId: String,
+        rikey: Data,
+        rikeyId: Int32,
+        mode: String = MoonlightLaunchRequest.mode,
+        surroundAudioInfo: String = MoonlightLaunchRequest.surroundAudioInfo,
+        localAudioPlayMode: Bool = true,
+        virtualDisplay: Bool = false,
+        scaleFactor: Int? = nil,
+        clientName: String? = nil
+    ) {
         self.appId = appId
         self.rikey = rikey
         self.rikeyId = rikeyId
+        self.mode = mode
+        self.surroundAudioInfo = surroundAudioInfo
+        self.localAudioPlayMode = localAudioPlayMode
+        self.virtualDisplay = virtualDisplay
+        self.scaleFactor = scaleFactor
+        self.clientName = clientName
     }
 }
 
@@ -77,38 +99,90 @@ public enum MoonlightUrls {
         request(endpoint, tls: true, path: "/applist", params: [], uniqueId: uniqueId, nonce: nonce)
     }
 
+    public static func appAsset(
+        _ endpoint: MoonlightEndpoint,
+        uniqueId: String,
+        appId: String,
+        nonce: String
+    ) -> MoonlightHttpRequest {
+        request(
+            endpoint,
+            tls: true,
+            path: "/appasset",
+            params: [("appid", appId), ("AssetType", "2"), ("AssetIdx", "0")],
+            uniqueId: uniqueId,
+            nonce: nonce
+        )
+    }
+
+    /// Apollo / Vibepollo one-time-passphrase pairing request (`/pair?phrase=otppair...`).
+    public static func apolloOtpPair(
+        _ endpoint: MoonlightEndpoint,
+        uniqueId: String,
+        pin: String,
+        passphrase: String,
+        clientName: String,
+        nonce: String
+    ) -> MoonlightHttpRequest {
+        request(
+            endpoint,
+            tls: false,
+            path: "/pair",
+            params: [
+                ("devicename", clientName),
+                ("updateState", "1"),
+                ("phrase", "otppair"),
+                ("pin", pin),
+                ("passphrase", passphrase)
+            ],
+            uniqueId: uniqueId,
+            nonce: nonce
+        )
+    }
+
     public static func launch(
         _ endpoint: MoonlightEndpoint,
         uniqueId: String,
         launch: MoonlightLaunchRequest,
         nonce: String
     ) -> MoonlightHttpRequest {
-        let params = [
+        var params = [
             ("appid", launch.appId),
-            ("mode", MoonlightLaunchRequest.mode),
+            ("mode", launch.mode),
             ("additionalStates", "1"),
             ("sops", "0"),
             ("rikey", hexEncodeLower(launch.rikey)),
             ("rikeyid", String(launch.rikeyId)),
-            ("localAudioPlayMode", "1"),
-            ("surroundAudioInfo", MoonlightLaunchRequest.surroundAudioInfo)
+            ("localAudioPlayMode", launch.localAudioPlayMode ? "1" : "0"),
+            ("surroundAudioInfo", launch.surroundAudioInfo)
         ]
+        if launch.virtualDisplay {
+            params.append(("virtualDisplay", "1"))
+        }
+        if let scale = launch.scaleFactor {
+            params.append(("scaleFactor", String(scale)))
+        }
+        if let name = launch.clientName, !name.isEmpty {
+            params.append(("clientName", name))
+        }
         return request(endpoint, tls: true, path: "/launch", params: params, uniqueId: uniqueId, nonce: nonce)
     }
 
-    /// Joining the session the host already runs for this client: the key
-    /// and the stereo ask, nothing about the app.
+    /// Joining the session the host already runs for this client.
     public static func resume(
         _ endpoint: MoonlightEndpoint,
         uniqueId: String,
         launch: MoonlightLaunchRequest,
         nonce: String
     ) -> MoonlightHttpRequest {
-        let params = [
+        var params = [
             ("rikey", hexEncodeLower(launch.rikey)),
             ("rikeyid", String(launch.rikeyId)),
-            ("surroundAudioInfo", MoonlightLaunchRequest.surroundAudioInfo)
+            ("surroundAudioInfo", launch.surroundAudioInfo)
         ]
+        if launch.virtualDisplay {
+            params.append(("virtualDisplay", "1"))
+        }
         return request(endpoint, tls: true, path: "/resume", params: params, uniqueId: uniqueId, nonce: nonce)
     }
 

@@ -23,27 +23,53 @@ struct ParsedAnnexBFrame {
     var hasHevcParameterSets: Bool {
         !vps.isEmpty && !sps.isEmpty && !pps.isEmpty
     }
+
+    mutating func reset() {
+        vps.removeAll(keepingCapacity: true)
+        sps.removeAll(keepingCapacity: true)
+        pps.removeAll(keepingCapacity: true)
+        vclNals.removeAll(keepingCapacity: true)
+    }
 }
 
 /// Converts Annex B H.264 / HEVC byte streams into VideoToolbox format
 /// descriptions and length-prefixed `CMSampleBuffer`s.
 enum AnnexBParser {
 
+    /// Split an Annex B `UnsafeRawBufferPointer` directly into a reusable
+    /// `ParsedAnnexBFrame` without allocating per-frame arrays.
+    static func parse(_ raw: UnsafeRawBufferPointer, codec: ScreenVideoCodec, into result: inout ParsedAnnexBFrame) {
+        parse(raw.bindMemory(to: UInt8.self), codec: codec, into: &result)
+    }
+
+    /// Split an Annex B `UnsafeRawBufferPointer` directly without intermediate copies.
+    static func parse(_ raw: UnsafeRawBufferPointer, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
+        var result = ParsedAnnexBFrame()
+        parse(raw.bindMemory(to: UInt8.self), codec: codec, into: &result)
+        return result
+    }
+
     /// Split an Annex B `Data` buffer directly without an intermediate `[UInt8]` copy.
     static func parse(_ data: Data, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
         data.withUnsafeBytes { raw in
-            parse(raw.bindMemory(to: UInt8.self), codec: codec)
+            var result = ParsedAnnexBFrame()
+            parse(raw.bindMemory(to: UInt8.self), codec: codec, into: &result)
+            return result
         }
     }
 
     /// Split an Annex B `[UInt8]` buffer (`0x00 0x00 0x01` or `0x00 0x00 0x00 0x01`)
     /// into parameter sets and VCL NAL byte ranges.
     static func parse(_ bytes: [UInt8], codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
-        bytes.withUnsafeBufferPointer { parse($0, codec: codec) }
+        bytes.withUnsafeBufferPointer { buf in
+            var result = ParsedAnnexBFrame()
+            parse(buf, codec: codec, into: &result)
+            return result
+        }
     }
 
-    private static func parse(_ bytes: UnsafeBufferPointer<UInt8>, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
-        var result = ParsedAnnexBFrame()
+    private static func parse(_ bytes: UnsafeBufferPointer<UInt8>, codec: ScreenVideoCodec, into result: inout ParsedAnnexBFrame) {
+        result.reset()
         let count = bytes.count
         var cursor = 0
         while let start = findStartCode(in: bytes, from: cursor, count: count) {
@@ -60,7 +86,6 @@ enum AnnexBParser {
             }
             cursor = nextStart
         }
-        return result
     }
 
     /// Build a `CMVideoFormatDescription` from extracted H.264 SPS/PPS sets.
@@ -98,6 +123,69 @@ enum AnnexBParser {
             )
             return status == noErr ? format : nil
         }
+    }
+
+    /// Pack VCL NALs directly from an `UnsafeRawBufferPointer` (zero intermediate `Data` copy).
+    static func makeSampleBuffer(
+        from raw: UnsafeRawBufferPointer,
+        vclNals: [Range<Int>],
+        format: CMVideoFormatDescription,
+        frameNumber: UInt32
+    ) -> CMSampleBuffer? {
+        makeSampleBuffer(from: raw.bindMemory(to: UInt8.self), vclNals: vclNals, format: format, frameNumber: frameNumber)
+    }
+
+    /// Pack a raw frame buffer (e.g. AV1 OBU access unit) directly into a `CMSampleBuffer`.
+    static func makeRawSampleBuffer(
+        from raw: UnsafeRawBufferPointer,
+        format: CMVideoFormatDescription,
+        frameNumber: UInt32
+    ) -> CMSampleBuffer? {
+        guard !raw.isEmpty, let srcBase = raw.baseAddress else { return nil }
+        var blockBuffer: CMBlockBuffer?
+        let allocStatus = CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault,
+            memoryBlock: nil,
+            blockLength: raw.count,
+            blockAllocator: kCFAllocatorDefault,
+            customBlockSource: nil,
+            offsetToData: 0,
+            dataLength: raw.count,
+            flags: kCMBlockBufferAssureMemoryNowFlag,
+            blockBufferOut: &blockBuffer
+        )
+        guard allocStatus == kCMBlockBufferNoErr, let blockBuffer else { return nil }
+        var dataPtr: UnsafeMutablePointer<CChar>?
+        var lengthAtOffset = 0
+        guard CMBlockBufferGetDataPointer(
+                  blockBuffer,
+                  atOffset: 0,
+                  lengthAtOffsetOut: &lengthAtOffset,
+                  totalLengthOut: nil,
+                  dataPointerOut: &dataPtr
+              ) == kCMBlockBufferNoErr,
+              let dataPtr,
+              lengthAtOffset >= raw.count else { return nil }
+        UnsafeMutableRawPointer(dataPtr).copyMemory(from: srcBase, byteCount: raw.count)
+        var timing = CMSampleTimingInfo(
+            duration: .invalid,
+            presentationTimeStamp: CMTime(value: Int64(frameNumber), timescale: 90000),
+            decodeTimeStamp: .invalid
+        )
+        var sampleSize = raw.count
+        var sampleBuffer: CMSampleBuffer?
+        let createStatus = CMSampleBufferCreateReady(
+            allocator: kCFAllocatorDefault,
+            dataBuffer: blockBuffer,
+            formatDescription: format,
+            sampleCount: 1,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing,
+            sampleSizeEntryCount: 1,
+            sampleSizeArray: &sampleSize,
+            sampleBufferOut: &sampleBuffer
+        )
+        return createStatus == noErr ? sampleBuffer : nil
     }
 
     /// Pack VCL NALs directly from `Data` without an intermediate `[UInt8]` copy.
@@ -259,10 +347,14 @@ enum AnnexBParser {
             case 35, 39, 40: break // AUD / SEI skipped
             default: parsed.vclNals.append(range)
             }
+        case .av1, .pyrowave:
+            parsed.vclNals.append(range)
         }
     }
+}
 
-    private static func withParameterSetPointers<R>(
+extension AnnexBParser {
+    static func withParameterSetPointers<R>(
         _ sets: [[UInt8]],
         body: (UnsafePointer<UnsafePointer<UInt8>>, UnsafePointer<Int>) -> R?
     ) -> R? {

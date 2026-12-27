@@ -112,8 +112,17 @@ package final class AppModel {
     package internal(set) var updateFacts = UpdateStatus()
     package internal(set) var updateClockFacts = UpdateCheckTime()
     package internal(set) var preferenceFacts = PreferenceFacts()
-    /// D-96 opt-in live telemetry HUD toggle persisted under `play_telemetry_hud_enabled`.
+    /// D-96 / D-101 opt-in live telemetry HUD toggle & mode (`Off | Compact | Full`).
     package internal(set) var playTelemetryHudEnabled = false
+    package internal(set) var playTelemetryHudMode: PlayTelemetryHudMode = .off
+    /// D-101 Wake-on-LAN active & failed state per PC.
+    package internal(set) var wakingConnectionIds: Set<String> = []
+    package internal(set) var wakeFailedConnectionIds: Set<String> = []
+    /// D-99 Game Mode FPS pointer-lock state & mode-switch toast message.
+    package internal(set) var playPointerLocked = false
+    /// D-99 / D-101 full app library catalog and cached box art per PC.
+    package internal(set) var playLibraryApps: [String: [ScreenApp]] = [:]
+    package internal(set) var playAppArt: [String: Data] = [:]
     package internal(set) var crashLogPresent = false
     package internal(set) var crashLogText = ""
     package internal(set) var diagnosticsSnapshot = DiagnosticsSnapshot()
@@ -178,6 +187,12 @@ package final class AppModel {
     @ObservationIgnored var foregroundWindowVisible = false
     @ObservationIgnored var hasWindowAppearanceEvent = false
     @ObservationIgnored var windowMiniaturized = false
+    @ObservationIgnored let playInputRouter = PlayInputRouter()
+    @ObservationIgnored var cachedPlaySinkConnectionId: String?
+    @ObservationIgnored var cachedPlaySinkTargetId: ObjectIdentifier?
+    @ObservationIgnored var cachedPlaySink: (any PlayInputSink)?
+    @ObservationIgnored var playGamepadChordTask: Task<Void, Never>?
+    @ObservationIgnored var wakeTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var systemAsleep = false
     @ObservationIgnored var appHidden = false
     @ObservationIgnored var appIsActive = true

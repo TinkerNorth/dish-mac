@@ -59,8 +59,8 @@ final class DiagnosticsMappersTests: XCTestCase {
             ]
         )
         XCTAssertEqual(lines[1].value, "v3")
-        XCTAssertEqual(lines[2].value, "on the host: 4 · applied: 4 · in step")
-        XCTAssertEqual(lines[3].value, "on the host: 0 · confirmed: 0 · in step")
+        XCTAssertEqual(lines[2].value, "on the PC: 4 · applied: 4 · in step")
+        XCTAssertEqual(lines[3].value, "on the PC: 0 · confirmed: 0 · in step")
         XCTAssertEqual(lines[4].value, "available · 1 in use")
         XCTAssertEqual(lines[5].value, "no samples yet")
         XCTAssertEqual(lines[6].value, "0")
@@ -94,8 +94,8 @@ final class DiagnosticsMappersTests: XCTestCase {
 
     func testDriftReadsOutOfStep() {
         let facts = liveFacts(hostEpoch: 5, hostBitmap: 0b11)
-        XCTAssertEqual(epochText(facts), "on the host: 5 · applied: 4 · out of step")
-        XCTAssertEqual(controllersText(facts), "on the host: 0, 1 · confirmed: 0 · out of step")
+        XCTAssertEqual(epochText(facts), "on the PC: 5 · applied: 4 · out of step")
+        XCTAssertEqual(controllersText(facts), "on the PC: 0, 1 · confirmed: 0 · out of step")
         XCTAssertEqual(indexListText([]), "none")
     }
 
@@ -168,7 +168,7 @@ final class DiagnosticsMappersTests: XCTestCase {
         )
         let lines = padLines(PadDiagnostics(slot: slot, wire: wire))
         XCTAssertEqual(lines.map(\.key), [
-            "Connection", "Background input", "Type", "Battery", "Binding", "Controller index", "Confirmed by host",
+            "Connection", "Background input", "Type", "Battery", "Binding", "Controller index", "Confirmed by PC",
             "Streaming", "Advertised", "Touchpad on the wire"
         ])
         XCTAssertEqual(lines[2].value, "DualSense")
@@ -252,7 +252,7 @@ final class DiagnosticsMappersTests: XCTestCase {
         let lines = bindingLines(PadDiagnostics(slot: slot, wire: nil))
         XCTAssertEqual(
             lines,
-            [FactLine(key: "Binding", value: "Desk · Satellite"), FactLine(key: "On the wire", value: "Not declared to the host yet")]
+            [FactLine(key: "Binding", value: "Desk · Satellite"), FactLine(key: "On the wire", value: "Not declared to the PC yet")]
         )
     }
 

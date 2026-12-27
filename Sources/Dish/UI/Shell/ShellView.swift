@@ -45,14 +45,14 @@ struct ShellView: View {
             }
             if state.customConnection.isPresented {
                 CustomConnectionOverlay(
-                    initialIsMoonlight: state.customConnection.proto == .moonlight,
+                    initialChoice: customConnectionChoice(from: state.customConnection.proto),
                     initialAddress: state.customConnection.initialAddress,
                     initialUdpPort: state.customConnection.initialUdpPort,
-                    makeVisual: { isMoonlight, address, isSubmitting in
-                        customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
+                    makeVisual: { choice, address, isSubmitting in
+                        customConnectionKitVisual(choice: choice, draftAddress: address, isSubmitting: isSubmitting)
                     },
-                    submit: { isMoonlight, address, udpPort in
-                        await submitCustomConnectionForm(model, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                    submit: { choice, address, udpPort in
+                        await submitCustomConnectionForm(model, choice: choice, address: address, udpPort: udpPort)
                     },
                     onCancel: model.dismissCustomConnection
                 )
@@ -160,6 +160,8 @@ struct ShellView: View {
             EditBindingPage(slotId: slotId, preselectedConnectionId: preselected).shellPage()
         case let .pcDetail(connectionId, scrollToScreen):
             PcDetailPage(connectionId: connectionId, scrollToScreen: scrollToScreen).shellPage()
+        case let .appLibrary(connectionId):
+            AppLibraryPage(connectionId: connectionId).shellPage()
         case let .deadZones(slotId): DeadZonesPage(slotId: slotId).shellPage()
         case let .setup(seedSlotId): SetupPage(seedSlotId: seedSlotId).shellPage()
         case .help: HelpPage().shellPage()

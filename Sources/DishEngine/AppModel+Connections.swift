@@ -201,10 +201,10 @@ package extension AppModel {
         }
     }
 
-    /// Connect a remembered satellite at its freshest known address, or retry Moonlight sessions.
+    /// Connect a remembered satellite at its freshest known address, or reconnect a Moonlight host.
     func reconnect(_ id: String) {
         if ConnectionHub.isMoonlight(id) {
-            retryMoonlightSessions()
+            moonlight.reconnectHost(id)
             return
         }
         guard let server = pairableServer(id) else { return }
@@ -215,7 +215,7 @@ package extension AppModel {
         switch action {
         case .pair, .rePair: pairMoonlight(hostId)
         case .disconnect: disconnect(hostId)
-        case .reconnect, .startSession, .retry: retryMoonlightSessions()
+        case .reconnect, .startSession, .retry: moonlight.reconnectHost(hostId)
         case .quitApp: quitMoonlightApp(hostId)
         }
     }

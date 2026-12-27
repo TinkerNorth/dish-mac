@@ -54,8 +54,8 @@ final class SatelliteSendQueue: @unchecked Sendable {
     private let innerCounts: UnsafeMutablePointer<Int>
     private let msgTypes: UnsafeMutablePointer<UInt16>
 
-    private let enqueuePos = AtomicWord.allocate(0)
-    private let senderSleeping = AtomicWord.allocate(0)
+    private let enqueuePos = AtomicWord.allocatePadded(0)
+    private let senderSleeping = AtomicWord.allocatePadded(0)
     private let running = AtomicBool(false)
     private let stopped = DispatchGroup()
 
@@ -117,8 +117,8 @@ final class SatelliteSendQueue: @unchecked Sendable {
         if wakeWriteFd >= 0 {
             Darwin.close(wakeWriteFd)
         }
-        enqueuePos.deallocate()
-        senderSleeping.deallocate()
+        enqueuePos.deallocatePadded()
+        senderSleeping.deallocatePadded()
         storage.deallocate()
         sequences.deallocate()
         innerCounts.deallocate()

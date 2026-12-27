@@ -69,7 +69,7 @@ extension L10n {
     }
 
     var waitingForTheHostToAcceptThePin: String {
-        catalog.text("Waiting for the host to accept the PIN…")
+        catalog.text("Waiting for the PC to accept the PIN…")
     }
 
     var newCode: String {
@@ -123,7 +123,7 @@ extension L10n {
     }
 
     var noAppsOnThisHost: String {
-        catalog.text("No apps on this host")
+        catalog.text("No apps on this PC")
     }
 
     func hostIsFull(_ host: String) -> String {
@@ -140,7 +140,7 @@ extension L10n {
     }
 
     var pairedBody: String {
-        catalog.text("Dish starts a session on this host as soon as a controller is bound to it.")
+        catalog.text("Dish starts a session on this PC as soon as a controller is bound to it.")
     }
 
     func didNotAcceptThePin(_ host: String) -> String {
@@ -148,7 +148,7 @@ extension L10n {
     }
 
     var checkTheCodeWentIntoTheRightHost: String {
-        catalog.text("Check that the code went into the right host, then try again.")
+        catalog.text("Check that the code went into the right PC, then try again.")
     }
 
     var noPairingIdentityYet: String {
@@ -156,7 +156,7 @@ extension L10n {
     }
 
     var newIdentityBody: String {
-        catalog.text("This host has a new identity, so the old pairing no longer works. Pair again to start a session.")
+        catalog.text("This PC has a new identity, so the old pairing no longer works. Pair again to start a session.")
     }
 
     func runningAnAppForAnotherDevice(_ host: String) -> String {
@@ -167,7 +167,7 @@ extension L10n {
     }
 
     func hostWouldNotHandItBack(_ host: String) -> String {
-        catalog.format("The host has a session but would not hand it back. Close the app on %@ and start a new one.", host)
+        catalog.format("The PC has a session but would not hand it back. Close the app on %@ and start a new one.", host)
     }
 
     var addTheControllerAnyway: String {
@@ -183,7 +183,7 @@ extension L10n {
     }
 
     var theAppClosedOnTheHost: String {
-        catalog.text("The app closed on the host. Start a new session to keep using this controller.")
+        catalog.text("The app closed on the PC. Start a new session to keep using this controller.")
     }
 
     func askedToCloseTheApp(_ host: String) -> String {
@@ -217,6 +217,6 @@ extension L10n {
     }
 
     func dishAsksHostToPlugIn(_ host: String) -> String {
-        catalog.format("Dish asks %@ to plug in this controller. Some hosts override the choice.", host)
+        catalog.format("Dish asks %@ to plug in this controller. Some PCs override the choice.", host)
     }
 }

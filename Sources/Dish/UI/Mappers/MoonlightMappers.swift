@@ -57,6 +57,8 @@ struct MoonlightPinCardState: Equatable {
     let waiting: String
     let cancel: String
     let newCode: String
+    var webUiLabel: String?
+    var webUiUrl: URL?
 }
 
 /// A Moonlight host only a scan knows: not paired, and Pair is its one action.
@@ -99,13 +101,21 @@ func appPicker(_ hostId: String, host: String, facts: MoonlightFacts, words: L10
 func pinCard(on hostId: String, _ prompt: MoonlightPinPrompt?, words: L10n = .app) -> MoonlightPinCardState? {
     guard let prompt, prompt.host.id == hostId else { return nil }
     let host = moonlightHostTitle(prompt.host)
+    let instruction: String = if prompt.host.vendor != .moonlightHost {
+        words.enterPinInVendor(prompt.pin, prompt.host.vendor.displayName, host)
+    } else {
+        words.typePinInto(prompt.pin, host)
+    }
+    let webUrl = prompt.host.address.isEmpty ? nil : URL(string: "https://\(prompt.host.address):47990")
     return MoonlightPinCardState(
         title: words.pairWith(host),
         cells: prompt.pin.map(String.init),
-        prompt: words.typePinInto(prompt.pin, host),
+        prompt: instruction,
         waiting: words.waitingForTheHostToAcceptThePin,
         cancel: words.cancel,
-        newCode: words.newCode
+        newCode: words.newCode,
+        webUiLabel: webUrl == nil ? nil : words.openWebUi,
+        webUiUrl: webUrl
     )
 }
 

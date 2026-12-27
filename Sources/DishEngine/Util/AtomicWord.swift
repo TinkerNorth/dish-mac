@@ -16,8 +16,17 @@ struct AtomicWord: @unchecked Sendable {
         return AtomicWord(address: address)
     }
 
+    /// One 128-byte cache-line-aligned word (prevents Apple Silicon false sharing).
+    static func allocatePadded(_ initial: Int64 = 0) -> AtomicWord {
+        AtomicWord(address: dish_atomic_alloc_padded(initial))
+    }
+
     func deallocate() {
         address.deallocate()
+    }
+
+    func deallocatePadded() {
+        dish_atomic_free_padded(address)
     }
 
     /// Acquire: what the storing thread wrote before its store is visible.

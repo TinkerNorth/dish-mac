@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import CoreVideo
+import DishCore
 import DishEngine
 import Metal
 import QuartzCore
@@ -50,8 +51,33 @@ final class PictureMetalConfigTests: XCTestCase {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("No Metal GPU device available")
         }
-        let mailbox = ScreenFrameMailbox()
-        let renderer = PictureMetalRenderer(mailbox: mailbox)
-        XCTAssertNotNil(renderer, "All three Metal pipelines (SDR, HDR10 PQ, HDR10->SDR tone map) must compile cleanly")
+        XCTAssertTrue(
+            PictureMetalRenderer.verifyPipelinesCompile(),
+            "All Metal pipelines (SDR, HDR10 PQ, HDR10->SDR tone map, and hardware cursor) must compile cleanly"
+        )
+    }
+
+    func testStandardCursorTextureBankRasterizesAndCachesAllStandardShapes() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("No Metal GPU device available")
+        }
+        let shapes: [ScreenStandardCursorShape] = [
+            .arrow, .ibeam, .hand, .wait, .crosshair,
+            .resizeNS, .resizeEW, .resizeNESW, .resizeNWSE, .move, .notAllowed
+        ]
+        var bank = StandardCursorTextureBank()
+        for shape in shapes {
+            let raster = try XCTUnwrap(StandardCursorTextureBank.rasterize(shape: shape))
+            XCTAssertEqual(raster.width, 32)
+            XCTAssertEqual(raster.height, 32)
+            XCTAssertEqual(raster.rgba.count, 32 * 32 * 4)
+            let nonZeroAlpha = stride(from: 3, to: raster.rgba.count, by: 4).contains { raster.rgba[$0] > 0 }
+            XCTAssertTrue(nonZeroAlpha, "Standard cursor \(shape) must contain visible pixels")
+
+            let first = try XCTUnwrap(bank.texture(for: shape, device: device))
+            let second = try XCTUnwrap(bank.texture(for: shape, device: device))
+            XCTAssertTrue(first.texture === second.texture, "Standard cursor GPU textures must be cached")
+        }
+        XCTAssertNil(bank.texture(for: .custom, device: device))
     }
 }

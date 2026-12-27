@@ -56,6 +56,9 @@ public struct ScreenStateResponse: Equatable, Sendable {
     public var audio: ScreenAudioState
     public var stream: ScreenStreamOffer?
     public var ended: ScreenEnded?
+    public var sessionMode: ScreenSessionMode?
+    public var onGameExit: String?
+    public var cursorSeparate: Bool
 
     public init(
         epoch: UInt32 = 0,
@@ -64,7 +67,10 @@ public struct ScreenStateResponse: Equatable, Sendable {
         video: ScreenVideoPlace = .none,
         audio: ScreenAudioState = ScreenAudioState(),
         stream: ScreenStreamOffer? = nil,
-        ended: ScreenEnded? = nil
+        ended: ScreenEnded? = nil,
+        sessionMode: ScreenSessionMode? = nil,
+        onGameExit: String? = nil,
+        cursorSeparate: Bool = false
     ) {
         self.epoch = epoch
         self.apps = apps
@@ -73,11 +79,16 @@ public struct ScreenStateResponse: Equatable, Sendable {
         self.audio = audio
         self.stream = stream
         self.ended = ended
+        self.sessionMode = sessionMode
+        self.onGameExit = onGameExit
+        self.cursorSeparate = cursorSeparate
     }
 }
 
 extension ScreenStateResponse: Decodable {
-    private enum CodingKeys: String, CodingKey { case epoch, apps, app, video, audio, stream, ended }
+    private enum CodingKeys: String, CodingKey {
+        case epoch, apps, app, video, audio, stream, ended, sessionMode, onGameExit, cursorSeparate
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -88,6 +99,29 @@ extension ScreenStateResponse: Decodable {
         audio = try container.decodeIfPresent(ScreenAudioState.self, forKey: .audio) ?? ScreenAudioState()
         stream = try? container.decodeIfPresent(ScreenStreamOffer.self, forKey: .stream)
         ended = try container.decodeIfPresent(ScreenEnded.self, forKey: .ended)
+        let rawMode = try container.decodeIfPresent(String.self, forKey: .sessionMode)
+        sessionMode = rawMode.flatMap(ScreenSessionMode.init(rawValue:))
+        onGameExit = try container.decodeIfPresent(String.self, forKey: .onGameExit)
+        cursorSeparate = try container.decodeIfPresent(Bool.self, forKey: .cursorSeparate) ?? false
+    }
+}
+
+/// Response from `GET /api/screen/library` (Protocol 7 full local app catalog).
+public struct ScreenLibraryResponse: Decodable, Equatable, Sendable {
+    public var epoch: UInt32
+    public var apps: [ScreenApp]
+
+    public init(epoch: UInt32 = 0, apps: [ScreenApp] = []) {
+        self.epoch = epoch
+        self.apps = apps
+    }
+
+    private enum CodingKeys: String, CodingKey { case epoch, apps }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        epoch = try container.decodeIfPresent(UInt32.self, forKey: .epoch) ?? 0
+        apps = try container.decodeIfPresent([ScreenApp].self, forKey: .apps) ?? []
     }
 }
 

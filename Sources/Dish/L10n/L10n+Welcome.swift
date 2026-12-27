@@ -38,7 +38,7 @@ extension L10n {
 
     var howItWorksBody: String {
         let travel = catalog.text(
-            "Your controller’s button presses, sticks, and motion travel to a small free helper called Satellite running on the host PC."
+            "Your controller’s button presses, sticks, and motion travel to a small free helper called Satellite running on your PC."
         )
         return paragraph(
             travel,
@@ -54,7 +54,7 @@ extension L10n {
     }
 
     var installSatelliteOnTheHostPc: String {
-        catalog.text("Install Satellite on the host PC")
+        catalog.text("Install Satellite on your PC")
     }
 
     var installSatelliteBody: String {
@@ -81,7 +81,7 @@ extension L10n {
 
     var youreSetBody: String {
         paragraph(
-            catalog.text("Finish walks you through input, destination and binding — about a minute."),
+            catalog.text("Finish walks you through input, destination and binding in about a minute."),
             catalog.text("You can also skip and do it later from Set up in the rail.")
         )
     }

@@ -60,6 +60,9 @@ public enum ScreenMediaConstants {
     public static let stillPictureWakeLapseSeconds: Double = 600
     public static let audioSampleRate = 48000
     public static let audioChannels = 2
+    public static let audioChannels51 = 6
+    public static let audioChannels71 = 8
+    public static let maxAudioChannels = 8
     public static let audioFrameUs = 5000
     public static let audioFrameSamples = 240
 }
@@ -89,6 +92,9 @@ public struct ScreenVideoFlags: OptionSet, Sendable, Equatable, Hashable {
     public static let keyframe = ScreenVideoFlags(rawValue: 0x01)
     public static let repair = ScreenVideoFlags(rawValue: 0x02)
     public static let hdr10 = ScreenVideoFlags(rawValue: 0x04)
+    public static let chroma444 = ScreenVideoFlags(rawValue: 0x08)
+    public static let fecGf16 = ScreenVideoFlags(rawValue: 0x10)
+    public static let intraOnly = ScreenVideoFlags(rawValue: 0x20)
 }
 
 /// Flags on optional downlink `CURSOR` (`0x07`) packets.
@@ -101,6 +107,23 @@ public struct ScreenCursorFlags: OptionSet, Sendable, Equatable, Hashable {
 
     public static let visible = ScreenCursorFlags(rawValue: 0x01)
     public static let hasShape = ScreenCursorFlags(rawValue: 0x02)
+    public static let standardShape = ScreenCursorFlags(rawValue: 0x04)
+}
+
+/// Standard OS cursor shape IDs carried on the 13-byte `CURSOR` fast path (`0x04`).
+public enum ScreenStandardCursorShape: UInt8, Sendable, Equatable, Hashable {
+    case custom = 0
+    case arrow = 1
+    case ibeam = 2
+    case hand = 3
+    case wait = 4
+    case crosshair = 5
+    case resizeNS = 6
+    case resizeEW = 7
+    case resizeNESW = 8
+    case resizeNWSE = 9
+    case move = 10
+    case notAllowed = 11
 }
 
 /// Flags on `AUDIO` (`0x02`) packets.
@@ -112,6 +135,7 @@ public struct ScreenAudioFlags: OptionSet, Sendable, Equatable, Hashable {
     }
 
     public static let redundant = ScreenAudioFlags(rawValue: 0x01)
+    public static let pcm16 = ScreenAudioFlags(rawValue: 0x02)
 }
 
 /// Flags on `REPORT` (`0x82`) packets.

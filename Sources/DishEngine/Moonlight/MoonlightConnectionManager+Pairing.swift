@@ -16,6 +16,7 @@ extension MoonlightConnectionManager {
 
     @discardableResult
     func startPairing(_ host: MoonlightHost) -> Task<Bool, Never> {
+        userDisconnectedHostIds.remove(host.id)
         if pairingTasks[host.id] != nil {
             cancelPairing(hostId: host.id)
         }
@@ -236,6 +237,29 @@ extension MoonlightConnectionManager {
         let reply = await gateway.getSecureTrusting(request, certificateDER: der)
         guard MoonlightXml.pairReply(reply.body)?.paired == true else { return .refused(refusal(5, .notConfirmed, reply)) }
         return .proven(der)
+    }
+
+    /// Apollo / Vibepollo one-time-passphrase pairing (`POST / GET /pair?phrase=otppair...`).
+    func pairWithApolloOtp(host: MoonlightHost, pin: String, passphrase: String, clientName: String) async -> Bool {
+        userDisconnectedHostIds.remove(host.id)
+        let req = MoonlightUrls.apolloOtpPair(
+            host.endpoint,
+            uniqueId: uniqueId,
+            pin: pin,
+            passphrase: passphrase,
+            clientName: clientName,
+            nonce: nonce()
+        )
+        let reply = await gateway.getPlain(req, timeout: MoonlightHttpTransport.plainTimeout)
+        guard reply.ok, MoonlightXml.pairReply(reply.body)?.paired == true else {
+            events.send(.pairingFailed(host: host, reason: refusal(1, .notConfirmed, reply)))
+            return false
+        }
+        let answering = await answeringNow(host)
+        markVerified(answering.id)
+        rememberPaired(answering, paired: true, answeredUniqueId: answering.uniqueId)
+        events.send(.paired(answering))
+        return true
     }
 
     /// Four digits from the injected randomness.

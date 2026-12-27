@@ -16,7 +16,7 @@ extension L10n {
     }
 
     var touchpadMovesTheMouse: String {
-        catalog.text("The touchpad moves the host’s mouse; the pad’s click is the left button.")
+        catalog.text("The touchpad moves the PC’s mouse; the pad’s click is the left button.")
     }
 
     var rightTrackpadIsTheRightStick: String {

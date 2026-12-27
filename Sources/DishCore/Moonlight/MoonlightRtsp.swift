@@ -14,11 +14,140 @@ public struct MoonlightStreamConfig: Equatable, Sendable {
     public var width = 1280
     public var height = 720
     public var fps = 30
+    public var refreshRateX100: Int?
+    public var doubleRefresh = false
+    public var codec: ScreenVideoCodec = .h264
+    public var hdr10 = false
+    public var chroma444 = false
     public var bitrateKbps = 500
     public var packetSize = 1024
     public var audioChannels = 2
+    public var encryptionFlags: UInt32 = MoonlightEncryptionFlags.none
+    public var refPicInvalidation = false
+    public var virtualDisplay = false
+    public var scaleFactor = 100
 
     public init() {}
+
+    /// Builds a high-quality screen + sound stream config honoring D-98 / D-101 Quick Settings.
+    public static func forScreenStream(
+        displayWidth: Int,
+        displayHeight: Int,
+        displayRefreshHz: Int,
+        displaySupportsHdr10: Bool,
+        supportsAv1Decode: Bool,
+        serverInfo: MoonlightServerInfo?,
+        quickSettings: StreamQuickSettings = StreamQuickSettings()
+    ) -> MoonlightStreamConfig {
+        var cfg = MoonlightStreamConfig()
+        let (width, height) = resolveResolution(
+            preset: quickSettings.resolution,
+            displayWidth: displayWidth,
+            displayHeight: displayHeight
+        )
+        cfg.width = width
+        cfg.height = height
+        cfg.fps = resolveRefresh(preset: quickSettings.refresh, displayHz: displayRefreshHz)
+        cfg.doubleRefresh = serverInfo?.vendor.supportsApolloExtensions == true
+        cfg.refreshRateX100 = cfg.fps * (cfg.doubleRefresh ? 200 : 100)
+        cfg.packetSize = 1392
+        cfg.refPicInvalidation = true
+        cfg.codec = resolveCodec(
+            preference: quickSettings.codec,
+            supportsAv1Decode: supportsAv1Decode,
+            serverInfo: serverInfo
+        )
+        let hostSupportsHdr = serverInfo?.supportsHdr10 ?? false
+        cfg.hdr10 = switch quickSettings.hdr {
+        case .off: false
+        case .auto: displaySupportsHdr10 && hostSupportsHdr && cfg.codec != .h264
+        }
+        cfg.chroma444 = quickSettings.codec == .auto && (serverInfo?.supportsChroma444 ?? false) && !cfg.hdr10
+        cfg.bitrateKbps = quickSettings.maxBitrateKbps > 0
+            ? quickSettings.maxBitrateKbps
+            : defaultBitrateKbps(width: width, height: height, fps: cfg.fps)
+        cfg.audioChannels = switch quickSettings.soundFormat {
+        case .surround71: 8
+        case .surround51: 6
+        case .stereo, .auto: 2
+        }
+        cfg.encryptionFlags = MoonlightEncryptionFlags.controlV2 | MoonlightEncryptionFlags.audio
+        cfg.virtualDisplay = serverInfo?.supportsVirtualDisplay ?? false
+        return cfg
+    }
+
+    private static func resolveResolution(
+        preset: StreamResolutionPreset,
+        displayWidth: Int,
+        displayHeight: Int
+    ) -> (Int, Int) {
+        switch preset {
+        case .r720p: return (1280, 720)
+        case .r1080p: return (1920, 1080)
+        case .r1440p: return (2560, 1440)
+        case .r4k: return (3840, 2160)
+        case .auto:
+            if displayWidth >= 3840 {
+                return (3840, 2160)
+            }
+            if displayWidth >= 2560 {
+                return (2560, 1440)
+            }
+            return (1920, 1080)
+        }
+    }
+
+    private static func resolveRefresh(preset: StreamRefreshPreset, displayHz: Int) -> Int {
+        switch preset {
+        case .hz60: 60
+        case .hz90: 90
+        case .hz120: 120
+        case .hz144: 144
+        case .auto: min(120, max(60, displayHz))
+        }
+    }
+
+    private static func resolveCodec(
+        preference: StreamCodecPreference,
+        supportsAv1Decode: Bool,
+        serverInfo: MoonlightServerInfo?
+    ) -> ScreenVideoCodec {
+        let hostAv1 = serverInfo?.supportsAv1 ?? false
+        let hostHevc = serverInfo?.supportsHevc ?? true
+        switch preference {
+        case .h264: return .h264
+        case .hevc, .pyrowave: return hostHevc ? .hevc : .h264
+        case .av1: return (supportsAv1Decode && hostAv1) ? .av1 : (hostHevc ? .hevc : .h264)
+        case .auto:
+            if supportsAv1Decode, hostAv1 {
+                return .av1
+            }
+            if hostHevc {
+                return .hevc
+            }
+            return .h264
+        }
+    }
+
+    private static func defaultBitrateKbps(width: Int, height: Int, fps: Int) -> Int {
+        let pixelsPerSec = width * height * fps
+        if pixelsPerSec >= 3840 * 2160 * 100 {
+            return 100_000
+        }
+        if pixelsPerSec >= 3840 * 2160 * 50 {
+            return 60000
+        }
+        if pixelsPerSec >= 2560 * 1440 * 100 {
+            return 50000
+        }
+        if pixelsPerSec >= 2560 * 1440 * 50 {
+            return 35000
+        }
+        if fps >= 100 {
+            return 30000
+        }
+        return 20000
+    }
 }
 
 public struct MoonlightRtspRequest: Equatable, Sendable {
@@ -104,7 +233,26 @@ public enum MoonlightRtsp {
     /// is fatal: against a live Sunshine host the handful the dish itself
     /// cares about is answered 400, this set 200. Nothing here is decoration.
     public static func announceSdp(_ config: MoonlightStreamConfig) -> String {
-        let lines: [String] = [
+        var lines = announceVideoSdpLines(config)
+        lines.append(contentsOf: announceAudioAndGeneralSdpLines(config))
+        if config.chroma444 {
+            lines.append("a=x-ss-video[0].chromaSamplingType:1")
+        }
+        lines.append("t=0 0")
+        return lines.map { $0 + "\r\n" }.joined()
+    }
+
+    private static func announceVideoSdpLines(_ config: MoonlightStreamConfig) -> [String] {
+        let bitStreamFormat = switch config.codec {
+        case .h264: 0
+        case .hevc, .pyrowave: 1
+        case .av1: 2
+        }
+        let cscMode = config.hdr10 ? 2 : 0
+        let dynamicRange = config.hdr10 ? 1 : 0
+        let rfi = config.refPicInvalidation ? 1 : 0
+        let refreshX100 = config.refreshRateX100 ?? (config.fps * 100)
+        return [
             "v=0",
             "o=android 0 14 IN IPv4 0.0.0.0",
             "s=NVIDIA Streaming Client",
@@ -115,13 +263,13 @@ public enum MoonlightRtsp {
             "a=x-nv-video[0].rateControlMode:4",
             "a=x-nv-video[0].timeoutLengthMs:7000",
             "a=x-nv-video[0].framesWithInvalidRefThreshold:0",
-            "a=x-nv-video[0].refPicInvalidation:0",
-            "a=x-nv-video[0].encoderCscMode:0",
-            "a=x-nv-video[0].dynamicRangeMode:0",
+            "a=x-nv-video[0].refPicInvalidation:\(rfi)",
+            "a=x-nv-video[0].encoderCscMode:\(cscMode)",
+            "a=x-nv-video[0].dynamicRangeMode:\(dynamicRange)",
             "a=x-nv-video[0].maxNumReferenceFrames:1",
             "a=x-nv-video[0].videoEncoderSlicesPerFrame:1",
-            "a=x-nv-video[0].clientRefreshRateX100:\(config.fps * 100)",
-            "a=x-nv-vqos[0].bitStreamFormat:0",
+            "a=x-nv-video[0].clientRefreshRateX100:\(refreshX100)",
+            "a=x-nv-vqos[0].bitStreamFormat:\(bitStreamFormat)",
             "a=x-nv-vqos[0].bw.minimumBitrateKbps:\(config.bitrateKbps)",
             "a=x-nv-vqos[0].bw.maximumBitrateKbps:\(config.bitrateKbps)",
             "a=x-nv-vqos[0].fec.enable:1",
@@ -129,20 +277,25 @@ public enum MoonlightRtsp {
             "a=x-nv-vqos[0].fec.repairPercent:20",
             "a=x-nv-vqos[0].drc.enable:0",
             "a=x-nv-vqos[0].videoQualityScoreUpdateTime:5000",
-            "a=x-nv-vqos[0].qosTrafficType:5",
+            "a=x-nv-vqos[0].qosTrafficType:5"
+        ]
+    }
+
+    private static func announceAudioAndGeneralSdpLines(_ config: MoonlightStreamConfig) -> [String] {
+        let channelMask = MoonlightVendorDetector.channelMask(channels: config.audioChannels)
+        let surroundEnable = config.audioChannels > 2 ? 1 : 0
+        return [
             "a=x-nv-aqos.qosTrafficType:4",
             "a=x-nv-aqos.packetDuration:5",
             "a=x-nv-audio.surround.numChannels:\(config.audioChannels)",
-            "a=x-nv-audio.surround.channelMask:3",
-            "a=x-nv-audio.surround.enable:0",
-            "a=x-nv-audio.surround.AudioQuality:0",
+            "a=x-nv-audio.surround.channelMask:\(channelMask)",
+            "a=x-nv-audio.surround.enable:\(surroundEnable)",
+            "a=x-nv-audio.surround.AudioQuality:\(surroundEnable)",
             "a=x-nv-general.useReliableUdp:13",
             "a=x-nv-general.featureFlags:167",
             "a=x-ml-general.featureFlags:3",
-            "a=x-ss-general.encryptionEnabled:0",
-            "t=0 0"
+            "a=x-ss-general.encryptionEnabled:\(config.encryptionFlags)"
         ]
-        return lines.map { $0 + "\r\n" }.joined()
     }
 }
 

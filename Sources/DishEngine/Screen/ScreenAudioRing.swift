@@ -1,82 +1,74 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Preallocated lock-free SPSC sample ring for protocol-6 5 ms PC sound:
-// the decode queue writes variable-length 5 ms stereo windows (including the
-// 120-frame priming packet) and CoreAudio's DefaultOutput render callback
-// reads with zero locks and zero heap allocations.
+// Preallocated lock-free SPSC sample ring backed by POD C `DishAudioRing`
+// (128-byte cache-line padded) supporting 2.0 / 5.1 / 7.1 48 kHz Float32 PCM
+// and adaptive PI fractional clock-drift resampling (`0.995..1.005`).
+// CoreAudio's RT render callback pulls directly through the raw C pointer with
+// ZERO Swift ARC, ZERO escaping closures, and ZERO `swift_beginAccess`.
 
+import DishAtomics
 import DishCore
 import Foundation
 
-/// Lock-free SPSC stereo float32 ring with a 10 ms playout cushion and a
-/// bounded 160 ms latency ceiling.
+/// Lock-free SPSC multichannel Float32 ring backed by POD C `DishAudioRing`.
 final class ScreenAudioRing: @unchecked Sendable {
 
     static let windowSamples = ScreenMediaConstants.audioFrameSamples * ScreenMediaConstants.audioChannels
     /// Start playback once two 5 ms windows (10 ms) are queued.
     static let startThresholdSamples = windowSamples * 2
 
-    private let storage: UnsafeMutablePointer<Float>
-    private let capacity: Int
-    private let readPos = AtomicWord.allocate(0)
-    private let writePos = AtomicWord.allocate(0)
-    private let discardBefore = AtomicWord.allocate(0)
-    private let underrunCount = AtomicWord.allocate(0)
-    private let overflowCount = AtomicWord.allocate(0)
-    /// Owned solely by the CoreAudio RT consumer thread.
-    private var playing = false
+    let channels: Int
+    private let storage: OpaquePointer?
 
-    init(capacityWindows: Int = 32) {
-        capacity = Self.windowSamples * max(4, capacityWindows)
-        storage = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
-        storage.initialize(repeating: 0, count: capacity)
+    init(capacityWindows: Int = 32, channels: Int = ScreenMediaConstants.audioChannels) {
+        let clampedChannels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
+        self.channels = clampedChannels
+        let capacityFrames = UInt32(ScreenMediaConstants.audioFrameSamples * max(4, capacityWindows))
+        storage = dish_audio_ring_create(capacityFrames, UInt32(clampedChannels))
     }
 
     deinit {
-        storage.deallocate()
-        readPos.deallocate()
-        writePos.deallocate()
-        discardBefore.deallocate()
-        underrunCount.deallocate()
-        overflowCount.deallocate()
+        if let storage {
+            dish_audio_ring_destroy(storage)
+        }
+    }
+
+    /// Raw POD C `DishAudioRing*` passed directly to CoreAudio `AURenderCallback`
+    /// (`inputProcRefCon`) so the RT audio thread never touches a Swift object.
+    var rawRingPointer: UnsafeMutableRawPointer? {
+        storage.map(UnsafeMutableRawPointer.init)
     }
 
     var underruns: Int {
-        Int(underrunCount.load())
+        storage.map { Int(dish_audio_ring_underruns($0)) } ?? 0
     }
 
     var overflows: Int {
-        Int(overflowCount.load())
+        storage.map { Int(dish_audio_ring_overflows($0)) } ?? 0
     }
 
     var queuedSamples: Int {
-        let read = max(readPos.load(), discardBefore.load())
-        let written = writePos.load()
-        return max(0, Int(written - read))
+        guard let storage else { return 0 }
+        return Int(dish_audio_ring_queued_frames(storage)) * channels
     }
 
-    /// Producer (`dish.screen.audioDecode` queue): append `source` stereo floats.
-    /// Drops incoming samples when the ring is full so latency never grows unbounded.
-    /// Uses `readPos.load()` (never `discardBefore`) so a concurrent `clear()` can
-    /// never let the producer overwrite samples the CoreAudio RT thread is copying.
+    var currentResampleRate: Double {
+        storage.map { dish_audio_ring_current_rate($0) } ?? 1.0
+    }
+
+    func setResamplingEnabled(_ enabled: Bool) {
+        if let storage {
+            dish_audio_ring_set_resampling_enabled(storage, enabled)
+        }
+    }
+
+    /// Producer (`dish.screen.audioDecode` queue): append interleaved floats.
     func write(_ source: UnsafeBufferPointer<Float>) {
-        let count = source.count
-        guard count > 0, let base = source.baseAddress else { return }
-        let written = writePos.loadRelaxed()
-        let read = readPos.load()
-        let available = Int(written - read)
-        guard available + count <= capacity else {
-            overflowCount.fetchAddRelaxed(1)
-            return
-        }
-        let start = Int(written % Int64(capacity))
-        let first = min(count, capacity - start)
-        storage.advanced(by: start).update(from: base, count: first)
-        if first < count {
-            storage.update(from: base.advanced(by: first), count: count - first)
-        }
-        writePos.store(written + Int64(count))
+        guard let storage, let base = source.baseAddress, channels > 0 else { return }
+        let frames = source.count / channels
+        guard frames > 0 else { return }
+        _ = dish_audio_ring_write(storage, base, UInt32(frames))
     }
 
     /// Producer convenience overload for tests.
@@ -84,71 +76,29 @@ final class ScreenAudioRing: @unchecked Sendable {
         samples.withUnsafeBufferPointer(write)
     }
 
-    /// Consumer (CoreAudio DefaultOutput RT thread): fill `count` stereo floats,
-    /// outputting silence while cushioning or on underrun. Zero locks, zero allocations.
+    /// Consumer: fill `count` interleaved floats using PI fractional drift resampling.
     func read(into buffer: UnsafeMutablePointer<Float>, count: Int) {
-        guard count > 0 else { return }
-        var read = readPos.loadRelaxed()
-        let discard = discardBefore.load()
-        if read < discard {
-            read = discard
-            readPos.store(read)
-            playing = false
-        }
-        let written = writePos.load()
-        let available = Int(written - read)
-        if !playing {
-            guard available >= Self.startThresholdSamples, available >= count else {
-                buffer.update(repeating: 0, count: count)
-                return
-            }
-            playing = true
-        }
-        guard available >= count else {
-            // Drain any remaining partial tail cleanly or silence on empty.
-            if available > 0 {
-                copyOut(from: read, count: available, into: buffer)
-                buffer.advanced(by: available).update(repeating: 0, count: count - available)
-                readPos.store(read + Int64(available))
-            } else {
-                buffer.update(repeating: 0, count: count)
-            }
-            playing = false
-            underrunCount.fetchAddRelaxed(1)
+        guard count > 0, channels > 0 else { return }
+        guard let storage else {
+            buffer.update(repeating: 0, count: count)
             return
         }
-        copyOut(from: read, count: count, into: buffer)
-        readPos.store(read + Int64(count))
+        let frames = count / channels
+        guard frames > 0 else { return }
+        dish_audio_ring_read_resampled(storage, buffer, UInt32(frames))
     }
 
-    /// Wait-free discard safe while the audio unit is running.
+    /// Wait-free discard safe while CoreAudio's RT audio unit is running.
     func clear() {
-        let target = writePos.load()
-        while true {
-            let current = discardBefore.load()
-            if current >= target {
-                break
-            }
-            if discardBefore.compareExchange(expected: current, desired: target) {
-                break
-            }
+        if let storage {
+            dish_audio_ring_clear(storage)
         }
     }
 
-    /// Reset positions after the audio unit has stopped.
+    /// Reset indices and PI servo after the audio unit has stopped.
     func resetWhileStopped() {
-        readPos.store(0)
-        writePos.store(0)
-        discardBefore.store(0)
-        playing = false
-    }
-
-    private func copyOut(from start: Int64, count: Int, into buffer: UnsafeMutablePointer<Float>) {
-        let offset = Int(start % Int64(capacity))
-        let first = min(count, capacity - offset)
-        buffer.update(from: storage.advanced(by: offset), count: first)
-        if first < count {
-            buffer.advanced(by: first).update(from: storage, count: count - first)
+        if let storage {
+            dish_audio_ring_reset_stopped(storage)
         }
     }
 }

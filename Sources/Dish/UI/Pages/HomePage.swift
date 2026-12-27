@@ -25,7 +25,9 @@ struct HomePage: View {
                 rememberedScreenGrants: model.rememberedScreenGrants,
                 sessionVisiblePlayIds: model.sessionVisiblePlayIds,
                 playWindowOpenConnectionId: model.playWindowOpenConnectionId,
-                heldScreenViewerTagHex: model.heldScreenViewerTagHex
+                heldScreenViewerTagHex: model.heldScreenViewerTagHex,
+                wakingConnectionIds: model.wakingConnectionIds,
+                wakeFailedConnectionIds: model.wakeFailedConnectionIds
             ),
             words: words
         )
@@ -186,7 +188,7 @@ private struct HomePageContent: View {
 
     private func handlePlayTile(_ card: HomePlayCardModel, tile: PlayAppTileVisual) {
         if tile.isAllApps {
-            openPcScreenAndSound(card.id)
+            navigation.send(.push(.appLibrary(connectionId: card.id)))
         } else {
             model.playApp(connectionId: card.id, appId: tile.id)
         }
@@ -208,6 +210,7 @@ private struct HomePageContent: View {
         switch card.commandSpec.pcFix {
         case .pair, .pairAgain: model.pairConnection(card.id)
         case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(card.id)
+        case .wakePc: model.wakePc(connectionId: card.id)
         case .cancel:
             model.cancelConnectionPairing(card.id)
             model.disconnect(card.id)
@@ -225,6 +228,7 @@ private struct HomePageContent: View {
         case .stopScreen: stopPlayCard(card)
         case .pair, .pairAgain: model.pairConnection(card.id)
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(card.id)
+        case .wakePc: model.wakePc(connectionId: card.id)
         case .cancel:
             model.cancelConnectionPairing(card.id)
             model.disconnect(card.id)

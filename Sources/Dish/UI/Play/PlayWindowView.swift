@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishCore
 import DishEngine
 import DishTokens
 import SwiftUI
 
-/// Dedicated D-96 video-player-style macOS Play window: zero-copy Metal
+/// Dedicated D-96/D-99/D-101 video-player-style macOS Play window: zero-copy Metal
 /// `PictureSurfaceView` over pure black `DishTheme.pictureGround`, ZERO chrome
-/// at rest over clean live video, transient non-blocking status banner strictly
-/// for abnormal/in-flight conditions, on-demand video-player command overlay,
-/// opt-in non-interactive 2 Hz Telemetry HUD leaf, and two-stage Close / Force close.
+/// at rest over clean live video, Game Mode vs. Desktop Mode full input & FPS
+/// pointer lock, wrapping on-demand Command Overlay, `Off | Compact | Full`
+/// 2 Hz Telemetry HUD leaf, and two-stage Close / Force close.
 struct PlayWindowView: View {
 
     @Environment(AppModel.self) var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let controller: PlayWindowController
+    var onOpenAppLibrary: (String) -> Void = { _ in }
 
     @State private var pendingClose: PcDetailCloseAppConfirmation?
     @State private var pendingForceClose: PcDetailCloseAppConfirmation?
@@ -23,7 +25,12 @@ struct PlayWindowView: View {
     private let words = L10n.app
 
     private var state: PlayWindowState {
-        playWindowState(facts: model.playWindowFacts, isFullScreen: controller.isFullScreen, words: words)
+        playWindowState(
+            facts: model.playWindowFacts,
+            isFullScreen: controller.isFullScreen,
+            pointerLocked: model.playPointerLocked,
+            words: words
+        )
     }
 
     private var closePresented: Binding<Bool> {
@@ -56,8 +63,16 @@ struct PlayWindowView: View {
             DishTheme.pictureGround.ignoresSafeArea()
             PictureSurfaceView(
                 mailbox: model.playFrameMailbox,
+                sessionMode: current.sessionMode,
+                pointerLocked: model.playPointerLocked,
+                overlayVisible: controller.overlayVisible,
                 onSingleClick: { controller.toggleOverlay() },
-                onDoubleClick: { controller.toggleFullScreen() }
+                onDoubleClick: { controller.toggleFullScreen() },
+                onPointerAbs: { x, y in model.sendPlayPointerAbs(x: x, y: y) },
+                onPointerRel: { dx, dy in model.sendPlayPointerRel(dx: dx, dy: dy) },
+                onMouseButton: { btn, down in model.sendPlayMouseButton(button: btn, down: down) },
+                onScroll: { vertical, horizontal in model.sendPlayScroll(vertical: vertical, horizontal: horizontal) },
+                onTopEdgeSummon: { controller.summonOverlay() }
             )
             .ignoresSafeArea()
 
@@ -77,13 +92,7 @@ struct PlayWindowView: View {
             if controller.overlayVisible {
                 PlayCommandOverlayView(
                     state: current,
-                    onResume: { controller.dismissOverlay() },
-                    onLeaveStream: { leaveStream(current) },
-                    onCloseApp: { openCloseConfirm(current) },
-                    onForceClose: { openForceCloseConfirm(current) },
-                    onSound: { handleSoundAction(current) },
-                    onToggleFullScreen: { controller.toggleFullScreen() },
-                    onHoverChange: { controller.setHoveringOverlay($0) }
+                    actions: overlayActions(current)
                 )
                 .focused($overlayFocused)
                 .transition(.opacity)
@@ -94,10 +103,17 @@ struct PlayWindowView: View {
             PlayWindowHost(
                 controller: controller,
                 windowTitle: current.windowTitle,
+                sessionMode: current.sessionMode,
+                pointerLocked: model.playPointerLocked,
                 onUserClosed: { model.handlePlayWindowClosed() },
                 onVisibilityChanged: { visible, miniaturized in
                     model.setPlayWindowVisibility(visible: visible, miniaturized: miniaturized)
-                }
+                },
+                onKey: { keyCode, down, mods, isRepeat in
+                    model.sendPlayKey(macKeyCode: keyCode, down: down, modifiers: mods, isRepeat: isRepeat)
+                },
+                onReleaseKeys: { model.releasePlayKeys() },
+                onPointerLockChanged: { locked in model.setPlayPointerLocked(locked) }
             )
         )
         .onChange(of: overlayFocused) { _, focused in
@@ -159,8 +175,77 @@ struct PlayWindowView: View {
         }
     }
 
+    private func overlayActions(_ current: PlayWindowState) -> PlayCommandOverlayActions {
+        PlayCommandOverlayActions(
+            onResume: { controller.dismissOverlay() },
+            onLeaveStream: { leaveStream(current) },
+            onCloseApp: { openCloseConfirm(current) },
+            onForceClose: { openForceCloseConfirm(current) },
+            onSound: { handleSoundAction(current) },
+            onToggleFullScreen: { controller.toggleFullScreen() },
+            onToggleInputMode: { model.togglePlaySessionMode() },
+            onTogglePointerLock: { togglePointerLock(current) },
+            onSendSpecialKey: { model.sendPlaySpecialKey($0) },
+            onSendClipboard: sendLocalClipboard,
+            onToggleClipboardSync: { enabled in
+                if let cid = current.connectionId {
+                    model.setClipboardSyncEnabled(enabled, for: cid)
+                }
+            },
+            onChangeQuickSettings: { next in
+                if let cid = current.connectionId {
+                    model.updateQuickSettings(next, for: cid)
+                }
+            },
+            onResetQuickSettings: {
+                if let cid = current.connectionId {
+                    model.resetQuickSettings(for: cid)
+                }
+            },
+            onSwitchApp: { item in handleSwitchApp(item, current: current) },
+            onLowerBitrate: { lowerBitrate(current) },
+            onHoverChange: { controller.setHoveringOverlay($0) }
+        )
+    }
+
+    private func togglePointerLock(_ current: PlayWindowState) {
+        let locked = model.togglePlayPointerLock()
+        if locked, current.sessionMode == .game {
+            controller.dismissOverlay()
+        }
+    }
+
+    private func sendLocalClipboard() {
+        if let text = PlayClipboardBridge.readSafeLocalText() {
+            model.sendPlayClipboardText(text)
+        }
+    }
+
+    private func handleSwitchApp(_ item: PlaySwitchAppItem, current: PlayWindowState) {
+        guard let cid = current.connectionId else { return }
+        if item.isAllApps {
+            controller.dismissOverlay()
+            onOpenAppLibrary(cid)
+        } else {
+            controller.dismissOverlay()
+            model.playApp(connectionId: cid, appId: item.id)
+        }
+    }
+
+    private func lowerBitrate(_ current: PlayWindowState) {
+        guard let cid = current.connectionId else { return }
+        var next = current.quickSettings.settings
+        next.maxBitrateKbps = 15000
+        model.updateQuickSettings(next, for: cid)
+    }
+
     private func handleSoundAction(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
+        if current.isMoonlight {
+            let shouldMute = current.soundAction.intent == .mute
+            model.setScreenSoundMutedForMoonlight(shouldMute, connectionId: cid)
+            return
+        }
         switch current.soundAction.intent {
         case .mute:
             model.setScreenSoundOff(connectionId: cid)

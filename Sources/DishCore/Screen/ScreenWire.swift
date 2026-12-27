@@ -75,6 +75,7 @@ public struct ScreenCursorPacket: Equatable, Sendable {
     public var hotspotX: UInt16
     public var hotspotY: UInt16
     public var shape: ScreenCursorShapeChunk?
+    public var standardShapeId: UInt8?
 
     public init(
         flags: ScreenCursorFlags,
@@ -83,7 +84,8 @@ public struct ScreenCursorPacket: Equatable, Sendable {
         y: Int16,
         hotspotX: UInt16,
         hotspotY: UInt16,
-        shape: ScreenCursorShapeChunk? = nil
+        shape: ScreenCursorShapeChunk? = nil,
+        standardShapeId: UInt8? = nil
     ) {
         self.flags = flags
         self.shapeGen = shapeGen
@@ -92,6 +94,7 @@ public struct ScreenCursorPacket: Equatable, Sendable {
         self.hotspotX = hotspotX
         self.hotspotY = hotspotY
         self.shape = shape
+        self.standardShapeId = standardShapeId
     }
 }
 
@@ -372,12 +375,19 @@ public enum ScreenWire {
     public static func encodeCursor(_ packet: ScreenCursorPacket) -> Data {
         var flags = packet.flags
         let shapeBytes = packet.shape.map { ScreenMediaConstants.cursorShapeHeaderBytes + $0.bytes.count } ?? 0
+        let standardBytes = (packet.shape == nil && packet.standardShapeId != nil) ? 1 : 0
         if packet.shape != nil {
             flags.insert(.hasShape)
+            flags.remove(.standardShape)
         } else {
             flags.remove(.hasShape)
+            if packet.standardShapeId != nil {
+                flags.insert(.standardShape)
+            } else {
+                flags.remove(.standardShape)
+            }
         }
-        var out = Data(capacity: ScreenMediaConstants.cursorHeaderBytes + shapeBytes)
+        var out = Data(capacity: ScreenMediaConstants.cursorHeaderBytes + shapeBytes + standardBytes)
         out.append(ScreenMessageKind.cursor.rawValue)
         out.append(flags.rawValue)
         appendU16BE(&out, packet.shapeGen)
@@ -391,6 +401,8 @@ public enum ScreenWire {
             out.append(shape.chunkIndex)
             out.append(shape.chunkTotal)
             out.append(shape.bytes)
+        } else if let standardId = packet.standardShapeId {
+            out.append(standardId)
         }
         return out
     }

@@ -44,7 +44,7 @@ extension WifiConnectionManager {
 
     /// Derive the session key from a grant's token and salt hex:
     /// `HKDF-SHA256(pairingKey, sessionSalt, "satellite-session-v1" || token)`.
-    /// Nil on malformed hex, which no retry can fix.
+    /// Accepts both 8-byte (Protocol 1-6) and 32-byte (Protocol 7+) salts.
     nonisolated static func sessionMaterial(
         tokenHex: String,
         saltHex: String,
@@ -52,7 +52,8 @@ extension WifiConnectionManager {
     ) -> (token: UInt32, key: SymmetricKey)? {
         guard let tokenData = hexToBytes(tokenHex), tokenData.count == 4,
               let saltData = hexToBytes(saltHex),
-              saltData.count == ProtocolConstants.sessionSaltSize else { return nil }
+              saltData.count == ProtocolConstants.sessionSaltSize
+              || saltData.count == ProtocolConstants.sessionSaltSizeV7 else { return nil }
         let token = tokenData.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
         let key = SessionCrypto.deriveSessionKey(pairingKey: pairingKey, salt: saltData, token: token)
         return (token, key)
@@ -111,6 +112,7 @@ extension WifiConnectionManager {
         screen: Bool
     ) async -> SessionResponse {
         let proof = SessionCrypto.hmacProofHex(pairingKey: pairingKey, deviceId: deviceId)
+        let speaksV7 = ProtocolConstants.settledSpeaksV7(protocolVersion)
         return await http.putSession(
             ip: server.ip,
             port: server.httpPort,
@@ -120,6 +122,8 @@ extension WifiConnectionManager {
             controllers: controllers,
             protocolVersion: protocolVersion,
             mouseControl: mouseControl,
+            keyboardControl: speaksV7,
+            clipboard: speaksV7,
             screen: screen
         )
     }
@@ -266,6 +270,8 @@ extension WifiConnectionManager {
         clearRetry(id)
         recordSlotOutcomes(response, sent: opened.sent, conn: conn)
         conn.setMouseControlGrant(response.mouseControl)
+        conn.setKeyboardControlGrant(response.keyboardControl)
+        conn.setClipboardGrant(response.clipboard)
         applyScreenGrantPersistence(response, conn: conn)
         await fetchCatalog(id: id, server: server)
         await fetchCapabilities(id: id, server: server, session: opened.session)
@@ -395,6 +401,9 @@ extension WifiConnectionManager {
         if probe.host.screenPresent, !probe.host.screen.supported {
             store.markScreenRevoked(for: conn.id)
         }
+        if let mac = normalizeMacAddress(probe.macAddress) {
+            store.setMacAddress(mac, for: conn.id)
+        }
         conn.setCapabilitiesBackendAvailable(probe.capabilitiesBackendAvailable)
     }
 
@@ -452,6 +461,8 @@ extension WifiConnectionManager {
         conn.setMaxControllers(resp.maxControllers)
         conn.setLastAppliedEpoch(resp.epoch)
         conn.setMouseControlGrant(resp.mouseControl)
+        conn.setKeyboardControlGrant(resp.keyboardControl)
+        conn.setClipboardGrant(resp.clipboard)
         applyScreenGrantPersistence(resp, conn: conn)
         recordRenewedSlots(resp.controllers, sent: sent, conn: conn)
     }

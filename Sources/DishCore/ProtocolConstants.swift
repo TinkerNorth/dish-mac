@@ -20,8 +20,11 @@ public enum ProtocolConstants {
     /// `extendedButtons` cap; version 5 adds session-scoped MSG_POINTER
     /// (0x0016), MSG_POINTER_REFUSED (0x0017) and `disabledByHost`; version 6
     /// adds screen, sound and apps (`hostFeatures.screen`, `/api/screen*`,
-    /// media lane, 4-byte screen-epoch HEARTBEAT and SCREEN_STATE 0x0018).
-    public static let protocolVersion = 6
+    /// media lane, 4-byte screen-epoch HEARTBEAT and SCREEN_STATE 0x0018);
+    /// version 7 adds desktop keyboard/text/pointer/touch/pen/clipboard/
+    /// mode sync (`0x0019`–`0x0020`, `0x0016` 24-byte extension), 32-byte
+    /// `sessionSalt`, AV1/4:4:4/5.1/7.1, and standard cursor shapes (`0x07`).
+    public static let protocolVersion = 7
 
     /// The oldest version this client still speaks end to end. A session
     /// settled on 1 streams the 16-byte TOUCHPAD frame and gets no feedback
@@ -58,6 +61,13 @@ public enum ProtocolConstants {
     /// `hostFeatures.screen`, 4-byte screen-epoch HEARTBEAT and SCREEN_STATE 0x0018).
     public static func settledSpeaksV6(_ settledVersion: Int) -> Bool {
         settledVersion >= 6
+    }
+
+    /// Whether a settled session speaks protocol 7 (24-byte MSG_POINTER,
+    /// keyboard/text/abs-pointer/rel-pointer/touch/pen/clipboard/session-mode
+    /// `0x0019`–`0x0020`, 32-byte `sessionSalt`, AV1/4:4:4/5.1/7.1).
+    public static func settledSpeaksV7(_ settledVersion: Int) -> Bool {
+        settledVersion >= 7
     }
 
     /// The MSG_INPUT payload a settled session sends: 13 bytes before
@@ -126,6 +136,22 @@ public enum ProtocolConstants {
     /// hold the `screen` grant when the screen epoch moves, or in answer to a
     /// HEARTBEAT whose screen epoch differs.
     public static let msgScreenState: UInt16 = 0x0018
+    /// c→s (version 7): 10-byte USB HID Usage Page 0x07 key event.
+    public static let msgKeyboard: UInt16 = 0x0019
+    /// c→s (version 7): 4 + N byte UTF-8 text commit (`1 <= N <= 256`).
+    public static let msgText: UInt16 = 0x001A
+    /// c→s (version 7): 16-byte normalized `0..65535` absolute pointer + buttons + 2D wheel.
+    public static let msgPointerAbs: UInt16 = 0x001B
+    /// c→s (version 7): 14-byte raw relative FPS mouse delta + 5 buttons + 2D wheel.
+    public static let msgPointerRel: UInt16 = 0x001C
+    /// c→s (version 7): 4 + 14*N byte multi-touch contacts (`1 <= N <= 10`).
+    public static let msgTouch: UInt16 = 0x001D
+    /// c→s (version 7): 18-byte pen/stylus input.
+    public static let msgPen: UInt16 = 0x001E
+    /// Bi (version 7): 10 + N byte opt-in UTF-8 clipboard chunk (`0 <= N <= 1400`, cap 64 KiB).
+    public static let msgClipboard: UInt16 = 0x001F
+    /// Bi (version 7): 8-byte Game Mode vs. Desktop Mode sync (`mode`, `reason`, `flags`, `screenEpoch`).
+    public static let msgSessionMode: UInt16 = 0x0020
 
     // MARK: - Wire sizes (contract §Crypto / §UDP messages)
 
@@ -139,8 +165,24 @@ public enum ProtocolConstants {
     public static let cryptoKeySize = 32
     /// ChaCha20-Poly1305-IETF nonce length in bytes.
     public static let cryptoNonceSize = 12
-    /// HKDF salt minted by the server per session PUT.
+    /// HKDF salt minted by the server per session PUT (8 B on v1–v6, 32 B on v7+).
     public static let sessionSaltSize = 8
+    public static let sessionSaltSizeV7 = 32
+    /// Protocol 7 extended MSG_POINTER payload size (`18 B + scrollH(2) + eventTimeUs(4)`).
+    public static let pointerPayloadBytesV7 = 24
+    public static let keyboardPayloadBytes = 10
+    public static let textHeaderBytes = 4
+    public static let textMaxUtf8Bytes = 256
+    public static let pointerAbsPayloadBytes = 16
+    public static let pointerRelPayloadBytes = 14
+    public static let touchHeaderBytes = 4
+    public static let touchContactBytes = 14
+    public static let touchMaxContacts = 10
+    public static let penPayloadBytes = 18
+    public static let clipboardHeaderBytes = 10
+    public static let clipboardMaxChunkBytes = 1400
+    public static let clipboardMaxTotalBytes = 65536
+    public static let sessionModePayloadBytes = 8
 
     /// MSG_INPUT inner payload: ctrlIdx(1) + XUSB report(12 LE).
     public static let inputPayloadBytes = 13

@@ -12,7 +12,7 @@ final class ServerCapabilitiesTests: XCTestCase {
     func testTheFakeFixtureParses() throws {
         let json = FakeSatelliteRest.capabilitiesJSON(controllerAudio: false)
         let probe = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(json.utf8))
-        XCTAssertEqual(probe.protocolVersion, 6)
+        XCTAssertEqual(probe.protocolVersion, ProtocolConstants.protocolVersion)
         XCTAssertEqual(probe.serverVersion, "1.6.0")
         XCTAssertEqual(probe.maxControllers, 16)
         XCTAssertEqual(probe.backendId, "fake")
