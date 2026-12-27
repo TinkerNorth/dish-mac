@@ -97,4 +97,99 @@ extension VideoToolboxDecoder {
         callbackContext.completions.push(.failed(generation: generation))
         callbackContext.onEventReady()
     }
+
+    func decodeBuffer(_ raw: UnsafeRawBufferPointer, metadata: VideoMetaSlot) {
+        autoreleasepool {
+            guard !invalidatedFlag.get(), metadata.generation == callbackContext.generationWord.load() else { return }
+            if metadata.isHdr10 != sessionHdr10 || metadata.isChroma444 != sessionChroma444 {
+                teardownSession()
+                sessionHdr10 = metadata.isHdr10
+                sessionChroma444 = metadata.isChroma444
+            }
+            guard let sampleBuffer = buildSampleBuffer(from: raw, metadata: metadata) else {
+                return
+            }
+            guard let format = formatDescription,
+                  let session = ensureSession(for: format),
+                  let frameRef = callbackContext.storeMeta(metadata) else
+            {
+                emitFailure(generation: metadata.generation)
+                return
+            }
+            var infoFlags = VTDecodeInfoFlags()
+            let decodeFlags: VTDecodeFrameFlags = [
+                ._EnableAsynchronousDecompression,
+                ._1xRealTimePlayback
+            ]
+            let status = VTDecompressionSessionDecodeFrame(
+                session,
+                sampleBuffer: sampleBuffer,
+                flags: decodeFlags,
+                frameRefcon: frameRef,
+                infoFlagsOut: &infoFlags
+            )
+            if status != noErr {
+                callbackContext.releaseMeta(frameRef)
+                teardownSession()
+                emitFailure(generation: metadata.generation)
+            }
+        }
+    }
+
+    private func buildSampleBuffer(from raw: UnsafeRawBufferPointer, metadata: VideoMetaSlot) -> CMSampleBuffer? {
+        if codec == .av1 {
+            if let av1Format = SpsVuiValidator.makeAv1FormatDescription(from: raw) {
+                applyNewFormatDescription(av1Format)
+            }
+            guard let format = formatDescription else { return nil }
+            return AnnexBParser.makeRawSampleBuffer(from: raw, format: format, frameNumber: metadata.frameNumber)
+        }
+        AnnexBParser.parse(raw, codec: codec, into: &parsedAnnexB)
+        updateParameterSets(from: parsedAnnexB)
+        guard let format = formatDescription else {
+            if !parsedAnnexB.vclNals.isEmpty {
+                emitFailure(generation: metadata.generation)
+            }
+            return nil
+        }
+        guard let sampleBuffer = AnnexBParser.makeSampleBuffer(
+            from: raw,
+            vclNals: parsedAnnexB.vclNals,
+            format: format,
+            frameNumber: metadata.frameNumber
+        ) else {
+            emitFailure(generation: metadata.generation)
+            return nil
+        }
+        return sampleBuffer
+    }
+
+    private func updateParameterSets(from parsed: ParsedAnnexBFrame) {
+        switch codec {
+        case .h264:
+            guard parsed.hasH264ParameterSets else { return }
+            let patchedSps = parsed.sps.map(SpsVuiValidator.ensureH264ZeroReorder)
+            let changed = patchedSps != cachedSps || parsed.pps != cachedPps
+            guard changed || formatDescription == nil,
+                  let format = AnnexBParser.makeH264FormatDescription(sps: patchedSps, pps: parsed.pps) else { return }
+            cachedSps = patchedSps
+            cachedPps = parsed.pps
+            applyNewFormatDescription(format)
+        case .hevc:
+            guard parsed.hasHevcParameterSets else { return }
+            let changed = parsed.vps != cachedVps || parsed.sps != cachedSps || parsed.pps != cachedPps
+            guard changed || formatDescription == nil,
+                  let format = AnnexBParser.makeHevcFormatDescription(
+                      vps: parsed.vps,
+                      sps: parsed.sps,
+                      pps: parsed.pps
+                  ) else { return }
+            cachedVps = parsed.vps
+            cachedSps = parsed.sps
+            cachedPps = parsed.pps
+            applyNewFormatDescription(format)
+        case .av1, .pyrowave:
+            break
+        }
+    }
 }

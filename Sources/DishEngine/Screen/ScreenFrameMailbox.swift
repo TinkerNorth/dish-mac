@@ -100,6 +100,8 @@ package final class ScreenFrameMailbox: Sendable {
     private let lastRenderUsWord = AtomicWord.allocatePadded(0)
     private let pacingModeWord = AtomicWord.allocatePadded(1)
     private let videoSizeWord = AtomicWord.allocatePadded(0)
+    private let drawableSizeWord = AtomicWord.allocatePadded(0)
+    private let drawableScaleMilliWord = AtomicWord.allocatePadded(0)
     private let displayEdrFlag = AtomicBool(false)
     private let redrawRequestedFlag = AtomicBool(true)
 
@@ -110,6 +112,8 @@ package final class ScreenFrameMailbox: Sendable {
         lastRenderUsWord.deallocatePadded()
         pacingModeWord.deallocatePadded()
         videoSizeWord.deallocatePadded()
+        drawableSizeWord.deallocatePadded()
+        drawableScaleMilliWord.deallocatePadded()
     }
 
     /// Register or clear the RT render thread wake hook (called on attach/detach).
@@ -146,6 +150,32 @@ package final class ScreenFrameMailbox: Sendable {
     /// Consume the newest hardware cursor state if updated since the last draw.
     package func takeLatestCursor() -> ScreenCursorState? {
         cursorMailbox.take()
+    }
+
+    /// Publish desired drawable pixel dimensions and backing scale from `@MainActor`
+    /// so `ScreenRenderThread` exclusively owns `CAMetalLayer.drawableSize` and
+    /// `contentsScale` inside its own `CATransaction`.
+    package func updateDrawableMetrics(widthPx: Int, heightPx: Int, backingScale: Double) {
+        let clampedW = max(1, min(16384, widthPx))
+        let clampedH = max(1, min(16384, heightPx))
+        let scaleMilli = max(500, min(8000, Int64((backingScale * 1000.0).rounded())))
+        let packed = (Int64(clampedW) << 32) | Int64(clampedH)
+        let prevSize = drawableSizeWord.exchange(packed)
+        let prevScale = drawableScaleMilliWord.exchange(scaleMilli)
+        if prevSize != packed || prevScale != scaleMilli {
+            markNeedsRedraw()
+        }
+    }
+
+    /// Desired drawable pixel size and scale published by `PictureMetalHostView`.
+    package var desiredDrawableMetrics: (widthPx: Int, heightPx: Int, backingScale: Double) {
+        let packed = drawableSizeWord.load()
+        let scaleMilli = drawableScaleMilliWord.load()
+        return (
+            widthPx: Int((packed >> 32) & 0xFFFF_FFFF),
+            heightPx: Int(packed & 0xFFFF_FFFF),
+            backingScale: Double(scaleMilli) / 1000.0
+        )
     }
 
     /// Whether the active display supports EDR (HDR10 passthrough).

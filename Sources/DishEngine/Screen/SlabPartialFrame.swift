@@ -58,8 +58,14 @@ final class SlabPartialFrame {
         for _ in 0 ..< plan.blocks {
             blockReceivedCounts.append(0)
         }
-        parityRowsByBlock.removeAll(keepingCapacity: true)
-        parityOffsetsByBlock.removeAll(keepingCapacity: true)
+        while parityRowsByBlock.count < plan.blocks {
+            parityRowsByBlock.append([])
+            parityOffsetsByBlock.append([])
+        }
+        for idx in 0 ..< parityRowsByBlock.count {
+            parityRowsByBlock[idx].removeAll(keepingCapacity: true)
+            parityOffsetsByBlock[idx].removeAll(keepingCapacity: true)
+        }
         parityUsedBytes = 0
         dataReceivedCount = 0
         completedBlocks = 0
@@ -103,11 +109,8 @@ final class SlabPartialFrame {
 
     private func insertParityShard(_ shard: Int, plan: ShardPlan, payload: Data) -> Bool {
         guard payload.count == plan.shardSize,
-              let mapped = plan.blockAndRow(forParityShard: shard) else { return false }
-        if parityRowsByBlock.isEmpty {
-            parityRowsByBlock = [[UInt32]](repeating: [], count: plan.blocks)
-            parityOffsetsByBlock = [[Int]](repeating: [], count: plan.blocks)
-        }
+              let mapped = plan.blockAndRow(forParityShard: shard),
+              mapped.block < parityRowsByBlock.count else { return false }
         let rowU32 = UInt32(mapped.row)
         guard !parityRowsByBlock[mapped.block].contains(rowU32) else { return false }
         let offset = parityUsedBytes
@@ -144,16 +147,14 @@ final class SlabPartialFrame {
             let blockSize = plan.blockDataCount(for: block)
             guard !isBlockAllDataPresent(block: block, blockSize: blockSize, plan: plan) else { continue }
             guard block < parityRowsByBlock.count else { return false }
-            let rows = parityRowsByBlock[block]
-            let offsets = parityOffsetsByBlock[block]
-            let parityPtrs = offsets.map { UnsafePointer<UInt8>(parityBuffer.pointer.advanced(by: $0)) }
             let ok = SimdBlockRebuilder.rebuildBlockInPlace(
                 slab: slab.pointer,
                 plan: plan,
                 block: block,
                 dataBits: dataBits,
-                parityRows: rows,
-                paritySlabs: parityPtrs
+                parityRows: parityRowsByBlock[block],
+                parityBufferBase: UnsafePointer<UInt8>(parityBuffer.pointer),
+                parityOffsets: parityOffsetsByBlock[block]
             )
             guard ok else { return false }
         }

@@ -136,6 +136,33 @@ bool dish_rs_rebuild_block(
     const uint32_t *parity_rows
 );
 
+/// Encodes `parity_count` systematic Vandermonde RS parity shards over GF(2^8)
+/// (polynomial 0x11D, Luigi Rizzo / Sunshine / Moonlight systematic layout)
+/// from `block_size` data shards using SIMD `dish_gf256_muladd`.
+bool dish_rs_encode_parity_vandermonde(
+    uint32_t block_size,
+    size_t shard_size,
+    const uint8_t *_Nonnull const *_Nonnull data_shards,
+    uint32_t parity_count,
+    uint8_t *_Nonnull const *_Nonnull parity_shards
+);
+
+/// Rebuilds lost data shards in place using the systematic Vandermonde RS matrix
+/// over GF(2^8) (polynomial 0x11D, Luigi Rizzo / Sunshine / Moonlight layout)
+/// with SIMD `dish_gf256_muladd` / `dish_gf256_scale`.
+///
+/// - `parity_rows`: 0-based parity shard index (`0 ..< total_parity`, corresponding
+///   to global systematic row `block_size + parity_row`).
+bool dish_rs_rebuild_block_vandermonde(
+    uint32_t block_size,
+    size_t shard_size,
+    uint8_t *_Nonnull const *_Nonnull data_shards,
+    const uint8_t *present_mask,
+    uint32_t parity_count,
+    const uint8_t *_Nonnull const *_Nonnull parity_shards,
+    const uint32_t *parity_rows
+);
+
 // MARK: - POD C Multichannel Audio Ring + Adaptive PI Clock-Drift Resampler
 
 typedef struct DishAudioRing DishAudioRing;

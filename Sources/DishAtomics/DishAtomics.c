@@ -275,6 +275,14 @@ static inline uint8_t dish_cauchy_coeff(uint32_t row, uint32_t position) {
     return dish_gf256_inv(denom);
 }
 
+static bool dish_rs_gauss_jordan(
+    uint8_t *matrix,
+    const uint32_t *missing,
+    uint32_t missing_count,
+    uint8_t *_Nonnull const *_Nonnull data_shards,
+    size_t shard_size
+);
+
 bool dish_rs_rebuild_block(
     uint32_t block_size,
     size_t shard_size,
@@ -324,6 +332,16 @@ bool dish_rs_rebuild_block(
     }
 
     // Gauss-Jordan elimination over the missing_count x missing_count Cauchy submatrix.
+    return dish_rs_gauss_jordan(matrix, missing, missing_count, data_shards, shard_size);
+}
+
+static bool dish_rs_gauss_jordan(
+    uint8_t *matrix,
+    const uint32_t *missing,
+    uint32_t missing_count,
+    uint8_t *_Nonnull const *_Nonnull data_shards,
+    size_t shard_size
+) {
     for (uint32_t col = 0; col < missing_count; col++) {
         uint32_t pivot = col;
         while (pivot < missing_count && matrix[pivot * missing_count + col] == 0U) {
@@ -368,6 +386,166 @@ bool dish_rs_rebuild_block(
     return true;
 }
 
+/// Computes `inv_top = (V[0..<k, 0..<k])^-1` for Luigi Rizzo's systematic
+/// Vandermonde matrix over GF(2^8) (poly 0x11D, alpha = 2):
+///   V[0, 0] = 1, V[0, c>0] = 0;
+///   V[r>=1, c] = alpha^(((r - 1) * c) mod 255).
+static bool dish_vandermonde_invert_top(uint32_t k, uint8_t *inv_top) {
+    uint8_t mat[255 * 255];
+    memset(mat, 0, (size_t)k * (size_t)k);
+    memset(inv_top, 0, (size_t)k * (size_t)k);
+    mat[0] = 1U;
+    inv_top[0] = 1U;
+    for (uint32_t r = 1U; r < k; r++) {
+        inv_top[r * k + r] = 1U;
+        for (uint32_t c = 0U; c < k; c++) {
+            uint32_t exp_idx = ((r - 1U) * c) % 255U;
+            mat[r * k + c] = g_gf_tables.exp[exp_idx];
+        }
+    }
+    for (uint32_t col = 0U; col < k; col++) {
+        uint32_t pivot = col;
+        while (pivot < k && mat[pivot * k + col] == 0U) {
+            pivot++;
+        }
+        if (pivot == k) {
+            return false;
+        }
+        if (pivot != col) {
+            for (uint32_t c = 0U; c < k; c++) {
+                uint8_t tmp = mat[col * k + c];
+                mat[col * k + c] = mat[pivot * k + c];
+                mat[pivot * k + c] = tmp;
+                tmp = inv_top[col * k + c];
+                inv_top[col * k + c] = inv_top[pivot * k + c];
+                inv_top[pivot * k + c] = tmp;
+            }
+        }
+        uint8_t scale = dish_gf256_inv(mat[col * k + col]);
+        for (uint32_t c = 0U; c < k; c++) {
+            mat[col * k + c] = dish_gf256_mul(scale, mat[col * k + c]);
+            inv_top[col * k + c] = dish_gf256_mul(scale, inv_top[col * k + c]);
+        }
+        for (uint32_t row = 0U; row < k; row++) {
+            if (row == col) {
+                continue;
+            }
+            uint8_t factor = mat[row * k + col];
+            if (factor == 0U) {
+                continue;
+            }
+            for (uint32_t c = 0U; c < k; c++) {
+                mat[row * k + c] ^= dish_gf256_mul(factor, mat[col * k + c]);
+                inv_top[row * k + c] ^= dish_gf256_mul(factor, inv_top[col * k + c]);
+            }
+        }
+    }
+    return true;
+}
+
+static void dish_vandermonde_parity_row(
+    uint32_t k,
+    uint32_t parity_row,
+    const uint8_t *inv_top,
+    uint8_t *out_coeffs
+) {
+    uint32_t global_row = k + parity_row;
+    uint8_t v_row[255];
+    for (uint32_t j = 0U; j < k; j++) {
+        uint32_t exp_idx = ((global_row - 1U) * j) % 255U;
+        v_row[j] = g_gf_tables.exp[exp_idx];
+    }
+    for (uint32_t c = 0U; c < k; c++) {
+        uint8_t acc = 0U;
+        for (uint32_t j = 0U; j < k; j++) {
+            acc ^= dish_gf256_mul(v_row[j], inv_top[j * k + c]);
+        }
+        out_coeffs[c] = acc;
+    }
+}
+
+bool dish_rs_encode_parity_vandermonde(
+    uint32_t block_size,
+    size_t shard_size,
+    const uint8_t *_Nonnull const *_Nonnull data_shards,
+    uint32_t parity_count,
+    uint8_t *_Nonnull const *_Nonnull parity_shards
+) {
+    if (block_size == 0U || block_size > 255U || parity_count == 0U || block_size + parity_count > 255U || shard_size == 0U) {
+        return false;
+    }
+    dish_gf256_ensure_init();
+    uint8_t inv_top[255 * 255];
+    if (!dish_vandermonde_invert_top(block_size, inv_top)) {
+        return false;
+    }
+    uint8_t coeffs[255];
+    for (uint32_t p = 0U; p < parity_count; p++) {
+        dish_vandermonde_parity_row(block_size, p, inv_top, coeffs);
+        uint8_t *dst = parity_shards[p];
+        memset(dst, 0, shard_size);
+        for (uint32_t pos = 0U; pos < block_size; pos++) {
+            dish_gf256_muladd(dst, data_shards[pos], shard_size, coeffs[pos]);
+        }
+    }
+    return true;
+}
+
+bool dish_rs_rebuild_block_vandermonde(
+    uint32_t block_size,
+    size_t shard_size,
+    uint8_t *_Nonnull const *_Nonnull data_shards,
+    const uint8_t *present_mask,
+    uint32_t parity_count,
+    const uint8_t *_Nonnull const *_Nonnull parity_shards,
+    const uint32_t *parity_rows
+) {
+    if (block_size == 0U || block_size > 255U || shard_size == 0U) {
+        return false;
+    }
+    dish_gf256_ensure_init();
+
+    uint32_t missing[255];
+    uint32_t missing_count = 0U;
+    for (uint32_t pos = 0U; pos < block_size; pos++) {
+        if (present_mask[pos] == 0U) {
+            missing[missing_count++] = pos;
+        }
+    }
+    if (missing_count == 0U) {
+        return true;
+    }
+    if (parity_count < missing_count) {
+        return false;
+    }
+
+    uint8_t inv_top[255 * 255];
+    if (!dish_vandermonde_invert_top(block_size, inv_top)) {
+        return false;
+    }
+
+    uint8_t matrix[255 * 255];
+    uint8_t coeffs[255];
+    for (uint32_t r = 0U; r < missing_count; r++) {
+        uint32_t parity_row = parity_rows[r];
+        if (block_size + parity_row >= 255U) {
+            return false;
+        }
+        dish_vandermonde_parity_row(block_size, parity_row, inv_top, coeffs);
+        uint8_t *dst = data_shards[missing[r]];
+        memcpy(dst, parity_shards[r], shard_size);
+        for (uint32_t pos = 0U; pos < block_size; pos++) {
+            if (present_mask[pos] != 0U) {
+                dish_gf256_muladd(dst, data_shards[pos], shard_size, coeffs[pos]);
+            }
+        }
+        for (uint32_t c = 0U; c < missing_count; c++) {
+            matrix[r * missing_count + c] = coeffs[missing[c]];
+        }
+    }
+    return dish_rs_gauss_jordan(matrix, missing, missing_count, data_shards, shard_size);
+}
+
 // MARK: - POD C Multichannel Audio Ring + Adaptive PI Clock-Drift Resampler
 
 // 9 ms steady-state target at 48 kHz (432 frames); start playing once 10 ms (480 frames) queued.
@@ -401,10 +579,22 @@ struct DishAudioRing {
     bool playing;
     double frac_pos;
     double pi_integral;
-    double current_rate;
+    uint64_t current_rate_bits;
     float history[4 * DISH_AUDIO_MAX_CHANNELS];
     bool history_primed;
 };
+
+static inline uint64_t dish_double_to_u64(double value) {
+    uint64_t bits = 0U;
+    memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+static inline double dish_u64_to_double(uint64_t bits) {
+    double value = 0.0;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
 
 static uint32_t next_power_of_two_u32(uint32_t value) {
     uint32_t p = 1U;
@@ -438,7 +628,7 @@ DishAudioRing *_Nullable dish_audio_ring_create(uint32_t frame_capacity, uint32_
     ring->frame_mask = cap - 1U;
     ring->channels = channels;
     __atomic_store_n(&ring->resampling_enabled, 1, __ATOMIC_RELAXED);
-    ring->current_rate = 1.0;
+    __atomic_store_n(&ring->current_rate_bits, dish_double_to_u64(1.0), __ATOMIC_RELAXED);
     return ring;
 }
 
@@ -501,7 +691,7 @@ static inline void ring_reset_consumer_state(DishAudioRing *ring) {
     ring->playing = false;
     ring->frac_pos = 0.0;
     ring->pi_integral = 0.0;
-    ring->current_rate = 1.0;
+    __atomic_store_n(&ring->current_rate_bits, dish_double_to_u64(1.0), __ATOMIC_RELAXED);
     ring->history_primed = false;
     memset(ring->history, 0, sizeof(ring->history));
 }
@@ -615,7 +805,7 @@ void dish_audio_ring_read_resampled(DishAudioRing *ring, float *dst, uint32_t fr
     } else if (rate > DISH_AUDIO_RATE_MAX) {
         rate = DISH_AUDIO_RATE_MAX;
     }
-    ring->current_rate = rate;
+    __atomic_store_n(&ring->current_rate_bits, dish_double_to_u64(rate), __ATOMIC_RELAXED);
 
     float temp_frame[DISH_AUDIO_MAX_CHANNELS];
     if (!ring->history_primed) {
@@ -710,7 +900,7 @@ int64_t dish_audio_ring_overflows(const DishAudioRing *ring) {
 }
 
 double dish_audio_ring_current_rate(const DishAudioRing *ring) {
-    return ring->current_rate;
+    return dish_u64_to_double(__atomic_load_n(&ring->current_rate_bits, __ATOMIC_RELAXED));
 }
 
 // MARK: - macOS Real-Time Threading & Socket QoS / Batching
@@ -784,7 +974,7 @@ struct dish_msghdr_x {
     size_t msg_datalen;
 };
 
-extern ssize_t recvmsg_x(int s, const struct dish_msghdr_x *msgp, u_int cnt, int flags) __attribute__((weak_import));
+extern ssize_t recvmsg_x(int s, struct dish_msghdr_x *msgp, u_int cnt, int flags) __attribute__((weak_import));
 extern ssize_t sendmsg_x(int s, const struct dish_msghdr_x *msgp, u_int cnt, int flags) __attribute__((weak_import));
 #endif
 
@@ -870,7 +1060,7 @@ uint32_t dish_udp_send_batch_ipv4(
         if (sent > 0) {
             return (uint32_t)sent;
         }
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if (sent == 0 || (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))) {
             return 0U;
         }
     }

@@ -159,7 +159,10 @@ extension MoonlightVideoReceiver {
         }
         let payloadLen = raw.count - pkt.payloadOffset
         let payload = UnsafeRawBufferPointer(start: base.advanced(by: pkt.payloadOffset), count: payloadLen)
-        let block = blockFor(pkt: pkt, payloadBytes: payloadLen, state: &state)
+        guard let block = blockFor(pkt: pkt, payloadBytes: payloadLen, state: &state) else { return }
+        if pkt.hasFrameHeaderPrefix {
+            state.current.block0HasFrameHeader = true
+        }
         if block.insert(shardIndex: pkt.fecShardIndex, isParity: pkt.isParityShard, payload: payload) {
             state.current.packetsReceived += 1
             state.current.highestSeq = rtp.sequenceNumber
@@ -179,17 +182,19 @@ extension MoonlightVideoReceiver {
         pkt: MoonlightVideoPacketHeader,
         payloadBytes: Int,
         state: inout LoopState
-    ) -> MoonlightVideoBlock {
-        if let existing = state.current.blocks[pkt.blockIndex] {
+    ) -> MoonlightVideoBlock? {
+        if let existing = state.current.block(at: pkt.blockIndex) {
             return existing
         }
         let dataCount = max(1, pkt.fecDataShards)
-        let shardBytes = max(payloadBytes, 1024)
+        let shardBytes = max(config.packetSize, payloadBytes)
         let slab = state.slabPool.checkout(minBytes: dataCount * shardBytes)
-        let block = MoonlightVideoBlock()
-        block.reset(dataShards: dataCount, shardSize: shardBytes, slab: slab)
-        state.current.blocks[pkt.blockIndex] = block
-        return block
+        return state.current.activateBlock(
+            at: pkt.blockIndex,
+            dataShards: dataCount,
+            shardSize: shardBytes,
+            slab: slab
+        )
     }
 
     private func submitAssembledFrame(state: inout LoopState, nowUs: UInt64) {

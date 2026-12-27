@@ -93,7 +93,7 @@ final class MoonlightControlSession: Sendable {
     let onClosed: @Sendable () -> Void
     let cipher: MoonlightControlCipher
 
-    let eventQueue = DispatchQueue(label: "dish.moonlight.events", qos: .userInteractive)
+    let eventQueue = ThreadRole.moonlightUdp.queue(label: "dish.moonlight.events", qos: .userInteractive)
     let commandRing = LockFreeObjectRing<EnetCommand>(capacity: commandRingCapacity)
     let sequencesClaimed = AtomicCounter()
     let sending = AtomicBool(false)
@@ -253,23 +253,31 @@ final class MoonlightControlSession: Sendable {
         sendPlaintext(plaintext)
     }
 
-    /// Graceful teardown: TERMINATION, then the ENet disconnect, then the socket.
-    func stop() {
+    /// Non-blocking first half of teardown safe for `@MainActor`: enqueues
+    /// TERMINATION and wakes the ENet loop without joining `loopDrained`.
+    func beginStop() {
         let firstStop = !loopStopped.getAndSet(true)
-        guard firstStop else {
-            waitForLoopDrain()
-            return
-        }
+        guard firstStop else { return }
         let termination = sending.get() ? seal(MoonlightInput.termination()) : nil
         sending.set(false)
         if loopStarted.get() {
             _ = enqueueCommand(EnetCommand(.stop(termination: termination)))
             wakeLoop()
-            waitForLoopDrain()
         } else {
             stateWord.store(Int64(State.closed.rawValue))
         }
+    }
+
+    /// Blocking second half of teardown run off `@MainActor` (joins ENet thread & closes socket).
+    func finishStop() {
+        waitForLoopDrain()
         transport.close()
+    }
+
+    /// Graceful synchronous teardown: TERMINATION, then the ENet disconnect, then the socket.
+    func stop() {
+        beginStop()
+        finishStop()
     }
 
     /// Test helper draining all commands already enqueued on the ENet thread.

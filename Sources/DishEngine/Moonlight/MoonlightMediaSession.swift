@@ -42,6 +42,7 @@ final class MoonlightMediaSession: Sendable {
                     fps: config.fps,
                     initialHdr10: config.hdr10,
                     chroma444: config.chroma444,
+                    packetSize: config.packetSize,
                     videoKey: videoKey
                 ),
                 frameMailbox: frameMailbox,
@@ -73,6 +74,11 @@ final class MoonlightMediaSession: Sendable {
     func start() {
         videoReceiver?.start()
         audioReceiver?.start()
+    }
+
+    func requestStop() {
+        videoReceiver?.requestStop()
+        audioReceiver?.requestStop()
     }
 
     func stop() {

@@ -14,7 +14,8 @@ import DishAtomics
 import DishCore
 import Foundation
 
-/// Per-block partial shard buffer reusing a `FrameSlab` for zero-alloc RS recovery.
+/// Per-block partial shard buffer reusing a `FrameSlab` and preallocated scratch
+/// arrays for zero-alloc systematic Vandermonde RS recovery.
 final class MoonlightVideoBlock {
     var dataShards = 0
     var shardSize = 0
@@ -29,6 +30,10 @@ final class MoonlightVideoBlock {
     var paritySlab = FrameSlab(initialCapacity: 64 * 1024)
     var parityUsedBytes = 0
     var assembled = false
+    var recoveredShard0 = false
+    private var presentMaskScratch: [UInt8] = []
+    private var dataPtrsScratch: [UnsafeMutablePointer<UInt8>] = []
+    private var parityPtrsScratch: [UnsafePointer<UInt8>] = []
 
     func reset(dataShards: Int, shardSize: Int, slab: FrameSlab) {
         self.dataShards = dataShards
@@ -50,6 +55,7 @@ final class MoonlightVideoBlock {
         parityUsedBytes = 0
         self.slab = slab
         assembled = false
+        recoveredShard0 = false
     }
 
     func insert(shardIndex: Int, isParity: Bool, payload: UnsafeRawBufferPointer) -> Bool {
@@ -96,7 +102,9 @@ final class MoonlightVideoBlock {
             assembled = true
             return true
         }
+        let shard0Missing = !hasData(0)
         guard recoverMissingShards(slab: slab) else { return false }
+        recoveredShard0 = shard0Missing
         for idx in 0 ..< dataShards where !hasData(idx) {
             dataLengths[idx] = shardSize
             totalBytes += shardSize
@@ -106,36 +114,32 @@ final class MoonlightVideoBlock {
     }
 
     private func recoverMissingShards(slab: FrameSlab) -> Bool {
-        var missingIndices: [Int] = []
-        var presentMask: [UInt8] = Array(repeating: 0, count: dataShards)
+        presentMaskScratch.removeAll(keepingCapacity: true)
+        dataPtrsScratch.removeAll(keepingCapacity: true)
+        parityPtrsScratch.removeAll(keepingCapacity: true)
+        var missingCount = 0
         for idx in 0 ..< dataShards {
             if hasData(idx) {
-                presentMask[idx] = 1
+                presentMaskScratch.append(1)
             } else {
-                missingIndices.append(idx)
+                presentMaskScratch.append(0)
+                missingCount += 1
             }
+            dataPtrsScratch.append(slab.pointer.advanced(by: idx * shardSize))
         }
-        guard parityRows.count >= missingIndices.count else { return false }
-        var dataPtrs: [UnsafeMutablePointer<UInt8>] = []
-        dataPtrs.reserveCapacity(dataShards)
-        for idx in 0 ..< dataShards {
-            dataPtrs.append(slab.pointer.advanced(by: idx * shardSize))
-        }
-        var parityPtrs: [UnsafePointer<UInt8>] = []
-        parityPtrs.reserveCapacity(parityOffsets.count)
+        guard parityRows.count >= missingCount else { return false }
         for off in parityOffsets {
-            parityPtrs.append(UnsafePointer<UInt8>(paritySlab.pointer.advanced(by: off)))
+            parityPtrsScratch.append(UnsafePointer<UInt8>(paritySlab.pointer.advanced(by: off)))
         }
-        let rows = parityRows
-        return dataPtrs.withUnsafeBufferPointer { dBuf in
-            presentMask.withUnsafeBufferPointer { mBuf in
-                parityPtrs.withUnsafeBufferPointer { pBuf in
-                    rows.withUnsafeBufferPointer { rBuf in
+        return dataPtrsScratch.withUnsafeBufferPointer { dBuf in
+            presentMaskScratch.withUnsafeBufferPointer { mBuf in
+                parityPtrsScratch.withUnsafeBufferPointer { pBuf in
+                    parityRows.withUnsafeBufferPointer { rBuf in
                         guard let dBase = dBuf.baseAddress,
                               let mBase = mBuf.baseAddress,
                               let pBase = pBuf.baseAddress,
                               let rBase = rBuf.baseAddress else { return false }
-                        return dish_rs_rebuild_block(
+                        return dish_rs_rebuild_block_vandermonde(
                             UInt32(dataShards),
                             shardSize,
                             dBase,
@@ -155,11 +159,16 @@ final class MoonlightVideoBlock {
     }
 }
 
-/// Multi-block reassembly state for one Moonlight video frame (up to 4 FEC blocks).
+/// Multi-block reassembly state for one Moonlight video frame using a fixed
+/// 4-slot pooled `MoonlightVideoBlock` array (zero per-frame heap allocations).
 final class MoonlightFrameAssembly {
+    static let maxBlocks = 4
+
     var frameIndex: UInt32 = 0
     var lastBlockIndex = 0
-    var blocks: [Int: MoonlightVideoBlock] = [:]
+    let blockSlots: [MoonlightVideoBlock] = (0 ..< maxBlocks).map { _ in MoonlightVideoBlock() }
+    var blockActive: [Bool] = [false, false, false, false]
+    var block0HasFrameHeader = false
     var firstArrivalUs: UInt64 = 0
     var highestSeq: UInt16 = 0
     var packetsReceived = 0
@@ -170,7 +179,8 @@ final class MoonlightFrameAssembly {
     func reset(frameIndex: UInt32, lastBlockIndex: Int, arrivalUs: UInt64, pool: FrameSlabPool) {
         recycleAll(pool: pool)
         self.frameIndex = frameIndex
-        self.lastBlockIndex = lastBlockIndex
+        self.lastBlockIndex = min(Self.maxBlocks - 1, max(0, lastBlockIndex))
+        block0HasFrameHeader = false
         firstArrivalUs = arrivalUs
         highestSeq = 0
         packetsReceived = 0
@@ -180,37 +190,61 @@ final class MoonlightFrameAssembly {
     }
 
     func recycleAll(pool: FrameSlabPool) {
-        for block in blocks.values {
+        for idx in 0 ..< Self.maxBlocks {
+            let block = blockSlots[idx]
             if let slab = block.slab {
                 pool.recycle(slab)
                 block.slab = nil
             }
+            block.assembled = false
+            blockActive[idx] = false
         }
-        blocks.removeAll(keepingCapacity: true)
+    }
+
+    func block(at index: Int) -> MoonlightVideoBlock? {
+        guard index >= 0, index < Self.maxBlocks, blockActive[index] else { return nil }
+        return blockSlots[index]
+    }
+
+    func activateBlock(at index: Int, dataShards: Int, shardSize: Int, slab: FrameSlab) -> MoonlightVideoBlock? {
+        guard index >= 0, index < Self.maxBlocks else { return nil }
+        let block = blockSlots[index]
+        block.reset(dataShards: dataShards, shardSize: shardSize, slab: slab)
+        blockActive[index] = true
+        return block
     }
 
     func isComplete() -> Bool {
-        guard blocks.count == lastBlockIndex + 1 else { return false }
         for idx in 0 ... lastBlockIndex {
-            guard blocks[idx]?.assembled == true else { return false }
+            guard blockActive[idx], blockSlots[idx].assembled else { return false }
         }
         return true
     }
 
-    /// Concatenates assembled blocks contiguously into `target` and returns byte length.
+    /// Concatenates assembled blocks contiguously into `target`, stripping the
+    /// 8-byte per-frame header on block 0 shard 0 AFTER FEC reassembly.
     func copyInto(_ target: FrameSlab) -> Int {
         var total = 0
+        let stripShard0Header = block0HasFrameHeader || (blockActive[0] && blockSlots[0].recoveredShard0)
         for idx in 0 ... lastBlockIndex {
-            guard let block = blocks[idx], let slab = block.slab else { continue }
+            guard blockActive[idx] else { continue }
+            let block = blockSlots[idx]
+            guard let slab = block.slab else { continue }
             for shardIdx in 0 ..< block.dataShards {
                 let len = block.dataLengths[shardIdx]
                 guard len > 0 else { continue }
-                target.reserve(total + len)
+                let skip = (idx == 0 && shardIdx == 0 && stripShard0Header
+                    && len >= MoonlightVideoPacketHeader.frameHeaderBytes)
+                    ? MoonlightVideoPacketHeader.frameHeaderBytes
+                    : 0
+                let copyLen = len - skip
+                guard copyLen > 0 else { continue }
+                target.reserve(total + copyLen)
                 target.pointer.advanced(by: total).update(
-                    from: slab.pointer.advanced(by: shardIdx * block.shardSize),
-                    count: len
+                    from: slab.pointer.advanced(by: shardIdx * block.shardSize + skip),
+                    count: copyLen
                 )
-                total += len
+                total += copyLen
             }
         }
         return total
@@ -234,7 +268,34 @@ final class MoonlightVideoReceiver: Sendable {
         let fps: Int
         let initialHdr10: Bool
         let chroma444: Bool
+        let packetSize: Int
         let videoKey: SymmetricKey?
+
+        init(
+            address: String,
+            port: UInt16,
+            pingPayload: String,
+            codec: ScreenVideoCodec,
+            width: Int,
+            height: Int,
+            fps: Int,
+            initialHdr10: Bool,
+            chroma444: Bool,
+            packetSize: Int = 1392,
+            videoKey: SymmetricKey?
+        ) {
+            self.address = address
+            self.port = port
+            self.pingPayload = pingPayload
+            self.codec = codec
+            self.width = width
+            self.height = height
+            self.fps = fps
+            self.initialHdr10 = initialHdr10
+            self.chroma444 = chroma444
+            self.packetSize = max(512, packetSize)
+            self.videoKey = videoKey
+        }
     }
 
     let config: Config
@@ -307,9 +368,15 @@ final class MoonlightVideoReceiver: Sendable {
         }
     }
 
+    /// Non-blocking signal telling the receive loop to exit immediately.
+    func requestStop() {
+        if running.getAndSet(false) {
+            wake()
+        }
+    }
+
     func stop() {
-        guard running.getAndSet(false) else { return }
-        wake()
+        requestStop()
         _ = stopped.wait(timeout: .now() + 1.0)
     }
 

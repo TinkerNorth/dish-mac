@@ -157,7 +157,9 @@ final class Protocol7AndMultiProtocolTests: XCTestCase {
             XCTAssertEqual(video.frameIndex, 7)
             XCTAssertEqual(video.fecDataShards, 4)
             XCTAssertEqual(video.fecPercentage, 20)
-            XCTAssertEqual(video.payloadOffset, 12 + 16 + 8)
+            XCTAssertEqual(video.payloadOffset, 12 + 16)
+            XCTAssertTrue(video.hasFrameHeaderPrefix)
+            XCTAssertEqual(video.bitstreamOffset, 12 + 16 + 8)
         }
     }
 

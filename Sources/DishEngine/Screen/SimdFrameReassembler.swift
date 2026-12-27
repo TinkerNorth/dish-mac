@@ -28,7 +28,6 @@ struct SlabReadyVideoFrame {
 }
 
 struct SimdFrameStep {
-    var readyFrames: [SlabReadyVideoFrame] = []
     var completedCount = 0
     var newlyLateGap: FrameGapReport?
 }
@@ -46,6 +45,8 @@ final class SimdFrameReassembler {
     private var submittedFrames: Set<UInt32> = []
     private var unseenOverdueSinceUs: [UInt32: UInt64] = [:]
     private var lastReportedGapFrame: UInt32?
+    private var keysToDrop: [UInt32] = []
+    private(set) var readyFrames: [SlabReadyVideoFrame] = []
 
     private(set) var highestFrame: UInt32 = 0
     private(set) var nextExpectedFrame: UInt32 = 1
@@ -56,6 +57,16 @@ final class SimdFrameReassembler {
 
     init(maxFrameBytes: Int = ScreenMediaConstants.maxFrameBytes) {
         self.maxFrameBytes = min(maxFrameBytes, ScreenMediaConstants.maxFrameBytes)
+        frames.reserveCapacity(16)
+        unseenOverdueSinceUs.reserveCapacity(16)
+        submittedFrames.reserveCapacity(Int(Self.submittedRetentionWindow) + 64)
+        keysToDrop.reserveCapacity(32)
+        readyFrames.reserveCapacity(4)
+        recentTiming.reserveCapacity(ScreenMediaConstants.maxTimingEntries + 1)
+    }
+
+    func clearReadyFrames() {
+        readyFrames.removeAll(keepingCapacity: true)
     }
 
     func recycleSlab(_ slab: FrameSlab) {
@@ -63,6 +74,7 @@ final class SimdFrameReassembler {
     }
 
     func ingestVideo(_ packet: ScreenVideoPacket, arrivalUs: UInt64) -> SimdFrameStep {
+        readyFrames.removeAll(keepingCapacity: true)
         guard let plan = validatedPlan(for: packet) else { return SimdFrameStep() }
         if packet.frame > highestFrame {
             highestFrame = packet.frame
@@ -98,9 +110,10 @@ final class SimdFrameReassembler {
             completedCount = 1
             recordTiming(partial: partial, completeArrivalUs: arrivalUs)
         }
-        let ready = completedCount > 0 ? drainDecodable() : []
+        if completedCount > 0 {
+            drainDecodableIntoReady()
+        }
         return SimdFrameStep(
-            readyFrames: ready,
             completedCount: completedCount,
             newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs)
         )
@@ -271,8 +284,7 @@ final class SimdFrameReassembler {
         }
     }
 
-    private func drainDecodable() -> [SlabReadyVideoFrame] {
-        var ready: [SlabReadyVideoFrame] = []
+    private func drainDecodableIntoReady() {
         while let nextKey = lowestDecodableFrameKey(),
               let partial = frames[nextKey],
               let plan = partial.plan,
@@ -305,9 +317,8 @@ final class SimdFrameReassembler {
             if let reported = lastReportedGapFrame, reported <= nextKey {
                 lastReportedGapFrame = nil
             }
-            ready.append(item)
+            readyFrames.append(item)
         }
-        return ready
     }
 
     private func lowestDecodableFrameKey() -> UInt32? {
@@ -323,33 +334,47 @@ final class SimdFrameReassembler {
     private func isDecodable(_ partial: SlabPartialFrame) -> Bool {
         partial.isKeyframe || (!needsKeyframe && submittedFrames.contains(partial.refFrame))
     }
+}
 
-    private func dropOlderFrames(upToAndIncluding frame: UInt32) {
+private extension SimdFrameReassembler {
+    func dropOlderFrames(upToAndIncluding frame: UInt32) {
+        keysToDrop.removeAll(keepingCapacity: true)
         for key in frames.keys where key <= frame {
+            keysToDrop.append(key)
+        }
+        for key in keysToDrop {
             if let removed = frames.removeValue(forKey: key) {
                 recyclePartial(removed)
             }
         }
+        keysToDrop.removeAll(keepingCapacity: true)
         for key in unseenOverdueSinceUs.keys where key <= frame {
+            keysToDrop.append(key)
+        }
+        for key in keysToDrop {
             unseenOverdueSinceUs.removeValue(forKey: key)
         }
     }
 
-    private func evictOldestBufferedFrame() {
+    func evictOldestBufferedFrame() {
         if let oldest = frames.keys.min(), let removed = frames.removeValue(forKey: oldest) {
             recyclePartial(removed)
         }
     }
 
-    private func pruneSubmittedFrames() {
+    func pruneSubmittedFrames() {
         guard ackFrame > Self.submittedRetentionWindow,
               submittedFrames.count > Int(Self.submittedRetentionWindow) else { return }
         let floor = ackFrame &- Self.submittedRetentionWindow
-        submittedFrames = submittedFrames.filter { $0 >= floor }
+        keysToDrop.removeAll(keepingCapacity: true)
+        for frame in submittedFrames where frame < floor {
+            keysToDrop.append(frame)
+        }
+        for frame in keysToDrop {
+            submittedFrames.remove(frame)
+        }
     }
-}
 
-private extension SimdFrameReassembler {
     func recordTiming(partial: SlabPartialFrame, completeArrivalUs: UInt64) {
         let span = completeArrivalUs >= partial.firstArrivalUs ? (completeArrivalUs &- partial.firstArrivalUs) : 0
         let entry = ScreenFrameTiming(

@@ -9,6 +9,92 @@ import Foundation
 @MainActor
 package extension AppModel {
 
+    func syncPlayInputSink() {
+        guard let cid = screen.playWindow.connectionId else {
+            clearCachedPlayInputSink(swapCommandControl: false)
+            return
+        }
+        let swap = store.swapCommandControl(for: cid)
+        if ConnectionHub.isMoonlight(cid), let conn = moonlight.connections[cid] {
+            attachCachedPlayInputSink(connectionId: cid, targetId: ObjectIdentifier(conn), swap: swap) {
+                MoonlightPlayInputSink(connection: conn)
+            }
+        } else if let conn = wifi.connections[cid] {
+            attachCachedPlayInputSink(connectionId: cid, targetId: ObjectIdentifier(conn), swap: swap) {
+                SatellitePlayInputSink(connection: conn)
+            }
+        } else {
+            clearCachedPlayInputSink(swapCommandControl: swap)
+        }
+    }
+
+    private func attachCachedPlayInputSink(
+        connectionId: String,
+        targetId: ObjectIdentifier,
+        swap: Bool,
+        makeSink: () -> any PlayInputSink
+    ) {
+        if cachedPlaySinkConnectionId == connectionId,
+           cachedPlaySinkTargetId == targetId,
+           cachedPlaySink != nil
+        {
+            playInputRouter.setSwapCommandControl(swap)
+            return
+        }
+        let sink = makeSink()
+        cachedPlaySinkConnectionId = connectionId
+        cachedPlaySinkTargetId = targetId
+        cachedPlaySink = sink
+        playInputRouter.attach(sink: sink, swapCommandControl: swap)
+    }
+
+    private func clearCachedPlayInputSink(swapCommandControl: Bool) {
+        guard cachedPlaySink != nil || cachedPlaySinkConnectionId != nil else { return }
+        cachedPlaySinkConnectionId = nil
+        cachedPlaySinkTargetId = nil
+        cachedPlaySink = nil
+        playInputRouter.attach(sink: nil, swapCommandControl: swapCommandControl)
+    }
+
+    func sendPlayKey(macKeyCode: UInt16, down: Bool, modifiers: HidModifierMask, isRepeat: Bool) {
+        syncPlayInputSink()
+        playInputRouter.handleKey(macKeyCode: macKeyCode, down: down, modifiers: modifiers, isRepeat: isRepeat)
+    }
+
+    func sendPlaySpecialKey(_ chord: SpecialKeyChord) {
+        syncPlayInputSink()
+        playInputRouter.sendSpecialChord(chord)
+    }
+
+    func sendPlayPointerAbs(x: UInt16, y: UInt16) {
+        syncPlayInputSink()
+        playInputRouter.handleAbsolutePointer(x: x, y: y)
+    }
+
+    func sendPlayPointerRel(dx: Int16, dy: Int16) {
+        syncPlayInputSink()
+        playInputRouter.handleRelativePointer(dx: dx, dy: dy)
+    }
+
+    func sendPlayMouseButton(button: UInt8, down: Bool) {
+        syncPlayInputSink()
+        playInputRouter.handleMouseButton(button: button, down: down)
+    }
+
+    func sendPlayScroll(vertical: Int16, horizontal: Int16) {
+        syncPlayInputSink()
+        playInputRouter.handleScroll(vertical: vertical, horizontal: horizontal)
+    }
+
+    func releasePlayKeys() {
+        playInputRouter.releaseAllKeys()
+    }
+
+    func sendPlayClipboardText(_ text: String) {
+        syncPlayInputSink()
+        playInputRouter.sendClipboardText(text)
+    }
+
     func startPlayGamepadChordLoop() {
         guard playGamepadChordTask == nil else { return }
         playGamepadChordTask = Task { @MainActor [weak self] in
@@ -16,7 +102,7 @@ package extension AppModel {
             var lastLeftClick = false
             var lastRightClick = false
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 33_000_000)
+                try? await Task.sleep(nanoseconds: 8_333_333)
                 guard !Task.isCancelled, let self else { return }
                 guard screen.playWindow.isOpen else {
                     playGamepadChordTask = nil
@@ -66,7 +152,9 @@ package extension AppModel {
             rightStickX: report.rx,
             rightStickY: report.ry,
             leftStickX: report.lx,
-            leftStickY: report.ly
+            leftStickY: report.ly,
+            cursorSpeed: 3.5,
+            scrollSpeed: 6.0
         )
         if step.dx != 0 || step.dy != 0 {
             sendPlayPointerRel(dx: step.dx, dy: step.dy)

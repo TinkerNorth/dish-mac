@@ -12,7 +12,7 @@ import DishCore
 import Foundation
 
 /// Event handler invoked exclusively on the socket's `ThreadRole.mediaReceive` thread.
-protocol MediaSocketDelegate: AnyObject {
+protocol MediaSocketDelegate: AnyObject, Sendable {
     func mediaSocketDidReceive(_ datagram: UnsafeRawBufferPointer, nowUs: UInt64)
     func mediaSocketDidTick(nowUs: UInt64)
     func mediaSocketPollTimeoutMs() -> Int32
@@ -46,7 +46,6 @@ final class MediaUdpSocket: @unchecked Sendable {
     private let receiveBatchLengths: UnsafeMutablePointer<Int>
     private let queue = ThreadRole.mediaReceive.queue(label: "dish.screen.mediaReceive", qos: .userInteractive)
     private let queueKey = DispatchSpecificKey<UInt8>()
-    private weak var delegate: (any MediaSocketDelegate)?
 
     init?() {
         guard let (fd, port) = Self.openBoundSocket() else { return nil }
@@ -118,15 +117,16 @@ final class MediaUdpSocket: @unchecked Sendable {
     }
 
     /// Start the `poll()` loop on `ThreadRole.mediaReceive`.
+    /// Captures `delegate` strongly on the receive loop thread for its lifetime
+    /// (zero cross-thread weak-ref race and zero per-packet `swift_weakLoadStrong`).
     func start(delegate: any MediaSocketDelegate) {
-        self.delegate = delegate
         guard !running.getAndSet(true) else { return }
         drainWakePipe()
         let group = stopped
         group.enter()
-        queue.async { [weak self] in
+        queue.async { [weak self, delegate] in
             defer { group.leave() }
-            self?.runLoop()
+            self?.runLoop(delegate: delegate)
         }
     }
 
@@ -161,7 +161,6 @@ final class MediaUdpSocket: @unchecked Sendable {
             _ = stopped.wait(timeout: .now() + 1.0)
             drainWakePipe()
         }
-        delegate = nil
     }
 
     /// Non-blocking lock-free datagram send.
@@ -194,21 +193,21 @@ final class MediaUdpSocket: @unchecked Sendable {
 
     // MARK: - Loop
 
-    private func runLoop() {
+    private func runLoop(delegate: any MediaSocketDelegate) {
         while running.get() {
             let keepGoing = autoreleasepool { () -> Bool in
                 let fd = Int32(truncatingIfNeeded: fdWord.load())
                 guard fd >= 0 else { return false }
-                let timeoutMs = delegate?.mediaSocketPollTimeoutMs() ?? Self.defaultPollIntervalMs
+                let timeoutMs = delegate.mediaSocketPollTimeoutMs()
                 let ready = pollOnce(socketFd: fd, timeoutMs: timeoutMs)
                 if ready < 0 {
                     return errno == EINTR
                 }
                 if ready > 0 {
-                    drainSocket(fd)
+                    drainSocket(fd, delegate: delegate)
                 }
                 guard running.get() else { return false }
-                delegate?.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
+                delegate.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
                 return true
             }
             if !keepGoing {
@@ -234,7 +233,7 @@ final class MediaUdpSocket: @unchecked Sendable {
         return ready
     }
 
-    private func drainSocket(_ fd: Int32) {
+    private func drainSocket(_ fd: Int32, delegate: any MediaSocketDelegate) {
         while running.get() {
             let received = Int(dish_udp_recv_batch(
                 fd,
@@ -250,7 +249,7 @@ final class MediaUdpSocket: @unchecked Sendable {
                 let length = receiveBatchLengths[idx]
                 guard length > 0 else { continue }
                 let ptr = UnsafeRawPointer(receiveBatchBuffer.advanced(by: idx * Self.receiveCapacity))
-                delegate?.mediaSocketDidReceive(UnsafeRawBufferPointer(start: ptr, count: length), nowUs: nowUs)
+                delegate.mediaSocketDidReceive(UnsafeRawBufferPointer(start: ptr, count: length), nowUs: nowUs)
             }
             if received < Self.receiveBatchSize {
                 break

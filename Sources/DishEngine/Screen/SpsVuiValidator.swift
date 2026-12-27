@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Low-latency H.264 / HEVC SPS VUI `max_num_reorder_frames = 0` validator &
-// patcher (eliminating silent 1-4 frame VideoToolbox reorder stalls when a
-// host encoder omits bitstream_restriction_flag) plus AV1 Sequence Header OBU
-// parser & `av1C` `CMVideoFormatDescription` builder for Apple Silicon M3+/M4+.
+// Low-latency H.264 SPS VUI `max_num_reorder_frames = 0` validator & patcher
+// (eliminating silent 1-4 frame VideoToolbox reorder stalls both when VUI is
+// absent and when VUI carries color/timing fields without bitstream restrictions).
 
-import CoreMedia
 import Foundation
 
 /// Bit-level Exp-Golomb reader over an RBSP byte slice (emulation-prevention removed).
-private struct RbspBitReader {
+struct RbspBitReader {
     let bytes: [UInt8]
     var bitPos = 0
 
@@ -56,9 +54,9 @@ private struct RbspBitReader {
     }
 }
 
-/// Bit-level writer for appending VUI `bitstream_restriction_flag = 1` +
-/// `max_num_reorder_frames = 0` to an H.264 SPS RBSP and re-inserting EPB bytes.
-private struct RbspBitWriter {
+/// Bit-level writer for splicing VUI `bitstream_restriction_flag = 1` +
+/// `max_num_reorder_frames = 0` into an H.264 SPS RBSP and re-inserting EPB bytes.
+struct RbspBitWriter {
     var bytes: [UInt8] = []
     private var currentByte: UInt8 = 0
     private var bitsInCurrent = 0
@@ -109,7 +107,7 @@ private struct RbspBitWriter {
     }
 }
 
-/// Validates and patches H.264 / HEVC SPS VUI reorder settings and builds AV1
+/// Validates and patches H.264 SPS VUI reorder settings and builds AV1
 /// `CMVideoFormatDescription`s from raw OBU frames.
 enum SpsVuiValidator {
 
@@ -147,30 +145,89 @@ enum SpsVuiValidator {
         return out
     }
 
-    /// Inspects an H.264 SPS NAL unit; if `vui_parameters_present_flag == 0`
-    /// (so `max_num_reorder_frames` is unspecified and VideoToolbox would buffer
-    /// 1-4 frames), appends minimal VUI with `bitstream_restriction_flag = 1`,
-    /// `max_num_reorder_frames = 0`, and `max_dec_frame_buffering = 1`.
+    /// Ensures an H.264 SPS NAL unit sets `bitstream_restriction_flag = 1`,
+    /// `max_num_reorder_frames = 0`, and minimal DPB buffering:
+    /// - When `vui_parameters_present_flag == 0`, appends a minimal VUI block.
+    /// - When `vui_parameters_present_flag == 1`, preserves all existing VUI
+    ///   color/timing/HRD fields and splices `bitstream_restriction_flag = 1`,
+    ///   `max_num_reorder_frames = 0`, and `max_dec_frame_buffering = max(1, maxRef)`
+    ///   when missing or nonzero.
     static func ensureH264ZeroReorder(_ spsNal: [UInt8]) -> [UInt8] {
         guard spsNal.count > 4, (spsNal[0] & 0x1F) == 7 else { return spsNal }
         let rbsp = nalToRbsp(Array(spsNal.dropFirst()))
         var reader = RbspBitReader(bytes: rbsp)
-        guard let vuiFlagBitPos = locateH264VuiFlagBit(reader: &reader), let vuiPresent = reader.readBit() else { return spsNal }
-        if vuiPresent == 1 {
-            // VUI already present; preserve host VUI (color primaries, matrix, transfer, timing).
-            return spsNal
+        guard let loc = locateH264VuiFlagBit(reader: &reader),
+              let vuiPresent = reader.readBit() else { return spsNal }
+        let dpbSize = max(1, loc.maxNumRefFrames)
+        if vuiPresent == 0 {
+            return appendMinimalVui(
+                nalHeader: spsNal[0],
+                rbsp: rbsp,
+                vuiFlagBitPos: loc.vuiFlagBitPos,
+                dpbSize: dpbSize
+            )
         }
+        return spliceExistingVui(
+            spsNal: spsNal,
+            rbsp: rbsp,
+            reader: &reader,
+            dpbSize: dpbSize
+        )
+    }
+
+    private static func appendMinimalVui(
+        nalHeader: UInt8,
+        rbsp: [UInt8],
+        vuiFlagBitPos: Int,
+        dpbSize: UInt32
+    ) -> [UInt8] {
         var writer = RbspBitWriter()
         writer.copyBits(from: rbsp, startBit: 0, bitCount: vuiFlagBitPos)
         writer.writeBit(1) // vui_parameters_present_flag = 1
-        writer.writeBit(0) // aspect_ratio_info_present_flag
-        writer.writeBit(0) // overscan_info_present_flag
-        writer.writeBit(0) // video_signal_type_present_flag
-        writer.writeBit(0) // chroma_loc_info_present_flag
-        writer.writeBit(0) // timing_info_present_flag
-        writer.writeBit(0) // nal_hrd_parameters_present_flag
-        writer.writeBit(0) // vcl_hrd_parameters_present_flag
-        writer.writeBit(0) // pic_struct_present_flag
+        writer.writeBits(0, count: 8) // aspect/overscan/signal/chroma/timing/nal_hrd/vcl_hrd/pic_struct = 0
+        writeDefaultBitstreamRestriction(into: &writer, dpbSize: dpbSize)
+        return [nalHeader] + rbspToNal(writer.finishRbspTrailingBits())
+    }
+
+    private static func spliceExistingVui(
+        spsNal: [UInt8],
+        rbsp: [UInt8],
+        reader: inout RbspBitReader,
+        dpbSize: UInt32
+    ) -> [UInt8] {
+        guard skipH264VuiBeforeRestriction(reader: &reader) else { return spsNal }
+        let restrictionBitPos = reader.bitPos
+        guard let restrictionPresent = reader.readBit() else { return spsNal }
+        if restrictionPresent == 0 {
+            var writer = RbspBitWriter()
+            writer.copyBits(from: rbsp, startBit: 0, bitCount: restrictionBitPos)
+            writeDefaultBitstreamRestriction(into: &writer, dpbSize: dpbSize)
+            return [spsNal[0]] + rbspToNal(writer.finishRbspTrailingBits())
+        }
+        guard let mvOverPic = reader.readBit(),
+              let maxBytes = reader.readUE(),
+              let maxBits = reader.readUE(),
+              let log2H = reader.readUE(),
+              let log2V = reader.readUE(),
+              let maxReorder = reader.readUE(),
+              reader.readUE() != nil else { return spsNal }
+        if maxReorder == 0 {
+            return spsNal
+        }
+        var writer = RbspBitWriter()
+        writer.copyBits(from: rbsp, startBit: 0, bitCount: restrictionBitPos)
+        writer.writeBit(1) // bitstream_restriction_flag = 1
+        writer.writeBit(mvOverPic)
+        writer.writeUE(maxBytes)
+        writer.writeUE(maxBits)
+        writer.writeUE(log2H)
+        writer.writeUE(log2V)
+        writer.writeUE(0) // max_num_reorder_frames = 0
+        writer.writeUE(dpbSize)
+        return [spsNal[0]] + rbspToNal(writer.finishRbspTrailingBits())
+    }
+
+    private static func writeDefaultBitstreamRestriction(into writer: inout RbspBitWriter, dpbSize: UInt32) {
         writer.writeBit(1) // bitstream_restriction_flag = 1
         writer.writeBit(1) // motion_vectors_over_pic_boundaries_flag
         writer.writeUE(0) // max_bytes_per_pic_denom
@@ -178,13 +235,77 @@ enum SpsVuiValidator {
         writer.writeUE(16) // log2_max_mv_length_horizontal
         writer.writeUE(16) // log2_max_mv_length_vertical
         writer.writeUE(0) // max_num_reorder_frames = 0
-        writer.writeUE(1) // max_dec_frame_buffering = 1
-        let patchedRbsp = writer.finishRbspTrailingBits()
-        return [spsNal[0]] + rbspToNal(patchedRbsp)
+        writer.writeUE(dpbSize) // max_dec_frame_buffering
     }
 
-    /// Parses an H.264 SPS RBSP up to `vui_parameters_present_flag` and returns its bit offset.
-    private static func locateH264VuiFlagBit(reader: inout RbspBitReader) -> Int? {
+    // MARK: - H.264 VUI Traversal (ITU-T H.264 Table E-1)
+
+    private static func skipH264VuiBeforeRestriction(reader: inout RbspBitReader) -> Bool {
+        guard skipH264VuiAspectAndOverscan(reader: &reader),
+              skipH264VuiSignalAndChroma(reader: &reader),
+              skipH264VuiTimingAndHrd(reader: &reader),
+              reader.readBit() != nil else { return false } // pic_struct_present_flag
+        return true
+    }
+
+    private static func skipH264VuiAspectAndOverscan(reader: inout RbspBitReader) -> Bool {
+        guard let aspectPresent = reader.readBit() else { return false }
+        if aspectPresent == 1 {
+            guard let aspectIdc = reader.readBits(8) else { return false }
+            if aspectIdc == 255, reader.readBits(32) == nil {
+                return false
+            }
+        }
+        guard let overscanPresent = reader.readBit() else { return false }
+        return overscanPresent == 0 || reader.readBit() != nil
+    }
+
+    private static func skipH264VuiSignalAndChroma(reader: inout RbspBitReader) -> Bool {
+        guard let signalPresent = reader.readBit() else { return false }
+        if signalPresent == 1 {
+            guard reader.readBits(4) != nil, // video_format(3) + video_full_range_flag(1)
+                  let colorDesc = reader.readBit() else { return false }
+            if colorDesc == 1, reader.readBits(24) == nil {
+                return false
+            }
+        }
+        guard let chromaLocPresent = reader.readBit() else { return false }
+        return chromaLocPresent == 0 || (reader.readUE() != nil && reader.readUE() != nil)
+    }
+
+    private static func skipH264VuiTimingAndHrd(reader: inout RbspBitReader) -> Bool {
+        guard let timingPresent = reader.readBit() else { return false }
+        if timingPresent == 1 {
+            guard reader.readBits(32) != nil,
+                  reader.readBits(32) != nil,
+                  reader.readBit() != nil else { return false }
+        }
+        guard let nalHrdPresent = reader.readBit() else { return false }
+        if nalHrdPresent == 1, !skipH264HrdParameters(reader: &reader) {
+            return false
+        }
+        guard let vclHrdPresent = reader.readBit() else { return false }
+        if vclHrdPresent == 1, !skipH264HrdParameters(reader: &reader) {
+            return false
+        }
+        if nalHrdPresent == 1 || vclHrdPresent == 1, reader.readBit() == nil {
+            return false // low_delay_hrd_flag
+        }
+        return true
+    }
+
+    private static func skipH264HrdParameters(reader: inout RbspBitReader) -> Bool {
+        guard let cpbCntMinus1 = reader.readUE(), cpbCntMinus1 <= 31,
+              reader.readBits(8) != nil else { return false } // bit_rate_scale(4) + cpb_size_scale(4)
+        for _ in 0 ... cpbCntMinus1 {
+            guard reader.readUE() != nil, reader.readUE() != nil, reader.readBit() != nil else { return false }
+        }
+        return reader.readBits(20) != nil // 4 x 5-bit delay/offset lengths
+    }
+
+    // MARK: - H.264 SPS Header Parsing
+
+    private static func locateH264VuiFlagBit(reader: inout RbspBitReader) -> (vuiFlagBitPos: Int, maxNumRefFrames: UInt32)? {
         guard let profileIdc = reader.readBits(8),
               reader.readBits(8) != nil, // constraint flags
               reader.readBits(8) != nil, // level_idc
@@ -197,7 +318,7 @@ enum SpsVuiValidator {
         if !skipH264PocFields(pocType: pocType, reader: &reader) {
             return nil
         }
-        guard reader.readUE() != nil, // max_num_ref_frames
+        guard let maxNumRefFrames = reader.readUE(),
               reader.readBit() != nil, // gaps_in_frame_num_value_allowed_flag
               reader.readUE() != nil, // pic_width_in_mbs_minus1
               reader.readUE() != nil, // pic_height_in_map_units_minus1
@@ -212,7 +333,7 @@ enum SpsVuiValidator {
                 guard reader.readUE() != nil else { return nil }
             }
         }
-        return reader.bitPos
+        return (reader.bitPos, maxNumRefFrames)
     }
 
     private static func skipH264HighProfileFields(profileIdc: UInt32, reader: inout RbspBitReader) -> Bool {
@@ -266,209 +387,5 @@ enum SpsVuiValidator {
             }
         }
         return true
-    }
-
-    // MARK: - AV1 Sequence Header OBU & `av1C` Format Description
-
-    struct Av1SequenceInfo: Equatable {
-        let width: Int32
-        let height: Int32
-        let seqProfile: UInt8
-        let seqLevelIdx0: UInt8
-        let seqTier0: UInt8
-        let highBitdepth: Bool
-        let twelveBit: Bool
-        let monochrome: Bool
-        let chromaSubsamplingX: UInt8
-        let chromaSubsamplingY: UInt8
-        let chromaSamplePosition: UInt8
-        let seqHeaderObu: [UInt8]
-    }
-
-    /// Scans an AV1 OBU frame for `OBU_SEQUENCE_HEADER` (type 1) and returns a
-    /// `CMVideoFormatDescription` carrying an ISO BMFF `av1C` atom.
-    static func makeAv1FormatDescription(from obuFrame: UnsafeRawBufferPointer) -> CMVideoFormatDescription? {
-        guard let info = parseAv1SequenceHeader(from: obuFrame) else { return nil }
-        var av1C: [UInt8] = [
-            0x81, // marker(1) | version(1)
-            (info.seqProfile << 5) | (info.seqLevelIdx0 & 0x1F),
-            (info.seqTier0 << 7)
-                | ((info.highBitdepth ? 1 : 0) << 6)
-                | ((info.twelveBit ? 1 : 0) << 5)
-                | ((info.monochrome ? 1 : 0) << 4)
-                | ((info.chromaSubsamplingX & 1) << 3)
-                | ((info.chromaSubsamplingY & 1) << 2)
-                | (info.chromaSamplePosition & 0x03),
-            0x00 // initial_presentation_delay_present = 0
-        ]
-        av1C.append(contentsOf: info.seqHeaderObu)
-
-        let atoms: [CFString: Any] = ["av1C" as CFString: Data(av1C)]
-        let extensions: [CFString: Any] = [
-            kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms: atoms
-        ]
-        var format: CMVideoFormatDescription?
-        let status = CMVideoFormatDescriptionCreate(
-            allocator: kCFAllocatorDefault,
-            codecType: kCMVideoCodecType_AV1,
-            width: info.width,
-            height: info.height,
-            extensions: extensions as CFDictionary,
-            formatDescriptionOut: &format
-        )
-        return status == noErr ? format : nil
-    }
-}
-
-// MARK: - AV1 Sequence Header OBU Parsing
-
-extension SpsVuiValidator {
-    static func parseAv1SequenceHeader(from raw: UnsafeRawBufferPointer) -> Av1SequenceInfo? {
-        let bytes = raw.bindMemory(to: UInt8.self)
-        var cursor = 0
-        while cursor < bytes.count {
-            let obuStart = cursor
-            let header = bytes[cursor]
-            cursor += 1
-            let obuType = (header >> 3) & 0x0F
-            let hasExt = (header & 0x04) != 0
-            let hasSize = (header & 0x02) != 0
-            if hasExt {
-                guard cursor < bytes.count else { return nil }
-                cursor += 1
-            }
-            let payloadSize: Int
-            if hasSize {
-                guard let (size, consumed) = readLeb128(bytes, at: cursor) else { return nil }
-                cursor += consumed
-                payloadSize = Int(size)
-            } else {
-                payloadSize = bytes.count - cursor
-            }
-            guard payloadSize >= 0, cursor + payloadSize <= bytes.count else { return nil }
-            let obuEnd = cursor + payloadSize
-            if obuType == 1 {
-                let payload = Array(bytes[cursor ..< obuEnd])
-                let fullObu = Array(bytes[obuStart ..< obuEnd])
-                return decodeAv1SequencePayload(payload, fullObu: fullObu)
-            }
-            cursor = obuEnd
-        }
-        return nil
-    }
-
-    private static func readLeb128(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int) -> (UInt64, Int)? {
-        var value: UInt64 = 0
-        for idx in 0 ..< 8 {
-            guard start + idx < bytes.count else { return nil }
-            let byte = bytes[start + idx]
-            value |= UInt64(byte & 0x7F) << (idx * 7)
-            if (byte & 0x80) == 0 {
-                return (value, idx + 1)
-            }
-        }
-        return nil
-    }
-
-    private static func decodeAv1SequencePayload(_ payload: [UInt8], fullObu: [UInt8]) -> Av1SequenceInfo? {
-        var reader = RbspBitReader(bytes: payload)
-        guard let seqProfile = reader.readBits(3),
-              let stillPicture = reader.readBit(),
-              let reducedStill = reader.readBit() else { return nil }
-        _ = stillPicture
-        let seqLevelIdx0: UInt32
-        var seqTier0: UInt32 = 0
-        if reducedStill == 1 {
-            guard let level = reader.readBits(5) else { return nil }
-            seqLevelIdx0 = level
-        } else {
-            guard let (level, tier) = parseAv1OperatingPoints(reader: &reader) else { return nil }
-            seqLevelIdx0 = level
-            seqTier0 = tier
-        }
-        guard let widthBitsM1 = reader.readBits(4),
-              let heightBitsM1 = reader.readBits(4),
-              let maxWidthM1 = reader.readBits(Int(widthBitsM1) + 1),
-              let maxHeightM1 = reader.readBits(Int(heightBitsM1) + 1) else { return nil }
-        let width = Int32(maxWidthM1 + 1)
-        let height = Int32(maxHeightM1 + 1)
-        let isHigh = seqProfile >= 1
-        return Av1SequenceInfo(
-            width: width,
-            height: height,
-            seqProfile: UInt8(seqProfile),
-            seqLevelIdx0: UInt8(seqLevelIdx0),
-            seqTier0: UInt8(seqTier0),
-            highBitdepth: isHigh,
-            twelveBit: false,
-            monochrome: false,
-            chromaSubsamplingX: seqProfile == 1 ? 0 : 1,
-            chromaSubsamplingY: seqProfile == 1 ? 0 : 1,
-            chromaSamplePosition: 0,
-            seqHeaderObu: fullObu
-        )
-    }
-
-    private static func parseAv1OperatingPoints(reader: inout RbspBitReader) -> (level: UInt32, tier: UInt32)? {
-        guard skipAv1TimingInfo(reader: &reader),
-              let initialDelayPresent = reader.readBit(),
-              let opCntM1 = reader.readBits(5) else { return nil }
-        var firstLevel: UInt32 = 0
-        var firstTier: UInt32 = 0
-        for idx in 0 ... opCntM1 {
-            guard let point = readAv1OperatingPoint(reader: &reader, initialDelayPresent: initialDelayPresent == 1) else {
-                return nil
-            }
-            if idx == 0 {
-                firstLevel = point.level
-                firstTier = point.tier
-            }
-        }
-        return (firstLevel, firstTier)
-    }
-
-    private static func skipAv1TimingInfo(reader: inout RbspBitReader) -> Bool {
-        guard let timingPresent = reader.readBit() else { return false }
-        guard timingPresent == 1 else { return true }
-        guard reader.readBits(32) != nil,
-              reader.readBits(32) != nil,
-              let equalInterval = reader.readBit() else { return false }
-        if equalInterval == 1, !skipAv1Uvlc(reader: &reader) {
-            return false
-        }
-        guard let modelPresent = reader.readBit() else { return false }
-        guard modelPresent == 1 else { return true }
-        return reader.readBits(5) != nil
-            && reader.readBits(32) != nil
-            && reader.readBits(5) != nil
-            && reader.readBits(5) != nil
-    }
-
-    private static func readAv1OperatingPoint(
-        reader: inout RbspBitReader,
-        initialDelayPresent: Bool
-    ) -> (level: UInt32, tier: UInt32)? {
-        guard reader.readBits(12) != nil,
-              let level = reader.readBits(5) else { return nil }
-        var tier: UInt32 = 0
-        if level > 7 {
-            guard let tierBit = reader.readBit() else { return nil }
-            tier = tierBit
-        }
-        if initialDelayPresent, let hasDelay = reader.readBit(), hasDelay == 1 {
-            guard reader.readBits(4) != nil else { return nil }
-        }
-        return (level, tier)
-    }
-
-    private static func skipAv1Uvlc(reader: inout RbspBitReader) -> Bool {
-        var zeros = 0
-        while let bit = reader.readBit(), bit == 0 {
-            zeros += 1
-            if zeros >= 32 {
-                return true
-            }
-        }
-        return reader.readBits(zeros) != nil
     }
 }

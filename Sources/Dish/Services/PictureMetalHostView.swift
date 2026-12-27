@@ -97,7 +97,8 @@ final class PictureMetalHostView: NSView {
             return
         }
         window.acceptsMouseMovedEvents = true
-        syncLayerMetrics(metalLayer: metalLayer, screen: window.screen)
+        applyInitialLayerMetrics(metalLayer: metalLayer, screen: window.screen)
+        publishLayerMetrics(screen: window.screen)
         renderer.attach(
             to: metalLayer,
             maxFramesPerSecond: window.screen?.maximumFramesPerSecond ?? 60,
@@ -109,8 +110,8 @@ final class PictureMetalHostView: NSView {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, let win = self.window, let ml = layer as? CAMetalLayer else { return }
-                syncLayerMetrics(metalLayer: ml, screen: win.screen)
+                guard let self, let win = self.window else { return }
+                publishLayerMetrics(screen: win.screen)
                 renderer.updateFrameRate(maxFramesPerSecond: win.screen?.maximumFramesPerSecond ?? 60)
                 renderer.updateDisplayEdr(supported: Self.screenSupportsEdr(win.screen))
             }
@@ -119,16 +120,16 @@ final class PictureMetalHostView: NSView {
 
     override func layout() {
         super.layout()
-        if let metalLayer = layer as? CAMetalLayer {
-            syncLayerMetrics(metalLayer: metalLayer, screen: window?.screen)
+        if layer is CAMetalLayer {
+            publishLayerMetrics(screen: window?.screen)
             renderer.markNeedsRedraw()
         }
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        if let metalLayer = layer as? CAMetalLayer {
-            syncLayerMetrics(metalLayer: metalLayer, screen: window?.screen)
+        if layer is CAMetalLayer {
+            publishLayerMetrics(screen: window?.screen)
             renderer.markNeedsRedraw()
         }
     }
@@ -294,13 +295,21 @@ final class PictureMetalHostView: NSView {
         (screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0) > 1.0
     }
 
-    private func syncLayerMetrics(metalLayer: CAMetalLayer, screen: NSScreen?) {
+    /// Initial layer size setup performed on `@MainActor` strictly BEFORE
+    /// `renderer.attach` spawns `ScreenRenderThread`.
+    private func applyInitialLayerMetrics(metalLayer: CAMetalLayer, screen: NSScreen?) {
         let scale = screen?.backingScaleFactor ?? window?.backingScaleFactor ?? 2.0
         metalLayer.contentsScale = scale
-        let pixelSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
-        if metalLayer.drawableSize != pixelSize {
-            metalLayer.drawableSize = pixelSize
-        }
+        metalLayer.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+    }
+
+    /// Lock-free atomic drawable metric publication so `ScreenRenderThread`
+    /// exclusively mutates `CAMetalLayer.drawableSize` and `contentsScale`.
+    private func publishLayerMetrics(screen: NSScreen?) {
+        let scale = Double(screen?.backingScaleFactor ?? window?.backingScaleFactor ?? 2.0)
+        let widthPx = Int(max(1.0, (Double(bounds.width) * scale).rounded()))
+        let heightPx = Int(max(1.0, (Double(bounds.height) * scale).rounded()))
+        mailbox.updateDrawableMetrics(widthPx: widthPx, heightPx: heightPx, backingScale: scale)
     }
 
     private func removeScreenObserver() {

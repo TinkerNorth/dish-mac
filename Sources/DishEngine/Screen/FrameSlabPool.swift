@@ -18,9 +18,9 @@ final class FrameSlab {
     var count = 0
 
     init(initialCapacity: Int = 512 * 1024) {
-        let cap = max(4096, initialCapacity)
+        let cap = max(0, initialCapacity)
         capacity = cap
-        pointer = UnsafeMutablePointer<UInt8>.allocate(capacity: cap)
+        pointer = UnsafeMutablePointer<UInt8>.allocate(capacity: max(1, cap))
     }
 
     deinit {
@@ -30,7 +30,7 @@ final class FrameSlab {
     /// Ensures the slab can hold `requiredBytes` without zero-filling unused bytes.
     func reserve(_ requiredBytes: Int) {
         guard requiredBytes > capacity else { return }
-        let grown = max(requiredBytes, capacity * 2)
+        let grown = max(requiredBytes, max(4096, capacity * 2))
         pointer.deallocate()
         pointer = UnsafeMutablePointer<UInt8>.allocate(capacity: grown)
         capacity = grown
@@ -70,37 +70,40 @@ final class FrameSlabPool {
 /// Zero-allocation SIMD Cauchy RS block rebuilder using `DishAtomics.dish_rs_rebuild_block`.
 enum SimdBlockRebuilder {
 
-    /// Rebuilds missing data shards directly into `dataBase` inside a frame slab
-    /// using NEON `vqtbl1q_u8` / SSSE3 / AVX2 with zero heap Dictionaries or Arrays.
+    /// Rebuilds missing data shards directly into `slab` using NEON `vqtbl1q_u8` /
+    /// SSSE3 / AVX2 with zero heap Dictionaries or Arrays (`withUnsafeTemporaryAllocation`).
     static func rebuildBlockInPlace(
         slab: UnsafeMutablePointer<UInt8>,
         plan: ShardPlan,
         block: Int,
         dataBits: [UInt64],
         parityRows: [UInt32],
-        paritySlabs: [UnsafePointer<UInt8>]
+        parityBufferBase: UnsafePointer<UInt8>,
+        parityOffsets: [Int]
     ) -> Bool {
         let blockSize = plan.blockDataCount(for: block)
-        guard blockSize >= 1, blockSize <= 255, !parityRows.isEmpty else { return false }
-        let shardSize = plan.shardSize
-
-        // Zero-pad the final short shard in place if needed (slabs reserve `dataShards * shardSize`).
-        var dataPtrs = [UnsafeMutablePointer<UInt8>](repeating: slab, count: blockSize)
-        var presentMask = [UInt8](repeating: 0, count: blockSize)
-        for pos in 0 ..< blockSize {
-            let shardIndex = pos * plan.blocks + block
-            let offset = shardIndex * shardSize
-            dataPtrs[pos] = slab.advanced(by: offset)
-            let present = (dataBits[shardIndex >> 6] & (1 << (shardIndex & 63))) != 0
-            presentMask[pos] = present ? 1 : 0
-            if present, let expectedLen = plan.expectedDataShardLength(index: shardIndex), expectedLen < shardSize {
-                dataPtrs[pos].advanced(by: expectedLen).initialize(repeating: 0, count: shardSize - expectedLen)
-            }
+        let parityCount = parityRows.count
+        guard blockSize >= 1, blockSize <= 255, parityCount > 0, parityOffsets.count == parityCount else {
+            return false
         }
-        return dataPtrs.withUnsafeBufferPointer { dBuf in
-            presentMask.withUnsafeBufferPointer { mBuf in
-                paritySlabs.withUnsafeBufferPointer { pBuf in
-                    parityRows.withUnsafeBufferPointer { rBuf in
+        let shardSize = plan.shardSize
+        return withUnsafeTemporaryAllocation(of: UnsafeMutablePointer<UInt8>.self, capacity: blockSize) { dBuf in
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: blockSize) { mBuf in
+                withUnsafeTemporaryAllocation(of: UnsafePointer<UInt8>.self, capacity: parityCount) { pBuf in
+                    for pos in 0 ..< blockSize {
+                        let shardIndex = pos * plan.blocks + block
+                        let ptr = slab.advanced(by: shardIndex * shardSize)
+                        dBuf[pos] = ptr
+                        let present = (dataBits[shardIndex >> 6] & (1 << (shardIndex & 63))) != 0
+                        mBuf[pos] = present ? 1 : 0
+                        if present, let expectedLen = plan.expectedDataShardLength(index: shardIndex), expectedLen < shardSize {
+                            ptr.advanced(by: expectedLen).initialize(repeating: 0, count: shardSize - expectedLen)
+                        }
+                    }
+                    for idx in 0 ..< parityCount {
+                        pBuf[idx] = parityBufferBase.advanced(by: parityOffsets[idx])
+                    }
+                    return parityRows.withUnsafeBufferPointer { rBuf in
                         guard let dBase = dBuf.baseAddress,
                               let mBase = mBuf.baseAddress,
                               let pBase = pBuf.baseAddress,
@@ -110,7 +113,7 @@ enum SimdBlockRebuilder {
                             shardSize,
                             dBase,
                             mBase,
-                            UInt32(parityRows.count),
+                            UInt32(parityCount),
                             pBase,
                             rBase
                         )

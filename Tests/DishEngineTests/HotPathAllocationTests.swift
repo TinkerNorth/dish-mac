@@ -101,31 +101,29 @@ final class HotPathAllocationTests: XCTestCase {
 
         let opusBytes = Data([0x11, 0x22, 0x33, 0x44])
         let audioFrame = AudioFrame(controllerIndex: 0, seq: 1, opus: opusBytes)
-        let screenAudio = ScreenAudioPacket(
-            flags: [],
-            seq: 1,
-            sendTimeUs: 1000,
-            captureAgeUs: 500,
-            primary: opusBytes,
-            previous: nil
-        )
+        let screenAudio = ScreenAudioPacket(flags: [], seq: 1, sendTimeUs: 1000, captureAgeUs: 500, primary: opusBytes, previous: nil)
         var hidBytes: [UInt8] = [0x01, 0x02, 0x03, 0x04]
 
         var allocs: Int64 = -1
         hidBytes.withUnsafeMutableBufferPointer { hidMut in
             let hidBuf = UnsafeBufferPointer(hidMut)
+            let hidBase = hidMut.baseAddress
+            let step: (Int) -> Void = { iter in
+                _ = laneRing.push(.speaker, audioFrame)
+                _ = laneRing.pop()
+                _ = screenPacketRing.push(screenAudio)
+                _ = screenPacketRing.popInPlace { _, _, _ in }
+                hidBase?[0] = UInt8(truncatingIfNeeded: iter)
+                hidRing.write(hidBuf, uptimeNs: UInt64(iter))
+                _ = sendQueue.enqueue(msgType: ProtocolConstants.msgInput, payloadCount: 8) { out in
+                    out[0] = UInt8(truncatingIfNeeded: iter)
+                }
+            }
+            step(0)
             allocs = MallocProbe.measureAllocations {
-                var iter = 0
-                while iter < 100 {
-                    _ = laneRing.push(.speaker, audioFrame)
-                    _ = laneRing.pop()
-                    _ = screenPacketRing.push(screenAudio)
-                    _ = screenPacketRing.pop()
-                    hidMut[0] = UInt8(truncatingIfNeeded: iter)
-                    hidRing.write(hidBuf, uptimeNs: UInt64(iter))
-                    _ = sendQueue.enqueue(msgType: ProtocolConstants.msgInput, payloadCount: 8) { out in
-                        out[0] = UInt8(truncatingIfNeeded: iter)
-                    }
+                var iter = 1
+                while iter <= 100 {
+                    step(iter)
                     iter += 1
                 }
             }

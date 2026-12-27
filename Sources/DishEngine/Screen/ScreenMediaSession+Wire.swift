@@ -154,7 +154,8 @@ extension ScreenMediaSession {
         if step.newlyLateGap != nil {
             shouldReport = true
         }
-        dispatchReadyFrames(step.readyFrames, nowUs: nowUs, streamNowUs: streamNowUs)
+        dispatchReadyFrames(frameStore.readyFrames, nowUs: nowUs, streamNowUs: streamNowUs)
+        frameStore.clearReadyFrames()
         if shouldReport {
             sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
         }

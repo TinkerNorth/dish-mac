@@ -53,6 +53,7 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
 
     private let unit: AudioUnit
     private let render: AudioRender?
+    private let retainedRing: ScreenAudioRing?
     private let ringRefCon: UnsafeMutableRawPointer?
     private let channels: Int
     private let started = AtomicBool(false)
@@ -63,6 +64,7 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
               let created = Self.makeDefaultOutputUnit() else { return nil }
         unit = created
         render = nil
+        retainedRing = ring
         ringRefCon = ringPtr
         channels = ring.channels
         Self.configureLowLatencyHardwareBuffer()
@@ -80,6 +82,7 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
         guard let created = Self.makeDefaultOutputUnit() else { return nil }
         unit = created
         self.render = render
+        retainedRing = nil
         ringRefCon = nil
         self.channels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
         Self.configureLowLatencyHardwareBuffer()

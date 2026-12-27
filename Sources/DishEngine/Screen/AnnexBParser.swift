@@ -23,32 +23,53 @@ struct ParsedAnnexBFrame {
     var hasHevcParameterSets: Bool {
         !vps.isEmpty && !sps.isEmpty && !pps.isEmpty
     }
+
+    mutating func reset() {
+        vps.removeAll(keepingCapacity: true)
+        sps.removeAll(keepingCapacity: true)
+        pps.removeAll(keepingCapacity: true)
+        vclNals.removeAll(keepingCapacity: true)
+    }
 }
 
 /// Converts Annex B H.264 / HEVC byte streams into VideoToolbox format
 /// descriptions and length-prefixed `CMSampleBuffer`s.
 enum AnnexBParser {
 
+    /// Split an Annex B `UnsafeRawBufferPointer` directly into a reusable
+    /// `ParsedAnnexBFrame` without allocating per-frame arrays.
+    static func parse(_ raw: UnsafeRawBufferPointer, codec: ScreenVideoCodec, into result: inout ParsedAnnexBFrame) {
+        parse(raw.bindMemory(to: UInt8.self), codec: codec, into: &result)
+    }
+
     /// Split an Annex B `UnsafeRawBufferPointer` directly without intermediate copies.
     static func parse(_ raw: UnsafeRawBufferPointer, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
-        parse(raw.bindMemory(to: UInt8.self), codec: codec)
+        var result = ParsedAnnexBFrame()
+        parse(raw.bindMemory(to: UInt8.self), codec: codec, into: &result)
+        return result
     }
 
     /// Split an Annex B `Data` buffer directly without an intermediate `[UInt8]` copy.
     static func parse(_ data: Data, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
         data.withUnsafeBytes { raw in
-            parse(raw.bindMemory(to: UInt8.self), codec: codec)
+            var result = ParsedAnnexBFrame()
+            parse(raw.bindMemory(to: UInt8.self), codec: codec, into: &result)
+            return result
         }
     }
 
     /// Split an Annex B `[UInt8]` buffer (`0x00 0x00 0x01` or `0x00 0x00 0x00 0x01`)
     /// into parameter sets and VCL NAL byte ranges.
     static func parse(_ bytes: [UInt8], codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
-        bytes.withUnsafeBufferPointer { parse($0, codec: codec) }
+        bytes.withUnsafeBufferPointer { buf in
+            var result = ParsedAnnexBFrame()
+            parse(buf, codec: codec, into: &result)
+            return result
+        }
     }
 
-    private static func parse(_ bytes: UnsafeBufferPointer<UInt8>, codec: ScreenVideoCodec) -> ParsedAnnexBFrame {
-        var result = ParsedAnnexBFrame()
+    private static func parse(_ bytes: UnsafeBufferPointer<UInt8>, codec: ScreenVideoCodec, into result: inout ParsedAnnexBFrame) {
+        result.reset()
         let count = bytes.count
         var cursor = 0
         while let start = findStartCode(in: bytes, from: cursor, count: count) {
@@ -65,7 +86,6 @@ enum AnnexBParser {
             }
             cursor = nextStart
         }
-        return result
     }
 
     /// Build a `CMVideoFormatDescription` from extracted H.264 SPS/PPS sets.

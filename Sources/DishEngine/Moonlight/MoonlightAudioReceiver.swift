@@ -12,8 +12,32 @@ import DishAtomics
 import DishCore
 import Foundation
 
-/// RS(6,4) FEC block state for 4 consecutive RTP audio packets + 2 parity shards.
-private final class AudioFecBlock {
+/// Unwraps 16-bit RTP audio sequence numbers into a monotonic 32-bit sequence
+/// using signed 16-bit rollover arithmetic so streams never stall at 5m27s (65,536 pkts).
+struct RtpSequenceUnwrapper: Sendable {
+    private var initialized = false
+    private var lastRtpSeq: UInt16 = 0
+    private var unwrapped: UInt32 = 0
+
+    mutating func unwrap(_ seq: UInt16) -> UInt32 {
+        if !initialized {
+            initialized = true
+            lastRtpSeq = seq
+            unwrapped = UInt32(seq)
+            return unwrapped
+        }
+        let delta = Int16(bitPattern: seq &- lastRtpSeq)
+        let candidate = unwrapped &+ UInt32(bitPattern: Int32(delta))
+        if delta > 0 {
+            lastRtpSeq = seq
+            unwrapped = candidate
+        }
+        return candidate
+    }
+}
+
+/// RS(6,4) systematic Vandermonde FEC block state for 4 RTP audio packets + 2 parity shards.
+final class AudioFecBlock {
     static let dataCount = MoonlightAudioFecHeader.dataShards
     static let maxPayloadBytes = 1024
 
@@ -25,12 +49,16 @@ private final class AudioFecBlock {
     var dataLengths: [Int] = Array(repeating: 0, count: dataCount)
     var parityRows: [UInt32] = []
     var parityBuffers: [UnsafeMutablePointer<UInt8>]
+    private var parityPtrsScratch: [UnsafePointer<UInt8>]
+    private var missingScratch: [Int] = []
 
     init() {
         dataBuffers = (0 ..< Self.dataCount).map { _ in UnsafeMutablePointer<UInt8>.allocate(capacity: Self.maxPayloadBytes) }
         parityBuffers = (0 ..< MoonlightAudioFecHeader.parityShards).map { _ in
             UnsafeMutablePointer<UInt8>.allocate(capacity: Self.maxPayloadBytes)
         }
+        parityPtrsScratch = parityBuffers.map { UnsafePointer<UInt8>($0) }
+        missingScratch.reserveCapacity(Self.dataCount)
     }
 
     deinit {
@@ -85,20 +113,23 @@ private final class AudioFecBlock {
         }
     }
 
-    /// Rebuilds any missing audio data shards in place when `dataPresent + parity >= 4`.
-    func recoverMissing() -> [(seq: UInt16, data: Data)] {
-        let missing = (0 ..< Self.dataCount).filter { presentMask[$0] == 0 }
-        guard !missing.isEmpty, parityRows.count >= missing.count, maxShardLen > 0 else { return [] }
-        let parityPtrs = (0 ..< parityRows.count).map { UnsafePointer<UInt8>(parityBuffers[$0]) }
+    /// Rebuilds any missing audio data shards in place using Moonlight/Sunshine
+    /// systematic Vandermonde RS(6,4) when `dataPresent + parity >= 4` (zero heap allocs).
+    func recoverMissing(_ emit: (UInt16, UnsafeRawBufferPointer) -> Void) {
+        missingScratch.removeAll(keepingCapacity: true)
+        for idx in 0 ..< Self.dataCount where presentMask[idx] == 0 {
+            missingScratch.append(idx)
+        }
+        guard !missingScratch.isEmpty, parityRows.count >= missingScratch.count, maxShardLen > 0 else { return }
         let ok = dataBuffers.withUnsafeBufferPointer { dBuf in
             presentMask.withUnsafeBufferPointer { mBuf in
-                parityPtrs.withUnsafeBufferPointer { pBuf in
+                parityPtrsScratch.withUnsafeBufferPointer { pBuf in
                     parityRows.withUnsafeBufferPointer { rBuf in
                         guard let dBase = dBuf.baseAddress,
                               let mBase = mBuf.baseAddress,
                               let pBase = pBuf.baseAddress,
                               let rBase = rBuf.baseAddress else { return false }
-                        return dish_rs_rebuild_block(
+                        return dish_rs_rebuild_block_vandermonde(
                             UInt32(Self.dataCount),
                             maxShardLen,
                             dBase,
@@ -111,14 +142,13 @@ private final class AudioFecBlock {
                 }
             }
         }
-        guard ok else { return [] }
-        var recovered: [(seq: UInt16, data: Data)] = []
-        for idx in missing {
+        guard ok else { return }
+        for idx in missingScratch {
             presentMask[idx] = 1
             dataLengths[idx] = maxShardLen
-            recovered.append((baseSeq &+ UInt16(idx), Data(bytes: dataBuffers[idx], count: maxShardLen)))
+            let buf = UnsafeRawBufferPointer(start: dataBuffers[idx], count: maxShardLen)
+            emit(baseSeq &+ UInt16(idx), buf)
         }
-        return recovered
     }
 }
 
@@ -190,9 +220,15 @@ final class MoonlightAudioReceiver: Sendable {
         }
     }
 
+    /// Non-blocking signal telling the receive loop to exit immediately.
+    func requestStop() {
+        if running.getAndSet(false) {
+            wake()
+        }
+    }
+
     func stop() {
-        guard running.getAndSet(false) else { return }
-        wake()
+        requestStop()
         _ = stopped.wait(timeout: .now() + 1.0)
         audioPlayer.stopAsync()
     }
@@ -222,30 +258,42 @@ final class MoonlightAudioReceiver: Sendable {
         }
 
         let fecBlock = AudioFecBlock()
+        var seqUnwrapper = RtpSequenceUnwrapper()
         var lastPingUs: UInt64 = 0
         var pingSeq: UInt32 = 0
         sendPing(fd: fd, seq: &pingSeq, lastPingUs: &lastPingUs, nowUs: MediaUdpSocket.monotonicNowUs())
 
         while running.get() {
             autoreleasepool {
-                var pfds = (
-                    pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
-                    pollfd(fd: wakeReadFd, events: Int16(POLLIN), revents: 0)
-                )
-                let ready = withUnsafeMutablePointer(to: &pfds) { ptr in
-                    ptr.withMemoryRebound(to: pollfd.self, capacity: 2) {
-                        Darwin.poll($0, wakeReadFd >= 0 ? 2 : 1, 25)
-                    }
-                }
-                if ready > 0, wakeReadFd >= 0, (pfds.1.revents & Int16(POLLIN)) != 0 {
-                    drainWakePipe()
-                }
-                if ready > 0, (pfds.0.revents & Int16(POLLIN)) != 0 {
-                    drainBatch(fd: fd, buf: batchBuf, lens: batchLens, fec: fecBlock, decryptScratch: decryptScratch)
+                if pollSocketReadable(fd: fd) {
+                    drainBatch(
+                        fd: fd,
+                        buf: batchBuf,
+                        lens: batchLens,
+                        fec: fecBlock,
+                        seqUnwrapper: &seqUnwrapper,
+                        decryptScratch: decryptScratch
+                    )
                 }
                 sendPing(fd: fd, seq: &pingSeq, lastPingUs: &lastPingUs, nowUs: MediaUdpSocket.monotonicNowUs())
             }
         }
+    }
+
+    private func pollSocketReadable(fd: Int32) -> Bool {
+        var pfds = (
+            pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
+            pollfd(fd: wakeReadFd, events: Int16(POLLIN), revents: 0)
+        )
+        let ready = withUnsafeMutablePointer(to: &pfds) { ptr in
+            ptr.withMemoryRebound(to: pollfd.self, capacity: 2) {
+                Darwin.poll($0, wakeReadFd >= 0 ? 2 : 1, 25)
+            }
+        }
+        if ready > 0, wakeReadFd >= 0, (pfds.1.revents & Int16(POLLIN)) != 0 {
+            drainWakePipe()
+        }
+        return ready > 0 && (pfds.0.revents & Int16(POLLIN)) != 0
     }
 
     private func drainBatch(
@@ -253,6 +301,7 @@ final class MoonlightAudioReceiver: Sendable {
         buf: UnsafeMutablePointer<UInt8>,
         lens: UnsafeMutablePointer<Int>,
         fec: AudioFecBlock,
+        seqUnwrapper: inout RtpSequenceUnwrapper,
         decryptScratch: UnsafeMutableRawBufferPointer
     ) {
         while running.get() {
@@ -268,7 +317,7 @@ final class MoonlightAudioReceiver: Sendable {
                 let len = lens[idx]
                 guard len > 0 else { continue }
                 let raw = UnsafeRawBufferPointer(start: buf.advanced(by: idx * Self.maxDatagramBytes), count: len)
-                ingestAudioDatagram(raw, fec: fec, decryptScratch: decryptScratch)
+                ingestAudioDatagram(raw, fec: fec, seqUnwrapper: &seqUnwrapper, decryptScratch: decryptScratch)
             }
             if count < Self.receiveBatchSize {
                 break
@@ -279,6 +328,7 @@ final class MoonlightAudioReceiver: Sendable {
     private func ingestAudioDatagram(
         _ raw: UnsafeRawBufferPointer,
         fec: AudioFecBlock,
+        seqUnwrapper: inout RtpSequenceUnwrapper,
         decryptScratch: UnsafeMutableRawBufferPointer
     ) {
         guard let rtp = MoonlightRtpHeader.parse(raw),
@@ -294,10 +344,8 @@ final class MoonlightAudioReceiver: Sendable {
                 count: raw.count - fecHdr.payloadOffset
             )
             fec.storeParity(shardIndex: fecHdr.shardIndex, bytes: payload)
-            for recovered in fec.recoverMissing() {
-                recovered.data.withUnsafeBytes { rawRec in
-                    deliverAudioPayload(rawRec, seq: recovered.seq, decryptScratch: decryptScratch)
-                }
+            fec.recoverMissing { recoveredSeq, rawRec in
+                deliverAudioPayload(rawRec, seq: recoveredSeq, seqUnwrapper: &seqUnwrapper, decryptScratch: decryptScratch)
             }
             return
         }
@@ -308,16 +356,18 @@ final class MoonlightAudioReceiver: Sendable {
             fec.reset(baseSeq: blockBase)
         }
         fec.storeData(offset: Int(rtp.sequenceNumber &- blockBase), bytes: payload)
-        deliverAudioPayload(payload, seq: rtp.sequenceNumber, decryptScratch: decryptScratch)
+        deliverAudioPayload(payload, seq: rtp.sequenceNumber, seqUnwrapper: &seqUnwrapper, decryptScratch: decryptScratch)
     }
 
     private func deliverAudioPayload(
         _ payload: UnsafeRawBufferPointer,
         seq: UInt16,
+        seqUnwrapper: inout RtpSequenceUnwrapper,
         decryptScratch: UnsafeMutableRawBufferPointer
     ) {
         guard !mutedFlag.get(), !payload.isEmpty else { return }
-        let opusData: Data
+        let unwrappedSeq = seqUnwrapper.unwrap(seq)
+        let nowUs = UInt32(truncatingIfNeeded: MediaUdpSocket.monotonicNowUs())
         if config.encrypted {
             guard let outLen = MoonlightAudioCrypto.decryptCbc(
                 ciphertext: payload,
@@ -326,18 +376,11 @@ final class MoonlightAudioReceiver: Sendable {
                 rtpSequence: seq,
                 into: decryptScratch
             ), let outBase = decryptScratch.baseAddress else { return }
-            opusData = Data(bytes: outBase, count: outLen)
+            let rawOpus = UnsafeRawBufferPointer(start: outBase, count: outLen)
+            audioPlayer.enqueueRaw(seq: unwrappedSeq, sendTimeUs: nowUs, primary: rawOpus)
         } else {
-            guard let base = payload.baseAddress else { return }
-            opusData = Data(bytes: base, count: payload.count)
+            audioPlayer.enqueueRaw(seq: unwrappedSeq, sendTimeUs: nowUs, primary: payload)
         }
-        audioPlayer.enqueue(ScreenAudioPacket(
-            flags: [],
-            seq: UInt32(seq),
-            sendTimeUs: UInt32(truncatingIfNeeded: MediaUdpSocket.monotonicNowUs()),
-            captureAgeUs: 0,
-            primary: opusData
-        ))
     }
 
     private func sendPing(fd: Int32, seq: inout UInt32, lastPingUs: inout UInt64, nowUs: UInt64) {

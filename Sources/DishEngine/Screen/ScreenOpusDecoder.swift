@@ -3,9 +3,9 @@
 //
 // System Opus decoder through AudioToolbox for Protocol 6/7 & Moonlight PC sound:
 // 48 kHz 5 ms packets (240 samples/channel, restricted low delay) supporting
-// 2.0 stereo, 5.1 surround (6 ch), and 7.1 surround (8 ch) with in-place
-// RFC 7845 Vorbis -> CoreAudio (MPEG_5_1_A / MPEG_7_1_C) channel remapping
-// plus Protocol 7 `AUDIO_FLAG_PCM16` zero-latency S16LE fast path.
+// 2.0 stereo, 5.1 surround (6 ch), and 7.1 surround (8 ch) via canonical
+// RFC 7845 `OpusHead` magic cookies + CoreAudio `MPEG_5_1_A` / `MPEG_7_1_C`
+// output channel layouts, plus Protocol 7 `AUDIO_FLAG_PCM16` fast path.
 
 import AudioToolbox
 import DishCore
@@ -66,6 +66,9 @@ final class ScreenOpusDecoder {
 
     let channelCount: Int
     let windowSamples: Int
+    private(set) var magicCookieStatus: OSStatus = noErr
+    private(set) var outputLayoutStatus: OSStatus = noErr
+    private(set) var lastDecodeStatus: OSStatus = noErr
 
     private let converter: AudioConverterRef
     private let inputState = ScreenOpusInputState()
@@ -102,15 +105,30 @@ final class ScreenOpusDecoder {
         )
         var created: AudioConverterRef?
         guard AudioConverterNew(&opus, &pcm, &created) == noErr, let created else { return nil }
-        if validChannels > 2 {
-            Self.configureSurroundChannelLayout(created, channels: validChannels)
-        }
+        let surroundStatuses: (cookie: OSStatus, layout: OSStatus) = validChannels > 2
+            ? Self.configureSurroundChannelLayout(created, channels: validChannels)
+            : (noErr, noErr)
         converter = created
+        magicCookieStatus = surroundStatuses.cookie
+        outputLayoutStatus = surroundStatuses.layout
         outputBuffer = [Float](repeating: 0, count: windowSamples)
         silenceBuffer = [Float](repeating: 0, count: windowSamples)
     }
 
-    private static func configureSurroundChannelLayout(_ converter: AudioConverterRef, channels: Int) {
+    private static func configureSurroundChannelLayout(
+        _ converter: AudioConverterRef,
+        channels: Int
+    ) -> (cookie: OSStatus, layout: OSStatus) {
+        let cookie = opusHeadMagicCookie(channels: channels)
+        let cookieStatus: OSStatus = cookie.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return OSStatus(paramErr) }
+            return AudioConverterSetProperty(
+                converter,
+                kAudioConverterDecompressionMagicCookie,
+                UInt32(raw.count),
+                base
+            )
+        }
         let tag: AudioChannelLayoutTag = channels == 8
             ? kAudioChannelLayoutTag_MPEG_7_1_C
             : kAudioChannelLayoutTag_MPEG_5_1_A
@@ -120,22 +138,54 @@ final class ScreenOpusDecoder {
             mNumberChannelDescriptions: 0,
             mChannelDescriptions: AudioChannelDescription()
         )
-        _ = AudioConverterSetProperty(
+        let layoutStatus = AudioConverterSetProperty(
             converter,
             kAudioConverterOutputChannelLayout,
             UInt32(MemoryLayout<AudioChannelLayout>.size),
             &layout
         )
+        return (cookieStatus, layoutStatus)
+    }
+
+    /// Canonical RFC 7845 `OpusHead` decompression magic cookie for 5.1 (6 ch)
+    /// and 7.1 (8 ch) Opus multistream packets (mapping family 1, Vorbis order).
+    static func opusHeadMagicCookie(channels: Int) -> [UInt8] {
+        // 8B "OpusHead" + 1B version(1) + 1B ch + 2B preSkip(0) + 4B 48000Hz LE + 2B gain(0)
+        var head: [UInt8] = [
+            0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64,
+            1, UInt8(clamping: channels),
+            0, 0,
+            0x80, 0xBB, 0x00, 0x00,
+            0, 0
+        ]
+        if channels == 8 {
+            // Family 1 (Vorbis 7.1): 5 streams, 3 coupled, [0, 6, 1, 2, 3, 4, 5, 7]
+            head.append(contentsOf: [1, 5, 3, 0, 6, 1, 2, 3, 4, 5, 7])
+        } else if channels == 6 {
+            // Family 1 (Vorbis 5.1): 4 streams, 2 coupled, [0, 4, 1, 2, 3, 5]
+            head.append(contentsOf: [1, 4, 2, 0, 4, 1, 2, 3, 5])
+        } else {
+            // Family 0 (Mono/Stereo)
+            head.append(0)
+        }
+        return head
     }
 
     deinit {
         AudioConverterDispose(converter)
     }
 
-    /// Decode one 5 ms Opus packet (or uncompressed S16LE PCM16 when `isPcm16 == true`)
+    /// Decode one 5 ms Opus packet directly from a raw pointer (zero `Data` copy)
     /// into the preallocated scratch buffer and pass the slice to `consume`.
-    func decode(_ packet: Data?, isPcm16: Bool = false, consume: (UnsafeBufferPointer<Float>) -> Void) {
-        let producedSamples = isPcm16 ? decodePcm16IntoScratch(packet) : decodeIntoScratch(packet)
+    func decodeRaw(
+        bytes: UnsafeRawPointer?,
+        count: Int,
+        isPcm16: Bool = false,
+        consume: (UnsafeBufferPointer<Float>) -> Void
+    ) {
+        let producedSamples = isPcm16
+            ? decodePcm16RawIntoScratch(bytes: bytes, count: count)
+            : decodeRawIntoScratch(bytes: bytes, count: count)
         guard producedSamples > 0 else {
             silenceBuffer.withUnsafeBufferPointer(consume)
             return
@@ -143,6 +193,18 @@ final class ScreenOpusDecoder {
         outputBuffer.withUnsafeBufferPointer { full in
             guard let base = full.baseAddress else { return }
             consume(UnsafeBufferPointer(start: base, count: producedSamples))
+        }
+    }
+
+    /// Decode one 5 ms Opus packet (or uncompressed S16LE PCM16 when `isPcm16 == true`)
+    /// into the preallocated scratch buffer and pass the slice to `consume`.
+    func decode(_ packet: Data?, isPcm16: Bool = false, consume: (UnsafeBufferPointer<Float>) -> Void) {
+        guard let packet else {
+            silenceBuffer.withUnsafeBufferPointer(consume)
+            return
+        }
+        packet.withUnsafeBytes { raw in
+            decodeRaw(bytes: raw.baseAddress, count: raw.count, isPcm16: isPcm16, consume: consume)
         }
     }
 
@@ -157,88 +219,59 @@ final class ScreenOpusDecoder {
         silenceBuffer.withUnsafeBufferPointer(consume)
     }
 
-    /// In-place RFC 7845 Opus/Vorbis surround order -> CoreAudio MPEG order remap:
-    /// - 5.1: `[FL, FC, FR, RL, RR, LFE]` -> `[FL, FR, FC, LFE, RL, RR]`
-    /// - 7.1: `[FL, FC, FR, SL, SR, RL, RR, LFE]` -> `[FL, FR, FC, LFE, RL, RR, SL, SR]`
-    static func remapVorbisSurroundInPlace(_ samples: inout [Float], frameCount: Int, channels: Int) {
-        guard frameCount > 0 else { return }
-        if channels == 6 {
-            for frame in 0 ..< frameCount {
-                let base = frame * 6
-                let fc = samples[base + 1]
-                let fr = samples[base + 2]
-                let rl = samples[base + 3]
-                let rr = samples[base + 4]
-                let lfe = samples[base + 5]
-                samples[base + 1] = fr
-                samples[base + 2] = fc
-                samples[base + 3] = lfe
-                samples[base + 4] = rl
-                samples[base + 5] = rr
-            }
-        } else if channels == 8 {
-            for frame in 0 ..< frameCount {
-                let base = frame * 8
-                let fc = samples[base + 1]
-                let fr = samples[base + 2]
-                let sl = samples[base + 3]
-                let sr = samples[base + 4]
-                let rl = samples[base + 5]
-                let rr = samples[base + 6]
-                let lfe = samples[base + 7]
-                samples[base + 1] = fr
-                samples[base + 2] = fc
-                samples[base + 3] = lfe
-                samples[base + 4] = rl
-                samples[base + 5] = rr
-                samples[base + 6] = sl
-                samples[base + 7] = sr
-            }
+    private func decodePcm16IntoScratch(_ packet: Data?) -> Int {
+        guard let packet else { return 0 }
+        return packet.withUnsafeBytes { raw in
+            decodePcm16RawIntoScratch(bytes: raw.baseAddress, count: raw.count)
         }
     }
 
-    private func decodePcm16IntoScratch(_ packet: Data?) -> Int {
-        guard let packet, packet.count >= 2 else { return 0 }
-        let sampleCount = min(packet.count / 2, windowSamples)
+    private func decodePcm16RawIntoScratch(bytes: UnsafeRawPointer?, count: Int) -> Int {
+        guard let bytes, count >= 2 else { return 0 }
+        let sampleCount = min(count / 2, windowSamples)
         let aligned = (sampleCount / channelCount) * channelCount
         guard aligned > 0 else { return 0 }
         let scale: Float = 1.0 / 32768.0
-        packet.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
-            for idx in 0 ..< aligned {
-                let off = idx * 2
-                let rawVal = UInt16(base[off]) | (UInt16(base[off + 1]) << 8)
-                outputBuffer[idx] = Float(Int16(bitPattern: rawVal)) * scale
-            }
+        let base = bytes.assumingMemoryBound(to: UInt8.self)
+        for idx in 0 ..< aligned {
+            let off = idx * 2
+            let rawVal = UInt16(base[off]) | (UInt16(base[off + 1]) << 8)
+            outputBuffer[idx] = Float(Int16(bitPattern: rawVal)) * scale
         }
         return aligned
     }
 
     private func decodeIntoScratch(_ packet: Data?) -> Int {
-        guard let packet, !packet.isEmpty else { return 0 }
-        var producedFrames = UInt32(Self.framesPerPacket)
-        let status: OSStatus = packet.withUnsafeBytes { raw in
-            inputState.arm(data: raw.baseAddress, byteCount: raw.count, channels: channelCount)
-            defer { inputState.disarm() }
-            return outputBuffer.withUnsafeMutableBytes { outRaw in
-                var list = AudioBufferList(
-                    mNumberBuffers: 1,
-                    mBuffers: AudioBuffer(
-                        mNumberChannels: UInt32(channelCount),
-                        mDataByteSize: UInt32(outRaw.count),
-                        mData: outRaw.baseAddress
-                    )
-                )
-                return AudioConverterFillComplexBuffer(
-                    converter,
-                    screenOpusInputProc,
-                    Unmanaged.passUnretained(inputState).toOpaque(),
-                    &producedFrames,
-                    &list,
-                    nil
-                )
-            }
+        guard let packet else { return 0 }
+        return packet.withUnsafeBytes { raw in
+            decodeRawIntoScratch(bytes: raw.baseAddress, count: raw.count)
         }
+    }
+
+    private func decodeRawIntoScratch(bytes: UnsafeRawPointer?, count: Int) -> Int {
+        guard let bytes, count > 0 else { return 0 }
+        var producedFrames = UInt32(Self.framesPerPacket)
+        inputState.arm(data: bytes, byteCount: count, channels: channelCount)
+        defer { inputState.disarm() }
+        let status: OSStatus = outputBuffer.withUnsafeMutableBytes { outRaw in
+            var list = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: UInt32(channelCount),
+                    mDataByteSize: UInt32(outRaw.count),
+                    mData: outRaw.baseAddress
+                )
+            )
+            return AudioConverterFillComplexBuffer(
+                converter,
+                screenOpusInputProc,
+                Unmanaged.passUnretained(inputState).toOpaque(),
+                &producedFrames,
+                &list,
+                nil
+            )
+        }
+        lastDecodeStatus = (status == ScreenOpusInputState.drained) ? noErr : status
         guard status == noErr || status == ScreenOpusInputState.drained, producedFrames > 0 else { return 0 }
         let frameCount = min(Int(producedFrames), Self.framesPerPacket)
         return frameCount * channelCount

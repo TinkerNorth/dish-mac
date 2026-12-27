@@ -9,52 +9,128 @@
 import DishCore
 import Foundation
 
-/// Preallocated lock-free SPSC ring carrying decoded `ScreenAudioPacket`s from
+/// Preallocated fixed-byte slot inside `ScreenAudioPacketRing` so hot-path
+/// producers (`mediaReceive`) hand off Opus/PCM16 packets with ZERO heap allocs.
+struct ScreenAudioRawSlot {
+    var flagsRaw: UInt8 = 0
+    var seq: UInt32 = 0
+    var sendTimeUs: UInt32 = 0
+    var captureAgeUs: UInt32 = 0
+    var primaryCount = 0
+    var previousCount = 0
+}
+
+/// Preallocated lock-free SPSC ring carrying audio packets from
 /// `ThreadRole.mediaReceive` to `ThreadRole.screenAudio` using raw pointer
-/// storage (zero Swift Array exclusivity/CoW races).
+/// storage and 128-byte cache-line-padded cursors (zero Swift Array exclusivity
+/// checks and zero steady-state `Data` allocations).
 final class ScreenAudioPacketRing: @unchecked Sendable {
     private static let capacity = 64
     private static let mask = capacity - 1
+    static let maxQueuedPackets = 32
+    static let maxPayloadBytes = 2048
 
-    private let storage: UnsafeMutablePointer<ScreenAudioPacket?>
-    private let readPos = AtomicWord.allocate(0)
-    private let writePos = AtomicWord.allocate(0)
+    private let meta: UnsafeMutablePointer<ScreenAudioRawSlot>
+    private let primaryPool: UnsafeMutablePointer<UInt8>
+    private let previousPool: UnsafeMutablePointer<UInt8>
+    private let readPos = AtomicWord.allocatePadded(0)
+    private let writePos = AtomicWord.allocatePadded(0)
 
     init() {
-        storage = UnsafeMutablePointer<ScreenAudioPacket?>.allocate(capacity: Self.capacity)
-        storage.initialize(repeating: nil, count: Self.capacity)
+        meta = UnsafeMutablePointer<ScreenAudioRawSlot>.allocate(capacity: Self.capacity)
+        meta.initialize(repeating: ScreenAudioRawSlot(), count: Self.capacity)
+        primaryPool = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.capacity * Self.maxPayloadBytes)
+        previousPool = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.capacity * Self.maxPayloadBytes)
     }
 
     deinit {
-        drainOnConsumer()
-        storage.deinitialize(count: Self.capacity)
-        storage.deallocate()
-        readPos.deallocate()
-        writePos.deallocate()
+        meta.deinitialize(count: Self.capacity)
+        meta.deallocate()
+        primaryPool.deallocate()
+        previousPool.deallocate()
+        readPos.deallocatePadded()
+        writePos.deallocatePadded()
     }
 
     func push(_ packet: ScreenAudioPacket) -> Bool {
+        packet.primary.withUnsafeBytes { primaryRaw in
+            if let prev = packet.previous {
+                prev.withUnsafeBytes { prevRaw in
+                    pushRaw(
+                        flags: packet.flags,
+                        seq: packet.seq,
+                        sendTimeUs: packet.sendTimeUs,
+                        captureAgeUs: packet.captureAgeUs,
+                        primary: primaryRaw,
+                        previous: prevRaw
+                    )
+                }
+            } else {
+                pushRaw(
+                    flags: packet.flags,
+                    seq: packet.seq,
+                    sendTimeUs: packet.sendTimeUs,
+                    captureAgeUs: packet.captureAgeUs,
+                    primary: primaryRaw,
+                    previous: nil
+                )
+            }
+        }
+    }
+
+    func pushRaw(
+        flags: ScreenAudioFlags,
+        seq: UInt32,
+        sendTimeUs: UInt32,
+        captureAgeUs: UInt32,
+        primary: UnsafeRawBufferPointer,
+        previous: UnsafeRawBufferPointer? = nil
+    ) -> Bool {
         let written = writePos.loadRelaxed()
         let read = readPos.load()
-        guard Int(written &- read) < ScreenAudioPlayer.maxQueuedPackets else { return false }
-        storage.advanced(by: Int(written) & Self.mask).pointee = packet
+        guard Int(written &- read) < Self.maxQueuedPackets else { return false }
+        let idx = Int(written) & Self.mask
+        let primaryLen = min(primary.count, Self.maxPayloadBytes)
+        if primaryLen > 0, let src = primary.baseAddress?.assumingMemoryBound(to: UInt8.self) {
+            primaryPool.advanced(by: idx * Self.maxPayloadBytes).update(from: src, count: primaryLen)
+        }
+        let prevLen: Int
+        if let previous, !previous.isEmpty, let src = previous.baseAddress?.assumingMemoryBound(to: UInt8.self) {
+            prevLen = min(previous.count, Self.maxPayloadBytes)
+            previousPool.advanced(by: idx * Self.maxPayloadBytes).update(from: src, count: prevLen)
+        } else {
+            prevLen = 0
+        }
+        meta.advanced(by: idx).pointee = ScreenAudioRawSlot(
+            flagsRaw: flags.rawValue,
+            seq: seq,
+            sendTimeUs: sendTimeUs,
+            captureAgeUs: captureAgeUs,
+            primaryCount: primaryLen,
+            previousCount: prevLen
+        )
         writePos.store(written &+ 1)
         return true
     }
 
-    func pop() -> ScreenAudioPacket? {
+    func popInPlace(
+        _ body: (ScreenAudioRawSlot, UnsafeRawPointer, UnsafeRawPointer) -> Void
+    ) -> Bool {
         let read = readPos.loadRelaxed()
         let written = writePos.load()
-        guard read < written else { return nil }
-        let slotPtr = storage.advanced(by: Int(read) & Self.mask)
-        let packet = slotPtr.move()
-        slotPtr.initialize(to: nil)
+        guard read < written else { return false }
+        let idx = Int(read) & Self.mask
+        let slot = meta.advanced(by: idx).pointee
+        let primaryPtr = UnsafeRawPointer(primaryPool.advanced(by: idx * Self.maxPayloadBytes))
+        let previousPtr = UnsafeRawPointer(previousPool.advanced(by: idx * Self.maxPayloadBytes))
+        body(slot, primaryPtr, previousPtr)
         readPos.store(read &+ 1)
-        return packet
+        return true
     }
 
     func drainOnConsumer() {
-        while pop() != nil {}
+        let written = writePos.load()
+        readPos.store(written)
     }
 }
 
@@ -178,9 +254,30 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         }
     }
 
-    /// Lock-free, zero-closure producer entry point called from `ThreadRole.mediaReceive`.
+    /// Lock-free, zero-allocation producer entry point called from `ThreadRole.mediaReceive`.
     func enqueue(_ packet: ScreenAudioPacket) {
         guard active.get(), packetRing.push(packet) else { return }
+        wakeSource.or(data: 1)
+    }
+
+    /// Zero-`Data` producer entry point copying directly into the preallocated SPSC ring slot.
+    func enqueueRaw(
+        flags: ScreenAudioFlags = [],
+        seq: UInt32,
+        sendTimeUs: UInt32,
+        captureAgeUs: UInt32 = 0,
+        primary: UnsafeRawBufferPointer,
+        previous: UnsafeRawBufferPointer? = nil
+    ) {
+        guard active.get(),
+              packetRing.pushRaw(
+                  flags: flags,
+                  seq: seq,
+                  sendTimeUs: sendTimeUs,
+                  captureAgeUs: captureAgeUs,
+                  primary: primary,
+                  previous: previous
+              ) else { return }
         wakeSource.or(data: 1)
     }
 
@@ -228,18 +325,23 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         routeMonitor.stop()
         outputPort?.stop()
         outputPort = nil
-        let resetDecoder: @Sendable () -> Void = { [self] in
-            packetRing.drainOnConsumer()
-            decoder = nil
-            lastSeq = nil
-            seenResetGen = resetGen.get()
-            ring.resetWhileStopped()
-        }
+        // Non-escaping inline closure so `deinit` -> `stop()` NEVER captures `[self]`
+        // into an escaping closure (avoiding Swift object-resurrection abort).
         if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
-            resetDecoder()
+            resetDecoderStateOnDecodeQueue()
         } else {
-            decodeQueue.sync(execute: resetDecoder)
+            decodeQueue.sync {
+                resetDecoderStateOnDecodeQueue()
+            }
         }
+    }
+
+    private func resetDecoderStateOnDecodeQueue() {
+        packetRing.drainOnConsumer()
+        decoder = nil
+        lastSeq = nil
+        seenResetGen = resetGen.get()
+        ring.resetWhileStopped()
     }
 
     // MARK: - Decode queue (`ThreadRole.screenAudio`)
@@ -251,25 +353,30 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             decoder = nil
             lastSeq = nil
         }
-        while let packet = packetRing.pop() {
-            guard active.get() else { continue }
-            decodeOnQueue(packet)
-        }
+        while packetRing.popInPlace({ slot, primaryPtr, previousPtr in
+            guard active.get() else { return }
+            decodeRawOnQueue(slot: slot, primaryPtr: primaryPtr, previousPtr: previousPtr)
+        }) {}
     }
 
-    private func decodeOnQueue(_ packet: ScreenAudioPacket) {
+    private func decodeRawOnQueue(
+        slot: ScreenAudioRawSlot,
+        primaryPtr: UnsafeRawPointer,
+        previousPtr: UnsafeRawPointer
+    ) {
         let codec = decoder ?? ScreenOpusDecoder(channels: channels)
         decoder = codec
         guard let codec else { return }
-        let isPcm16 = packet.flags.contains(.pcm16)
+        let flags = ScreenAudioFlags(rawValue: slot.flagsRaw)
+        let isPcm16 = flags.contains(.pcm16)
 
         if let prev = lastSeq {
-            let delta = Int32(bitPattern: packet.seq &- prev)
+            let delta = Int32(bitPattern: slot.seq &- prev)
             if delta <= 0 {
                 return
             }
-            if delta == 2, packet.flags.contains(.redundant), let prevPayload = packet.previous, !prevPayload.isEmpty {
-                codec.decode(prevPayload, isPcm16: isPcm16) { ring.write($0) }
+            if delta == 2, flags.contains(.redundant), slot.previousCount > 0 {
+                codec.decodeRaw(bytes: previousPtr, count: slot.previousCount, isPcm16: isPcm16) { ring.write($0) }
                 _ = redundantCount.incrementAndGet()
             } else if delta > 1 {
                 let missing = min(Int(delta - 1), Self.maxConcealedGapPackets)
@@ -279,8 +386,8 @@ final class ScreenAudioPlayer: @unchecked Sendable {
                 }
             }
         }
-        lastSeq = packet.seq
-        codec.decode(packet.primary, isPcm16: isPcm16) { ring.write($0) }
+        lastSeq = slot.seq
+        codec.decodeRaw(bytes: primaryPtr, count: slot.primaryCount, isPcm16: isPcm16) { ring.write($0) }
         _ = decodedCount.incrementAndGet()
     }
 }

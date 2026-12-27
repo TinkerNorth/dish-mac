@@ -14,8 +14,8 @@ protocol PlayInputSink: AnyObject, Sendable {
     func sendText(_ text: String)
     func sendPointerAbs(_ packet: PointerAbsPacket)
     func sendPointerRel(_ packet: PointerRelPacket)
-    func sendScroll(vertical: Int16, horizontal: Int16)
-    func sendMouseButton(down: Bool, button: UInt8)
+    func sendScroll(vertical: Int16, horizontal: Int16, activeButtons: PointerButtonMask)
+    func sendMouseButton(down: Bool, button: UInt8, activeButtons: PointerButtonMask)
     func sendSessionMode(_ mode: ScreenSessionMode)
     func sendClipboardText(_ text: String)
 }
@@ -47,11 +47,11 @@ final class SatellitePlayInputSink: PlayInputSink, Sendable {
         connection.sendPointerRel(packet)
     }
 
-    func sendScroll(vertical: Int16, horizontal: Int16) {
+    func sendScroll(vertical: Int16, horizontal: Int16, activeButtons: PointerButtonMask) {
         connection.sendPointerRel(PointerRelPacket(
             dx: 0,
             dy: 0,
-            buttons: [],
+            buttons: activeButtons,
             flags: 0x04,
             wheelV: vertical,
             wheelH: horizontal,
@@ -59,12 +59,11 @@ final class SatellitePlayInputSink: PlayInputSink, Sendable {
         ))
     }
 
-    func sendMouseButton(down: Bool, button: UInt8) {
-        let mask = PointerButtonMask(rawValue: down ? (1 << max(0, Int(button) - 1)) : 0)
+    func sendMouseButton(down _: Bool, button _: UInt8, activeButtons: PointerButtonMask) {
         connection.sendPointerRel(PointerRelPacket(
             dx: 0,
             dy: 0,
-            buttons: mask,
+            buttons: activeButtons,
             flags: 0x02,
             eventTimeUs: UInt32(truncatingIfNeeded: MediaUdpSocket.monotonicNowUs())
         ))
@@ -119,7 +118,7 @@ final class MoonlightPlayInputSink: PlayInputSink, Sendable {
         }
     }
 
-    func sendScroll(vertical: Int16, horizontal: Int16) {
+    func sendScroll(vertical: Int16, horizontal: Int16, activeButtons _: PointerButtonMask) {
         if vertical != 0 {
             connection.sendControlPlaintext(MoonlightInput.mouseScroll(amount: vertical))
         }
@@ -128,22 +127,39 @@ final class MoonlightPlayInputSink: PlayInputSink, Sendable {
         }
     }
 
-    func sendMouseButton(down: Bool, button: UInt8) {
+    func sendMouseButton(down: Bool, button: UInt8, activeButtons _: PointerButtonMask) {
         connection.sendControlPlaintext(MoonlightInput.mouseButton(down: down, button: button))
     }
 
     func sendSessionMode(_: ScreenSessionMode) {}
 
     func sendClipboardText(_ text: String) {
-        let bytes = Array(text.utf8)
-        var offset = 0
-        while offset < bytes.count {
-            let end = min(bytes.count, offset + MoonlightProtocol.maxUtf8TextBytes)
-            if let slice = String(bytes: bytes[offset ..< end], encoding: .utf8) {
-                connection.sendControlPlaintext(MoonlightInput.utf8Text(slice))
-            }
-            offset = end
+        for chunk in Self.splitUtf8Chunks(text, maxBytes: MoonlightProtocol.maxUtf8TextBytes) {
+            connection.sendControlPlaintext(MoonlightInput.utf8Text(chunk))
         }
+    }
+
+    /// Splits UTF-8 text strictly on Unicode scalar boundaries so multi-byte
+    /// characters (CJK, emoji, accented Latin) are never truncated or dropped.
+    static func splitUtf8Chunks(_ text: String, maxBytes: Int = MoonlightProtocol.maxUtf8TextBytes) -> [String] {
+        guard maxBytes >= 4, !text.isEmpty else { return text.isEmpty ? [] : [text] }
+        var chunks: [String] = []
+        var current = ""
+        var currentBytes = 0
+        for scalar in text.unicodeScalars {
+            let scalarBytes = scalar.utf8.count
+            if currentBytes + scalarBytes > maxBytes, !current.isEmpty {
+                chunks.append(current)
+                current = ""
+                currentBytes = 0
+            }
+            current.unicodeScalars.append(scalar)
+            currentBytes += scalarBytes
+        }
+        if !current.isEmpty {
+            chunks.append(current)
+        }
+        return chunks
     }
 }
 
@@ -363,13 +379,35 @@ final class PlayInputRouter {
 
     func handleMouseButton(button: UInt8, down: Bool) {
         guard let sink else { return }
-        let bit = PointerButtonMask(rawValue: 1 << max(0, Int(button) - 1))
+        let bit = Self.buttonMask(for: button)
         if down {
             activeButtons.insert(bit)
         } else {
             activeButtons.remove(bit)
         }
-        sink.sendMouseButton(down: down, button: button)
+        sink.sendMouseButton(down: down, button: button, activeButtons: activeButtons)
+    }
+
+    private static func buttonMask(for button: UInt8) -> PointerButtonMask {
+        switch button {
+        case 1: .left
+        case 2: .middle
+        case 3: .right
+        case 4: .back
+        case 5: .forward
+        default: []
+        }
+    }
+
+    private static func buttonNumber(for mask: PointerButtonMask) -> UInt8 {
+        switch mask {
+        case .left: 1
+        case .middle: 2
+        case .right: 3
+        case .back: 4
+        case .forward: 5
+        default: 1
+        }
     }
 
     func handleRelativePointer(dx: Int16, dy: Int16) {
@@ -387,7 +425,7 @@ final class PlayInputRouter {
 
     func handleScroll(vertical: Int16, horizontal: Int16) {
         guard let sink, vertical != 0 || horizontal != 0 else { return }
-        sink.sendScroll(vertical: vertical, horizontal: horizontal)
+        sink.sendScroll(vertical: vertical, horizontal: horizontal, activeButtons: activeButtons)
     }
 
     func sendSessionMode(_ mode: ScreenSessionMode) {
@@ -422,8 +460,11 @@ final class PlayInputRouter {
             pressedUsages.removeAll()
         }
         if !activeButtons.isEmpty {
-            for idx in 0 ..< 5 where activeButtons.contains(PointerButtonMask(rawValue: 1 << idx)) {
-                sink.sendMouseButton(down: false, button: UInt8(idx + 1))
+            let ordered: [PointerButtonMask] = [.left, .middle, .right, .back, .forward]
+            for bit in ordered {
+                guard activeButtons.contains(bit) else { continue }
+                activeButtons.remove(bit)
+                sink.sendMouseButton(down: false, button: Self.buttonNumber(for: bit), activeButtons: activeButtons)
             }
             activeButtons = []
         }

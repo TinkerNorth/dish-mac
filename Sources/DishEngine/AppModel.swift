@@ -188,6 +188,9 @@ package final class AppModel {
     @ObservationIgnored var hasWindowAppearanceEvent = false
     @ObservationIgnored var windowMiniaturized = false
     @ObservationIgnored let playInputRouter = PlayInputRouter()
+    @ObservationIgnored var cachedPlaySinkConnectionId: String?
+    @ObservationIgnored var cachedPlaySinkTargetId: ObjectIdentifier?
+    @ObservationIgnored var cachedPlaySink: (any PlayInputSink)?
     @ObservationIgnored var playGamepadChordTask: Task<Void, Never>?
     @ObservationIgnored var wakeTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var systemAsleep = false

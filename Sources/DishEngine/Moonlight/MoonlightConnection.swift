@@ -21,10 +21,17 @@ protocol MoonlightLiveSession: MoonlightPadSending, Sendable {
     var linkReport: String { get }
     func tick()
     func stop()
+    func beginStop()
+    func finishStop()
     func sendControlPlaintext(_ plaintext: Data)
 }
 
 extension MoonlightLiveSession {
+    func beginStop() {
+        stop()
+    }
+
+    func finishStop() {}
     func sendControlPlaintext(_: Data) {}
 }
 
@@ -76,6 +83,11 @@ final class MoonlightConnection: Identifiable {
     private(set) var mediaSession: MoonlightMediaSession?
     private var ticker: DispatchSourceTimer?
     private let tickQueue = ThreadRole.heartbeat.queue(label: "dish.moonlight.tick", qos: .userInteractive)
+    private static let lifecycleQueue = DispatchQueue(
+        label: "dish.moonlight.lifecycle",
+        qos: .userInitiated,
+        autoreleaseFrequency: .workItem
+    )
     private nonisolated let hdrModeSlot = WaitFreeBox<HdrHandlerBox>(nil, name: "moonlight.hdrMode")
     private nonisolated let controlSessionSlot = WaitFreeBox<LiveSessionBox>(nil, name: "moonlight.controlSession")
 
@@ -132,17 +144,24 @@ final class MoonlightConnection: Identifiable {
     }
 
     func attachMediaSession(_ media: MoonlightMediaSession?) {
-        mediaSession?.stop()
+        let oldMedia = mediaSession
         mediaSession = media
+        oldMedia?.requestStop()
+        let oldPinger: MoonlightMediaPinger?
         if let media {
-            pinger?.stop()
+            oldPinger = pinger
             pinger = nil
             setHdrModeHandler { enabled, _ in
                 media.setHdr10(enabled)
             }
-            media.start()
         } else {
+            oldPinger = nil
             setHdrModeHandler(nil)
+        }
+        Self.lifecycleQueue.async {
+            oldMedia?.stop()
+            oldPinger?.stop()
+            media?.start()
         }
     }
 
@@ -171,26 +190,37 @@ final class MoonlightConnection: Identifiable {
         startTicking(session)
     }
 
-    /// The `sendTermination` effect: the session is told it is ending.
+    /// The `sendTermination` effect: the session is told it is ending without blocking `@MainActor`.
     func sendTermination() {
-        session?.stop()
+        guard let current = session else { return }
+        current.beginStop()
+        Self.lifecycleQueue.async {
+            current.finishStop()
+        }
     }
 
     /// The `teardown` effect: the clocks and the pings stopped, the session
-    /// stopped and forgotten, the host-side pad state forgotten. The pads
-    /// stay claimed by their bindings.
+    /// stopped and forgotten, the host-side pad state forgotten. Blocking thread
+    /// joins run off `@MainActor` on `lifecycleQueue`.
     func teardown() {
         ticker?.cancel()
         ticker = nil
-        mediaSession?.stop()
+        let oldMedia = mediaSession
         mediaSession = nil
         setHdrModeHandler(nil)
-        pinger?.stop()
+        let oldPinger = pinger
         pinger = nil
         controlSessionSlot.store(nil)
-        session?.stop()
+        let oldSession = session
         session = nil
         link.clear()
+        oldMedia?.requestStop()
+        oldSession?.beginStop()
+        Self.lifecycleQueue.async {
+            oldMedia?.stop()
+            oldPinger?.stop()
+            oldSession?.finishStop()
+        }
     }
 
     // MARK: - Pads

@@ -319,16 +319,16 @@ extension WifiConnection {
     }
 }
 
-/// Lock-guarded holder for the live client: written on the main actor,
-/// read on the controller callback threads.
+/// Wait-free holder for the live client: written on the main actor,
+/// read lock-free on controller, audio capture, and Play input threads.
 final class ClientRef: Sendable {
-    private let box = LockedBox<SatelliteClient?>(nil, name: "connection.client")
+    private let box = WaitFreeBox<SatelliteClient>(nil, name: "connection.client")
 
     func get() -> SatelliteClient? {
-        box.get()
+        box.withValue { $0 }
     }
 
     func set(_ newValue: SatelliteClient?) {
-        box.set(newValue)
+        box.store(newValue)
     }
 }

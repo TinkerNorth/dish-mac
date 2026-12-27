@@ -310,60 +310,6 @@ package extension AppModel {
         return next
     }
 
-    func syncPlayInputSink() {
-        guard let cid = screen.playWindow.connectionId else {
-            playInputRouter.attach(sink: nil, swapCommandControl: false)
-            return
-        }
-        let swap = store.swapCommandControl(for: cid)
-        if ConnectionHub.isMoonlight(cid), let conn = moonlight.connections[cid] {
-            playInputRouter.attach(sink: MoonlightPlayInputSink(connection: conn), swapCommandControl: swap)
-        } else if let conn = wifi.connections[cid] {
-            playInputRouter.attach(sink: SatellitePlayInputSink(connection: conn), swapCommandControl: swap)
-        } else {
-            playInputRouter.attach(sink: nil, swapCommandControl: swap)
-        }
-    }
-
-    func sendPlayKey(macKeyCode: UInt16, down: Bool, modifiers: HidModifierMask, isRepeat: Bool) {
-        syncPlayInputSink()
-        playInputRouter.handleKey(macKeyCode: macKeyCode, down: down, modifiers: modifiers, isRepeat: isRepeat)
-    }
-
-    func sendPlaySpecialKey(_ chord: SpecialKeyChord) {
-        syncPlayInputSink()
-        playInputRouter.sendSpecialChord(chord)
-    }
-
-    func sendPlayPointerAbs(x: UInt16, y: UInt16) {
-        syncPlayInputSink()
-        playInputRouter.handleAbsolutePointer(x: x, y: y)
-    }
-
-    func sendPlayPointerRel(dx: Int16, dy: Int16) {
-        syncPlayInputSink()
-        playInputRouter.handleRelativePointer(dx: dx, dy: dy)
-    }
-
-    func sendPlayMouseButton(button: UInt8, down: Bool) {
-        syncPlayInputSink()
-        playInputRouter.handleMouseButton(button: button, down: down)
-    }
-
-    func sendPlayScroll(vertical: Int16, horizontal: Int16) {
-        syncPlayInputSink()
-        playInputRouter.handleScroll(vertical: vertical, horizontal: horizontal)
-    }
-
-    func releasePlayKeys() {
-        playInputRouter.releaseAllKeys()
-    }
-
-    func sendPlayClipboardText(_ text: String) {
-        syncPlayInputSink()
-        playInputRouter.sendClipboardText(text)
-    }
-
     func loadAppLibrary(connectionId: String) {
         if ConnectionHub.isMoonlight(connectionId) {
             let apps = (moonlight.hostApps[connectionId] ?? []).map { app in

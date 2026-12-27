@@ -83,8 +83,17 @@ public struct MoonlightVideoPacketHeader: Equatable, Sendable {
     public let fecPercentage: Int
     public let blockIndex: Int
     public let lastBlockIndex: Int
+    /// Byte offset immediately after the 16-byte `NV_VIDEO_PACKET` header.
+    /// Shard 0 keeps its 8-byte frame header intact until after FEC reassembly.
     public let payloadOffset: Int
     public let isParityShard: Bool
+    /// True on shard 0 of data frames carrying the 8-byte per-frame metadata prefix.
+    public let hasFrameHeaderPrefix: Bool
+
+    /// Byte offset of the encoded video bitstream inside this packet.
+    public var bitstreamOffset: Int {
+        hasFrameHeaderPrefix ? (payloadOffset + Self.frameHeaderBytes) : payloadOffset
+    }
 
     /// Parses the 16-byte `NV_VIDEO_PACKET` header at `offset` inside `raw`.
     public static func parse(_ raw: UnsafeRawBufferPointer, offset: Int) -> MoonlightVideoPacketHeader? {
@@ -105,11 +114,12 @@ public struct MoonlightVideoPacketHeader: Equatable, Sendable {
         let effectiveLastBlock = isLastBlockMarker ? max(lastBlockIdx, blockIdx) : lastBlockIdx
 
         let isParity = dataShards > 0 && shardIdx >= dataShards
-        var payloadOffset = offset + byteCount
-        if !isParity, shardIdx == 0, (flags & flagStartOfFrame) != 0, raw.count >= payloadOffset + frameHeaderBytes {
-            // Strip the 8-byte per-frame metadata prefix on shard 0 of data frames.
-            payloadOffset += frameHeaderBytes
-        }
+        let payloadOffset = offset + byteCount
+        let hasFrameHeader = !isParity
+            && blockIdx == 0
+            && shardIdx == 0
+            && (flags & flagStartOfFrame) != 0
+            && raw.count >= payloadOffset + frameHeaderBytes
         return MoonlightVideoPacketHeader(
             streamPacketIndex: streamPktIdx,
             frameIndex: frameIdx,
@@ -120,7 +130,8 @@ public struct MoonlightVideoPacketHeader: Equatable, Sendable {
             blockIndex: blockIdx,
             lastBlockIndex: effectiveLastBlock,
             payloadOffset: payloadOffset,
-            isParityShard: isParity
+            isParityShard: isParity,
+            hasFrameHeaderPrefix: hasFrameHeader
         )
     }
 
@@ -138,16 +149,12 @@ public enum MoonlightVideoCrypto {
 
     /// Decrypts an `SS_ENC_VIDEO` datagram: `[ivSeq u32 LE][ciphertext...][tag 16B]`.
     public static func openVideoDatagram(_ raw: UnsafeRawBufferPointer, key: SymmetricKey) -> Data? {
-        guard raw.count > 4 + tagBytes else { return nil }
+        guard raw.count > 4 + tagBytes, let base = raw.baseAddress else { return nil }
         let seq = readU32LE(raw, 0)
-        var nonceBytes = [UInt8](repeating: 0, count: 12)
-        nonceBytes[0] = UInt8(truncatingIfNeeded: seq)
-        nonceBytes[1] = UInt8(truncatingIfNeeded: seq >> 8)
-        nonceBytes[2] = UInt8(truncatingIfNeeded: seq >> 16)
-        nonceBytes[3] = UInt8(truncatingIfNeeded: seq >> 24)
-        nonceBytes[10] = 0x56 // 'V' video domain separator
-        guard let nonce = try? AES.GCM.Nonce(data: nonceBytes),
-              let base = raw.baseAddress else { return nil }
+        // 12-byte stack nonce: [seq u32 LE][0, 0, 0, 0][0, 0, 'V'(0x56), 0]
+        var nonceWords: (UInt32, UInt32, UInt32) = (seq.littleEndian, 0, UInt32(0x0056_0000).littleEndian)
+        let nonce: AES.GCM.Nonce? = withUnsafeBytes(of: &nonceWords) { try? AES.GCM.Nonce(data: $0) }
+        guard let nonce else { return nil }
         let cipherLen = raw.count - 4 - tagBytes
         let ciphertext = UnsafeRawBufferPointer(start: base.advanced(by: 4), count: cipherLen)
         let tag = UnsafeRawBufferPointer(start: base.advanced(by: 4 + cipherLen), count: tagBytes)
@@ -213,27 +220,25 @@ public enum MoonlightAudioCrypto {
               let srcBase = ciphertext.baseAddress,
               let dstBase = destination.baseAddress else { return nil }
         let ivSeed = UInt32(bitPattern: rikeyId) &+ UInt32(rtpSequence)
-        var iv = [UInt8](repeating: 0, count: kCCBlockSizeAES128)
-        iv[0] = UInt8(truncatingIfNeeded: ivSeed >> 24)
-        iv[1] = UInt8(truncatingIfNeeded: ivSeed >> 16)
-        iv[2] = UInt8(truncatingIfNeeded: ivSeed >> 8)
-        iv[3] = UInt8(truncatingIfNeeded: ivSeed)
+        var ivWords: (UInt32, UInt32, UInt32, UInt32) = (ivSeed.bigEndian, 0, 0, 0)
         var outBytes = 0
         let status: CCCryptorStatus = rikey.withUnsafeBytes { keyRaw in
-            guard let keyBase = keyRaw.baseAddress else { return CCCryptorStatus(kCCParamError) }
-            return CCCrypt(
-                CCOperation(kCCDecrypt),
-                CCAlgorithm(kCCAlgorithmAES),
-                CCOptions(kCCOptionPKCS7Padding),
-                keyBase,
-                kCCKeySizeAES128,
-                &iv,
-                srcBase,
-                ciphertext.count,
-                dstBase,
-                destination.count,
-                &outBytes
-            )
+            withUnsafePointer(to: &ivWords) { ivPtr in
+                guard let keyBase = keyRaw.baseAddress else { return CCCryptorStatus(kCCParamError) }
+                return CCCrypt(
+                    CCOperation(kCCDecrypt),
+                    CCAlgorithm(kCCAlgorithmAES),
+                    CCOptions(kCCOptionPKCS7Padding),
+                    keyBase,
+                    kCCKeySizeAES128,
+                    ivPtr,
+                    srcBase,
+                    ciphertext.count,
+                    dstBase,
+                    destination.count,
+                    &outBytes
+                )
+            }
         }
         guard status == kCCSuccess, outBytes > 0 else { return nil }
         return outBytes
@@ -248,32 +253,30 @@ public enum MoonlightAudioCrypto {
     ) -> Data? {
         guard rikey.count == kCCKeySizeAES128 else { return nil }
         let ivSeed = UInt32(bitPattern: rikeyId) &+ UInt32(rtpSequence)
-        var iv = [UInt8](repeating: 0, count: kCCBlockSizeAES128)
-        iv[0] = UInt8(truncatingIfNeeded: ivSeed >> 24)
-        iv[1] = UInt8(truncatingIfNeeded: ivSeed >> 16)
-        iv[2] = UInt8(truncatingIfNeeded: ivSeed >> 8)
-        iv[3] = UInt8(truncatingIfNeeded: ivSeed)
+        var ivWords: (UInt32, UInt32, UInt32, UInt32) = (ivSeed.bigEndian, 0, 0, 0)
         var out = Data(count: plaintext.count + kCCBlockSizeAES128)
         var outBytes = 0
         let status: CCCryptorStatus = rikey.withUnsafeBytes { keyRaw in
             plaintext.withUnsafeBytes { ptRaw in
                 out.withUnsafeMutableBytes { outRaw in
-                    guard let keyPtr = keyRaw.baseAddress,
-                          let ptPtr = ptRaw.baseAddress,
-                          let outPtr = outRaw.baseAddress else { return CCCryptorStatus(kCCParamError) }
-                    return CCCrypt(
-                        CCOperation(kCCEncrypt),
-                        CCAlgorithm(kCCAlgorithmAES),
-                        CCOptions(kCCOptionPKCS7Padding),
-                        keyPtr,
-                        kCCKeySizeAES128,
-                        &iv,
-                        ptPtr,
-                        plaintext.count,
-                        outPtr,
-                        outRaw.count,
-                        &outBytes
-                    )
+                    withUnsafePointer(to: &ivWords) { ivPtr in
+                        guard let keyPtr = keyRaw.baseAddress,
+                              let ptPtr = ptRaw.baseAddress,
+                              let outPtr = outRaw.baseAddress else { return CCCryptorStatus(kCCParamError) }
+                        return CCCrypt(
+                            CCOperation(kCCEncrypt),
+                            CCAlgorithm(kCCAlgorithmAES),
+                            CCOptions(kCCOptionPKCS7Padding),
+                            keyPtr,
+                            kCCKeySizeAES128,
+                            ivPtr,
+                            ptPtr,
+                            plaintext.count,
+                            outPtr,
+                            outRaw.count,
+                            &outBytes
+                        )
+                    }
                 }
             }
         }
