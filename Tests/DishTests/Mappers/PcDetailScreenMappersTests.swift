@@ -153,4 +153,113 @@ final class PcDetailScreenMappersTests: XCTestCase {
         XCTAssertEqual(screenPictureFiguresText(withoutLatency), "2560 × 1440 · 120 fps")
         XCTAssertNil(screenPictureFiguresText(ScreenMediaTelemetry()))
     }
+
+    func testHostPipelineRowFormatsVirtualDisplayHdr10VirtualSound() throws {
+        var access = grantedAccess
+        access.hostPipeline = HostPipelineCapabilities(
+            strategyConfigured: .auto,
+            strategyActive: .virtualDriverEncode,
+            hdrMode: .auto,
+            hdr10Supported: true,
+            encoderName: "NVIDIA NVENC",
+            softwareEncoder: false,
+            soundStrategyConfigured: .auto,
+            soundStrategyActive: .virtualSink
+        )
+        let screen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: access),
+            remembered: nil,
+            isPlayWindowOpen: false,
+            heldViewerTagHex: nil
+        ))
+        let row = try XCTUnwrap(screen.hostPipeline)
+        XCTAssertEqual(row.label, "Host pipeline")
+        XCTAssertEqual(row.value, "Virtual display · HDR10 · Virtual sound")
+        XCTAssertNil(row.softwareEncodingNote)
+    }
+
+    func testHostPipelineRowFormatsPhysicalMonitorSdrSharedSpeakersAndSoftwareNote() throws {
+        var access = grantedAccess
+        access.hostPipeline = HostPipelineCapabilities(
+            strategyActive: .physicalMirror,
+            hdrMode: .sdr,
+            hdr10Supported: false,
+            softwareEncoder: true,
+            soundStrategyActive: .loopbackShared
+        )
+        let screen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: access),
+            remembered: nil,
+            isPlayWindowOpen: false,
+            heldViewerTagHex: nil
+        ))
+        let row = try XCTUnwrap(screen.hostPipeline)
+        XCTAssertEqual(row.label, "Host pipeline")
+        XCTAssertEqual(row.value, "Physical monitor · SDR · Shared speakers")
+        XCTAssertEqual(row.softwareEncodingNote, "Using software encoding on the PC.")
+    }
+
+    func testHostPipelineRowPrefersLiveStreamTelemetryOverCapabilities() throws {
+        var access = grantedAccess
+        access.hostPipeline = HostPipelineCapabilities(
+            strategyActive: .physicalMirror,
+            hdrMode: .sdr,
+            hdr10Supported: false,
+            softwareEncoder: false,
+            soundStrategyActive: .loopbackShared
+        )
+        let liveOffer = ScreenStreamOffer(
+            id: 7,
+            port: 9880,
+            salt: "00112233445566778899aabbccddeeff",
+            viewerTag: "1e79070dc43a730d",
+            aead: .aes256gcm,
+            video: ScreenVideoStreamSpec(codec: .hevc, width: 2560, height: 1440, fps: 120, hdr: .hdr10, displayMode: .virtualCapture),
+            audio: ScreenAudioStreamSpec(soundStrategy: .virtualSink),
+            telemetry: ScreenStreamTelemetryDto(
+                hdr: .hdr10,
+                displayMode: .virtualCapture,
+                strategyActive: .virtualCapture,
+                soundStrategyActive: .virtualSink,
+                softwareEncoder: true
+            )
+        )
+        let state = ScreenStateResponse(video: .selfDevice, stream: liveOffer)
+        let screen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: access, state: state),
+            remembered: nil,
+            isPlayWindowOpen: true,
+            heldViewerTagHex: "1e79070dc43a730d"
+        ))
+        let row = try XCTUnwrap(screen.hostPipeline)
+        XCTAssertEqual(row.value, "Virtual display · HDR10 · Virtual sound")
+        XCTAssertEqual(row.softwareEncodingNote, "Using software encoding on the PC.")
+    }
+
+    func testHostPipelineRowOmittedForLegacyProtocol6AndSupportsSoftwareOnlyFallback() throws {
+        let legacyScreen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: grantedAccess),
+            remembered: nil,
+            isPlayWindowOpen: false,
+            heldViewerTagHex: nil
+        ))
+        XCTAssertNil(legacyScreen.hostPipeline, "older Protocol 6 Satellite omits Host pipeline cleanly")
+
+        var swOnlyAccess = grantedAccess
+        swOnlyAccess.hostPipeline = HostPipelineCapabilities(softwareEncoder: true)
+        let swOnlyScreen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: swOnlyAccess),
+            remembered: nil,
+            isPlayWindowOpen: false,
+            heldViewerTagHex: nil
+        ))
+        let swRow = try XCTUnwrap(swOnlyScreen.hostPipeline)
+        XCTAssertEqual(swRow.value, "Software encoding")
+        XCTAssertEqual(swRow.softwareEncodingNote, "Using software encoding on the PC.")
+    }
 }

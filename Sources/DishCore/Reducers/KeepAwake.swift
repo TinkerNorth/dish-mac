@@ -57,9 +57,13 @@ public struct KeepAwakePreferences: Equatable, Sendable {
 }
 
 /// Whether input at `lastInputMs` is still inside the window at `nowMs`. A
-/// non-positive timeout never expires, and a clock that steps backwards
-/// reads as activity rather than as an expired window.
+/// negative `lastInputMs` means no input has been observed yet and always reads
+/// as inactive; otherwise a non-positive timeout never expires, and a clock
+/// that steps backwards reads as activity rather than as an expired window.
 public func controllerActive(lastInputMs: Int64, nowMs: Int64, timeoutMs: Int64) -> Bool {
+    if lastInputMs < 0 {
+        return false
+    }
     if timeoutMs <= 0 {
         return true
     }

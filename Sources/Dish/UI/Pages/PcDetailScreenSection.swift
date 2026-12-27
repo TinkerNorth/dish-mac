@@ -53,6 +53,10 @@ struct PcDetailScreenSection: View {
                 Divider().background(DishTheme.outline)
                 soundRow(sound)
             }
+            if let hostPipeline = screen.hostPipeline {
+                Divider().background(DishTheme.outline)
+                hostPipelineRow(hostPipeline)
+            }
             if screen.showsPictureRow {
                 Divider().background(DishTheme.outline)
                 PcDetailPictureLeaf(label: screen.pictureLabel)
@@ -275,8 +279,10 @@ struct PcDetailScreenSection: View {
         }
         .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.tileRadius))
     }
+}
 
-    private func soundRow(_ sound: PcDetailSoundState) -> some View {
+private extension PcDetailScreenSection {
+    func soundRow(_ sound: PcDetailSoundState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             HStack {
                 Text(sound.label)
@@ -311,6 +317,25 @@ struct PcDetailScreenSection: View {
             }
             if !sound.isSupported {
                 Text(sound.unsupportedHint)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+            }
+        }
+    }
+
+    func hostPipelineRow(_ pipeline: PcDetailHostPipelineState) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s2) {
+            HStack {
+                Text(pipeline.label)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.muted)
+                Spacer(minLength: DishSpace.s4)
+                Text(pipeline.value)
+                    .dishFont(.body)
+                    .foregroundColor(DishTheme.onSurface)
+            }
+            if let note = pipeline.softwareEncodingNote {
+                Text(note)
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
             }

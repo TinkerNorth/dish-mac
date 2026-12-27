@@ -8,38 +8,90 @@ import Foundation
 
 public struct ScreenVideoPacket: Equatable, Sendable {
     public var flags: ScreenVideoFlags
+    /// Host capture + GPU convert/wait duration in 10 µs units (0 = unmeasured, 65535 = saturated).
+    public var capture10us: UInt16
     public var frame: UInt32
     public var refFrame: UInt32
     public var frameBytes: UInt32
     public var dataShards: UInt16
     public var parityShards: UInt16
     public var shard: UInt16
+    /// Host encode duration in 10 µs units (0 = unmeasured, 65535 = saturated).
+    public var encode10us: UInt16
     public var sendTimeUs: UInt32
     public var captureAgeUs: UInt32
     public var payload: Data
 
     public init(
         flags: ScreenVideoFlags,
+        capture10us: UInt16 = 0,
         frame: UInt32,
         refFrame: UInt32,
         frameBytes: UInt32,
         dataShards: UInt16,
         parityShards: UInt16,
         shard: UInt16,
+        encode10us: UInt16 = 0,
         sendTimeUs: UInt32,
         captureAgeUs: UInt32,
         payload: Data
     ) {
         self.flags = flags
+        self.capture10us = capture10us
         self.frame = frame
         self.refFrame = refFrame
         self.frameBytes = frameBytes
         self.dataShards = dataShards
         self.parityShards = parityShards
         self.shard = shard
+        self.encode10us = encode10us
         self.sendTimeUs = sendTimeUs
         self.captureAgeUs = captureAgeUs
         self.payload = payload
+    }
+}
+
+public struct ScreenCursorShapeChunk: Equatable, Sendable {
+    public var width: UInt16
+    public var height: UInt16
+    public var chunkIndex: UInt8
+    public var chunkTotal: UInt8
+    public var bytes: Data
+
+    public init(width: UInt16, height: UInt16, chunkIndex: UInt8, chunkTotal: UInt8, bytes: Data) {
+        self.width = width
+        self.height = height
+        self.chunkIndex = chunkIndex
+        self.chunkTotal = chunkTotal
+        self.bytes = bytes
+    }
+}
+
+public struct ScreenCursorPacket: Equatable, Sendable {
+    public var flags: ScreenCursorFlags
+    public var shapeGen: UInt16
+    public var x: Int16
+    public var y: Int16
+    public var hotspotX: UInt16
+    public var hotspotY: UInt16
+    public var shape: ScreenCursorShapeChunk?
+
+    public init(
+        flags: ScreenCursorFlags,
+        shapeGen: UInt16,
+        x: Int16,
+        y: Int16,
+        hotspotX: UInt16,
+        hotspotY: UInt16,
+        shape: ScreenCursorShapeChunk? = nil
+    ) {
+        self.flags = flags
+        self.shapeGen = shapeGen
+        self.x = x
+        self.y = y
+        self.hotspotX = hotspotX
+        self.hotspotY = hotspotY
+        self.shape = shape
     }
 }
 
@@ -211,6 +263,7 @@ public enum ScreenInboundMessage: Equatable, Sendable {
     case pong(ScreenPongPacket)
     case idle(ScreenIdlePacket)
     case end(ScreenEndPacket)
+    case cursor(ScreenCursorPacket)
 }
 
 /// Pure encoders and decoders for the protocol-6 media lane.
@@ -302,17 +355,43 @@ public enum ScreenWire {
         var out = Data(capacity: ScreenMediaConstants.videoHeaderBytes + packet.payload.count)
         out.append(ScreenMessageKind.video.rawValue)
         out.append(packet.flags.rawValue)
-        out.append(contentsOf: [0, 0])
+        appendU16BE(&out, packet.capture10us)
         appendU32BE(&out, packet.frame)
         appendU32BE(&out, packet.refFrame)
         appendU32BE(&out, packet.frameBytes)
         appendU16BE(&out, packet.dataShards)
         appendU16BE(&out, packet.parityShards)
         appendU16BE(&out, packet.shard)
-        out.append(contentsOf: [0, 0])
+        appendU16BE(&out, packet.encode10us)
         appendU32BE(&out, packet.sendTimeUs)
         appendU32BE(&out, packet.captureAgeUs)
         out.append(packet.payload)
+        return out
+    }
+
+    public static func encodeCursor(_ packet: ScreenCursorPacket) -> Data {
+        var flags = packet.flags
+        let shapeBytes = packet.shape.map { ScreenMediaConstants.cursorShapeHeaderBytes + $0.bytes.count } ?? 0
+        if packet.shape != nil {
+            flags.insert(.hasShape)
+        } else {
+            flags.remove(.hasShape)
+        }
+        var out = Data(capacity: ScreenMediaConstants.cursorHeaderBytes + shapeBytes)
+        out.append(ScreenMessageKind.cursor.rawValue)
+        out.append(flags.rawValue)
+        appendU16BE(&out, packet.shapeGen)
+        appendU16BE(&out, UInt16(bitPattern: packet.x))
+        appendU16BE(&out, UInt16(bitPattern: packet.y))
+        appendU16BE(&out, packet.hotspotX)
+        appendU16BE(&out, packet.hotspotY)
+        if let shape = packet.shape {
+            appendU16BE(&out, shape.width)
+            appendU16BE(&out, shape.height)
+            out.append(shape.chunkIndex)
+            out.append(shape.chunkTotal)
+            out.append(shape.bytes)
+        }
         return out
     }
 

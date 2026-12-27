@@ -24,7 +24,7 @@ protocol MoonlightPadSending: AnyObject {
 extension MoonlightControlSession: MoonlightPadSending {}
 
 final class MoonlightPadLink: @unchecked Sendable {
-    private var lock = TrackedLock(os_unfair_lock_s(), "moonlight.padLink")
+    private let lock = TrackedLock(os_unfair_lock_s(), "moonlight.padLink")
     private var table = MoonlightPadTable()
     private var sender: MoonlightPadSending?
     private var sentByNumber = [Int](repeating: 0, count: MoonlightProtocol.maxPads)

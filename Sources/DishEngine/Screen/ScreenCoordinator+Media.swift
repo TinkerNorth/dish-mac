@@ -172,7 +172,7 @@ extension ScreenCoordinator {
         activeMediaConnectionId = id
         onSessionCreated?(id, latestOffer.id)
         displayWake.setReceivingPicture(latestOffer.video != nil)
-        session.start()
+        session.startAsync()
         if latestOffer.video != nil, !playWindow.isOpen {
             playWindow.isOpen = true
             playWindowOpenConnectionId = id

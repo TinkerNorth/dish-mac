@@ -138,7 +138,7 @@ final class TrackedLockStatsTests: XCTestCase {
 
 /// An unfair lock any thread can take, as its owner would.
 private final class NamedLock: @unchecked Sendable {
-    private var lock: TrackedLock<os_unfair_lock_s>
+    private let lock: TrackedLock
 
     init(_ name: StaticString) {
         lock = TrackedLock(os_unfair_lock_s(), name)
@@ -162,7 +162,7 @@ private final class NamedLock: @unchecked Sendable {
 
 /// An `NSLock` any thread can take, as its owner would.
 private final class NamedMutex: @unchecked Sendable {
-    private var lock: TrackedLock<NSLock>
+    private let lock: TrackedLock
 
     init(_ name: StaticString) {
         lock = TrackedLock(NSLock(), name)

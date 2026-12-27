@@ -151,7 +151,7 @@ final class SatelliteClient: @unchecked Sendable {
     /// One-way latency estimate off the heartbeat round trip (gap G13). The
     /// heartbeat timer arms the ping clock and the main actor reads it, under
     /// the lock; the receive loop only leaves each ack's arrival time.
-    private var latencyLock = TrackedLock(NSLock(), "satellite.latency")
+    private let latencyLock = TrackedLock(NSLock(), "satellite.latency")
     private var latencyWindow = LatencyWindow()
     /// An ack's arrival time the window has not paired yet, zero while none:
     /// left by the receive loop, taken by whoever next holds `latencyLock`.

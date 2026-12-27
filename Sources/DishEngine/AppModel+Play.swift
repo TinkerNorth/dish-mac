@@ -187,8 +187,13 @@ package extension AppModel {
         screen.nowPlayingTitleProvider = titleProvider
     }
 
-    func setScreenDisplayMetricsProvider(_ provider: @escaping () -> (width: Int, height: Int, refreshHz: Int)) {
+    func setScreenDisplayMetricsProvider(_ provider: @escaping () -> ScreenDisplayMetrics) {
         screen.displayMetricsProvider = provider
+    }
+
+    /// Lock-free per-stage telemetry snapshot for the active Protocol 6 screen stream (D-95).
+    func screenTelemetrySnapshot() -> ScreenTelemetrySnapshot {
+        screen.perStageTelemetrySnapshot()
     }
 
     // MARK: - Private helpers

@@ -156,6 +156,20 @@ final class PlayWindowMappersTests: XCTestCase {
         XCTAssertEqual(info[MPMediaItemPropertyArtist] as? String, "Dish")
     }
 
+    @MainActor
+    func testPlayWindowControllerCoalescesMouseMovedIntoSingleTimer() {
+        let controller = PlayWindowController()
+        defer { controller.cancelAutoHide() }
+        controller.handleMouseMoved()
+        let firstTimer = controller.activeHideTimerIdentity
+        XCTAssertNotNil(firstTimer)
+        for _ in 0 ..< 100 {
+            controller.handleMouseMoved()
+        }
+        XCTAssertEqual(controller.activeHideTimerIdentity, firstTimer)
+        XCTAssertTrue(controller.pillVisible)
+    }
+
     func testPlayWindowDefaultSizeClampsTo85PercentPreserving16By9AndFloor() {
         // Large display: stays at exact 1280 × 720.
         XCTAssertEqual(

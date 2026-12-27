@@ -217,17 +217,46 @@ public struct ScreenVideoStreamSpec: Equatable, Hashable, Sendable {
     public var width: Int
     public var height: Int
     public var fps: Int
+    public var hdr: ScreenDynamicRange?
+    public var bitDepth: Int?
+    public var colorSpace: ScreenColorSpace?
+    public var displayMode: ScreenDisplayStrategy?
+    public var virtualRefreshHz: Int?
+    public var cursorChannel: Bool?
 
-    public init(codec: ScreenVideoCodec, width: Int, height: Int, fps: Int) {
+    public init(
+        codec: ScreenVideoCodec,
+        width: Int,
+        height: Int,
+        fps: Int,
+        hdr: ScreenDynamicRange? = nil,
+        bitDepth: Int? = nil,
+        colorSpace: ScreenColorSpace? = nil,
+        displayMode: ScreenDisplayStrategy? = nil,
+        virtualRefreshHz: Int? = nil,
+        cursorChannel: Bool? = nil
+    ) {
         self.codec = codec
         self.width = width
         self.height = height
         self.fps = fps
+        self.hdr = hdr
+        self.bitDepth = bitDepth
+        self.colorSpace = colorSpace
+        self.displayMode = displayMode
+        self.virtualRefreshHz = virtualRefreshHz
+        self.cursorChannel = cursorChannel
+    }
+
+    public var isHdr10: Bool {
+        hdr == .hdr10 || bitDepth == 10 || colorSpace == .bt2020pq
     }
 }
 
 extension ScreenVideoStreamSpec: Decodable {
-    private enum CodingKeys: String, CodingKey { case codec, width, height, fps }
+    private enum CodingKeys: String, CodingKey {
+        case codec, width, height, fps, hdr, bitDepth, colorSpace, displayMode, virtualRefreshHz, cursorChannel
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -239,6 +268,12 @@ extension ScreenVideoStreamSpec: Decodable {
         width = try container.decodeIfPresent(Int.self, forKey: .width) ?? 0
         height = try container.decodeIfPresent(Int.self, forKey: .height) ?? 0
         fps = try container.decodeIfPresent(Int.self, forKey: .fps) ?? 0
+        hdr = try container.decodeIfPresent(ScreenDynamicRange.self, forKey: .hdr)
+        bitDepth = try container.decodeIfPresent(Int.self, forKey: .bitDepth)
+        colorSpace = try container.decodeIfPresent(ScreenColorSpace.self, forKey: .colorSpace)
+        displayMode = try container.decodeIfPresent(ScreenDisplayStrategy.self, forKey: .displayMode)
+        virtualRefreshHz = try container.decodeIfPresent(Int.self, forKey: .virtualRefreshHz)
+        cursorChannel = try container.decodeIfPresent(Bool.self, forKey: .cursorChannel)
     }
 }
 
@@ -247,17 +282,31 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
     public var channels: Int
     public var sampleRate: Int
     public var frameUs: Int
+    public var soundStrategy: ScreenSoundStrategy?
 
     public init(
         codec: String = "opus",
         channels: Int = ScreenMediaConstants.audioChannels,
         sampleRate: Int = ScreenMediaConstants.audioSampleRate,
-        frameUs: Int = ScreenMediaConstants.audioFrameUs
+        frameUs: Int = ScreenMediaConstants.audioFrameUs,
+        soundStrategy: ScreenSoundStrategy? = nil
     ) {
         self.codec = codec
         self.channels = channels
         self.sampleRate = sampleRate
         self.frameUs = frameUs
+        self.soundStrategy = soundStrategy
+    }
+
+    private enum CodingKeys: String, CodingKey { case codec, channels, sampleRate, frameUs, soundStrategy }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        codec = try container.decodeIfPresent(String.self, forKey: .codec) ?? "opus"
+        channels = try container.decodeIfPresent(Int.self, forKey: .channels) ?? ScreenMediaConstants.audioChannels
+        sampleRate = try container.decodeIfPresent(Int.self, forKey: .sampleRate) ?? ScreenMediaConstants.audioSampleRate
+        frameUs = try container.decodeIfPresent(Int.self, forKey: .frameUs) ?? ScreenMediaConstants.audioFrameUs
+        soundStrategy = try container.decodeIfPresent(ScreenSoundStrategy.self, forKey: .soundStrategy)
     }
 }
 
@@ -271,6 +320,7 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
     public var audio: ScreenAudioStreamSpec?
     public var reportEveryFrames: Int
     public var maxFrameBytes: Int
+    public var telemetry: ScreenStreamTelemetryDto?
 
     public init(
         id: UInt32,
@@ -281,7 +331,8 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
         video: ScreenVideoStreamSpec? = nil,
         audio: ScreenAudioStreamSpec? = nil,
         reportEveryFrames: Int = 1,
-        maxFrameBytes: Int = ScreenMediaConstants.maxFrameBytes
+        maxFrameBytes: Int = ScreenMediaConstants.maxFrameBytes,
+        telemetry: ScreenStreamTelemetryDto? = nil
     ) {
         self.id = id
         self.port = port
@@ -292,12 +343,13 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
         self.audio = audio
         self.reportEveryFrames = reportEveryFrames
         self.maxFrameBytes = maxFrameBytes
+        self.telemetry = telemetry
     }
 }
 
 extension ScreenStreamOffer: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, port, salt, viewerTag, aead, video, audio, reportEveryFrames, maxFrameBytes
+        case id, port, salt, viewerTag, aead, video, audio, reportEveryFrames, maxFrameBytes, telemetry
     }
 
     public init(from decoder: Decoder) throws {
@@ -314,6 +366,7 @@ extension ScreenStreamOffer: Decodable {
         let maxBytes = (try? container.decodeIfPresent(Int.self, forKey: .maxFrameBytes))
             ?? ScreenMediaConstants.maxFrameBytes
         maxFrameBytes = min(max(maxBytes, 1), ScreenMediaConstants.maxFrameBytes)
+        telemetry = try? container.decodeIfPresent(ScreenStreamTelemetryDto.self, forKey: .telemetry)
     }
 }
 

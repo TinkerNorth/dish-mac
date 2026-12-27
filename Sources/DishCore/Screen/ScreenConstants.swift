@@ -20,6 +20,8 @@ public enum ScreenMediaConstants {
     public static let probeTokenBytes = 8
     public static let videoHeaderBytes = 32
     public static let audioHeaderBytes = 16
+    public static let cursorHeaderBytes = 12
+    public static let cursorShapeHeaderBytes = 6
     public static let videoOverheadBytes = clearHeaderBytes + videoHeaderBytes + authTagBytes
 
     public static let initialDatagramPayloadBytes = 1200
@@ -70,6 +72,7 @@ public enum ScreenMessageKind: UInt8, Sendable, Equatable {
     case pong = 0x04
     case idle = 0x05
     case end = 0x06
+    case cursor = 0x07
     case ping = 0x81
     case report = 0x82
     case probeAck = 0x83
@@ -85,6 +88,19 @@ public struct ScreenVideoFlags: OptionSet, Sendable, Equatable, Hashable {
 
     public static let keyframe = ScreenVideoFlags(rawValue: 0x01)
     public static let repair = ScreenVideoFlags(rawValue: 0x02)
+    public static let hdr10 = ScreenVideoFlags(rawValue: 0x04)
+}
+
+/// Flags on optional downlink `CURSOR` (`0x07`) packets.
+public struct ScreenCursorFlags: OptionSet, Sendable, Equatable, Hashable {
+    public let rawValue: UInt8
+
+    public init(rawValue: UInt8) {
+        self.rawValue = rawValue
+    }
+
+    public static let visible = ScreenCursorFlags(rawValue: 0x01)
+    public static let hasShape = ScreenCursorFlags(rawValue: 0x02)
 }
 
 /// Flags on `AUDIO` (`0x02`) packets.

@@ -143,11 +143,17 @@ final class MediaUdpSocket: @unchecked Sendable {
         }
     }
 
-    /// Stop only the receive loop while keeping the bound port open for reuse.
-    func stopLoop() {
+    /// Non-blocking stop request: clears the run flag and wakes `poll()` immediately
+    /// without waiting for the loop thread to exit.
+    func requestStop() {
         if running.getAndSet(false) {
             wake()
         }
+    }
+
+    /// Stop only the receive loop while keeping the bound port open for reuse.
+    func stopLoop() {
+        requestStop()
         if DispatchQueue.getSpecific(key: queueKey) == nil {
             _ = stopped.wait(timeout: .now() + 1.0)
             drainWakePipe()
@@ -187,21 +193,24 @@ final class MediaUdpSocket: @unchecked Sendable {
 
     private func runLoop() {
         while running.get() {
-            let fd = Int32(truncatingIfNeeded: fdWord.load())
-            guard fd >= 0 else { break }
-            let timeoutMs = delegate?.mediaSocketPollTimeoutMs() ?? Self.defaultPollIntervalMs
-            let ready = pollOnce(socketFd: fd, timeoutMs: timeoutMs)
-            if ready < 0 {
-                if errno == EINTR {
-                    continue
+            let shouldContinue = autoreleasepool { () -> Bool in
+                let fd = Int32(truncatingIfNeeded: fdWord.load())
+                guard fd >= 0 else { return false }
+                let timeoutMs = delegate?.mediaSocketPollTimeoutMs() ?? Self.defaultPollIntervalMs
+                let ready = pollOnce(socketFd: fd, timeoutMs: timeoutMs)
+                if ready < 0 {
+                    return errno == EINTR
                 }
+                if ready > 0 {
+                    drainSocket(fd)
+                }
+                guard running.get() else { return false }
+                delegate?.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
+                return true
+            }
+            if !shouldContinue {
                 break
             }
-            if ready > 0 {
-                drainSocket(fd)
-            }
-            guard running.get() else { break }
-            delegate?.mediaSocketDidTick(nowUs: Self.monotonicNowUs())
         }
     }
 

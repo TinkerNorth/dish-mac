@@ -47,9 +47,13 @@ final class GamepadInputProcessor: Sendable {
     static let motionRateLimitHz: UInt64 = 250
     static let motionMinIntervalNs: UInt64 = 1_000_000_000 / motionRateLimitHz
 
+    /// Sentinel stored in `lastInputMs` until the first report leaves, so a
+    /// freshly booted host (`uptimeMs() < idleTimeoutMs`) reads as inactive.
+    static let noInputMs = -1
+
     /// When the last report left, on the uptime clock; the keep-awake window
     /// reads it.
-    let lastInputMs = AtomicInt(0)
+    let lastInputMs = AtomicInt(noInputMs)
     /// Every report handed to a sink, for the telemetry's sends.
     let sent = AtomicCounter()
 
