@@ -20,6 +20,8 @@ struct MoonlightHttpReply: Equatable, Sendable {
     var rawBody: Data
     /// Lowercased response headers (e.g., `etag`, `content-type`).
     var headers: [String: String]
+    /// Non-nil when the response was rejected due to framing or payload size limits.
+    var framingError: MoonlightHttpFraming.FramingError?
 
     var body: String {
         String(bytes: rawBody, encoding: .utf8) ?? ""
@@ -29,19 +31,33 @@ struct MoonlightHttpReply: Equatable, Sendable {
         headers["etag"]
     }
 
-    init(status: Int, body: String, headers: [String: String] = [:]) {
+    init(
+        status: Int,
+        body: String,
+        headers: [String: String] = [:],
+        framingError: MoonlightHttpFraming.FramingError? = nil
+    ) {
         self.status = status
         rawBody = Data(body.utf8)
         self.headers = headers
+        self.framingError = framingError
     }
 
-    init(status: Int, rawBody: Data, headers: [String: String] = [:]) {
+    init(
+        status: Int,
+        rawBody: Data,
+        headers: [String: String] = [:],
+        framingError: MoonlightHttpFraming.FramingError? = nil
+    ) {
         self.status = status
         self.rawBody = rawBody
         self.headers = headers
+        self.framingError = framingError
     }
 
     static let unreachable = MoonlightHttpReply(status: 0, rawBody: Data())
+    static let payloadTooLarge = MoonlightHttpReply(status: 0, rawBody: Data(), framingError: .payloadTooLarge)
+    static let malformed = MoonlightHttpReply(status: 0, rawBody: Data(), framingError: .malformed)
 
     var unreachable: Bool {
         status == 0
@@ -52,7 +68,7 @@ struct MoonlightHttpReply: Equatable, Sendable {
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.status == rhs.status && lhs.rawBody == rhs.rawBody
+        lhs.status == rhs.status && lhs.rawBody == rhs.rawBody && lhs.framingError == rhs.framingError
     }
 }
 
@@ -173,6 +189,10 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             if let data {
+                if buffer.count + data.count > MoonlightHttpFraming.maxTotalBufferBytes {
+                    complete(.payloadTooLarge)
+                    return
+                }
                 buffer.append(data)
             }
             if error != nil {
@@ -195,14 +215,22 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
     private func reply(closed: Bool) -> MoonlightHttpReply? {
         if head == nil {
             guard let parsed = MoonlightHttpFraming.parseHead(buffer) else {
-                return MoonlightHttpFraming.headOverflowed(buffer) ? .unreachable : nil
+                return MoonlightHttpFraming.headOverflowed(buffer) ? .payloadTooLarge : nil
             }
             head = parsed
         }
         guard let head else { return nil }
-        let framed = MoonlightHttpFraming.body(MoonlightHttpFraming.framing(head), from: buffer.dropFirst(head.bodyStart), closed: closed)
-        guard framed.complete else { return nil }
-        return MoonlightHttpReply(status: head.status, rawBody: framed.body, headers: head.headers)
+        let framing = MoonlightHttpFraming.framing(head)
+        switch MoonlightHttpFraming.bodyResult(framing, from: buffer.dropFirst(head.bodyStart), closed: closed) {
+        case .incomplete:
+            return nil
+        case let .complete(body):
+            return MoonlightHttpReply(status: head.status, rawBody: body, headers: head.headers)
+        case .failed(.payloadTooLarge):
+            return .payloadTooLarge
+        case .failed(.malformed):
+            return .malformed
+        }
     }
 
     private func complete(_ reply: MoonlightHttpReply) {

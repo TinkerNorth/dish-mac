@@ -154,7 +154,7 @@ struct PictureRenderCore {
             ? CGSize(width: desiredMetrics.widthPx, height: desiredMetrics.heightPx)
             : layer.drawableSize
         let targetScale = desiredMetrics.backingScale > 0 ? desiredMetrics.backingScale : layer.contentsScale
-        let hdrMetaChanged = desiredMode == .hdr10Passthrough && hdrMetadataGen != appliedHdrMetadataGen
+        let hdrMetaChanged = desiredMode == .hdr10Passthrough && hdrMetadataGen >= 0 && hdrMetadataGen != appliedHdrMetadataGen
         let layerChanged = desiredMode != activeSurfaceMode
             || desiredSync != activeDisplaySync
             || hdrMetaChanged

@@ -25,6 +25,7 @@ struct DishApp: App {
     private let systemNotifications = SystemNotificationService()
     private let dockBadge = DockBadgeController()
     private let swipeBack = SwipeBackMonitor()
+    private let displayMetricsMonitor = DisplayMetricsMonitor()
     private let deepLinkHydration = DeepLinkHydrationBox()
     private let artworkCache = AppArtworkCache()
     private let intentContext: DishIntentContext
@@ -149,15 +150,8 @@ struct DishApp: App {
         model.setScreenDisplayMetricsProvider { [weak playWindow] in
             currentDisplayMetrics(for: playWindow?.window)
         }
-        model.updateDisplayMetrics(currentDisplayMetrics(for: playWindow.window))
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak model, weak playWindow] _ in
-            Task { @MainActor in
-                model?.updateDisplayMetrics(currentDisplayMetrics(for: playWindow?.window))
-            }
+        displayMetricsMonitor.install { [weak model, weak playWindow] in
+            model?.updateDisplayMetrics(currentDisplayMetrics(for: playWindow?.window))
         }
         model.setRemoteClipboardHandler { _, text in
             PlayClipboardBridge.writeRemoteText(text)

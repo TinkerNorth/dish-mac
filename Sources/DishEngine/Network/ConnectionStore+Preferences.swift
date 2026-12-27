@@ -15,7 +15,9 @@ extension ConnectionStore {
     private enum DefaultsName {
         static let macAddresses = "dish_pc_mac_addresses_v1"
         static let preferredProtocols = "dish_pc_preferred_protocols_v1"
-        static let pcQuickSettings = "dish_pc_quick_settings_v1"
+        static let pcQuickSettingsLegacy = "dish_pc_quick_settings_v1"
+        static let pcStreamOverridesV2 = "dish_pc_stream_overrides_v2"
+        static let pcStreamOverridesMigrated = "dish_pc_stream_overrides_v2_migrated"
         static let appQuickSettings = "dish_app_quick_settings_v1"
         static let clipboardSync = "dish_pc_clipboard_sync_v1"
         static let swapCmdCtrl = "dish_pc_swap_cmd_ctrl_v1"
@@ -66,7 +68,9 @@ extension ConnectionStore {
         } else {
             map[connectionId] = override
         }
-        writeOverrideMap(map, named: DefaultsName.pcQuickSettings)
+        writeOverrideMap(map, named: DefaultsName.pcStreamOverridesV2)
+        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
+        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
     }
 
     /// Backwards-compatible resolved Per-PC quick settings against default Auto globals.
@@ -147,34 +151,47 @@ extension ConnectionStore {
         defaults.set(map, forKey: name)
     }
 
-    /// Reads sparse overrides, seamlessly migrating pre-D-103 full `StreamQuickSettings` blobs
-    /// where untouched defaults were explicitly encoded as `"auto"` / `0` / `"balanced"`.
+    /// Reads versioned D-103 sparse Per-PC overrides (`v2`), running a one-time migration
+    /// from legacy pre-D-103 full `StreamQuickSettings` blobs (`v1`) so valid sparse overrides
+    /// are never heuristically stripped on subsequent reloads.
     private func readPcOverrideMap() -> [String: StreamSettingsOverride] {
-        guard let data = defaults.data(forKey: DefaultsName.pcQuickSettings) else { return [:] }
-        if let rawDict = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] {
-            var out: [String: StreamSettingsOverride] = [:]
-            for (pcId, entry) in rawDict {
-                guard let entryData = try? JSONSerialization.data(withJSONObject: entry) else { continue }
-                let isLegacyFull = entry["resolution"] != nil
-                    && entry["refresh"] != nil
-                    && entry["maxBitrateKbps"] != nil
-                    && entry["hdr"] != nil
-                    && entry["pacingMode"] != nil
-                    && entry["codec"] != nil
-                    && entry["soundFormat"] != nil
-                    && entry["color"] == nil
-                if isLegacyFull, let legacy = try? JSONDecoder().decode(StreamQuickSettings.self, from: entryData) {
-                    let migrated = StreamSettingsOverride.fromLegacy(legacy)
-                    if !migrated.isEmpty {
-                        out[pcId] = migrated
-                    }
-                } else if let sparse = try? JSONDecoder().decode(StreamSettingsOverride.self, from: entryData), !sparse.isEmpty {
-                    out[pcId] = sparse
-                }
+        if defaults.bool(forKey: DefaultsName.pcStreamOverridesMigrated)
+            || defaults.data(forKey: DefaultsName.pcStreamOverridesV2) != nil
+        {
+            guard let data = defaults.data(forKey: DefaultsName.pcStreamOverridesV2),
+                  let decoded = try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data) else
+            {
+                return [:]
             }
-            return out
+            return decoded
         }
-        return (try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data)) ?? [:]
+        guard let legacyData = defaults.data(forKey: DefaultsName.pcQuickSettingsLegacy) else {
+            return [:]
+        }
+        let migrated = migrateLegacyPcSettings(from: legacyData)
+        writeOverrideMap(migrated, named: DefaultsName.pcStreamOverridesV2)
+        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
+        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+        return migrated
+    }
+
+    private func migrateLegacyPcSettings(from data: Data) -> [String: StreamSettingsOverride] {
+        guard let rawDict = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else {
+            return (try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data)) ?? [:]
+        }
+        var out: [String: StreamSettingsOverride] = [:]
+        for (pcId, entry) in rawDict {
+            guard let entryData = try? JSONSerialization.data(withJSONObject: entry) else { continue }
+            if let legacy = try? JSONDecoder().decode(StreamQuickSettings.self, from: entryData) {
+                let converted = StreamSettingsOverride.fromLegacy(legacy)
+                if !converted.isEmpty {
+                    out[pcId] = converted
+                }
+            } else if let sparse = try? JSONDecoder().decode(StreamSettingsOverride.self, from: entryData), !sparse.isEmpty {
+                out[pcId] = sparse
+            }
+        }
+        return out
     }
 
     private func readAppOverrideMap() -> [String: StreamSettingsOverride] {

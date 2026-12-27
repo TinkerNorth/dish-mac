@@ -13,6 +13,7 @@ import Foundation
 /// One active Moonlight RTP video + audio stream wired into `ScreenFrameMailbox`.
 final class MoonlightMediaSession: Sendable {
     let hostId: String
+    let frameMailbox: ScreenFrameMailbox
     let videoReceiver: MoonlightVideoReceiver?
     let audioReceiver: MoonlightAudioReceiver?
     let telemetryStore = ScreenTelemetryStore()
@@ -29,6 +30,7 @@ final class MoonlightMediaSession: Sendable {
         onAudioOutputLost: @escaping @Sendable () -> Void = {}
     ) {
         self.hostId = hostId
+        self.frameMailbox = frameMailbox
         let videoKey = (config.encryptionFlags & MoonlightEncryptionFlags.video) != 0 ? SymmetricKey(data: rikey) : nil
         if let videoPort = ports.videoPort {
             videoReceiver = MoonlightVideoReceiver(
@@ -84,6 +86,10 @@ final class MoonlightMediaSession: Sendable {
     func stop() {
         videoReceiver?.stop()
         audioReceiver?.stop()
+    }
+
+    func clearFrameMailbox() {
+        frameMailbox.clear()
     }
 
     func setHdr10(_ enabled: Bool, metadata: MoonlightHdrMetadata? = nil) {

@@ -110,6 +110,30 @@ final class DishAppTests: XCTestCase {
         XCTAssertEqual(reconnected, ["pc1"])
         XCTAssertEqual([stopped, toggledMic, showed, scanned], [1, 1, 1, 1])
     }
+
+    func testDisplayMetricsMonitorInstallsIdempotentlyWithoutLeakingObservers() async {
+        let center = NotificationCenter()
+        let monitor = DisplayMetricsMonitor()
+        defer { monitor.stop() }
+        var updates = 0
+        for _ in 0 ..< 5 {
+            monitor.install(center: center) {
+                updates += 1
+            }
+        }
+        XCTAssertEqual(updates, 5, "Each install refreshes metrics once immediately")
+        XCTAssertTrue(monitor.isObserving)
+
+        center.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(updates, 6, "Re-installing must not register duplicate NotificationCenter observers")
+
+        monitor.stop()
+        XCTAssertFalse(monitor.isObserving)
+        center.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(updates, 6, "Stopping removes the observer cleanly")
+    }
 }
 
 /// Counts the announcements instead of posting them.

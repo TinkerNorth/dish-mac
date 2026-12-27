@@ -253,7 +253,7 @@ package final class ScreenCoordinator {
     @ObservationIgnored let nowPlaying: any ScreenNowPlayingGateway
     @ObservationIgnored var nowPlayingTitleProvider: () -> String
     @ObservationIgnored var displayMetricsProvider: () -> ScreenDisplayMetrics
-    @ObservationIgnored let audioPlayerFactory: @Sendable () -> ScreenAudioPlayer
+    @ObservationIgnored let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
     @ObservationIgnored var onSoundEndedToast: ((SoundEndedMessage) -> Void)?
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
     @ObservationIgnored var onClosePlayWindow: (() -> Void)?
@@ -310,7 +310,7 @@ package final class ScreenCoordinator {
         nowPlaying: any ScreenNowPlayingGateway = NoopScreenNowPlayingGateway(),
         nowPlayingTitleProvider: @escaping () -> String = { "PC sound" },
         displayMetricsProvider: @escaping () -> ScreenDisplayMetrics = { ScreenDisplayMetrics() },
-        audioPlayerFactory: @escaping @Sendable () -> ScreenAudioPlayer = { ScreenAudioPlayer() }
+        audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil
     ) {
         self.wifi = wifi
         self.displayWake = displayWake

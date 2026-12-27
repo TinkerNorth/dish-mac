@@ -189,12 +189,24 @@ final class ScreenTelemetryAndWireTests: XCTestCase {
             cursor: false
         )
         let hdrJson = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(hdrDescriptor)) as? [String: Any])
+        XCTAssertEqual(hdrJson["liveCodecSwitch"] as? Bool, true)
         let videoArr = try XCTUnwrap(hdrJson["video"] as? [[String: Any]])
         XCTAssertEqual(videoArr[0]["hdr10"] as? Bool, true)
         XCTAssertEqual(videoArr[1]["hdr10"] as? Bool, false)
         let displayObj = try XCTUnwrap(hdrJson["display"] as? [String: Any])
         XCTAssertEqual(displayObj["hdr10"] as? Bool, true)
         XCTAssertEqual(displayObj["maxLuminanceNits"] as? Int, 1000)
+
+        let noLiveSwitch = ScreenViewerDescriptor(
+            port: 50734,
+            salt: "00112233445566778899aabbccddeeff",
+            video: [],
+            display: ScreenViewerDisplay(width: 1920, height: 1080, refreshHz: 60),
+            aead: [.aes256gcm],
+            liveCodecSwitch: false
+        )
+        let noSwitchJson = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(noLiveSwitch)) as? [String: Any])
+        XCTAssertEqual(noSwitchJson["liveCodecSwitch"] as? Bool, false)
 
         let sdrDisplay = ScreenViewerDisplay(width: 1920, height: 1080, refreshHz: 60, hdr10: false, maxLuminanceNits: nil)
         let sdrObj = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(sdrDisplay)) as? [String: Any])

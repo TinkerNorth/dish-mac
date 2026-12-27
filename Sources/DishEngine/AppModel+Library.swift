@@ -96,10 +96,11 @@ package extension AppModel {
         }
         let codecs = pipeline.codecs
         let hasCodecList = !codecs.isEmpty
+        let hostSupportsPyroWave = pipeline.pyrowave || (hasCodecList && codecs.contains(.pyrowave))
         return StreamHostCapabilityGate(
             supportsAv1: hasCodecList ? codecs.contains(.av1) : true,
             supportsHevc: hasCodecList ? codecs.contains(.hevc) : true,
-            supportsPyroWave: pipeline.pyrowave || (hasCodecList && codecs.contains(.pyrowave)),
+            supportsPyroWave: HostAdapterCapabilities.supportsPyroWaveDecoder && hostSupportsPyroWave,
             supportsChroma444: pipeline.chroma444,
             supportsHdr10: pipeline.hdr10Supported ?? true,
             supportsVirtualDisplay: pipeline.driverInstalled ?? (pipeline.strategyActive != .physicalMirror),

@@ -47,31 +47,46 @@ extension EnvironmentValues {
 }
 
 /// Dedicated actor managing authenticated LAN game artwork with in-memory `NSCache`,
-/// `Caches/AppArt/` ETag disk persistence, request deduplication, and off-main
+/// `Caches/AppArt/` ETag disk persistence, source-level request deduplication,
+/// bounded nil-ETag TTL, strict image magic-byte validation, and off-main
 /// `CGImageSourceCreateThumbnailAtIndex` Retina downsampling (zero `@MainActor` decode).
 actor AppArtworkCache {
 
     static let defaultMaxMemoryBytes = 64 * 1024 * 1024
     static let defaultMaxMemoryCount = 240
     static let defaultMaxDiskBytes = 128 * 1024 * 1024
+    static let defaultNilEtagTtl: TimeInterval = 24 * 60 * 60
+
+    private struct InFlightFetch {
+        let id: UUID
+        let task: Task<Data?, Never>
+    }
 
     private let memoryCache: NSCache<NSString, CGImage>
     private let diskDirectory: URL
     private let maxDiskBytes: Int
-    private var inFlight: [String: Task<CGImage?, Never>] = [:]
+    private let nilEtagTtl: TimeInterval
+    private let now: @Sendable () -> Date
+    private var inFlight: [String: InFlightFetch] = [:]
+    private var nilEtagMemoryExpiry: [String: Date] = [:]
+    private var estimatedDiskBytes: Int?
     private var diskDirectoryCreated = false
 
     init(
         diskDirectory: URL? = nil,
         maxMemoryBytes: Int = defaultMaxMemoryBytes,
         maxMemoryCount: Int = defaultMaxMemoryCount,
-        maxDiskBytes: Int = defaultMaxDiskBytes
+        maxDiskBytes: Int = defaultMaxDiskBytes,
+        nilEtagTtl: TimeInterval = defaultNilEtagTtl,
+        now: @escaping @Sendable () -> Date = Date.init
     ) {
         let cache = NSCache<NSString, CGImage>()
         cache.totalCostLimit = maxMemoryBytes
         cache.countLimit = maxMemoryCount
         memoryCache = cache
         self.maxDiskBytes = maxDiskBytes
+        self.nilEtagTtl = max(0, nilEtagTtl)
+        self.now = now
         if let diskDirectory {
             self.diskDirectory = diskDirectory
         } else {
@@ -81,55 +96,51 @@ actor AppArtworkCache {
         }
     }
 
-    /// Loads or fetches a Retina-downsampled `CGImage` for `request`, caching by
-    /// `(connectionId, appId, variant, etag)` across memory and `Caches/AppArt/`.
+    /// Loads or fetches a Retina-downsampled `CGImage` for `request`, deduplicating
+    /// network downloads by source key `(connectionId, appId, variant)` across all sizes.
     func image(
         for request: AppArtworkRequest,
         fetch: @escaping @Sendable (_ ifNoneMatch: String?) async -> AppArtFetchResult
     ) async -> CGImage? {
         let memKey = Self.memoryKey(for: request)
-        if let hit = memoryCache.object(forKey: memKey as NSString) {
+        if let hit = cachedMemoryImage(forKey: memKey, hasEtag: request.etag != nil) {
             return hit
         }
 
         let stem = Self.diskStem(connectionId: request.connectionId, appId: request.appId, variant: request.variant)
         let cachedEtag = readDiskEtag(stem: stem)
-        if let diskBytes = readDiskBytes(stem: stem) {
-            let etagMatches = request.etag == nil || (cachedEtag != nil && cachedEtag == request.etag)
-            if etagMatches, let decoded = Self.decodeThumbnail(data: diskBytes, maxPixelSize: request.maxPixelSize) {
-                storeInMemory(decoded, forKey: memKey)
-                return decoded
-            }
+        if let disk = readDiskEntry(stem: stem),
+           isFreshDiskEntry(modified: disk.modified, cachedEtag: cachedEtag, requestEtag: request.etag),
+           let decoded = Self.decodeThumbnail(data: disk.data, maxPixelSize: request.maxPixelSize)
+        {
+            storeInMemory(decoded, forKey: memKey, hasEtag: request.etag != nil)
+            return decoded
         }
 
-        if let existing = inFlight[memKey] {
-            return await existing.value
+        let rawBytes = await fetchSourceBytes(stem: stem, cachedEtag: cachedEtag, requestEtag: request.etag, fetch: fetch)
+        guard let rawBytes,
+              let decoded = Self.decodeThumbnail(data: rawBytes, maxPixelSize: request.maxPixelSize) else
+        {
+            return nil
         }
-
-        let task = Task<CGImage?, Never> { [weak self] in
-            guard let self else { return nil }
-            let result = await fetch(cachedEtag)
-            return await finishFetch(
-                result: result,
-                request: request,
-                memKey: memKey,
-                stem: stem
-            )
-        }
-        inFlight[memKey] = task
-        let resolved = await task.value
-        inFlight.removeValue(forKey: memKey)
-        return resolved
+        storeInMemory(decoded, forKey: memKey, hasEtag: request.etag != nil)
+        return decoded
     }
 
     /// Clears in-memory cache entries (disk cache remains available for fast relaunch).
     func clearMemory() {
         memoryCache.removeAllObjects()
+        nilEtagMemoryExpiry.removeAll()
     }
 
     /// Off-main Retina downsampling using ImageIO (`CGImageSourceCreateThumbnailAtIndex`).
     static func decodeThumbnail(data: Data, maxPixelSize: Int) -> CGImage? {
-        guard !data.isEmpty, data.count <= AppArtValidation.maxBytes else { return nil }
+        guard !data.isEmpty,
+              data.count <= AppArtValidation.maxBytes,
+              AppArtValidation.hasRecognizedImageMagic(data) else
+        {
+            return nil
+        }
         let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
             return nil
@@ -143,67 +154,89 @@ actor AppArtworkCache {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary)
     }
 
-    /// Deterministic traversal-safe 128-bit hex filename stem for `(connectionId, appId, variant)`.
+    /// Deterministic traversal-safe SHA-256 lowercase hex filename stem for `(connectionId, appId, variant)`.
     static func diskStem(connectionId: String, appId: String, variant: ScreenAppArtVariant) -> String {
-        let input = "\(connectionId)\u{0}\(appId)\u{0}\(variant.rawValue)"
-        let hi = fnv1a64(input, seed: 0xCBF2_9CE4_8422_2325)
-        let lo = fnv1a64(String(input.reversed()), seed: 0x8422_2325_CBF2_9CE4)
-        return String(format: "%016llx%016llx", locale: Locale(identifier: "en_US_POSIX"), hi, lo)
+        AppArtValidation.sha256DiskStem(connectionId: connectionId, appId: appId, variant: variant)
     }
 
-    private func finishFetch(
+    private func fetchSourceBytes(
+        stem: String,
+        cachedEtag: String?,
+        requestEtag: String?,
+        fetch: @escaping @Sendable (_ ifNoneMatch: String?) async -> AppArtFetchResult
+    ) async -> Data? {
+        if let existing = inFlight[stem] {
+            return await existing.task.value
+        }
+        let fetchId = UUID()
+        let task = Task<Data?, Never> { [weak self] in
+            guard let self else { return nil }
+            let result = await fetch(cachedEtag)
+            return await finishFetchBytes(result: result, requestEtag: requestEtag, stem: stem)
+        }
+        inFlight[stem] = InFlightFetch(id: fetchId, task: task)
+        let bytes = await task.value
+        if inFlight[stem]?.id == fetchId {
+            inFlight.removeValue(forKey: stem)
+        }
+        return bytes
+    }
+
+    private func finishFetchBytes(
         result: AppArtFetchResult,
-        request: AppArtworkRequest,
-        memKey: String,
+        requestEtag: String?,
         stem: String
-    ) -> CGImage? {
+    ) -> Data? {
         switch result {
         case let .image(data, responseEtag):
-            let effectiveEtag = responseEtag ?? request.etag
+            guard !data.isEmpty,
+                  data.count <= AppArtValidation.maxBytes,
+                  AppArtValidation.hasRecognizedImageMagic(data) else
+            {
+                return nil
+            }
+            let effectiveEtag = responseEtag ?? requestEtag
             writeDisk(data: data, etag: effectiveEtag, stem: stem)
-            guard let decoded = Self.decodeThumbnail(data: data, maxPixelSize: request.maxPixelSize) else {
-                return nil
-            }
-            storeInMemory(decoded, forKey: memKey)
-            return decoded
+            return data
         case .notModified:
-            guard let diskBytes = readDiskBytes(stem: stem),
-                  let decoded = Self.decodeThumbnail(data: diskBytes, maxPixelSize: request.maxPixelSize) else
-            {
-                return nil
+            guard let diskBytes = readDiskBytes(stem: stem) else { return nil }
+            touchDiskEntry(stem: stem)
+            if let requestEtag, !requestEtag.isEmpty {
+                writeDiskEtag(requestEtag, stem: stem)
             }
-            if let reqEtag = request.etag {
-                writeDiskEtag(reqEtag, stem: stem)
-            }
-            storeInMemory(decoded, forKey: memKey)
-            return decoded
+            return diskBytes
         case .unavailable:
-            guard let diskBytes = readDiskBytes(stem: stem),
-                  let decoded = Self.decodeThumbnail(data: diskBytes, maxPixelSize: request.maxPixelSize) else
-            {
-                return nil
-            }
-            storeInMemory(decoded, forKey: memKey)
-            return decoded
+            return readDiskBytes(stem: stem)
         }
     }
 
-    private func storeInMemory(_ image: CGImage, forKey key: String) {
+    private func cachedMemoryImage(forKey key: String, hasEtag: Bool) -> CGImage? {
+        if !hasEtag, let expiry = nilEtagMemoryExpiry[key], now() >= expiry {
+            memoryCache.removeObject(forKey: key as NSString)
+            nilEtagMemoryExpiry.removeValue(forKey: key)
+            return nil
+        }
+        return memoryCache.object(forKey: key as NSString)
+    }
+
+    private func storeInMemory(_ image: CGImage, forKey key: String, hasEtag: Bool) {
         let cost = max(1, image.bytesPerRow * image.height)
         memoryCache.setObject(image, forKey: key as NSString, cost: cost)
+        if !hasEtag {
+            nilEtagMemoryExpiry[key] = now().addingTimeInterval(nilEtagTtl)
+        }
+    }
+
+    private func isFreshDiskEntry(modified: Date?, cachedEtag: String?, requestEtag: String?) -> Bool {
+        if let requestEtag {
+            return cachedEtag != nil && cachedEtag == requestEtag
+        }
+        guard let modified else { return false }
+        return now().timeIntervalSince(modified) < nilEtagTtl
     }
 
     private static func memoryKey(for request: AppArtworkRequest) -> String {
         "\(request.connectionId)::\(request.appId)::\(request.variant.rawValue)::\(request.etag ?? "")::\(request.maxPixelSize)"
-    }
-
-    private static func fnv1a64(_ text: String, seed: UInt64) -> UInt64 {
-        var hash = seed
-        for byte in text.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 0x0000_0100_0000_01B3
-        }
-        return hash
     }
 
     // MARK: - Disk storage (`Caches/AppArt/`)
@@ -223,11 +256,20 @@ actor AppArtworkCache {
     }
 
     private func readDiskBytes(stem: String) -> Data? {
+        readDiskEntry(stem: stem)?.data
+    }
+
+    private func readDiskEntry(stem: String) -> (data: Data, modified: Date?)? {
         let url = imageURL(stem: stem)
-        guard let data = try? Data(contentsOf: url), !data.isEmpty, data.count <= AppArtValidation.maxBytes else {
+        guard let data = try? Data(contentsOf: url),
+              !data.isEmpty,
+              data.count <= AppArtValidation.maxBytes,
+              AppArtValidation.hasRecognizedImageMagic(data) else
+        {
             return nil
         }
-        return data
+        let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+        return (data, values?.contentModificationDate)
     }
 
     private func readDiskEtag(stem: String) -> String? {
@@ -237,18 +279,42 @@ actor AppArtworkCache {
     }
 
     private func writeDisk(data: Data, etag: String?, stem: String) {
-        guard !data.isEmpty, data.count <= AppArtValidation.maxBytes else { return }
+        guard !data.isEmpty,
+              data.count <= AppArtValidation.maxBytes,
+              AppArtValidation.hasRecognizedImageMagic(data) else
+        {
+            return
+        }
         ensureDiskDirectory()
-        try? data.write(to: imageURL(stem: stem), options: .atomic)
+        let imgUrl = imageURL(stem: stem)
+        let previousSize = (try? imgUrl.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        try? data.write(to: imgUrl, options: .atomic)
+        try? FileManager.default.setAttributes([.modificationDate: now()], ofItemAtPath: imgUrl.path)
         if let etag, !etag.isEmpty {
             writeDiskEtag(etag, stem: stem)
+        } else {
+            try? FileManager.default.removeItem(at: etagURL(stem: stem))
         }
-        pruneDiskIfNeeded()
+        recordDiskWriteAndPruneIfNeeded(deltaBytes: data.count - previousSize)
+    }
+
+    private func touchDiskEntry(stem: String) {
+        let imgUrl = imageURL(stem: stem)
+        try? FileManager.default.setAttributes([.modificationDate: now()], ofItemAtPath: imgUrl.path)
     }
 
     private func writeDiskEtag(_ etag: String, stem: String) {
         ensureDiskDirectory()
         try? etag.write(to: etagURL(stem: stem), atomically: true, encoding: .utf8)
+    }
+
+    private func recordDiskWriteAndPruneIfNeeded(deltaBytes: Int) {
+        if let current = estimatedDiskBytes {
+            let next = max(0, current + deltaBytes)
+            estimatedDiskBytes = next
+            guard next > maxDiskBytes else { return }
+        }
+        pruneDiskIfNeeded()
     }
 
     private func pruneDiskIfNeeded() {
@@ -266,7 +332,10 @@ actor AppArtworkCache {
             total += size
             files.append((url, size, values?.contentModificationDate ?? .distantPast))
         }
-        guard total > maxDiskBytes else { return }
+        guard total > maxDiskBytes else {
+            estimatedDiskBytes = total
+            return
+        }
         let sorted = files.sorted { $0.modified < $1.modified }
         var remaining = total
         for entry in sorted where remaining > maxDiskBytes {
@@ -275,5 +344,6 @@ actor AppArtworkCache {
             try? fm.removeItem(at: etagURL(stem: stem))
             remaining -= entry.size
         }
+        estimatedDiskBytes = max(0, remaining)
     }
 }

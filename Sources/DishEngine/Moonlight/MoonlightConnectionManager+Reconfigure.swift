@@ -24,10 +24,53 @@ extension MoonlightConnectionManager {
         activeScreenHostId = hostId
         pendingScreenConfig = config
         pendingScreenMailbox = frameMailbox
-        if let existing = connections[hostId], existing.isStreaming, existing.mediaSession == nil {
-            pendingRenegotiateHostId = hostId
+        if let existing = connections[hostId] {
+            let currentAppId = attempts[hostId]?.appId ?? existing.sessionAppId ?? ""
+            let appChanged = !appId.isEmpty && !currentAppId.isEmpty && appId != currentAppId
+            if (existing.isStreaming && existing.mediaSession == nil) || (existing.hasSession && appChanged) {
+                pendingRenegotiateHostId = hostId
+            }
         }
         converge()
+    }
+
+    /// Renegotiates a live Moonlight stream: cancels and launches fresh when switching
+    /// to a different app, or preserves the running app and tries `/resume` (with
+    /// `/launch` fallback) when reconfiguring stream parameters on the same app.
+    func renegotiateHostStream(_ conn: MoonlightConnection, host: MoonlightHost, pads: [MoonlightPadRequest]) async {
+        let priorAppId = attempts[host.id]?.appId ?? conn.sessionAppId ?? ""
+        let priorAppName = attempts[host.id]?.appName ?? conn.sessionAppName ?? ""
+        let desiredAppId = store.host(id: host.id)?.lastAppId ?? ""
+        let isAppSwitch = !desiredAppId.isEmpty && !priorAppId.isEmpty && desiredAppId != priorAppId
+
+        if isAppSwitch {
+            if conn.hasSession {
+                attempts[host.id]?.launched = false
+                attempts[host.id]?.preserveAppOnTeardown = true
+                await run(conn.apply(.stopRequested), on: conn)
+                _ = await cancelHostApp(host)
+            }
+            placePads(conn, host, pads)
+            attempts[host.id] = MoonlightSessionAttempt()
+            await run(conn.apply(.startRequested), on: conn)
+            return
+        }
+
+        if conn.hasSession {
+            attempts[host.id]?.preserveAppOnTeardown = true
+            await run(conn.apply(.stopRequested), on: conn)
+        }
+        placePads(conn, host, pads)
+        let fresh = MoonlightSessionAttempt()
+        fresh.preferResume = !priorAppId.isEmpty
+        if !priorAppId.isEmpty {
+            fresh.appId = priorAppId
+            fresh.appName = priorAppName
+            fresh.rikey = random(Self.rikeyLength)
+            fresh.rikeyId = Self.rikeyId(from: random(4))
+        }
+        attempts[host.id] = fresh
+        await run(conn.apply(.startRequested), on: conn)
     }
 
     /// D-103 Fast Path 3: live mid-stream reconfiguration on Moonlight / Sunshine /

@@ -41,12 +41,20 @@ package extension ScreenCoordinator {
         playWindow.quickSettings = settings
         playWindow.liveReconfigureHelperNote = nil
 
-        if settings.sessionMode != previous.sessionMode, settings.sessionMode != .auto {
-            let targetMode: ScreenSessionMode = settings.sessionMode == .desktop ? .desktop : .game
-            sessionModeOverrides[id] = targetMode
-            playWindow.sessionMode = targetMode
-            if !isMoon {
-                wifi.connections[id]?.sendSessionMode(SessionModePacket(mode: targetMode, reason: .userOverride))
+        if settings.sessionMode != previous.sessionMode {
+            if settings.sessionMode == .auto {
+                sessionModeOverrides.removeValue(forKey: id)
+                let fallbackMode: ScreenSessionMode = isMoon
+                    ? (activeMoonlightPlay?.isDesktop == true ? .desktop : .game)
+                    : (playWindow.isDesktop ? .desktop : .game)
+                playWindow.sessionMode = fallbackMode
+            } else {
+                let targetMode: ScreenSessionMode = settings.sessionMode == .desktop ? .desktop : .game
+                sessionModeOverrides[id] = targetMode
+                playWindow.sessionMode = targetMode
+                if !isMoon {
+                    wifi.connections[id]?.sendSessionMode(SessionModePacket(mode: targetMode, reason: .userOverride))
+                }
             }
         }
 
@@ -107,7 +115,7 @@ package extension ScreenCoordinator {
         playWindow.liveReconfigureState = liveReconfigureState
         let metrics = displayMetricsProvider()
         let wire = settings.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
-        let modeWire = settings.sessionMode == .auto ? nil : settings.sessionMode.rawValue
+        let modeWire = settings.sessionMode.rawValue
         let keepId = activeStreamId(for: id)
         let sparseDelta = ScreenWriteDelta(keep: keepId, sessionMode: modeWire, quickSettings: wire)
         let reply = await wifi.writeScreenDelta(for: id, delta: sparseDelta)
@@ -128,5 +136,16 @@ package extension ScreenCoordinator {
         }
         liveReconfigureState = .idle
         updatePlayWindowAndMenuBar()
+    }
+
+    internal func applyResolvedSessionModeOverride(_ mode: StreamSessionModePreference, for id: String) {
+        switch mode {
+        case .auto:
+            sessionModeOverrides.removeValue(forKey: id)
+        case .game:
+            sessionModeOverrides[id] = .game
+        case .desktop:
+            sessionModeOverrides[id] = .desktop
+        }
     }
 }

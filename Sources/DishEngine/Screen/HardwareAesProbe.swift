@@ -133,6 +133,7 @@ package enum ScreenViewerProbe {
         maxLuminanceNits: Int? = nil,
         link: ScreenLinkKind = .wifi,
         cursor: Bool = true,
+        liveCodecSwitch: Bool = true,
         maxAudioChannels: Int = ScreenAudioOutputUnit.probeMaxOutputChannels()
     ) -> ScreenViewerDescriptor {
         let clampedWidth = max(640, displayWidth)
@@ -158,7 +159,8 @@ package enum ScreenViewerProbe {
             audio: ScreenViewerAudioCap(codecs: ["opus"], maxChannels: max(2, min(8, maxAudioChannels))),
             aead: supportedAeads(),
             link: link,
-            cursor: cursor
+            cursor: cursor,
+            liveCodecSwitch: liveCodecSwitch
         )
     }
 

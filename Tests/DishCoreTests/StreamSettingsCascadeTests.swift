@@ -185,4 +185,12 @@ final class StreamSettingsCascadeTests: XCTestCase {
         XCTAssertEqual(app.etag(for: .hero), "hero-9")
         XCTAssertFalse(app.hasArt(for: .logo))
     }
+
+    func testUnrestrictedHostCapabilityGateExcludesPyroWaveOnMacOs() {
+        XCTAssertFalse(StreamHostCapabilityGate.unrestricted.supportsPyroWave)
+        XCTAssertFalse(StreamHostCapabilityGate.unrestricted.supports(codec: .pyrowave))
+        XCTAssertTrue(StreamHostCapabilityGate.unrestricted.supports(codec: .av1))
+        XCTAssertTrue(StreamHostCapabilityGate.unrestricted.supports(codec: .hevc))
+        XCTAssertTrue(StreamHostCapabilityGate.unrestricted.supports(codec: .h264))
+    }
 }

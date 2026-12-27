@@ -117,4 +117,28 @@ final class MoonlightHttpTransportTests: XCTestCase {
         XCTAssertEqual(reply.rawBody, pngPayload, "Binary PNG artwork bytes must survive transport verbatim")
         XCTAssertEqual(reply.headers["etag"], "\"art-v1\"")
     }
+
+    func testOversizedContentLengthIsRejectedCleanlyWithoutTruncation() async throws {
+        let oversizedLength = MoonlightHttpFraming.maxBodyBytes + 1024
+        var wire = Data("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(oversizedLength)\r\n\r\n".utf8)
+        wire.append(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+        server.answer("/oversized", .bytes(wire))
+        _ = try server.start()
+
+        let reply = await transport.get(request("/oversized"), tls: nil, timeout: 5)
+        XCTAssertEqual(reply, .payloadTooLarge)
+        XCTAssertFalse(reply.ok)
+        XCTAssertTrue(reply.rawBody.isEmpty)
+    }
+
+    func testHostileChunkedSize7FFFFFFFIsRejectedImmediately() async throws {
+        let wire = Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7FFFFFFF\r\npartial".utf8)
+        server.answer("/hostile-chunked", .bytes(wire))
+        _ = try server.start()
+
+        let reply = await transport.get(request("/hostile-chunked"), tls: nil, timeout: 5)
+        XCTAssertEqual(reply, .payloadTooLarge)
+        XCTAssertFalse(reply.ok)
+        XCTAssertTrue(reply.rawBody.isEmpty)
+    }
 }

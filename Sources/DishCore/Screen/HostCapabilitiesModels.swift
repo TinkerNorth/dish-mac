@@ -29,6 +29,10 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
     public var maxAudioChannels: Int = ScreenMediaConstants.audioChannels
     public var librarySupported = false
     public var forceCloseSupported = false
+    public var virtualDisplayMaxWidth: Int?
+    public var virtualDisplayMaxHeight: Int?
+    public var virtualDisplayMaxRefreshHz: Int?
+    public var physicalMaxRefreshHz: Int?
     public var liveReconfigureSupported = false
     public var pacingModes: [String] = []
 
@@ -54,6 +58,10 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         maxAudioChannels: Int = ScreenMediaConstants.audioChannels,
         librarySupported: Bool = false,
         forceCloseSupported: Bool = false,
+        virtualDisplayMaxWidth: Int? = nil,
+        virtualDisplayMaxHeight: Int? = nil,
+        virtualDisplayMaxRefreshHz: Int? = nil,
+        physicalMaxRefreshHz: Int? = nil,
         liveReconfigureSupported: Bool = false,
         pacingModes: [String] = []
     ) {
@@ -78,6 +86,10 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         self.maxAudioChannels = maxAudioChannels
         self.librarySupported = librarySupported
         self.forceCloseSupported = forceCloseSupported
+        self.virtualDisplayMaxWidth = virtualDisplayMaxWidth
+        self.virtualDisplayMaxHeight = virtualDisplayMaxHeight
+        self.virtualDisplayMaxRefreshHz = virtualDisplayMaxRefreshHz
+        self.physicalMaxRefreshHz = physicalMaxRefreshHz
         self.liveReconfigureSupported = liveReconfigureSupported
         self.pacingModes = pacingModes
     }
@@ -88,6 +100,7 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         case refreshMultiplier, blankPhysicalSupported, blankPhysicalEnabled
         case encoderName, softwareEncoder, displays
         case codecs, chroma444, pyrowave, maxAudioChannels, librarySupported, forceCloseSupported
+        case virtualDisplayMaxWidth, virtualDisplayMaxHeight, virtualDisplayMaxRefreshHz, physicalMaxRefreshHz
         case liveReconfigureSupported, pacingModes
     }
 
@@ -116,11 +129,15 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         maxAudioChannels = try container.decodeIfPresent(Int.self, forKey: .maxAudioChannels) ?? ScreenMediaConstants.audioChannels
         librarySupported = try container.decodeIfPresent(Bool.self, forKey: .librarySupported) ?? false
         forceCloseSupported = try container.decodeIfPresent(Bool.self, forKey: .forceCloseSupported) ?? false
+        virtualDisplayMaxWidth = try container.decodeIfPresent(Int.self, forKey: .virtualDisplayMaxWidth)
+        virtualDisplayMaxHeight = try container.decodeIfPresent(Int.self, forKey: .virtualDisplayMaxHeight)
+        virtualDisplayMaxRefreshHz = try container.decodeIfPresent(Int.self, forKey: .virtualDisplayMaxRefreshHz)
+        physicalMaxRefreshHz = try container.decodeIfPresent(Int.self, forKey: .physicalMaxRefreshHz)
         liveReconfigureSupported = try container.decodeIfPresent(Bool.self, forKey: .liveReconfigureSupported) ?? false
         pacingModes = (try? container.decodeIfPresent([String].self, forKey: .pacingModes)) ?? []
     }
 
-    /// True when the host advertised any D-95 strategy or encoder metadata.
+    /// True when the host advertised any D-95 / D-103 strategy, ceiling, or encoder metadata.
     public var hasStrategyMetadata: Bool {
         strategyActive != nil
             || strategyConfigured != nil
@@ -129,6 +146,12 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
             || softwareEncoder != nil
             || encoderName != nil
             || virtualDisplayDriver != nil
+            || virtualDisplayMaxWidth != nil
+            || virtualDisplayMaxHeight != nil
+            || virtualDisplayMaxRefreshHz != nil
+            || physicalMaxRefreshHz != nil
+            || liveReconfigureSupported
+            || !pacingModes.isEmpty
     }
 }
 
@@ -180,6 +203,25 @@ public struct HostSoundCapabilities: Decodable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Host power capabilities (`capabilities.host.power`, Protocol 7 / D-101).
+public struct HostPowerCapabilities: Decodable, Equatable, Hashable, Sendable {
+    public var sleepSupported = false
+    public var sleepAllowed = false
+
+    public init(sleepSupported: Bool = false, sleepAllowed: Bool = false) {
+        self.sleepSupported = sleepSupported
+        self.sleepAllowed = sleepAllowed
+    }
+
+    private enum CodingKeys: String, CodingKey { case sleepSupported, sleepAllowed }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sleepSupported = try container.decodeIfPresent(Bool.self, forKey: .sleepSupported) ?? false
+        sleepAllowed = try container.decodeIfPresent(Bool.self, forKey: .sleepAllowed) ?? false
+    }
+}
+
 /// Concise combined host pipeline summary carried on `ScreenAccessFacts`
 /// for `Connection Detail › Screen and sound › Host pipeline`.
 public struct HostPipelineCapabilities: Equatable, Hashable, Sendable {
@@ -198,7 +240,12 @@ public struct HostPipelineCapabilities: Equatable, Hashable, Sendable {
     public var chroma444: Bool
     public var pyrowave: Bool
     public var maxAudioChannels: Int
+    public var virtualDisplayMaxWidth: Int?
+    public var virtualDisplayMaxHeight: Int?
+    public var virtualDisplayMaxRefreshHz: Int?
+    public var physicalMaxRefreshHz: Int?
     public var liveReconfigureSupported: Bool
+    public var pacingModes: [String]
 
     public init(
         strategyConfigured: ScreenDisplayStrategy? = nil,
@@ -216,7 +263,12 @@ public struct HostPipelineCapabilities: Equatable, Hashable, Sendable {
         chroma444: Bool = false,
         pyrowave: Bool = false,
         maxAudioChannels: Int = ScreenMediaConstants.audioChannels,
-        liveReconfigureSupported: Bool = false
+        virtualDisplayMaxWidth: Int? = nil,
+        virtualDisplayMaxHeight: Int? = nil,
+        virtualDisplayMaxRefreshHz: Int? = nil,
+        physicalMaxRefreshHz: Int? = nil,
+        liveReconfigureSupported: Bool = false,
+        pacingModes: [String] = []
     ) {
         self.strategyConfigured = strategyConfigured
         self.strategyActive = strategyActive
@@ -233,6 +285,11 @@ public struct HostPipelineCapabilities: Equatable, Hashable, Sendable {
         self.chroma444 = chroma444
         self.pyrowave = pyrowave
         self.maxAudioChannels = maxAudioChannels
+        self.virtualDisplayMaxWidth = virtualDisplayMaxWidth
+        self.virtualDisplayMaxHeight = virtualDisplayMaxHeight
+        self.virtualDisplayMaxRefreshHz = virtualDisplayMaxRefreshHz
+        self.physicalMaxRefreshHz = physicalMaxRefreshHz
         self.liveReconfigureSupported = liveReconfigureSupported
+        self.pacingModes = pacingModes
     }
 }

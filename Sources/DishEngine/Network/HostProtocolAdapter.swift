@@ -77,3 +77,10 @@ final class PunktfunkGameStreamAdapter: PunktfunkTransportAdapter {
     let supportsPyroWaveDecoder = false
     let supportsNativeControl = false
 }
+
+package extension HostAdapterCapabilities {
+    /// Client-side macOS PyroWave decoder capability (false until a native decoder ships).
+    static var supportsPyroWaveDecoder: Bool {
+        PunktfunkGameStreamAdapter().supportsPyroWaveDecoder
+    }
+}

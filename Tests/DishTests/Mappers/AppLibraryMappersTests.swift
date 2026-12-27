@@ -160,4 +160,33 @@ final class AppLibraryMappersTests: XCTestCase {
         XCTAssertTrue(state.games[0].badges.contains { $0.id == "hdr" })
         XCTAssertEqual(state.games[0].coverRequest?.appId, "2")
     }
+
+    func testHiddenAppsAreExcludedFromLibraryGridFiltersSearchAndInspector() {
+        let connection = ConnectionSummary(id: "mid:den", name: "Den PC", address: "192.168.1.20", live: .connected, boundSlotId: nil)
+        let apps = [
+            ScreenApp(id: "desktop", kind: .desktop, name: "Desktop"),
+            ScreenApp(id: "celeste", kind: .game, name: "Celeste", source: "Steam"),
+            ScreenApp(id: "secret", kind: .game, name: "Secret Tool", source: "Origin", hidden: true)
+        ]
+
+        let all = appLibraryPageState(AppLibraryInputs(
+            connectionId: connection.id,
+            connections: [connection],
+            libraryApps: apps,
+            inspectedAppId: "secret"
+        ))
+        XCTAssertEqual(all.games.map(\.id), ["celeste"])
+        XCTAssertEqual(all.countSummary, "2 apps")
+        XCTAssertFalse(all.filterChips.contains { $0.filter == .source("Origin") })
+        XCTAssertNil(all.inspector)
+
+        let searched = appLibraryPageState(AppLibraryInputs(
+            connectionId: connection.id,
+            connections: [connection],
+            libraryApps: apps,
+            searchQuery: "Secret"
+        ))
+        XCTAssertTrue(searched.games.isEmpty)
+        XCTAssertEqual(searched.emptyTitle, "No matching apps")
+    }
 }

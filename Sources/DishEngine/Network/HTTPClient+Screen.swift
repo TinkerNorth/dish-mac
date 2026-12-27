@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import CryptoKit
 import DishCore
 import Foundation
 
@@ -14,6 +15,13 @@ package enum AppArtFetchResult: Equatable, Sendable {
 /// D-104 magic-byte & 4 MiB safety checks for authenticated LAN artwork payloads.
 package enum AppArtValidation {
     package static let maxBytes = 4 * 1024 * 1024
+
+    /// Deterministic traversal-safe SHA-256 lowercase hex filename stem for `(connectionId, appId, variant)`.
+    package static func sha256DiskStem(connectionId: String, appId: String, variant: ScreenAppArtVariant) -> String {
+        let input = "\(connectionId)\u{0}\(appId)\u{0}\(variant.rawValue)"
+        let digest = SHA256.hash(data: Data(input.utf8))
+        return digest.map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+    }
 
     /// Verifies PNG (`89 50 4E 47`), JPEG (`FF D8 FF`), or WebP (`RIFF....WEBP`) magic bytes.
     package static func hasRecognizedImageMagic(_ data: Data) -> Bool {

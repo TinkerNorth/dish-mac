@@ -86,7 +86,10 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
         let singleMac = try? container.decodeIfPresent(String.self, forKey: .macAddress)
         let multiMacs = (try? container.decodeIfPresent([String].self, forKey: .macAddresses)) ?? []
         macAddress = normalizeMacAddress(singleMac ?? multiMacs.first)
-        if let power = try? container.decodeIfPresent(PowerBlock.self, forKey: .power) {
+        if host.powerPresent {
+            sleepSupported = host.power.sleepSupported
+            sleepAllowed = host.power.sleepAllowed
+        } else if let power = try? container.decodeIfPresent(PowerBlock.self, forKey: .power) {
             sleepSupported = power.sleepSupported ?? false
             sleepAllowed = power.sleepAllowed ?? false
         }
@@ -140,14 +143,17 @@ struct ServerHostFeatures: Decodable, Equatable {
     var rumble = ServerHostFeature()
     var screen = HostScreenCapabilities()
     var sound = HostSoundCapabilities()
+    var power = HostPowerCapabilities()
     /// True when the capabilities document included a `host.screen` object
     /// (protocol 6); false on older satellites.
     var screenPresent = false
+    /// True when the capabilities document included a `host.power` object (protocol 7).
+    var powerPresent = false
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case catalog, mouseControl, keyboardControl, rumble, screen, sound
+        case catalog, mouseControl, keyboardControl, rumble, screen, sound, power
     }
 
     init(from decoder: Decoder) throws {
@@ -161,6 +167,9 @@ struct ServerHostFeatures: Decodable, Equatable {
         screenPresent = screenBlock != nil
         screen = screenBlock ?? HostScreenCapabilities()
         sound = try container.decodeIfPresent(HostSoundCapabilities.self, forKey: .sound) ?? HostSoundCapabilities()
+        let powerBlock = try container.decodeIfPresent(HostPowerCapabilities.self, forKey: .power)
+        powerPresent = powerBlock != nil
+        power = powerBlock ?? HostPowerCapabilities()
     }
 
     /// D-95 / D-103 host pipeline metadata when advertised; `nil` on pre-D-95 Satellites.
@@ -182,7 +191,12 @@ struct ServerHostFeatures: Decodable, Equatable {
             chroma444: screen.chroma444,
             pyrowave: screen.pyrowave,
             maxAudioChannels: max(screen.maxAudioChannels, sound.maxChannels),
-            liveReconfigureSupported: screen.liveReconfigureSupported
+            virtualDisplayMaxWidth: screen.virtualDisplayMaxWidth,
+            virtualDisplayMaxHeight: screen.virtualDisplayMaxHeight,
+            virtualDisplayMaxRefreshHz: screen.virtualDisplayMaxRefreshHz,
+            physicalMaxRefreshHz: screen.physicalMaxRefreshHz,
+            liveReconfigureSupported: screen.liveReconfigureSupported,
+            pacingModes: screen.pacingModes
         )
     }
 }

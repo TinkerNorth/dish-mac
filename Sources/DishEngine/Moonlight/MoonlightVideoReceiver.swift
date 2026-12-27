@@ -361,6 +361,9 @@ final class MoonlightVideoReceiver: Sendable {
 
     func start() {
         guard !running.getAndSet(true) else { return }
+        if !config.initialHdr10 {
+            frameMailbox.setHdrMetadata(nil)
+        }
         let group = stopped
         group.enter()
         queue.async { [self] in

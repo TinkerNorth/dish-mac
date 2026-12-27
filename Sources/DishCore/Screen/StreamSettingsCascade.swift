@@ -147,7 +147,7 @@ public struct StreamHostCapabilityGate: Equatable, Hashable, Sendable {
     public init(
         supportsAv1: Bool = true,
         supportsHevc: Bool = true,
-        supportsPyroWave: Bool = true,
+        supportsPyroWave: Bool = false,
         supportsChroma444: Bool = true,
         supportsHdr10: Bool = true,
         supportsVirtualDisplay: Bool = true,

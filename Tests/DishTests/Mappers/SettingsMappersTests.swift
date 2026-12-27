@@ -132,5 +132,10 @@ final class SettingsMappersTests: XCTestCase {
         XCTAssertEqual(state.streaming.settings.refresh, .hz120)
         XCTAssertEqual(state.streaming.settings.hdr, .on)
         XCTAssertTrue(state.streaming.canReset)
+        XCTAssertFalse(
+            state.streaming.codecOptions.contains { $0.value == .pyrowave },
+            "Global Settings codec picker must not offer unsupported PyroWave on macOS"
+        )
+        XCTAssertNil(state.streaming.unsupportedNote)
     }
 }

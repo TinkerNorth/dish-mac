@@ -48,7 +48,8 @@ package extension ScreenCoordinator {
         let metrics = displayMetricsProvider()
         let viewer = willShowHere ? viewerDescriptor() : nil
         let keepId = willShowHere ? activeStreamId(for: id) : nil
-        let explicitMode = resolved.sessionMode == .auto ? nil : resolved.sessionMode.rawValue
+        applyResolvedSessionModeOverride(resolved.sessionMode, for: id)
+        let explicitMode = resolved.sessionMode.rawValue
         let delta = ScreenDecisions.writeDelta(
             for: .playApp(appId: appId),
             currentState: current,
@@ -72,7 +73,8 @@ package extension ScreenCoordinator {
         liveReconfigureHelperNote = nil
         frameMailbox.pacingMode = resolved.pacingMode
         let metrics = displayMetricsProvider()
-        let explicitMode = resolved.sessionMode == .auto ? nil : resolved.sessionMode.rawValue
+        applyResolvedSessionModeOverride(resolved.sessionMode, for: id)
+        let explicitMode = resolved.sessionMode.rawValue
         let delta = ScreenDecisions.writeDelta(
             for: .showHere,
             currentState: current,

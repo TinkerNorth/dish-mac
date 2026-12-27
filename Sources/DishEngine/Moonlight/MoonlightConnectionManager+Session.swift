@@ -108,30 +108,10 @@ extension MoonlightConnectionManager {
         }
     }
 
-    private func renegotiateHostStream(_ conn: MoonlightConnection, host: MoonlightHost, pads: [MoonlightPadRequest]) async {
-        let priorAppId = attempts[host.id]?.appId ?? conn.sessionAppId ?? ""
-        let priorAppName = attempts[host.id]?.appName ?? conn.sessionAppName ?? ""
-        if conn.hasSession {
-            attempts[host.id]?.preserveAppOnTeardown = true
-            await run(conn.apply(.stopRequested), on: conn)
-        }
-        placePads(conn, host, pads)
-        let fresh = MoonlightSessionAttempt()
-        fresh.preferResume = !priorAppId.isEmpty
-        if !priorAppId.isEmpty {
-            fresh.appId = priorAppId
-            fresh.appName = priorAppName
-            fresh.rikey = random(Self.rikeyLength)
-            fresh.rikeyId = Self.rikeyId(from: random(4))
-        }
-        attempts[host.id] = fresh
-        await run(conn.apply(.startRequested), on: conn)
-    }
-
     /// Every requested pad placed. A held pad asked for as another pad
     /// (another type, or motion bits it was not announced with) is
     /// re-announced; one that finds no room is the user's to hear about.
-    private func placePads(_ conn: MoonlightConnection, _ host: MoonlightHost, _ pads: [MoonlightPadRequest]) {
+    func placePads(_ conn: MoonlightConnection, _ host: MoonlightHost, _ pads: [MoonlightPadRequest]) {
         for pad in pads {
             switch MoonlightPadRules.placement(held: conn.pad(for: pad.slotId)?.announced, wanted: pad.announced) {
             case .acquire:
@@ -311,23 +291,44 @@ extension MoonlightConnectionManager {
         } else {
             MoonlightLaunchRequest(appId: attempt.appId, rikey: attempt.rikey, rikeyId: attempt.rikeyId)
         }
-        let useResume = conn.machine.resuming || attempt.preferResume
-        let request = useResume
+        if attempt.preferResume, !conn.machine.resuming {
+            let resumeReply = await gateway.getSecure(
+                MoonlightUrls.resume(host.endpoint, uniqueId: uniqueId, launch: launch, nonce: nonce()),
+                hostId: host.id
+            )
+            if applySuccessfulLaunchReply(resumeReply, attempt: attempt, host: host) {
+                return .launchOk
+            }
+            // Optimistic `/resume` failed during reconfiguration: fall back cleanly to `/launch`.
+            attempt.preferResume = false
+        }
+        let request = conn.machine.resuming
             ? MoonlightUrls.resume(host.endpoint, uniqueId: uniqueId, launch: launch, nonce: nonce())
             : MoonlightUrls.launch(host.endpoint, uniqueId: uniqueId, launch: launch, nonce: nonce())
         let reply = await gateway.getSecure(request, hostId: host.id)
-        let status = MoonlightXml.status(reply.body)
-        attempt.hostMessage = status?.message ?? ""
-        let launched = MoonlightXml.launchReply(reply.body)
-        if reply.ok, status?.ok != false, let launched, launched.sessionUrl != nil || launched.launched {
-            attempt.rtsp = edges.rtspClient(address: host.address, port: launched.rtspPort)
-            attempt.launched = true
+        if applySuccessfulLaunchReply(reply, attempt: attempt, host: host) {
             return .launchOk
         }
-        if let status, status.appAlreadyRunning {
+        if let status = MoonlightXml.status(reply.body), status.appAlreadyRunning {
             return .launchBusy(resumable: status.resume)
         }
         return .launchFailed
+    }
+
+    private func applySuccessfulLaunchReply(
+        _ reply: MoonlightHttpReply,
+        attempt: MoonlightSessionAttempt,
+        host: MoonlightHost
+    ) -> Bool {
+        let status = MoonlightXml.status(reply.body)
+        attempt.hostMessage = status?.message ?? ""
+        let launched = MoonlightXml.launchReply(reply.body)
+        guard reply.ok, status?.ok != false, let launched, launched.sessionUrl != nil || launched.launched else {
+            return false
+        }
+        attempt.rtsp = edges.rtspClient(address: host.address, port: launched.rtspPort)
+        attempt.launched = true
+        return true
     }
 
     /// The remembered pick, else the first app the host lists, with the keys

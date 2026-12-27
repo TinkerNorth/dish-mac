@@ -217,8 +217,9 @@ func appLibraryPageState(_ inputs: AppLibraryInputs, words: L10n = .app) -> AppL
     let pc = inputs.connections.first { $0.id == inputs.connectionId }
     let pcName = pc.map(connectionTitle) ?? inputs.connectionId
     let rawApps = resolvedLibraryApps(inputs: inputs, words: words)
-    let distinctSources = distinctLibrarySources(rawApps)
-    let filtered = filterLibraryApps(rawApps, inputs: inputs)
+    let visibleApps = rawApps.filter { !$0.hidden }
+    let distinctSources = distinctLibrarySources(visibleApps)
+    let filtered = filterLibraryApps(visibleApps, inputs: inputs)
     let launchers = filtered.filter { isLauncherKind($0.kind) }
     let sortedGames = sortLibraryGames(filtered.filter { !isLauncherKind($0.kind) }, sort: inputs.selectedSort)
     let launcherTiles = launchers.map {
@@ -228,7 +229,7 @@ func appLibraryPageState(_ inputs: AppLibraryInputs, words: L10n = .app) -> AppL
         buildLibraryTile($0, inputs: inputs, pcName: pcName, multiSource: distinctSources.count > 1, words: words)
     }
     let totalVisible = launcherTiles.count + gameTiles.count
-    let inspectedApp = inputs.inspectedAppId.flatMap { targetId in rawApps.first { $0.id == targetId } }
+    let inspectedApp = inputs.inspectedAppId.flatMap { targetId in visibleApps.first { $0.id == targetId } }
     let inspector = inspectedApp.map { buildGameInspector($0, inputs: inputs, multiSource: distinctSources.count > 1, words: words) }
     let hasActiveFilters = inputs.selectedFilter != .all
         || !inputs.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -239,7 +240,7 @@ func appLibraryPageState(_ inputs: AppLibraryInputs, words: L10n = .app) -> AppL
         refreshTitle: words.refreshLibrary,
         scanningText: inputs.isScanning ? words.scanningLibraryEllipsis : nil,
         isScanning: inputs.isScanning,
-        filterChips: buildFilterChips(apps: rawApps, sources: distinctSources, inputs: inputs, words: words),
+        filterChips: buildFilterChips(apps: visibleApps, sources: distinctSources, inputs: inputs, words: words),
         hasActiveFilters: hasActiveFilters,
         clearFiltersTitle: words.clearFilters,
         sortLabel: words.sortLabel,
@@ -302,6 +303,9 @@ func normalizedSource(_ raw: String?) -> String? {
 private func filterLibraryApps(_ apps: [ScreenApp], inputs: AppLibraryInputs) -> [ScreenApp] {
     let query = inputs.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     return apps.filter { app in
+        if app.hidden {
+            return false
+        }
         if !query.isEmpty, !matchesSearch(app, query: query) {
             return false
         }

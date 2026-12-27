@@ -93,14 +93,19 @@ private final class WakeHandlerBox: Sendable {
 /// Lock-free newest-frame & hardware-cursor mailbox bridging `VideoToolboxDecoder`
 /// and `ScreenMediaSession` to the off-main RT `PictureMetalRenderer`.
 package final class ScreenFrameMailbox: Sendable {
+    private static let hdrSlotCount = 16
+    private static let hdrSlotMask: Int64 = 15
+    private static let hdrWordsPerSlot = 16
+    private static let hdrMaxReadAttempts = 4
+
     private let mailbox = Mailbox<ScreenDecodedFrame>()
     private let cursorMailbox = Mailbox<ScreenCursorState>()
     private let wakeBox = WaitFreeBox<WakeHandlerBox>(name: "screen.renderWake")
-    // Lock-free seqlock holding packed ST 2086 + CTA-861.3 mastering metadata (zero locks, zero allocs).
-    private let hdrSeqWord = AtomicWord.allocatePadded(0)
-    private let hdrWord0 = AtomicWord.allocatePadded(0)
-    private let hdrWord1 = AtomicWord.allocatePadded(0)
-    private let hdrWord2 = AtomicWord.allocatePadded(0)
+    // Wait-free 16-slot cache-line-aligned ring holding packed ST 2086 + CTA-861.3 mastering
+    // metadata (zero locks, zero allocs, zero unbounded RT spins when a writer is preempted).
+    private let hdrSlotsBase: AtomicWord
+    private let hdrWriteTicket = AtomicWord.allocatePadded(0)
+    private let hdrPublishedTicket = AtomicWord.allocatePadded(0)
     private let sequenceWord = AtomicWord.allocatePadded(0)
     private let lastRenderUsWord = AtomicWord.allocatePadded(0)
     private let pacingModeWord = AtomicWord.allocatePadded(1)
@@ -110,13 +115,19 @@ package final class ScreenFrameMailbox: Sendable {
     private let displayEdrFlag = AtomicBool(false)
     private let redrawRequestedFlag = AtomicBool(true)
 
-    package init() {}
+    package init() {
+        let totalWords = Self.hdrSlotCount * Self.hdrWordsPerSlot
+        let storage = UnsafeMutablePointer<Int64>.allocate(capacity: totalWords)
+        storage.initialize(repeating: 0, count: totalWords)
+        hdrSlotsBase = AtomicWord(address: storage)
+    }
 
     deinit {
-        hdrSeqWord.deallocatePadded()
-        hdrWord0.deallocatePadded()
-        hdrWord1.deallocatePadded()
-        hdrWord2.deallocatePadded()
+        let totalWords = Self.hdrSlotCount * Self.hdrWordsPerSlot
+        hdrSlotsBase.address.deinitialize(count: totalWords)
+        hdrSlotsBase.address.deallocate()
+        hdrWriteTicket.deallocatePadded()
+        hdrPublishedTicket.deallocatePadded()
         sequenceWord.deallocatePadded()
         lastRenderUsWord.deallocatePadded()
         pacingModeWord.deallocatePadded()
@@ -237,23 +248,28 @@ package final class ScreenFrameMailbox: Sendable {
         markNeedsRedraw()
     }
 
-    /// Current HDR10 static mastering metadata & generation counter (lock-free, zero-allocation seqlock read).
+    /// Current HDR10 static mastering metadata & generation counter (wait-free, zero-lock,
+    /// zero-allocation bounded read safe for RT `ScreenRenderThread`).
     package var currentHdrMetadata: (metadata: MoonlightHdrMetadata?, generation: Int64) {
-        while true {
-            let seqBefore = hdrSeqWord.load()
-            if (seqBefore & 1) != 0 {
-                continue
+        for _ in 0 ..< Self.hdrMaxReadAttempts {
+            let pub = hdrPublishedTicket.load()
+            if pub == 0 {
+                return (nil, 0)
             }
-            let isPresent = (seqBefore & 2) != 0
-            let w0 = hdrWord0.load()
-            let w1 = hdrWord1.load()
-            let w2 = hdrWord2.load()
-            let seqAfter = hdrSeqWord.load()
-            if seqBefore == seqAfter {
-                let gen = seqBefore >> 2
-                return isPresent ? (Self.unpackHdr(w0, w1, w2), gen) : (nil, gen)
+            let idx = Int(pub & Self.hdrSlotMask)
+            let seqBefore = hdrSlotWord(idx, field: 0).load()
+            guard seqBefore == pub else { continue }
+            let isPresent = hdrSlotWord(idx, field: 1).loadRelaxed()
+            let w0 = hdrSlotWord(idx, field: 2).loadRelaxed()
+            let w1 = hdrSlotWord(idx, field: 3).loadRelaxed()
+            let w2 = hdrSlotWord(idx, field: 4).loadRelaxed()
+            atomicFenceAcquire()
+            let seqAfter = hdrSlotWord(idx, field: 0).load()
+            if seqAfter == pub {
+                return isPresent != 0 ? (Self.unpackHdr(w0, w1, w2), pub) : (nil, pub)
             }
         }
+        return (nil, -1)
     }
 
     /// Discard any unconsumed pending frame, cursor, or HDR metadata (lock-free on `mediaReceive`).
@@ -265,32 +281,38 @@ package final class ScreenFrameMailbox: Sendable {
         redrawRequestedFlag.set(true)
     }
 
+    private func hdrSlotWord(_ slot: Int, field: Int) -> AtomicWord {
+        AtomicWord(address: hdrSlotsBase.address.advanced(by: slot * Self.hdrWordsPerSlot + field))
+    }
+
     private func storeHdrMetadata(_ metadata: MoonlightHdrMetadata?) {
-        while true {
-            let cur = hdrSeqWord.load()
-            if (cur & 1) != 0 {
-                continue
+        let ticket = hdrWriteTicket.fetchAdd(1) + 1
+        let idx = Int(ticket & Self.hdrSlotMask)
+        hdrSlotWord(idx, field: 0).store(0)
+        atomicFenceRelease()
+        if let meta = metadata {
+            hdrSlotWord(idx, field: 1).storeRelaxed(1)
+            hdrSlotWord(idx, field: 2).storeRelaxed(Self.pack4(meta.redX, meta.redY, meta.greenX, meta.greenY))
+            hdrSlotWord(idx, field: 3).storeRelaxed(Self.pack4(meta.blueX, meta.blueY, meta.whitePointX, meta.whitePointY))
+            hdrSlotWord(idx, field: 4).storeRelaxed(Self.pack4(
+                meta.maxDisplayLuminance,
+                meta.minDisplayLuminance,
+                meta.maxContentLightLevel,
+                meta.maxFrameAverageLightLevel
+            ))
+        } else {
+            hdrSlotWord(idx, field: 1).storeRelaxed(0)
+            hdrSlotWord(idx, field: 2).storeRelaxed(0)
+            hdrSlotWord(idx, field: 3).storeRelaxed(0)
+            hdrSlotWord(idx, field: 4).storeRelaxed(0)
+        }
+        hdrSlotWord(idx, field: 0).store(ticket)
+        var published = hdrPublishedTicket.load()
+        while ticket > published {
+            if hdrPublishedTicket.compareExchange(expected: published, desired: ticket) {
+                break
             }
-            if hdrSeqWord.compareExchange(expected: cur, desired: cur | 1) {
-                let nextGen = (cur >> 2) + 1
-                if let meta = metadata {
-                    hdrWord0.store(Self.pack4(meta.redX, meta.redY, meta.greenX, meta.greenY))
-                    hdrWord1.store(Self.pack4(meta.blueX, meta.blueY, meta.whitePointX, meta.whitePointY))
-                    hdrWord2.store(Self.pack4(
-                        meta.maxDisplayLuminance,
-                        meta.minDisplayLuminance,
-                        meta.maxContentLightLevel,
-                        meta.maxFrameAverageLightLevel
-                    ))
-                    hdrSeqWord.store((nextGen << 2) | 2)
-                } else {
-                    hdrWord0.store(0)
-                    hdrWord1.store(0)
-                    hdrWord2.store(0)
-                    hdrSeqWord.store(nextGen << 2)
-                }
-                return
-            }
+            published = hdrPublishedTicket.load()
         }
     }
 

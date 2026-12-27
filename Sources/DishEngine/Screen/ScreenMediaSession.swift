@@ -119,7 +119,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     let reportEveryFrames: Int
     let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
-    let audioPlayerFactory: (@Sendable () -> ScreenAudioPlayer)?
+    let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
 
     let completions = DecodeCompletionRing()
     let trackConfigMailbox = Mailbox<MediaTrackConfig>()
@@ -203,7 +203,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         viewerSalt: Data,
         socket: MediaUdpSocket,
         frameMailbox: ScreenFrameMailbox = ScreenFrameMailbox(),
-        audioPlayerFactory: (@Sendable () -> ScreenAudioPlayer)? = nil,
+        audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil,
         callbacks: ScreenMediaCallbacks = ScreenMediaCallbacks()
     ) {
         guard let dest = MediaUdpSocket.resolveIPv4(host: hostAddress, port: offer.port),
@@ -288,7 +288,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
         if let factory = audioPlayerFactory {
-            return factory()
+            return factory(channels)
         }
         return ScreenAudioPlayer(channels: channels)
     }
