@@ -42,7 +42,7 @@ public extension ScreenWire {
             encode10us: inner.u16BE(22),
             sendTimeUs: u32BE(inner, at: 24),
             captureAgeUs: u32BE(inner, at: 28),
-            payload: Data(inner[payloadStart...])
+            payload: inner[payloadStart...]
         )
     }
 
@@ -63,7 +63,7 @@ public extension ScreenWire {
                 height: inner.u16BE(14),
                 chunkIndex: inner.byte(16),
                 chunkTotal: inner.byte(17),
-                bytes: Data(inner[bodyStart...])
+                bytes: inner[bodyStart...]
             )
         } else {
             shape = nil
@@ -90,9 +90,9 @@ public extension ScreenWire {
         let primaryStart = inner.startIndex + ScreenMediaConstants.audioHeaderBytes
         let primaryEnd = primaryStart + primaryLen
         guard primaryLen > 0, primaryEnd <= inner.endIndex else { return nil }
-        let primary = Data(inner[primaryStart ..< primaryEnd])
+        let primary = inner[primaryStart ..< primaryEnd]
         let previous: Data? = if flags.contains(.redundant), primaryEnd < inner.endIndex {
-            Data(inner[primaryEnd...])
+            inner[primaryEnd...]
         } else {
             nil
         }

@@ -110,31 +110,35 @@ public enum MediaCrypto {
         packetNumber: UInt64,
         inner: Data
     ) throws -> Data {
-        let header = buildHeader(streamId: streamId, packetNumber: packetNumber)
-        let nonce = buildNonce(packetNumber: packetNumber)
-        var out = Data(capacity: header.count + inner.count + ScreenMediaConstants.authTagBytes)
-        out.append(header)
-        switch aead {
-        case .chacha20poly1305:
-            let sealed = try ChaChaPoly.seal(
-                inner,
-                using: key,
-                nonce: ChaChaPoly.Nonce(data: nonce),
-                authenticating: header
-            )
-            out.append(sealed.ciphertext)
-            out.append(sealed.tag)
-        case .aes256gcm:
-            let sealed = try AES.GCM.seal(
-                inner,
-                using: key,
-                nonce: AES.GCM.Nonce(data: nonce),
-                authenticating: header
-            )
-            out.append(sealed.ciphertext)
-            out.append(sealed.tag)
+        var headerTuple = headerBytesTuple(streamId: streamId, packetNumber: packetNumber)
+        var nonceTuple = nonceBytesTuple(packetNumber: packetNumber)
+        return try withUnsafeBytes(of: &headerTuple) { headerBuf in
+            try withUnsafeBytes(of: &nonceTuple) { nonceBuf in
+                var out = Data(capacity: ScreenMediaConstants.clearHeaderBytes + inner.count + ScreenMediaConstants.authTagBytes)
+                out.append(contentsOf: headerBuf)
+                switch aead {
+                case .chacha20poly1305:
+                    let sealed = try ChaChaPoly.seal(
+                        inner,
+                        using: key,
+                        nonce: ChaChaPoly.Nonce(data: nonceBuf),
+                        authenticating: headerBuf
+                    )
+                    out.append(sealed.ciphertext)
+                    out.append(sealed.tag)
+                case .aes256gcm:
+                    let sealed = try AES.GCM.seal(
+                        inner,
+                        using: key,
+                        nonce: AES.GCM.Nonce(data: nonceBuf),
+                        authenticating: headerBuf
+                    )
+                    out.append(sealed.ciphertext)
+                    out.append(sealed.tag)
+                }
+                return out
+            }
         }
-        return out
     }
 
     /// Open and authenticate one media-lane datagram, verifying `streamId`.
@@ -149,7 +153,8 @@ public enum MediaCrypto {
         }
     }
 
-    /// Open and authenticate one media-lane datagram from a raw buffer.
+    /// Open and authenticate one media-lane datagram from a raw buffer using a
+    /// stack-allocated 12-byte nonce tuple (zero nonce/header heap allocations).
     public static func openDatagram(
         _ datagram: UnsafeRawBufferPointer,
         aead: MediaAead,
@@ -167,40 +172,78 @@ public enum MediaCrypto {
         let tagStart = datagram.count - ScreenMediaConstants.authTagBytes
         let ciphertext = UnsafeRawBufferPointer(rebasing: datagram[boxStart ..< tagStart])
         let tag = UnsafeRawBufferPointer(rebasing: datagram[tagStart...])
-        let nonce = buildNonce(packetNumber: header.packetNumber)
+        var nonceTuple = nonceBytesTuple(packetNumber: header.packetNumber)
         do {
-            let plain: Data = switch aead {
-            case .chacha20poly1305:
-                try ChaChaPoly.open(
-                    ChaChaPoly.SealedBox(nonce: ChaChaPoly.Nonce(data: nonce), ciphertext: ciphertext, tag: tag),
-                    using: key,
-                    authenticating: aad
-                )
-            case .aes256gcm:
-                try AES.GCM.open(
-                    AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: nonce), ciphertext: ciphertext, tag: tag),
-                    using: key,
-                    authenticating: aad
-                )
+            let plain: Data = try withUnsafeBytes(of: &nonceTuple) { nonceBuf in
+                switch aead {
+                case .chacha20poly1305:
+                    try ChaChaPoly.open(
+                        ChaChaPoly.SealedBox(nonce: ChaChaPoly.Nonce(data: nonceBuf), ciphertext: ciphertext, tag: tag),
+                        using: key,
+                        authenticating: aad
+                    )
+                case .aes256gcm:
+                    try AES.GCM.open(
+                        AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: nonceBuf), ciphertext: ciphertext, tag: tag),
+                        using: key,
+                        authenticating: aad
+                    )
+                }
             }
-            return (header, Data(plain))
+            return (header, plain)
         } catch {
             throw MediaCryptoError.authenticationFailed
         }
     }
 
-    private static func buildHeader(streamId: UInt32, packetNumber: UInt64) -> Data {
-        var header = Data(capacity: ScreenMediaConstants.clearHeaderBytes)
-        header.append(contentsOf: SessionCrypto.bigEndianBytes(streamId))
-        header.append(contentsOf: bigEndianBytes64(packetNumber))
-        return header
+    /// Stack-allocated 12-byte value for AAD headers and AEAD nonces (zero heap allocation).
+    private struct TwelveByteBuffer {
+        var b0: UInt8
+        var b1: UInt8
+        var b2: UInt8
+        var b3: UInt8
+        var b4: UInt8
+        var b5: UInt8
+        var b6: UInt8
+        var b7: UInt8
+        var b8: UInt8
+        var b9: UInt8
+        var b10: UInt8
+        var b11: UInt8
     }
 
-    private static func buildNonce(packetNumber: UInt64) -> Data {
-        var nonce = Data(capacity: ProtocolConstants.cryptoNonceSize)
-        nonce.append(contentsOf: [0, 0, 0, 0])
-        nonce.append(contentsOf: bigEndianBytes64(packetNumber))
-        return nonce
+    private static func headerBytesTuple(streamId: UInt32, packetNumber: UInt64) -> TwelveByteBuffer {
+        TwelveByteBuffer(
+            b0: UInt8(truncatingIfNeeded: streamId >> 24),
+            b1: UInt8(truncatingIfNeeded: streamId >> 16),
+            b2: UInt8(truncatingIfNeeded: streamId >> 8),
+            b3: UInt8(truncatingIfNeeded: streamId),
+            b4: UInt8(truncatingIfNeeded: packetNumber >> 56),
+            b5: UInt8(truncatingIfNeeded: packetNumber >> 48),
+            b6: UInt8(truncatingIfNeeded: packetNumber >> 40),
+            b7: UInt8(truncatingIfNeeded: packetNumber >> 32),
+            b8: UInt8(truncatingIfNeeded: packetNumber >> 24),
+            b9: UInt8(truncatingIfNeeded: packetNumber >> 16),
+            b10: UInt8(truncatingIfNeeded: packetNumber >> 8),
+            b11: UInt8(truncatingIfNeeded: packetNumber)
+        )
+    }
+
+    private static func nonceBytesTuple(packetNumber: UInt64) -> TwelveByteBuffer {
+        TwelveByteBuffer(
+            b0: 0,
+            b1: 0,
+            b2: 0,
+            b3: 0,
+            b4: UInt8(truncatingIfNeeded: packetNumber >> 56),
+            b5: UInt8(truncatingIfNeeded: packetNumber >> 48),
+            b6: UInt8(truncatingIfNeeded: packetNumber >> 40),
+            b7: UInt8(truncatingIfNeeded: packetNumber >> 32),
+            b8: UInt8(truncatingIfNeeded: packetNumber >> 24),
+            b9: UInt8(truncatingIfNeeded: packetNumber >> 16),
+            b10: UInt8(truncatingIfNeeded: packetNumber >> 8),
+            b11: UInt8(truncatingIfNeeded: packetNumber)
+        )
     }
 
     static func bigEndianBytes64(_ value: UInt64) -> [UInt8] {
@@ -330,14 +373,18 @@ public struct ReplayWindow: Sendable, Equatable {
         guard newWord > oldWord else { return }
         let wordAdvance = newWord &- oldWord
         if wordAdvance >= UInt64(Self.wordCount) {
-            for idx in words.indices {
+            var idx = 0
+            while idx < Self.wordCount {
                 words[idx] = 0
+                idx += 1
             }
             return
         }
-        for step in UInt64(1) ... wordAdvance {
+        var step: UInt64 = 1
+        while step <= wordAdvance {
             let slot = Int((oldWord &+ step) % UInt64(Self.wordCount))
             words[slot] = 0
+            step &+= 1
         }
     }
 

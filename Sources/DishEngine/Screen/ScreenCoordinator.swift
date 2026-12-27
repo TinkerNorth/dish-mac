@@ -445,21 +445,30 @@ package final class ScreenCoordinator {
     }
 
     func stopMediaSession(closeSocket: Bool) {
-        activeSession?.stop()
+        let retiringSession = activeSession
         activeSession = nil
         activeMediaConnectionId = nil
         displayWake.setReceivingPicture(false)
+        var retiringSocket: MediaUdpSocket?
         if closeSocket {
             for task in openingStreamTasks.values {
                 task.cancel()
             }
             openingStreamTasks.removeAll()
-            viewerSocket?.close()
+            retiringSocket = viewerSocket
             viewerSocket = nil
             viewerSalt = nil
             viewerTagHex = nil
             openedStreamKeys.removeAll()
             derivedStreamKeys.removeAll()
+        }
+        if let retiringSession {
+            let socketToClose = retiringSocket
+            retiringSession.stopAsync {
+                socketToClose?.close()
+            }
+        } else if let retiringSocket {
+            ScreenMediaSession.closeSocketAsync(retiringSocket)
         }
     }
 }

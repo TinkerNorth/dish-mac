@@ -84,10 +84,11 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         generationWord.load()
     }
 
-    /// Submit one complete Annex B frame for asynchronous decode.
+    /// Submit one complete Annex B frame (`Data`, zero intermediate `[UInt8]` copy)
+    /// for asynchronous decode.
     func submit(
         frameNumber: UInt32,
-        bytes: [UInt8],
+        data: Data,
         completeAtUs: UInt64,
         sendTimeUs: UInt32 = 0,
         captureAgeUs: UInt32 = 0,
@@ -103,8 +104,27 @@ final class VideoToolboxDecoder: @unchecked Sendable {
             generation: generationWord.load()
         )
         decodeQueue.async { [weak self] in
-            self?.decodeOnQueue(bytes: bytes, metadata: meta)
+            self?.decodeOnQueue(data: data, metadata: meta)
         }
+    }
+
+    /// Compatibility overload for tests submitting `[UInt8]`.
+    func submit(
+        frameNumber: UInt32,
+        bytes: [UInt8],
+        completeAtUs: UInt64,
+        sendTimeUs: UInt32 = 0,
+        captureAgeUs: UInt32 = 0,
+        isHdr10: Bool = false
+    ) {
+        submit(
+            frameNumber: frameNumber,
+            data: Data(bytes),
+            completeAtUs: completeAtUs,
+            sendTimeUs: sendTimeUs,
+            captureAgeUs: captureAgeUs,
+            isHdr10: isHdr10
+        )
     }
 
     /// Reset the decoder session (e.g. after a 2 s stall per contract Rule 7 or
@@ -116,12 +136,12 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         }
     }
 
-    /// Non-blocking retirement safe to invoke from `ThreadRole.mediaReceive`
-    /// without stalling on `decodeQueue.sync`.
+    /// Non-blocking retirement for live track switches on `ThreadRole.mediaReceive`:
+    /// bumps generation immediately and tears down VideoToolbox asynchronously on
+    /// `decodeQueue` without blocking the media loop.
     func retire() {
         _ = generationWord.fetchAdd(1)
-        decodeQueue.async { [weak self] in
-            guard let self else { return }
+        decodeQueue.async { [self] in
             invalidated = true
             teardownSessionOnQueue()
         }
@@ -143,14 +163,14 @@ final class VideoToolboxDecoder: @unchecked Sendable {
 
     // MARK: - Decode queue
 
-    private func decodeOnQueue(bytes: [UInt8], metadata: FrameDecodeMetadata) {
+    private func decodeOnQueue(data: Data, metadata: FrameDecodeMetadata) {
         autoreleasepool {
             guard !invalidated, metadata.generation == generationWord.load() else { return }
             if metadata.isHdr10 != sessionHdr10 {
                 teardownSessionOnQueue()
                 sessionHdr10 = metadata.isHdr10
             }
-            let parsed = AnnexBParser.parse(bytes, codec: codec)
+            let parsed = AnnexBParser.parse(data, codec: codec)
             updateParameterSets(from: parsed)
 
             guard let format = formatDescription, let session = ensureSession(for: format) else {
@@ -162,7 +182,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
             }
 
             guard let sampleBuffer = AnnexBParser.makeSampleBuffer(
-                from: bytes,
+                from: data,
                 vclNals: parsed.vclNals,
                 format: format,
                 frameNumber: metadata.frameNumber
@@ -324,6 +344,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
             frameMailbox.publish(decoded)
             completions.push(
                 .decoded(
+                    generation: metadata.generation,
                     frame: metadata.frameNumber,
                     completeAtUs: metadata.completeAtUs,
                     outputAtUs: nowUs,

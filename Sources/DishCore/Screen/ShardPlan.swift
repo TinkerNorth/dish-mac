@@ -7,12 +7,23 @@
 import Foundation
 
 /// Exact shard and RS-block layout for one video frame.
+/// Pure scalar struct (zero heap allocations on construction).
 public struct ShardPlan: Equatable, Sendable {
     public let frameBytes: Int
     public let dataShards: Int
     public let shardSize: Int
     public let blocks: Int
-    public let blockData: [Int]
+
+    /// Number of data shards in RS block `block` (`0 <= block < blocks`), computed in O(1).
+    public func blockDataCount(for block: Int) -> Int {
+        guard block >= 0, block < blocks else { return 0 }
+        return (dataShards - block + blocks - 1) / blocks
+    }
+
+    /// Data-shard count per RS block (convenience array for inspection and tests).
+    public var blockData: [Int] {
+        (0 ..< blocks).map { blockDataCount(for: $0) }
+    }
 
     /// Sender-side plan from `frameBytes` and `shardLimit` (1,140 or 1,412).
     public init?(frameBytes: Int, shardLimit: Int) {
@@ -37,16 +48,10 @@ public struct ShardPlan: Equatable, Sendable {
             return nil
         }
         let blocks = (dataShards + ScreenMediaConstants.maxBlockDataShards - 1) / ScreenMediaConstants.maxBlockDataShards
-        var perBlock: [Int] = []
-        perBlock.reserveCapacity(blocks)
-        for block in 0 ..< blocks {
-            perBlock.append((dataShards - block + blocks - 1) / blocks)
-        }
         self.frameBytes = frameBytes
         self.dataShards = dataShards
         self.shardSize = shardSize
         self.blocks = blocks
-        blockData = perBlock
     }
 
     /// Expected wire byte length of data shard `index` (`0 <= index < dataShards`).
@@ -78,7 +83,7 @@ public struct ShardPlan: Equatable, Sendable {
         let parityIndex = shard - dataShards
         let block = parityIndex % blocks
         let row = parityIndex / blocks
-        let maxRow = 255 - blockData[block]
+        let maxRow = 255 - blockDataCount(for: block)
         guard row <= maxRow else { return nil }
         return (block, row)
     }

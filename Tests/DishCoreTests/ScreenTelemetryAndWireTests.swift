@@ -260,6 +260,94 @@ final class ScreenTelemetryAndWireTests: XCTestCase {
     }
 }
 
+final class FrameStorePoolTests: XCTestCase {
+    func testFrameStoreRecyclesPooledPartialsWithoutLeakingHdr10OrStageTimings() throws {
+        var store = FrameStore()
+
+        let frame1Data = Data((0 ..< 2500).map { UInt8($0 & 0xFF) })
+        let f1 = try XCTUnwrap(feedFrameFlight(
+            into: &store,
+            frame: 1,
+            refFrame: 0,
+            payload: frame1Data,
+            flags: [.keyframe, .hdr10],
+            capture10us: 90,
+            encode10us: 140
+        ))
+        XCTAssertEqual(f1.data, frame1Data)
+        XCTAssertTrue(f1.isHdr10)
+        XCTAssertEqual(f1.capture10us, 90)
+        XCTAssertEqual(f1.encode10us, 140)
+
+        let frame2Data = Data((0 ..< 1800).map { UInt8(($0 * 7) & 0xFF) })
+        let f2 = try XCTUnwrap(feedFrameFlight(
+            into: &store,
+            frame: 2,
+            refFrame: 1,
+            payload: frame2Data,
+            flags: []
+        ))
+        XCTAssertEqual(f2.data, frame2Data)
+        XCTAssertFalse(f2.isHdr10)
+        XCTAssertEqual(f2.capture10us, 0)
+        XCTAssertEqual(f2.encode10us, 0)
+
+        let frame3Data = Data((0 ..< 2300).map { UInt8(($0 * 13) & 0xFF) })
+        let f3 = try XCTUnwrap(feedFrameFlight(
+            into: &store,
+            frame: 3,
+            refFrame: 2,
+            payload: frame3Data,
+            flags: [.hdr10],
+            dropFirstShard: true,
+            capture10us: 45,
+            encode10us: 80
+        ))
+        XCTAssertEqual(f3.data, frame3Data)
+        XCTAssertTrue(f3.isHdr10)
+        XCTAssertEqual(f3.capture10us, 45)
+        XCTAssertEqual(f3.encode10us, 80)
+    }
+
+    private func feedFrameFlight(
+        into store: inout FrameStore,
+        frame: UInt32,
+        refFrame: UInt32,
+        payload: Data,
+        flags: ScreenVideoFlags,
+        dropFirstShard: Bool = false,
+        capture10us: UInt16 = 0,
+        encode10us: UInt16 = 0
+    ) throws -> ReadyVideoFrame? {
+        let flight = try XCTUnwrap(ShardRebuild.flightShards(frame: payload, shardLimit: 1000, parityShards: 1))
+        let startIdx = dropFirstShard ? 1 : 0
+        let endIdx = dropFirstShard ? flight.shards.count : flight.plan.dataShards
+        var ready: ReadyVideoFrame?
+        for idx in startIdx ..< endIdx {
+            let carryTimings = idx == endIdx - 1
+            let step = store.ingestVideo(
+                ScreenVideoPacket(
+                    flags: flags,
+                    capture10us: carryTimings ? capture10us : 0,
+                    frame: frame,
+                    refFrame: refFrame,
+                    frameBytes: UInt32(payload.count),
+                    dataShards: UInt16(flight.plan.dataShards),
+                    parityShards: 1,
+                    shard: UInt16(idx),
+                    encode10us: carryTimings ? encode10us : 0,
+                    sendTimeUs: frame * 1000,
+                    captureAgeUs: 400,
+                    payload: flight.shards[idx]
+                ),
+                arrivalUs: UInt64(frame) * 1000 + UInt64(idx)
+            )
+            ready = step.readyFrames.first ?? ready
+        }
+        return ready
+    }
+}
+
 private enum ScreenTelemetryFixtures {
     static let fullD95StateJSON = """
     {

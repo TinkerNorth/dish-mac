@@ -5,6 +5,7 @@ import AppKit
 import DishEngine
 import DishTokens
 import Observation
+import QuartzCore
 import SwiftUI
 
 /// Default D-94 Play window size: `1280 × 720`, clamped to 85% of the available
@@ -68,8 +69,15 @@ final class PlayWindowController {
     @ObservationIgnored private var isKeyboardFocused = false
     @ObservationIgnored private var isMenuOpen = false
     @ObservationIgnored private var hideTimer: Timer?
+    @ObservationIgnored private var lastActivityTime: CFTimeInterval = 0
+    @ObservationIgnored private var isCursorHidden = false
 
-    private static let autoHideDelay: TimeInterval = 3.0
+    static let autoHideDelay: TimeInterval = 3.0
+
+    /// Internal test seam verifying `.mouseMoved` coalesces into a single `Timer` instance.
+    var activeHideTimerIdentity: ObjectIdentifier? {
+        hideTimer.map(ObjectIdentifier.init)
+    }
 
     var shouldKeepPillVisible: Bool {
         forceKeepVisible
@@ -110,9 +118,28 @@ final class PlayWindowController {
     }
 
     func revealPillAndScheduleHide() {
-        pillVisible = true
-        NSCursor.setHiddenUntilMouseMoves(false)
-        scheduleHideIfAllowed()
+        if !pillVisible {
+            pillVisible = true
+        }
+        showCursorIfHidden()
+        lastActivityTime = CACurrentMediaTime()
+        if hideTimer == nil, !shouldKeepPillVisible {
+            armHideTimer(delay: Self.autoHideDelay)
+        }
+    }
+
+    /// Coalesced `.mouseMoved` handler: updates a monotonic timestamp and unhides
+    /// the cursor only if hidden without invalidating/allocating a `Timer` or
+    /// firing redundant `@Observable` writes on every pointer event.
+    func handleMouseMoved() {
+        showCursorIfHidden()
+        lastActivityTime = CACurrentMediaTime()
+        if !pillVisible {
+            pillVisible = true
+        }
+        if hideTimer == nil, !shouldKeepPillVisible {
+            armHideTimer(delay: Self.autoHideDelay)
+        }
     }
 
     func toggleFullScreen() {
@@ -142,8 +169,9 @@ final class PlayWindowController {
     func noteFullScreenChanged(_ fullScreen: Bool) {
         isFullScreen = fullScreen
         if !fullScreen {
-            NSCursor.setHiddenUntilMouseMoves(false)
+            showCursorIfHidden()
         }
+        lastActivityTime = CACurrentMediaTime()
         reconcilePillVisibility()
     }
 
@@ -151,33 +179,69 @@ final class PlayWindowController {
         hideTimer?.invalidate()
         hideTimer = nil
         isMenuOpen = false
-        NSCursor.setHiddenUntilMouseMoves(false)
+        showCursorIfHidden()
     }
 
     private func reconcilePillVisibility() {
         if shouldKeepPillVisible {
             hideTimer?.invalidate()
             hideTimer = nil
-            pillVisible = true
-            NSCursor.setHiddenUntilMouseMoves(false)
+            if !pillVisible {
+                pillVisible = true
+            }
+            showCursorIfHidden()
         } else {
+            lastActivityTime = CACurrentMediaTime()
             scheduleHideIfAllowed()
         }
     }
 
     private func scheduleHideIfAllowed() {
+        guard !shouldKeepPillVisible else {
+            hideTimer?.invalidate()
+            hideTimer = nil
+            return
+        }
+        let elapsed = CACurrentMediaTime() - lastActivityTime
+        let remaining = max(0.05, Self.autoHideDelay - elapsed)
+        armHideTimer(delay: remaining)
+    }
+
+    private func armHideTimer(delay: TimeInterval) {
         hideTimer?.invalidate()
-        hideTimer = nil
-        guard !shouldKeepPillVisible else { return }
-        hideTimer = Self.makeAutoHideTimer(delay: Self.autoHideDelay) { [weak self] in
+        hideTimer = Self.makeAutoHideTimer(delay: delay) { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, !shouldKeepPillVisible else { return }
-                pillVisible = false
-                if isFullScreen {
-                    NSCursor.setHiddenUntilMouseMoves(true)
-                }
+                self?.handleHideTimerFired()
             }
         }
+    }
+
+    private func handleHideTimerFired() {
+        hideTimer = nil
+        guard !shouldKeepPillVisible else { return }
+        let remaining = Self.autoHideDelay - (CACurrentMediaTime() - lastActivityTime)
+        if remaining > 0.05 {
+            armHideTimer(delay: remaining)
+            return
+        }
+        if pillVisible {
+            pillVisible = false
+        }
+        if isFullScreen {
+            hideCursor()
+        }
+    }
+
+    private func showCursorIfHidden() {
+        if isCursorHidden {
+            NSCursor.setHiddenUntilMouseMoves(false)
+            isCursorHidden = false
+        }
+    }
+
+    private func hideCursor() {
+        NSCursor.setHiddenUntilMouseMoves(true)
+        isCursorHidden = true
     }
 
     /// Swift 6.3.3 CI-safe timer factory (`nonisolated static func` avoids capturing `@MainActor` isolation).
@@ -358,7 +422,10 @@ final class PlayWindowAnchorView: NSView {
 
     private func handleLocalEvent(_ event: NSEvent, in targetWindow: NSWindow) -> NSEvent? {
         switch event.type {
-        case .mouseMoved, .leftMouseDown:
+        case .mouseMoved:
+            controller.handleMouseMoved()
+            return event
+        case .leftMouseDown:
             controller.revealPillAndScheduleHide()
             return event
         case .keyDown:

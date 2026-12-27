@@ -32,10 +32,11 @@ extension ScreenMediaSession {
         if enabled {
             let player = audioPlayer ?? audioPlayerFactory()
             audioPlayer = player
-            audioActiveOnLoop = player.start(onOutputLost: callbacks.onAudioOutputLost)
+            audioActiveOnLoop = true
+            player.startAsync(onOutputLost: callbacks.onAudioOutputLost)
         } else {
             audioActiveOnLoop = false
-            audioPlayer?.stop()
+            audioPlayer?.stopAsync()
         }
     }
 
@@ -175,7 +176,7 @@ extension ScreenMediaSession {
             }
             videoDecoder.submit(
                 frameNumber: frame.frame,
-                bytes: [UInt8](frame.data),
+                data: frame.data,
                 completeAtUs: frame.completeArrivalUs,
                 sendTimeUs: frame.sendTimeUs,
                 captureAgeUs: frame.captureAgeUs,
@@ -193,7 +194,8 @@ extension ScreenMediaSession {
         var shouldReport = false
         while let event = completions.pop() {
             switch event {
-            case let .decoded(frame, completeAtUs, outputAtUs, decodeUs, sendTimeUs, captureAgeUs, width, height):
+            case let .decoded(generation, frame, completeAtUs, outputAtUs, decodeUs, sendTimeUs, captureAgeUs, width, height):
+                guard hasVideoOnLoop, let decoder = videoDecoder, generation == decoder.currentGeneration else { continue }
                 let summary = DecodedFrameSummary(
                     frame: frame,
                     completeAtUs: completeAtUs,
@@ -229,7 +231,6 @@ extension ScreenMediaSession {
         consecutiveDecodeFailures = 0
         widthWord.store(Int64(summary.width))
         heightWord.store(Int64(summary.height))
-        firstPictureFlag.set(true)
         frameStore.markDecoded(frame: summary.frame)
         let outputStreamUs = summary.outputAtUs >= createdAtUs ? (summary.outputAtUs &- createdAtUs) : streamNowUs
         let pipelineDelta = outputStreamUs >= summary.completeAtUs ? (outputStreamUs &- summary.completeAtUs) : 0
@@ -247,6 +248,9 @@ extension ScreenMediaSession {
         }
         let loadEvent = decoderLoad.onOutput(nowUs: outputStreamUs)
         recordFrameRate(nowUs: nowUs)
+        // Publish `firstPictureFlag` last so readers observing `hasFirstPicture == true`
+        // are guaranteed to see the first frame's dimensions, decode time, and latency.
+        firstPictureFlag.set(true)
         if case .behindChanged = loadEvent {
             return true
         }

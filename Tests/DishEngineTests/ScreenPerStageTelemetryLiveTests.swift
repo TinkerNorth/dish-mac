@@ -151,6 +151,95 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
         XCTAssertEqual(stage.encoderName, "Test NVENC")
         XCTAssertFalse(stage.softwareEncoder)
     }
+
+    func testDrainDecodeCompletionsDropsStaleGenerationFromRetiredDecoder() throws {
+        let socket = try XCTUnwrap(MediaUdpSocket())
+        defer { socket.close() }
+        let session = try makeTelemetryTestSession(socket: socket, streamId: 778)
+        let currentGen = try XCTUnwrap(session.videoDecoder?.currentGeneration)
+        let nowUs = MediaUdpSocket.monotonicNowUs()
+
+        // Stale `.decoded` event from a retired/reset decoder generation must be dropped.
+        let staleEvent = makeDecodedEvent(
+            generation: currentGen - 1,
+            frame: 1,
+            nowUs: nowUs,
+            decodeUs: 500,
+            width: 640,
+            height: 360
+        )
+        session.completions.push(staleEvent)
+        session.drainDecodeCompletions(nowUs: nowUs, streamNowUs: 2000)
+        XCTAssertFalse(session.telemetrySnapshot().hasFirstPicture)
+        XCTAssertEqual(session.telemetrySnapshot().width, 1920)
+        XCTAssertEqual(session.frameStore.ackFrame, 0)
+
+        // Matching generation is applied and publishes metrics before `hasFirstPicture`.
+        let liveEvent = makeDecodedEvent(
+            generation: currentGen,
+            frame: 2,
+            nowUs: nowUs,
+            decodeUs: 850,
+            width: 2560,
+            height: 1440
+        )
+        session.completions.push(liveEvent)
+        session.drainDecodeCompletions(nowUs: nowUs, streamNowUs: 2000)
+        let telemetry = session.telemetrySnapshot()
+        XCTAssertTrue(telemetry.hasFirstPicture)
+        XCTAssertEqual(telemetry.width, 2560)
+        XCTAssertEqual(telemetry.height, 1440)
+        XCTAssertEqual(session.frameStore.ackFrame, 2)
+        XCTAssertEqual(session.perStageTelemetrySnapshot().clientDecodeUs, 850)
+    }
+
+    private func makeTelemetryTestSession(socket: MediaUdpSocket, streamId: UInt32) throws -> ScreenMediaSession {
+        let pairingKeyData = Data(repeating: 0x33, count: 32)
+        let streamSalt = Data(repeating: 0x44, count: 16)
+        let viewerSalt = Data(repeating: 0x55, count: 16)
+        let offer = ScreenStreamOffer(
+            id: streamId,
+            port: socket.localPort,
+            salt: hexEncodeLower(streamSalt),
+            viewerTag: MediaCrypto.viewerTagHex(viewerSalt: viewerSalt),
+            aead: .aes256gcm,
+            video: ScreenVideoStreamSpec(codec: .hevc, width: 1920, height: 1080, fps: 60),
+            audio: nil,
+            reportEveryFrames: 1,
+            maxFrameBytes: 4_194_304
+        )
+        return try XCTUnwrap(
+            ScreenMediaSession(
+                offer: offer,
+                hostAddress: "127.0.0.1",
+                pairingKeyData: pairingKeyData,
+                viewerSalt: viewerSalt,
+                socket: socket,
+                audioPlayerFactory: { ScreenAudioPlayer(routeMonitor: NoopTelemetryRouteMonitor()) }
+            )
+        )
+    }
+
+    private func makeDecodedEvent(
+        generation: Int64,
+        frame: UInt32,
+        nowUs: UInt64,
+        decodeUs: Int,
+        width: Int,
+        height: Int
+    ) -> DecodeCompletionEvent {
+        .decoded(
+            generation: generation,
+            frame: frame,
+            completeAtUs: 1000,
+            outputAtUs: nowUs,
+            decodeUs: decodeUs,
+            sendTimeUs: 1000,
+            captureAgeUs: 100,
+            width: width,
+            height: height
+        )
+    }
 }
 
 private final class NoopTelemetryRouteMonitor: ScreenOutputRouteMonitoring {

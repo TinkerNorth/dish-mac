@@ -47,6 +47,8 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
     private var displaySupportsEdr = false
     private var lastDrawnDrawableSize: CGSize = .zero
     private var needsRedraw = true
+    private var framesSinceCacheFlush = 0
+    private static let cacheFlushIntervalFrames = 60
 
     init?(mailbox: ScreenFrameMailbox) {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -147,6 +149,7 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         displayLink = nil
         metalLayer = nil
         currentFrame = nil
+        framesSinceCacheFlush = 0
         CVMetalTextureCacheFlush(textureCache, 0)
     }
 
@@ -211,7 +214,11 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
         }
         commandBuffer.present(drawable)
         commandBuffer.commit()
-        CVMetalTextureCacheFlush(textureCache, 0)
+        framesSinceCacheFlush += 1
+        if framesSinceCacheFlush >= Self.cacheFlushIntervalFrames {
+            framesSinceCacheFlush = 0
+            CVMetalTextureCacheFlush(textureCache, 0)
+        }
         let elapsedUs = Int(max(0, ((CACurrentMediaTime() - startTime) * 1_000_000).rounded()))
         mailbox.recordRenderDurationUs(elapsedUs)
     }
