@@ -11,7 +11,7 @@ import AudioToolbox
 import DishCore
 import Foundation
 
-private final class ScreenOpusInputState {
+final class ScreenOpusInputState {
     static let drained: OSStatus = 0x6469_7368
     var data: UnsafeMutableRawPointer?
     var byteCount: UInt32 = 0
@@ -38,7 +38,7 @@ private final class ScreenOpusInputState {
     }
 }
 
-private let screenOpusInputProc: AudioConverterComplexInputDataProc = { _, ioPackets, ioData, outDesc, userData in
+let screenOpusInputProc: AudioConverterComplexInputDataProc = { _, ioPackets, ioData, outDesc, userData in
     guard let userData else { return ScreenOpusInputState.drained }
     let state = Unmanaged<ScreenOpusInputState>.fromOpaque(userData).takeUnretainedValue()
     guard !state.delivered, let data = state.data else {
@@ -66,21 +66,46 @@ final class ScreenOpusDecoder {
 
     let channelCount: Int
     let windowSamples: Int
+    let usesMultistreamBank: Bool
     private(set) var magicCookieStatus: OSStatus = noErr
     private(set) var outputLayoutStatus: OSStatus = noErr
     private(set) var lastDecodeStatus: OSStatus = noErr
 
-    private let converter: AudioConverterRef
+    private let converter: AudioConverterRef?
+    private let multistreamBank: ScreenOpusMultistreamBank?
     private let inputState = ScreenOpusInputState()
     private var outputBuffer: [Float]
     private let silenceBuffer: [Float]
 
-    init?(channels: Int = ScreenMediaConstants.audioChannels) {
+    init?(channels: Int = ScreenMediaConstants.audioChannels, forceMultistreamBank: Bool = false) {
         let validChannels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
         channelCount = validChannels
         windowSamples = Self.framesPerPacket * validChannels
 
-        let bytesPerFrame = UInt32(validChannels * MemoryLayout<Float>.size)
+        if validChannels > 2, forceMultistreamBank {
+            guard let bank = ScreenOpusMultistreamBank(channels: validChannels) else { return nil }
+            converter = nil
+            multistreamBank = bank
+            usesMultistreamBank = true
+        } else if let native = Self.makeNativeConverter(channels: validChannels) {
+            converter = native.converter
+            multistreamBank = nil
+            usesMultistreamBank = false
+            magicCookieStatus = native.cookieStatus
+            outputLayoutStatus = native.layoutStatus
+        } else if validChannels > 2, let bank = ScreenOpusMultistreamBank(channels: validChannels) {
+            converter = nil
+            multistreamBank = bank
+            usesMultistreamBank = true
+        } else {
+            return nil
+        }
+        outputBuffer = [Float](repeating: 0, count: windowSamples)
+        silenceBuffer = [Float](repeating: 0, count: windowSamples)
+    }
+
+    static func makeAudioConverter(channels: Int) -> AudioConverterRef? {
+        let bytesPerFrame = UInt32(channels * MemoryLayout<Float>.size)
         var pcm = AudioStreamBasicDescription(
             mSampleRate: Double(ScreenMediaConstants.audioSampleRate),
             mFormatID: kAudioFormatLinearPCM,
@@ -88,7 +113,7 @@ final class ScreenOpusDecoder {
             mBytesPerPacket: bytesPerFrame,
             mFramesPerPacket: 1,
             mBytesPerFrame: bytesPerFrame,
-            mChannelsPerFrame: UInt32(validChannels),
+            mChannelsPerFrame: UInt32(channels),
             mBitsPerChannel: 32,
             mReserved: 0
         )
@@ -99,20 +124,26 @@ final class ScreenOpusDecoder {
             mBytesPerPacket: 0,
             mFramesPerPacket: UInt32(Self.framesPerPacket),
             mBytesPerFrame: 0,
-            mChannelsPerFrame: UInt32(validChannels),
+            mChannelsPerFrame: UInt32(channels),
             mBitsPerChannel: 0,
             mReserved: 0
         )
         var created: AudioConverterRef?
         guard AudioConverterNew(&opus, &pcm, &created) == noErr, let created else { return nil }
-        let surroundStatuses: (cookie: OSStatus, layout: OSStatus) = validChannels > 2
-            ? Self.configureSurroundChannelLayout(created, channels: validChannels)
-            : (noErr, noErr)
-        converter = created
-        magicCookieStatus = surroundStatuses.cookie
-        outputLayoutStatus = surroundStatuses.layout
-        outputBuffer = [Float](repeating: 0, count: windowSamples)
-        silenceBuffer = [Float](repeating: 0, count: windowSamples)
+        return created
+    }
+
+    private static func makeNativeConverter(
+        channels: Int
+    ) -> (converter: AudioConverterRef, cookieStatus: OSStatus, layoutStatus: OSStatus)? {
+        guard let created = makeAudioConverter(channels: channels) else { return nil }
+        guard channels > 2 else { return (created, noErr, noErr) }
+        let statuses = configureSurroundChannelLayout(created, channels: channels)
+        guard statuses.cookie == noErr, statuses.layout == noErr else {
+            AudioConverterDispose(created)
+            return nil
+        }
+        return (created, statuses.cookie, statuses.layout)
     }
 
     private static func configureSurroundChannelLayout(
@@ -172,7 +203,9 @@ final class ScreenOpusDecoder {
     }
 
     deinit {
-        AudioConverterDispose(converter)
+        if let converter {
+            AudioConverterDispose(converter)
+        }
     }
 
     /// Decode one 5 ms Opus packet directly from a raw pointer (zero `Data` copy)
@@ -250,6 +283,13 @@ final class ScreenOpusDecoder {
 
     private func decodeRawIntoScratch(bytes: UnsafeRawPointer?, count: Int) -> Int {
         guard let bytes, count > 0 else { return 0 }
+        if let multistreamBank {
+            let result = multistreamBank.decode(UnsafeRawBufferPointer(start: bytes, count: count), into: &outputBuffer)
+            lastDecodeStatus = result.status
+            guard result.status == noErr, result.frames > 0 else { return 0 }
+            return result.frames * channelCount
+        }
+        guard let converter else { return 0 }
         var producedFrames = UInt32(Self.framesPerPacket)
         inputState.arm(data: bytes, byteCount: count, channels: channelCount)
         defer { inputState.disarm() }

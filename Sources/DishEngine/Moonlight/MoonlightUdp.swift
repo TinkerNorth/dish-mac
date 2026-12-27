@@ -201,7 +201,7 @@ final class UdpControlTransport: MoonlightControlTransport, Sendable {
             return existing
         }
         guard let source else { return }
-        queue.asyncAfter(deadline: .now() + .milliseconds(25)) {
+        queue.asyncAfter(deadline: .now() + .milliseconds(100)) {
             source.cancel()
         }
     }

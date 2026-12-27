@@ -170,12 +170,43 @@ final class AdversarialAuditP1RegressionTests: XCTestCase {
         dec71.decode(packet71, isPcm16: false) { buf in decoded71Count = buf.count }
         XCTAssertEqual(decoded71Count, 240 * 8)
 
-        XCTAssertEqual(dec51.magicCookieStatus, noErr, "5.1 OpusHead magic cookie must be accepted by AudioToolbox")
-        XCTAssertEqual(dec71.magicCookieStatus, noErr, "7.1 OpusHead magic cookie must be accepted by AudioToolbox")
-        XCTAssertEqual(dec51.outputLayoutStatus, noErr, "5.1 MPEG_5_1_A output layout must be accepted by AudioToolbox")
-        XCTAssertEqual(dec71.outputLayoutStatus, noErr, "7.1 MPEG_7_1_C output layout must be accepted by AudioToolbox")
-        XCTAssertEqual(dec51.lastDecodeStatus, noErr, "5.1 AudioToolbox multistream decode must return noErr")
-        XCTAssertEqual(dec71.lastDecodeStatus, noErr, "7.1 AudioToolbox multistream decode must return noErr")
+        XCTAssertEqual(dec51.magicCookieStatus, noErr, "5.1 OpusHead magic cookie must be accepted")
+        XCTAssertEqual(dec71.magicCookieStatus, noErr, "7.1 OpusHead magic cookie must be accepted")
+        XCTAssertEqual(dec51.outputLayoutStatus, noErr, "5.1 MPEG_5_1_A output layout must be accepted")
+        XCTAssertEqual(dec71.outputLayoutStatus, noErr, "7.1 MPEG_7_1_C output layout must be accepted")
+        XCTAssertEqual(dec51.lastDecodeStatus, noErr, "5.1 multistream decode must return noErr")
+        XCTAssertEqual(dec71.lastDecodeStatus, noErr, "7.1 multistream decode must return noErr")
+    }
+
+    func testScreenOpusMultistreamBankFallbackDecodes51And71AndSelfDelimitedFrames() throws {
+        let packet51 = Data([0xEC, 0x00, 0xEC, 0x00, 0xE8, 0x00, 0xE8])
+        let bank51 = try XCTUnwrap(ScreenOpusDecoder(channels: 6, forceMultistreamBank: true))
+        XCTAssertTrue(bank51.usesMultistreamBank)
+        var bank51Count = 0
+        bank51.decode(packet51, isPcm16: false) { _ in }
+        bank51.decode(packet51, isPcm16: false) { buf in bank51Count = buf.count }
+        XCTAssertEqual(bank51Count, 240 * 6)
+        XCTAssertEqual(bank51.lastDecodeStatus, noErr)
+
+        let packet71 = Data([0xEC, 0x00, 0xEC, 0x00, 0xEC, 0x00, 0xE8, 0x00, 0xE8])
+        let bank71 = try XCTUnwrap(ScreenOpusDecoder(channels: 8, forceMultistreamBank: true))
+        XCTAssertTrue(bank71.usesMultistreamBank)
+        var bank71Count = 0
+        bank71.decode(packet71, isPcm16: false) { _ in }
+        bank71.decode(packet71, isPcm16: false) { buf in bank71Count = buf.count }
+        XCTAssertEqual(bank71Count, 240 * 8)
+        XCTAssertEqual(bank71.lastDecodeStatus, noErr)
+
+        // Verify RFC 6716 Appendix B self-delimited frame extraction (code 0 payload stripping).
+        let framed: [UInt8] = [0xEC, 0x03, 0xAA, 0xBB, 0xCC, 0xE8]
+        var scratch = [UInt8](repeating: 0, count: 64)
+        var offset = 0
+        let extractedLen = framed.withUnsafeBytes { raw in
+            ScreenOpusMultistreamBank.extractSelfDelimitedPacket(raw, offset: &offset, into: &scratch)
+        }
+        XCTAssertEqual(extractedLen, 4)
+        XCTAssertEqual(Array(scratch.prefix(4)), [0xEC, 0xAA, 0xBB, 0xCC])
+        XCTAssertEqual(offset, 5)
     }
 
     // MARK: - P1-6: Multi-button mouse hold preserves active buttons & ClientRef is lock-free
