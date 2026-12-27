@@ -222,7 +222,7 @@ final class ScreenMediaVectorTests: XCTestCase {
             XCTAssertEqual(ScreenWire.encodeEnd(reason: end.rawReason), inner)
             XCTAssertEqual(end.reason, .appExited)
         case let .audio(audio): XCTAssertEqual(ScreenWire.encodeAudio(audio), inner)
-        case .video: XCTFail("unexpected video in datagrams list")
+        case .video, .cursor: XCTFail("unexpected video or cursor in datagrams list")
         }
     }
 

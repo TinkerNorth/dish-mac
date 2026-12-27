@@ -44,7 +44,8 @@ extension WifiConnection {
         hostScreenSupported: Bool,
         hostScreenAvailable: Bool,
         hostSoundSupported: Bool,
-        hostSoundAvailable: Bool
+        hostSoundAvailable: Bool,
+        hostPipeline: HostPipelineCapabilities? = nil
     ) {
         var next = screenAccess
         next.hostScreenPresent = hostScreenPresent
@@ -52,6 +53,7 @@ extension WifiConnection {
         next.hostScreenAvailable = hostScreenAvailable
         next.hostSoundSupported = hostSoundSupported
         next.hostSoundAvailable = hostSoundAvailable
+        next.hostPipeline = hostPipeline
         if next != screenAccess {
             screenAccess = next
         }

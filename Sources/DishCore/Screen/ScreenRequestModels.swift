@@ -11,12 +11,14 @@ public struct ScreenViewerVideoCap: Encodable, Equatable, Sendable {
     public var maxWidth: Int
     public var maxHeight: Int
     public var maxFps: Int
+    public var hdr10: Bool
 
-    public init(codec: ScreenVideoCodec, maxWidth: Int, maxHeight: Int, maxFps: Int) {
+    public init(codec: ScreenVideoCodec, maxWidth: Int, maxHeight: Int, maxFps: Int, hdr10: Bool = false) {
         self.codec = codec
         self.maxWidth = maxWidth
         self.maxHeight = maxHeight
         self.maxFps = maxFps
+        self.hdr10 = hdr10
     }
 }
 
@@ -24,11 +26,36 @@ public struct ScreenViewerDisplay: Encodable, Equatable, Sendable {
     public var width: Int
     public var height: Int
     public var refreshHz: Int
+    public var hdr10: Bool
+    public var maxLuminanceNits: Int?
 
-    public init(width: Int, height: Int, refreshHz: Int) {
+    public init(
+        width: Int,
+        height: Int,
+        refreshHz: Int,
+        hdr10: Bool = false,
+        maxLuminanceNits: Int? = nil
+    ) {
         self.width = width
         self.height = height
         self.refreshHz = refreshHz
+        self.hdr10 = hdr10
+        self.maxLuminanceNits = maxLuminanceNits
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case width, height, refreshHz, hdr10, maxLuminanceNits
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(width, forKey: .width)
+        try container.encode(height, forKey: .height)
+        try container.encode(refreshHz, forKey: .refreshHz)
+        try container.encode(hdr10, forKey: .hdr10)
+        if let maxLuminanceNits, maxLuminanceNits > 0 {
+            try container.encode(maxLuminanceNits, forKey: .maxLuminanceNits)
+        }
     }
 }
 
@@ -56,6 +83,7 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
     public var audio: ScreenViewerAudioCap
     public var aead: [MediaAead]
     public var link: ScreenLinkKind
+    public var cursor: Bool
 
     public init(
         port: UInt16,
@@ -64,7 +92,8 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
         display: ScreenViewerDisplay,
         audio: ScreenViewerAudioCap = ScreenViewerAudioCap(),
         aead: [MediaAead],
-        link: ScreenLinkKind = .wifi
+        link: ScreenLinkKind = .wifi,
+        cursor: Bool = false
     ) {
         self.port = port
         self.salt = salt
@@ -73,6 +102,7 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
         self.audio = audio
         self.aead = aead
         self.link = link
+        self.cursor = cursor
     }
 }
 

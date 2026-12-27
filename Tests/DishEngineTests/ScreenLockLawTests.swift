@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Zero-lock verification for protocol-6 media threads (`ThreadRole.mediaReceive`
-// and `ThreadRole.screenAudio`) under `-DLOCK_STATS`.
+// Zero-lock verification for protocol-6 media threads (`ThreadRole.mediaReceive`,
+// `ThreadRole.screenAudio`, and `ThreadRole.videoDecode`) under `-DLOCK_STATS`.
 
 import CryptoKit
 import DishCore
@@ -60,6 +60,48 @@ final class ScreenLockLawTests: XCTestCase {
         XCTAssertEqual(snapshot.acquired(by: .videoDecode), [], "videoDecode must acquire zero tracked locks")
     }
 
+    func testScreenTelemetryStoreHotPathWritesAndConcurrentReadsTakeZeroTrackedLocks() {
+        let store = ScreenTelemetryStore()
+        let receiveQueue = ThreadRole.mediaReceive.queue(label: "test.locklaw.telemetry.rx", qos: .userInteractive)
+        let decodeQueue = ThreadRole.videoDecode.queue(label: "test.locklaw.telemetry.dec", qos: .userInteractive)
+        let done = DispatchGroup()
+
+        resetLockStats()
+        done.enter()
+        receiveQueue.async {
+            for idx in 1 ... 500 {
+                store.recordHostFrameTiming(
+                    capture10us: UInt16(idx % 200),
+                    encode10us: UInt16((idx * 3) % 250),
+                    captureAgeUs: 5000,
+                    isHdr10: idx % 2 == 0
+                )
+                store.recordNetworkRttUs(UInt64(idx * 10))
+                store.recordJitterUs(idx)
+                store.recordBitrateBps(idx * 100_000)
+                store.recordLossPerMillion(idx % 50)
+            }
+            done.leave()
+        }
+        done.enter()
+        decodeQueue.async {
+            for idx in 1 ... 500 {
+                store.recordDecodeCompleted(decodeUs: idx * 5, pipelineUs: idx * 8)
+                store.recordFps(120)
+                _ = store.snapshot(renderUs: 200)
+            }
+            done.leave()
+        }
+        XCTAssertEqual(done.wait(timeout: .now() + 5.0), .success)
+        let snap = store.snapshot(renderUs: 200)
+        XCTAssertEqual(snap.fps, 120)
+        XCTAssertEqual(snap.renderUs, 200)
+
+        let lockSnap = lockStatsSnapshot()
+        XCTAssertEqual(lockSnap.acquired(by: .mediaReceive), [], "telemetry hot writes must acquire zero tracked locks")
+        XCTAssertEqual(lockSnap.acquired(by: .videoDecode), [], "telemetry decode writes/reads must acquire zero tracked locks")
+    }
+
     private func makeLockLawAudioPlayer() -> (ScreenAudioPlayer, LockedBox<FakeScreenAudioOutputPort?>) {
         let portBox = LockedBox<FakeScreenAudioOutputPort?>(nil, name: "test.locklaw.audioPort")
         let player = ScreenAudioPlayer(
@@ -86,6 +128,8 @@ final class ScreenLockLawTests: XCTestCase {
         let nextPkt = try pumpAudioDatagrams(socket: socket, opusPacket: opusPacket, downKey: downKey, streamId: streamId)
         try pumpVideoKeyframe(socket: socket, keyframe: keyframe, downKey: downKey, streamId: streamId, startPacket: nextPkt)
         awaitMediaHotPath(player: player, fakePort: fakePort, session: session)
+        XCTAssertEqual(session.perStageTelemetrySnapshot().captureUs, 620)
+        XCTAssertEqual(session.perStageTelemetrySnapshot().encodeUs, 1150)
         session.updateTracks(video: nil, audioEnabled: false)
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         session.updateTracks(
@@ -94,47 +138,6 @@ final class ScreenLockLawTests: XCTestCase {
             captureStrategy: .virtual
         )
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-    }
-
-    func testScreenAudioRingWriteReadAndConcurrentClearNeverCorruptsSamples() {
-        let ring = ScreenAudioRing(capacityWindows: 8)
-        let stop = AtomicBool(false)
-        let corrupted = AtomicInt(0)
-        let group = DispatchGroup()
-
-        group.enter()
-        Thread {
-            let block = [Float](repeating: 0.75, count: ScreenAudioRing.windowSamples)
-            while !stop.get() {
-                ring.write(block)
-            }
-            group.leave()
-        }.start()
-
-        group.enter()
-        Thread {
-            for _ in 0 ..< 500 {
-                ring.clear()
-                Thread.sleep(forTimeInterval: 0.0005)
-            }
-            stop.set(true)
-            group.leave()
-        }.start()
-
-        let out = UnsafeMutablePointer<Float>.allocate(capacity: ScreenAudioRing.windowSamples)
-        defer { out.deallocate() }
-        while !stop.get() {
-            ring.read(into: out, count: ScreenAudioRing.windowSamples)
-            for idx in 0 ..< ScreenAudioRing.windowSamples {
-                let sample = out[idx]
-                if sample != 0.0, sample != 0.75 {
-                    _ = corrupted.incrementAndGet()
-                    break
-                }
-            }
-        }
-        XCTAssertEqual(group.wait(timeout: .now() + 10), .success)
-        XCTAssertEqual(corrupted.get(), 0, "concurrent clear() must never allow producer to overwrite samples being copied by RT consumer")
     }
 
     private func awaitMediaHotPath(
@@ -227,14 +230,16 @@ final class ScreenLockLawTests: XCTestCase {
             let video = ScreenWire.encodeVideo(
                 ScreenVideoPacket(
                     flags: .keyframe,
+                    capture10us: 62,
                     frame: 1,
                     refFrame: 0,
                     frameBytes: UInt32(keyframe.count),
                     dataShards: UInt16(flight.plan.dataShards),
                     parityShards: 2,
                     shard: UInt16(idx),
+                    encode10us: 115,
                     sendTimeUs: 100_000,
-                    captureAgeUs: 1000,
+                    captureAgeUs: 2000,
                     payload: flight.shards[idx]
                 )
             )
@@ -255,6 +260,47 @@ final class ScreenLockLawTests: XCTestCase {
         throw XCTSkip("built without LOCK_STATS; run swift test -Xswiftc -DLOCK_STATS")
     }
     #endif
+
+    func testScreenAudioRingWriteReadAndConcurrentClearNeverCorruptsSamples() {
+        let ring = ScreenAudioRing(capacityWindows: 8)
+        let stop = AtomicBool(false)
+        let corrupted = AtomicInt(0)
+        let group = DispatchGroup()
+
+        group.enter()
+        Thread {
+            let block = [Float](repeating: 0.75, count: ScreenAudioRing.windowSamples)
+            while !stop.get() {
+                ring.write(block)
+            }
+            group.leave()
+        }.start()
+
+        group.enter()
+        Thread {
+            for _ in 0 ..< 500 {
+                ring.clear()
+                Thread.sleep(forTimeInterval: 0.0005)
+            }
+            stop.set(true)
+            group.leave()
+        }.start()
+
+        let out = UnsafeMutablePointer<Float>.allocate(capacity: ScreenAudioRing.windowSamples)
+        defer { out.deallocate() }
+        while !stop.get() {
+            ring.read(into: out, count: ScreenAudioRing.windowSamples)
+            for idx in 0 ..< ScreenAudioRing.windowSamples {
+                let sample = out[idx]
+                if sample != 0.0, sample != 0.75 {
+                    _ = corrupted.incrementAndGet()
+                    break
+                }
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 10), .success)
+        XCTAssertEqual(corrupted.get(), 0, "concurrent clear() must never allow producer to overwrite samples being copied by RT consumer")
+    }
 }
 
 private final class FakeScreenAudioOutputPort: ScreenAudioOutputPort, @unchecked Sendable {

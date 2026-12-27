@@ -9,10 +9,13 @@ struct PartialVideoFrame: Sendable {
     var frame: UInt32
     var refFrame: UInt32
     var isKeyframe: Bool
+    var isHdr10: Bool
     var plan: ShardPlan
     var firstArrivalUs: UInt64
     var sendTimeUs: UInt32
     var captureAgeUs: UInt32
+    var capture10us: UInt16
+    var encode10us: UInt16
 
     private var slab: Data
     private var dataBits: [UInt64]
@@ -26,22 +29,17 @@ struct PartialVideoFrame: Sendable {
     var assembledData: Data?
     var overdueSinceUs: UInt64?
 
-    init(
-        frame: UInt32,
-        refFrame: UInt32,
-        isKeyframe: Bool,
-        plan: ShardPlan,
-        firstArrivalUs: UInt64,
-        sendTimeUs: UInt32,
-        captureAgeUs: UInt32
-    ) {
-        self.frame = frame
-        self.refFrame = refFrame
-        self.isKeyframe = isKeyframe
+    init(packet: ScreenVideoPacket, plan: ShardPlan, arrivalUs: UInt64) {
+        frame = packet.frame
+        refFrame = packet.refFrame
+        isKeyframe = packet.flags.contains(.keyframe)
+        isHdr10 = packet.flags.contains(.hdr10)
         self.plan = plan
-        self.firstArrivalUs = firstArrivalUs
-        self.sendTimeUs = sendTimeUs
-        self.captureAgeUs = captureAgeUs
+        firstArrivalUs = arrivalUs
+        sendTimeUs = packet.sendTimeUs
+        captureAgeUs = packet.captureAgeUs
+        capture10us = packet.capture10us
+        encode10us = packet.encode10us
         slab = Data(count: plan.frameBytes)
         let bitWords = (plan.dataShards + 63) / 64
         dataBits = [UInt64](repeating: 0, count: bitWords)
@@ -51,22 +49,17 @@ struct PartialVideoFrame: Sendable {
 
     /// Reuses existing metadata arrays (and any unconsumed slab storage) across
     /// frames in `FrameStore`'s pool to avoid per-frame metadata heap allocations.
-    mutating func reset(
-        frame: UInt32,
-        refFrame: UInt32,
-        isKeyframe: Bool,
-        plan: ShardPlan,
-        firstArrivalUs: UInt64,
-        sendTimeUs: UInt32,
-        captureAgeUs: UInt32
-    ) {
-        self.frame = frame
-        self.refFrame = refFrame
-        self.isKeyframe = isKeyframe
+    mutating func reset(packet: ScreenVideoPacket, plan: ShardPlan, arrivalUs: UInt64) {
+        frame = packet.frame
+        refFrame = packet.refFrame
+        isKeyframe = packet.flags.contains(.keyframe)
+        isHdr10 = packet.flags.contains(.hdr10)
         self.plan = plan
-        self.firstArrivalUs = firstArrivalUs
-        self.sendTimeUs = sendTimeUs
-        self.captureAgeUs = captureAgeUs
+        firstArrivalUs = arrivalUs
+        sendTimeUs = packet.sendTimeUs
+        captureAgeUs = packet.captureAgeUs
+        capture10us = packet.capture10us
+        encode10us = packet.encode10us
         slab = Data(count: plan.frameBytes)
         let bitWords = (plan.dataShards + 63) / 64
         dataBits.removeAll(keepingCapacity: true)
@@ -92,6 +85,15 @@ struct PartialVideoFrame: Sendable {
 
     var isComplete: Bool {
         assembledData != nil
+    }
+
+    mutating func mergeStageTimings(capture10us: UInt16, encode10us: UInt16) {
+        if self.capture10us == 0, capture10us > 0 {
+            self.capture10us = capture10us
+        }
+        if self.encode10us == 0, encode10us > 0 {
+            self.encode10us = encode10us
+        }
     }
 
     mutating func insertShard(_ shard: Int, payload: Data) -> Bool {

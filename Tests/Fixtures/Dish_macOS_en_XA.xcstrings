@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "dish.active_bindings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àçţîṽé ƀîñðîñĝšàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.adaptive_triggers": {
       "extractionState": "manual",
       "localizations": {
@@ -73,13 +85,37 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
-    "dish.allow": {
+    "dish.all_apps": {
       "extractionState": "manual",
       "localizations": {
         "en-XA": {
           "stringUnit": {
             "state": "translated",
-            "value": "[Àļļöŵ]"
+            "value": "[Àļļ àþþšàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àļļöŵéðà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.also_stops_the_screen_on_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àļšö šţöþš ţĥé šçŕééñ öñ %1$@.àéîöûýàéîö]"
           }
         }
       },
@@ -97,6 +133,42 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.another_device_took_the_sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àñöţĥéŕ ðéṽîçé ţööķ ţĥé šöûñðàéîöûýàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.app_closed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àþþ çļöšéðàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àþþš]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.asleep_or_off_the_network": {
       "extractionState": "manual",
       "localizations": {
@@ -104,6 +176,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Àšļééþ öŕ öƒƒ ţĥé ñéţŵöŕķàéîöûýàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.available_connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àṽàîļàƀļé çöññéçţîöñšàéîöûýà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.available_controllers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Àṽàîļàƀļé çöñţŕöļļéŕšàéîöûýà]"
           }
         }
       },
@@ -217,6 +313,78 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.close": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çļöšé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.close_app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çļöšé àþþàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.close_app_menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çļöšé Àþþàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.close_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çļöšé %1$@?àé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.closing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çļöšîñĝ…àé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.collapse_session_controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çöļļàþšé šéššîöñ çöñţŕöļšàéîöûýàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.confirm_code_on_the_pc": {
       "extractionState": "manual",
       "localizations": {
@@ -301,6 +469,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çöñţŕöļšàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.couldn_t_apply": {
       "extractionState": "manual",
       "localizations": {
@@ -308,6 +488,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Çöûļðñ'ţ àþþļýàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.couldn_t_play_the_sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çöûļðñ'ţ þļàý ţĥé šöûñðàéîöûýàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.couldn_t_show_the_screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çöûļðñ'ţ šĥöŵ ţĥé šçŕééñàéîöûýàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.couldn_t_start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çöûļðñ'ţ šţàŕţàéîö]"
           }
         }
       },
@@ -332,6 +548,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Çûšţöɱ Çöññéçţîöñàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.desktop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ðéšķţöþà]"
           }
         }
       },
@@ -421,6 +649,54 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.exit_full_screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Éẋîţ ƒûļļ šçŕééñàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.exit_full_screen_menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Éẋîţ Ƒûļļ Šçŕééñàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.expand_session_controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Éẋþàñð šéššîöñ çöñţŕöļšàéîöûýàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.extended_buttons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Éẋţéñðéð ƀûţţöñšàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.forget": {
       "extractionState": "manual",
       "localizations": {
@@ -469,6 +745,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.from_pc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ƒŕöɱ ÞÇà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.full": {
       "extractionState": "manual",
       "localizations": {
@@ -476,6 +764,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ƒûļļ]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.full_screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ƒûļļ šçŕééñàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.full_screen_menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ƒûļļ Šçŕééñàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.gamepad": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ĝàɱéþàðà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.haptic_audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ĥàþţîç àûðîöàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.hdr10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[ĤÐŔ10]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.host_pipeline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ĥöšţ þîþéļîñéàéîö]"
           }
         }
       },
@@ -500,6 +860,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ĥöŵ ţö Ûþðàţéàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.input": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Îñþûţ]"
           }
         }
       },
@@ -553,6 +925,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.looking_for_tvs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ļööķîñĝ ƒöŕ ŢṼš…àéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.manage_connections": {
       "extractionState": "manual",
       "localizations": {
@@ -572,6 +956,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ṁàñàĝé Çöññéçţîöñšàéîöûý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.mic_mute_led": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ṁîç ɱûţé ĻÉÐàéî]"
           }
         }
       },
@@ -656,6 +1052,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ṁöţîöñ šţöþþéðàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.mouse": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ṁöûšé]"
           }
         }
       },
@@ -757,6 +1165,30 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.no_controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ñö çöñţŕöļšàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.no_feedback": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ñö ƒééðƀàçķàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.no_free_slot": {
       "extractionState": "manual",
       "localizations": {
@@ -776,6 +1208,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ñö ÞÇš ýéţàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.no_tvs_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ñö ŢṼš ƒöûñðàéî]"
           }
         }
       },
@@ -829,6 +1273,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Öƒƒ]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.offline": {
       "extractionState": "manual",
       "localizations": {
@@ -836,6 +1292,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Öƒƒļîñéà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.on_another_device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Öñ àñöţĥéŕ ðéṽîçéàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.on_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Öñ] %1$@"
           }
         }
       },
@@ -884,6 +1364,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Öþéñ ßîñðîñĝàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.open_settings_in_satellite_on_the_pc_to_see_why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Öþéñ Šéţţîñĝš îñ Šàţéļļîţé öñ ţĥé ÞÇ ţö šéé ŵĥý.àéîöûýàéîöûàéîöûýà]"
           }
         }
       },
@@ -1004,6 +1496,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "[ÞÇ îš ƀûšýàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.pc_sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[ÞÇ šöûñðàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.physical_monitor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Þĥýšîçàļ ɱöñîţöŕàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Þîçţûŕéà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.play": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Þļàý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.play_s_on_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Þļàý %1$@ öñ %2$@àéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.play_s_on_s_shown_on_another_device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Þļàý %1$@ öñ %2$@, šĥöŵñ öñ àñöţĥéŕ ðéṽîçéàéîöûýàéîöûàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.play_s_on_s_shown_on_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Þļàý %1$@ öñ %2$@, šĥöŵñ öñ %3$@àéîöûýàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.player_leds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Þļàýéŕ ĻÉÐšàéî]"
           }
         }
       },
@@ -1165,6 +1753,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ŕûññîñĝà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.satellite": {
       "extractionState": "manual",
       "localizations": {
@@ -1220,6 +1820,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Šçàñ Àĝàîñàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šçŕééñà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.screen_and_sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šçŕééñ àñð šöûñðàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.screen_not_available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šçŕééñ ñöţ àṽàîļàƀļéàéîöûý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.screen_not_supported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šçŕééñ ñöţ šûþþöŕţéðàéîöûý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.screen_off_on_the_pc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šçŕééñ öƒƒ öñ ţĥé ÞÇàéîöûý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sdr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[ŠÐŔ]"
           }
         }
       },
@@ -1309,6 +1981,66 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.shared_speakers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šĥàŕéð šþéàķéŕšàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.show_here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šĥöŵ ĥéŕéàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.show_here_menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šĥöŵ Ĥéŕéàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.show_on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šĥöŵ öñà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.showing_here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šĥöŵîñĝ ĥéŕéàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.slot": {
       "extractionState": "manual",
       "localizations": {
@@ -1316,6 +2048,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Šļöţ]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.software_encoding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöƒţŵàŕé éñçöðîñĝàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_connection_lost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð çöññéçţîöñ ļöšţàéîöûýà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð ĥéŕéàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_here_menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð Ĥéŕéàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_not_supported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð ñöţ šûþþöŕţéðàéîöûý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð öƒƒàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_on_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð öñ %1$@àéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð šţöþþéðàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_with_the_screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð ŵîţĥ ţĥé šçŕééñàéîöûýà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.sound_with_the_screen_menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šöûñð ŵîţĥ ţĥé Šçŕééñàéîöûýà]"
           }
         }
       },
@@ -1345,6 +2209,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.starting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šţàŕţîñĝ…àé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.steam_ble": {
       "extractionState": "manual",
       "localizations": {
@@ -1364,6 +2240,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Šţîçķš & ƀûţţöñšàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.still_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šţîļļ ŕûññîñĝàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šţöþ]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.stop_playing_the_sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šţöþ þļàýîñĝ ţĥé šöûñðàéîöûýà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.stop_playing_the_sound_menu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šţöþ Þļàýîñĝ ţĥé Šöûñðàéîöûýà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Šţöþþéðà]"
           }
         }
       },
@@ -1417,6 +2353,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.the_pc_asks_the_app_to_close_anything_not_saved_in_the_app_may": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţĥé ÞÇ àšķš ţĥé àþþ ţö çļöšé. Àñýţĥîñĝ ñöţ šàṽéð îñ ţĥé àþþ ɱàý ƀé ļöšţ.àéîöûýàéîöûàéîöûýàéîöûàéîöû]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.the_pc_forgot_this_device": {
       "extractionState": "manual",
       "localizations": {
@@ -1429,6 +2377,66 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.the_picture_stops_here_the_app_keeps_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţĥé þîçţûŕé šţöþš ĥéŕé. Ţĥé àþþ ķééþš ŕûññîñĝ.àéîöûýàéîöûàéîöûý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.the_picture_stops_on_every_device_when_it_has_closed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţĥé þîçţûŕé šţöþš öñ éṽéŕý ðéṽîçé ŵĥéñ îţ ĥàš çļöšéð.àéîöûýàéîöûàéîöûýàéî]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.the_screen_stays_on_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţĥé šçŕééñ šţàýš öñ %1$@.àéîöûýàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.this_mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţĥîš Ṁàçàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.to_pc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţö ÞÇ]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.touchpad": {
       "extractionState": "manual",
       "localizations": {
@@ -1436,6 +2444,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ţöûçĥþàðàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.trackpads": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţŕàçķþàðšàé]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.trigger_rumble": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţŕîĝĝéŕ ŕûɱƀļéàéîö]"
           }
         }
       },
@@ -1477,6 +2509,18 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.turn_on_allow_screen_and_sound_in_satellite_on_the_pc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ţûŕñ öñ \"Àļļöŵ šçŕééñ àñð šöûñð\" îñ Šàţéļļîţé öñ ţĥé ÞÇ.àéîöûýàéîöûàéîöûýàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.unbind": {
       "extractionState": "manual",
       "localizations": {
@@ -1484,6 +2528,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ûñƀîñðà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.undo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ûñðö]"
           }
         }
       },
@@ -1549,6 +2605,42 @@
       },
       "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
     },
+    "dish.using_software_encoding_on_the_pc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ûšîñĝ šöƒţŵàŕé éñçöðîñĝ öñ ţĥé ÞÇ.àéîöûýàéîöûà]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.virtual_display": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ṽîŕţûàļ ðîšþļàýàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.virtual_sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ṽîŕţûàļ šöûñðàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
     "dish.waiting": {
       "extractionState": "manual",
       "localizations": {
@@ -1592,6 +2684,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ŵîŕéð öŕ ßļûéţööţĥ.àéîöûý]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.with_the_screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ŵîţĥ ţĥé šçŕééñàéîö]"
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.n_controllers_bound_to_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "[%1$lld çöñţŕöļļéŕ ƀöûñð ţö %2$@àéîöûýàé]"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "[%1$lld çöñţŕöļļéŕš ƀöûñð ţö %2$@àéîöûýàéî]"
+                }
+              }
+            }
           }
         }
       },
@@ -1760,6 +2888,18 @@
                 }
               }
             }
+          }
+        }
+      },
+      "comment": "Test-only en-XA catalog: do not bundle in release targets (D-45, D-77)."
+    },
+    "dish.s_bound_to_s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[%1$@ ƀöûñð ţö %2$@àéîöû]"
           }
         }
       },

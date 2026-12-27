@@ -37,6 +37,44 @@ extension L10n {
         catalog.text("Picture")
     }
 
+    // MARK: - Host pipeline (D-95)
+
+    var hostPipelineLabel: String {
+        catalog.text("Host pipeline")
+    }
+
+    var virtualDisplay: String {
+        catalog.text("Virtual display")
+    }
+
+    var physicalMonitor: String {
+        catalog.text("Physical monitor")
+    }
+
+    var hdr10Label: String {
+        catalog.text("HDR10")
+    }
+
+    var sdrLabel: String {
+        catalog.text("SDR")
+    }
+
+    var virtualSound: String {
+        catalog.text("Virtual sound")
+    }
+
+    var sharedSpeakers: String {
+        catalog.text("Shared speakers")
+    }
+
+    var softwareEncoding: String {
+        catalog.text("Software encoding")
+    }
+
+    var usingSoftwareEncodingOnThePc: String {
+        catalog.text("Using software encoding on the PC.")
+    }
+
     var allApps: String {
         catalog.text("All apps")
     }

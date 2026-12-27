@@ -176,6 +176,26 @@ final class PlayWindowMappersTests: XCTestCase {
         XCTAssertEqual(info[MPMediaItemPropertyArtist] as? String, "Dish")
     }
 
+    @MainActor
+    func testPlayWindowControllerCoalescesMouseMovedIntoSingleTimer() {
+        let controller = PlayWindowController()
+        defer { controller.cancelAutoHide() }
+        // D-96: passive mouse movement at rest never summons the overlay or arms a timer.
+        controller.handleMouseMoved()
+        XCTAssertFalse(controller.overlayVisible)
+        XCTAssertNil(controller.activeHideTimerIdentity)
+
+        // Once the overlay is summoned, repeated mouse movement coalesces into a single Timer.
+        controller.summonOverlay()
+        let firstTimer = controller.activeHideTimerIdentity
+        XCTAssertNotNil(firstTimer)
+        for _ in 0 ..< 100 {
+            controller.handleMouseMoved()
+        }
+        XCTAssertEqual(controller.activeHideTimerIdentity, firstTimer)
+        XCTAssertTrue(controller.overlayVisible)
+    }
+
     func testPlayWindowDefaultSizeClampsTo85PercentPreserving16By9AndFloor() {
         XCTAssertEqual(
             playWindowDefaultSize(availableFrame: CGRect(x: 0, y: 0, width: 2560, height: 1440)),

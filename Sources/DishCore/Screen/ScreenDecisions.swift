@@ -19,6 +19,8 @@ public struct ScreenAccessFacts: Equatable, Sendable {
     public var screenGranted: Bool
     /// Protocol-constant deny reason (`disabledByHost`, `notSupported`, `backendUnavailable`, ...).
     public var screenDenyReason: String?
+    /// Additive D-95 host display/sound strategy & encoder metadata (`nil` on older Satellites).
+    public var hostPipeline: HostPipelineCapabilities?
 
     public init(
         hostScreenPresent: Bool = false,
@@ -27,7 +29,8 @@ public struct ScreenAccessFacts: Equatable, Sendable {
         hostSoundSupported: Bool = false,
         hostSoundAvailable: Bool = false,
         screenGranted: Bool = false,
-        screenDenyReason: String? = nil
+        screenDenyReason: String? = nil,
+        hostPipeline: HostPipelineCapabilities? = nil
     ) {
         self.hostScreenPresent = hostScreenPresent
         self.hostScreenSupported = hostScreenSupported
@@ -36,6 +39,7 @@ public struct ScreenAccessFacts: Equatable, Sendable {
         self.hostSoundAvailable = hostSoundAvailable
         self.screenGranted = screenGranted
         self.screenDenyReason = screenDenyReason
+        self.hostPipeline = hostPipeline
     }
 }
 

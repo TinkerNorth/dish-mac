@@ -239,17 +239,46 @@ public struct ScreenVideoStreamSpec: Equatable, Hashable, Sendable {
     public var width: Int
     public var height: Int
     public var fps: Int
+    public var hdr: ScreenDynamicRange?
+    public var bitDepth: Int?
+    public var colorSpace: ScreenColorSpace?
+    public var displayMode: ScreenDisplayStrategy?
+    public var virtualRefreshHz: Int?
+    public var cursorChannel: Bool?
 
-    public init(codec: ScreenVideoCodec, width: Int, height: Int, fps: Int) {
+    public init(
+        codec: ScreenVideoCodec,
+        width: Int,
+        height: Int,
+        fps: Int,
+        hdr: ScreenDynamicRange? = nil,
+        bitDepth: Int? = nil,
+        colorSpace: ScreenColorSpace? = nil,
+        displayMode: ScreenDisplayStrategy? = nil,
+        virtualRefreshHz: Int? = nil,
+        cursorChannel: Bool? = nil
+    ) {
         self.codec = codec
         self.width = width
         self.height = height
         self.fps = fps
+        self.hdr = hdr
+        self.bitDepth = bitDepth
+        self.colorSpace = colorSpace
+        self.displayMode = displayMode
+        self.virtualRefreshHz = virtualRefreshHz
+        self.cursorChannel = cursorChannel
+    }
+
+    public var isHdr10: Bool {
+        hdr == .hdr10 || bitDepth == 10 || colorSpace == .bt2020pq
     }
 }
 
 extension ScreenVideoStreamSpec: Decodable {
-    private enum CodingKeys: String, CodingKey { case codec, width, height, fps }
+    private enum CodingKeys: String, CodingKey {
+        case codec, width, height, fps, hdr, bitDepth, colorSpace, displayMode, virtualRefreshHz, cursorChannel
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -261,6 +290,12 @@ extension ScreenVideoStreamSpec: Decodable {
         width = try container.decodeIfPresent(Int.self, forKey: .width) ?? 0
         height = try container.decodeIfPresent(Int.self, forKey: .height) ?? 0
         fps = try container.decodeIfPresent(Int.self, forKey: .fps) ?? 0
+        hdr = try container.decodeIfPresent(ScreenDynamicRange.self, forKey: .hdr)
+        bitDepth = try container.decodeIfPresent(Int.self, forKey: .bitDepth)
+        colorSpace = try container.decodeIfPresent(ScreenColorSpace.self, forKey: .colorSpace)
+        displayMode = try container.decodeIfPresent(ScreenDisplayStrategy.self, forKey: .displayMode)
+        virtualRefreshHz = try container.decodeIfPresent(Int.self, forKey: .virtualRefreshHz)
+        cursorChannel = try container.decodeIfPresent(Bool.self, forKey: .cursorChannel)
     }
 }
 
@@ -269,17 +304,31 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
     public var channels: Int
     public var sampleRate: Int
     public var frameUs: Int
+    public var soundStrategy: ScreenSoundStrategy?
 
     public init(
         codec: String = "opus",
         channels: Int = ScreenMediaConstants.audioChannels,
         sampleRate: Int = ScreenMediaConstants.audioSampleRate,
-        frameUs: Int = ScreenMediaConstants.audioFrameUs
+        frameUs: Int = ScreenMediaConstants.audioFrameUs,
+        soundStrategy: ScreenSoundStrategy? = nil
     ) {
         self.codec = codec
         self.channels = channels
         self.sampleRate = sampleRate
         self.frameUs = frameUs
+        self.soundStrategy = soundStrategy
+    }
+
+    private enum CodingKeys: String, CodingKey { case codec, channels, sampleRate, frameUs, soundStrategy }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        codec = try container.decodeIfPresent(String.self, forKey: .codec) ?? "opus"
+        channels = try container.decodeIfPresent(Int.self, forKey: .channels) ?? ScreenMediaConstants.audioChannels
+        sampleRate = try container.decodeIfPresent(Int.self, forKey: .sampleRate) ?? ScreenMediaConstants.audioSampleRate
+        frameUs = try container.decodeIfPresent(Int.self, forKey: .frameUs) ?? ScreenMediaConstants.audioFrameUs
+        soundStrategy = try container.decodeIfPresent(ScreenSoundStrategy.self, forKey: .soundStrategy)
     }
 }
 
@@ -307,6 +356,7 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
     public var reportEveryFrames: Int
     public var maxFrameBytes: Int
     public var captureStrategy: ScreenCaptureStrategy?
+    public var telemetry: ScreenStreamTelemetryDto?
 
     public init(
         id: UInt32,
@@ -318,7 +368,8 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
         audio: ScreenAudioStreamSpec? = nil,
         reportEveryFrames: Int = 1,
         maxFrameBytes: Int = ScreenMediaConstants.maxFrameBytes,
-        captureStrategy: ScreenCaptureStrategy? = nil
+        captureStrategy: ScreenCaptureStrategy? = nil,
+        telemetry: ScreenStreamTelemetryDto? = nil
     ) {
         self.id = id
         self.port = port
@@ -330,12 +381,13 @@ public struct ScreenStreamOffer: Equatable, Hashable, Sendable {
         self.reportEveryFrames = reportEveryFrames
         self.maxFrameBytes = maxFrameBytes
         self.captureStrategy = captureStrategy
+        self.telemetry = telemetry
     }
 }
 
 extension ScreenStreamOffer: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, port, salt, viewerTag, aead, video, audio, reportEveryFrames, maxFrameBytes, captureStrategy
+        case id, port, salt, viewerTag, aead, video, audio, reportEveryFrames, maxFrameBytes, captureStrategy, telemetry
     }
 
     public init(from decoder: Decoder) throws {
@@ -354,133 +406,6 @@ extension ScreenStreamOffer: Decodable {
         maxFrameBytes = min(max(maxBytes, 1), ScreenMediaConstants.maxFrameBytes)
         let rawStrategy = try? container.decodeIfPresent(String.self, forKey: .captureStrategy)
         captureStrategy = ScreenCaptureStrategy(wireName: rawStrategy)
-    }
-}
-
-public enum ScreenEndedWhat: Equatable, Hashable, Sendable {
-    case picture
-    case sound
-
-    public init?(wireName: String?) {
-        switch wireName {
-        case "picture": self = .picture
-        case "sound": self = .sound
-        default: return nil
-        }
-    }
-}
-
-public struct ScreenEnded: Equatable, Hashable, Sendable {
-    public var reason: ScreenEndReason
-    public var what: ScreenEndedWhat?
-    public var app: String?
-    public var epoch: UInt32
-
-    public init(reason: ScreenEndReason, what: ScreenEndedWhat?, app: String? = nil, epoch: UInt32 = 0) {
-        self.reason = reason
-        self.what = what
-        self.app = app
-        self.epoch = epoch
-    }
-}
-
-extension ScreenEnded: Decodable {
-    private enum CodingKeys: String, CodingKey { case reason, what, app, epoch }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let rawReason = try container.decodeIfPresent(String.self, forKey: .reason) ?? ""
-        reason = ScreenEndReason(wireName: rawReason)
-        what = try ScreenEndedWhat(wireName: container.decodeIfPresent(String.self, forKey: .what))
-        let rawApp = try container.decodeIfPresent(String.self, forKey: .app)
-        app = (rawApp?.isEmpty ?? true) ? nil : rawApp
-        epoch = try container.decodeIfPresent(UInt32.self, forKey: .epoch) ?? 0
-    }
-}
-
-/// Authoritative snapshot returned by `GET /api/screen`, `POST /api/screen`,
-/// and `DELETE /api/screen/apps/{id}`.
-public struct ScreenStateResponse: Equatable, Sendable {
-    public var epoch: UInt32
-    public var apps: [ScreenApp]
-    public var app: ScreenCurrentApp?
-    public var video: ScreenVideoPlace
-    public var audio: ScreenAudioState
-    public var stream: ScreenStreamOffer?
-    public var ended: ScreenEnded?
-
-    public init(
-        epoch: UInt32 = 0,
-        apps: [ScreenApp] = [],
-        app: ScreenCurrentApp? = nil,
-        video: ScreenVideoPlace = .none,
-        audio: ScreenAudioState = ScreenAudioState(),
-        stream: ScreenStreamOffer? = nil,
-        ended: ScreenEnded? = nil
-    ) {
-        self.epoch = epoch
-        self.apps = apps
-        self.app = app
-        self.video = video
-        self.audio = audio
-        self.stream = stream
-        self.ended = ended
-    }
-}
-
-extension ScreenStateResponse: Decodable {
-    private enum CodingKeys: String, CodingKey { case epoch, apps, app, video, audio, stream, ended }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        epoch = try container.decodeIfPresent(UInt32.self, forKey: .epoch) ?? 0
-        apps = try container.decodeIfPresent([ScreenApp].self, forKey: .apps) ?? []
-        app = try container.decodeIfPresent(ScreenCurrentApp.self, forKey: .app)
-        video = try container.decodeIfPresent(ScreenVideoPlace.self, forKey: .video) ?? .none
-        audio = try container.decodeIfPresent(ScreenAudioState.self, forKey: .audio) ?? ScreenAudioState()
-        stream = try? container.decodeIfPresent(ScreenStreamOffer.self, forKey: .stream)
-        ended = try container.decodeIfPresent(ScreenEnded.self, forKey: .ended)
-    }
-}
-
-public struct ScreenTarget: Decodable, Equatable, Hashable, Sendable, Identifiable {
-    public var id: String
-    public var kind: String
-    public var name: String
-    public var model: String
-
-    public init(id: String, kind: String = "cast", name: String, model: String = "") {
-        self.id = id
-        self.kind = kind
-        self.name = name
-        self.model = model
-    }
-
-    private enum CodingKeys: String, CodingKey { case id, kind, name, model }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decodeIfPresent(String.self, forKey: .id) ?? ""
-        kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? "cast"
-        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
-        model = try container.decodeIfPresent(String.self, forKey: .model) ?? ""
-    }
-}
-
-public struct ScreenTargetsResponse: Decodable, Equatable, Sendable {
-    public var searching: Bool
-    public var targets: [ScreenTarget]
-
-    public init(searching: Bool = false, targets: [ScreenTarget] = []) {
-        self.searching = searching
-        self.targets = targets
-    }
-
-    private enum CodingKeys: String, CodingKey { case searching, targets }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        searching = try container.decodeIfPresent(Bool.self, forKey: .searching) ?? false
-        targets = try container.decodeIfPresent([ScreenTarget].self, forKey: .targets) ?? []
+        telemetry = try? container.decodeIfPresent(ScreenStreamTelemetryDto.self, forKey: .telemetry)
     }
 }

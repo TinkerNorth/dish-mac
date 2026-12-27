@@ -17,30 +17,39 @@ public struct ReadyVideoFrame: Equatable, Sendable {
     public let frame: UInt32
     public let refFrame: UInt32
     public let isKeyframe: Bool
+    public let isHdr10: Bool
     public let data: Data
     public let firstArrivalUs: UInt64
     public let completeArrivalUs: UInt64
     public let sendTimeUs: UInt32
     public let captureAgeUs: UInt32
+    public let capture10us: UInt16
+    public let encode10us: UInt16
 
     public init(
         frame: UInt32,
         refFrame: UInt32,
         isKeyframe: Bool,
+        isHdr10: Bool = false,
         data: Data,
         firstArrivalUs: UInt64,
         completeArrivalUs: UInt64,
         sendTimeUs: UInt32,
-        captureAgeUs: UInt32
+        captureAgeUs: UInt32,
+        capture10us: UInt16 = 0,
+        encode10us: UInt16 = 0
     ) {
         self.frame = frame
         self.refFrame = refFrame
         self.isKeyframe = isKeyframe
+        self.isHdr10 = isHdr10
         self.data = data
         self.firstArrivalUs = firstArrivalUs
         self.completeArrivalUs = completeArrivalUs
         self.sendTimeUs = sendTimeUs
         self.captureAgeUs = captureAgeUs
+        self.capture10us = capture10us
+        self.encode10us = encode10us
     }
 }
 
@@ -119,6 +128,7 @@ public struct FrameStore: Sendable {
             existed = false
             partial = makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
         }
+        partial.mergeStageTimings(capture10us: packet.capture10us, encode10us: packet.encode10us)
         guard partial.insertShard(Int(packet.shard), payload: packet.payload) else {
             if existed {
                 frames[packet.frame] = partial
@@ -148,10 +158,12 @@ public struct FrameStore: Sendable {
             return nil
         }
         let isKeyframe = packet.flags.contains(.keyframe)
+        let isHdr10 = packet.flags.contains(.hdr10)
         if let existing = frames[packet.frame] {
             guard existing.plan == plan,
                   existing.refFrame == packet.refFrame,
-                  existing.isKeyframe == isKeyframe else
+                  existing.isKeyframe == isKeyframe,
+                  existing.isHdr10 == isHdr10 else
             {
                 return nil
             }
@@ -269,26 +281,10 @@ private extension FrameStore {
     mutating func makePartial(packet: ScreenVideoPacket, plan: ShardPlan, arrivalUs: UInt64) -> PartialVideoFrame {
         var partial: PartialVideoFrame
         if var recycled = partialPool.popLast() {
-            recycled.reset(
-                frame: packet.frame,
-                refFrame: packet.refFrame,
-                isKeyframe: packet.flags.contains(.keyframe),
-                plan: plan,
-                firstArrivalUs: arrivalUs,
-                sendTimeUs: packet.sendTimeUs,
-                captureAgeUs: packet.captureAgeUs
-            )
+            recycled.reset(packet: packet, plan: plan, arrivalUs: arrivalUs)
             partial = recycled
         } else {
-            partial = PartialVideoFrame(
-                frame: packet.frame,
-                refFrame: packet.refFrame,
-                isKeyframe: packet.flags.contains(.keyframe),
-                plan: plan,
-                firstArrivalUs: arrivalUs,
-                sendTimeUs: packet.sendTimeUs,
-                captureAgeUs: packet.captureAgeUs
-            )
+            partial = PartialVideoFrame(packet: packet, plan: plan, arrivalUs: arrivalUs)
         }
         if let existingOverdue = unseenOverdueSinceUs[packet.frame] {
             partial.overdueSinceUs = existingOverdue
@@ -349,11 +345,14 @@ private extension FrameStore {
                 frame: partial.frame,
                 refFrame: partial.refFrame,
                 isKeyframe: partial.isKeyframe,
+                isHdr10: partial.isHdr10,
                 data: data,
                 firstArrivalUs: partial.firstArrivalUs,
                 completeArrivalUs: completeUs,
                 sendTimeUs: partial.sendTimeUs,
-                captureAgeUs: partial.captureAgeUs
+                captureAgeUs: partial.captureAgeUs,
+                capture10us: partial.capture10us,
+                encode10us: partial.encode10us
             ))
         }
         return ready

@@ -10,7 +10,7 @@ import Foundation
 import XCTest
 @testable import DishEngine
 
-private final class LoopbackMediaHost {
+final class LoopbackMediaHost {
     let fd: Int32
     let port: UInt16
     let streamId: UInt32

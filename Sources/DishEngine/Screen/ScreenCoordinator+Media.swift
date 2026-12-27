@@ -63,7 +63,9 @@ extension ScreenCoordinator {
             viewerSaltHex: hexEncodeLower(viewer.salt),
             displayWidth: metrics.width,
             displayHeight: metrics.height,
-            refreshHz: metrics.refreshHz
+            refreshHz: metrics.refreshHz,
+            displaySupportsHdr10: metrics.supportsHdr10,
+            maxLuminanceNits: metrics.maxLuminanceNits
         )
     }
 

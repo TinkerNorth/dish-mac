@@ -185,7 +185,7 @@ package final class ScreenCoordinator {
     @ObservationIgnored let displayWake: ScreenDisplayWakeController
     @ObservationIgnored let nowPlaying: any ScreenNowPlayingGateway
     @ObservationIgnored var nowPlayingTitleProvider: () -> String
-    @ObservationIgnored var displayMetricsProvider: () -> (width: Int, height: Int, refreshHz: Int)
+    @ObservationIgnored var displayMetricsProvider: () -> ScreenDisplayMetrics
     @ObservationIgnored let audioPlayerFactory: @Sendable () -> ScreenAudioPlayer
     @ObservationIgnored var onSoundEndedToast: ((SoundEndedMessage) -> Void)?
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
@@ -232,7 +232,7 @@ package final class ScreenCoordinator {
         displayWake: ScreenDisplayWakeController = ScreenDisplayWakeController(),
         nowPlaying: any ScreenNowPlayingGateway = NoopScreenNowPlayingGateway(),
         nowPlayingTitleProvider: @escaping () -> String = { "PC sound" },
-        displayMetricsProvider: @escaping () -> (width: Int, height: Int, refreshHz: Int) = { (1920, 1080, 60) },
+        displayMetricsProvider: @escaping () -> ScreenDisplayMetrics = { ScreenDisplayMetrics() },
         audioPlayerFactory: @escaping @Sendable () -> ScreenAudioPlayer = { ScreenAudioPlayer() }
     ) {
         self.wifi = wifi
@@ -287,6 +287,31 @@ package final class ScreenCoordinator {
     /// The viewer tag currently held in memory by this process (for `ScreenDecisions`).
     package var heldViewerTagHex: String? {
         viewerTagHex
+    }
+
+    /// Lock-free canonical D-95 per-stage telemetry snapshot for the active stream
+    /// (merging live wire/decode/render atomics with cached host pipeline descriptors).
+    package func perStageTelemetrySnapshot() -> ScreenTelemetrySnapshot {
+        let activeSnap = activeMediaConnectionId.flatMap { snapshots[$0] }
+        let stream = activeSnap?.state?.stream
+        let pipeline = activeSnap?.access.hostPipeline
+        let encoderName = stream?.telemetry?.encoderName ?? pipeline?.encoderName
+        var snap = activeSession?.perStageTelemetrySnapshot(encoderName: encoderName) ?? ScreenTelemetrySnapshot()
+        if snap.displayMode == nil {
+            snap.displayMode = stream?.telemetry?.displayMode ?? stream?.video?.displayMode ?? pipeline?.strategyActive
+        }
+        if snap.strategyActive == nil {
+            snap.strategyActive = stream?.telemetry?.strategyActive ?? pipeline?.strategyActive
+        }
+        if snap.soundStrategyActive == nil {
+            snap.soundStrategyActive = stream?.telemetry?.soundStrategyActive
+                ?? stream?.audio?.soundStrategy
+                ?? pipeline?.soundStrategyActive
+        }
+        if !snap.softwareEncoder {
+            snap.softwareEncoder = stream?.telemetry?.softwareEncoder ?? pipeline?.softwareEncoder ?? false
+        }
+        return snap
     }
 
     // MARK: - Connection wiring
