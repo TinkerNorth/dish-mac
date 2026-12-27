@@ -25,16 +25,35 @@ extension AppModel {
         screen.onSoundEndedToast = { [weak self] message in
             self?.screenSoundEndedEvents.send(message)
         }
+        screen.onMoonlightStopRequested = { [weak self] hostId in
+            self?.moonlight.stopScreenStream(hostId: hostId)
+        }
+        screen.moonlightTelemetryProvider = { [weak self] hostId in
+            guard let self, let conn = moonlight.connections[hostId], let media = conn.mediaSession else { return nil }
+            let rttMs = conn.controlRoundTripMs.map(Double.init)
+            let summary = media.telemetrySnapshot(rttMs: rttMs)
+            let perStage = media.perStageTelemetrySnapshot(renderUs: screen.frameMailbox.lastRenderUs)
+            return (summary, perStage)
+        }
+        playTelemetryHudMode = playTelemetryPreferences.mode
+        playTelemetryHudEnabled = playTelemetryPreferences.state
         screen.setTelemetryHudEnabled(playTelemetryHudEnabled)
         playTelemetryPreferences.statePublisher
             .sink { [weak self] enabled in
                 guard let self else { return }
+                let nextMode = playTelemetryPreferences.mode
+                if playTelemetryHudMode != nextMode {
+                    playTelemetryHudMode = nextMode
+                }
                 if playTelemetryHudEnabled != enabled {
                     playTelemetryHudEnabled = enabled
                 }
                 screen.setTelemetryHudEnabled(enabled)
             }
             .store(in: &cancellables)
+        screen.onOpenPlayWindow = { [weak self] in
+            self?.startPlayGamepadChordLoop()
+        }
         screen.start()
     }
 
@@ -80,6 +99,11 @@ package extension AppModel {
         screen.playTelemetry
     }
 
+    /// Isolated 2 Hz D-95 14-field per-stage telemetry snapshot for `Full` Telemetry HUD mode.
+    var playPerStageTelemetryHud: ScreenTelemetrySnapshot {
+        screen.playPerStageTelemetry
+    }
+
     /// Narrow sound-alone state for `MenuBarExtra` & Dock menu (D-94).
     var menuBarSoundFacts: MenuBarSoundFacts {
         screen.menuBarSound
@@ -112,9 +136,22 @@ package extension AppModel {
 
     // MARK: - Play & screen intents
 
-    /// Play an app on a Satellite PC, auto-binding connected unbound controllers (D-91).
+    /// Play an app on a Satellite OR Moonlight/Sunshine/Apollo/Vibepollo/Wolf/Punktfunk PC,
+    /// auto-binding connected unbound controllers (D-91, D-98) and triggering Wake-and-Play
+    /// when the PC is offline with a known MAC (D-101).
     func playApp(connectionId: String, appId: String) {
+        if let summary = connections.first(where: { $0.id == connectionId }),
+           summary.live == .saved,
+           normalizeMacAddress(summary.macAddress ?? store.macAddress(for: connectionId)) != nil
+        {
+            wakePc(connectionId: connectionId, thenPlayAppId: appId)
+            return
+        }
         let bound = autoBindUnboundControllers(to: connectionId)
+        if ConnectionHub.isMoonlight(connectionId) {
+            playMoonlightApp(hostId: connectionId, appId: appId)
+            return
+        }
         let currentVideo = screen.snapshots[connectionId]?.state?.video ?? ScreenVideoPlace.none
         let cardStaysInView = currentVideo != ScreenVideoPlace.none && currentVideo != .selfDevice
         if cardStaysInView {
@@ -123,6 +160,46 @@ package extension AppModel {
         Task { @MainActor [weak self] in
             await self?.screen.playApp(connectionId: connectionId, appId: appId)
         }
+    }
+
+    private func playMoonlightApp(hostId: String, appId: String) {
+        let apps = moonlight.hostApps[hostId] ?? []
+        let picked = apps.first { $0.id == appId }
+        let appName = picked?.title ?? (appId.isEmpty ? "Desktop" : appId)
+        let metrics = screen.displayMetricsProvider()
+        let quick = store.quickSettings(for: hostId)
+        let serverInfo = moonlight.hostFacts[hostId]
+        let config = MoonlightStreamConfig.forScreenStream(
+            displayWidth: metrics.width,
+            displayHeight: metrics.height,
+            displayRefreshHz: metrics.refreshHz,
+            displaySupportsHdr10: metrics.supportsHdr10,
+            supportsAv1Decode: ScreenViewerProbe.supportsAv1HardwareDecode(),
+            serverInfo: serverInfo,
+            quickSettings: quick
+        )
+        let pcName = connections.first(where: { $0.id == hostId }).map { $0.name.isEmpty ? $0.address : $0.name } ?? hostId
+        let switchable = apps.map { app in
+            let isDesktop = app.title.lowercased().contains("desktop")
+            return ScreenApp(id: app.id, kind: isDesktop ? .desktop : .game, name: app.title)
+        }
+        let isDesktop = appName.lowercased().contains("desktop")
+        screen.openMoonlightPlayWindow(MoonlightPlayContext(
+            hostId: hostId,
+            pcName: pcName,
+            appId: appId,
+            appName: appName,
+            isDesktop: isDesktop,
+            switchableApps: switchable,
+            quickSettings: quick
+        ))
+        moonlight.startScreenStream(
+            hostId: hostId,
+            appId: appId,
+            appName: appName,
+            config: config,
+            frameMailbox: screen.frameMailbox
+        )
     }
 
     /// Undo the most recent auto-bind from a Play action toast (D-91).
@@ -148,6 +225,10 @@ package extension AppModel {
     }
 
     func stopScreen(connectionId: String, alsoStopSoundHere: Bool = false) {
+        if ConnectionHub.isMoonlight(connectionId) {
+            screen.handlePlayWindowClosed()
+            return
+        }
         Task { @MainActor [weak self] in
             await self?.screen.stopPicture(connectionId: connectionId, alsoStopSoundHere: alsoStopSoundHere)
         }
@@ -192,7 +273,141 @@ package extension AppModel {
     }
 
     func togglePlayTelemetryHud() {
-        playTelemetryPreferences.setEnabled(!playTelemetryHudEnabled)
+        playTelemetryPreferences.cycleMode()
+    }
+
+    func setPlayTelemetryHudMode(_ mode: PlayTelemetryHudMode) {
+        playTelemetryPreferences.setMode(mode)
+    }
+
+    // MARK: - Game Mode vs. Desktop Mode Input & App Library (D-99, D-101)
+
+    func setPlaySessionMode(_ mode: ScreenSessionMode) {
+        guard let cid = screen.playWindow.connectionId else { return }
+        if mode == .desktop {
+            playPointerLocked = false
+        }
+        Task { @MainActor [weak self] in
+            await self?.screen.setSessionMode(connectionId: cid, mode: mode)
+        }
+    }
+
+    func togglePlaySessionMode() {
+        let next: ScreenSessionMode = screen.playWindow.sessionMode == .game ? .desktop : .game
+        setPlaySessionMode(next)
+    }
+
+    func setPlayPointerLocked(_ locked: Bool) {
+        if playPointerLocked != locked {
+            playPointerLocked = locked
+        }
+    }
+
+    @discardableResult
+    func togglePlayPointerLock() -> Bool {
+        let next = !playPointerLocked
+        playPointerLocked = next
+        return next
+    }
+
+    func syncPlayInputSink() {
+        guard let cid = screen.playWindow.connectionId else {
+            playInputRouter.attach(sink: nil, swapCommandControl: false)
+            return
+        }
+        let swap = store.swapCommandControl(for: cid)
+        if ConnectionHub.isMoonlight(cid), let conn = moonlight.connections[cid] {
+            playInputRouter.attach(sink: MoonlightPlayInputSink(connection: conn), swapCommandControl: swap)
+        } else if let conn = wifi.connections[cid] {
+            playInputRouter.attach(sink: SatellitePlayInputSink(connection: conn), swapCommandControl: swap)
+        } else {
+            playInputRouter.attach(sink: nil, swapCommandControl: swap)
+        }
+    }
+
+    func sendPlayKey(macKeyCode: UInt16, down: Bool, modifiers: HidModifierMask, isRepeat: Bool) {
+        syncPlayInputSink()
+        playInputRouter.handleKey(macKeyCode: macKeyCode, down: down, modifiers: modifiers, isRepeat: isRepeat)
+    }
+
+    func sendPlaySpecialKey(_ chord: SpecialKeyChord) {
+        syncPlayInputSink()
+        playInputRouter.sendSpecialChord(chord)
+    }
+
+    func sendPlayPointerAbs(x: UInt16, y: UInt16) {
+        syncPlayInputSink()
+        playInputRouter.handleAbsolutePointer(x: x, y: y)
+    }
+
+    func sendPlayPointerRel(dx: Int16, dy: Int16) {
+        syncPlayInputSink()
+        playInputRouter.handleRelativePointer(dx: dx, dy: dy)
+    }
+
+    func sendPlayMouseButton(button: UInt8, down: Bool) {
+        syncPlayInputSink()
+        playInputRouter.handleMouseButton(button: button, down: down)
+    }
+
+    func sendPlayScroll(vertical: Int16, horizontal: Int16) {
+        syncPlayInputSink()
+        playInputRouter.handleScroll(vertical: vertical, horizontal: horizontal)
+    }
+
+    func releasePlayKeys() {
+        playInputRouter.releaseAllKeys()
+    }
+
+    func sendPlayClipboardText(_ text: String) {
+        syncPlayInputSink()
+        playInputRouter.sendClipboardText(text)
+    }
+
+    func loadAppLibrary(connectionId: String) {
+        if ConnectionHub.isMoonlight(connectionId) {
+            let apps = (moonlight.hostApps[connectionId] ?? []).map { app in
+                ScreenApp(
+                    id: app.id,
+                    kind: app.title.lowercased().contains("desktop") ? .desktop : .game,
+                    name: app.title,
+                    hasArt: true
+                )
+            }
+            playLibraryApps[connectionId] = apps
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let library = await wifi.fetchScreenLibrary(for: connectionId) {
+                playLibraryApps[connectionId] = library.apps
+            } else if let stateApps = screen.snapshots[connectionId]?.state?.apps {
+                playLibraryApps[connectionId] = stateApps
+            }
+        }
+    }
+
+    func loadAppArt(connectionId: String, appId: String) {
+        let key = "\(connectionId)::\(appId)"
+        guard playAppArt[key] == nil else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let bytes: Data? = if ConnectionHub.isMoonlight(connectionId), let host = moonlight.hostFor(connectionId) {
+                await moonlight.fetchAppAsset(host, appId: appId)
+            } else {
+                await wifi.fetchScreenAppArt(for: connectionId, appId: appId)
+            }
+            if let bytes, !bytes.isEmpty {
+                playAppArt[key] = bytes
+            }
+        }
+    }
+
+    func setScreenSoundMutedForMoonlight(_ muted: Bool, connectionId: String) {
+        guard ConnectionHub.isMoonlight(connectionId) else { return }
+        moonlight.connections[connectionId]?.mediaSession?.setMuted(muted)
+        screen.playWindow.audioRoute = muted ? .off : .picture
+        screen.playWindow.audioOn = muted ? .none : .selfDevice
     }
 
     func setScreenTargetsPolling(connectionId: String?) {
@@ -212,8 +427,14 @@ package extension AppModel {
     }
 
     func setPlayWindowCallbacks(open: @escaping () -> Void, close: @escaping () -> Void) {
-        screen.onOpenPlayWindow = open
-        screen.onClosePlayWindow = close
+        screen.onOpenPlayWindow = { [weak self] in
+            open()
+            self?.startPlayGamepadChordLoop()
+        }
+        screen.onClosePlayWindow = { [weak self] in
+            self?.stopPlayGamepadChordLoop()
+            close()
+        }
     }
 
     func setScreenNowPlayingTitle(_ titleProvider: @escaping () -> String) {
@@ -222,6 +443,10 @@ package extension AppModel {
 
     func setScreenDisplayMetricsProvider(_ provider: @escaping () -> ScreenDisplayMetrics) {
         screen.displayMetricsProvider = provider
+    }
+
+    func setRemoteClipboardHandler(_ handler: @escaping (String, String) -> Void) {
+        screen.onRemoteClipboardReceived = handler
     }
 
     /// Lock-free per-stage telemetry snapshot for the active Protocol 6 screen stream (D-95).
@@ -246,7 +471,7 @@ package extension AppModel {
 
     private func autoBindUnboundControllers(to connectionId: String) -> [(id: String, name: String)] {
         guard let summary = connections.first(where: { $0.id == connectionId }),
-              summary.kind == .satellite else
+              summary.kind == .satellite || summary.kind == .moonlight else
         {
             return []
         }

@@ -33,7 +33,7 @@ extension ScreenMediaSession {
     private func reconcileAudioTrackOnLoop(enabled: Bool) {
         guard enabled != audioActiveOnLoop else { return }
         if enabled {
-            let player = audioPlayer ?? audioPlayerFactory()
+            let player = audioPlayer ?? makeAudioPlayer(channels: audioChannelsOnLoop)
             audioPlayer = player
             audioActiveOnLoop = true
             player.startAsync(onOutputLost: callbacks.onAudioOutputLost)
@@ -58,6 +58,7 @@ extension ScreenMediaSession {
             videoDecoder = VideoToolboxDecoder(
                 codec: video.codec,
                 initialHdr10: video.isHdr10,
+                initialChroma444: video.chroma == .yuv444,
                 frameMailbox: frameMailbox,
                 completions: completions,
                 onEventReady: { wakeSocket.wake() }
@@ -76,7 +77,8 @@ extension ScreenMediaSession {
         videoDecoder = nil
         frameMailbox.clear()
         while completions.pop() != nil {}
-        frameStore = FrameStore(maxFrameBytes: maxFrameBytes)
+        frameStore = SimdFrameReassembler(maxFrameBytes: maxFrameBytes)
+        cursorAssembler.reset()
         decoderLoad.reset()
         pathBehind.reset()
         telemetryStore.resetVideoStats()
@@ -115,8 +117,8 @@ extension ScreenMediaSession {
             handleIdle(idle, nowUs: nowUs, streamNowUs: streamNowUs)
         case let .end(endPacket):
             handleEnd(endPacket.reason)
-        case .cursor:
-            break
+        case let .cursor(cursorPacket):
+            handleCursorPacket(cursorPacket)
         }
     }
 
@@ -180,8 +182,17 @@ extension ScreenMediaSession {
         callbacks.onEnded(reason)
     }
 
-    private func dispatchReadyFrames(_ ready: [ReadyVideoFrame], nowUs: UInt64, streamNowUs: UInt64) {
-        guard let videoDecoder else { return }
+    private func handleCursorPacket(_ packet: ScreenCursorPacket) {
+        frameMailbox.publishCursor(cursorAssembler.ingest(packet))
+    }
+
+    private func dispatchReadyFrames(_ ready: [SlabReadyVideoFrame], nowUs: UInt64, streamNowUs: UInt64) {
+        guard let videoDecoder else {
+            for frame in ready {
+                frameStore.recycleSlab(frame.slab)
+            }
+            return
+        }
         var reportNow = false
         for frame in ready {
             telemetryStore.recordHostFrameTiming(
@@ -193,14 +204,16 @@ extension ScreenMediaSession {
             if case .behindChanged = decoderLoad.onSubmit(nowUs: streamNowUs) {
                 reportNow = true
             }
-            videoDecoder.submit(
+            videoDecoder.submitDirect(
                 frameNumber: frame.frame,
-                data: frame.data,
+                buffer: frame.slab.bufferPointer(length: frame.byteCount),
                 completeAtUs: frame.completeArrivalUs,
                 sendTimeUs: frame.sendTimeUs,
                 captureAgeUs: frame.captureAgeUs,
-                isHdr10: frame.isHdr10
+                isHdr10: frame.isHdr10,
+                isChroma444: frame.isChroma444
             )
+            frameStore.recycleSlab(frame.slab)
         }
         if reportNow {
             sendReport(nowUs: nowUs, streamNowUs: streamNowUs)

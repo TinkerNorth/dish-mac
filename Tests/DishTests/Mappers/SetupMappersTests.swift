@@ -136,7 +136,7 @@ final class SetupMappersTests: XCTestCase {
         XCTAssertEqual(
             step.waiting?.message,
             "Into any USB port, or turn on a pad already paired to this machine. "
-                + "The system sees it, and it appears here — there is no list to add it to."
+                + "The system sees it, and it appears here. There is no list to add it to."
         )
     }
 
@@ -164,7 +164,7 @@ final class SetupMappersTests: XCTestCase {
     func testDestinationSaysWhileItScans() throws {
         let state = page(walked(to: .destination)) { $0.connections.scanning = true }
         guard case let .destination(step) = try content(state) else { return XCTFail("destination") }
-        XCTAssertEqual(step.heading.subtitle, "Scanning your Wi-Fi for a Satellite host.")
+        XCTAssertEqual(step.heading.subtitle, "Scanning your Wi-Fi for a Satellite PC.")
         XCTAssertEqual(step.scan, ScanControlState(title: "Rescan", enabled: false, statusLabel: "Searching…"))
         XCTAssertEqual(state.walk?.searchStatus, "Searching…")
     }
@@ -262,8 +262,8 @@ final class SetupMappersTests: XCTestCase {
     func testTypeAsksHowTheMoonlightHostSeesItByName() throws {
         let state = page(walked(to: .type, host: Fix.host.id, kind: .moonlight))
         guard case let .type(step) = try content(state) else { return XCTFail("type") }
-        XCTAssertEqual(step.heading.title, "How should the host see it?")
-        XCTAssertEqual(step.heading.subtitle, "Dish asks PC to plug in this controller. Some hosts override the choice.")
+        XCTAssertEqual(step.heading.title, "How should the PC see it?")
+        XCTAssertEqual(step.heading.subtitle, "Dish asks PC to plug in this controller. Some PCs override the choice.")
     }
 
     func testSessionOffersTheHostsAppsOrSaysWhatRunsWithoutAPick() throws {

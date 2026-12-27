@@ -19,6 +19,7 @@ extension MoonlightConnectionManager {
         if let plain {
             noteFacts(host.id, plain)
             keepFirstUniqueId(host.id, plain)
+            updateLearnedMetadata(hostId: host.id, info: plain)
         }
         // Holding a pairing is the paired flag, never a non-empty uniqueid: real
         // hosts publish no uniqueid over mDNS at all.
@@ -76,6 +77,22 @@ extension MoonlightConnectionManager {
         let reply = await gateway.getSecure(MoonlightUrls.appList(host.endpoint, uniqueId: uniqueId, nonce: nonce()), hostId: host.id)
         guard reply.ok, let status = MoonlightXml.status(reply.body), status.ok else { return nil }
         return MoonlightXml.appList(reply.body)
+    }
+
+    /// Fetches and caches `/appasset?appid=<id>` PNG/JPEG box art bytes over mutual TLS.
+    func fetchAppAsset(_ host: MoonlightHost, appId: String) async -> Data? {
+        let key = "\(host.id)::\(appId)"
+        if let cached = appArtCache[key] {
+            return cached
+        }
+        let reply = await gateway.getSecure(
+            MoonlightUrls.appAsset(host.endpoint, uniqueId: uniqueId, appId: appId, nonce: nonce()),
+            hostId: host.id
+        )
+        guard reply.ok, !reply.body.isEmpty else { return nil }
+        let data = Data(reply.body.utf8)
+        appArtCache[key] = data
+        return data
     }
 
     /// Whether the host answers a paired client over mutual TLS right now.

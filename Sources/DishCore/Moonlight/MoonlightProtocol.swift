@@ -26,10 +26,16 @@ public enum MoonlightProtocol {
     public static let packetTerminationLegacy: UInt16 = 0x0100
     public static let packetPeriodicPing: UInt16 = 0x0200
     public static let packetInputData: UInt16 = 0x0206
+    public static let packetRefFrameInvalidation: UInt16 = 0x0301
+    public static let packetRequestIdr: UInt16 = 0x0302
+    public static let packetFrameFecStatus: UInt16 = 0x5502
     public static let eventRumbleData: UInt16 = 0x010B
+    public static let eventHdrMode: UInt16 = 0x010E
     public static let eventRumbleTriggers: UInt16 = 0x5500
     public static let eventMotion: UInt16 = 0x5501
     public static let eventRgbLed: UInt16 = 0x5502
+    public static let eventAdaptiveTriggers: UInt16 = 0x5503
+    public static let eventPlayerLeds: UInt16 = 0x5504
     /// The one big-endian field of the family: the reason a session ends.
     public static let terminateReasonGraceful: UInt32 = 0x8003_0023
 
@@ -44,11 +50,20 @@ public enum MoonlightProtocol {
     public static let controllerMotionLength = 28
     public static let controllerBatteryLength = 16
     public static let mouseMoveRelLength = 16
+    public static let mouseMoveAbsLength = 22
     public static let mouseButtonLength = 13
     public static let mouseScrollLength = 18
+    public static let mouseHScrollLength = 14
+    public static let keyboardLength = 20
+    public static let touchInputLength = 40
+    public static let penInputLength = 40
+    public static let maxUtf8TextBytes = 32
     /// The form a real client sends, captured by Wolf: an eight-byte body.
     public static let periodicPingLength = 12
     public static let terminationLength = 8
+    public static let requestIdrLength = 4
+    public static let refFrameInvalidationLength = 20
+    public static let frameFecStatusLength = 32
 
     /// The CONTROLLER_MULTI struct's fixed words, in order of appearance.
     public static let multiHeaderWord: UInt16 = 0x001A
@@ -59,11 +74,18 @@ public enum MoonlightProtocol {
 
 /// The input type word inside INPUT_DATA, u32 little-endian.
 public enum MoonlightInputType {
+    public static let keyboardDown: UInt32 = 0x0000_0003
+    public static let keyboardUp: UInt32 = 0x0000_0004
+    public static let mouseMoveAbs: UInt32 = 0x0000_0005
     public static let mouseMoveRel: UInt32 = 0x0000_0007
     public static let mouseButtonDown: UInt32 = 0x0000_0008
     public static let mouseButtonUp: UInt32 = 0x0000_0009
     public static let mouseScroll: UInt32 = 0x0000_000A
     public static let controllerMulti: UInt32 = 0x0000_000C
+    public static let utf8Text: UInt32 = 0x0000_0017
+    public static let touch: UInt32 = 0x5500_0001
+    public static let pen: UInt32 = 0x5500_0002
+    public static let mouseHScroll: UInt32 = 0x5500_0003
     public static let controllerArrival: UInt32 = 0x5500_0004
     public static let controllerTouch: UInt32 = 0x5500_0005
     public static let controllerMotion: UInt32 = 0x5500_0006
@@ -146,4 +168,6 @@ public enum MoonlightMouseButton {
     public static let left: UInt8 = 0x01
     public static let middle: UInt8 = 0x02
     public static let right: UInt8 = 0x03
+    public static let x1: UInt8 = 0x04
+    public static let x2: UInt8 = 0x05
 }

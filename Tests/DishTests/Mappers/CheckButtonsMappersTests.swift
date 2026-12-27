@@ -56,7 +56,7 @@ final class CheckButtonsMappersTests: XCTestCase {
         XCTAssertEqual(state.skip, "Skip")
         XCTAssertNil(state.checkAgain)
         XCTAssertEqual(state.reset, "Reset to defaults")
-        XCTAssertEqual(state.footnote, "Stored for this controller model — applies on the next report, no re-attach.")
+        XCTAssertEqual(state.footnote, "Stored for this controller model. Applies on the next report, no re-attach.")
         XCTAssertEqual(state.rows.count, 19)
         XCTAssertEqual(state.rows.first, RemapRowState(id: 0, label: "A", value: "Button 0", ink: DishTheme.primary))
         XCTAssertEqual(state.rows[1].ink, DishTheme.onSurface)

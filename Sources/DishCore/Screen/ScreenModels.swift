@@ -9,6 +9,7 @@ public enum ScreenAppKind: Equatable, Hashable, Sendable {
     case desktop
     case steamBigPicture
     case playnite
+    case game
     case unknown(String)
 
     public var wireName: String {
@@ -16,6 +17,7 @@ public enum ScreenAppKind: Equatable, Hashable, Sendable {
         case .desktop: "desktop"
         case .steamBigPicture: "steamBigPicture"
         case .playnite: "playnite"
+        case .game: "game"
         case let .unknown(raw): raw
         }
     }
@@ -25,6 +27,7 @@ public enum ScreenAppKind: Equatable, Hashable, Sendable {
         case "desktop": self = .desktop
         case "steamBigPicture": self = .steamBigPicture
         case "playnite": self = .playnite
+        case "game": self = .game
         default: self = .unknown(wireName)
         }
     }
@@ -64,6 +67,14 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var running: Bool
     public var closing: Bool
     public var closeState: ScreenCloseState
+    public var source: String?
+    public var category: String?
+    public var steamAppId: Int?
+    public var hasArt: Bool
+    public var artEtag: String?
+    public var closable: Bool
+    public var stillRunning: Bool
+    public var sessionModeHint: ScreenSessionMode?
 
     public init(
         id: String,
@@ -71,18 +82,35 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
         name: String,
         running: Bool = false,
         closing: Bool = false,
-        closeState: ScreenCloseState? = nil
+        closeState: ScreenCloseState? = nil,
+        source: String? = nil,
+        category: String? = nil,
+        steamAppId: Int? = nil,
+        hasArt: Bool = false,
+        artEtag: String? = nil,
+        closable: Bool? = nil,
+        stillRunning: Bool = false,
+        sessionModeHint: ScreenSessionMode? = nil
     ) {
         self.id = id
         self.kind = kind
         self.name = name
         self.running = running
         self.closing = closing
-        self.closeState = closeState ?? (closing ? .closing : .none)
+        self.closeState = closeState ?? (stillRunning ? .stillRunning : (closing ? .closing : .none))
+        self.source = source
+        self.category = category
+        self.steamAppId = steamAppId
+        self.hasArt = hasArt
+        self.artEtag = artEtag
+        self.closable = closable ?? (kind != .desktop)
+        self.stillRunning = stillRunning || self.closeState == .stillRunning
+        self.sessionModeHint = sessionModeHint
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, name, running, closing, closeState
+        case source, category, steamAppId, hasArt, artEtag, closable, stillRunning, sessionModeHint
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,11 +120,23 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         running = try container.decodeIfPresent(Bool.self, forKey: .running) ?? false
         closing = try container.decodeIfPresent(Bool.self, forKey: .closing) ?? false
+        let rawStill = try container.decodeIfPresent(Bool.self, forKey: .stillRunning) ?? false
         if let rawCloseState = try container.decodeIfPresent(String.self, forKey: .closeState) {
             closeState = ScreenCloseState(wireName: rawCloseState)
+        } else if rawStill {
+            closeState = .stillRunning
         } else {
             closeState = closing ? .closing : .none
         }
+        stillRunning = rawStill || closeState == .stillRunning
+        source = try container.decodeIfPresent(String.self, forKey: .source)
+        category = try container.decodeIfPresent(String.self, forKey: .category)
+        steamAppId = try container.decodeIfPresent(Int.self, forKey: .steamAppId)
+        hasArt = try container.decodeIfPresent(Bool.self, forKey: .hasArt) ?? false
+        artEtag = try container.decodeIfPresent(String.self, forKey: .artEtag)
+        closable = try container.decodeIfPresent(Bool.self, forKey: .closable) ?? (kind != .desktop)
+        let rawHint = try container.decodeIfPresent(String.self, forKey: .sessionModeHint)
+        sessionModeHint = rawHint.flatMap(ScreenSessionMode.init(rawValue:))
     }
 }
 
@@ -229,13 +269,26 @@ extension ScreenAudioState: Decodable {
     }
 }
 
-public enum ScreenVideoCodec: String, Codable, Equatable, Hashable, Sendable {
+public enum ScreenVideoCodec: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case av1
     case hevc
     case h264
+    case pyrowave
+}
+
+public enum ScreenChromaSubsampling: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case yuv420 = "420"
+    case yuv444 = "444"
+}
+
+public enum ScreenSessionMode: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case desktop
+    case game
 }
 
 public struct ScreenVideoStreamSpec: Equatable, Hashable, Sendable {
     public var codec: ScreenVideoCodec
+    public var chroma: ScreenChromaSubsampling
     public var width: Int
     public var height: Int
     public var fps: Int
@@ -245,9 +298,11 @@ public struct ScreenVideoStreamSpec: Equatable, Hashable, Sendable {
     public var displayMode: ScreenDisplayStrategy?
     public var virtualRefreshHz: Int?
     public var cursorChannel: Bool?
+    public var fecMode: String?
 
     public init(
         codec: ScreenVideoCodec,
+        chroma: ScreenChromaSubsampling = .yuv420,
         width: Int,
         height: Int,
         fps: Int,
@@ -256,9 +311,11 @@ public struct ScreenVideoStreamSpec: Equatable, Hashable, Sendable {
         colorSpace: ScreenColorSpace? = nil,
         displayMode: ScreenDisplayStrategy? = nil,
         virtualRefreshHz: Int? = nil,
-        cursorChannel: Bool? = nil
+        cursorChannel: Bool? = nil,
+        fecMode: String? = nil
     ) {
         self.codec = codec
+        self.chroma = chroma
         self.width = width
         self.height = height
         self.fps = fps
@@ -268,6 +325,7 @@ public struct ScreenVideoStreamSpec: Equatable, Hashable, Sendable {
         self.displayMode = displayMode
         self.virtualRefreshHz = virtualRefreshHz
         self.cursorChannel = cursorChannel
+        self.fecMode = fecMode
     }
 
     public var isHdr10: Bool {
@@ -277,7 +335,7 @@ public struct ScreenVideoStreamSpec: Equatable, Hashable, Sendable {
 
 extension ScreenVideoStreamSpec: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case codec, width, height, fps, hdr, bitDepth, colorSpace, displayMode, virtualRefreshHz, cursorChannel
+        case codec, chroma, width, height, fps, hdr, bitDepth, colorSpace, displayMode, virtualRefreshHz, cursorChannel, fecMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -287,6 +345,8 @@ extension ScreenVideoStreamSpec: Decodable {
             throw DecodingError.dataCorruptedError(forKey: .codec, in: container, debugDescription: "unknown codec")
         }
         codec = parsed
+        let rawChroma = try container.decodeIfPresent(String.self, forKey: .chroma)
+        chroma = rawChroma.flatMap(ScreenChromaSubsampling.init(rawValue:)) ?? .yuv420
         width = try container.decodeIfPresent(Int.self, forKey: .width) ?? 0
         height = try container.decodeIfPresent(Int.self, forKey: .height) ?? 0
         fps = try container.decodeIfPresent(Int.self, forKey: .fps) ?? 0
@@ -296,12 +356,14 @@ extension ScreenVideoStreamSpec: Decodable {
         displayMode = try container.decodeIfPresent(ScreenDisplayStrategy.self, forKey: .displayMode)
         virtualRefreshHz = try container.decodeIfPresent(Int.self, forKey: .virtualRefreshHz)
         cursorChannel = try container.decodeIfPresent(Bool.self, forKey: .cursorChannel)
+        fecMode = try container.decodeIfPresent(String.self, forKey: .fecMode)
     }
 }
 
 public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
     public var codec: String
     public var channels: Int
+    public var channelLayout: String?
     public var sampleRate: Int
     public var frameUs: Int
     public var soundStrategy: ScreenSoundStrategy?
@@ -309,23 +371,26 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
     public init(
         codec: String = "opus",
         channels: Int = ScreenMediaConstants.audioChannels,
+        channelLayout: String? = nil,
         sampleRate: Int = ScreenMediaConstants.audioSampleRate,
         frameUs: Int = ScreenMediaConstants.audioFrameUs,
         soundStrategy: ScreenSoundStrategy? = nil
     ) {
         self.codec = codec
         self.channels = channels
+        self.channelLayout = channelLayout
         self.sampleRate = sampleRate
         self.frameUs = frameUs
         self.soundStrategy = soundStrategy
     }
 
-    private enum CodingKeys: String, CodingKey { case codec, channels, sampleRate, frameUs, soundStrategy }
+    private enum CodingKeys: String, CodingKey { case codec, channels, channelLayout, sampleRate, frameUs, soundStrategy }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         codec = try container.decodeIfPresent(String.self, forKey: .codec) ?? "opus"
         channels = try container.decodeIfPresent(Int.self, forKey: .channels) ?? ScreenMediaConstants.audioChannels
+        channelLayout = try container.decodeIfPresent(String.self, forKey: .channelLayout)
         sampleRate = try container.decodeIfPresent(Int.self, forKey: .sampleRate) ?? ScreenMediaConstants.audioSampleRate
         frameUs = try container.decodeIfPresent(Int.self, forKey: .frameUs) ?? ScreenMediaConstants.audioFrameUs
         soundStrategy = try container.decodeIfPresent(ScreenSoundStrategy.self, forKey: .soundStrategy)

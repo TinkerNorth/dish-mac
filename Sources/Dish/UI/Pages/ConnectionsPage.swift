@@ -24,7 +24,9 @@ struct ConnectionsPage: View {
             moonlightPin: model.moonlightPin,
             searchQuery: searchQuery,
             pairingOverlayVisible: model.pairingOverlayVisible,
-            shellOwnsMoonlightOverlay: true
+            shellOwnsMoonlightOverlay: true,
+            wakingConnectionIds: model.wakingConnectionIds,
+            wakeFailedConnectionIds: model.wakeFailedConnectionIds
         )
         return connectionsPageState(inputs, words: words)
     }
@@ -77,12 +79,12 @@ private struct ConnectionsPageContent: View {
             LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                 if addingCustom {
                     CustomConnectionFormCard(
-                        initialIsMoonlight: false,
-                        makeVisual: { isMoonlight, address, isSubmitting in
-                            customConnectionKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting)
+                        initialChoice: .auto,
+                        makeVisual: { choice, address, isSubmitting in
+                            customConnectionKitVisual(choice: choice, draftAddress: address, isSubmitting: isSubmitting)
                         },
-                        submit: { isMoonlight, address, udpPort in
-                            await submitCustomConnectionForm(model, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                        submit: { choice, address, udpPort in
+                            await submitCustomConnectionForm(model, choice: choice, address: address, udpPort: udpPort)
                         },
                         onCancel: cancelCustomForm,
                         onSuccess: finishCustomForm

@@ -100,6 +100,25 @@ extension MoonlightConnectionManager {
         publishRemembered()
     }
 
+    /// Persists vendor identity (`Apollo`, `Vibepollo`, `Sunshine`, `Wolf`, `Punktfunk`)
+    /// and learned MAC address for zero-config Wake-on-LAN whenever `/serverinfo` responds.
+    func updateLearnedMetadata(hostId: String, info: MoonlightServerInfo) {
+        guard var record = store.host(id: hostId) else { return }
+        var changed = false
+        if record.vendor != info.vendor {
+            record.vendor = info.vendor
+            changed = true
+        }
+        if let mac = normalizeMacAddress(info.mac), record.macAddress != mac {
+            record.macAddress = mac
+            changed = true
+        }
+        if changed {
+            store.put(record)
+            publishRemembered()
+        }
+    }
+
     func publishRemembered() {
         let latest = store.hosts()
         if rememberedHosts != latest {

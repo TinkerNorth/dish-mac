@@ -8,10 +8,23 @@ import Foundation
 
 /// Records what a control session sends; the test hands it the host's datagrams.
 final class FakeControlTransport: MoonlightControlTransport, @unchecked Sendable {
-    var onDatagram: ((Data) -> Void)?
+    private var handler: (@Sendable (Data) -> Void)?
     private let lock = NSLock()
     private var sent: [Data] = []
     private var closedValue = false
+
+    func setOnDatagram(_ handle: @escaping @Sendable (Data) -> Void) {
+        lock.lock()
+        handler = handle
+        lock.unlock()
+    }
+
+    func deliver(_ datagram: Data) {
+        lock.lock()
+        let callback = handler
+        lock.unlock()
+        callback?(datagram)
+    }
 
     var closed: Bool {
         lock.lock()

@@ -11,7 +11,7 @@
 import DishCore
 import Foundation
 
-/// A Moonlight host (Sunshine, Apollo, Wolf) as discovery or the user named it.
+/// A Moonlight / Sunshine / Apollo / Vibepollo / Wolf / Punktfunk host.
 package struct MoonlightHost: Equatable, Sendable {
     package var name: String
     package var address: String
@@ -20,6 +20,8 @@ package struct MoonlightHost: Equatable, Sendable {
     /// What the host answered /serverinfo with; empty until asked.
     package var uniqueId = ""
     package var manual = false
+    package var vendor: MoonlightVendorKind = .sunshine
+    package var macAddress: String?
 
     package init(
         name: String,
@@ -27,7 +29,9 @@ package struct MoonlightHost: Equatable, Sendable {
         httpPort: UInt16 = MoonlightProtocol.httpPort,
         httpsPort: UInt16 = MoonlightProtocol.httpsPort,
         uniqueId: String = "",
-        manual: Bool = false
+        manual: Bool = false,
+        vendor: MoonlightVendorKind = .sunshine,
+        macAddress: String? = nil
     ) {
         self.name = name
         self.address = address
@@ -35,6 +39,8 @@ package struct MoonlightHost: Equatable, Sendable {
         self.httpsPort = httpsPort
         self.uniqueId = uniqueId
         self.manual = manual
+        self.vendor = vendor
+        self.macAddress = macAddress
     }
 
     package var id: String {
@@ -62,9 +68,19 @@ struct RememberedMoonlightHost: Equatable, Codable {
     /// The emulated-type pick, a CONTROLLER_ARRIVAL type or the Auto sentinel.
     var emulatedType = Int(MoonlightControllerType.auto)
     var paired = true
+    var vendor: MoonlightVendorKind = .sunshine
+    var macAddress: String?
 
     var host: MoonlightHost {
-        MoonlightHost(name: name, address: address, httpPort: httpPort, httpsPort: httpsPort, uniqueId: uniqueId)
+        MoonlightHost(
+            name: name,
+            address: address,
+            httpPort: httpPort,
+            httpsPort: httpsPort,
+            uniqueId: uniqueId,
+            vendor: vendor,
+            macAddress: macAddress
+        )
     }
 
     init(from decoder: Decoder) throws {
@@ -79,6 +95,8 @@ struct RememberedMoonlightHost: Equatable, Codable {
         lastAppName = try values.decodeIfPresent(String.self, forKey: .lastAppName) ?? ""
         emulatedType = try values.decodeIfPresent(Int.self, forKey: .emulatedType) ?? Int(MoonlightControllerType.auto)
         paired = try values.decodeIfPresent(Bool.self, forKey: .paired) ?? true
+        vendor = try values.decodeIfPresent(MoonlightVendorKind.self, forKey: .vendor) ?? .sunshine
+        macAddress = try values.decodeIfPresent(String.self, forKey: .macAddress)
     }
 
     init(host: MoonlightHost, paired: Bool) {
@@ -88,6 +106,8 @@ struct RememberedMoonlightHost: Equatable, Codable {
         httpPort = host.httpPort
         httpsPort = host.httpsPort
         uniqueId = host.uniqueId
+        vendor = host.vendor
+        macAddress = host.macAddress
         self.paired = paired
     }
 }

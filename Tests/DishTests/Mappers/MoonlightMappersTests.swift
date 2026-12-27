@@ -98,7 +98,7 @@ final class MoonlightMappersTests: XCTestCase {
         XCTAssertEqual(moonlightStatusLine(summary(.ready), phase: .failed(.launchRejected)), "PC refused the session")
         XCTAssertEqual(moonlightStatusLine(summary(.ready), phase: .failed(.rtspRejected)), "Could not finish the session on PC")
         XCTAssertEqual(moonlightStatusLine(summary(.ready), phase: .failed(.controlLost)), "Could not finish the session on PC")
-        XCTAssertEqual(moonlightStatusLine(summary(.ready), phase: .failed(.noApps)), "No apps on this host")
+        XCTAssertEqual(moonlightStatusLine(summary(.ready), phase: .failed(.noApps)), "No apps on this PC")
         XCTAssertNil(moonlightStatusLine(summary(.ready), phase: .failed(.appRemoved)), "the banner names the app")
     }
 
@@ -118,7 +118,7 @@ final class MoonlightMappersTests: XCTestCase {
         slot.capabilities = ControllerCapabilities()
         XCTAssertEqual(moonlightEmulateDetail(slot), "Auto sends Xbox for this controller.")
         slot.emulation = SlotEmulation(type: Int(MoonlightControllerType.nintendo), isOverride: true, offered: [])
-        XCTAssertEqual(moonlightEmulateDetail(slot), "Dish asks PC to plug in this controller. Some hosts override the choice.")
+        XCTAssertEqual(moonlightEmulateDetail(slot), "Dish asks PC to plug in this controller. Some PCs override the choice.")
         let picker = emulatePicker(for: slot, SlotEmulation(type: 3, isOverride: true, offered: []))
         XCTAssertEqual(picker.options.count, 4)
         XCTAssertEqual(emulateSelection(SlotEmulation(type: 3, isOverride: true, offered: [])), 3)
@@ -139,7 +139,7 @@ final class MoonlightMappersTests: XCTestCase {
         let paired = moonlightNotice(for: .paired(host))
         XCTAssertEqual(paired?.severity, .success)
         XCTAssertEqual(paired?.title, "Paired with PC")
-        XCTAssertEqual(paired?.body, "Dish starts a session on this host as soon as a controller is bound to it.")
+        XCTAssertEqual(paired?.body, "Dish starts a session on this PC as soon as a controller is bound to it.")
         XCTAssertEqual(paired?.key, "moonlight.pair")
         let refusedPin = moonlightNotice(for: .pairingFailed(
             host: host,
@@ -156,7 +156,7 @@ final class MoonlightMappersTests: XCTestCase {
             host: host,
             reason: MoonlightPairingFailure(phase: 3, kind: .hostNotAuthentic, httpStatus: 200, hostSaid: "")
         ))
-        XCTAssertEqual(wrongPin?.body, "Check that the code went into the right host, then try again.")
+        XCTAssertEqual(wrongPin?.body, "Check that the code went into the right PC, then try again.")
         let noIdentity = moonlightNotice(for: .pairingFailed(
             host: host,
             reason: MoonlightPairingFailure(phase: 1, kind: .noIdentity, httpStatus: 0, hostSaid: "")
@@ -233,10 +233,12 @@ final class MoonlightMappersTests: XCTestCase {
         XCTAssertEqual(pairing.pin, MoonlightPinCardState(
             title: "Pair with PC",
             cells: ["0", "4", "5", "1"],
-            prompt: "Type 0451 into the Moonlight or Sunshine page on PC.",
-            waiting: "Waiting for the host to accept the PIN…",
+            prompt: "Enter 0451 in Sunshine on PC.",
+            waiting: "Waiting for the PC to accept the PIN…",
             cancel: "Cancel",
-            newCode: "New code"
+            newCode: "New code",
+            webUiLabel: "Open web UI",
+            webUiUrl: URL(string: "https://10.0.0.5:47990")
         ))
         XCTAssertNil(pinCard(on: "moonlight:other", MoonlightPinPrompt(host: host, pin: "0451")))
     }

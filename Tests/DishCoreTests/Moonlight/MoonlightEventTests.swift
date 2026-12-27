@@ -35,7 +35,8 @@ final class MoonlightEventTests: XCTestCase {
     }
 
     func testAnUnknownTypeIsReportedNotDropped() {
-        XCTAssertEqual(decodeMoonlightEvent(hexData("0e01020000ff")), .unknown(type: 0x010E), "HDR_MODE")
+        XCTAssertEqual(decodeMoonlightEvent(hexData("0e01020000ff")), .hdrMode(enabled: false, metadata: nil), "HDR_MODE")
+        XCTAssertEqual(decodeMoonlightEvent(hexData("ff01020000ff")), .unknown(type: 0x01FF))
         XCTAssertEqual(decodeMoonlightEvent(hexData("00020800" + "0400000000000000")), .unknown(type: 0x0200), "the ping echo")
         XCTAssertEqual(decodeMoonlightEvent(hexData("ffff0000")), .unknown(type: 0xFFFF))
     }

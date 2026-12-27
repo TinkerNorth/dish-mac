@@ -77,8 +77,9 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     private let lifecycleQueueKey = DispatchSpecificKey<UInt8>()
     private let packetRing = ScreenAudioPacketRing()
     private let wakeSource: DispatchSourceUserDataOr
-    private let ring = ScreenAudioRing()
-    private let outputFactory: ScreenAudioOutputFactory
+    private let ring: ScreenAudioRing
+    private let channels: Int
+    private let outputFactory: ScreenAudioOutputFactory?
     private let routeMonitor: any ScreenOutputRouteMonitoring
 
     private let active = AtomicBool(false)
@@ -96,9 +97,13 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     private var lastSeq: UInt32?
 
     init(
-        outputFactory: @escaping ScreenAudioOutputFactory = { ScreenAudioOutputUnit(render: $0) },
+        channels: Int = ScreenMediaConstants.audioChannels,
+        outputFactory: ScreenAudioOutputFactory? = nil,
         routeMonitor: any ScreenOutputRouteMonitoring = ScreenOutputRouteMonitor()
     ) {
+        let validChannels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
+        self.channels = validChannels
+        ring = ScreenAudioRing(channels: validChannels)
         self.outputFactory = outputFactory
         self.routeMonitor = routeMonitor
         decodeQueue.setSpecific(key: decodeQueueKey, value: 1)
@@ -201,8 +206,13 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             return true
         }
         let ring = ring
-        let port = outputFactory { buffer, frames in
-            ring.read(into: buffer, count: frames * ScreenMediaConstants.audioChannels)
+        let channelCount = channels
+        let port: (any ScreenAudioOutputPort)? = if let outputFactory {
+            outputFactory { buffer, frames in
+                ring.read(into: buffer, count: frames * channelCount)
+            }
+        } else {
+            ScreenAudioOutputUnit(ring: ring)
         }
         guard let port, port.start() else { return false }
         outputPort = port
@@ -248,9 +258,10 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     }
 
     private func decodeOnQueue(_ packet: ScreenAudioPacket) {
-        let codec = decoder ?? ScreenOpusDecoder()
+        let codec = decoder ?? ScreenOpusDecoder(channels: channels)
         decoder = codec
         guard let codec else { return }
+        let isPcm16 = packet.flags.contains(.pcm16)
 
         if let prev = lastSeq {
             let delta = Int32(bitPattern: packet.seq &- prev)
@@ -258,7 +269,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
                 return
             }
             if delta == 2, packet.flags.contains(.redundant), let prevPayload = packet.previous, !prevPayload.isEmpty {
-                codec.decode(prevPayload) { ring.write($0) }
+                codec.decode(prevPayload, isPcm16: isPcm16) { ring.write($0) }
                 _ = redundantCount.incrementAndGet()
             } else if delta > 1 {
                 let missing = min(Int(delta - 1), Self.maxConcealedGapPackets)
@@ -269,7 +280,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             }
         }
         lastSeq = packet.seq
-        codec.decode(packet.primary) { ring.write($0) }
+        codec.decode(packet.primary, isPcm16: isPcm16) { ring.write($0) }
         _ = decodedCount.incrementAndGet()
     }
 }

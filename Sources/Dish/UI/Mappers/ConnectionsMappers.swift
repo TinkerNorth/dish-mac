@@ -20,6 +20,9 @@ struct ConnectionsInputs {
     var pairingOverlayVisible = false
     /// True while the shell owns the modal-free Moonlight PIN overlay.
     var shellOwnsMoonlightOverlay = false
+    /// D-101 Wake-on-LAN active and failed connection IDs.
+    var wakingConnectionIds: Set<String> = []
+    var wakeFailedConnectionIds: Set<String> = []
 }
 
 struct ConnectionsScanAction: Equatable {
@@ -99,16 +102,50 @@ func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> Co
 
 private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n) -> ConnectionsPageState {
     let facts = inputs.facts
-    let discoveredSummaries = unifiedDiscoveredSummaries(inputs)
+    let discovered = unifiedDiscoveredSummaries(inputs)
     let query = inputs.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    let isFiltering = !query.isEmpty
     let slotsById = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-    let paired = mappedPcCards(inputs.connections, query: query, slotsById: slotsById, facts: facts, words: words)
-    let found = mappedPcCards(discoveredSummaries, query: query, slotsById: slotsById, facts: facts, words: words)
+    let paired = mappedPcCards(
+        inputs.connections,
+        query: query,
+        slotsById: slotsById,
+        facts: facts,
+        wakingIds: inputs.wakingConnectionIds,
+        wakeFailedIds: inputs.wakeFailedConnectionIds,
+        words: words
+    )
+    let found = mappedPcCards(
+        discovered,
+        query: query,
+        slotsById: slotsById,
+        facts: facts,
+        wakingIds: [],
+        wakeFailedIds: [],
+        words: words
+    )
+    return assembleConnectionsPageState(
+        inputs: inputs,
+        discovered: discovered,
+        paired: paired,
+        found: found,
+        isFiltering: !query.isEmpty,
+        words: words
+    )
+}
+
+private func assembleConnectionsPageState(
+    inputs: ConnectionsInputs,
+    discovered: [ConnectionSummary],
+    paired: [HomePcCardModel],
+    found: [HomePcCardModel],
+    isFiltering: Bool,
+    words: L10n
+) -> ConnectionsPageState {
+    let facts = inputs.facts
     let anyScanning = facts.scanning || facts.moonlight.scanning
     let permitted = facts.localNetworkPrimed && !facts.localNetworkDenied
-    let blocker = connectionsBlocker(facts, hasFound: !discoveredSummaries.isEmpty, words: words)
-    let showCanvas = !isFiltering && inputs.connections.isEmpty && discoveredSummaries.isEmpty && blocker == nil
+    let blocker = connectionsBlocker(facts, hasFound: !discovered.isEmpty, words: words)
+    let showCanvas = !isFiltering && inputs.connections.isEmpty && discovered.isEmpty && blocker == nil
     let searching = permitted && (anyScanning || (showCanvas && facts.discoveryActive))
     let inlinePairing = inputs.pairingOverlayVisible ? nil : inputs.openPairing
     let pin = inputs.shellOwnsMoonlightOverlay ? nil : activeMoonlightPin(inputs.moonlightPin, words: words)
@@ -174,10 +211,19 @@ private func mappedPcCards(
     query: String,
     slotsById: [String: String],
     facts: ConnectionsFacts,
+    wakingIds: Set<String> = [],
+    wakeFailedIds: Set<String> = [],
     words: L10n
 ) -> [HomePcCardModel] {
     let matched = query.isEmpty ? summaries : filterSummaries(summaries, query: query, facts: facts, words: words)
-    return connectionsPcCards(matched, slotsById: slotsById, facts: facts, words: words)
+    return connectionsPcCards(
+        matched,
+        slotsById: slotsById,
+        facts: facts,
+        wakingIds: wakingIds,
+        wakeFailedIds: wakeFailedIds,
+        words: words
+    )
 }
 
 private func filterSummaries(
@@ -205,12 +251,21 @@ func connectionsPcCards(
     _ summaries: [ConnectionSummary],
     slotsById: [String: String],
     facts: ConnectionsFacts,
+    wakingIds: Set<String> = [],
+    wakeFailedIds: Set<String> = [],
     words: L10n
 ) -> [HomePcCardModel] {
     summaries.map { summary in
         let pairing = facts.pairingInFlight.contains(summary.id)
             || facts.moonlight.pairingInFlight.contains(summary.id)
-        return homePcCardModel(summary, slotsById: slotsById, pairingInFlight: pairing, words: words)
+        return homePcCardModel(
+            summary,
+            slotsById: slotsById,
+            pairingInFlight: pairing,
+            isWaking: wakingIds.contains(summary.id),
+            wakeFailed: wakeFailedIds.contains(summary.id),
+            words: words
+        )
     }
 }
 

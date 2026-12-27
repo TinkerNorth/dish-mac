@@ -3,6 +3,7 @@
 
 import CryptoKit
 import Darwin
+import DishAtomics
 import DishCore
 import Foundation
 
@@ -161,11 +162,11 @@ final class SatelliteClient: @unchecked Sendable {
     /// One-way latency estimate off the heartbeat round trip (gap G13). The
     /// heartbeat timer arms the ping clock and the main actor reads it, under
     /// the lock; the receive loop only leaves each ack's arrival time.
-    private let latencyLock = TrackedLock(NSLock(), "satellite.latency")
-    private var latencyWindow = LatencyWindow()
+    let latencyLock = TrackedLock(NSLock(), "satellite.latency")
+    var latencyWindow = LatencyWindow()
     /// An ack's arrival time the window has not paired yet, zero while none:
     /// left by the receive loop, taken by whoever next holds `latencyLock`.
-    private let pendingAckMs = AtomicWord.allocate()
+    let pendingAckMs = AtomicWord.allocate()
     /// The receive loop's one datagram buffer, owned by the loop.
     let receiveBuffer = UnsafeMutableRawBufferPointer.allocate(
         byteCount: ProtocolConstants.udpDatagramMaxBytes,
@@ -233,6 +234,18 @@ final class SatelliteClient: @unchecked Sendable {
     var onScreenState: ((ScreenStateNotice) -> Void)? {
         get { handlerSet.get().screenState }
         set { updateHandlers { $0.screenState = newValue } }
+    }
+
+    /// Fired on the receive queue for every parsed MSG_CLIPBOARD (0x001F, protocol 7).
+    var onClipboard: ((ClipboardChunkPacket) -> Void)? {
+        get { handlerSet.get().clipboard }
+        set { updateHandlers { $0.clipboard = newValue } }
+    }
+
+    /// Fired on the receive queue for every parsed MSG_SESSION_MODE (0x0020, protocol 7).
+    var onSessionMode: ((SessionModePacket) -> Void)? {
+        get { handlerSet.get().sessionMode }
+        set { updateHandlers { $0.sessionMode = newValue } }
     }
 
     /// Update the protocol-6 screen-grant flag and last-read screen epoch
@@ -391,10 +404,10 @@ final class SatelliteClient: @unchecked Sendable {
     private static func openUdpSocket() -> Int32 {
         let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         guard fd >= 0 else { return -1 }
-        // DSCP EF (Expedited Forwarding). Best-effort: some Wi-Fi drivers
-        // silently strip TOS but never error — matching the sibling clients.
+        // DSCP EF (Expedited Forwarding) + Wi-Fi WMM AC_VO (`SO_NET_SERVICE_TYPE`).
         var tos: Int32 = 0xB8
         _ = setsockopt(fd, IPPROTO_IP, IP_TOS, &tos, socklen_t(MemoryLayout<Int32>.size))
+        _ = dish_socket_set_service_type(fd, DISH_NET_SERVICE_VO)
         // Prevent SIGPIPE from killing the process if the server vanishes.
         var one: Int32 = 1
         _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -446,52 +459,7 @@ final class SatelliteClient: @unchecked Sendable {
         Int(protocolVersionWord.loadRelaxed())
     }
 
-    /// Median heartbeat RTT halved (symmetric-path one-way estimate) + the
-    /// sample count the UI shows beside the figure. Nil until the first
-    /// paired ack; zeroed by `setConnectionParams` (gap G13).
-    func latencySnapshot() -> (p50OneWayMs: Double?, samples: Int) {
-        latencyLock.lock()
-        defer { latencyLock.unlock() }
-        pairPendingAck()
-        return (latencyWindow.p50OneWayMs(), latencyWindow.sampleCount)
-    }
-
-    /// The round trips the Diagnostics window shows.
-    func latencySummary() -> LatencySummary {
-        latencyLock.lock()
-        defer { latencyLock.unlock() }
-        pairPendingAck()
-        return latencyWindow.summary()
-    }
-
-    /// Stamp the single-in-flight ping clock (heartbeat timer). The 5 s loss
-    /// reclaim + never-overwrite rule live in `DishCore.LatencyWindow`.
-    func armLatencyPing(nowMs: Int64) {
-        latencyLock.lock()
-        defer { latencyLock.unlock() }
-        pairPendingAck()
-        latencyWindow.armPing(nowMs: nowMs)
-    }
-
-    /// An arriving heartbeat ack (receive queue): its time waits for the next
-    /// holder of the window to pair it with the in-flight ping. A second ack
-    /// before then could only find the ping consumed, as the window decides.
-    func recordLatencyAck(nowMs: Int64) {
-        // An ack already waiting keeps its time; this one finds its ping consumed.
-        _ = pendingAckMs.compareExchange(expected: 0, desired: max(nowMs, 1))
-    }
-
-    /// Pairs the ack the receive loop left, if any; the caller holds `latencyLock`.
-    private func pairPendingAck() {
-        let ackMs = pendingAckMs.exchange(0)
-        if ackMs != 0 {
-            latencyWindow.ackReceived(nowMs: ackMs)
-        }
-    }
-
-    /// Monotonic milliseconds for the latency clock (never 0 in practice, so
-    /// `LatencyWindow`'s 0-sentinel stays free).
-    static func monotonicNowMs() -> Int64 {
-        Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
-    }
+    // Median heartbeat RTT halved (symmetric-path one-way estimate) + the
+    // sample count the UI shows beside the figure. Nil until the first
+    // paired ack; zeroed by `setConnectionParams` (gap G13).
 }

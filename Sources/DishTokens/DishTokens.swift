@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // DishTokens.swift. Generated from the Dish design tokens (tokens/src/dish.resolver.json). Do not edit by hand.
-// One package for iOS, iPadOS and macOS: colours are dynamic (dark/light), fonts map roles to the
-// platform's text styles, so iOS sizes follow Dynamic Type and macOS gets its own sizes.
+// One package for iOS, iPadOS, tvOS and macOS: colours are dynamic (dark/light), fonts map roles to the
+// platform's text styles, so iOS sizes follow Dynamic Type, tvOS gets 10-foot sizes and macOS gets its own sizes.
 
 import SwiftUI
 #if canImport(UIKit)
@@ -150,6 +150,20 @@ public enum DishFont {
         public static let monoDetail = Font.system(.callout, design: .monospaced)
         public static let numeric = Font.system(.largeTitle, design: .monospaced).weight(.semibold).monospacedDigit()
     }
+    #elseif os(tvOS)
+    public static let display = Font.system(size: 57, weight: .bold)
+    public static let title = Font.system(size: 38, weight: .semibold)
+    public static let heading = Font.system(size: 31, weight: .semibold)
+    public static let body = Font.system(size: 29, weight: .regular)
+    public static let subheadline = Font.system(size: 25, weight: .regular)
+    public static let detail = Font.system(size: 23, weight: .regular)
+    public static let caption = Font.system(size: 20, weight: .regular)
+    public static let eyebrow = Font.system(size: 20, weight: .semibold, design: .monospaced)
+    public static let mono = Font.system(size: 23, weight: .regular, design: .monospaced)
+    public static let monoDetail = Font.system(size: 22, weight: .regular, design: .monospaced)
+    public static let numeric = Font.system(size: 64, weight: .semibold, design: .monospaced).monospacedDigit()
+    public static let hudMono = Font.system(size: 22, weight: .regular, design: .monospaced).monospacedDigit()
+    public static let eyebrowTracking: CGFloat = 1.6
     #else
     public static let display = Font.largeTitle.bold()
     public static let title = Font.title2.bold()
@@ -191,6 +205,11 @@ public enum DishSpace {
     public static let cardInset: CGFloat = 12
     public static let cardInsetDense: CGFloat = 8
     public static let pageInset: CGFloat = 24
+    #elseif os(tvOS)
+    public static let cardInset: CGFloat = 24
+    public static let cardInsetDense: CGFloat = 16
+    public static let pageInset: CGFloat = 90
+    public static let pageInsetVertical: CGFloat = 60
     #else
     public static let cardInset: CGFloat = 16
     public static let cardInsetDense: CGFloat = 12
@@ -209,6 +228,9 @@ public enum DishRadius {
     #if os(macOS)
     public static let card: CGFloat = 18
     public static let tile: CGFloat = 6
+    #elseif os(tvOS)
+    public static let card: CGFloat = 24
+    public static let tile: CGFloat = 16
     #else
     public static let card: CGFloat = 26
     public static let tile: CGFloat = 10
@@ -227,6 +249,8 @@ public enum DishMotion {
     public static let busy = 1.2
     public static let toast = 4.0
     public static let pressScale: CGFloat = 0.97
+    public static let tvFocusScale: CGFloat = 1.07
+    public static let handheldFocusScale: CGFloat = 1.04
     public static let press: Animation = .snappy
     public static let transition: Animation = .smooth
     public static let disabledOpacity = 0.38
@@ -235,9 +259,14 @@ public enum DishMotion {
 public enum DishSize {
     #if os(macOS)
     public static let target: CGFloat = 32
+    #elseif os(tvOS)
+    public static let target: CGFloat = 66
     #else
     public static let target: CGFloat = 44
     #endif
+    public static let tvFocusRing: CGFloat = 3
+    public static let handheldNavBar: CGFloat = 48
+    public static let handheldPromptBar: CGFloat = 36
     public static let statusDot: CGFloat = 8
     public static let glyphSm: CGFloat = 16
     public static let glyphMd: CGFloat = 20
@@ -268,6 +297,12 @@ public enum DishLayout {
     public static let desktopCardWidth: CGFloat = 340
     public static let setupColumn: CGFloat = 600
     public static let floatingBarMaxWidth: CGFloat = 520
+    public static let tvSafeXApple: CGFloat = 90
+    public static let tvSafeYApple: CGFloat = 60
+    public static let tvSafeXAndroid: CGFloat = 48
+    public static let tvSafeYAndroid: CGFloat = 27
+    public static let tvDrawerWidth: CGFloat = 380
+    public static let handheldDrawerWidth: CGFloat = 340
 }
 
 /// A shadow (D-39): its colour follows the appearance; x, y and blur in points. SwiftUI's

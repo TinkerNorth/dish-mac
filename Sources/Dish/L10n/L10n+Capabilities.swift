@@ -74,7 +74,7 @@ extension L10n {
     }
 
     func everyLayerCarries(_ typeName: String) -> String {
-        catalog.format("Every layer carries it: the pad, this Mac, the %@ type and the host.", typeName)
+        catalog.format("Every layer carries it: the pad, this Mac, the %@ type and the PC.", typeName)
     }
 
     var switchedOffInSettings: String {
@@ -82,7 +82,7 @@ extension L10n {
     }
 
     var waitingForTheHostsCatalog: String {
-        catalog.text("Waiting for the host’s catalog and capabilities.")
+        catalog.text("Waiting for the PC’s catalog and capabilities.")
     }
 
     func padLacks(_ feature: String) -> String {
@@ -102,7 +102,7 @@ extension L10n {
     }
 
     func hostLacks(_ feature: String) -> String {
-        catalog.format("The host doesn’t carry %@.", feature)
+        catalog.format("The PC doesn’t carry %@.", feature)
     }
 
     // MARK: - The motion chip
@@ -120,7 +120,7 @@ extension L10n {
     }
 
     var motionHostCannotReceive: String {
-        catalog.text("Motion: host can’t receive")
+        catalog.text("Motion: PC can’t receive")
     }
 
     var motionServerCannotDeliver: String {

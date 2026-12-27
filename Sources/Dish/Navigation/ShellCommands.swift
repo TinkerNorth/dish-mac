@@ -102,6 +102,11 @@ struct ShellCommands: Commands {
             Divider()
             Button(playTelemetryMenuTitle) { model.togglePlayTelemetryHud() }
                 .disabled(!playMenu.canToggleTelemetry)
+            Button(words.showControlsMenu) { playWindow?.toggleOverlay() }
+                .keyboardShortcut("o", modifiers: [.option, .command])
+                .disabled(!playMenu.canLeaveStream)
+            Button(words.toggleInputModeMenu) { model.togglePlaySessionMode() }
+                .disabled(!playMenu.canLeaveStream)
             Button(playFullScreenMenuTitle) { playWindow?.toggleFullScreen() }
                 .keyboardShortcut("f", modifiers: [.control, .command])
                 .disabled(!playMenu.canToggleFullScreen)
@@ -135,6 +140,7 @@ struct ShellCommands: Commands {
         CommandMenu(words.pcMenu) {
             pcPairMenuItem()
             pcMenuItem(words.connectMenu, command: .connect)
+            pcMenuItem(words.wakePcMenu, command: .wakePc)
             pcReconnectMenuItem()
             pcMenuItem(words.tryAgainMenu, command: .pcTryAgain)
             pcMenuItem(words.howToUpdateMenu, command: .howToUpdate)

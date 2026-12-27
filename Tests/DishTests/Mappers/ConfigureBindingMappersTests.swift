@@ -74,7 +74,7 @@ final class ConfigureBindingMappersTests: XCTestCase {
         XCTAssertEqual(
             section.empty,
             EmptyHostsState(
-                title: "No hosts found",
+                title: "No PCs found",
                 message: "Pair a Satellite or a Moonlight host on Connections, then come back to bind DualSense."
             )
         )
@@ -92,7 +92,7 @@ final class ConfigureBindingMappersTests: XCTestCase {
         XCTAssertNil(functions.nothing)
         XCTAssertEqual(
             functionsSection(ControllerSlot(id: "pad", name: "Pad")).nothing,
-            "Nothing to tune for this combination — see why on the right. The pad is ready to bind."
+            "Nothing to tune for this combination. See why on the right. The pad is ready to bind."
         )
     }
 
@@ -145,7 +145,7 @@ final class ConfigureBindingMappersTests: XCTestCase {
         XCTAssertNil(applyOverlay(.idle, pad: "DualSense", host: "Den"))
         let waiting = try XCTUnwrap(applyOverlay(.running(.binding), pad: "DualSense", host: "Den"))
         XCTAssertEqual(waiting.heading, "Applying binding…")
-        XCTAssertEqual(waiting.steps.map(\.title), ["Binding", "Applying on the host"])
+        XCTAssertEqual(waiting.steps.map(\.title), ["Binding", "Applying on the PC"])
         XCTAssertEqual(waiting.steps.map(\.phase), [.active, .pending])
         XCTAssertEqual(waiting.cancel, "Cancel", "cancellable before the PUT")
         XCTAssertNil(waiting.close)
@@ -153,7 +153,7 @@ final class ConfigureBindingMappersTests: XCTestCase {
         XCTAssertEqual(onHost.steps.map(\.phase), [.done, .active])
         XCTAssertEqual(onHost.cancel, "Cancel", "D-84.1: Cancel stays enabled throughout in-flight apply")
         let done = try XCTUnwrap(applyOverlay(.done, pad: "DualSense", host: "Den"))
-        XCTAssertEqual(done.result, ApplyResultLine(text: "Controller bound — DualSense is live on Den.", color: DishTheme.success))
+        XCTAssertEqual(done.result, ApplyResultLine(text: "Controller bound. DualSense is live on Den.", color: DishTheme.success))
         XCTAssertEqual(done.close, "Done")
     }
 

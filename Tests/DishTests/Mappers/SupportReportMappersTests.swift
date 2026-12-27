@@ -115,7 +115,7 @@ final class SupportReportMappersTests: XCTestCase {
         var form = SupportReportForm(category: .connection)
         form.text = "Stutters."
         let body = try state(form, facts).mail.body
-        XCTAssertTrue(body.contains("Hosts\nHost 1\n"), "the satellite is the file's first host")
+        XCTAssertTrue(body.contains("PCs\nHost 1\n"), "the satellite is the file's first host")
         XCTAssertTrue(body.contains("\nHost 2\n"), "the Moonlight host its second")
         XCTAssertTrue(body.contains("Host 1 · Satellite"), "the pad's binding names its host by the alias")
         for leak in HostsOnTheDesk.identifying {

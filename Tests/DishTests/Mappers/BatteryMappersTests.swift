@@ -52,7 +52,7 @@ final class BatteryMappersTests: XCTestCase {
 
     func testTheTooltipForEveryState() {
         XCTAssertEqual(batteryHelp(reading(100, .full)), "Battery full")
-        XCTAssertEqual(batteryHelp(reading(40, .charging)), "Battery 40% — charging")
+        XCTAssertEqual(batteryHelp(reading(40, .charging)), "Battery 40%, charging")
         XCTAssertEqual(batteryHelp(reading(nil, .charging)), "Battery charging")
         XCTAssertEqual(batteryHelp(reading(73, .discharging)), "Battery 73%")
         XCTAssertEqual(batteryHelp(reading(73, .unknown)), "Battery 73%")

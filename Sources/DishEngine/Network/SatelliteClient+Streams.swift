@@ -76,13 +76,77 @@ extension SatelliteClient {
         }
     }
 
-    /// Forward a session-scoped pointer sample (MSG_POINTER 0x0016, protocol 5):
-    /// 18-byte TouchpadReportV2 directly with no `ctrlIdx`. Dropped silently
-    /// when the settled session does not speak protocol 5.
-    func sendSessionPointer(sample: TouchpadSample, eventTimeMs: UInt32, scrollV: Int16 = 0) {
-        guard ProtocolConstants.settledSpeaksV5(settledProtocolVersion) else { return }
-        sendEncrypted(msgType: ProtocolConstants.msgPointer, payloadCount: ProtocolConstants.pointerPayloadBytes) { out in
-            Encoders.writeSessionPointerPayload(sample: sample, eventTimeMs: eventTimeMs, scrollV: scrollV, into: out)
+    /// Forward a session-scoped pointer sample (MSG_POINTER 0x0016, protocol 5+;
+    /// 24-byte v7 extension with `scrollH` + `eventTimeUs` when settled >= 7).
+    func sendSessionPointer(
+        sample: TouchpadSample,
+        eventTimeMs: UInt32,
+        scrollV: Int16 = 0,
+        scrollH: Int16 = 0,
+        eventTimeUs: UInt32 = 0
+    ) {
+        let settled = settledProtocolVersion
+        guard ProtocolConstants.settledSpeaksV5(settled) else { return }
+        if ProtocolConstants.settledSpeaksV7(settled) {
+            sendEncrypted(msgType: ProtocolConstants.msgPointer, payloadCount: ProtocolConstants.pointerPayloadBytesV7) { out in
+                Protocol7Wire.writeSessionPointerV7(
+                    sample: sample,
+                    eventTimeMs: eventTimeMs,
+                    scrollV: scrollV,
+                    scrollH: scrollH,
+                    eventTimeUs: eventTimeUs,
+                    into: out
+                )
+            }
+        } else {
+            sendEncrypted(msgType: ProtocolConstants.msgPointer, payloadCount: ProtocolConstants.pointerPayloadBytes) { out in
+                Encoders.writeSessionPointerPayload(sample: sample, eventTimeMs: eventTimeMs, scrollV: scrollV, into: out)
+            }
+        }
+    }
+
+    // MARK: - Protocol 7 Desktop / Game input & sync (`0x0019`–`0x0020`)
+
+    func sendKeyboard(_ packet: KeyboardPacket) {
+        guard ProtocolConstants.settledSpeaksV7(settledProtocolVersion) else { return }
+        sendEncrypted(msgType: ProtocolConstants.msgKeyboard, payloadCount: ProtocolConstants.keyboardPayloadBytes) { out in
+            Protocol7Wire.writeKeyboard(packet, into: out)
+        }
+    }
+
+    func sendTextInput(seq: UInt16, text: String) {
+        guard ProtocolConstants.settledSpeaksV7(settledProtocolVersion),
+              let encoded = Protocol7Wire.encodeText(seq: seq, text: text) else { return }
+        sendEncrypted(msgType: ProtocolConstants.msgText, payloadCount: encoded.count) { out in
+            encoded.copyBytes(to: out)
+        }
+    }
+
+    func sendPointerAbs(_ packet: PointerAbsPacket) {
+        guard ProtocolConstants.settledSpeaksV7(settledProtocolVersion) else { return }
+        sendEncrypted(msgType: ProtocolConstants.msgPointerAbs, payloadCount: ProtocolConstants.pointerAbsPayloadBytes) { out in
+            Protocol7Wire.writePointerAbs(packet, into: out)
+        }
+    }
+
+    func sendPointerRel(_ packet: PointerRelPacket) {
+        guard ProtocolConstants.settledSpeaksV7(settledProtocolVersion) else { return }
+        sendEncrypted(msgType: ProtocolConstants.msgPointerRel, payloadCount: ProtocolConstants.pointerRelPayloadBytes) { out in
+            Protocol7Wire.writePointerRel(packet, into: out)
+        }
+    }
+
+    func sendClipboardEncoded(_ payload: Data) {
+        guard ProtocolConstants.settledSpeaksV7(settledProtocolVersion), !payload.isEmpty else { return }
+        sendEncrypted(msgType: ProtocolConstants.msgClipboard, payloadCount: payload.count) { out in
+            payload.copyBytes(to: out)
+        }
+    }
+
+    func sendSessionMode(_ packet: SessionModePacket) {
+        guard ProtocolConstants.settledSpeaksV7(settledProtocolVersion) else { return }
+        sendEncrypted(msgType: ProtocolConstants.msgSessionMode, payloadCount: ProtocolConstants.sessionModePayloadBytes) { out in
+            Protocol7Wire.writeSessionMode(packet, into: out)
         }
     }
 

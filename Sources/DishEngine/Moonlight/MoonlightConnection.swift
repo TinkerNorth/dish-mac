@@ -16,11 +16,16 @@ import Foundation
 import Observation
 
 /// The live session as the connection drives it: the control session in production.
-protocol MoonlightLiveSession: MoonlightPadSending {
+protocol MoonlightLiveSession: MoonlightPadSending, Sendable {
     var roundTripMs: Int64? { get }
     var linkReport: String { get }
     func tick()
     func stop()
+    func sendControlPlaintext(_ plaintext: Data)
+}
+
+extension MoonlightLiveSession {
+    func sendControlPlaintext(_: Data) {}
 }
 
 extension MoonlightControlSession: MoonlightLiveSession {}
@@ -68,8 +73,11 @@ final class MoonlightConnection: Identifiable {
     private var effectsRunner: (([MoonlightSessionEffect]) -> Void)?
     private var session: MoonlightLiveSession?
     private var pinger: MoonlightMediaPinger?
+    private(set) var mediaSession: MoonlightMediaSession?
     private var ticker: DispatchSourceTimer?
     private let tickQueue = ThreadRole.heartbeat.queue(label: "dish.moonlight.tick", qos: .userInteractive)
+    private nonisolated let hdrModeSlot = WaitFreeBox<HdrHandlerBox>(nil, name: "moonlight.hdrMode")
+    private nonisolated let controlSessionSlot = WaitFreeBox<LiveSessionBox>(nil, name: "moonlight.controlSession")
 
     init(id: String, host: MoonlightHost, link: MoonlightPadLink = MoonlightPadLink()) {
         self.id = id
@@ -115,6 +123,29 @@ final class MoonlightConnection: Identifiable {
         effectsRunner = runner
     }
 
+    func setHdrModeHandler(_ handler: (@Sendable (Bool, MoonlightHdrMetadata?) -> Void)?) {
+        hdrModeSlot.store(handler.map(HdrHandlerBox.init))
+    }
+
+    nonisolated func sendControlPlaintext(_ plaintext: Data) {
+        controlSessionSlot.withValue { $0?.session.sendControlPlaintext(plaintext) }
+    }
+
+    func attachMediaSession(_ media: MoonlightMediaSession?) {
+        mediaSession?.stop()
+        mediaSession = media
+        if let media {
+            pinger?.stop()
+            pinger = nil
+            setHdrModeHandler { enabled, _ in
+                media.setHdr10(enabled)
+            }
+            media.start()
+        } else {
+            setHdrModeHandler(nil)
+        }
+    }
+
     // MARK: - The lifecycle
 
     /// One step of the session's lifecycle; the effects are the manager's to
@@ -132,6 +163,7 @@ final class MoonlightConnection: Identifiable {
     /// running on.
     func adopt(session: MoonlightLiveSession, pinger: MoonlightMediaPinger?, appId: String?, appName: String?) {
         self.session = session
+        controlSessionSlot.store(LiveSessionBox(session))
         self.pinger = pinger
         sessionAppId = appId
         sessionAppName = appName
@@ -150,8 +182,12 @@ final class MoonlightConnection: Identifiable {
     func teardown() {
         ticker?.cancel()
         ticker = nil
+        mediaSession?.stop()
+        mediaSession = nil
+        setHdrModeHandler(nil)
         pinger?.stop()
         pinger = nil
+        controlSessionSlot.store(nil)
         session?.stop()
         session = nil
         link.clear()
@@ -190,7 +226,9 @@ final class MoonlightConnection: Identifiable {
             link.onMotionRequest(controller: controller, rateHz: rateHz, type: type)
         case .termination:
             Task { @MainActor in self.linkEvent(.hostTerminated) }
-        case .rumble, .rumbleTriggers, .rgbLed:
+        case let .hdrMode(enabled, metadata):
+            hdrModeSlot.withValue { $0?.handle(enabled, metadata) }
+        case .rumble, .rumbleTriggers, .rgbLed, .adaptiveTriggers, .playerLeds:
             feedbackSlot.deliver(event)
         case .unknown:
             break
@@ -229,5 +267,21 @@ final class MoonlightConnection: Identifiable {
         timer.setEventHandler { session.tick() }
         timer.resume()
         return timer
+    }
+}
+
+private final class HdrHandlerBox: Sendable {
+    let handle: @Sendable (Bool, MoonlightHdrMetadata?) -> Void
+
+    init(_ handle: @escaping @Sendable (Bool, MoonlightHdrMetadata?) -> Void) {
+        self.handle = handle
+    }
+}
+
+private final class LiveSessionBox: Sendable {
+    let session: MoonlightLiveSession
+
+    init(_ session: MoonlightLiveSession) {
+        self.session = session
     }
 }

@@ -42,6 +42,12 @@ package struct ByteWriter {
         }
     }
 
+    package mutating func u64LE(_ value: UInt64) {
+        for shift in stride(from: 0, to: 64, by: 8) {
+            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
+        }
+    }
+
     package mutating func i16LE(_ value: Int16) {
         u16LE(UInt16(bitPattern: value))
     }

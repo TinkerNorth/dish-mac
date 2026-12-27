@@ -44,7 +44,7 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertEqual(rumble.help, "Turned off for this controller. Click to turn it on for this controller.")
         XCTAssertEqual(
             try chip("Touchpad", in: chips).help,
-            "Touchpad detected: forwarding to the host is on Click to turn it off for this controller."
+            "Touchpad detected: forwarding to the PC is on Click to turn it off for this controller."
         )
     }
 
@@ -53,7 +53,7 @@ final class SlotSwitchesMappersTests: XCTestCase {
         let touchpad = try chip("Touchpad", in: chips)
         XCTAssertFalse(touchpad.on)
         XCTAssertFalse(touchpad.toggle, "a click could not bring it back; Settings can")
-        XCTAssertEqual(touchpad.help, "Touchpad detected — turned off in Settings")
+        XCTAssertEqual(touchpad.help, "Touchpad detected, turned off in Settings")
     }
 
     func testTheTableFoldsTheControllersOwnSwitches() throws {
@@ -113,11 +113,11 @@ final class SlotSwitchesMappersTests: XCTestCase {
         let speaker = try chip("Speaker", in: chips)
         XCTAssertTrue(speaker.on)
         XCTAssertEqual(speaker.switch, .speaker)
-        XCTAssertEqual(speaker.help, "Audio from the host plays on the pad’s speaker or headset. Click to turn it off for this controller.")
+        XCTAssertEqual(speaker.help, "Audio from the PC plays on the pad’s speaker or headset. Click to turn it off for this controller.")
         let micOn = try chip("Mic", in: capabilityChips(for: audioSlot(SlotPreferences(mic: true)), ForwardingFlags()))
         XCTAssertEqual(
             micOn.help,
-            "The pad’s mic carries your voice to the host. Off sends nothing. Click to turn it off for this controller."
+            "The pad’s mic carries your voice to the PC. Off sends nothing. Click to turn it off for this controller."
         )
         XCTAssertFalse(micOn.warning)
     }
@@ -185,7 +185,7 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertTrue(touchpad.on)
         XCTAssertEqual(
             touchpad.help,
-            "The touchpad moves the host’s mouse; the pad’s click is the left button. Click to turn it off for this controller."
+            "The touchpad moves the PC’s mouse; the pad’s click is the left button. Click to turn it off for this controller."
         )
         XCTAssertFalse(try chip("Touchpad", in: capabilityChips(for: slot(SlotPreferences(touchpad: .off)), ForwardingFlags())).on)
     }
@@ -238,6 +238,6 @@ final class SlotSwitchesMappersTests: XCTestCase {
         XCTAssertEqual(trackpads.switch, .touchpad)
         let asPad = try chip("Trackpads", in: capabilityChips(for: steamSlot(.twoPads, SlotPreferences(touchpad: .pad)), ForwardingFlags()))
         XCTAssertTrue(asPad.on)
-        XCTAssertEqual(asPad.help, "Trackpads detected: forwarding to the host is on Click to turn it off for this controller.")
+        XCTAssertEqual(asPad.help, "Trackpads detected: forwarding to the PC is on Click to turn it off for this controller.")
     }
 }

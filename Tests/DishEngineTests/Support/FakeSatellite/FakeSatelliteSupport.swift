@@ -5,6 +5,7 @@
 // session, the locked store every transport mutates, and the listener helper.
 
 import CryptoKit
+import DishCore
 import Foundation
 import Network
 @testable import DishEngine
@@ -232,7 +233,7 @@ final class FakeSatelliteStore {
         var forced401Code: String?
         /// The range the fake accepts (contract §Versioning).
         var supportedProtocolMin = 1
-        var supportedProtocol = 6
+        var supportedProtocol = ProtocolConstants.protocolVersion
         /// The version the last accepted offer settled on, echoed back.
         var settledProtocolVersion = 1
         /// Every offer the range refused, in order.

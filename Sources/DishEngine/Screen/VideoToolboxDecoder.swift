@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// VideoToolbox H.264 / HEVC decoder for the protocol-6 media lane:
-// RealTime hardware-preferred decode with automatic Apple software fallback
-// (covering Apple Silicon, Intel/AMD Macs, and VMs), zero-copy IOSurface-backed
-// NV12 (`kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange`) output into
-// `ScreenFrameMailbox`, and lock-free completion reporting.
+// Zero-alloc static C VideoToolbox output callback context (64-slot atomic
+// occupancy bitmask) supporting H.264, HEVC, AV1 (Apple Silicon M3+/M4+),
+// 10-bit P010 HDR10, and YUV 4:4:4 with `kVTDecodeFrame_1xRealTimePlayback`,
+// SPS VUI `max_num_reorder_frames = 0` patching, and zero per-frame Swift
+// callback closures or intermediate `Data` copies.
 
 import CoreMedia
 import CoreVideo
@@ -13,42 +13,179 @@ import DishCore
 import Foundation
 import VideoToolbox
 
-private struct FrameDecodeMetadata: Sendable {
-    let frameNumber: UInt32
-    let completeAtUs: UInt64
-    let submittedAtUs: UInt64
-    let sendTimeUs: UInt32
-    let captureAgeUs: UInt32
-    let isHdr10: Bool
-    let generation: Int64
+struct VideoMetaSlot {
+    var generation: Int64 = 0
+    var frameNumber: UInt32 = 0
+    var completeAtUs: UInt64 = 0
+    var submittedAtUs: UInt64 = 0
+    var sendTimeUs: UInt32 = 0
+    var captureAgeUs: UInt32 = 0
+    var isHdr10 = false
+    var isChroma444 = false
 }
 
-/// Decodes Annex B H.264 / HEVC (8-bit SDR & 10-bit HEVC Main10 HDR10) frames
-/// on `ThreadRole.videoDecode`, delivering `IOSurface`-backed NV12 (`420v`) or
-/// P010 (`x420`) `CVPixelBuffer`s directly to `ScreenFrameMailbox`.
+/// Lock-free 64-slot metadata ring bridging submission (`mediaReceive` or
+/// `decodeQueue`) to VideoToolbox's static C output callback (`videoDecode`)
+/// with zero per-frame closure allocations.
+final class VideoCallbackContext: @unchecked Sendable {
+    static let slotCount = 64
+    private static let slotMask = slotCount - 1
+
+    let frameMailbox: ScreenFrameMailbox
+    let completions: DecodeCompletionRing
+    let onEventReady: @Sendable () -> Void
+    let generationWord = AtomicWord.allocatePadded(0)
+    private let nextSlot = AtomicWord.allocate(0)
+    private let inFlightMask = AtomicWord.allocatePadded(0)
+    private let slots: UnsafeMutablePointer<VideoMetaSlot>
+
+    init(
+        frameMailbox: ScreenFrameMailbox,
+        completions: DecodeCompletionRing,
+        onEventReady: @escaping @Sendable () -> Void
+    ) {
+        self.frameMailbox = frameMailbox
+        self.completions = completions
+        self.onEventReady = onEventReady
+        slots = UnsafeMutablePointer<VideoMetaSlot>.allocate(capacity: Self.slotCount)
+        slots.initialize(repeating: VideoMetaSlot(), count: Self.slotCount)
+    }
+
+    deinit {
+        slots.deinitialize(count: Self.slotCount)
+        slots.deallocate()
+        generationWord.deallocatePadded()
+        nextSlot.deallocate()
+        inFlightMask.deallocatePadded()
+    }
+
+    func clearInFlightAfterDrain() {
+        inFlightMask.store(0)
+    }
+
+    func storeMeta(_ meta: VideoMetaSlot) -> UnsafeMutableRawPointer? {
+        let start = Int(nextSlot.loadRelaxed()) & Self.slotMask
+        var probe = 0
+        while probe < Self.slotCount {
+            let idx = (start + probe) & Self.slotMask
+            let bit = Int64(bitPattern: UInt64(1) << idx)
+            let mask = inFlightMask.load()
+            if (mask & bit) == 0 {
+                if inFlightMask.compareExchange(expected: mask, desired: mask | bit) {
+                    nextSlot.storeRelaxed(Int64((idx + 1) & Self.slotMask))
+                    slots[idx] = meta
+                    return UnsafeMutableRawPointer(bitPattern: idx + 1)
+                }
+                continue
+            }
+            probe += 1
+        }
+        return nil
+    }
+
+    func releaseMeta(_ refCon: UnsafeMutableRawPointer) {
+        let encoded = Int(bitPattern: refCon)
+        guard encoded >= 1, encoded <= Self.slotCount else { return }
+        let bit = Int64(bitPattern: UInt64(1) << (encoded - 1))
+        var mask = inFlightMask.load()
+        while !inFlightMask.compareExchange(expected: mask, desired: mask & ~bit) {
+            mask = inFlightMask.load()
+        }
+    }
+
+    func handleOutput(
+        sourceFrameRefCon: UnsafeMutableRawPointer?,
+        status: OSStatus,
+        infoFlags: VTDecodeInfoFlags,
+        imageBuffer: CVImageBuffer?
+    ) {
+        ThreadRole.videoDecode.enterThread()
+        guard let sourceFrameRefCon else { return }
+        let encoded = Int(bitPattern: sourceFrameRefCon)
+        guard encoded >= 1, encoded <= Self.slotCount else { return }
+        let meta = slots[encoded - 1]
+        releaseMeta(sourceFrameRefCon)
+        guard meta.generation == generationWord.load() else { return }
+        guard status == noErr, !infoFlags.contains(.frameDropped), let pixelBuffer = imageBuffer else {
+            completions.push(.failed(generation: meta.generation))
+            onEventReady()
+            return
+        }
+        let nowUs = MediaUdpSocket.monotonicNowUs()
+        let decodeUs = nowUs >= meta.submittedAtUs ? Int(nowUs &- meta.submittedAtUs) : 0
+        let decoded = ScreenDecodedFrame(
+            pixelBuffer: pixelBuffer,
+            frameNumber: meta.frameNumber,
+            deliveredAtUs: nowUs,
+            isHdr10: meta.isHdr10,
+            isChroma444: meta.isChroma444
+        )
+        frameMailbox.publish(decoded)
+        completions.push(
+            .decoded(
+                generation: meta.generation,
+                frame: meta.frameNumber,
+                completeAtUs: meta.completeAtUs,
+                outputAtUs: nowUs,
+                decodeUs: decodeUs,
+                sendTimeUs: meta.sendTimeUs,
+                captureAgeUs: meta.captureAgeUs,
+                width: decoded.width,
+                height: decoded.height
+            )
+        )
+        onEventReady()
+    }
+}
+
+let dishVtStaticOutputCallback: VTDecompressionOutputCallback = { refCon, sourceRefCon, status, flags, imageBuffer, _, _ in
+    guard let refCon else { return }
+    let ctx = Unmanaged<VideoCallbackContext>.fromOpaque(refCon).takeUnretainedValue()
+    autoreleasepool {
+        ctx.handleOutput(
+            sourceFrameRefCon: sourceRefCon,
+            status: status,
+            infoFlags: flags,
+            imageBuffer: imageBuffer
+        )
+    }
+}
+
+/// Low-latency VideoToolbox H.264 / HEVC / AV1 (8-bit SDR, 10-bit P010 HDR10,
+/// and YUV 4:4:4) decoder delivering `IOSurface`-backed `CVPixelBuffer`s
+/// directly to `ScreenFrameMailbox` via a zero-alloc static C VT callback.
 final class VideoToolboxDecoder: @unchecked Sendable {
 
-    private let codec: ScreenVideoCodec
-    private let frameMailbox: ScreenFrameMailbox
-    private let completions: DecodeCompletionRing
-    private let onEventReady: @Sendable () -> Void
+    let codec: ScreenVideoCodec
+    let callbackContext: VideoCallbackContext
     private let decodeQueue = ThreadRole.videoDecode.queue(label: "dish.screen.videoDecode", qos: .userInteractive)
     private let decodeQueueKey = DispatchSpecificKey<UInt8>()
-    private let generationWord = AtomicWord.allocate(0)
-    private let hardwareWord = AtomicBool(false)
+    let hardwareWord = AtomicBool(false)
 
-    // Owned exclusively by `decodeQueue`.
-    private var formatDescription: CMVideoFormatDescription?
-    private var session: VTDecompressionSession?
-    private var sessionHdr10: Bool
-    private var cachedVps: [[UInt8]] = []
-    private var cachedSps: [[UInt8]] = []
-    private var cachedPps: [[UInt8]] = []
+    // Owned exclusively by the active submission thread (`decodeQueue` or direct caller).
+    var formatDescription: CMVideoFormatDescription?
+    var session: VTDecompressionSession?
+    var sessionHdr10: Bool
+    var sessionChroma444: Bool
+    var cachedVps: [[UInt8]] = []
+    var cachedSps: [[UInt8]] = []
+    var cachedPps: [[UInt8]] = []
     private var invalidated = false
 
-    /// Pixel format requested from VideoToolbox for the active codec and dynamic range.
-    static func outputPixelFormat(codec: ScreenVideoCodec, isHdr10: Bool) -> OSType {
-        if codec == .hevc, isHdr10 {
+    /// Pixel format requested from VideoToolbox for the active codec, dynamic range, and chroma.
+    static func outputPixelFormat(
+        codec: ScreenVideoCodec,
+        isHdr10: Bool,
+        isChroma444: Bool = false
+    ) -> OSType {
+        let supports10Bit = codec == .hevc || codec == .av1
+        if isChroma444 {
+            if supports10Bit, isHdr10 {
+                return kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
+            }
+            return kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+        }
+        if supports10Bit, isHdr10 {
             return kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
         }
         return kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
@@ -57,54 +194,83 @@ final class VideoToolboxDecoder: @unchecked Sendable {
     init(
         codec: ScreenVideoCodec,
         initialHdr10: Bool = false,
+        initialChroma444: Bool = false,
         frameMailbox: ScreenFrameMailbox,
         completions: DecodeCompletionRing,
         onEventReady: @escaping @Sendable () -> Void
     ) {
         self.codec = codec
-        sessionHdr10 = codec == .hevc && initialHdr10
-        self.frameMailbox = frameMailbox
-        self.completions = completions
-        self.onEventReady = onEventReady
+        sessionHdr10 = (codec == .hevc || codec == .av1) && initialHdr10
+        sessionChroma444 = initialChroma444
+        callbackContext = VideoCallbackContext(
+            frameMailbox: frameMailbox,
+            completions: completions,
+            onEventReady: onEventReady
+        )
         decodeQueue.setSpecific(key: decodeQueueKey, value: 1)
     }
 
     deinit {
         invalidate()
-        generationWord.deallocate()
     }
 
-    /// True when the active `VTDecompressionSession` engaged hardware decode.
     var isHardwareAccelerated: Bool {
         hardwareWord.get()
     }
 
-    /// Current decoder session generation (bumped on every `reset()` / `invalidate()`).
     var currentGeneration: Int64 {
-        generationWord.load()
+        callbackContext.generationWord.load()
     }
 
-    /// Submit one complete Annex B frame (`Data`, zero intermediate `[UInt8]` copy)
-    /// for asynchronous decode.
+    /// Direct zero-copy submit from a `FrameSlab` byte view (called synchronously
+    /// from `mediaReceive` so steady-state P-frames avoid the extra `decodeQueue.async`
+    /// thread hop and zero-copy slab allocation).
+    func submitDirect(
+        frameNumber: UInt32,
+        buffer: UnsafeRawBufferPointer,
+        completeAtUs: UInt64,
+        sendTimeUs: UInt32 = 0,
+        captureAgeUs: UInt32 = 0,
+        isHdr10: Bool = false,
+        isChroma444: Bool = false
+    ) {
+        let meta = VideoMetaSlot(
+            generation: callbackContext.generationWord.load(),
+            frameNumber: frameNumber,
+            completeAtUs: completeAtUs,
+            submittedAtUs: MediaUdpSocket.monotonicNowUs(),
+            sendTimeUs: sendTimeUs,
+            captureAgeUs: captureAgeUs,
+            isHdr10: (codec == .hevc || codec == .av1) && isHdr10,
+            isChroma444: isChroma444
+        )
+        decodeBuffer(buffer, metadata: meta)
+    }
+
+    /// Submit one complete encoded frame (`Data`) asynchronously on `decodeQueue`.
     func submit(
         frameNumber: UInt32,
         data: Data,
         completeAtUs: UInt64,
         sendTimeUs: UInt32 = 0,
         captureAgeUs: UInt32 = 0,
-        isHdr10: Bool = false
+        isHdr10: Bool = false,
+        isChroma444: Bool = false
     ) {
-        let meta = FrameDecodeMetadata(
+        let meta = VideoMetaSlot(
+            generation: callbackContext.generationWord.load(),
             frameNumber: frameNumber,
             completeAtUs: completeAtUs,
             submittedAtUs: MediaUdpSocket.monotonicNowUs(),
             sendTimeUs: sendTimeUs,
             captureAgeUs: captureAgeUs,
-            isHdr10: codec == .hevc && isHdr10,
-            generation: generationWord.load()
+            isHdr10: (codec == .hevc || codec == .av1) && isHdr10,
+            isChroma444: isChroma444
         )
         decodeQueue.async { [weak self] in
-            self?.decodeOnQueue(data: data, metadata: meta)
+            data.withUnsafeBytes { raw in
+                self?.decodeBuffer(raw, metadata: meta)
+            }
         }
     }
 
@@ -115,7 +281,8 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         completeAtUs: UInt64,
         sendTimeUs: UInt32 = 0,
         captureAgeUs: UInt32 = 0,
-        isHdr10: Bool = false
+        isHdr10: Bool = false,
+        isChroma444: Bool = false
     ) {
         submit(
             frameNumber: frameNumber,
@@ -123,36 +290,31 @@ final class VideoToolboxDecoder: @unchecked Sendable {
             completeAtUs: completeAtUs,
             sendTimeUs: sendTimeUs,
             captureAgeUs: captureAgeUs,
-            isHdr10: isHdr10
+            isHdr10: isHdr10,
+            isChroma444: isChroma444
         )
     }
 
-    /// Reset the decoder session (e.g. after a 2 s stall per contract Rule 7 or
-    /// decode error) so the next keyframe builds a clean session.
     func reset() {
-        _ = generationWord.fetchAdd(1)
+        _ = callbackContext.generationWord.fetchAdd(1)
         decodeQueue.async { [weak self] in
-            self?.teardownSessionOnQueue()
+            self?.teardownSession()
         }
     }
 
-    /// Non-blocking retirement for live track switches on `ThreadRole.mediaReceive`:
-    /// bumps generation immediately and tears down VideoToolbox asynchronously on
-    /// `decodeQueue` without blocking the media loop.
     func retire() {
-        _ = generationWord.fetchAdd(1)
+        _ = callbackContext.generationWord.fetchAdd(1)
         decodeQueue.async { [self] in
             invalidated = true
-            teardownSessionOnQueue()
+            teardownSession()
         }
     }
 
-    /// Permanently invalidate the decoder synchronously (used on cold session teardown).
     func invalidate() {
-        _ = generationWord.fetchAdd(1)
+        _ = callbackContext.generationWord.fetchAdd(1)
         let cleanup = {
             self.invalidated = true
-            self.teardownSessionOnQueue()
+            self.teardownSession()
         }
         if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
             cleanup()
@@ -161,201 +323,100 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         }
     }
 
-    // MARK: - Decode queue
+    // MARK: - Decode Core
 
-    private func decodeOnQueue(data: Data, metadata: FrameDecodeMetadata) {
+    private func decodeBuffer(_ raw: UnsafeRawBufferPointer, metadata: VideoMetaSlot) {
         autoreleasepool {
-            guard !invalidated, metadata.generation == generationWord.load() else { return }
-            if metadata.isHdr10 != sessionHdr10 {
-                teardownSessionOnQueue()
+            guard !invalidated, metadata.generation == callbackContext.generationWord.load() else { return }
+            if metadata.isHdr10 != sessionHdr10 || metadata.isChroma444 != sessionChroma444 {
+                teardownSession()
                 sessionHdr10 = metadata.isHdr10
+                sessionChroma444 = metadata.isChroma444
             }
-            let parsed = AnnexBParser.parse(data, codec: codec)
-            updateParameterSets(from: parsed)
-
-            guard let format = formatDescription, let session = ensureSession(for: format) else {
-                // Parameter sets not yet received (non-keyframe before first keyframe).
-                if !parsed.vclNals.isEmpty {
-                    emitFailure(generation: metadata.generation)
-                }
+            guard let sampleBuffer = buildSampleBuffer(from: raw, metadata: metadata) else {
                 return
             }
-
-            guard let sampleBuffer = AnnexBParser.makeSampleBuffer(
-                from: data,
-                vclNals: parsed.vclNals,
-                format: format,
-                frameNumber: metadata.frameNumber
-            ) else {
+            guard let format = formatDescription,
+                  let session = ensureSession(for: format),
+                  let frameRef = callbackContext.storeMeta(metadata) else
+            {
                 emitFailure(generation: metadata.generation)
                 return
             }
-
             var infoFlags = VTDecodeInfoFlags()
-            let decodeFlags: VTDecodeFrameFlags = [._EnableAsynchronousDecompression]
+            let decodeFlags: VTDecodeFrameFlags = [
+                ._EnableAsynchronousDecompression,
+                ._1xRealTimePlayback
+            ]
             let status = VTDecompressionSessionDecodeFrame(
                 session,
                 sampleBuffer: sampleBuffer,
                 flags: decodeFlags,
+                frameRefcon: frameRef,
                 infoFlagsOut: &infoFlags
-            ) { [weak self] outputStatus, flags, imageBuffer, _, _ in
-                self?.handleOutput(
-                    metadata: metadata,
-                    status: outputStatus,
-                    infoFlags: flags,
-                    imageBuffer: imageBuffer
-                )
-            }
+            )
             if status != noErr {
-                teardownSessionOnQueue()
+                callbackContext.releaseMeta(frameRef)
+                teardownSession()
                 emitFailure(generation: metadata.generation)
             }
         }
+    }
+
+    private func buildSampleBuffer(from raw: UnsafeRawBufferPointer, metadata: VideoMetaSlot) -> CMSampleBuffer? {
+        if codec == .av1 {
+            if let av1Format = SpsVuiValidator.makeAv1FormatDescription(from: raw) {
+                applyNewFormatDescription(av1Format)
+            }
+            guard let format = formatDescription else { return nil }
+            return AnnexBParser.makeRawSampleBuffer(from: raw, format: format, frameNumber: metadata.frameNumber)
+        }
+        let parsed = AnnexBParser.parse(raw, codec: codec)
+        updateParameterSets(from: parsed)
+        guard let format = formatDescription else {
+            if !parsed.vclNals.isEmpty {
+                emitFailure(generation: metadata.generation)
+            }
+            return nil
+        }
+        guard let sampleBuffer = AnnexBParser.makeSampleBuffer(
+            from: raw,
+            vclNals: parsed.vclNals,
+            format: format,
+            frameNumber: metadata.frameNumber
+        ) else {
+            emitFailure(generation: metadata.generation)
+            return nil
+        }
+        return sampleBuffer
     }
 
     private func updateParameterSets(from parsed: ParsedAnnexBFrame) {
         switch codec {
         case .h264:
             guard parsed.hasH264ParameterSets else { return }
-            let changed = parsed.sps != cachedSps || parsed.pps != cachedPps
+            let patchedSps = parsed.sps.map(SpsVuiValidator.ensureH264ZeroReorder)
+            let changed = patchedSps != cachedSps || parsed.pps != cachedPps
             guard changed || formatDescription == nil,
-                  let format = AnnexBParser.makeH264FormatDescription(sps: parsed.sps, pps: parsed.pps) else { return }
-            cachedSps = parsed.sps
+                  let format = AnnexBParser.makeH264FormatDescription(sps: patchedSps, pps: parsed.pps) else { return }
+            cachedSps = patchedSps
             cachedPps = parsed.pps
             applyNewFormatDescription(format)
         case .hevc:
             guard parsed.hasHevcParameterSets else { return }
             let changed = parsed.vps != cachedVps || parsed.sps != cachedSps || parsed.pps != cachedPps
-            guard changed || formatDescription == nil, let format = AnnexBParser.makeHevcFormatDescription(
-                vps: parsed.vps,
-                sps: parsed.sps,
-                pps: parsed.pps
-            ) else { return }
+            guard changed || formatDescription == nil,
+                  let format = AnnexBParser.makeHevcFormatDescription(
+                      vps: parsed.vps,
+                      sps: parsed.sps,
+                      pps: parsed.pps
+                  ) else { return }
             cachedVps = parsed.vps
             cachedSps = parsed.sps
             cachedPps = parsed.pps
             applyNewFormatDescription(format)
-        }
-    }
-
-    private func applyNewFormatDescription(_ format: CMVideoFormatDescription) {
-        if let current = session, VTDecompressionSessionCanAcceptFormatDescription(current, formatDescription: format) {
-            formatDescription = format
-            return
-        }
-        teardownSessionOnQueue()
-        formatDescription = format
-    }
-
-    private func ensureSession(for format: CMVideoFormatDescription) -> VTDecompressionSession? {
-        if let existing = session {
-            return existing
-        }
-        if let hwSession = createSession(format: format, enableHardware: true) {
-            session = hwSession
-            hardwareWord.set(readHardwareActive(hwSession))
-            return hwSession
-        }
-        if let swSession = createSession(format: format, enableHardware: false) {
-            session = swSession
-            hardwareWord.set(false)
-            return swSession
-        }
-        return nil
-    }
-
-    private func createSession(format: CMVideoFormatDescription, enableHardware: Bool) -> VTDecompressionSession? {
-        let pixelFormat = Self.outputPixelFormat(codec: codec, isHdr10: sessionHdr10)
-        let decoderSpec: [CFString: Any] = [
-            kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder: enableHardware,
-            kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder: false
-        ]
-        let imageBufferAttrs: [CFString: Any] = [
-            kCVPixelBufferPixelFormatTypeKey: pixelFormat,
-            kCVPixelBufferMetalCompatibilityKey: true,
-            kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any]
-        ]
-        var created: VTDecompressionSession?
-        let status = VTDecompressionSessionCreate(
-            allocator: kCFAllocatorDefault,
-            formatDescription: format,
-            decoderSpecification: decoderSpec as CFDictionary,
-            imageBufferAttributes: imageBufferAttrs as CFDictionary,
-            outputCallback: nil,
-            decompressionSessionOut: &created
-        )
-        guard status == noErr, let created else { return nil }
-        VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
-        VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_MaximizePowerEfficiency, value: kCFBooleanFalse)
-        return created
-    }
-
-    private func readHardwareActive(_ session: VTDecompressionSession) -> Bool {
-        var rawPtr: UnsafeMutableRawPointer?
-        let status = VTSessionCopyProperty(
-            session,
-            key: kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder,
-            allocator: kCFAllocatorDefault,
-            valueOut: &rawPtr
-        )
-        guard status == noErr, let rawPtr else { return false }
-        let cfValue = Unmanaged<CFTypeRef>.fromOpaque(rawPtr).takeRetainedValue()
-        return CFEqual(cfValue, kCFBooleanTrue)
-    }
-
-    private func teardownSessionOnQueue() {
-        if let existing = session {
-            VTDecompressionSessionWaitForAsynchronousFrames(existing)
-            VTDecompressionSessionInvalidate(existing)
-            session = nil
-        }
-        formatDescription = nil
-        cachedVps.removeAll(keepingCapacity: false)
-        cachedSps.removeAll(keepingCapacity: false)
-        cachedPps.removeAll(keepingCapacity: false)
-        hardwareWord.set(false)
-    }
-
-    private func emitFailure(generation: Int64) {
-        completions.push(.failed(generation: generation))
-        onEventReady()
-    }
-
-    private func handleOutput(
-        metadata: FrameDecodeMetadata,
-        status: OSStatus,
-        infoFlags: VTDecodeInfoFlags,
-        imageBuffer: CVImageBuffer?
-    ) {
-        autoreleasepool {
-            guard metadata.generation == generationWord.load() else { return }
-            guard status == noErr, !infoFlags.contains(.frameDropped), let pixelBuffer = imageBuffer else {
-                emitFailure(generation: metadata.generation)
-                return
-            }
-            let nowUs = MediaUdpSocket.monotonicNowUs()
-            let decodeUs = nowUs >= metadata.submittedAtUs ? Int(nowUs &- metadata.submittedAtUs) : 0
-            let decoded = ScreenDecodedFrame(
-                pixelBuffer: pixelBuffer,
-                frameNumber: metadata.frameNumber,
-                deliveredAtUs: nowUs,
-                isHdr10: metadata.isHdr10
-            )
-            frameMailbox.publish(decoded)
-            completions.push(
-                .decoded(
-                    generation: metadata.generation,
-                    frame: metadata.frameNumber,
-                    completeAtUs: metadata.completeAtUs,
-                    outputAtUs: nowUs,
-                    decodeUs: decodeUs,
-                    sendTimeUs: metadata.sendTimeUs,
-                    captureAgeUs: metadata.captureAgeUs,
-                    width: decoded.width,
-                    height: decoded.height
-                )
-            )
-            onEventReady()
+        case .av1, .pyrowave:
+            break
         }
     }
 }

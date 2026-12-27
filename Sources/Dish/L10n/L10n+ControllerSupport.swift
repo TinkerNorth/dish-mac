@@ -56,7 +56,7 @@ extension L10n {
     }
 
     var storedForThisModel: String {
-        catalog.text("Stored for this controller model — applies on the next report, no re-attach.")
+        catalog.text("Stored for this controller model. Applies on the next report, no re-attach.")
     }
 
     var notRemappable: String {

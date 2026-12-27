@@ -62,10 +62,14 @@ final class MoonlightFeedbackPad: @unchecked Sendable {
     private let queue: DispatchQueue
     private let dispatchRumble: @Sendable (_ strong: UInt16, _ weak: UInt16, _ durationMs: UInt16) -> Void
     private let dispatchLightbar: @Sendable (_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Void
+    private let dispatchTriggerEffects: @Sendable (_ command: TriggerEffectsCommand) -> Void
+    private let dispatchPlayerLeds: @Sendable (_ player: Int) -> Void
 
     private let bodyRumbleWord = AtomicWord.allocate(0)
     private let triggerRumbleWord = AtomicWord.allocate(0)
     private let lightbarWord = AtomicWord.allocate(0)
+    private let playerWord = AtomicWord.allocate(0)
+    private let triggerMail = Mailbox<TriggerEffectsBox>()
 
     /// Owned exclusively by `queue` (`ThreadRole.feedback`).
     private var mix = MoonlightRumbleMix()
@@ -74,18 +78,23 @@ final class MoonlightFeedbackPad: @unchecked Sendable {
         slotId: String,
         queue: DispatchQueue,
         rumble: @escaping @Sendable (_ strong: UInt16, _ weak: UInt16, _ durationMs: UInt16) -> Void,
-        lightbar: @escaping @Sendable (_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Void
+        lightbar: @escaping @Sendable (_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Void,
+        triggerEffects: @escaping @Sendable (_ command: TriggerEffectsCommand) -> Void = { _ in },
+        playerLeds: @escaping @Sendable (_ player: Int) -> Void = { _ in }
     ) {
         self.slotId = slotId
         self.queue = queue
         dispatchRumble = rumble
         dispatchLightbar = lightbar
+        dispatchTriggerEffects = triggerEffects
+        dispatchPlayerLeds = playerLeds
     }
 
     deinit {
         bodyRumbleWord.deallocate()
         triggerRumbleWord.deallocate()
         lightbarWord.deallocate()
+        playerWord.deallocate()
     }
 
     func postBodyRumble(strong: UInt16, weak: UInt16) {
@@ -104,6 +113,17 @@ final class MoonlightFeedbackPad: @unchecked Sendable {
         let packed = (Int64(r) << 16) | (Int64(g) << 8) | Int64(b)
         guard lightbarWord.exchange(Self.pendingBit | packed) & Self.pendingBit == 0 else { return }
         queue.async { [self] in drainLightbar() }
+    }
+
+    func postTriggerEffects(_ command: TriggerEffectsCommand) {
+        guard triggerMail.post(TriggerEffectsBox(command)) else { return }
+        queue.async { [self] in drainTriggerEffects() }
+    }
+
+    func postPlayerLeds(mask: UInt8) {
+        let player = PlayerLedsCommand(controllerIndex: 0, ledMask: mask).playerNumber
+        guard playerWord.exchange(Self.pendingBit | Int64(player)) & Self.pendingBit == 0 else { return }
+        queue.async { [self] in drainPlayerLeds() }
     }
 
     private func drainRumble() {
@@ -136,6 +156,17 @@ final class MoonlightFeedbackPad: @unchecked Sendable {
             UInt8(truncatingIfNeeded: word)
         )
     }
+
+    private func drainTriggerEffects() {
+        guard let box = triggerMail.take() else { return }
+        dispatchTriggerEffects(box.command)
+    }
+
+    private func drainPlayerLeds() {
+        let word = playerWord.exchange(0)
+        guard word & Self.pendingBit != 0 else { return }
+        dispatchPlayerLeds(Int(word & ~Self.pendingBit))
+    }
 }
 
 /// Immutable per-host feedback snapshot indexed by Moonlight controller number
@@ -165,7 +196,18 @@ private struct MoonlightHostFeedbackRoutes: Sendable {
             effective.lightbar = effective.lightbar && entry.flags.lightbar
             guard ReturnPathRouting.shouldApply(lightbar: command, flags: effective) else { return }
             entry.pad.postLightbar(r: red, g: green, b: blue)
-        case .motionRequest, .termination, .unknown:
+        case let .adaptiveTriggers(controller, _, _, _, left, right):
+            guard let entry = entry(for: controller), ReturnPathRouting.shouldVibrate(flags: entry.flags) else { return }
+            let cmd = TriggerEffectsCommand(
+                controllerIndex: UInt8(truncatingIfNeeded: controller),
+                left: Array(left.prefix(ProtocolConstants.triggerEffectBlockBytes)),
+                right: Array(right.prefix(ProtocolConstants.triggerEffectBlockBytes))
+            )
+            entry.pad.postTriggerEffects(cmd)
+        case let .playerLeds(controller, mask):
+            guard let entry = entry(for: controller), global.lightbar, entry.flags.lightbar else { return }
+            entry.pad.postPlayerLeds(mask: mask)
+        case .motionRequest, .hdrMode, .termination, .unknown:
             break
         }
     }
@@ -287,6 +329,12 @@ final class MoonlightFeedbackRouter {
                 },
                 lightbar: { r, g, b in
                     target.post(lightbar: LightbarCommand(controllerIndex: 0, r: r, g: g, b: b))
+                },
+                triggerEffects: { command in
+                    target.post(triggerEffects: command)
+                },
+                playerLeds: { player in
+                    target.post(player: player)
                 }
             )
         } else {

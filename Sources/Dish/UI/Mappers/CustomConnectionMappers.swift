@@ -5,6 +5,24 @@ import DishCore
 import DishEngine
 import Foundation
 
+func customConnectionChoice(from proto: CustomConnectionProtocol) -> CustomConnectionProtocolChoice {
+    switch proto {
+    case .auto: .auto
+    case .satellite: .satellite
+    case .moonlight: .moonlight
+    case .punktfunk: .punktfunk
+    }
+}
+
+func customConnectionProtocol(from choice: CustomConnectionProtocolChoice) -> CustomConnectionProtocol {
+    switch choice {
+    case .auto: .auto
+    case .satellite: .satellite
+    case .moonlight: .moonlight
+    case .punktfunk: .punktfunk
+    }
+}
+
 func customConnectionFormVisual(
     proto: CustomConnectionProtocol,
     draftAddress: String,
@@ -15,11 +33,13 @@ func customConnectionFormVisual(
     return CustomConnectionFormVisual(
         title: words.customConnection,
         protocolLabel: words.protocolLabel,
+        autoLabel: words.auto,
         satelliteLabel: words.satellite,
-        moonlightLabel: words.moonlightHost,
+        moonlightLabel: words.sunshineApolloLabel,
+        punktfunkLabel: words.punktfunkLabel,
         addressLabel: words.address,
         addressPlaceholder: words.hostOrIpPlaceholder,
-        defaultPortHint: words.customConnectionDefaultPortHint,
+        defaultPortHint: proto == .auto ? words.customAddressAutoHint : words.customConnectionDefaultPortHint,
         advancedTitle: words.advancedSection,
         udpPortLabel: words.udpPortLabel,
         udpPortPlaceholder: words.defaultUdpPortPlaceholder,
@@ -27,8 +47,22 @@ func customConnectionFormVisual(
         cancelLabel: words.cancel,
         canSubmit: !trimmed.isEmpty && !isSubmitting,
         canCancel: true,
-        showsUdpSection: proto == .satellite,
+        showsUdpSection: proto == .auto || proto == .satellite,
         isSubmitting: isSubmitting
+    )
+}
+
+func customConnectionKitVisual(
+    choice: CustomConnectionProtocolChoice,
+    draftAddress: String,
+    isSubmitting: Bool,
+    words: L10n = .app
+) -> CustomConnectionFormVisual {
+    customConnectionFormVisual(
+        proto: customConnectionProtocol(from: choice),
+        draftAddress: draftAddress,
+        isSubmitting: isSubmitting,
+        words: words
     )
 }
 
@@ -47,6 +81,20 @@ func customConnectionKitVisual(
 }
 
 func editAddressKitVisual(
+    choice: CustomConnectionProtocolChoice,
+    draftAddress: String,
+    isSubmitting: Bool,
+    words: L10n = .app
+) -> CustomConnectionFormVisual {
+    editAddressKitVisual(
+        isMoonlight: choice == .moonlight || choice == .punktfunk,
+        draftAddress: draftAddress,
+        isSubmitting: isSubmitting,
+        words: words
+    )
+}
+
+func editAddressKitVisual(
     isMoonlight: Bool,
     draftAddress: String,
     isSubmitting: Bool,
@@ -56,8 +104,10 @@ func editAddressKitVisual(
     return CustomConnectionFormVisual(
         title: words.editAddress,
         protocolLabel: words.protocolLabel,
+        autoLabel: words.auto,
         satelliteLabel: words.satellite,
-        moonlightLabel: words.moonlightHost,
+        moonlightLabel: words.sunshineApolloLabel,
+        punktfunkLabel: words.punktfunkLabel,
         addressLabel: words.address,
         addressPlaceholder: words.hostOrIpPlaceholder,
         defaultPortHint: words.customConnectionDefaultPortHint,
@@ -78,14 +128,14 @@ func editAddressKitVisual(
 func submitEditAddressForm(
     _ model: AppModel,
     connectionId: String,
-    isMoonlight: Bool,
+    choice: CustomConnectionProtocolChoice,
     address: String,
     udpPort: String,
     words: L10n = .app,
     onMigrated: (@MainActor (String) -> Void)? = nil
 ) async -> CustomConnectionSubmitResult {
     let req = CustomConnectionRequest(
-        proto: isMoonlight ? .moonlight : .satellite,
+        proto: customConnectionProtocol(from: choice),
         rawAddress: address,
         rawUdpPort: udpPort
     )
@@ -96,6 +146,43 @@ func submitEditAddressForm(
     return customConnectionSubmitResult(result.outcome, words: words)
 }
 
+@MainActor
+func submitEditAddressForm(
+    _ model: AppModel,
+    connectionId: String,
+    isMoonlight: Bool,
+    address: String,
+    udpPort: String,
+    words: L10n = .app,
+    onMigrated: (@MainActor (String) -> Void)? = nil
+) async -> CustomConnectionSubmitResult {
+    await submitEditAddressForm(
+        model,
+        connectionId: connectionId,
+        choice: isMoonlight ? .moonlight : .satellite,
+        address: address,
+        udpPort: udpPort,
+        words: words,
+        onMigrated: onMigrated
+    )
+}
+
+func submitCustomConnectionForm(
+    _ model: AppModel,
+    choice: CustomConnectionProtocolChoice,
+    address: String,
+    udpPort: String,
+    words: L10n = .app
+) async -> CustomConnectionSubmitResult {
+    let req = CustomConnectionRequest(
+        proto: customConnectionProtocol(from: choice),
+        rawAddress: address,
+        rawUdpPort: udpPort
+    )
+    let outcome = await model.connectCustomConnection(req)
+    return customConnectionSubmitResult(outcome, words: words)
+}
+
 func submitCustomConnectionForm(
     _ model: AppModel,
     isMoonlight: Bool,
@@ -103,13 +190,13 @@ func submitCustomConnectionForm(
     udpPort: String,
     words: L10n = .app
 ) async -> CustomConnectionSubmitResult {
-    let req = CustomConnectionRequest(
-        proto: isMoonlight ? .moonlight : .satellite,
-        rawAddress: address,
-        rawUdpPort: udpPort
+    await submitCustomConnectionForm(
+        model,
+        choice: isMoonlight ? .moonlight : .satellite,
+        address: address,
+        udpPort: udpPort,
+        words: words
     )
-    let outcome = await model.connectCustomConnection(req)
-    return customConnectionSubmitResult(outcome, words: words)
 }
 
 func customConnectionSubmitResult(
@@ -126,7 +213,7 @@ func customConnectionSubmitResult(
     }
 }
 
-/// Specific inline error sentence for validation failures and host probe failures (D-83).
+/// Specific inline error sentence for validation failures and host probe failures (D-83, D-98).
 func customConnectionErrorText(_ outcome: CustomConnectionOutcome, words: L10n = .app) -> String? {
     switch outcome {
     case .connectedOrUpdated, .openedPairing, .cancelled:
@@ -142,7 +229,14 @@ func customConnectionErrorText(_ outcome: CustomConnectionOutcome, words: L10n =
     case .invalidUdpPort:
         return words.customAddressInvalidPortError
     case let .unreachable(host, proto, _):
-        let software = proto == .satellite ? words.satellite : "Moonlight"
+        if proto == .auto {
+            return words.customAddressNoAnswerAuto(host)
+        }
+        let software = switch proto {
+        case .satellite: words.satellite
+        case .punktfunk: words.punktfunkLabel
+        case .moonlight, .auto: words.sunshineApolloLabel
+        }
         return words.customConnectionNoAnswer(host, software)
     }
 }

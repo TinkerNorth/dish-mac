@@ -354,17 +354,12 @@ private enum LockLaws {
 }
 
 /// Today's locks on the Moonlight path, exactly, from its own run.
-/// Zero `.debt` locks remain: only ENet bookkeeping (`moonlight.session`) is taken by design.
+/// ZERO locks on ALL Moonlight hot threads: ENet runs lock-free on its own
+/// dedicated thread fed by `LockFreeObjectRing` over raw BSD UDP sockets.
 private enum MoonlightLockLaws {
-    static let inputMayAcquire: [String: Allowance] = [
-        // ENet bookkeeping only: the report is sealed before it and only framed and tracked under it.
-        "moonlight.session": .byDesign
-    ]
+    static let inputMayAcquire: [String: Allowance] = [:]
 
-    static let moonlightUdpMayAcquire: [String: Allowance] = [
-        // ENet bookkeeping only: the acknowledgements and the payloads come out under it, the open is after it.
-        "moonlight.session": .byDesign
-    ]
+    static let moonlightUdpMayAcquire: [String: Allowance] = [:]
 
     static let feedbackMayAcquire: [String: Allowance] = [:]
 

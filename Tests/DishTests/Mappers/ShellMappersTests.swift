@@ -136,7 +136,7 @@ final class ShellMappersTests: XCTestCase {
         )
         XCTAssertEqual(
             shellSubline(NavigationState(destination: .settings, path: [.support]), connections: []),
-            .note("Dish is free and open source — donations keep it that way")
+            .note("Dish is free and open source. Donations keep it that way.")
         )
         XCTAssertEqual(
             shellSubline(NavigationState(destination: .settings, path: [.licenses]), connections: []),

@@ -20,6 +20,18 @@ extension WifiConnection {
         mouseControlDenyReason = grant.granted ? nil : grant.reason
     }
 
+    func setKeyboardControlGrant(_ grant: HostFeatureGrant) {
+        if keyboardControlGranted != grant.granted {
+            keyboardControlGranted = grant.granted
+        }
+    }
+
+    func setClipboardGrant(_ grant: HostFeatureGrant) {
+        if clipboardGranted != grant.granted {
+            clipboardGranted = grant.granted
+        }
+    }
+
     func setMouseControlGranted(_ granted: Bool) {
         mouseControlGranted = granted
         if granted {
@@ -255,10 +267,46 @@ extension WifiConnection {
         live.sendTouchpad(controllerIndex: controllerIndex, sample: sample, eventTimeMs: eventTimeMs, scrollV: scrollV)
     }
 
-    /// Session-scoped pointer frame (MSG_POINTER 0x0016, protocol 5).
-    nonisolated func sendSessionPointer(sample: TouchpadSample, eventTimeMs: UInt32, scrollV: Int16 = 0) {
+    /// Session-scoped pointer frame (MSG_POINTER 0x0016, protocol 5+; v7 24B when settled >= 7).
+    nonisolated func sendSessionPointer(
+        sample: TouchpadSample,
+        eventTimeMs: UInt32,
+        scrollV: Int16 = 0,
+        scrollH: Int16 = 0,
+        eventTimeUs: UInt32 = 0
+    ) {
         guard let live = clientRef.get() else { return }
-        live.sendSessionPointer(sample: sample, eventTimeMs: eventTimeMs, scrollV: scrollV)
+        live.sendSessionPointer(
+            sample: sample,
+            eventTimeMs: eventTimeMs,
+            scrollV: scrollV,
+            scrollH: scrollH,
+            eventTimeUs: eventTimeUs
+        )
+    }
+
+    nonisolated func sendKeyboard(_ packet: KeyboardPacket) {
+        clientRef.get()?.sendKeyboard(packet)
+    }
+
+    nonisolated func sendTextInput(seq: UInt16, text: String) {
+        clientRef.get()?.sendTextInput(seq: seq, text: text)
+    }
+
+    nonisolated func sendPointerAbs(_ packet: PointerAbsPacket) {
+        clientRef.get()?.sendPointerAbs(packet)
+    }
+
+    nonisolated func sendPointerRel(_ packet: PointerRelPacket) {
+        clientRef.get()?.sendPointerRel(packet)
+    }
+
+    nonisolated func sendClipboardEncoded(_ payload: Data) {
+        clientRef.get()?.sendClipboardEncoded(payload)
+    }
+
+    nonisolated func sendSessionMode(_ packet: SessionModePacket) {
+        clientRef.get()?.sendSessionMode(packet)
     }
 
     /// One pad's mic lane, from the capture thread; nothing while no session

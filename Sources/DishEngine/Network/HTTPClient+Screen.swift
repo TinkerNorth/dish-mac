@@ -105,6 +105,96 @@ extension HTTPClient {
         )
     }
 
+    /// `GET /api/screen/library` — full catalog (Desktop, Steam, Playnite, Epic, GOG, custom) for `All apps` (Protocol 7).
+    func getScreenLibrary(
+        ip: String,
+        port: Int,
+        deviceId: String,
+        hmacProof: String,
+        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+    ) async -> ScreenLibraryResponse? {
+        let raw = await perform(
+            path: "/api/screen/library",
+            ip: ip,
+            port: port,
+            method: "GET",
+            body: nil,
+            deviceId: deviceId,
+            hmacProof: hmacProof,
+            acceptLanguage: acceptLanguage
+        )
+        guard raw.status == 200 else { return nil }
+        return decode(ScreenLibraryResponse.self, from: raw)
+    }
+
+    /// `GET /api/screen/apps/{id}/art` — box art PNG/WebP bytes (Protocol 7).
+    func getScreenAppArt(
+        ip: String,
+        port: Int,
+        appId: String,
+        deviceId: String,
+        hmacProof: String
+    ) async -> Data? {
+        let encodedId = appId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? appId
+        let raw = await perform(
+            path: "/api/screen/apps/\(encodedId)/art",
+            ip: ip,
+            port: port,
+            method: "GET",
+            body: nil,
+            deviceId: deviceId,
+            hmacProof: hmacProof
+        )
+        guard raw.status == 200, !raw.body.isEmpty else { return nil }
+        return raw.body
+    }
+
+    /// `POST /api/host/sleep` — suspend the PC when `power.sleepAllowed == true` (Protocol 7 / D-101).
+    func postHostSleep(
+        ip: String,
+        port: Int,
+        deviceId: String,
+        hmacProof: String
+    ) async -> Bool {
+        let raw = await perform(
+            path: "/api/host/sleep",
+            ip: ip,
+            port: port,
+            method: "POST",
+            body: Data("{}".utf8),
+            deviceId: deviceId,
+            hmacProof: hmacProof
+        )
+        return (200 ... 299).contains(raw.status)
+    }
+
+    /// Lightweight unauthenticated host probe (`GET /api/host` with fallback to `/api/server/capabilities`)
+    /// used by D-98 `< 800 ms` parallel custom-connection auto-probing.
+    func probeHostReachable(ip: String, port: Int) async -> Bool {
+        let hostRaw = await perform(
+            path: "/api/host",
+            ip: ip,
+            port: port,
+            method: "GET",
+            body: nil,
+            deviceId: "",
+            hmacProof: ""
+        )
+        if hostRaw.reachable, hostRaw.status != 404 {
+            return true
+        }
+        let capRaw = await perform(
+            path: "/api/server/capabilities",
+            ip: ip,
+            port: port,
+            method: "GET",
+            body: nil,
+            deviceId: "",
+            hmacProof: ""
+        )
+        return capRaw.reachable && (200 ... 299).contains(capRaw.status)
+    }
+
     static func preferredAcceptLanguage() -> String {
         Locale.preferredLanguages.first ?? "en"
     }

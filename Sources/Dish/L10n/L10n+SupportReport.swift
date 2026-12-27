@@ -81,7 +81,7 @@ extension L10n {
     }
 
     var holdsHosts: String {
-        catalog.text("Each host's version and session, under an alias, and what the host says of this connection")
+        catalog.text("Each PC's version and session, under an alias, and what the PC says of this connection")
     }
 
     var holdsLogAndCapture: String {
@@ -105,7 +105,7 @@ extension L10n {
     }
 
     var askingHosts: String {
-        catalog.text("Asking each connected host for its own view of this connection…")
+        catalog.text("Asking each connected PC for its own view of this connection…")
     }
 
     // MARK: - No mail app

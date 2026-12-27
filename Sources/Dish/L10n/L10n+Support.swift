@@ -8,7 +8,7 @@ extension L10n {
     // MARK: - Support Dish
 
     var donationsKeepItFree: String {
-        catalog.text("Dish is free and open source — donations keep it that way")
+        catalog.text("Dish is free and open source. Donations keep it that way.")
     }
 
     var supportTheProject: String {
@@ -24,11 +24,11 @@ extension L10n {
     }
 
     var sponsorsRecommendedNote: String {
-        catalog.text("Recommended — lowest fees, matched by GitHub where eligible.")
+        catalog.text("Recommended. Lowest fees, matched by GitHub where eligible.")
     }
 
     var thankYouEmir: String {
-        catalog.text("Thank you. Every dollar, every star, every shared link. — Emir")
+        catalog.text("Thank you. Every dollar, every star, every shared link. Emir")
     }
 
     var recommended: String {
@@ -56,7 +56,7 @@ extension L10n {
     }
 
     var koFiBlurb: String {
-        catalog.text("Tip jar. Buy us a coffee, no account required — Ko-fi takes no cut on one-time tips.")
+        catalog.text("Tip jar. Buy us a coffee, no account required. Ko-fi takes no cut on one-time tips.")
     }
 
     var buyMeACoffeeBlurb: String {

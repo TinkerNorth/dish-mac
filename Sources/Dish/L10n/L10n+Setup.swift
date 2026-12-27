@@ -23,7 +23,7 @@ extension L10n {
     }
 
     var setupFillsThisDiagramIn: String {
-        catalog.text("Setup fills this diagram in, one answer at a time — and hands it back finished.")
+        catalog.text("Setup fills this diagram in, one answer at a time, and hands it back finished.")
     }
 
     var setupAndHelpSection: String {
@@ -101,7 +101,7 @@ extension L10n {
     var plugYourControllerInBody: String {
         paragraph(
             catalog.text("Into any USB port, or turn on a pad already paired to this machine."),
-            catalog.text("The system sees it, and it appears here — there is no list to add it to.")
+            catalog.text("The system sees it, and it appears here. There is no list to add it to.")
         )
     }
 
@@ -116,7 +116,7 @@ extension L10n {
     }
 
     var scanningYourWifiForASatellite: String {
-        catalog.text("Scanning your Wi-Fi for a Satellite host.")
+        catalog.text("Scanning your Wi-Fi for a Satellite PC.")
     }
 
     var noPcsFoundYet: String {
@@ -164,15 +164,15 @@ extension L10n {
     }
 
     var howShouldTheHostSeeIt: String {
-        catalog.text("How should the host see it?")
+        catalog.text("How should the PC see it?")
     }
 
     var pickTheControllerThePcShouldReport: String {
-        catalog.text("Pick the controller the PC should report. Each unlocks different extras — this pad limits all three the same way.")
+        catalog.text("Pick the controller the PC should report. Each unlocks different extras. This pad limits all three the same way.")
     }
 
     func dishAsksTheHostToPlugIn(_ host: String) -> String {
-        catalog.format("Dish asks %@ to plug in this controller. Some hosts override the choice.", host)
+        catalog.format("Dish asks %@ to plug in this controller. Some PCs override the choice.", host)
     }
 
     var howShouldItFeel: String {

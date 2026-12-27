@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Pure Metal pixel-format, color-space, EDR, and shader-selection policy for
-// Protocol 6 SDR NV12 (`420v`) and 10-bit HDR10 P010 (`x420`) video frames.
+// Pure Metal pixel-format, color-space, EDR, YUV 4:4:4, and hardware cursor
+// shader policy for Protocol 6/7 SDR NV12 (`420v`), YUV 4:4:4 (`444v`/`x444`),
+// and 10-bit HDR10 P010 (`x420`) video frames.
 
 import CoreVideo
 import Foundation
@@ -25,11 +26,11 @@ enum PictureColorSpaceKind: Equatable, Sendable {
 /// Active rendering mode selected from the incoming frame format and whether
 /// the Mac's current display supports Extended Dynamic Range (EDR / HDR10).
 enum PictureSurfaceMode: Equatable, Sendable {
-    /// 8-bit NV12 (`420v`) BT.709 limited-range -> BGRA8 BT.709.
+    /// 8-bit NV12 (`420v`) or YUV 4:4:4 (`444v`) BT.709 limited-range -> BGRA8 BT.709.
     case sdrNv12
-    /// 10-bit P010 (`x420`) BT.2020 PQ -> BGR10A2 BT.2100 PQ with EDR enabled.
+    /// 10-bit P010 (`x420`) or 10-bit 4:4:4 (`x444`) BT.2020 PQ -> BGR10A2 BT.2100 PQ with EDR enabled.
     case hdr10Passthrough
-    /// 10-bit P010 (`x420`) BT.2020 PQ -> GPU ST 2084 tone-mapped BGRA8 BT.709 for SDR displays.
+    /// 10-bit P010 / 4:4:4 BT.2020 PQ -> GPU ST 2084 tone-mapped BGRA8 BT.709 for SDR displays.
     case hdr10ToneMappedToSdr
 
     static func select(isHdr10Frame: Bool, displaySupportsEdr: Bool) -> PictureSurfaceMode {
@@ -84,7 +85,8 @@ struct PictureSurfaceConfig: Equatable, Sendable {
     let fragmentFunctionName: String
 }
 
-/// MSL shaders for SDR NV12, 10-bit HDR10 PQ passthrough, and HDR10->SDR tone mapping.
+/// MSL shaders for SDR NV12/4:4:4, 10-bit HDR10 PQ passthrough, HDR10->SDR tone mapping,
+/// and hardware cursor RGBA32 alpha compositing.
 enum PictureMetalShaders {
 
     static let source = """
@@ -94,6 +96,11 @@ enum PictureMetalShaders {
     struct Uniforms {
         float scaleX;
         float scaleY;
+    };
+
+    struct CursorUniforms {
+        float2 originNdc;
+        float2 sizeNdc;
     };
 
     struct VertexOut {
@@ -120,7 +127,30 @@ enum PictureMetalShaders {
         return out;
     }
 
-    // ITU-R BT.709 limited-range NV12 (Y in [16..235], Cb/Cr in [16..240] centered at 128).
+    vertex VertexOut cursorVertex(uint vid [[vertex_id]], constant CursorUniforms &c [[buffer(0)]]) {
+        const float2 unit[4] = {
+            float2(0.0, 1.0),
+            float2(1.0, 1.0),
+            float2(0.0, 0.0),
+            float2(1.0, 0.0)
+        };
+        float2 u = unit[vid];
+        float2 ndc = float2(c.originNdc.x + u.x * c.sizeNdc.x, c.originNdc.y - u.y * c.sizeNdc.y);
+        VertexOut out;
+        out.position = float4(ndc, 0.0, 1.0);
+        out.texCoord = u;
+        return out;
+    }
+
+    fragment float4 cursorFragment(
+        VertexOut in [[stage_in]],
+        texture2d<float, access::sample> cursorTex [[texture(0)]]
+    ) {
+        constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
+        return cursorTex.sample(s, in.texCoord);
+    }
+
+    // ITU-R BT.709 limited-range NV12 / 4:4:4 (Y in [16..235], Cb/Cr in [16..240] centered at 128).
     fragment float4 pictureFragmentSdr(
         VertexOut in [[stage_in]],
         texture2d<float, access::sample> lumaTex [[texture(0)]],
@@ -135,7 +165,7 @@ enum PictureMetalShaders {
         return float4(saturate(float3(r, g, b)), 1.0);
     }
 
-    // CoreVideo x420 (MSB-aligned 10-bit P010) BT.2020 NCL limited range -> non-linear PQ R'G'B'.
+    // CoreVideo x420 / x444 (MSB-aligned 10-bit P010) BT.2020 NCL limited range -> non-linear PQ R'G'B'.
     static inline float3 decodeP010Bt2020Pq(
         float2 uv,
         texture2d<float, access::sample> lumaTex,

@@ -46,7 +46,7 @@ final class ForgetDialogMappersTests: XCTestCase {
         let dialog = forgetDialog("mid:den", connections: [satellite(.saved)], slots: [])
         XCTAssertTrue(dialog.shown)
         XCTAssertEqual(dialog.title, "Forget Den?")
-        XCTAssertEqual(dialog.message, "Its pairing key is deleted — you’ll need the PIN again.")
+        XCTAssertEqual(dialog.message, "Its pairing key is deleted. You’ll need the PIN again.")
         XCTAssertEqual(dialog.confirm, "Forget")
         XCTAssertEqual(dialog.cancel, "Cancel")
     }
@@ -54,7 +54,7 @@ final class ForgetDialogMappersTests: XCTestCase {
     func testForgettingNamesEveryBindingItDrops() {
         let dialog = forgetDialog("mid:den", connections: [satellite(.connected, bound: ["a"])], slots: [pad("a", "DualSense")])
         XCTAssertEqual(dialog.message, """
-        Its pairing key is deleted — you’ll need the PIN again.
+        Its pairing key is deleted. You’ll need the PIN again.
         1 binding rides on it and will be dropped:
         · DualSense
         """)
@@ -68,7 +68,7 @@ final class ForgetDialogMappersTests: XCTestCase {
             remembered: ["mid:den": ["Xbox Wireless Controller"], "mid:loft": ["Pro"]]
         )
         XCTAssertEqual(dialog.message, """
-        Its pairing key is deleted — you’ll need the PIN again.
+        Its pairing key is deleted. You’ll need the PIN again.
         2 bindings ride on it and will be dropped:
         · DualSense
         · Xbox Wireless Controller

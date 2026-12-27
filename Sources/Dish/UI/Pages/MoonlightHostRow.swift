@@ -130,6 +130,7 @@ struct MoonlightPinCard: View {
     let cancel: () -> Void
     let newCode: () -> Void
 
+    @Environment(\.openURL) private var openURL
     private static let barWidth: CGFloat = 60
 
     var body: some View {
@@ -141,6 +142,13 @@ struct MoonlightPinCard: View {
                 .dishFont(.detail)
                 .foregroundColor(DishTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            if let label = state.webUiLabel, let url = state.webUiUrl {
+                Button(label) {
+                    openURL(url)
+                }
+                .buttonStyle(.link)
+                .dishFont(.detail)
+            }
             PinCells(digits: state.cells, stroke: DishTheme.outline, ink: DishTheme.primary)
                 .frame(maxWidth: .infinity)
                 .textSelection(.enabled)

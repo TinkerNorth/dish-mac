@@ -102,15 +102,33 @@ final class FeedbackActuationTests: XCTestCase {
         XCTAssertEqual(amplitudes.values.1, 0)
     }
 
-    /// SDL's rule: a repeated rumble restarts the player a motor has; only a
-    /// new level, its magnitude or its hold, builds a new one, and zero stops.
-    func testAMotorReusesItsPlayerWhileTheLevelRepeats() {
-        let playing = MotorLevel(magnitude: 30000, duration: 0.5)
-        XCTAssertEqual(motorStep(playing: playing, magnitude: 30000, duration: 0.5), .restart)
-        XCTAssertEqual(motorStep(playing: playing, magnitude: 30001, duration: 0.5), .replace(MotorLevel(magnitude: 30001, duration: 0.5)))
-        XCTAssertEqual(motorStep(playing: playing, magnitude: 30000, duration: 1.5), .replace(MotorLevel(magnitude: 30000, duration: 1.5)))
-        XCTAssertEqual(motorStep(playing: nil, magnitude: 30000, duration: 0.5), .replace(playing))
-        XCTAssertEqual(motorStep(playing: playing, magnitude: 0, duration: 0.5), .stop)
-        XCTAssertEqual(motorStep(playing: nil, magnitude: 0, duration: 0.5), .stop)
+    /// Persistent `CHHapticAdvancedPatternPlayer`: modulates intensity in place
+    /// whenever the hold duration matches, rebuilds only when duration changes
+    /// or no player exists yet, and stops cleanly on zero magnitude.
+    func testAMotorReusesItsPlayerAcrossIntensityChanges() {
+        XCTAssertEqual(motorStep(playerDuration: 0.5, magnitude: 30000, duration: 0.5), .update(intensity: 30000.0 / 65535.0))
+        XCTAssertEqual(motorStep(playerDuration: 0.5, magnitude: 30001, duration: 0.5), .update(intensity: 30001.0 / 65535.0))
+        XCTAssertEqual(
+            motorStep(playerDuration: 0.5, magnitude: 30000, duration: 1.5),
+            .rebuild(duration: 1.5, intensity: 30000.0 / 65535.0)
+        )
+        XCTAssertEqual(
+            motorStep(playerDuration: nil, magnitude: 30000, duration: 0.5),
+            .rebuild(duration: 0.5, intensity: 30000.0 / 65535.0)
+        )
+        XCTAssertEqual(motorStep(playerDuration: 0.5, magnitude: 0, duration: 0.5), .stop)
+        XCTAssertEqual(motorStep(playerDuration: nil, magnitude: 0, duration: 0.5), .stop)
+        XCTAssertEqual(
+            playbackRestartAction(wasPlaying: true, completed: false, nowNs: 100, expiresAtNs: 50_000_000),
+            .seekOnly
+        )
+        XCTAssertEqual(
+            playbackRestartAction(wasPlaying: true, completed: true, nowNs: 100, expiresAtNs: 50_000_000),
+            .seekAndStart
+        )
+        XCTAssertEqual(
+            playbackRestartAction(wasPlaying: false, completed: false, nowNs: 100, expiresAtNs: 50_000_000),
+            .seekAndStart
+        )
     }
 }

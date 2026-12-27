@@ -28,11 +28,11 @@ final class HelpMappersTests: XCTestCase {
         XCTAssertEqual(latency.question, "What’s the best setup for low latency?")
         XCTAssertEqual(
             latency.answer,
-            "Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this PC and the host PC on the "
-                + "same local network — it sends input as small UDP packets, so a fast LAN keeps the delay tiny."
+            "Both PCs on the same router, wired Ethernet where you can, 5 GHz Wi-Fi otherwise. Dish needs this Mac and your PC on the "
+                + "same local network. It sends input as small UDP packets, so a fast LAN keeps the delay tiny."
         )
         let motion = state.sections[2].entries[3].answer
-        XCTAssertTrue(motion.contains("(DualSense, DualShock 4, Switch Pro), and a PlayStation-style controller type on the slot."))
+        XCTAssertTrue(motion.contains("(DualSense, PlayStation, Switch Pro), and a PlayStation-style controller type on the slot."))
     }
 
     func testTheWalkThroughAndTheLinks() {

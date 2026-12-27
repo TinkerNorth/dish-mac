@@ -36,7 +36,7 @@ extension L10n {
     }
 
     var noSharedKey: String {
-        catalog.text("No shared key — re-pair needed")
+        catalog.text("No shared key. Re-pair needed.")
     }
 
     var connectionFailed: String {
@@ -56,7 +56,7 @@ extension L10n {
     }
 
     var noServersFound: String {
-        catalog.text("No servers found — check your network")
+        catalog.text("No PCs found. Check your network.")
     }
 
     var localNetworkDenied: String {
@@ -70,7 +70,7 @@ extension L10n {
     }
 
     func unreachable(_ detail: String) -> String {
-        catalog.format("Server unreachable — has it moved networks? (%@)", detail)
+        catalog.format("PC unreachable. Has it moved networks? (%@)", detail)
     }
 
     func errorDetail(_ detail: String) -> String {

@@ -52,13 +52,21 @@ final class HTTPClient: Sendable {
 
         struct HostFeaturesBody: Encodable {
             let mouseControl: Bool
+            let keyboardControl: Bool?
+            let clipboard: Bool?
             let screen: Bool?
 
-            private enum CodingKeys: String, CodingKey { case mouseControl, screen }
+            private enum CodingKeys: String, CodingKey { case mouseControl, keyboardControl, clipboard, screen }
 
             func encode(to encoder: Encoder) throws {
                 var container = encoder.container(keyedBy: CodingKeys.self)
                 try container.encode(mouseControl, forKey: .mouseControl)
+                if let keyboardControl {
+                    try container.encode(keyboardControl, forKey: .keyboardControl)
+                }
+                if let clipboard {
+                    try container.encode(clipboard, forKey: .clipboard)
+                }
                 if let screen {
                     try container.encode(screen, forKey: .screen)
                 }
@@ -79,6 +87,8 @@ final class HTTPClient: Sendable {
         controllers: [ControllerDescriptor],
         protocolVersion: Int = ProtocolConstants.protocolVersion,
         mouseControl: Bool = false,
+        keyboardControl: Bool = false,
+        clipboard: Bool = false,
         screen: Bool = false
     ) async -> SessionResponse {
         let body = try? JSONEncoder().encode(PutSessionBody(
@@ -87,7 +97,12 @@ final class HTTPClient: Sendable {
             protocolVersion: protocolVersion,
             hmacProof: hmacProof,
             controllers: controllers,
-            hostFeatures: .init(mouseControl: mouseControl, screen: screen ? true : nil)
+            hostFeatures: .init(
+                mouseControl: mouseControl,
+                keyboardControl: keyboardControl ? true : nil,
+                clipboard: clipboard ? true : nil,
+                screen: screen ? true : nil
+            )
         ))
         let raw = await perform(
             path: "/api/connections",

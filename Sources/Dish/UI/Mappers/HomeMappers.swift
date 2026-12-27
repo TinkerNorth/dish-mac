@@ -20,6 +20,8 @@ struct HomeInputs {
     let sessionVisiblePlayIds: Set<String>
     let playWindowOpenConnectionId: String?
     let heldScreenViewerTagHex: String?
+    let wakingConnectionIds: Set<String>
+    let wakeFailedConnectionIds: Set<String>
 
     init(
         slots: [ControllerSlot] = [],
@@ -33,7 +35,9 @@ struct HomeInputs {
         rememberedScreenGrants: [String: RememberedScreenGrant] = [:],
         sessionVisiblePlayIds: Set<String> = [],
         playWindowOpenConnectionId: String? = nil,
-        heldScreenViewerTagHex: String? = nil
+        heldScreenViewerTagHex: String? = nil,
+        wakingConnectionIds: Set<String> = [],
+        wakeFailedConnectionIds: Set<String> = []
     ) {
         self.slots = slots
         self.offlineSlots = offlineSlots
@@ -47,6 +51,8 @@ struct HomeInputs {
         self.sessionVisiblePlayIds = sessionVisiblePlayIds
         self.playWindowOpenConnectionId = playWindowOpenConnectionId
         self.heldScreenViewerTagHex = heldScreenViewerTagHex
+        self.wakingConnectionIds = wakingConnectionIds
+        self.wakeFailedConnectionIds = wakeFailedConnectionIds
     }
 
     func refusal(for slot: ControllerSlot) -> BindingTarget? {
@@ -175,7 +181,10 @@ private func homePlayCardsForInputs(_ inputs: HomeInputs, words: L10n) -> [HomeP
         sessionVisiblePlayIds: inputs.sessionVisiblePlayIds,
         playWindowOpenConnectionId: inputs.playWindowOpenConnectionId,
         heldViewerTagHex: inputs.heldScreenViewerTagHex,
-        pairingInFlight: inputs.pcFacts.pairingInFlight,
+        pairingInFlight: inputs.pcFacts.pairingInFlight.union(inputs.pcFacts.moonlight.pairingInFlight),
+        moonlightApps: inputs.pcFacts.moonlight.apps,
+        wakingConnectionIds: inputs.wakingConnectionIds,
+        wakeFailedConnectionIds: inputs.wakeFailedConnectionIds,
         words: words
     )
 }
@@ -195,7 +204,14 @@ private func homeConnections(_ inputs: HomeInputs, bindings: [HomeBindingCardMod
     }
     let ordered = ranked.sorted { $0.rank > $1.rank }.map(\.pc)
     let names = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-    return connectionsPcCards(ordered, slotsById: names, facts: inputs.pcFacts, words: words)
+    return connectionsPcCards(
+        ordered,
+        slotsById: names,
+        facts: inputs.pcFacts,
+        wakingIds: inputs.wakingConnectionIds,
+        wakeFailedIds: inputs.wakeFailedConnectionIds,
+        words: words
+    )
 }
 
 func telemetryFooter(_ telemetry: InputTelemetry, words: L10n = .app) -> TelemetryFooterState {

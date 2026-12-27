@@ -134,12 +134,83 @@ package extension ScreenCoordinator {
     /// User closed the Play window (⌘W or Close button): stop picture (`video:"none"`).
     func handlePlayWindowClosed() {
         displayWake.setWindowState(visible: false, miniaturized: false)
+        if let moon = activeMoonlightPlay {
+            activeMoonlightPlay = nil
+            playWindow.isOpen = false
+            playWindowOpenConnectionId = nil
+            reconcileTelemetryTicker()
+            onMoonlightStopRequested?(moon.hostId)
+            return
+        }
         guard let id = playWindow.connectionId else { return }
         playWindow.isOpen = false
         playWindowOpenConnectionId = nil
         Task { @MainActor [weak self] in
             await self?.stopPicture(connectionId: id, alsoStopSoundHere: false)
         }
+    }
+
+    /// Opens the unified Play Window backed by a Moonlight / Sunshine / Apollo /
+    /// Vibepollo / Wolf / Punktfunk RTP video + audio stream (D-98).
+    func openMoonlightPlayWindow(_ context: MoonlightPlayContext) {
+        stopMediaSession(closeSocket: false)
+        activeMoonlightPlay = context
+        frameMailbox.pacingMode = context.quickSettings.pacingMode
+        let mode = sessionModeOverrides[context.hostId] ?? (context.isDesktop ? .desktop : .game)
+        playWindow = PlayWindowFacts(
+            isOpen: true,
+            connectionId: context.hostId,
+            pcName: context.pcName,
+            appId: context.appId,
+            appName: context.appName,
+            isDesktop: context.isDesktop,
+            isStarting: false,
+            isStoppedResponding: false,
+            isCaptureBlocked: false,
+            hasFirstPicture: false,
+            audioRoute: .picture,
+            audioOn: .selfDevice,
+            hostSoundSupported: true,
+            sessionMode: mode,
+            isMoonlight: true,
+            switchableApps: context.switchableApps,
+            quickSettings: context.quickSettings,
+            clipboardSyncEnabled: wifi.store.clipboardSyncEnabled(for: context.hostId),
+            swapCommandControl: wifi.store.swapCommandControl(for: context.hostId)
+        )
+        playWindowOpenConnectionId = context.hostId
+        displayWake.setReceivingPicture(true)
+        onOpenPlayWindow?()
+        reconcileTelemetryTicker()
+    }
+
+    /// Updates Game Mode vs. Desktop Mode for the active Play session (D-99).
+    func setSessionMode(connectionId id: String, mode: ScreenSessionMode) async {
+        sessionModeOverrides[id] = mode
+        if activeMoonlightPlay?.hostId == id {
+            playWindow.sessionMode = mode
+            return
+        }
+        wifi.connections[id]?.sendSessionMode(SessionModePacket(mode: mode, reason: .userOverride))
+        let delta = ScreenWriteDelta(sessionMode: mode.rawValue)
+        await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
+    }
+
+    /// Applies 6-control Stream Quick Settings live (D-101): immediately updates Metal
+    /// pacing mode and sends Protocol 7 `quickSettings` delta to Satellite hosts.
+    func applyQuickSettings(connectionId id: String, settings: StreamQuickSettings) async {
+        wifi.store.setQuickSettings(settings, for: id)
+        frameMailbox.pacingMode = settings.pacingMode
+        if activeMoonlightPlay?.hostId == id {
+            activeMoonlightPlay?.quickSettings = settings
+            playWindow.quickSettings = settings
+            return
+        }
+        if activeMediaConnectionId == id {
+            let delta = ScreenWriteDelta(quickSettings: settings.wirePayload)
+            await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
+        }
+        updatePlayWindowAndMenuBar()
     }
 
     /// Stops any local media session for `id` and returns the screen delta to send
@@ -417,10 +488,7 @@ package extension ScreenCoordinator {
 
     private func clearLocalEnding(for id: String) {
         localEndingTimers.removeValue(forKey: id)
-        if var snap = snapshots[id] {
-            snap.localEnding = nil
-            snapshots[id] = snap
-        }
+        snapshots[id]?.localEnding = nil
     }
 
     internal func updatePendingTileState(connectionId id: String, appId: String?) {

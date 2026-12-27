@@ -51,8 +51,8 @@ final class MoonlightDiagnosticsMappersTests: XCTestCase {
             [
                 FactLine(key: "Address", value: "10.0.0.5 • Moonlight"),
                 FactLine(key: "Session", value: "Live"),
-                FactLine(key: "Host name", value: "Study PC"),
-                FactLine(key: "Host app", value: "2.0.0"),
+                FactLine(key: "PC name", value: "Study PC"),
+                FactLine(key: "PC app", value: "2.0.0"),
                 FactLine(key: "GFE version", value: "3.23.0.74"),
                 FactLine(key: "Running app", value: "Desktop"),
                 FactLine(key: "Control round trip", value: "12 ms"),

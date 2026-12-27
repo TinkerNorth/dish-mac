@@ -31,6 +31,11 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
     /// The `backends` array as the satellite listed it, for the bundle's
     /// stand-in when the host cannot speak for itself.
     var backendRows: JSONValue?
+    /// Learned primary MAC address or MAC list for zero-config Wake-on-LAN (Protocol 7).
+    var macAddress: String?
+    /// Host power capabilities (`sleepSupported`, `sleepAllowed`).
+    var sleepSupported = false
+    var sleepAllowed = false
     /// Client-side: a body arrived.
     var reachable = false
 
@@ -38,6 +43,12 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case protocolVersion, serverVersion, maxControllers, backend, backends, motion, host, controllerAudio
+        case macAddress, macAddresses, power
+    }
+
+    private struct PowerBlock: Decodable {
+        var sleepSupported: Bool?
+        var sleepAllowed: Bool?
     }
 
     private struct BackendBlock: Decodable {
@@ -72,6 +83,13 @@ struct ServerCapabilitiesDTO: Decodable, Equatable {
         let backends = (try? container.decodeIfPresent([BackendRow].self, forKey: .backends)) ?? []
         anyBackendAudio = backends.contains { ($0.available ?? false) && ($0.audio ?? false) }
         backendRows = try? container.decodeIfPresent(JSONValue.self, forKey: .backends)
+        let singleMac = try? container.decodeIfPresent(String.self, forKey: .macAddress)
+        let multiMacs = (try? container.decodeIfPresent([String].self, forKey: .macAddresses)) ?? []
+        macAddress = normalizeMacAddress(singleMac ?? multiMacs.first)
+        if let power = try? container.decodeIfPresent(PowerBlock.self, forKey: .power) {
+            sleepSupported = power.sleepSupported ?? false
+            sleepAllowed = power.sleepAllowed ?? false
+        }
     }
 
     /// A partial or legacy document leaves the preferred backend unknown.

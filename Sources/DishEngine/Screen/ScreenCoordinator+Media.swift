@@ -19,7 +19,8 @@ extension ScreenCoordinator {
     }
 
     func reconcileTelemetryTicker() {
-        let shouldRun = telemetryHudEnabled && playWindow.isOpen && activeSession != nil
+        let hasLiveMedia = activeSession != nil || activeMoonlightPlay != nil
+        let shouldRun = telemetryHudEnabled && playWindow.isOpen && hasLiveMedia
         if shouldRun {
             refreshPlayTelemetrySnapshot()
             guard telemetryTickTask == nil else { return }
@@ -357,11 +358,26 @@ extension ScreenCoordinator {
     }
 
     func refreshPlayTelemetrySnapshot() {
+        if let moon = activeMoonlightPlay,
+           let (summary, perStage) = moonlightTelemetryProvider?(moon.hostId)
+        {
+            if playTelemetry != summary {
+                playTelemetry = summary
+            }
+            if playPerStageTelemetry != perStage {
+                playPerStageTelemetry = perStage
+            }
+            return
+        }
         let activeId = activeMediaConnectionId
         let activeSnap = activeId.flatMap { snapshots[$0] }
         let next = currentTelemetrySnapshot(activeSnap: activeSnap, activeState: activeSnap?.state)
         if playTelemetry != next {
             playTelemetry = next
+        }
+        let nextPerStage = perStageTelemetrySnapshot()
+        if playPerStageTelemetry != nextPerStage {
+            playPerStageTelemetry = nextPerStage
         }
     }
 
@@ -405,13 +421,19 @@ extension ScreenCoordinator {
         let closingName: String? = activeSnap?.closingAppId.flatMap { cid in
             activeState?.apps.first(where: { $0.id == cid })?.name
         }
+        let isDesktop = (appRecord?.kind ?? .desktop) == .desktop
+        let defaultMode: ScreenSessionMode = activeState?.sessionMode ?? (isDesktop ? .desktop : .game)
+        let effectiveMode = activeId.flatMap { sessionModeOverrides[$0] } ?? defaultMode
+        let savedQuick = activeId.map { wifi.store.quickSettings(for: $0) } ?? StreamQuickSettings()
+        let clipSync = activeId.map { wifi.store.clipboardSyncEnabled(for: $0) } ?? false
+        let swapCmd = activeId.map { wifi.store.swapCommandControl(for: $0) } ?? false
         return PlayWindowFacts(
             isOpen: playWindow.isOpen && holdingVideoHere,
             connectionId: holdingVideoHere ? activeId : nil,
             pcName: pcName,
             appId: currentApp?.id,
             appName: appRecord?.name ?? "",
-            isDesktop: (appRecord?.kind ?? .desktop) == .desktop,
+            isDesktop: isDesktop,
             isStarting: currentApp?.state == .starting,
             isStoppedResponding: telemetry.isStalled || conn?.state == .faltering,
             isCaptureBlocked: telemetry.isCaptureBlocked,
@@ -423,7 +445,13 @@ extension ScreenCoordinator {
             audioOn: activeState?.audio.on ?? .none,
             hostSoundSupported: activeSnap?.access.hostSoundSupported ?? true,
             couldntPlaySound: activeSnap?.couldntPlaySound ?? false,
-            soundOffBannerActive: activeSnap?.soundOffBannerActive ?? false
+            soundOffBannerActive: activeSnap?.soundOffBannerActive ?? false,
+            sessionMode: effectiveMode,
+            isMoonlight: false,
+            switchableApps: activeState?.apps ?? [],
+            quickSettings: savedQuick,
+            clipboardSyncEnabled: clipSync,
+            swapCommandControl: swapCmd
         )
     }
 
@@ -441,14 +469,10 @@ extension ScreenCoordinator {
                     }
                 }
             )
-        } else if activeId == nil,
-                  let pausedId = pausedSoundConnectionId,
-                  let snap = snapshots[pausedId],
-                  let state = snap.state,
-                  snap.access.screenGranted,
-                  snap.access.hostSoundSupported,
-                  state.video != .selfDevice,
-                  state.audio.on == .none
+        } else if activeId == nil, let pausedId = pausedSoundConnectionId,
+                  let snap = snapshots[pausedId], let state = snap.state,
+                  snap.access.screenGranted, snap.access.hostSoundSupported,
+                  state.video != .selfDevice, state.audio.on == .none
         {
             nowPlaying.update(
                 state: .paused(title: title),

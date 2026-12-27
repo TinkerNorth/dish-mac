@@ -9,12 +9,23 @@ enum CustomConnectionSubmitResult: Equatable {
     case failed(String)
 }
 
+/// Pure Kit protocol choice for the collapsed `Advanced` disclosure inside
+/// Custom connection (D-98: zero upfront protocol picker).
+enum CustomConnectionProtocolChoice: Int, CaseIterable, Hashable {
+    case auto = 0
+    case satellite = 1
+    case moonlight = 2
+    case punktfunk = 3
+}
+
 /// Pure visual configuration rendered by `CustomConnectionFormCard` & `CustomConnectionOverlay`.
 struct CustomConnectionFormVisual: Equatable {
     let title: String
     let protocolLabel: String
+    let autoLabel: String
     let satelliteLabel: String
     let moonlightLabel: String
+    let punktfunkLabel: String
     let addressLabel: String
     let addressPlaceholder: String
     let defaultPortHint: String
@@ -33,17 +44,28 @@ struct CustomConnectionFormVisual: Equatable {
 /// Pure Kit visual form without domain imports (ImportBoundariesTests).
 struct CustomConnectionFormCard: View {
 
-    let initialIsMoonlight: Bool
+    typealias MakeVisual = (
+        _ choice: CustomConnectionProtocolChoice,
+        _ address: String,
+        _ isSubmitting: Bool
+    ) -> CustomConnectionFormVisual
+    typealias SubmitAction = @MainActor (
+        _ choice: CustomConnectionProtocolChoice,
+        _ address: String,
+        _ udpPort: String
+    ) async -> CustomConnectionSubmitResult
+
+    let initialChoice: CustomConnectionProtocolChoice
     var initialAddress = ""
     var initialUdpPort = ""
-    let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
-    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
+    let makeVisual: MakeVisual
+    let submit: SubmitAction
     let onCancel: () -> Void
     var onSuccess: (() -> Void)?
 
     var body: some View {
         CustomConnectionFormSession(
-            initialIsMoonlight: initialIsMoonlight,
+            initialChoice: initialChoice,
             initialAddress: initialAddress,
             initialUdpPort: initialUdpPort,
             makeVisual: makeVisual,
@@ -61,14 +83,14 @@ struct CustomConnectionFormCard: View {
     }
 }
 
-/// Modal-free Custom connection overlay card over `DishTheme.scrim` (`ShellView`, D-80 / D-83).
+/// Modal-free Custom connection overlay card over `DishTheme.scrim` (`ShellView`, D-80 / D-83 / D-98).
 struct CustomConnectionOverlay: View {
 
-    let initialIsMoonlight: Bool
+    let initialChoice: CustomConnectionProtocolChoice
     var initialAddress = ""
     var initialUdpPort = ""
-    let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
-    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
+    let makeVisual: CustomConnectionFormCard.MakeVisual
+    let submit: CustomConnectionFormCard.SubmitAction
     let onCancel: () -> Void
 
     var body: some View {
@@ -106,7 +128,7 @@ struct CustomConnectionOverlay: View {
 
     private var session: some View {
         CustomConnectionFormSession(
-            initialIsMoonlight: initialIsMoonlight,
+            initialChoice: initialChoice,
             initialAddress: initialAddress,
             initialUdpPort: initialUdpPort,
             makeVisual: makeVisual,
@@ -118,13 +140,13 @@ struct CustomConnectionOverlay: View {
 }
 
 private struct CustomConnectionFormSession: View {
-    let initialIsMoonlight: Bool
-    let makeVisual: (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual
-    let submit: @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult
+    let initialChoice: CustomConnectionProtocolChoice
+    let makeVisual: CustomConnectionFormCard.MakeVisual
+    let submit: CustomConnectionFormCard.SubmitAction
     let onCancel: () -> Void
     let onSuccess: (() -> Void)?
 
-    @State private var isMoonlight: Bool
+    @State private var choice: CustomConnectionProtocolChoice
     @State private var address: String
     @State private var udpPort: String
     @State private var advancedExpanded: Bool
@@ -133,33 +155,34 @@ private struct CustomConnectionFormSession: View {
     @State private var submitTask: Task<Void, Never>?
 
     init(
-        initialIsMoonlight: Bool,
+        initialChoice: CustomConnectionProtocolChoice,
         initialAddress: String = "",
         initialUdpPort: String = "",
-        makeVisual: @escaping (_ isMoonlight: Bool, _ address: String, _ isSubmitting: Bool) -> CustomConnectionFormVisual,
-        submit: @escaping @MainActor (_ isMoonlight: Bool, _ address: String, _ udpPort: String) async -> CustomConnectionSubmitResult,
+        makeVisual: @escaping CustomConnectionFormCard.MakeVisual,
+        submit: @escaping @MainActor (_ choice: CustomConnectionProtocolChoice, _ address: String, _ udpPort: String) async
+            -> CustomConnectionSubmitResult,
         onCancel: @escaping () -> Void,
         onSuccess: (() -> Void)?
     ) {
-        self.initialIsMoonlight = initialIsMoonlight
+        self.initialChoice = initialChoice
         self.makeVisual = makeVisual
         self.submit = submit
         self.onCancel = onCancel
         self.onSuccess = onSuccess
-        _isMoonlight = State(initialValue: initialIsMoonlight)
+        _choice = State(initialValue: initialChoice)
         _address = State(initialValue: initialAddress)
         _udpPort = State(initialValue: initialUdpPort)
         _advancedExpanded = State(initialValue: !initialUdpPort.isEmpty)
     }
 
     private var visual: CustomConnectionFormVisual {
-        makeVisual(isMoonlight, address, isSubmitting)
+        makeVisual(choice, address, isSubmitting)
     }
 
     var body: some View {
         CustomConnectionFormBody(
             visual: visual,
-            isMoonlight: $isMoonlight,
+            choice: $choice,
             address: $address,
             udpPort: $udpPort,
             advancedExpanded: $advancedExpanded,
@@ -185,11 +208,11 @@ private struct CustomConnectionFormSession: View {
         submitTask?.cancel()
         isSubmitting = true
         errorMessage = nil
-        let pickedMoonlight = isMoonlight
+        let pickedChoice = choice
         let typedAddress = address
         let typedUdp = udpPort
         submitTask = Task { @MainActor in
-            let result = await submit(pickedMoonlight, typedAddress, typedUdp)
+            let result = await submit(pickedChoice, typedAddress, typedUdp)
             guard !Task.isCancelled else { return }
             isSubmitting = false
             submitTask = nil
@@ -207,7 +230,7 @@ private struct CustomConnectionFormSession: View {
 
 private struct CustomConnectionFormBody: View {
     let visual: CustomConnectionFormVisual
-    @Binding var isMoonlight: Bool
+    @Binding var choice: CustomConnectionProtocolChoice
     @Binding var address: String
     @Binding var udpPort: String
     @Binding var advancedExpanded: Bool
@@ -221,13 +244,6 @@ private struct CustomConnectionFormBody: View {
             Text(visual.title)
                 .dishFont(.title3)
                 .foregroundColor(DishTheme.onSurface)
-
-            Picker(visual.protocolLabel, selection: $isMoonlight) {
-                Text(visual.satelliteLabel).tag(false)
-                Text(visual.moonlightLabel).tag(true)
-            }
-            .pickerStyle(.segmented)
-            .disabled(visual.isSubmitting || visual.protocolLocked)
 
             VStack(alignment: .leading, spacing: DishSpace.s2) {
                 Text(visual.addressLabel)
@@ -247,16 +263,30 @@ private struct CustomConnectionFormBody: View {
                     .foregroundColor(DishTheme.muted)
             }
 
-            if visual.showsUdpSection {
+            if !visual.protocolLocked || visual.showsUdpSection {
                 DisclosureGroup(visual.advancedTitle, isExpanded: $advancedExpanded) {
-                    VStack(alignment: .leading, spacing: DishSpace.s2) {
-                        Text(visual.udpPortLabel)
-                            .dishFont(.detail)
-                            .foregroundColor(DishTheme.muted)
-                        TextField(visual.udpPortPlaceholder, text: $udpPort)
-                            .textFieldStyle(.roundedBorder)
-                            .dishFont(.monoDetail)
+                    VStack(alignment: .leading, spacing: DishSpace.s4) {
+                        if !visual.protocolLocked {
+                            Picker(visual.protocolLabel, selection: $choice) {
+                                Text(visual.autoLabel).tag(CustomConnectionProtocolChoice.auto)
+                                Text(visual.satelliteLabel).tag(CustomConnectionProtocolChoice.satellite)
+                                Text(visual.moonlightLabel).tag(CustomConnectionProtocolChoice.moonlight)
+                                Text(visual.punktfunkLabel).tag(CustomConnectionProtocolChoice.punktfunk)
+                            }
+                            .pickerStyle(.menu)
                             .disabled(visual.isSubmitting)
+                        }
+                        if visual.showsUdpSection {
+                            VStack(alignment: .leading, spacing: DishSpace.s2) {
+                                Text(visual.udpPortLabel)
+                                    .dishFont(.detail)
+                                    .foregroundColor(DishTheme.muted)
+                                TextField(visual.udpPortPlaceholder, text: $udpPort)
+                                    .textFieldStyle(.roundedBorder)
+                                    .dishFont(.monoDetail)
+                                    .disabled(visual.isSubmitting)
+                            }
+                        }
                     }
                     .padding(.top, DishSpace.s2)
                 }

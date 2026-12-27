@@ -33,7 +33,12 @@ struct PcDetailPage: View {
                 rememberedScreenGrants: model.rememberedScreenGrants,
                 playWindowOpenConnectionId: model.playWindowOpenConnectionId,
                 heldScreenViewerTagHex: model.heldScreenViewerTagHex,
-                openPairing: model.openPairing
+                openPairing: model.openPairing,
+                wakingConnectionIds: model.wakingConnectionIds,
+                wakeFailedConnectionIds: model.wakeFailedConnectionIds,
+                quickSettings: model.quickSettings(for: connectionId),
+                clipboardSyncEnabled: model.clipboardSyncEnabled(for: connectionId),
+                swapCommandControl: model.swapCommandControl(for: connectionId)
             ),
             words: words
         )
@@ -98,8 +103,8 @@ struct PcDetailPage: View {
                 detail: detail,
                 editingAddress: $editingAddress,
                 copyAddress: copyAddress,
-                submitEditAddress: { isMoonlight, address, udpPort in
-                    await submitAddress(detail, isMoonlight: isMoonlight, address: address, udpPort: udpPort)
+                submitEditAddress: { choice, address, udpPort in
+                    await submitAddress(detail, choice: choice, address: address, udpPort: udpPort)
                 }
             )
             if detail.isLive {
@@ -116,14 +121,36 @@ struct PcDetailPage: View {
                 openSetup: { navigation.send(.openSetup(seedSlotId: nil)) }
             )
             PcDetailCapabilitiesCard(capabilities: detail.capabilities)
-            if let picker = detail.appPicker {
-                moonlightAppCard(picker, hostId: detail.id)
-            }
+            advancedDetailSections(detail)
             PcDetailActionsBar(
                 detail: detail,
                 onPrimary: { runPrimary(detail) },
                 onDisconnect: { model.disconnect(detail.id) },
                 onForget: { showingForget = true }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func advancedDetailSections(_ detail: PcDetailLoadedState) -> some View {
+        if let picker = detail.appPicker {
+            moonlightAppCard(picker, hostId: detail.id)
+        }
+        if let quality = detail.streamQuality {
+            PcDetailStreamQualityCard(
+                visual: quality,
+                onChange: { model.updateQuickSettings($0, for: detail.id) },
+                onReset: { model.resetQuickSettings(for: detail.id) }
+            )
+        }
+        if let advanced = detail.advanced {
+            PcDetailPowerAndAdvancedCard(
+                state: advanced,
+                onSelectProtocol: { model.setPreferredProtocol($0, for: detail.id) },
+                onSaveMacAddress: { model.setMacAddress($0, for: detail.id) },
+                onToggleClipboardSync: { model.setClipboardSyncEnabled($0, for: detail.id) },
+                onToggleSwapCmdCtrl: { model.setSwapCommandControl($0, for: detail.id) },
+                onSleepPc: { model.sleepPc(connectionId: detail.id) }
             )
         }
     }
@@ -150,14 +177,14 @@ struct PcDetailPage: View {
 
     private func submitAddress(
         _ detail: PcDetailLoadedState,
-        isMoonlight: Bool,
+        choice: CustomConnectionProtocolChoice,
         address: String,
         udpPort: String
     ) async -> CustomConnectionSubmitResult {
         await submitEditAddressForm(
             model,
             connectionId: detail.id,
-            isMoonlight: isMoonlight,
+            choice: choice,
             address: address,
             udpPort: udpPort,
             words: words,
@@ -203,6 +230,7 @@ struct PcDetailPage: View {
         switch detail.primaryAction {
         case .pair, .pairAgain: model.pairConnection(detail.id)
         case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(detail.id)
+        case .wakePc: model.wakePc(connectionId: detail.id)
         case .cancel:
             model.cancelConnectionPairing(detail.id)
             model.disconnect(detail.id)
@@ -215,6 +243,7 @@ struct PcDetailPage: View {
         switch command {
         case .pair, .pairAgain: model.pairConnection(detail.id)
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(detail.id)
+        case .wakePc: model.wakePc(connectionId: detail.id)
         case .cancel:
             model.cancelConnectionPairing(detail.id)
             model.disconnect(detail.id)

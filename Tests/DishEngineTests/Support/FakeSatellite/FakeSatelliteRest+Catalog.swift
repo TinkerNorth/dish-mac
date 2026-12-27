@@ -23,7 +23,7 @@ extension FakeSatelliteRest {
     static func capabilitiesJSON(controllerAudio: Bool, serverVersion: String = "1.6.0") -> String {
         let audio = controllerAudio ? "true" : "false"
         return """
-        {"protocolVersion":6,"serverVersion":"\(serverVersion)","maxControllers":16,
+        {"protocolVersion":7,"serverVersion":"\(serverVersion)","maxControllers":16,
          "backend":{"id":"fake","supported":true,"available":true,"errorCode":null},
          "motion":{"available":true},
          "host":{"catalog":{"supported":true},
@@ -39,7 +39,7 @@ extension FakeSatelliteRest {
     /// The version-2 catalog: five types in id order, the DualSense Edge
     /// last, `emulates` per type, every feature slug the contract names.
     static let catalogJSON = """
-    {"locale":"en","protocolVersion":6,"serverVersion":"1.6.0","catalogVersion":2,
+    {"locale":"en","protocolVersion":7,"serverVersion":"1.6.0","catalogVersion":2,
      "controllerTypes":[
        {"id":0,"slug":"xbox360","name":"Xbox 360 Controller","shortName":"Xbox",
         "description":"Best compatibility.",

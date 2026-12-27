@@ -25,6 +25,8 @@ enum Page: Hashable {
     case editBinding(slotId: String, preselectedConnectionId: String? = nil)
     /// Unified Satellite + Moonlight PC detail page (D-70, D-91).
     case pcDetail(connectionId: String, scrollToScreen: Bool = false)
+    /// Full searchable box-art App Library grid for a PC (D-99, D-101, zero `.sheet(`).
+    case appLibrary(connectionId: String)
     case deadZones(slotId: String)
     /// The setup walk, pre-answered with a pad or not.
     case setup(seedSlotId: String?)
@@ -43,7 +45,7 @@ enum Page: Hashable {
 func homeDestination(of page: Page) -> Destination {
     switch page {
     case .diagnostics, .inspector, .crashReport, .licenses, .help, .supportReport, .support: .settings
-    case .pcDetail: .connections
+    case .pcDetail, .appLibrary: .connections
     case .setup, .editBinding: .home
     case .controller, .deadZones, .checkButtons, .helpSupport: .controllers
     }
@@ -240,6 +242,9 @@ private func rebindConnectionId(_ state: NavigationState, from oldId: String, to
         case let .pcDetail(currentId, scrollToScreen) where currentId == oldId:
             changed = true
             return .pcDetail(connectionId: newId, scrollToScreen: scrollToScreen)
+        case let .appLibrary(currentId) where currentId == oldId:
+            changed = true
+            return .appLibrary(connectionId: newId)
         case let .editBinding(slotId: slotId, preselectedConnectionId: currentPcId) where currentPcId == oldId:
             changed = true
             return .editBinding(slotId: slotId, preselectedConnectionId: newId)

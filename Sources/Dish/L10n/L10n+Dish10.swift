@@ -460,7 +460,7 @@ extension L10n {
     var crashReportingOptInDisclosure: String {
         paragraph(
             catalog.text("Crash reports are off by default."),
-            catalog.text("When enabled, only anonymous crash traces are sent—never controller inputs, addresses, or pairing keys.")
+            catalog.text("When enabled, only anonymous crash traces are sent, never controller inputs, addresses, or pairing keys.")
         )
     }
 

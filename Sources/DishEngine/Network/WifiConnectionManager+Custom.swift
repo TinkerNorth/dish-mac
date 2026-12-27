@@ -15,6 +15,14 @@ extension WifiConnectionManager {
         case cancelled
     }
 
+    /// Lightweight reachability check for D-98 `< 800 ms` parallel auto-probing.
+    func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {
+        guard let resolvedIp = await resolveAddressForSatellite(host: host, isIpv6: false) else {
+            return false
+        }
+        return await http.probeHostReachable(ip: resolvedIp, port: controlPort)
+    }
+
     /// Probes a custom Satellite endpoint (`host[:port]` + optional `udpPort`),
     /// resolving DNS hostnames when needed, refreshing an already-paired entry,
     /// or reporting reachability so the UI opens pairing or keeps the form open.

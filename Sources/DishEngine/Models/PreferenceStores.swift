@@ -445,21 +445,43 @@ package struct OnboardingPreferenceStore {
     }
 }
 
-/// Persists the opt-in D-96 Play Telemetry HUD preference (`false` by default).
+/// Persists the opt-in D-96 / D-101 Play Telemetry HUD preference (`Off | Compact | Full`,
+/// backwards-compatible with `play_telemetry_hud_enabled`).
 @MainActor
 package final class PlayTelemetryPreferenceStore: StateSource<Bool> {
     static let enabledKey = "play_telemetry_hud_enabled"
+    static let modeKey = "play_telemetry_hud_mode"
 
     private let defaults: UserDefaults
+    package private(set) var mode: PlayTelemetryHudMode
 
     package init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        super.init(initial: defaults.bool(forKey: Self.enabledKey))
+        let initialMode: PlayTelemetryHudMode = if let raw = defaults.string(forKey: Self.modeKey),
+                                                   let parsed = PlayTelemetryHudMode(rawValue: raw)
+        {
+            parsed
+        } else {
+            defaults.bool(forKey: Self.enabledKey) ? .compact : .off
+        }
+        mode = initialMode
+        super.init(initial: initialMode.isVisible)
     }
 
     package func setEnabled(_ enabled: Bool) {
-        guard enabled != state else { return }
-        defaults.set(enabled, forKey: Self.enabledKey)
-        setState(enabled)
+        setMode(enabled ? (mode == .off ? .compact : mode) : .off)
+    }
+
+    package func setMode(_ nextMode: PlayTelemetryHudMode) {
+        let changed = nextMode != mode || nextMode.isVisible != state
+        guard changed else { return }
+        mode = nextMode
+        defaults.set(nextMode.rawValue, forKey: Self.modeKey)
+        defaults.set(nextMode.isVisible, forKey: Self.enabledKey)
+        setState(nextMode.isVisible)
+    }
+
+    package func cycleMode() {
+        setMode(mode.next)
     }
 }

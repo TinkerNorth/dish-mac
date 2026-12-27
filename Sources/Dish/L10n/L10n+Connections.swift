@@ -36,7 +36,7 @@ extension L10n {
     }
 
     var scanningOverMdnsAndBroadcast: String {
-        catalog.text("Scanning your network over mDNS and UDP broadcast. Hosts appear here as they answer.")
+        catalog.text("Scanning your network over mDNS and UDP broadcast. PCs appear here as they answer.")
     }
 
     var noSatellitesFound: String {
@@ -175,7 +175,7 @@ extension L10n {
     }
 
     var pairingKeyIsDeleted: String {
-        catalog.text("Its pairing key is deleted — you’ll need the PIN again.")
+        catalog.text("Its pairing key is deleted. You’ll need the PIN again.")
     }
 
     func bindingsRideOnIt(_ count: Int) -> String {
@@ -284,7 +284,7 @@ extension L10n {
     }
 
     var approvedConnecting: String {
-        catalog.text("Approved — connecting…")
+        catalog.text("Approved. Connecting…")
     }
 
     var operatorDeclined: String {
@@ -292,7 +292,7 @@ extension L10n {
     }
 
     var noApprovalCodeExpired: String {
-        catalog.text("No approval — the code expired.")
+        catalog.text("No approval. The code expired.")
     }
 
     var aboutTwoMinutes: String {

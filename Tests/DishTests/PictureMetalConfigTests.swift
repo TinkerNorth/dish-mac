@@ -50,8 +50,9 @@ final class PictureMetalConfigTests: XCTestCase {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("No Metal GPU device available")
         }
-        let mailbox = ScreenFrameMailbox()
-        let renderer = PictureMetalRenderer(mailbox: mailbox)
-        XCTAssertNotNil(renderer, "All three Metal pipelines (SDR, HDR10 PQ, HDR10->SDR tone map) must compile cleanly")
+        XCTAssertTrue(
+            PictureMetalRenderer.verifyPipelinesCompile(),
+            "All Metal pipelines (SDR, HDR10 PQ, HDR10->SDR tone map, and hardware cursor) must compile cleanly"
+        )
     }
 }

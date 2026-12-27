@@ -88,7 +88,13 @@ private func routeSingleDetail(pathParts: [String], detail: (String) -> Page) ->
 
 private func routeCustomConnection(pathParts: [String], query: [String: String]) -> DeepLinkAction? {
     guard pathParts.isEmpty else { return nil }
-    let proto: CustomConnectionProtocol = query["protocol"]?.lowercased() == "moonlight" ? .moonlight : .satellite
+    let proto: CustomConnectionProtocol = switch query["protocol"]?.lowercased() {
+    case "moonlight": .moonlight
+    case "punktfunk": .punktfunk
+    case "satellite": .satellite
+    case "auto": .auto
+    default: .satellite
+    }
     let address = (query["host"] ?? query["address"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     let udpPort = (query["port"] ?? query["udpport"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     return .customConnection(proto: proto, prefillAddress: address, prefillUdpPort: udpPort)

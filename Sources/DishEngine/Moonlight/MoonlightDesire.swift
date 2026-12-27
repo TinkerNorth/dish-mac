@@ -87,7 +87,10 @@ enum MoonlightDesire {
             boundSlotId: boundSlotIds.first,
             compat: .unknown,
             kind: .moonlight,
-            boundSlotIds: boundSlotIds
+            boundSlotIds: boundSlotIds,
+            availableProtocols: [host.vendor == .punktfunk ? .punktfunk : .moonlight],
+            vendor: host.vendor,
+            macAddress: host.macAddress
         )
     }
 }

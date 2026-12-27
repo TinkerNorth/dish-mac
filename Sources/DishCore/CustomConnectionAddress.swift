@@ -3,10 +3,12 @@
 
 import Foundation
 
-/// Transport protocol picked in the unified Custom connection flow (D-83).
+/// Transport protocol picked in the unified Custom connection flow (D-83, D-98).
 public enum CustomConnectionProtocol: String, CaseIterable, Equatable, Sendable {
+    case auto
     case satellite
     case moonlight
+    case punktfunk
 }
 
 /// A parsed `host[:port]` target from Custom connection entry.

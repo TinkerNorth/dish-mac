@@ -236,6 +236,15 @@ package final class MoonlightConnectionManager {
     let nonce: () -> String
     @ObservationIgnored lazy var uniqueId: String = store.uniqueId()
     var desired: [String: [MoonlightPadRequest]] = [:]
+    /// Hosts explicitly disconnected by the user (`D-101`/`D-102` disconnect-memory fix):
+    /// wake (`retrySessions`) and binding refreshes never silently reconnect these hosts
+    /// until the user explicitly taps Connect / Play / Retry or binds a new controller.
+    var userDisconnectedHostIds: Set<String> = []
+    /// Active screen-stream request (allows Play Window streaming even with 0 controllers bound).
+    var activeScreenHostId: String?
+    var pendingScreenConfig: MoonlightStreamConfig?
+    var pendingScreenMailbox: ScreenFrameMailbox?
+    var appArtCache: [String: Data] = [:]
     /// Bumped by forget, per host: a probe or a pairing notes the one it
     /// started under and writes nothing once it has moved.
     var epochs: [String: Int] = [:]

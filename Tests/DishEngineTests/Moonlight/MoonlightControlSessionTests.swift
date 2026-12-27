@@ -12,7 +12,7 @@ import XCTest
 final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
 
     let rikey = hex("edf04a215c4fbea20934120c8480d855")
-    private var clock: Int64 = 100_000
+    private let clock = AtomicInt(100_000)
     private var transport: FakeControlTransport!
     private let events = LockedBox<[MoonlightEvent]>([])
     private let closedCount = LockedBox(0)
@@ -21,14 +21,17 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
     override func setUp() {
         super.setUp()
         transport = FakeControlTransport()
+        let clock = clock
+        let events = events
+        let closedCount = closedCount
         session = MoonlightControlSession(
             rikey: rikey,
             connectData: 0xFE88_1C39,
             transport: transport,
-            now: { self.clock },
+            now: { Int64(clock.get()) },
             random: { 7 },
-            onEvent: { event in self.events.mutate { $0.append(event) } },
-            onClosed: { self.closedCount.mutate { $0 += 1 } }
+            onEvent: { event in events.mutate { $0.append(event) } },
+            onClosed: { closedCount.mutate { $0 += 1 } }
         )
     }
 
@@ -36,7 +39,7 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         guard let active = session else { return false }
         let handshake = Task { await active.connect() }
         try? await Task.sleep(nanoseconds: 50_000_000)
-        transport.onDatagram?(verifyConnect())
+        transport.deliver(verifyConnect())
         return await handshake.value
     }
 
@@ -53,11 +56,11 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
     }
 
     func testAHostThatNeverAnswersFailsTheHandshakeAtTheDeadline() async throws {
-        clock = 0
+        clock.set(0)
         let active = try XCTUnwrap(session)
         let handshake = Task { await active.connect() }
         try? await Task.sleep(nanoseconds: 150_000_000)
-        clock = MoonlightControlSession.handshakeTimeoutMs + 1
+        clock.set(Int(MoonlightControlSession.handshakeTimeoutMs + 1))
         let connected = await handshake.value
         XCTAssertFalse(connected)
         XCTAssertEqual(session.state, .closed)
@@ -70,6 +73,7 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         session.sendControllerArrival(MoonlightInput.PadArrival(controller: 0, type: 2, capabilities: 0xFF, supportedButtons: 0x0010_F7FF))
         session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, buttons: MoonlightButton.buttonA))
         session.sendControllerBattery(controller: 0, state: MoonlightBatteryState.charging, percentage: 88)
+        session.flushEnetForTesting()
         let sent = transport.takeSent()
         XCTAssertEqual(sent.count, 3)
         XCTAssertEqual(
@@ -95,6 +99,7 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         _ = transport.takeSent()
         let arrival = MoonlightInput.PadArrival(controller: 1, type: 1, capabilities: 0x47, supportedButtons: 0xF7FF)
         session.sendControllerReplug(number: 1, otherPadsMask: 0b0101, arrival: arrival)
+        session.flushEnetForTesting()
         let sent = transport.takeSent()
         XCTAssertEqual(sent.count, 2)
         XCTAssertEqual(
@@ -115,24 +120,29 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         _ = await connect()
         _ = transport.takeSent()
         session.tick()
+        session.flushEnetForTesting()
         XCTAssertEqual(transport.takeSent(), [], "just connected")
-        clock += 500
+        clock.set(clock.get() + 500)
         session.tick()
+        session.flushEnetForTesting()
         let pings = transport.takeSent().compactMap(plaintext(of:))
         XCTAssertEqual(pings, [MoonlightInput.periodicPing()])
-        clock += 499
+        clock.set(clock.get() + 499)
         session.tick()
+        session.flushEnetForTesting()
         XCTAssertEqual(transport.takeSent().compactMap(plaintext(of:)), [])
     }
 
     func testTheHostsEventsAreOpenedAndDispatchedAndForgeriesDropped() async {
         _ = await connect()
         _ = transport.takeSent()
-        transport.onDatagram?(hostPacket(seq: 1, plaintext: hex("0b010a00000000000100341200ff"), hostSeq: 0))
-        transport.onDatagram?(hostPacket(seq: 2, plaintext: hex("025505000000102030"), hostSeq: 1))
+        transport.deliver(hostPacket(seq: 1, plaintext: hex("0b010a00000000000100341200ff"), hostSeq: 0))
+        transport.deliver(hostPacket(seq: 2, plaintext: hex("025505000000102030"), hostSeq: 1))
         var forged = hostPacket(seq: 3, plaintext: hex("0901040080030023"), hostSeq: 2)
         forged[forged.count - 1] ^= 0xFF
-        transport.onDatagram?(forged)
+        transport.deliver(forged)
+        session.flushEnetForTesting()
+        session.flushEventsForTesting()
         let seen: [MoonlightEvent] = events.get()
         XCTAssertEqual(
             seen,
@@ -158,10 +168,13 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
     func testAPeerThatStopsAcknowledgingClosesTheLinkAndSaysSo() async {
         _ = await connect()
         session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1))
+        session.flushEnetForTesting()
         for _ in 0 ..< 40 where session.state == .connected {
-            clock += 6000
+            clock.set(clock.get() + 6000)
             session.tick()
+            session.flushEnetForTesting()
         }
+        session.flushEventsForTesting()
         XCTAssertEqual(session.state, .closed)
         XCTAssertEqual(closedCount.get(), 1)
         XCTAssertTrue(session.linkReport.hasPrefix("peer stopped acknowledging"))

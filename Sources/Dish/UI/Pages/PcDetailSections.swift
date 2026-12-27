@@ -57,7 +57,7 @@ struct PcDetailOverviewCard: View {
     let detail: PcDetailLoadedState
     @Binding var editingAddress: Bool
     let copyAddress: (String) -> Void
-    let submitEditAddress: @MainActor (Bool, String, String) async -> CustomConnectionSubmitResult
+    let submitEditAddress: @MainActor (CustomConnectionProtocolChoice, String, String) async -> CustomConnectionSubmitResult
 
     private let words = L10n.app
 
@@ -66,11 +66,11 @@ struct PcDetailOverviewCard: View {
             overviewHeaderRow
             if editingAddress {
                 CustomConnectionFormCard(
-                    initialIsMoonlight: detail.isMoonlight,
+                    initialChoice: detail.isMoonlight ? .moonlight : .satellite,
                     initialAddress: detail.address,
                     initialUdpPort: detail.udpPortText,
-                    makeVisual: { isMoonlight, address, isSubmitting in
-                        editAddressKitVisual(isMoonlight: isMoonlight, draftAddress: address, isSubmitting: isSubmitting, words: words)
+                    makeVisual: { choice, address, isSubmitting in
+                        editAddressKitVisual(choice: choice, draftAddress: address, isSubmitting: isSubmitting, words: words)
                     },
                     submit: submitEditAddress,
                     onCancel: { editingAddress = false },

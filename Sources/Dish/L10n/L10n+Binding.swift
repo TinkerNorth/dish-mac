@@ -24,7 +24,7 @@ extension L10n {
     }
 
     var noHostsFound: String {
-        catalog.text("No hosts found")
+        catalog.text("No PCs found")
     }
 
     func pairAHostThenBind(_ pad: String) -> String {
@@ -34,11 +34,11 @@ extension L10n {
     // MARK: - Configure binding: the switches
 
     var motionSwitchDetail: String {
-        catalog.text("Tilt and gyro aiming on the host.")
+        catalog.text("Tilt and gyro aiming on the PC.")
     }
 
     var rumbleSwitchDetail: String {
-        catalog.text("Feedback from the host drives the pad’s motors.")
+        catalog.text("Feedback from the PC drives the pad’s motors.")
     }
 
     var controllerSound: String {
@@ -46,7 +46,7 @@ extension L10n {
     }
 
     var nothingToTune: String {
-        catalog.text("Nothing to tune for this combination — see why on the right. The pad is ready to bind.")
+        catalog.text("Nothing to tune for this combination. See why on the right. The pad is ready to bind.")
     }
 
     // MARK: - Configure binding: what carries and the bar
@@ -94,11 +94,11 @@ extension L10n {
     }
 
     var sendingEachSetting: String {
-        catalog.text("Sending each setting to the host.")
+        catalog.text("Sending each setting to the PC.")
     }
 
     var applyingOnTheHost: String {
-        catalog.text("Applying on the host")
+        catalog.text("Applying on the PC")
     }
 
     var done: String {
@@ -106,7 +106,7 @@ extension L10n {
     }
 
     func controllerBound(_ pad: String, _ host: String) -> String {
-        catalog.format("Controller bound — %@ is live on %@.", pad, host)
+        catalog.format("Controller bound. %@ is live on %@.", pad, host)
     }
 
     func refusedTheBinding(_ host: String) -> String {

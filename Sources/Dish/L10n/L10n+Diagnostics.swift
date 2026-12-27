@@ -12,11 +12,11 @@ extension L10n {
     }
 
     var diagnosticsDetail: String {
-        catalog.text("Each host's session, each controller down to the wire, and a log of what changed.")
+        catalog.text("Each PC's session, each controller down to the wire, and a log of what changed.")
     }
 
     var hosts: String {
-        catalog.text("Hosts")
+        catalog.text("PCs")
     }
 
     var controllers: String {
@@ -74,7 +74,7 @@ extension L10n {
     }
 
     func epochOnHostAndApplied(_ host: Int, _ applied: Int) -> String {
-        catalog.format("on the host: %lld · applied: %lld", host, applied)
+        catalog.format("on the PC: %lld · applied: %lld", host, applied)
     }
 
     var inStep: String {
@@ -94,7 +94,7 @@ extension L10n {
     }
 
     func controllersOnHostAndConfirmed(_ host: String, _ confirmed: String) -> String {
-        catalog.format("on the host: %@ · confirmed: %@", host, confirmed)
+        catalog.format("on the PC: %@ · confirmed: %@", host, confirmed)
     }
 
     var none: String {
@@ -144,11 +144,11 @@ extension L10n {
     }
 
     var hostName: String {
-        catalog.text("Host name")
+        catalog.text("PC name")
     }
 
     var hostApp: String {
-        catalog.text("Host app")
+        catalog.text("PC app")
     }
 
     var gfeVersion: String {
@@ -276,7 +276,7 @@ extension L10n {
     }
 
     var notDeclaredToTheHostYet: String {
-        catalog.text("Not declared to the host yet")
+        catalog.text("Not declared to the PC yet")
     }
 
     var controllerIndex: String {
@@ -284,7 +284,7 @@ extension L10n {
     }
 
     var confirmedByHost: String {
-        catalog.text("Confirmed by host")
+        catalog.text("Confirmed by PC")
     }
 
     var yes: String {
