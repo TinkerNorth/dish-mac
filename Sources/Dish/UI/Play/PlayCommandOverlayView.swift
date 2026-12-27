@@ -96,6 +96,8 @@ struct PlayCommandOverlayActions {
     let onToggleClipboardSync: (Bool) -> Void
     let onChangeQuickSettings: (StreamQuickSettings) -> Void
     let onResetQuickSettings: () -> Void
+    let onSaveForGame: () -> Void
+    let onSaveForPc: () -> Void
     let onSwitchApp: (PlaySwitchAppItem) -> Void
     let onLowerBitrate: () -> Void
     let onHoverChange: (Bool) -> Void
@@ -442,7 +444,9 @@ private extension PlayCommandOverlayView {
             StreamQuickSettingsForm(
                 visual: state.quickSettings,
                 onChange: actions.onChangeQuickSettings,
-                onReset: actions.onResetQuickSettings
+                onReset: actions.onResetQuickSettings,
+                onSaveForGame: actions.onSaveForGame,
+                onSaveForPc: actions.onSaveForPc
             )
             .padding(DishSpace.s5)
             .frame(minWidth: DishSize.overlayWidth)

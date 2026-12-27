@@ -135,7 +135,7 @@ package struct BindingPageFacts: Equatable {
     }
 }
 
-/// Narrow slice for the 9-section Settings page.
+/// Narrow slice for the Settings page (D-72 + D-103 Streaming defaults).
 package struct SettingsPageFacts: Equatable {
     package var preferences = PreferenceFacts()
     package var forwarding = ForwardingFlags()
@@ -144,6 +144,7 @@ package struct SettingsPageFacts: Equatable {
     package var crashLogPresent = false
     package var controllerDb = ControllerDbStatus()
     package var wake = WakeState()
+    package var displayMetrics = ScreenDisplayMetrics()
 
     package init(
         preferences: PreferenceFacts = PreferenceFacts(),
@@ -152,7 +153,8 @@ package struct SettingsPageFacts: Equatable {
         updateClock: UpdateCheckTime = UpdateCheckTime(),
         crashLogPresent: Bool = false,
         controllerDb: ControllerDbStatus = ControllerDbStatus(),
-        wake: WakeState = WakeState()
+        wake: WakeState = WakeState(),
+        displayMetrics: ScreenDisplayMetrics = ScreenDisplayMetrics()
     ) {
         self.preferences = preferences
         self.forwarding = forwarding
@@ -161,6 +163,7 @@ package struct SettingsPageFacts: Equatable {
         self.crashLogPresent = crashLogPresent
         self.controllerDb = controllerDb
         self.wake = wake
+        self.displayMetrics = displayMetrics
     }
 }
 
@@ -317,7 +320,8 @@ package extension AppModel {
             updateClock: updateClockFacts,
             crashLogPresent: crashLogPresent,
             controllerDb: controllerDbFacts,
-            wake: wakeFacts
+            wake: wakeFacts,
+            displayMetrics: displayMetrics
         )
     }
 

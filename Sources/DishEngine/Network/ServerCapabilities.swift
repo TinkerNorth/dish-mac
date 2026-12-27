@@ -163,9 +163,9 @@ struct ServerHostFeatures: Decodable, Equatable {
         sound = try container.decodeIfPresent(HostSoundCapabilities.self, forKey: .sound) ?? HostSoundCapabilities()
     }
 
-    /// D-95 host pipeline metadata when advertised; `nil` on pre-D-95 Satellites.
+    /// D-95 / D-103 host pipeline metadata when advertised; `nil` on pre-D-95 Satellites.
     var pipelineCapabilities: HostPipelineCapabilities? {
-        guard screen.hasStrategyMetadata || sound.hasStrategyMetadata else { return nil }
+        guard screen.hasStrategyMetadata || sound.hasStrategyMetadata || !screen.codecs.isEmpty else { return nil }
         return HostPipelineCapabilities(
             strategyConfigured: screen.strategyConfigured,
             strategyActive: screen.strategyActive,
@@ -177,7 +177,12 @@ struct ServerHostFeatures: Decodable, Equatable {
             soundStrategyActive: sound.strategyActive,
             driverInstalled: screen.virtualDisplayDriver?.installed,
             virtualDisplayDriverId: screen.virtualDisplayDriver?.id,
-            soundPeriodMs: sound.periodMs
+            soundPeriodMs: sound.periodMs,
+            codecs: screen.codecs,
+            chroma444: screen.chroma444,
+            pyrowave: screen.pyrowave,
+            maxAudioChannels: max(screen.maxAudioChannels, sound.maxChannels),
+            liveReconfigureSupported: screen.liveReconfigureSupported
         )
     }
 }

@@ -13,7 +13,7 @@ import Foundation
 enum MoonlightHttpFraming {
     static let userAgent = "Dish/1.0"
     static let maxHeadBytes = 16 * 1024
-    static let maxBodyBytes = 1024 * 1024
+    static let maxBodyBytes = 4 * 1024 * 1024
 
     struct Head: Equatable {
         var status: Int

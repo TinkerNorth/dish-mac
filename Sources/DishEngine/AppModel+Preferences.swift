@@ -21,6 +21,7 @@ package struct PreferenceFacts: Equatable {
     /// This build carries a reporting address, so the switch can send.
     package var crashUploadPossible = false
     package var updateChecksEnabled = true
+    package var globalStreamSettings = StreamQuickSettings()
 
     package init(
         deviceName: String = Host.current().localizedName ?? "This Mac",
@@ -30,7 +31,8 @@ package struct PreferenceFacts: Equatable {
         loginItemStatus: LoginItemStatus = .notRegistered,
         keepAwake: KeepAwakePreferences = KeepAwakePreferences(),
         crashReportsShared: Bool = CrashUploadPolicy.defaultEnabled,
-        crashUploadPossible: Bool = false
+        crashUploadPossible: Bool = false,
+        globalStreamSettings: StreamQuickSettings = StreamQuickSettings()
     ) {
         self.deviceName = deviceName
         self.theme = theme
@@ -40,6 +42,7 @@ package struct PreferenceFacts: Equatable {
         self.keepAwake = keepAwake
         self.crashReportsShared = crashReportsShared
         self.crashUploadPossible = crashUploadPossible
+        self.globalStreamSettings = globalStreamSettings
     }
 }
 
@@ -121,6 +124,14 @@ package extension AppModel {
 
     func setUpdateChecksEnabled(_ on: Bool) {
         updatePreferences.setChecksEnabled(on)
+    }
+
+    func setGlobalStreamSettings(_ next: StreamQuickSettings) {
+        globalStreamPreferences.setSettings(next)
+    }
+
+    func resetGlobalStreamSettings() {
+        globalStreamPreferences.resetToDefault()
     }
 
     /// Rate-limited by the checker, so a held-down button cannot hammer the permalink.
@@ -209,6 +220,12 @@ extension AppModel {
             .sink { [weak self] state in
                 guard let self, preferenceFacts.updateChecksEnabled != state.checksEnabled else { return }
                 preferenceFacts.updateChecksEnabled = state.checksEnabled
+            }
+            .store(in: &cancellables)
+        globalStreamPreferences.statePublisher
+            .sink { [weak self] stream in
+                guard let self, preferenceFacts.globalStreamSettings != stream else { return }
+                preferenceFacts.globalStreamSettings = stream
             }
             .store(in: &cancellables)
     }

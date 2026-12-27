@@ -56,6 +56,7 @@ package final class AppModel {
     package let controllerDb: ControllerDbSource
     package let controllerDbPreferences: ControllerDbPreferenceStore
     package let playTelemetryPreferences: PlayTelemetryPreferenceStore
+    package let globalStreamPreferences: GlobalStreamSettingsStore
     /// "Did it work?" after each inspector test.
     package let outcomes: PadOutcomesStore
     /// The inspector's feedback tests, run from this Mac alone.
@@ -120,9 +121,12 @@ package final class AppModel {
     package internal(set) var wakeFailedConnectionIds: Set<String> = []
     /// D-99 Game Mode FPS pointer-lock state & mode-switch toast message.
     package internal(set) var playPointerLocked = false
-    /// D-99 / D-101 full app library catalog and cached box art per PC.
+    /// D-99 / D-104 full app library catalog and scanning state per PC.
     package internal(set) var playLibraryApps: [String: [ScreenApp]] = [:]
-    package internal(set) var playAppArt: [String: Data] = [:]
+    package internal(set) var libraryScanningConnectionIds: Set<String> = []
+    /// D-103 active display metrics (live reactive for `Auto (...)` summary) and override revision.
+    package internal(set) var displayMetrics = ScreenDisplayMetrics()
+    package internal(set) var streamOverridesRevision = 0
     package internal(set) var crashLogPresent = false
     package internal(set) var crashLogText = ""
     package internal(set) var diagnosticsSnapshot = DiagnosticsSnapshot()
@@ -191,6 +195,8 @@ package final class AppModel {
     @ObservationIgnored var cachedPlaySinkConnectionId: String?
     @ObservationIgnored var cachedPlaySinkTargetId: ObjectIdentifier?
     @ObservationIgnored var cachedPlaySink: (any PlayInputSink)?
+    @ObservationIgnored var cachedSwapCommandControlByPc: [String: Bool] = [:]
+    @ObservationIgnored var libraryEtags: [String: String] = [:]
     @ObservationIgnored var playGamepadChordTask: Task<Void, Never>?
     @ObservationIgnored var wakeTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var systemAsleep = false
@@ -286,6 +292,7 @@ package final class AppModel {
         )
         playTelemetryPreferences = prefs.playTelemetry
         playTelemetryHudEnabled = prefs.playTelemetry.state
+        globalStreamPreferences = prefs.globalStream
         (device, textSize, settings, theme, background, menuBar) = (
             prefs.device, prefs.textSize, prefs.settings, prefs.theme, prefs.background, prefs.menuBar
         )

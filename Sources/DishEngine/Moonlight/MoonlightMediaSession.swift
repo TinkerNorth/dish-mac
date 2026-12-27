@@ -86,8 +86,8 @@ final class MoonlightMediaSession: Sendable {
         audioReceiver?.stop()
     }
 
-    func setHdr10(_ enabled: Bool) {
-        videoReceiver?.setHdr10(enabled)
+    func setHdr10(_ enabled: Bool, metadata: MoonlightHdrMetadata? = nil) {
+        videoReceiver?.setHdr10(enabled, metadata: metadata)
     }
 
     func setMuted(_ muted: Bool) {

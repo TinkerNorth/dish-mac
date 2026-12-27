@@ -6,192 +6,6 @@ import DishEngine
 import DishTokens
 import SwiftUI
 
-/// Pure visual configuration for the 6-control Stream Quick Settings UI (D-101)
-/// shared by `PcDetailPage` and the Play Command Overlay `Quality` popover.
-struct StreamQuickSettingsVisual: Equatable {
-    let sectionTitle: String
-    let resolutionLabel: String
-    let refreshLabel: String
-    let bitrateLabel: String
-    let hdrLabel: String
-    let pacingLabel: String
-    let codecLabel: String
-    let audioLabel: String
-    let autoLabel: String
-    let offLabel: String
-    let pacingLowestLabel: String
-    let pacingBalancedLabel: String
-    let pacingSmoothLabel: String
-    let audioStereoLabel: String
-    let audio51Label: String
-    let audio71Label: String
-    let resetLabel: String
-    let canReset: Bool
-    let settings: StreamQuickSettings
-}
-
-func streamQuickSettingsVisual(_ quickSettings: StreamQuickSettings, words: L10n = .app) -> StreamQuickSettingsVisual {
-    StreamQuickSettingsVisual(
-        sectionTitle: words.streamQualitySection,
-        resolutionLabel: words.resolutionLabel,
-        refreshLabel: words.refreshRateLabel,
-        bitrateLabel: words.bitrateLabel,
-        hdrLabel: words.hdrLabel,
-        pacingLabel: words.framePacingLabel,
-        codecLabel: words.codecLabel,
-        audioLabel: words.audioFormatLabel,
-        autoLabel: words.auto,
-        offLabel: words.off,
-        pacingLowestLabel: words.pacingLowestLatency,
-        pacingBalancedLabel: words.pacingBalanced,
-        pacingSmoothLabel: words.pacingSmooth,
-        audioStereoLabel: words.audioStereo,
-        audio51Label: words.audioSurround51,
-        audio71Label: words.audioSurround71,
-        resetLabel: words.resetToAuto,
-        canReset: !quickSettings.isAllAuto,
-        settings: quickSettings
-    )
-}
-
-/// Progressive-disclosure 6-control Stream Quick Settings form (Auto by default, D-101).
-struct StreamQuickSettingsForm: View {
-    let visual: StreamQuickSettingsVisual
-    let onChange: (StreamQuickSettings) -> Void
-    let onReset: () -> Void
-
-    private static let bitratePresets: [Int] = [0, 15000, 30000, 50000, 80000, 120_000, 200_000]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            resolutionPicker
-            refreshPicker
-            bitratePicker
-            hdrPicker
-            pacingPicker
-            codecPicker
-            audioPicker
-            if visual.canReset {
-                HStack {
-                    Spacer(minLength: 0)
-                    Button(visual.resetLabel, action: onReset)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                        .controlSize(.small)
-                }
-            }
-        }
-    }
-
-    private var resolutionPicker: some View {
-        Picker(visual.resolutionLabel, selection: binding(\.resolution)) {
-            Text(visual.autoLabel).tag(StreamResolutionPreset.auto)
-            ForEach(StreamResolutionPreset.allCases.filter { $0 != .auto }, id: \.self) { preset in
-                Text(resolutionDisplayLabel(preset)).tag(preset)
-            }
-        }
-        .pickerStyle(.menu)
-    }
-
-    private var refreshPicker: some View {
-        Picker(visual.refreshLabel, selection: binding(\.refresh)) {
-            Text(visual.autoLabel).tag(StreamRefreshPreset.auto)
-            ForEach(StreamRefreshPreset.allCases.filter { $0 != .auto }, id: \.self) { preset in
-                Text(refreshDisplayLabel(preset)).tag(preset)
-            }
-        }
-        .pickerStyle(.menu)
-    }
-
-    private var bitratePicker: some View {
-        Picker(visual.bitrateLabel, selection: binding(\.maxBitrateKbps)) {
-            ForEach(Self.bitratePresets, id: \.self) { kbps in
-                Text(bitrateLabelText(kbps)).tag(kbps)
-            }
-        }
-        .pickerStyle(.menu)
-    }
-
-    private var hdrPicker: some View {
-        Picker(visual.hdrLabel, selection: binding(\.hdr)) {
-            Text(visual.autoLabel).tag(StreamHdrPreference.auto)
-            Text(visual.offLabel).tag(StreamHdrPreference.off)
-        }
-        .pickerStyle(.menu)
-    }
-
-    private var pacingPicker: some View {
-        Picker(visual.pacingLabel, selection: binding(\.pacingMode)) {
-            Text(visual.pacingLowestLabel).tag(ScreenFramePacingMode.lowestLatency)
-            Text(visual.pacingBalancedLabel).tag(ScreenFramePacingMode.balanced)
-            Text(visual.pacingSmoothLabel).tag(ScreenFramePacingMode.smooth)
-        }
-        .pickerStyle(.menu)
-    }
-
-    private var codecPicker: some View {
-        Picker(visual.codecLabel, selection: binding(\.codec)) {
-            Text(visual.autoLabel).tag(StreamCodecPreference.auto)
-            ForEach(StreamCodecPreference.allCases.filter { $0 != .auto }, id: \.self) { codec in
-                Text(codecDisplayLabel(codec)).tag(codec)
-            }
-        }
-        .pickerStyle(.menu)
-    }
-
-    private var audioPicker: some View {
-        Picker(visual.audioLabel, selection: binding(\.soundFormat)) {
-            Text(visual.autoLabel).tag(StreamSoundFormatPreference.auto)
-            Text(visual.audioStereoLabel).tag(StreamSoundFormatPreference.stereo)
-            Text(visual.audio51Label).tag(StreamSoundFormatPreference.surround51)
-            Text(visual.audio71Label).tag(StreamSoundFormatPreference.surround71)
-        }
-        .pickerStyle(.menu)
-    }
-
-    private func resolutionDisplayLabel(_ preset: StreamResolutionPreset) -> String {
-        switch preset {
-        case .auto: visual.autoLabel
-        case .r4k: "4K"
-        case .r1440p: "1440p"
-        case .r1080p: "1080p"
-        case .r720p: "720p"
-        }
-    }
-
-    private func refreshDisplayLabel(_ preset: StreamRefreshPreset) -> String {
-        preset == .auto ? visual.autoLabel : "\(preset.rawValue) Hz"
-    }
-
-    private func codecDisplayLabel(_ codec: StreamCodecPreference) -> String {
-        switch codec {
-        case .auto: visual.autoLabel
-        case .av1: "AV1"
-        case .hevc: "HEVC"
-        case .h264: "H.264"
-        case .pyrowave: "PyroWave"
-        }
-    }
-
-    private func bitrateLabelText(_ kbps: Int) -> String {
-        if kbps == 0 {
-            return visual.autoLabel
-        }
-        return "\(kbps / 1000) Mbps"
-    }
-
-    private func binding<Value: Equatable>(_ keyPath: WritableKeyPath<StreamQuickSettings, Value>) -> Binding<Value> {
-        Binding(
-            get: { visual.settings[keyPath: keyPath] },
-            set: { nextValue in
-                var updated = visual.settings
-                updated[keyPath: keyPath] = nextValue
-                onChange(updated)
-            }
-        )
-    }
-}
-
 /// Pure view state for the `PcDetailPage` Power & Advanced card (D-98, D-99, D-101).
 struct PcDetailAdvancedState: Equatable {
     let sectionTitle: String
@@ -218,21 +32,30 @@ struct PcDetailAdvancedState: Equatable {
     let cancelLabel: String
 }
 
-/// Quiet `Stream quality` + `Advanced` + `Power` cards for `PcDetailPage`.
+/// Per-PC sparse D-103 `Stream quality` card showing inherited defaults + `Custom` badge.
 struct PcDetailStreamQualityCard: View {
-    let visual: StreamQuickSettingsVisual
-    let onChange: (StreamQuickSettings) -> Void
+    let visual: StreamSettingsOverrideVisual
+    let onChange: (StreamSettingsOverride) -> Void
     let onReset: () -> Void
 
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup(visual.sectionTitle, isExpanded: $expanded) {
-            StreamQuickSettingsForm(visual: visual, onChange: onChange, onReset: onReset)
+        DisclosureGroup(isExpanded: $expanded) {
+            StreamSettingsOverrideForm(visual: visual, onChange: onChange, onReset: onReset)
                 .padding(.top, DishSpace.s4)
+        } label: {
+            HStack(spacing: DishSpace.s3) {
+                Text(visual.sectionTitle)
+                    .dishFont(.heading)
+                    .foregroundColor(DishTheme.onSurface)
+                StreamInheritanceBadge(
+                    text: visual.badgeText,
+                    tone: visual.badgeTone,
+                    fill: visual.badgeFill
+                )
+            }
         }
-        .dishFont(.heading)
-        .foregroundColor(DishTheme.onSurface)
         .padding(DishSpace.s6)
         .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
         .overlay(

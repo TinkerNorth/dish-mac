@@ -20,6 +20,10 @@ final class MoonlightSessionAttempt {
     var wentLive = false
     /// The stop came from the last pad leaving a live session.
     var lastPadLeftLive = false
+    /// Keep the remote game alive across a seamless `/resume` renegotiation (D-103).
+    var preserveAppOnTeardown = false
+    /// Start this attempt directly with `/resume` when reconfiguring a live session (D-103).
+    var preferResume = false
     /// The host's own words on its last refusal.
     var hostMessage = ""
 }
@@ -54,35 +58,7 @@ extension MoonlightConnectionManager {
         converge()
     }
 
-    /// Opens a full RTP video + audio stream on a Moonlight / Sunshine / Apollo /
-    /// Vibepollo / Wolf / Punktfunk host into `frameMailbox` (works with 0..4 controllers).
-    func startScreenStream(
-        hostId: String,
-        appId: String,
-        appName: String,
-        config: MoonlightStreamConfig,
-        frameMailbox: ScreenFrameMailbox
-    ) {
-        userDisconnectedHostIds.remove(hostId)
-        rememberApp(hostId: hostId, appId: appId, appName: appName)
-        activeScreenHostId = hostId
-        pendingScreenConfig = config
-        pendingScreenMailbox = frameMailbox
-        converge()
-    }
-
-    /// Stops the active Moonlight Play Window video + audio stream.
-    func stopScreenStream(hostId: String) {
-        if activeScreenHostId == hostId {
-            activeScreenHostId = nil
-            pendingScreenConfig = nil
-            pendingScreenMailbox = nil
-        }
-        connections[hostId]?.attachMediaSession(nil)
-        converge()
-    }
-
-    private func converge() {
+    func converge() {
         let desired = desired
         serialized { [weak self] in await self?.convergeAll(desired) }
     }
@@ -113,6 +89,11 @@ extension MoonlightConnectionManager {
             _ = conn.releasePad(pad.slotId)
         }
         let wantedCount = hostId == activeScreenHostId ? max(1, wanted.count) : wanted.count
+        if pendingRenegotiateHostId == hostId, hostId == activeScreenHostId {
+            pendingRenegotiateHostId = nil
+            await renegotiateHostStream(conn, host: host, pads: pads)
+            return
+        }
         switch moonlightConverge(phase: conn.phase, wantedPads: wantedCount) {
         case .wait:
             break
@@ -125,6 +106,26 @@ extension MoonlightConnectionManager {
         case .release, .cancel:
             await releaseHost(hostId)
         }
+    }
+
+    private func renegotiateHostStream(_ conn: MoonlightConnection, host: MoonlightHost, pads: [MoonlightPadRequest]) async {
+        let priorAppId = attempts[host.id]?.appId ?? conn.sessionAppId ?? ""
+        let priorAppName = attempts[host.id]?.appName ?? conn.sessionAppName ?? ""
+        if conn.hasSession {
+            attempts[host.id]?.preserveAppOnTeardown = true
+            await run(conn.apply(.stopRequested), on: conn)
+        }
+        placePads(conn, host, pads)
+        let fresh = MoonlightSessionAttempt()
+        fresh.preferResume = !priorAppId.isEmpty
+        if !priorAppId.isEmpty {
+            fresh.appId = priorAppId
+            fresh.appName = priorAppName
+            fresh.rikey = random(Self.rikeyLength)
+            fresh.rikeyId = Self.rikeyId(from: random(4))
+        }
+        attempts[host.id] = fresh
+        await run(conn.apply(.startRequested), on: conn)
     }
 
     /// Every requested pad placed. A held pad asked for as another pad
@@ -204,7 +205,7 @@ extension MoonlightConnectionManager {
         serialized { [weak self] in await self?.quitNow(host) }
     }
 
-    private func quitNow(_ host: MoonlightHost) async {
+    func quitNow(_ host: MoonlightHost) async {
         if let conn = connections[host.id] {
             attempts[host.id]?.launched = false
             for pad in conn.pads {
@@ -303,12 +304,15 @@ extension MoonlightConnectionManager {
                 localAudioPlayMode: false,
                 virtualDisplay: screenCfg.virtualDisplay,
                 scaleFactor: screenCfg.virtualDisplay ? screenCfg.scaleFactor : nil,
-                clientName: Host.current().localizedName
+                clientName: Host.current().localizedName,
+                hdrMode: screenCfg.hdr10,
+                resumeMode: "\(screenCfg.width)x\(screenCfg.height)x\(screenCfg.fps)"
             )
         } else {
             MoonlightLaunchRequest(appId: attempt.appId, rikey: attempt.rikey, rikeyId: attempt.rikeyId)
         }
-        let request = conn.machine.resuming
+        let useResume = conn.machine.resuming || attempt.preferResume
+        let request = useResume
             ? MoonlightUrls.resume(host.endpoint, uniqueId: uniqueId, launch: launch, nonce: nonce())
             : MoonlightUrls.launch(host.endpoint, uniqueId: uniqueId, launch: launch, nonce: nonce())
         let reply = await gateway.getSecure(request, hostId: host.id)
@@ -427,11 +431,12 @@ extension MoonlightConnectionManager {
         attempt.session = nil
         attempt.pinger = nil
         attempt.rtsp = nil
-        let handBack = shouldHandBackApp(
+        let handBack = !attempt.preserveAppOnTeardown && shouldHandBackApp(
             launched: attempt.launched,
             wentLive: attempt.wentLive,
             lastControllerLeft: attempt.lastPadLeftLive
         )
+        attempt.preserveAppOnTeardown = false
         guard handBack else { return }
         attempt.launched = false
         _ = await cancelHostApp(host)

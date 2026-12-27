@@ -260,7 +260,7 @@ func pushedPageTitle(_ page: Page, words: L10n = .app) -> String {
     case .controller: words.controllerDetails
     case .editBinding: words.editBinding
     case .pcDetail: words.pcDetails
-    case .appLibrary: words.allApps
+    case .appLibrary: words.libraryTitle
     case .deadZones: words.deadZonesAndMotion
     case .setup: words.setUpDish
     case .help: words.helpAndFaq

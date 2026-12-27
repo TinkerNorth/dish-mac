@@ -96,6 +96,11 @@ package final class ScreenFrameMailbox: Sendable {
     private let mailbox = Mailbox<ScreenDecodedFrame>()
     private let cursorMailbox = Mailbox<ScreenCursorState>()
     private let wakeBox = WaitFreeBox<WakeHandlerBox>(name: "screen.renderWake")
+    // Lock-free seqlock holding packed ST 2086 + CTA-861.3 mastering metadata (zero locks, zero allocs).
+    private let hdrSeqWord = AtomicWord.allocatePadded(0)
+    private let hdrWord0 = AtomicWord.allocatePadded(0)
+    private let hdrWord1 = AtomicWord.allocatePadded(0)
+    private let hdrWord2 = AtomicWord.allocatePadded(0)
     private let sequenceWord = AtomicWord.allocatePadded(0)
     private let lastRenderUsWord = AtomicWord.allocatePadded(0)
     private let pacingModeWord = AtomicWord.allocatePadded(1)
@@ -108,6 +113,10 @@ package final class ScreenFrameMailbox: Sendable {
     package init() {}
 
     deinit {
+        hdrSeqWord.deallocatePadded()
+        hdrWord0.deallocatePadded()
+        hdrWord1.deallocatePadded()
+        hdrWord2.deallocatePadded()
         sequenceWord.deallocatePadded()
         lastRenderUsWord.deallocatePadded()
         pacingModeWord.deallocatePadded()
@@ -222,12 +231,92 @@ package final class ScreenFrameMailbox: Sendable {
         Int(lastRenderUsWord.load())
     }
 
-    /// Discard any unconsumed pending frame or cursor (e.g. on stream stop).
+    /// Lock-free HDR10 static mastering metadata update (`0x010E` or clear on SDR revert).
+    package func setHdrMetadata(_ metadata: MoonlightHdrMetadata?) {
+        storeHdrMetadata(metadata)
+        markNeedsRedraw()
+    }
+
+    /// Current HDR10 static mastering metadata & generation counter (lock-free, zero-allocation seqlock read).
+    package var currentHdrMetadata: (metadata: MoonlightHdrMetadata?, generation: Int64) {
+        while true {
+            let seqBefore = hdrSeqWord.load()
+            if (seqBefore & 1) != 0 {
+                continue
+            }
+            let isPresent = (seqBefore & 2) != 0
+            let w0 = hdrWord0.load()
+            let w1 = hdrWord1.load()
+            let w2 = hdrWord2.load()
+            let seqAfter = hdrSeqWord.load()
+            if seqBefore == seqAfter {
+                let gen = seqBefore >> 2
+                return isPresent ? (Self.unpackHdr(w0, w1, w2), gen) : (nil, gen)
+            }
+        }
+    }
+
+    /// Discard any unconsumed pending frame, cursor, or HDR metadata (lock-free on `mediaReceive`).
     package func clear() {
         _ = mailbox.take()
         _ = cursorMailbox.take()
+        storeHdrMetadata(nil)
         lastRenderUsWord.store(0)
         redrawRequestedFlag.set(true)
+    }
+
+    private func storeHdrMetadata(_ metadata: MoonlightHdrMetadata?) {
+        while true {
+            let cur = hdrSeqWord.load()
+            if (cur & 1) != 0 {
+                continue
+            }
+            if hdrSeqWord.compareExchange(expected: cur, desired: cur | 1) {
+                let nextGen = (cur >> 2) + 1
+                if let meta = metadata {
+                    hdrWord0.store(Self.pack4(meta.redX, meta.redY, meta.greenX, meta.greenY))
+                    hdrWord1.store(Self.pack4(meta.blueX, meta.blueY, meta.whitePointX, meta.whitePointY))
+                    hdrWord2.store(Self.pack4(
+                        meta.maxDisplayLuminance,
+                        meta.minDisplayLuminance,
+                        meta.maxContentLightLevel,
+                        meta.maxFrameAverageLightLevel
+                    ))
+                    hdrSeqWord.store((nextGen << 2) | 2)
+                } else {
+                    hdrWord0.store(0)
+                    hdrWord1.store(0)
+                    hdrWord2.store(0)
+                    hdrSeqWord.store(nextGen << 2)
+                }
+                return
+            }
+        }
+    }
+
+    private static func pack4(_ f0: UInt16, _ f1: UInt16, _ f2: UInt16, _ f3: UInt16) -> Int64 {
+        let bits = (UInt64(f0) << 48) | (UInt64(f1) << 32) | (UInt64(f2) << 16) | UInt64(f3)
+        return Int64(bitPattern: bits)
+    }
+
+    private static func unpackHdr(_ w0: Int64, _ w1: Int64, _ w2: Int64) -> MoonlightHdrMetadata {
+        let u0 = UInt64(bitPattern: w0)
+        let u1 = UInt64(bitPattern: w1)
+        let u2 = UInt64(bitPattern: w2)
+        return MoonlightHdrMetadata(
+            redX: UInt16((u0 >> 48) & 0xFFFF),
+            redY: UInt16((u0 >> 32) & 0xFFFF),
+            greenX: UInt16((u0 >> 16) & 0xFFFF),
+            greenY: UInt16(u0 & 0xFFFF),
+            blueX: UInt16((u1 >> 48) & 0xFFFF),
+            blueY: UInt16((u1 >> 32) & 0xFFFF),
+            whitePointX: UInt16((u1 >> 16) & 0xFFFF),
+            whitePointY: UInt16(u1 & 0xFFFF),
+            maxDisplayLuminance: UInt16((u2 >> 48) & 0xFFFF),
+            minDisplayLuminance: UInt16((u2 >> 32) & 0xFFFF),
+            maxContentLightLevel: UInt16((u2 >> 16) & 0xFFFF),
+            maxFrameAverageLightLevel: UInt16(u2 & 0xFFFF)
+        )
     }
 
     private func triggerWake() {

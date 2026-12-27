@@ -50,9 +50,10 @@ struct PlaySwitchAppItem: Equatable, Identifiable {
     let isAllApps: Bool
 }
 
-/// Pure view model for the D-96/D-99/D-101 video-player Play window & command overlay.
+/// Pure view model for the D-96/D-99/D-101/D-103 video-player Play window & command overlay.
 struct PlayWindowState: Equatable {
     let connectionId: String?
+    let appId: String?
     let windowTitle: String
     let overlayTitle: String
     let topBarSoundBadge: PlayTopBarSoundBadge?
@@ -90,6 +91,8 @@ struct PlayWindowState: Equatable {
     let clipboardSyncEnabled: Bool
     var quickSettingsTitle = ""
     let quickSettings: StreamQuickSettingsVisual
+    var savedForGameToast = ""
+    var savedForPcToast = ""
     let switchApps: [PlaySwitchAppItem]
     let isMoonlight: Bool
     let congestionHint: String?
@@ -133,6 +136,7 @@ private func assemblePlayWindowState(
     let fsIcon = dynamic.isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
     var state = PlayWindowState(
         connectionId: facts.connectionId,
+        appId: facts.appId,
         windowTitle: dynamic.windowTitle,
         overlayTitle: dynamic.windowTitle,
         topBarSoundBadge: playTopBarSoundBadge(facts, words: words),
@@ -160,7 +164,7 @@ private func assemblePlayWindowState(
         pointerLockTitle: dynamic.pointerLocked ? words.releasePointerAction : words.captureInputAction,
         pointerLockedHint: dynamic.pointerLocked ? words.pointerCapturedHint : nil,
         clipboardSyncEnabled: facts.clipboardSyncEnabled,
-        quickSettings: streamQuickSettingsVisual(facts.quickSettings, words: words),
+        quickSettings: livePlayQuickSettingsVisual(facts, words: words),
         switchApps: buildSwitchAppItems(facts, words: words),
         isMoonlight: facts.isMoonlight,
         congestionHint: congested ? words.congestionDetectedHint : nil,
@@ -168,6 +172,18 @@ private func assemblePlayWindowState(
     )
     applyPlayOverlayLabels(&state, words: words)
     return state
+}
+
+private func livePlayQuickSettingsVisual(_ facts: PlayWindowFacts, words: L10n) -> StreamQuickSettingsVisual {
+    streamQuickSettingsVisual(
+        facts.quickSettings,
+        displayMetrics: facts.displayMetrics,
+        gate: facts.hostCapabilities,
+        liveHelperCode: facts.liveReconfigureHelperNote,
+        isLiveSession: true,
+        canSaveForGame: !facts.isDesktop && facts.appId != nil,
+        words: words
+    )
 }
 
 private func applyPlayOverlayLabels(_ state: inout PlayWindowState, words: L10n) {
@@ -180,6 +196,8 @@ private func applyPlayOverlayLabels(_ state: inout PlayWindowState, words: L10n)
     state.sendClipboardTitle = words.sendClipboard
     state.clipboardSyncLabel = words.clipboardSyncLabel
     state.quickSettingsTitle = words.quickSettings
+    state.savedForGameToast = words.savedForThisGameToast
+    state.savedForPcToast = words.savedForThisPcToast
 }
 
 /// D-96 top-bar sound badge: shown whenever sound is muted (`Sound off`) or playing elsewhere.
@@ -233,7 +251,8 @@ private func playWindowBannerDecision(_ facts: PlayWindowFacts) -> PlayPillStatu
         stillRunningAppName: facts.stillRunningAppName,
         soundOff: facts.soundOffBannerActive,
         couldntPlaySound: facts.couldntPlaySound,
-        hasFirstPicture: facts.hasFirstPicture
+        hasFirstPicture: facts.hasFirstPicture,
+        liveReconfigureState: facts.liveReconfigureState
     )
 }
 
@@ -328,6 +347,10 @@ private func mapStatusBanner(_ status: PlayPillStatus, canForceClose: Bool, word
         nil
     case .starting:
         plainBanner(words.startingEllipsis, tone: DishTheme.muted, mark: .spinner)
+    case .applying:
+        plainBanner(words.applyingEllipsis, tone: DishTheme.muted, mark: .spinner)
+    case .switching:
+        plainBanner(words.switchingEllipsis, tone: DishTheme.muted, mark: .spinner)
     case .stoppedResponding:
         plainBanner(words.stoppedResponding, tone: DishTheme.warning, mark: .triangle(DishTheme.warning))
     case .screenNotAvailable:

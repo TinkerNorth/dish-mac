@@ -21,6 +21,7 @@ struct AppPreferenceStores {
     let remaps: JoystickRemapStore
     let controllerDb: ControllerDbPreferenceStore
     let playTelemetry: PlayTelemetryPreferenceStore
+    let globalStream: GlobalStreamSettingsStore
 
     @MainActor
     init(defaults: UserDefaults) {
@@ -38,5 +39,6 @@ struct AppPreferenceStores {
         remaps = JoystickRemapStore(defaults: defaults)
         controllerDb = ControllerDbPreferenceStore(defaults: defaults)
         playTelemetry = PlayTelemetryPreferenceStore(defaults: defaults)
+        globalStream = GlobalStreamSettingsStore(defaults: defaults)
     }
 }

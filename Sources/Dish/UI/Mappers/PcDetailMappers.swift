@@ -19,7 +19,10 @@ struct PcDetailInputs {
     let openPairing: OpenPairing?
     let wakingConnectionIds: Set<String>
     let wakeFailedConnectionIds: Set<String>
-    let quickSettings: StreamQuickSettings
+    let globalStreamSettings: StreamQuickSettings
+    let pcStreamOverride: StreamSettingsOverride
+    let hostCapabilities: StreamHostCapabilityGate
+    let displayMetrics: ScreenDisplayMetrics
     let clipboardSyncEnabled: Bool
     let swapCommandControl: Bool
 
@@ -35,7 +38,10 @@ struct PcDetailInputs {
         openPairing: OpenPairing? = nil,
         wakingConnectionIds: Set<String> = [],
         wakeFailedConnectionIds: Set<String> = [],
-        quickSettings: StreamQuickSettings = StreamQuickSettings(),
+        globalStreamSettings: StreamQuickSettings = StreamQuickSettings(),
+        pcStreamOverride: StreamSettingsOverride = StreamSettingsOverride(),
+        hostCapabilities: StreamHostCapabilityGate = .unrestricted,
+        displayMetrics: ScreenDisplayMetrics = ScreenDisplayMetrics(),
         clipboardSyncEnabled: Bool = false,
         swapCommandControl: Bool = false
     ) {
@@ -50,7 +56,10 @@ struct PcDetailInputs {
         self.openPairing = openPairing
         self.wakingConnectionIds = wakingConnectionIds
         self.wakeFailedConnectionIds = wakeFailedConnectionIds
-        self.quickSettings = quickSettings
+        self.globalStreamSettings = globalStreamSettings
+        self.pcStreamOverride = pcStreamOverride
+        self.hostCapabilities = hostCapabilities
+        self.displayMetrics = displayMetrics
         self.clipboardSyncEnabled = clipboardSyncEnabled
         self.swapCommandControl = swapCommandControl
     }
@@ -141,7 +150,7 @@ struct PcDetailLoadedState: Equatable {
     var forgetLabel = ""
     let forgetConfirm: ForgetPcConfirmation
     let commandSpec: PcCardCommandSpec
-    let streamQuality: StreamQuickSettingsVisual?
+    let streamQuality: StreamSettingsOverrideVisual?
     let advanced: PcDetailAdvancedState?
 }
 
@@ -212,11 +221,22 @@ private func buildPcDetailLoadedState(
         isPaired: card.commandSpec.isPaired,
         forgetConfirm: pcDetailForgetConfirmation(summary: summary, card: card, screenSnapshot: snap, words: words),
         commandSpec: card.commandSpec,
-        streamQuality: showDetail ? streamQuickSettingsVisual(inputs.quickSettings, words: words) : nil,
+        streamQuality: showDetail ? pcDetailStreamQualityVisual(inputs, words: words) : nil,
         advanced: showDetail ? pcDetailAdvancedState(summary: summary, name: card.name, inputs: inputs, words: words) : nil
     )
     applyPcDetailStaticLabels(&state, words: words)
     return state
+}
+
+private func pcDetailStreamQualityVisual(_ inputs: PcDetailInputs, words: L10n) -> StreamSettingsOverrideVisual {
+    streamSettingsOverrideVisual(
+        override: inputs.pcStreamOverride,
+        parent: inputs.globalStreamSettings,
+        displayMetrics: inputs.displayMetrics,
+        gate: inputs.hostCapabilities,
+        sectionTitle: words.streamQualitySection,
+        words: words
+    )
 }
 
 private func applyPcDetailStaticLabels(_ state: inout PcDetailLoadedState, words: L10n) {

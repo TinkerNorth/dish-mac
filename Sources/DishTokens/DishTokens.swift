@@ -113,6 +113,11 @@ public enum DishColor {
     )
     public static let sessionPillText = Color(dishDark: DishHexColor(0xE6ECFF), light: DishHexColor(0x0C1430))
     public static let micChipLive = Color(dishDark: DishHexColor(0xFF6B5C), light: DishHexColor(0x9C271B))
+    public static let artScrim = Color(
+        dishDark: DishHexColor(0x060818, alpha: 0.8),
+        light: DishHexColor(0x060818, alpha: 0.8)
+    )
+    public static let artOnScrim = Color(dishDark: DishHexColor(0xE6ECFF), light: DishHexColor(0xE6ECFF))
 }
 
 /// Dish's own text-size setting on the Mac (D-25), where macOS provides no Dynamic Type.
@@ -303,6 +308,8 @@ public enum DishLayout {
     public static let tvSafeYAndroid: CGFloat = 27
     public static let tvDrawerWidth: CGFloat = 380
     public static let handheldDrawerWidth: CGFloat = 340
+    public static let desktopInspectorWidth: CGFloat = 340
+    public static let posterCardMinWidth: CGFloat = 156
 }
 
 /// A shadow (D-39): its colour follows the appearance; x, y and blur in points. SwiftUI's

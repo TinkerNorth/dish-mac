@@ -79,20 +79,23 @@ extension MoonlightConnectionManager {
         return MoonlightXml.appList(reply.body)
     }
 
-    /// Fetches and caches `/appasset?appid=<id>` PNG/JPEG box art bytes over mutual TLS.
-    func fetchAppAsset(_ host: MoonlightHost, appId: String) async -> Data? {
-        let key = "\(host.id)::\(appId)"
-        if let cached = appArtCache[key] {
-            return cached
-        }
+    /// Fetches raw binary `/appasset?appid=<id>&AssetType=2&AssetIdx=0` PNG/JPEG/WebP bytes over mutual TLS.
+    func fetchAppAsset(_ host: MoonlightHost, appId: String) async -> AppArtFetchResult {
         let reply = await gateway.getSecure(
             MoonlightUrls.appAsset(host.endpoint, uniqueId: uniqueId, appId: appId, nonce: nonce()),
             hostId: host.id
         )
-        guard reply.ok, !reply.body.isEmpty else { return nil }
-        let data = Data(reply.body.utf8)
-        appArtCache[key] = data
-        return data
+        if reply.status == 304 {
+            return .notModified
+        }
+        guard reply.ok,
+              !reply.rawBody.isEmpty,
+              reply.rawBody.count <= AppArtValidation.maxBytes,
+              AppArtValidation.hasRecognizedImageMagic(reply.rawBody) else
+        {
+            return .unavailable
+        }
+        return .image(reply.rawBody, etag: reply.etag)
     }
 
     /// Whether the host answers a paired client over mutual TLS right now.

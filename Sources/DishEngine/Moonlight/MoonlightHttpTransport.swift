@@ -14,11 +14,34 @@ import Foundation
 import Network
 import Security
 
-struct MoonlightHttpReply: Equatable {
+struct MoonlightHttpReply: Equatable, Sendable {
     var status: Int
-    var body: String
+    /// Raw binary response bytes (preserves PNG/JPEG/WebP `/appasset` payloads without UTF-8 corruption).
+    var rawBody: Data
+    /// Lowercased response headers (e.g., `etag`, `content-type`).
+    var headers: [String: String]
 
-    static let unreachable = MoonlightHttpReply(status: 0, body: "")
+    var body: String {
+        String(bytes: rawBody, encoding: .utf8) ?? ""
+    }
+
+    var etag: String? {
+        headers["etag"]
+    }
+
+    init(status: Int, body: String, headers: [String: String] = [:]) {
+        self.status = status
+        rawBody = Data(body.utf8)
+        self.headers = headers
+    }
+
+    init(status: Int, rawBody: Data, headers: [String: String] = [:]) {
+        self.status = status
+        self.rawBody = rawBody
+        self.headers = headers
+    }
+
+    static let unreachable = MoonlightHttpReply(status: 0, rawBody: Data())
 
     var unreachable: Bool {
         status == 0
@@ -26,6 +49,10 @@ struct MoonlightHttpReply: Equatable {
 
     var ok: Bool {
         (200 ... 299).contains(status)
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.status == rhs.status && lhs.rawBody == rhs.rawBody
     }
 }
 
@@ -175,7 +202,7 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
         guard let head else { return nil }
         let framed = MoonlightHttpFraming.body(MoonlightHttpFraming.framing(head), from: buffer.dropFirst(head.bodyStart), closed: closed)
         guard framed.complete else { return nil }
-        return MoonlightHttpReply(status: head.status, body: String(bytes: framed.body, encoding: .utf8) ?? "")
+        return MoonlightHttpReply(status: head.status, rawBody: framed.body, headers: head.headers)
     }
 
     private func complete(_ reply: MoonlightHttpReply) {

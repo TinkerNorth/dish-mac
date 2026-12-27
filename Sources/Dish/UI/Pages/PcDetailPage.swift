@@ -36,7 +36,10 @@ struct PcDetailPage: View {
                 openPairing: model.openPairing,
                 wakingConnectionIds: model.wakingConnectionIds,
                 wakeFailedConnectionIds: model.wakeFailedConnectionIds,
-                quickSettings: model.quickSettings(for: connectionId),
+                globalStreamSettings: model.preferenceFacts.globalStreamSettings,
+                pcStreamOverride: model.pcStreamOverride(for: connectionId),
+                hostCapabilities: model.hostCapabilityGate(for: connectionId),
+                displayMetrics: model.displayMetrics,
                 clipboardSyncEnabled: model.clipboardSyncEnabled(for: connectionId),
                 swapCommandControl: model.swapCommandControl(for: connectionId)
             ),
@@ -139,8 +142,8 @@ struct PcDetailPage: View {
         if let quality = detail.streamQuality {
             PcDetailStreamQualityCard(
                 visual: quality,
-                onChange: { model.updateQuickSettings($0, for: detail.id) },
-                onReset: { model.resetQuickSettings(for: detail.id) }
+                onChange: { model.setPcStreamOverride($0, for: detail.id) },
+                onReset: { model.resetPcStreamOverride(for: detail.id) }
             )
         }
         if let advanced = detail.advanced {

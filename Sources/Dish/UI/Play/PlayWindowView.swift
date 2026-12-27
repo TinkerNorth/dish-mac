@@ -14,6 +14,7 @@ import SwiftUI
 struct PlayWindowView: View {
 
     @Environment(AppModel.self) var model
+    @Environment(DishNotificationCenter.self) var notifications
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let controller: PlayWindowController
     var onOpenAppLibrary: (String) -> Void = { _ in }
@@ -72,7 +73,8 @@ struct PlayWindowView: View {
                 onPointerRel: { dx, dy in model.sendPlayPointerRel(dx: dx, dy: dy) },
                 onMouseButton: { btn, down in model.sendPlayMouseButton(button: btn, down: down) },
                 onScroll: { vertical, horizontal in model.sendPlayScroll(vertical: vertical, horizontal: horizontal) },
-                onTopEdgeSummon: { controller.summonOverlay() }
+                onTopEdgeSummon: { controller.summonOverlay() },
+                onDisplayMetricsChanged: { model.updateDisplayMetrics($0) }
             )
             .ignoresSafeArea()
 
@@ -194,14 +196,16 @@ struct PlayWindowView: View {
             },
             onChangeQuickSettings: { next in
                 if let cid = current.connectionId {
-                    model.updateQuickSettings(next, for: cid)
+                    model.applyLiveStreamSettings(next, for: cid)
                 }
             },
             onResetQuickSettings: {
                 if let cid = current.connectionId {
-                    model.resetQuickSettings(for: cid)
+                    model.resetLiveStreamSettings(for: cid, appId: current.appId)
                 }
             },
+            onSaveForGame: { saveLiveForGame(current) },
+            onSaveForPc: { saveLiveForPc(current) },
             onSwitchApp: { item in handleSwitchApp(item, current: current) },
             onLowerBitrate: { lowerBitrate(current) },
             onHoverChange: { controller.setHoveringOverlay($0) }
@@ -236,7 +240,19 @@ struct PlayWindowView: View {
         guard let cid = current.connectionId else { return }
         var next = current.quickSettings.settings
         next.maxBitrateKbps = 15000
-        model.updateQuickSettings(next, for: cid)
+        model.applyLiveStreamSettings(next, for: cid)
+    }
+
+    private func saveLiveForGame(_ current: PlayWindowState) {
+        guard let cid = current.connectionId, let appId = current.appId else { return }
+        model.saveLiveSettingsForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings)
+        notifications.info(title: current.savedForGameToast, key: "play.saveGameSettings")
+    }
+
+    private func saveLiveForPc(_ current: PlayWindowState) {
+        guard let cid = current.connectionId else { return }
+        model.saveLiveSettingsForPc(connectionId: cid, settings: current.quickSettings.settings)
+        notifications.info(title: current.savedForPcToast, key: "play.savePcSettings")
     }
 
     private func handleSoundAction(_ current: PlayWindowState) {

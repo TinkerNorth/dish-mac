@@ -57,6 +57,10 @@ public struct MoonlightLaunchRequest: Equatable, Sendable {
     public var virtualDisplay: Bool
     public var scaleFactor: Int?
     public var clientName: String?
+    /// Optional explicit HDR10 flag (`hdrMode=1|0`) sent on `/launch` and `/resume` (D-103).
+    public var hdrMode: Bool?
+    /// Optional explicit mode (`WxHxFPS`) sent on `/resume` for live mid-stream renegotiation (D-103).
+    public var resumeMode: String?
 
     public init(
         appId: String,
@@ -67,7 +71,9 @@ public struct MoonlightLaunchRequest: Equatable, Sendable {
         localAudioPlayMode: Bool = true,
         virtualDisplay: Bool = false,
         scaleFactor: Int? = nil,
-        clientName: String? = nil
+        clientName: String? = nil,
+        hdrMode: Bool? = nil,
+        resumeMode: String? = nil
     ) {
         self.appId = appId
         self.rikey = rikey
@@ -78,6 +84,8 @@ public struct MoonlightLaunchRequest: Equatable, Sendable {
         self.virtualDisplay = virtualDisplay
         self.scaleFactor = scaleFactor
         self.clientName = clientName
+        self.hdrMode = hdrMode
+        self.resumeMode = resumeMode
     }
 }
 
@@ -159,6 +167,9 @@ public enum MoonlightUrls {
         if launch.virtualDisplay {
             params.append(("virtualDisplay", "1"))
         }
+        if let hdrMode = launch.hdrMode {
+            params.append(("hdrMode", hdrMode ? "1" : "0"))
+        }
         if let scale = launch.scaleFactor {
             params.append(("scaleFactor", String(scale)))
         }
@@ -168,7 +179,7 @@ public enum MoonlightUrls {
         return request(endpoint, tls: true, path: "/launch", params: params, uniqueId: uniqueId, nonce: nonce)
     }
 
-    /// Joining the session the host already runs for this client.
+    /// Joining the session the host already runs for this client (or live mode/HDR renegotiation).
     public static func resume(
         _ endpoint: MoonlightEndpoint,
         uniqueId: String,
@@ -180,6 +191,12 @@ public enum MoonlightUrls {
             ("rikeyid", String(launch.rikeyId)),
             ("surroundAudioInfo", launch.surroundAudioInfo)
         ]
+        if let resumeMode = launch.resumeMode, !resumeMode.isEmpty {
+            params.append(("mode", resumeMode))
+        }
+        if let hdrMode = launch.hdrMode {
+            params.append(("hdrMode", hdrMode ? "1" : "0"))
+        }
         if launch.virtualDisplay {
             params.append(("virtualDisplay", "1"))
         }

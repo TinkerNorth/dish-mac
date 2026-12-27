@@ -64,7 +64,13 @@ private func moonlightPlayTiles(
 ) -> [PlayAppTileVisual] {
     let screenApps = apps.map { app -> ScreenApp in
         let isDesktop = app.title.localizedCaseInsensitiveContains("desktop")
-        return ScreenApp(id: app.id, kind: isDesktop ? .desktop : .game, name: app.title, hasArt: true)
+        return ScreenApp(
+            id: app.id,
+            kind: isDesktop ? .desktop : .game,
+            name: app.title,
+            hasArt: true,
+            hdrSupported: app.hdrSupported
+        )
     }
     let tilesEnabled = !isWaking && (summary.live != .saved || summary.macAddress != nil)
     return buildPlayAppTiles(

@@ -26,13 +26,27 @@ extension ScreenMediaSession {
         if let strategy = config.captureStrategy {
             storeCaptureStrategy(strategy)
         }
-        reconcileAudioTrackOnLoop(enabled: config.audioEnabled)
+        reconcileAudioTrackOnLoop(enabled: config.audioEnabled, channels: config.audioChannels)
         reconcileVideoTrackOnLoop(spec: config.video)
     }
 
-    private func reconcileAudioTrackOnLoop(enabled: Bool) {
-        guard enabled != audioActiveOnLoop else { return }
+    private func reconcileAudioTrackOnLoop(enabled: Bool, channels: Int) {
+        let normalizedChannels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
+        if enabled == audioActiveOnLoop {
+            guard enabled, normalizedChannels != audioChannelsOnLoop else { return }
+            audioChannelsOnLoop = normalizedChannels
+            audioPlayer?.stopAsync()
+            let replacement = makeAudioPlayer(channels: normalizedChannels)
+            audioPlayer = replacement
+            replacement.startAsync(onOutputLost: callbacks.onAudioOutputLost)
+            return
+        }
         if enabled {
+            if normalizedChannels != audioChannelsOnLoop {
+                audioChannelsOnLoop = normalizedChannels
+                audioPlayer?.stopAsync()
+                audioPlayer = nil
+            }
             let player = audioPlayer ?? makeAudioPlayer(channels: audioChannelsOnLoop)
             audioPlayer = player
             audioActiveOnLoop = true

@@ -4,7 +4,44 @@
 import DishCore
 import Foundation
 
-/// Protocol-6 `/api/screen*` routes on `HTTPClient`.
+/// Authenticated artwork fetch result supporting `If-None-Match` / `304 Not Modified` (D-104).
+package enum AppArtFetchResult: Equatable, Sendable {
+    case image(Data, etag: String?)
+    case notModified
+    case unavailable
+}
+
+/// D-104 magic-byte & 4 MiB safety checks for authenticated LAN artwork payloads.
+package enum AppArtValidation {
+    package static let maxBytes = 4 * 1024 * 1024
+
+    /// Verifies PNG (`89 50 4E 47`), JPEG (`FF D8 FF`), or WebP (`RIFF....WEBP`) magic bytes.
+    package static func hasRecognizedImageMagic(_ data: Data) -> Bool {
+        guard data.count >= 4 else { return false }
+        let b0 = data[data.startIndex]
+        let b1 = data[data.index(data.startIndex, offsetBy: 1)]
+        let b2 = data[data.index(data.startIndex, offsetBy: 2)]
+        let b3 = data[data.index(data.startIndex, offsetBy: 3)]
+        if b0 == 0x89, b1 == 0x50, b2 == 0x4E, b3 == 0x47 {
+            return true
+        }
+        if b0 == 0xFF, b1 == 0xD8, b2 == 0xFF {
+            return true
+        }
+        if data.count >= 12,
+           b0 == 0x52, b1 == 0x49, b2 == 0x46, b3 == 0x46,
+           data[data.index(data.startIndex, offsetBy: 8)] == 0x57,
+           data[data.index(data.startIndex, offsetBy: 9)] == 0x45,
+           data[data.index(data.startIndex, offsetBy: 10)] == 0x42,
+           data[data.index(data.startIndex, offsetBy: 11)] == 0x50
+        {
+            return true
+        }
+        return false
+    }
+}
+
+/// Protocol-6 / 7 `/api/screen*` routes on `HTTPClient`.
 extension HTTPClient {
 
     /// `GET /api/screen` — authoritative screen, app, sound and stream state.
@@ -105,14 +142,15 @@ extension HTTPClient {
         )
     }
 
-    /// `GET /api/screen/library` — full catalog (Desktop, Steam, Playnite, Epic, GOG, custom) for `All apps` (Protocol 7).
+    /// `GET /api/screen/library` — full catalog (Desktop, Steam, Playnite, Epic, GOG, custom) for `All apps` (Protocol 7 / D-104).
     func getScreenLibrary(
         ip: String,
         port: Int,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
-    ) async -> ScreenLibraryResponse? {
+        acceptLanguage: String = HTTPClient.preferredAcceptLanguage(),
+        ifNoneMatch: String? = nil
+    ) async -> (response: ScreenLibraryResponse?, etag: String?, notModified: Bool) {
         let raw = await perform(
             path: "/api/screen/library",
             ip: ip,
@@ -121,32 +159,48 @@ extension HTTPClient {
             body: nil,
             deviceId: deviceId,
             hmacProof: hmacProof,
-            acceptLanguage: acceptLanguage
+            acceptLanguage: acceptLanguage,
+            ifNoneMatch: ifNoneMatch
         )
-        guard raw.status == 200 else { return nil }
-        return decode(ScreenLibraryResponse.self, from: raw)
+        if raw.status == 304 {
+            return (nil, raw.etag ?? ifNoneMatch, true)
+        }
+        guard raw.status == 200 else { return (nil, nil, false) }
+        return (decode(ScreenLibraryResponse.self, from: raw), raw.etag, false)
     }
 
-    /// `GET /api/screen/apps/{id}/art` — box art PNG/WebP bytes (Protocol 7).
+    /// `GET /api/screen/apps/{id}/art?variant=cover|hero|logo|icon` — offline box art with `If-None-Match` (D-104).
     func getScreenAppArt(
         ip: String,
         port: Int,
         appId: String,
+        variant: ScreenAppArtVariant = .cover,
+        ifNoneMatch: String? = nil,
         deviceId: String,
         hmacProof: String
-    ) async -> Data? {
+    ) async -> AppArtFetchResult {
         let encodedId = appId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? appId
         let raw = await perform(
-            path: "/api/screen/apps/\(encodedId)/art",
+            path: "/api/screen/apps/\(encodedId)/art?variant=\(variant.rawValue)",
             ip: ip,
             port: port,
             method: "GET",
             body: nil,
             deviceId: deviceId,
-            hmacProof: hmacProof
+            hmacProof: hmacProof,
+            ifNoneMatch: ifNoneMatch
         )
-        guard raw.status == 200, !raw.body.isEmpty else { return nil }
-        return raw.body
+        if raw.status == 304 {
+            return .notModified
+        }
+        guard raw.status == 200,
+              !raw.body.isEmpty,
+              raw.body.count <= AppArtValidation.maxBytes,
+              AppArtValidation.hasRecognizedImageMagic(raw.body) else
+        {
+            return .unavailable
+        }
+        return .image(raw.body, etag: raw.etag)
     }
 
     /// `POST /api/host/sleep` — suspend the PC when `power.sleepAllowed == true` (Protocol 7 / D-101).

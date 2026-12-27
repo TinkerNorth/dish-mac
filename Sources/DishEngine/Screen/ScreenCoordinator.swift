@@ -81,6 +81,10 @@ package struct PlayWindowFacts: Equatable, Sendable {
     package var isMoonlight: Bool
     package var switchableApps: [ScreenApp]
     package var quickSettings: StreamQuickSettings
+    package var liveReconfigureState: StreamLiveReconfigureState
+    package var liveReconfigureHelperNote: String?
+    package var hostCapabilities: StreamHostCapabilityGate
+    package var displayMetrics: ScreenDisplayMetrics
     package var clipboardSyncEnabled: Bool
     package var swapCommandControl: Bool
 
@@ -108,6 +112,10 @@ package struct PlayWindowFacts: Equatable, Sendable {
         isMoonlight: Bool = false,
         switchableApps: [ScreenApp] = [],
         quickSettings: StreamQuickSettings = StreamQuickSettings(),
+        liveReconfigureState: StreamLiveReconfigureState = .idle,
+        liveReconfigureHelperNote: String? = nil,
+        hostCapabilities: StreamHostCapabilityGate = .unrestricted,
+        displayMetrics: ScreenDisplayMetrics = ScreenDisplayMetrics(),
         clipboardSyncEnabled: Bool = false,
         swapCommandControl: Bool = false
     ) {
@@ -134,6 +142,10 @@ package struct PlayWindowFacts: Equatable, Sendable {
         self.isMoonlight = isMoonlight
         self.switchableApps = switchableApps
         self.quickSettings = quickSettings
+        self.liveReconfigureState = liveReconfigureState
+        self.liveReconfigureHelperNote = liveReconfigureHelperNote
+        self.hostCapabilities = hostCapabilities
+        self.displayMetrics = displayMetrics
         self.clipboardSyncEnabled = clipboardSyncEnabled
         self.swapCommandControl = swapCommandControl
     }
@@ -246,8 +258,15 @@ package final class ScreenCoordinator {
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
     @ObservationIgnored var onClosePlayWindow: (() -> Void)?
     @ObservationIgnored var onMoonlightStopRequested: ((String) -> Void)?
+    @ObservationIgnored var onMoonlightReconfigureRequested: ((String, StreamQuickSettings) async -> Bool)?
+    @ObservationIgnored var globalStreamSettingsProvider: () -> StreamQuickSettings = { StreamQuickSettings() }
+    @ObservationIgnored var hostCapabilityGateProvider: (String) -> StreamHostCapabilityGate = { _ in .unrestricted }
     @ObservationIgnored var onRemoteClipboardReceived: ((String, String) -> Void)?
     @ObservationIgnored private var clipboardAssemblers: [String: ClipboardChunkAssembler] = [:]
+    /// Transient `This session` live settings edited from the Play overlay (D-103).
+    @ObservationIgnored var liveSessionQuickSettings: StreamQuickSettings?
+    @ObservationIgnored var liveReconfigureState: StreamLiveReconfigureState = .idle
+    @ObservationIgnored var liveReconfigureHelperNote: String?
     /// Test/instrumentation hook invoked when a new `ScreenMediaSession` is created.
     @ObservationIgnored var onSessionCreated: ((String, UInt32) -> Void)?
 

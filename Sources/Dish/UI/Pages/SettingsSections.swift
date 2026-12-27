@@ -58,6 +58,29 @@ struct AppearanceSection: View {
     }
 }
 
+/// Global Streaming defaults section (D-103): Auto (Max display) by default.
+struct StreamingSection: View {
+    @Environment(AppModel.self) var model
+    let state: SettingsPageState
+    private let words = L10n.app
+
+    var body: some View {
+        SettingsSection(title: words.streamingSection) {
+            VStack(alignment: .leading, spacing: DishSpace.s4) {
+                Text(state.streaming.sectionTitle)
+                    .dishFont(.heading)
+                    .foregroundColor(DishTheme.onSurface)
+                StreamQuickSettingsForm(
+                    visual: state.streaming,
+                    onChange: { model.setGlobalStreamSettings($0) },
+                    onReset: { model.resetGlobalStreamSettings() }
+                )
+            }
+            .settingsCard()
+        }
+    }
+}
+
 /// Section 3: Forwarded features — all 4 canonical D-4 switches (Motion, Rumble, Touchpad, Light bar).
 struct ForwardedFeaturesSection: View {
     @Environment(AppModel.self) var model

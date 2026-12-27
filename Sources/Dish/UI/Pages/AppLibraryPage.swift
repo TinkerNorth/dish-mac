@@ -1,79 +1,194 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import AppKit
+import DishCore
 import DishEngine
 import DishTokens
 import SwiftUI
 
-/// Pushed full-page App Library grid with cached box art & deterministic glyph fallback (zero `.sheet(`).
+/// Rich offline Game Library page (D-104) with 16:9 pinned launchers, adaptive
+/// 2:3 portrait game posters inside `RovingCardGrid`, per-tile off-main artwork,
+/// search + filter chips + deterministic sort, and non-sheet 340 px trailing
+/// `.inspector(isPresented:)` panel for metadata & D-103 per-game settings.
 struct AppLibraryPage: View {
 
     @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
     let connectionId: String
 
     @State private var searchQuery = ""
+    @State private var selectedFilter: AppLibraryFilter = .all
+    @State private var selectedSort: AppLibrarySort = .defaultOrder
+    @State private var inspectedAppId: String?
+    @State private var focusedAppId: String?
+    @State private var pendingClose: PcDetailCloseAppConfirmation?
+
     private let words = L10n.app
 
     private var state: AppLibraryPageState {
         appLibraryPageState(
-            connectionId: connectionId,
-            connections: model.connections,
-            libraryAppsByPc: model.playLibraryApps,
-            snapshots: model.screenSnapshots,
-            moonlightAppsByPc: model.connectionsFacts.moonlight.apps,
-            searchQuery: searchQuery,
+            AppLibraryInputs(
+                connectionId: connectionId,
+                connections: model.connections,
+                libraryAppsByPc: model.playLibraryApps,
+                snapshots: model.screenSnapshots,
+                moonlightAppsByPc: model.connectionsFacts.moonlight.apps,
+                searchQuery: searchQuery,
+                selectedFilter: selectedFilter,
+                selectedSort: selectedSort,
+                inspectedAppId: inspectedAppId,
+                scanningConnectionIds: model.libraryScanningConnectionIds,
+                globalStreamSettings: model.preferenceFacts.globalStreamSettings,
+                pcStreamOverride: model.pcStreamOverride(for: connectionId),
+                appStreamOverrides: model.appStreamOverrides(for: connectionId),
+                hostCapabilities: model.hostCapabilityGate(for: connectionId),
+                displayMetrics: model.displayMetrics,
+                locale: locale
+            ),
             words: words
         )
     }
 
-    var body: some View {
-        AppLibraryPageContent(
-            connectionId: connectionId,
-            state: state,
-            searchQuery: $searchQuery,
-            artCache: model.playAppArt,
-            onPlay: { model.playApp(connectionId: connectionId, appId: $0) },
-            onLoadArt: { model.loadAppArt(connectionId: connectionId, appId: $0) }
+    private var inspectorPresented: Binding<Bool> {
+        Binding(
+            get: { inspectedAppId != nil },
+            set: { presented in
+                if !presented {
+                    inspectedAppId = nil
+                }
+            }
         )
+    }
+
+    private var closeDialogPresented: Binding<Bool> {
+        Binding(
+            get: { pendingClose != nil },
+            set: { presented in
+                if !presented {
+                    pendingClose = nil
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        let current = state
+        AppLibraryPageContent(
+            state: current,
+            searchQuery: $searchQuery,
+            selectedFilter: $selectedFilter,
+            selectedSort: $selectedSort,
+            focusedAppId: $focusedAppId,
+            onRefresh: { model.loadAppLibrary(connectionId: connectionId, forceRefresh: true) },
+            onClearFilters: clearFilters,
+            onPlay: { model.playApp(connectionId: connectionId, appId: $0) },
+            onInspect: { inspectedAppId = $0 },
+            onCommand: { command, tile in runTileCommand(command, tile: tile) }
+        )
+        .focusedSceneValue(\.focusedCardTarget, focusedTarget(in: current))
+        .inspector(isPresented: inspectorPresented) {
+            if let detail = current.inspector {
+                GameInspectorView(
+                    state: detail,
+                    onPlay: { model.playApp(connectionId: connectionId, appId: detail.id) },
+                    onRequestCloseApp: { pendingClose = $0 },
+                    onChangeSettings: { override in
+                        model.setAppStreamOverride(override, for: connectionId, appId: detail.id)
+                    },
+                    onResetSettings: {
+                        model.resetAppStreamOverride(for: connectionId, appId: detail.id)
+                    },
+                    onDismiss: { inspectedAppId = nil }
+                )
+                .inspectorColumnWidth(DishSize.desktopInspectorWidth)
+            }
+        }
+        .confirmationDialog(
+            closeAppDialogTitle(pendingClose),
+            isPresented: closeDialogPresented,
+            titleVisibility: .visible
+        ) {
+            if let confirm = pendingClose {
+                Button(confirm.cancel, role: .cancel) { pendingClose = nil }
+                Button(confirm.confirm, role: .destructive) {
+                    pendingClose = nil
+                    model.closeScreenApp(connectionId: connectionId, appId: confirm.appId, appName: confirm.appName)
+                }
+            }
+        } message: {
+            if let confirm = pendingClose {
+                Text(confirm.message)
+            }
+        }
         .onAppear {
             model.loadAppLibrary(connectionId: connectionId)
+        }
+    }
+
+    private func clearFilters() {
+        searchQuery = ""
+        selectedFilter = .all
+    }
+
+    private func focusedTarget(in current: AppLibraryPageState) -> FocusedCardTarget? {
+        guard let id = focusedAppId else { return nil }
+        let allTiles = current.launchers + current.games
+        guard let tile = allTiles.first(where: { $0.id == id }) else { return nil }
+        return FocusedCardTarget(
+            id: tile.id,
+            kind: .libraryApp,
+            groups: libraryAppCommandGroups(tile.commandSpec, words: words),
+            canOpen: true,
+            copyableText: tile.name
+        ) { command in
+            runTileCommand(command, tile: tile)
+        }
+    }
+
+    private func runTileCommand(_ command: CardCommandKind, tile: AppLibraryTileState) {
+        switch command {
+        case .playApp, .open:
+            model.playApp(connectionId: connectionId, appId: tile.id)
+        case .gameSettings:
+            inspectedAppId = tile.id
+        case .resetGameSettings:
+            model.resetAppStreamOverride(for: connectionId, appId: tile.id)
+        case .closeApp:
+            if let confirm = tile.closeConfirm {
+                pendingClose = confirm
+            }
+        default:
+            break
         }
     }
 }
 
 private struct AppLibraryPageContent: View {
-    let connectionId: String
     let state: AppLibraryPageState
     @Binding var searchQuery: String
-    let artCache: [String: Data]
+    @Binding var selectedFilter: AppLibraryFilter
+    @Binding var selectedSort: AppLibrarySort
+    @Binding var focusedAppId: String?
+    let onRefresh: () -> Void
+    let onClearFilters: () -> Void
     let onPlay: (String) -> Void
-    let onLoadArt: (String) -> Void
+    let onInspect: (String) -> Void
+    let onCommand: (CardCommandKind, AppLibraryTileState) -> Void
 
-    private let columns = [
-        GridItem(.adaptive(minimum: DishSize.railExpanded, maximum: DishSize.desktopCardWidth), spacing: DishSpace.cardGap)
-    ]
+    private let words = L10n.app
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
+                controlsHeader
                 if let empty = state.emptyTitle {
-                    EmptyStateCard(title: empty, message: state.pcName)
+                    emptyLibraryView(title: empty)
                 } else {
-                    ForEach(state.sections) { section in
-                        VStack(alignment: .leading, spacing: DishSpace.s5) {
-                            SectionHeader(title: section.title)
-                            LazyVGrid(columns: columns, spacing: DishSpace.cardGap) {
-                                ForEach(section.tiles) { tile in
-                                    AppLibraryTileView(
-                                        tile: tile,
-                                        artData: artCache[tile.artKey],
-                                        onPlay: { onPlay(tile.id) },
-                                        onAppear: { onLoadArt(tile.id) }
-                                    )
-                                }
-                            }
-                        }
+                    if !state.launchers.isEmpty {
+                        launchersSection
+                    }
+                    if !state.games.isEmpty {
+                        gamesSection
                     }
                 }
             }
@@ -81,64 +196,132 @@ private struct AppLibraryPageContent: View {
             .padding(.bottom, DishSize.floatingClearance)
         }
         .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
-    }
-}
-
-private struct AppLibraryTileView: View {
-    let tile: AppLibraryTileState
-    let artData: Data?
-    let onPlay: () -> Void
-    let onAppear: () -> Void
-
-    var body: some View {
-        Button(action: onPlay) {
-            ZStack(alignment: .bottomLeading) {
-                tileArtwork
-                    .frame(maxWidth: .infinity)
-                    .frame(height: DishSize.pcCardHeightDefault)
-                    .clipped()
-                LinearGradient(
-                    colors: [.clear, DishTheme.playOverlayScrim],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                HStack(spacing: DishSpace.s2) {
-                    Text(tile.name)
-                        .dishFont(.heading)
-                        .foregroundColor(DishTheme.onSurface)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if tile.isRunning {
-                        StatusDot(color: DishTheme.success)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: onRefresh) {
+                    HStack(spacing: DishSpace.s2) {
+                        if state.isScanning {
+                            DishSpinner(size: DishSize.buttonSpinner)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        Text(state.refreshTitle)
+                            .dishFont(.detail)
                     }
                 }
-                .padding(DishSpace.s5)
+                .disabled(state.isScanning)
+                .help(state.refreshTitle)
             }
-            .background(DishTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
-                    .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
-            )
         }
-        .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.tileRadius))
-        .accessibilityLabel(tile.accessibilityLabel)
-        .onAppear(perform: onAppear)
     }
 
-    @ViewBuilder
-    private var tileArtwork: some View {
-        if let artData, let image = NSImage(data: artData) {
-            Image(nsImage: image)
-                .resizable()
-                .scaledToFill()
-        } else {
-            ZStack {
-                DishTheme.surfaceDim
-                Image(systemName: tile.symbolName)
-                    .dishFont(.title)
+    private var controlsHeader: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s4) {
+            HStack(alignment: .center, spacing: DishSpace.s4) {
+                Text(state.pcName)
+                    .dishFont(.heading)
+                    .foregroundColor(DishTheme.onSurface)
+                Text(state.countSummary)
+                    .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
+                if let scanning = state.scanningText {
+                    HStack(spacing: DishSpace.s2) {
+                        DishSpinner(size: DishSize.buttonSpinner)
+                        Text(scanning)
+                            .dishFont(.caption)
+                            .foregroundColor(DishTheme.muted)
+                    }
+                }
+                Spacer(minLength: DishSpace.s4)
+                Picker(state.sortLabel, selection: $selectedSort) {
+                    ForEach(state.sortOptions) { option in
+                        Text(option.title).tag(option.sort)
+                    }
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
             }
+            FlowLayout(spacing: DishSpace.s2) {
+                ForEach(state.filterChips) { chip in
+                    Button {
+                        selectedFilter = chip.filter
+                    } label: {
+                        Text(chip.title)
+                            .dishFont(.caption)
+                            .foregroundColor(chip.foreground)
+                            .padding(.horizontal, DishSpace.s4)
+                            .padding(.vertical, DishSpace.s2)
+                            .background(
+                                RoundedRectangle(cornerRadius: DishSize.chipRadius, style: .continuous)
+                                    .fill(chip.fill)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: DishSize.chipRadius, style: .continuous)
+                                    .strokeBorder(chip.stroke, lineWidth: DishSize.hairline)
+                            )
+                    }
+                    .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.chipRadius))
+                }
+            }
+        }
+    }
+
+    private func emptyLibraryView(title: String) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s4) {
+            EmptyStateCard(title: title, message: state.pcName)
+            if state.hasActiveFilters {
+                Button(state.clearFiltersTitle, action: onClearFilters)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            }
+        }
+    }
+
+    private var launchersSection: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            SectionHeader(title: state.launchersTitle)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DishSpace.cardGap) {
+                    ForEach(state.launchers) { tile in
+                        let groups = libraryAppCommandGroups(tile.commandSpec, words: words)
+                        AppLibraryLauncherCardView(
+                            tile: tile,
+                            onPlay: { onPlay(tile.id) },
+                            onInspect: { onInspect(tile.id) }
+                        )
+                        .cardCommands(groups) { command in
+                            onCommand(command, tile)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var gamesSection: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            SectionHeader(title: state.gamesTitle)
+            RovingCardGrid(
+                items: state.games,
+                rotorTitle: state.gamesTitle,
+                itemName: \.name,
+                rotorLabel: \.accessibilityLabel,
+                adaptiveRange: DishSize.posterCardMinWidth ... DishSize.posterCardMaxWidth,
+                onOpen: { onPlay($0.id) },
+                onFocusChange: { focusedAppId = $0 },
+                card: { tile, isCurrent in
+                    let groups = libraryAppCommandGroups(tile.commandSpec, words: words)
+                    AppLibraryPosterCardView(
+                        tile: tile,
+                        isCurrent: isCurrent,
+                        onPlay: { onPlay(tile.id) },
+                        onInspect: { onInspect(tile.id) }
+                    )
+                    .cardCommands(groups) { command in
+                        onCommand(command, tile)
+                    }
+                }
+            )
         }
     }
 }

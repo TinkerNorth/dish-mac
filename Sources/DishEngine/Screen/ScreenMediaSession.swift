@@ -89,11 +89,18 @@ struct ScreenMediaCallbacks: Sendable {
 final class MediaTrackConfig: Sendable {
     let video: ScreenVideoStreamSpec?
     let audioEnabled: Bool
+    let audioChannels: Int
     let captureStrategy: ScreenCaptureStrategy?
 
-    init(video: ScreenVideoStreamSpec?, audioEnabled: Bool, captureStrategy: ScreenCaptureStrategy? = nil) {
+    init(
+        video: ScreenVideoStreamSpec?,
+        audioEnabled: Bool,
+        audioChannels: Int = ScreenMediaConstants.audioChannels,
+        captureStrategy: ScreenCaptureStrategy? = nil
+    ) {
         self.video = video
         self.audioEnabled = audioEnabled
+        self.audioChannels = (audioChannels == 6 || audioChannels == 8) ? audioChannels : ScreenMediaConstants.audioChannels
         self.captureStrategy = captureStrategy
     }
 }
@@ -325,14 +332,20 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         }
     }
 
-    /// Lock-free track reconfiguration for a live `keep` stream (gaining/losing video or audio).
+    /// Lock-free track reconfiguration for a live `keep` stream (gaining/losing video/audio or switching 2.0/5.1/7.1 channels).
     func updateTracks(
         video: ScreenVideoStreamSpec?,
         audioEnabled: Bool,
+        audioChannels: Int = ScreenMediaConstants.audioChannels,
         captureStrategy: ScreenCaptureStrategy? = nil
     ) {
         hasVideoFlag.set(video != nil)
-        trackConfigMailbox.post(MediaTrackConfig(video: video, audioEnabled: audioEnabled, captureStrategy: captureStrategy))
+        trackConfigMailbox.post(MediaTrackConfig(
+            video: video,
+            audioEnabled: audioEnabled,
+            audioChannels: audioChannels,
+            captureStrategy: captureStrategy
+        ))
         socket.wake()
     }
 

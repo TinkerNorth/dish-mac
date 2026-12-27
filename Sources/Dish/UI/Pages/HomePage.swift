@@ -157,7 +157,10 @@ private struct HomePageContent: View {
                         onSelectTile: { handlePlayTile(card, tile: $0) },
                         onToggleSoundHere: { togglePlaySoundHere(card) },
                         onStop: { stopPlayCard(card) },
-                        onPcFix: { runPlayPcFix(card) }
+                        onPcFix: { runPlayPcFix(card) },
+                        tileArtwork: { tile in
+                            PlayTileArtOverlay(connectionId: card.id, tile: tile)
+                        }
                     )
                     .cardCommands(groups) { command in
                         runPlayCommand(command, card: card)

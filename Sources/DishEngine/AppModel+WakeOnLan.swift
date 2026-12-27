@@ -64,21 +64,104 @@ package extension AppModel {
         hub.rebuild()
     }
 
-    // MARK: - 6-Control Stream Quick Settings (D-101)
+    // MARK: - D-103 3-Tier Stream Settings Cascade (`Global -> Per-PC -> Per-Game -> Live`)
+
+    func pcStreamOverride(for connectionId: String) -> StreamSettingsOverride {
+        _ = streamOverridesRevision
+        return store.pcStreamOverride(for: connectionId)
+    }
+
+    func setPcStreamOverride(_ override: StreamSettingsOverride, for connectionId: String) {
+        store.setPcStreamOverride(override, for: connectionId)
+        streamOverridesRevision &+= 1
+        if screen.playWindow.connectionId == connectionId {
+            let resolved = resolvedStreamSettings(for: connectionId, appId: screen.playWindow.appId)
+            Task { @MainActor [weak self] in
+                await self?.screen.applyLiveQuickSettings(connectionId: connectionId, settings: resolved)
+            }
+        }
+    }
+
+    func resetPcStreamOverride(for connectionId: String) {
+        setPcStreamOverride(StreamSettingsOverride(), for: connectionId)
+    }
+
+    func appStreamOverride(for connectionId: String, appId: String) -> StreamSettingsOverride {
+        _ = streamOverridesRevision
+        return store.appStreamOverride(for: connectionId, appId: appId)
+    }
+
+    func appStreamOverrides(for connectionId: String) -> [String: StreamSettingsOverride] {
+        _ = streamOverridesRevision
+        return store.appStreamOverrides(for: connectionId)
+    }
+
+    func setAppStreamOverride(_ override: StreamSettingsOverride, for connectionId: String, appId: String) {
+        store.setAppStreamOverride(override, for: connectionId, appId: appId)
+        streamOverridesRevision &+= 1
+        if screen.playWindow.connectionId == connectionId, screen.playWindow.appId == appId {
+            let resolved = resolvedStreamSettings(for: connectionId, appId: appId)
+            Task { @MainActor [weak self] in
+                await self?.screen.applyLiveQuickSettings(connectionId: connectionId, settings: resolved)
+            }
+        }
+    }
+
+    func resetAppStreamOverride(for connectionId: String, appId: String) {
+        setAppStreamOverride(StreamSettingsOverride(), for: connectionId, appId: appId)
+    }
+
+    func resolvedStreamSettings(for connectionId: String, appId: String? = nil) -> StreamQuickSettings {
+        _ = streamOverridesRevision
+        return screen.resolvedStreamSettings(connectionId: connectionId, appId: appId)
+    }
+
+    /// Live mid-stream edits in the Play Command Overlay (`This session` scope only — never overwrites saved profiles).
+    func applyLiveStreamSettings(_ settings: StreamQuickSettings, for connectionId: String) {
+        Task { @MainActor [weak self] in
+            await self?.screen.applyLiveQuickSettings(connectionId: connectionId, settings: settings)
+        }
+    }
+
+    /// Reverts the live session back to the saved `Global -> Per-PC -> Per-Game` profile.
+    func resetLiveStreamSettings(for connectionId: String, appId: String?) {
+        let saved = screen.resolvedStreamSettings(connectionId: connectionId, appId: appId)
+        applyLiveStreamSettings(saved, for: connectionId)
+    }
+
+    /// Promotes the active live session's settings into the Per-Game override (`Save for this game`).
+    func saveLiveSettingsForGame(connectionId: String, appId: String, settings: StreamQuickSettings) {
+        let parent = StreamSettingsCascade.effectiveParent(
+            global: globalStreamPreferences.state,
+            pc: store.pcStreamOverride(for: connectionId)
+        )
+        let override = StreamSettingsOverride.diff(from: parent, to: settings)
+        store.setAppStreamOverride(override, for: connectionId, appId: appId)
+        streamOverridesRevision &+= 1
+    }
+
+    /// Promotes the active live session's settings into the Per-PC override (`Save for this PC`).
+    func saveLiveSettingsForPc(connectionId: String, settings: StreamQuickSettings) {
+        let override = StreamSettingsOverride.diff(from: globalStreamPreferences.state, to: settings)
+        store.setPcStreamOverride(override, for: connectionId)
+        streamOverridesRevision &+= 1
+    }
 
     func quickSettings(for connectionId: String) -> StreamQuickSettings {
-        store.quickSettings(for: connectionId)
+        resolvedStreamSettings(for: connectionId, appId: nil)
     }
 
     func updateQuickSettings(_ settings: StreamQuickSettings, for connectionId: String) {
-        store.setQuickSettings(settings, for: connectionId)
+        let override = StreamSettingsOverride.diff(from: globalStreamPreferences.state, to: settings)
+        store.setPcStreamOverride(override, for: connectionId)
+        streamOverridesRevision &+= 1
         Task { @MainActor [weak self] in
-            await self?.screen.applyQuickSettings(connectionId: connectionId, settings: settings)
+            await self?.screen.applyLiveQuickSettings(connectionId: connectionId, settings: settings)
         }
     }
 
     func resetQuickSettings(for connectionId: String) {
-        updateQuickSettings(StreamQuickSettings(), for: connectionId)
+        resetPcStreamOverride(for: connectionId)
     }
 
     // MARK: - Desktop Mode Preferences (D-99)
@@ -95,11 +178,12 @@ package extension AppModel {
     }
 
     func swapCommandControl(for connectionId: String) -> Bool {
-        store.swapCommandControl(for: connectionId)
+        cachedSwapCommandControl(for: connectionId)
     }
 
     func setSwapCommandControl(_ swap: Bool, for connectionId: String) {
         store.setSwapCommandControl(swap, for: connectionId)
+        cachedSwapCommandControlByPc[connectionId] = swap
         playInputRouter.setSwapCommandControl(swap)
         if screen.playWindow.connectionId == connectionId {
             screen.playWindow.swapCommandControl = swap

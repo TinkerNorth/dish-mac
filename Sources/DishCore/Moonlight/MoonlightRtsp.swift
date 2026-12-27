@@ -29,7 +29,9 @@ public struct MoonlightStreamConfig: Equatable, Sendable {
 
     public init() {}
 
-    /// Builds a high-quality screen + sound stream config honoring D-98 / D-101 Quick Settings.
+    /// Builds a high-quality screen + sound stream config honoring D-98 / D-101 / D-103 settings.
+    /// Preserves native aspect ratios (16:10, 5K, ultrawide), native refresh rates up to 240 Hz+,
+    /// explicit HDR On/Auto/Off, 4:2:0 / 4:4:4 chroma, display strategy, and multi-channel audio.
     public static func forScreenStream(
         displayWidth: Int,
         displayHeight: Int,
@@ -37,7 +39,8 @@ public struct MoonlightStreamConfig: Equatable, Sendable {
         displaySupportsHdr10: Bool,
         supportsAv1Decode: Bool,
         serverInfo: MoonlightServerInfo?,
-        quickSettings: StreamQuickSettings = StreamQuickSettings()
+        quickSettings: StreamQuickSettings = StreamQuickSettings(),
+        maxAudioChannels: Int = 2
     ) -> MoonlightStreamConfig {
         var cfg = MoonlightStreamConfig()
         let (width, height) = resolveResolution(
@@ -60,19 +63,26 @@ public struct MoonlightStreamConfig: Equatable, Sendable {
         let hostSupportsHdr = serverInfo?.supportsHdr10 ?? false
         cfg.hdr10 = switch quickSettings.hdr {
         case .off: false
+        case .on: cfg.codec != .h264
         case .auto: displaySupportsHdr10 && hostSupportsHdr && cfg.codec != .h264
         }
-        cfg.chroma444 = quickSettings.codec == .auto && (serverInfo?.supportsChroma444 ?? false) && !cfg.hdr10
+        cfg.chroma444 = switch quickSettings.color {
+        case .yuv420: false
+        case .yuv444: serverInfo?.supportsChroma444 ?? true
+        }
         cfg.bitrateKbps = quickSettings.maxBitrateKbps > 0
             ? quickSettings.maxBitrateKbps
             : defaultBitrateKbps(width: width, height: height, fps: cfg.fps)
-        cfg.audioChannels = switch quickSettings.soundFormat {
-        case .surround71: 8
-        case .surround51: 6
-        case .stereo, .auto: 2
-        }
+        cfg.audioChannels = resolveAudioChannels(
+            preference: quickSettings.soundFormat,
+            maxAudioChannels: maxAudioChannels
+        )
         cfg.encryptionFlags = MoonlightEncryptionFlags.controlV2 | MoonlightEncryptionFlags.audio
-        cfg.virtualDisplay = serverInfo?.supportsVirtualDisplay ?? false
+        cfg.virtualDisplay = switch quickSettings.displayStrategy {
+        case .auto: serverInfo?.supportsVirtualDisplay ?? false
+        case .virtual: true
+        case .physical: false
+        }
         return cfg
     }
 
@@ -86,24 +96,42 @@ public struct MoonlightStreamConfig: Equatable, Sendable {
         case .r1080p: return (1920, 1080)
         case .r1440p: return (2560, 1440)
         case .r4k: return (3840, 2160)
-        case .auto:
-            if displayWidth >= 3840 {
-                return (3840, 2160)
-            }
-            if displayWidth >= 2560 {
-                return (2560, 1440)
-            }
-            return (1920, 1080)
+        case .auto, .native:
+            let safeW = max(640, displayWidth) & ~1
+            let safeH = max(360, displayHeight) & ~1
+            return (safeW, safeH)
         }
     }
 
     private static func resolveRefresh(preset: StreamRefreshPreset, displayHz: Int) -> Int {
         switch preset {
+        case .auto: max(30, min(480, displayHz))
+        case .hz30: 30
         case .hz60: 60
         case .hz90: 90
         case .hz120: 120
         case .hz144: 144
-        case .auto: min(120, max(60, displayHz))
+        case .hz165: 165
+        case .hz240: 240
+        }
+    }
+
+    private static func resolveAudioChannels(
+        preference: StreamSoundFormatPreference,
+        maxAudioChannels: Int
+    ) -> Int {
+        switch preference {
+        case .surround71: return 8
+        case .surround51: return 6
+        case .stereo: return 2
+        case .auto:
+            if maxAudioChannels >= 8 {
+                return 8
+            }
+            if maxAudioChannels >= 6 {
+                return 6
+            }
+            return 2
         }
     }
 
@@ -130,17 +158,20 @@ public struct MoonlightStreamConfig: Equatable, Sendable {
     }
 
     private static func defaultBitrateKbps(width: Int, height: Int, fps: Int) -> Int {
-        let pixelsPerSec = width * height * fps
-        if pixelsPerSec >= 3840 * 2160 * 100 {
+        let pixelsPerSec = Int64(width) * Int64(height) * Int64(fps)
+        if pixelsPerSec >= Int64(3840) * 2160 * 144 {
+            return 140_000
+        }
+        if pixelsPerSec >= Int64(3840) * 2160 * 100 {
             return 100_000
         }
-        if pixelsPerSec >= 3840 * 2160 * 50 {
+        if pixelsPerSec >= Int64(3840) * 2160 * 50 {
             return 60000
         }
-        if pixelsPerSec >= 2560 * 1440 * 100 {
+        if pixelsPerSec >= Int64(2560) * 1440 * 100 {
             return 50000
         }
-        if pixelsPerSec >= 2560 * 1440 * 50 {
+        if pixelsPerSec >= Int64(2560) * 1440 * 50 {
             return 35000
         }
         if fps >= 100 {

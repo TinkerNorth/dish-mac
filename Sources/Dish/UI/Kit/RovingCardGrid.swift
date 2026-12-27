@@ -16,9 +16,14 @@ func desktopCardGridColumns(
     return max(1, Int(floor((availableWidth + cardGap) / unit)))
 }
 
-private func makeDesktopCardColumns(_ count: Int) -> [GridItem] {
-    Array(
-        repeating: GridItem(.fixed(DishSize.desktopCardWidth), spacing: DishSpace.cardGap, alignment: .top),
+private func makeDesktopCardColumns(_ count: Int, adaptiveRange: ClosedRange<CGFloat>?) -> [GridItem] {
+    let size: GridItem.Size = if let range = adaptiveRange {
+        .flexible(minimum: range.lowerBound, maximum: range.upperBound)
+    } else {
+        .fixed(DishSize.desktopCardWidth)
+    }
+    return Array(
+        repeating: GridItem(size, spacing: DishSpace.cardGap, alignment: .top),
         count: max(1, count)
     )
 }
@@ -83,6 +88,7 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
     let rotorTitle: String
     let itemName: (Item) -> String
     let rotorLabel: (Item) -> String
+    let adaptiveRange: ClosedRange<CGFloat>?
     let onOpen: (Item) -> Void
     let onFocusChange: (Item.ID?) -> Void
     @ViewBuilder let card: (Item, Bool) -> CardContent
@@ -93,7 +99,28 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
     @State private var currentId: Item.ID?
     @State private var typeBuffer = ""
     @State private var gridColumns = 2
-    @State private var columns: [GridItem] = makeDesktopCardColumns(2)
+    @State private var columns: [GridItem]
+
+    init(
+        items: [Item],
+        rotorTitle: String,
+        itemName: @escaping (Item) -> String,
+        rotorLabel: @escaping (Item) -> String,
+        adaptiveRange: ClosedRange<CGFloat>? = nil,
+        onOpen: @escaping (Item) -> Void,
+        onFocusChange: @escaping (Item.ID?) -> Void,
+        @ViewBuilder card: @escaping (Item, Bool) -> CardContent
+    ) {
+        self.items = items
+        self.rotorTitle = rotorTitle
+        self.itemName = itemName
+        self.rotorLabel = rotorLabel
+        self.adaptiveRange = adaptiveRange
+        self.onOpen = onOpen
+        self.onFocusChange = onFocusChange
+        self.card = card
+        _columns = State(initialValue: makeDesktopCardColumns(2, adaptiveRange: adaptiveRange))
+    }
 
     private var effectiveCurrentId: Item.ID? {
         if let currentId, items.contains(where: { $0.id == currentId }) {
@@ -153,10 +180,11 @@ struct RovingCardGrid<Item: Identifiable, CardContent: View>: View where Item.ID
     }
 
     private func updateColumns(for width: CGFloat) {
-        let count = desktopCardGridColumns(availableWidth: width)
+        let unitWidth = adaptiveRange?.lowerBound ?? DishSize.desktopCardWidth
+        let count = desktopCardGridColumns(availableWidth: width, cardWidth: unitWidth)
         if count != gridColumns {
             gridColumns = count
-            columns = makeDesktopCardColumns(count)
+            columns = makeDesktopCardColumns(count, adaptiveRange: adaptiveRange)
         }
     }
 

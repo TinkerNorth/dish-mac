@@ -89,22 +89,33 @@ extension WifiConnectionManager {
         )
     }
 
-    func fetchScreenLibrary(for id: String) async -> ScreenLibraryResponse? {
+    func fetchScreenLibrary(
+        for id: String,
+        ifNoneMatch: String? = nil
+    ) async -> (response: ScreenLibraryResponse?, etag: String?, notModified: Bool)? {
         guard let target = await screenRestTarget(for: id) else { return nil }
         return await http.getScreenLibrary(
             ip: target.ip,
             port: target.httpPort,
             deviceId: target.deviceId,
-            hmacProof: target.hmacProof
+            hmacProof: target.hmacProof,
+            ifNoneMatch: ifNoneMatch
         )
     }
 
-    func fetchScreenAppArt(for id: String, appId: String) async -> Data? {
-        guard let target = await screenRestTarget(for: id) else { return nil }
+    func fetchScreenAppArt(
+        for id: String,
+        appId: String,
+        variant: ScreenAppArtVariant = .cover,
+        ifNoneMatch: String? = nil
+    ) async -> AppArtFetchResult {
+        guard let target = await screenRestTarget(for: id) else { return .unavailable }
         return await http.getScreenAppArt(
             ip: target.ip,
             port: target.httpPort,
             appId: appId,
+            variant: variant,
+            ifNoneMatch: ifNoneMatch,
             deviceId: target.deviceId,
             hmacProof: target.hmacProof
         )

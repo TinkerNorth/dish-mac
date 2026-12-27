@@ -17,6 +17,7 @@ final class PictureMetalHostView: NSView {
         var onMouseButton: @MainActor (UInt8, Bool) -> Void = { _, _ in }
         var onScroll: @MainActor (Int16, Int16) -> Void = { _, _ in }
         var onTopEdgeSummon: @MainActor () -> Void = {}
+        var onDisplayMetricsChanged: @MainActor (ScreenDisplayMetrics) -> Void = { _ in }
     }
 
     private let mailbox: ScreenFrameMailbox
@@ -27,7 +28,7 @@ final class PictureMetalHostView: NSView {
     private var sessionMode: ScreenSessionMode = .game
     private var pointerLocked = false
     private var overlayVisible = false
-    private var screenObserver: NSObjectProtocol?
+    private var screenObservers: [NSObjectProtocol] = []
     private var pendingSingleClick: DispatchWorkItem?
     private var trackingAreaRef: NSTrackingArea?
 
@@ -99,23 +100,43 @@ final class PictureMetalHostView: NSView {
         window.acceptsMouseMovedEvents = true
         applyInitialLayerMetrics(metalLayer: metalLayer, screen: window.screen)
         publishLayerMetrics(screen: window.screen)
+        let metrics = currentDisplayMetrics(for: window)
+        callbacks.onDisplayMetricsChanged(metrics)
         renderer.attach(
             to: metalLayer,
-            maxFramesPerSecond: window.screen?.maximumFramesPerSecond ?? 60,
+            maxFramesPerSecond: metrics.refreshHz,
             displaySupportsEdr: Self.screenSupportsEdr(window.screen)
         )
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeScreenNotification,
-            object: window,
-            queue: .main
-        ) { [weak self] _ in
+        let handleScreenChange: @Sendable (Notification) -> Void = { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, let win = self.window else { return }
-                publishLayerMetrics(screen: win.screen)
-                renderer.updateFrameRate(maxFramesPerSecond: win.screen?.maximumFramesPerSecond ?? 60)
-                renderer.updateDisplayEdr(supported: Self.screenSupportsEdr(win.screen))
+                self?.refreshScreenMetrics()
             }
         }
+        let center = NotificationCenter.default
+        screenObservers = [
+            center.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main, using: handleScreenChange),
+            center.addObserver(
+                forName: NSWindow.didChangeScreenProfileNotification,
+                object: window,
+                queue: .main,
+                using: handleScreenChange
+            ),
+            center.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification,
+                object: nil,
+                queue: .main,
+                using: handleScreenChange
+            )
+        ]
+    }
+
+    private func refreshScreenMetrics() {
+        guard let win = window else { return }
+        publishLayerMetrics(screen: win.screen)
+        let metrics = currentDisplayMetrics(for: win)
+        renderer.updateFrameRate(maxFramesPerSecond: metrics.refreshHz)
+        renderer.updateDisplayEdr(supported: Self.screenSupportsEdr(win.screen))
+        callbacks.onDisplayMetricsChanged(metrics)
     }
 
     override func layout() {
@@ -292,7 +313,9 @@ final class PictureMetalHostView: NSView {
     }
 
     private static func screenSupportsEdr(_ screen: NSScreen?) -> Bool {
-        (screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0) > 1.0
+        let current = screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1.0
+        let potential = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0
+        return current > 1.0 || potential > 1.0
     }
 
     /// Initial layer size setup performed on `@MainActor` strictly BEFORE
@@ -313,9 +336,9 @@ final class PictureMetalHostView: NSView {
     }
 
     private func removeScreenObserver() {
-        if let observer = screenObserver {
+        for observer in screenObservers {
             NotificationCenter.default.removeObserver(observer)
-            screenObserver = nil
         }
+        screenObservers.removeAll()
     }
 }

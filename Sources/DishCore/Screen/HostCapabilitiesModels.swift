@@ -29,6 +29,8 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
     public var maxAudioChannels: Int = ScreenMediaConstants.audioChannels
     public var librarySupported = false
     public var forceCloseSupported = false
+    public var liveReconfigureSupported = false
+    public var pacingModes: [String] = []
 
     public init(
         supported: Bool = false,
@@ -51,7 +53,9 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         pyrowave: Bool = false,
         maxAudioChannels: Int = ScreenMediaConstants.audioChannels,
         librarySupported: Bool = false,
-        forceCloseSupported: Bool = false
+        forceCloseSupported: Bool = false,
+        liveReconfigureSupported: Bool = false,
+        pacingModes: [String] = []
     ) {
         self.supported = supported
         self.available = available
@@ -74,6 +78,8 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         self.maxAudioChannels = maxAudioChannels
         self.librarySupported = librarySupported
         self.forceCloseSupported = forceCloseSupported
+        self.liveReconfigureSupported = liveReconfigureSupported
+        self.pacingModes = pacingModes
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -82,6 +88,7 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         case refreshMultiplier, blankPhysicalSupported, blankPhysicalEnabled
         case encoderName, softwareEncoder, displays
         case codecs, chroma444, pyrowave, maxAudioChannels, librarySupported, forceCloseSupported
+        case liveReconfigureSupported, pacingModes
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +116,8 @@ public struct HostScreenCapabilities: Decodable, Equatable, Hashable, Sendable {
         maxAudioChannels = try container.decodeIfPresent(Int.self, forKey: .maxAudioChannels) ?? ScreenMediaConstants.audioChannels
         librarySupported = try container.decodeIfPresent(Bool.self, forKey: .librarySupported) ?? false
         forceCloseSupported = try container.decodeIfPresent(Bool.self, forKey: .forceCloseSupported) ?? false
+        liveReconfigureSupported = try container.decodeIfPresent(Bool.self, forKey: .liveReconfigureSupported) ?? false
+        pacingModes = (try? container.decodeIfPresent([String].self, forKey: .pacingModes)) ?? []
     }
 
     /// True when the host advertised any D-95 strategy or encoder metadata.
@@ -185,6 +194,11 @@ public struct HostPipelineCapabilities: Equatable, Hashable, Sendable {
     public var driverInstalled: Bool?
     public var virtualDisplayDriverId: String?
     public var soundPeriodMs: Double?
+    public var codecs: [ScreenVideoCodec]
+    public var chroma444: Bool
+    public var pyrowave: Bool
+    public var maxAudioChannels: Int
+    public var liveReconfigureSupported: Bool
 
     public init(
         strategyConfigured: ScreenDisplayStrategy? = nil,
@@ -197,7 +211,12 @@ public struct HostPipelineCapabilities: Equatable, Hashable, Sendable {
         soundStrategyActive: ScreenSoundStrategy? = nil,
         driverInstalled: Bool? = nil,
         virtualDisplayDriverId: String? = nil,
-        soundPeriodMs: Double? = nil
+        soundPeriodMs: Double? = nil,
+        codecs: [ScreenVideoCodec] = [],
+        chroma444: Bool = false,
+        pyrowave: Bool = false,
+        maxAudioChannels: Int = ScreenMediaConstants.audioChannels,
+        liveReconfigureSupported: Bool = false
     ) {
         self.strategyConfigured = strategyConfigured
         self.strategyActive = strategyActive
@@ -210,5 +229,10 @@ public struct HostPipelineCapabilities: Equatable, Hashable, Sendable {
         self.driverInstalled = driverInstalled
         self.virtualDisplayDriverId = virtualDisplayDriverId
         self.soundPeriodMs = soundPeriodMs
+        self.codecs = codecs
+        self.chroma444 = chroma444
+        self.pyrowave = pyrowave
+        self.maxAudioChannels = maxAudioChannels
+        self.liveReconfigureSupported = liveReconfigureSupported
     }
 }

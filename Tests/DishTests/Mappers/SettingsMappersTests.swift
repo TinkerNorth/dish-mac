@@ -121,4 +121,16 @@ final class SettingsMappersTests: XCTestCase {
         XCTAssertTrue(state.shortcuts.contains(ShortcutReferenceRow(keys: "⌘R", label: L10n.app.scanAgain)))
         XCTAssertTrue(state.shortcuts.contains(ShortcutReferenceRow(keys: "⌘F", label: L10n.app.shortcutSearch)))
     }
+
+    func testStreamingDefaultsSectionShowsLiveAutoDisplaySummary() {
+        var pageFacts = SettingsPageFacts()
+        pageFacts.preferences.globalStreamSettings = StreamQuickSettings(resolution: .native, refresh: .hz120, hdr: .on)
+        pageFacts.displayMetrics = ScreenDisplayMetrics(width: 3456, height: 2234, refreshHz: 120, supportsHdr10: true)
+        let state = settingsPageState(facts: pageFacts)
+        XCTAssertEqual(state.streaming.autoSummary, "Auto (3456×2234 · 120 Hz · HDR10)")
+        XCTAssertEqual(state.streaming.settings.resolution, .native)
+        XCTAssertEqual(state.streaming.settings.refresh, .hz120)
+        XCTAssertEqual(state.streaming.settings.hdr, .on)
+        XCTAssertTrue(state.streaming.canReset)
+    }
 }

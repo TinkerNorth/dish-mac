@@ -151,8 +151,8 @@ final class MoonlightConnection: Identifiable {
         if let media {
             oldPinger = pinger
             pinger = nil
-            setHdrModeHandler { enabled, _ in
-                media.setHdr10(enabled)
+            setHdrModeHandler { enabled, metadata in
+                media.setHdr10(enabled, metadata: metadata)
             }
         } else {
             oldPinger = nil
