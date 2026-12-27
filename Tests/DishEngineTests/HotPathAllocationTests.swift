@@ -188,19 +188,25 @@ final class HotPathAllocationTests: XCTestCase {
             _ = store.ingestVideo(fixtures.shard1, arrivalUs: 1010)
             _ = store.ingestVideo(fixtures.shard2, arrivalUs: 1020)
         }
-        let openAllocs = MallocProbe.measureAllocations {
-            _ = try? MediaCrypto.openDatagram(
-                fixtures.sealed,
-                aead: .chacha20poly1305,
-                key: fixtures.key,
-                expectedStreamId: 0x1122_3344
-            )
+        var openAllocs: Int64 = -1
+        var rawCryptoKitAllocs: Int64 = -1
+        fixtures.sealed.withUnsafeBytes { (rawSealed: UnsafeRawBufferPointer) in
+            rawCryptoKitAllocs = measureRawChaChaOpenAllocations(rawSealed: rawSealed, key: fixtures.key)
+            openAllocs = MallocProbe.measureAllocations {
+                _ = try? MediaCrypto.openDatagram(
+                    rawSealed,
+                    aead: .chacha20poly1305,
+                    key: fixtures.key,
+                    expectedStreamId: 0x1122_3344
+                )
+            }
         }
         XCTAssertEqual(shardAllocs, 0, "Steady-state FrameStore.ingestVideo into an active PartialVideoFrame must allocate 0 heap objects")
+        XCTAssertGreaterThan(rawCryptoKitAllocs, 0, "Raw CryptoKit baseline must measure real CryptoKit allocations")
         XCTAssertLessThanOrEqual(
             openAllocs,
-            8,
-            "MediaCrypto.openDatagram must stay within CryptoKit's internal SealedBox/plaintext budget (zero wrapper allocs)"
+            rawCryptoKitAllocs,
+            "MediaCrypto.openDatagram must add 0 wrapper allocations over raw CryptoKit ChaChaPoly.open"
         )
     }
 
@@ -256,6 +262,24 @@ final class HotPathAllocationTests: XCTestCase {
 }
 
 private extension HotPathAllocationTests {
+    func measureRawChaChaOpenAllocations(rawSealed: UnsafeRawBufferPointer, key: SymmetricKey) -> Int64 {
+        let aad = UnsafeRawBufferPointer(rebasing: rawSealed[..<ScreenMediaConstants.clearHeaderBytes])
+        let boxStart = ScreenMediaConstants.clearHeaderBytes
+        let tagStart = rawSealed.count - ScreenMediaConstants.authTagBytes
+        let ciphertext = UnsafeRawBufferPointer(rebasing: rawSealed[boxStart ..< tagStart])
+        let tag = UnsafeRawBufferPointer(rebasing: rawSealed[tagStart...])
+        var nonce: (UInt32, UInt32, UInt32) = (0, 0, UInt32(1).bigEndian)
+        return withUnsafeBytes(of: &nonce) { nonceBuf in
+            MallocProbe.measureAllocations {
+                _ = try? ChaChaPoly.open(
+                    ChaChaPoly.SealedBox(nonce: ChaChaPoly.Nonce(data: nonceBuf), ciphertext: ciphertext, tag: tag),
+                    using: key,
+                    authenticating: aad
+                )
+            }
+        }
+    }
+
     func warmScreenHotPath(fixtures: ScreenHotPathFixtures, replay: inout ReplayWindow, store: inout FrameStore) throws {
         _ = ScreenWire.decodeVideo(fixtures.videoInner)
         _ = ScreenWire.decodeAudio(fixtures.audioInner)
