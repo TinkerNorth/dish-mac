@@ -91,7 +91,7 @@ final class GameControllerInput {
         self.paths = paths ?? InputPaths(choices: UsbPathChoiceStore())
         self.categoryOf = categoryOf
         self.hostBattery = hostBattery
-        let actuators = PadActuators(queue: DispatchQueue(label: "dish.feedback", qos: .userInteractive))
+        let actuators = PadActuators(queue: ThreadRole.feedback.queue(label: "dish.feedback", qos: .userInteractive))
         padActuators = actuators
         feedback = PadFeedback(actuators: actuators.actuators, queue: actuators.queue)
         let center = NotificationCenter.default

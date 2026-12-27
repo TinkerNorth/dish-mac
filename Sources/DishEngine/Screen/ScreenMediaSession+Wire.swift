@@ -180,35 +180,20 @@ extension ScreenMediaSession {
         var shouldReport = false
         while let event = completions.pop() {
             switch event {
-            case let .decoded(frame, completeAtUs, outputAtUs, sendTimeUs, captureAgeUs, width, height):
-                consecutiveDecodeFailures = 0
-                widthWord.store(Int64(width))
-                heightWord.store(Int64(height))
-                frameStore.markDecoded(frame: frame)
-                let outputStreamUs = outputAtUs >= createdAtUs ? (outputAtUs &- createdAtUs) : streamNowUs
-                let pipelineDelta = outputStreamUs >= completeAtUs ? (outputStreamUs &- completeAtUs) : 0
-                lastPipelineUs = UInt16(min(pipelineDelta, UInt64(UInt16.max)))
-                let decode10 = decoderLoad.decode10us(nowUs: outputStreamUs)
-                let effectiveDecodeUs = decode10 > 0 ? UInt64(decode10) * 10 : pipelineDelta
-                decodeTenthsMsWord.store(Int64((effectiveDecodeUs &+ 50) / 100))
-                if let latencyMs = streamClock.estimatedLatencyMs(
+            case let .decoded(generation, frame, completeAtUs, outputAtUs, sendTimeUs, captureAgeUs, width, height):
+                guard hasVideoOnLoop, let decoder = videoDecoder, generation == decoder.currentGeneration else { continue }
+                let info = DecodedFrameTiming(
+                    frame: frame,
+                    completeAtUs: completeAtUs,
+                    outputAtUs: outputAtUs,
                     sendTimeUs: sendTimeUs,
                     captureAgeUs: captureAgeUs,
-                    displayedAtUs: outputStreamUs
-                ) {
-                    latencyMsWord.store(Int64(latencyMs))
-                }
-                let loadEvent = decoderLoad.onOutput(nowUs: outputStreamUs)
-                if case .behindChanged = loadEvent {
-                    shouldReport = true
-                } else if decoderLoad.isBehind {
+                    width: width,
+                    height: height
+                )
+                if recordDecodedFrame(info, nowUs: nowUs, streamNowUs: streamNowUs) {
                     shouldReport = true
                 }
-                recordFrameLoss(frameNumber: frame, nowUs: nowUs)
-                recordFrameRate(nowUs: nowUs)
-                // Publish `firstPictureFlag` last so readers observing `hasFirstPicture == true`
-                // are guaranteed to see the first frame's dimensions, decode time, and latency.
-                firstPictureFlag.set(true)
             case let .failed(generation):
                 guard let decoder = videoDecoder, generation == decoder.currentGeneration else { continue }
                 consecutiveDecodeFailures += 1
@@ -224,6 +209,48 @@ extension ScreenMediaSession {
         if shouldReport {
             sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
         }
+    }
+
+    private struct DecodedFrameTiming {
+        let frame: UInt32
+        let completeAtUs: UInt64
+        let outputAtUs: UInt64
+        let sendTimeUs: UInt32
+        let captureAgeUs: UInt32
+        let width: Int
+        let height: Int
+    }
+
+    private func recordDecodedFrame(_ info: DecodedFrameTiming, nowUs: UInt64, streamNowUs: UInt64) -> Bool {
+        consecutiveDecodeFailures = 0
+        widthWord.store(Int64(info.width))
+        heightWord.store(Int64(info.height))
+        frameStore.markDecoded(frame: info.frame)
+        let outputStreamUs = info.outputAtUs >= createdAtUs ? (info.outputAtUs &- createdAtUs) : streamNowUs
+        let pipelineDelta = outputStreamUs >= info.completeAtUs ? (outputStreamUs &- info.completeAtUs) : 0
+        lastPipelineUs = UInt16(min(pipelineDelta, UInt64(UInt16.max)))
+        let decode10 = decoderLoad.decode10us(nowUs: outputStreamUs)
+        let effectiveDecodeUs = decode10 > 0 ? UInt64(decode10) * 10 : pipelineDelta
+        decodeTenthsMsWord.store(Int64((effectiveDecodeUs &+ 50) / 100))
+        if let latencyMs = streamClock.estimatedLatencyMs(
+            sendTimeUs: info.sendTimeUs,
+            captureAgeUs: info.captureAgeUs,
+            displayedAtUs: outputStreamUs
+        ) {
+            latencyMsWord.store(Int64(latencyMs))
+        }
+        let loadEvent = decoderLoad.onOutput(nowUs: outputStreamUs)
+        let shouldReport: Bool = if case .behindChanged = loadEvent {
+            true
+        } else {
+            decoderLoad.isBehind
+        }
+        recordFrameLoss(frameNumber: info.frame, nowUs: nowUs)
+        recordFrameRate(nowUs: nowUs)
+        // Publish `firstPictureFlag` last so readers observing `hasFirstPicture == true`
+        // are guaranteed to see the first frame's dimensions, decode time, and latency.
+        firstPictureFlag.set(true)
+        return shouldReport
     }
 
     func checkDecoderStall(streamNowUs: UInt64) {

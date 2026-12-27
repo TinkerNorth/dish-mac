@@ -6,13 +6,13 @@ import Foundation
 /// Flat-slab partial frame buffer: data shards write directly into `slab` at
 /// `shard * plan.shardSize`, skipping RS rebuild completely at 0% loss.
 struct PartialVideoFrame: Sendable {
-    let frame: UInt32
-    let refFrame: UInt32
-    let isKeyframe: Bool
-    let plan: ShardPlan
-    let firstArrivalUs: UInt64
-    let sendTimeUs: UInt32
-    let captureAgeUs: UInt32
+    var frame: UInt32
+    var refFrame: UInt32
+    var isKeyframe: Bool
+    var plan: ShardPlan
+    var firstArrivalUs: UInt64
+    var sendTimeUs: UInt32
+    var captureAgeUs: UInt32
 
     private var slab: Data
     private var dataBits: [UInt64]
@@ -46,7 +46,48 @@ struct PartialVideoFrame: Sendable {
         let bitWords = (plan.dataShards + 63) / 64
         dataBits = [UInt64](repeating: 0, count: bitWords)
         blockReceivedCounts = [Int](repeating: 0, count: plan.blocks)
-        parityByBlock = [[Int: [UInt8]]](repeating: [:], count: plan.blocks)
+        parityByBlock = []
+    }
+
+    /// Reuses existing metadata arrays (and any unconsumed slab storage) across
+    /// frames in `FrameStore`'s pool to avoid per-frame metadata heap allocations.
+    mutating func reset(
+        frame: UInt32,
+        refFrame: UInt32,
+        isKeyframe: Bool,
+        plan: ShardPlan,
+        firstArrivalUs: UInt64,
+        sendTimeUs: UInt32,
+        captureAgeUs: UInt32
+    ) {
+        self.frame = frame
+        self.refFrame = refFrame
+        self.isKeyframe = isKeyframe
+        self.plan = plan
+        self.firstArrivalUs = firstArrivalUs
+        self.sendTimeUs = sendTimeUs
+        self.captureAgeUs = captureAgeUs
+        slab = Data(count: plan.frameBytes)
+        let bitWords = (plan.dataShards + 63) / 64
+        dataBits.removeAll(keepingCapacity: true)
+        var wordIdx = 0
+        while wordIdx < bitWords {
+            dataBits.append(0)
+            wordIdx += 1
+        }
+        blockReceivedCounts.removeAll(keepingCapacity: true)
+        var blockIdx = 0
+        while blockIdx < plan.blocks {
+            blockReceivedCounts.append(0)
+            blockIdx += 1
+        }
+        parityByBlock.removeAll(keepingCapacity: true)
+        dataReceivedCount = 0
+        completedBlocks = 0
+        packetsAccepted = 0
+        completeArrivalUs = nil
+        assembledData = nil
+        overdueSinceUs = nil
     }
 
     var isComplete: Bool {
@@ -85,9 +126,14 @@ struct PartialVideoFrame: Sendable {
 
     private mutating func insertParityShard(_ shard: Int, payload: Data) -> Bool {
         guard payload.count == plan.shardSize,
-              let mapped = plan.blockAndRow(forParityShard: shard),
-              parityByBlock[mapped.block][mapped.row] == nil else
+              let mapped = plan.blockAndRow(forParityShard: shard) else
         {
+            return false
+        }
+        if parityByBlock.isEmpty {
+            parityByBlock = [[Int: [UInt8]]](repeating: [:], count: plan.blocks)
+        }
+        guard parityByBlock[mapped.block][mapped.row] == nil else {
             return false
         }
         parityByBlock[mapped.block][mapped.row] = [UInt8](payload)
@@ -153,7 +199,7 @@ struct PartialVideoFrame: Sendable {
             blockSize: blockSize,
             shardSize: plan.shardSize,
             dataHave: dataHave,
-            parityHave: parityByBlock[block]
+            parityHave: block < parityByBlock.count ? parityByBlock[block] : [:]
         ) else {
             return false
         }

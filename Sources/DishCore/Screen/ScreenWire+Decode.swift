@@ -39,7 +39,7 @@ public extension ScreenWire {
             shard: inner.u16BE(20),
             sendTimeUs: u32BE(inner, at: 24),
             captureAgeUs: u32BE(inner, at: 28),
-            payload: Data(inner[payloadStart...])
+            payload: inner[payloadStart...]
         )
     }
 
@@ -54,9 +54,9 @@ public extension ScreenWire {
         let primaryStart = inner.startIndex + ScreenMediaConstants.audioHeaderBytes
         let primaryEnd = primaryStart + primaryLen
         guard primaryLen > 0, primaryEnd <= inner.endIndex else { return nil }
-        let primary = Data(inner[primaryStart ..< primaryEnd])
+        let primary = inner[primaryStart ..< primaryEnd]
         let previous: Data? = if flags.contains(.redundant), primaryEnd < inner.endIndex {
-            Data(inner[primaryEnd...])
+            inner[primaryEnd...]
         } else {
             nil
         }

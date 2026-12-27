@@ -45,13 +45,15 @@ final class SatelliteClient: @unchecked Sendable {
 
     /// Lock-free MPSC outbound ring + dedicated `.userInteractive` UDP sender thread.
     let sendQueue: SatelliteSendQueue
-    /// Cold-path lock serializing `setConnectionParams` / `closeSocket` endpoint checks.
-    private let lifecycleLock = TrackedLock("satellite.lifecycle")
+    /// Cold-path serial queue serializing `setConnectionParams` / `closeSocket`
+    /// without holding any `TrackedLock` across blocking thread joins or socket swaps.
+    private let lifecycleQueue = DispatchQueue(label: "dish.satellite.lifecycle", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let lifecycleQueueKey = DispatchSpecificKey<UInt8>()
     /// The socket fd, −1 when closed: updated during lifecycle transitions,
     /// read by the receive loop (which `closeSocket` joins first).
     private let fdWord = AtomicWord.allocate(-1)
     /// Endpoint the socket is aimed at — a same-endpoint `setConnectionParams`
-    /// (the G4 re-key) keeps the socket so the hot path never blips. Under `lifecycleLock`.
+    /// (the G4 re-key) keeps the socket so the hot path never blips. Owned by `lifecycleQueue`.
     private var boundHost = ""
     private var boundPort: UInt16 = 0
     /// The datagram's way out: `sendto`, or a test's stand-in.
@@ -100,6 +102,7 @@ final class SatelliteClient: @unchecked Sendable {
             wakeWriteFd = -1
         }
         ackQueue.setSpecific(key: ackQueueKey, value: 1)
+        lifecycleQueue.setSpecific(key: lifecycleQueueKey, value: 1)
     }
 
     private static func configureWakeFd(_ fd: Int32) {
@@ -304,10 +307,17 @@ final class SatelliteClient: @unchecked Sendable {
         return true
     }
 
+    private func runLifecycleSync<T>(_ body: () -> T) -> T {
+        if DispatchQueue.getSpecific(key: lifecycleQueueKey) != nil {
+            return body()
+        }
+        return lifecycleQueue.sync(execute: body)
+    }
+
     func closeSocket() {
-        stopHeartbeat()
-        stopReceiveLoop()
-        let retired = lifecycleLock.withLock { () -> Int32 in
+        let retired = runLifecycleSync { () -> Int32 in
+            stopHeartbeat()
+            stopReceiveLoop()
             boundHost = ""
             boundPort = 0
             let senderFd = sendQueue.stopAndTakeFd()
@@ -343,43 +353,39 @@ final class SatelliteClient: @unchecked Sendable {
     /// Open (or keep) the UDP socket aimed at `host:udpPort` and install `generation`
     /// atomically on the sender thread. DSCP EF + no-SIGPIPE + 500 ms recv timeout.
     private func installEndpointAndGeneration(host: String, udpPort: UInt16, generation fresh: SessionGeneration) -> Bool {
-        lifecycleLock.lock()
-        let open = fdWord.load() >= 0
-        let same = open && host == boundHost && udpPort == boundPort
-        if same {
-            _ = sendQueue.configure(fd: nil, dest: nil, generation: fresh, resetCounter: true)
-            lifecycleLock.unlock()
-            return true
-        }
-        let replacing = open && !same
-        lifecycleLock.unlock()
+        runLifecycleSync {
+            let open = fdWord.load() >= 0
+            let same = open && host == boundHost && udpPort == boundPort
+            if same {
+                _ = sendQueue.configure(fd: nil, dest: nil, generation: fresh, resetCounter: true)
+                return true
+            }
 
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = udpPort.bigEndian
-        guard inet_pton(AF_INET, host, &addr.sin_addr) == 1 else { return false }
+            var addr = sockaddr_in()
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = udpPort.bigEndian
+            guard inet_pton(AF_INET, host, &addr.sin_addr) == 1 else { return false }
 
-        let fd = Self.openUdpSocket()
-        guard fd >= 0 else { return false }
+            let fd = Self.openUdpSocket()
+            guard fd >= 0 else { return false }
 
-        // Endpoint swap on an open client: stop and join the receive loop BEFORE
-        // closing the old fd so no blocked recv lands on a reused fd.
-        if replacing {
-            stopHeartbeat()
-            stopReceiveLoop()
-        }
+            // Endpoint swap on an open client: stop and join the receive loop BEFORE
+            // closing the old fd so no blocked recv lands on a reused fd.
+            if open {
+                stopHeartbeat()
+                stopReceiveLoop()
+            }
 
-        let stale = lifecycleLock.withLock { () -> Int32 in
             boundHost = host
             boundPort = udpPort
             let previousSenderFd = sendQueue.configure(fd: fd, dest: addr, generation: fresh, resetCounter: true)
             let previousWordFd = Int32(truncatingIfNeeded: fdWord.exchange(Int64(fd)))
-            return previousSenderFd >= 0 ? previousSenderFd : previousWordFd
+            let stale = previousSenderFd >= 0 ? previousSenderFd : previousWordFd
+            if stale >= 0 {
+                close(stale)
+            }
+            return true
         }
-        if stale >= 0 {
-            close(stale)
-        }
-        return true
     }
 
     private static func openUdpSocket() -> Int32 {

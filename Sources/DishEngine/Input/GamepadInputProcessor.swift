@@ -131,11 +131,11 @@ final class GamepadInputProcessor: Sendable {
         feed(for: deviceId).publishTouchpad(sample, scrollV: scrollV, nowNs: nowNs)
     }
 
-    /// The main actor's battery timers: through the route it resolved, on
-    /// the caller's thread.
+    /// The main actor's battery timers: through the route's cold-path entry
+    /// so `@MainActor` never mutates a pad lane's single-thread state.
     func publishBattery(deviceId: DeviceId, level: UInt8, statusRaw: UInt8) {
         guard let route = registry.get().resolve(deviceId) else { return }
-        route.sink.sendBattery(level: level, status: BatteryStatus(rawValue: statusRaw) ?? .unknown)
+        route.sink.sendBatteryFromMain(level: level, status: BatteryStatus(rawValue: statusRaw) ?? .unknown)
     }
 
     /// Send a released report for every pad, so nothing stays held on the
@@ -145,7 +145,7 @@ final class GamepadInputProcessor: Sendable {
         for deviceId in current.feeds.keys {
             guard let route = current.resolve(deviceId) else { continue }
             sent.increment()
-            route.sink.sendReport(.released)
+            route.sink.sendReleasedFromMain()
         }
     }
 

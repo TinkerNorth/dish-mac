@@ -13,6 +13,20 @@ protocol InputSink: AnyObject {
     /// `scrollV` is the wheel's turn since the last sample, an event the POINTER frame carries.
     func sendTouchpad(sample: TouchpadSample, eventTimeMs: UInt32, scrollV: Int16)
     func sendBattery(level: UInt8, status: BatteryStatus)
+    /// Cold-path battery delivery invoked from `@MainActor` timers.
+    func sendBatteryFromMain(level: UInt8, status: BatteryStatus)
+    /// Cold-path released-report flush invoked from `@MainActor` (`zeroAndSendAll`).
+    func sendReleasedFromMain()
+}
+
+extension InputSink {
+    func sendBatteryFromMain(level: UInt8, status: BatteryStatus) {
+        sendBattery(level: level, status: status)
+    }
+
+    func sendReleasedFromMain() {
+        sendReport(.released)
+    }
 }
 
 /// One pad on a satellite, as the routing table targets it: the slot's
@@ -103,12 +117,16 @@ final class MoonlightPadSink: InputSink {
 }
 
 /// One resolved Moonlight pad lane as a feed's route holds it: zero lock lookup
-/// on `ThreadRole.input` — reports, touches, motion, and battery flow straight
-/// through the pad's own lock-free lane.
+/// on `ThreadRole.input`, while `@MainActor` battery/release flushes route
+/// through `link`'s cold-path lock without touching `lane`'s single-thread state.
 final class MoonlightLaneSink: InputSink {
+    let link: MoonlightPadLink
+    let slotId: String
     let lane: MoonlightPadLane
 
-    init(lane: MoonlightPadLane) {
+    init(link: MoonlightPadLink, slotId: String, lane: MoonlightPadLane) {
+        self.link = link
+        self.slotId = slotId
         self.lane = lane
     }
 
@@ -126,5 +144,13 @@ final class MoonlightLaneSink: InputSink {
 
     func sendBattery(level: UInt8, status: BatteryStatus) {
         lane.sendBattery(level: level, status: status)
+    }
+
+    func sendBatteryFromMain(level: UInt8, status: BatteryStatus) {
+        link.sendBattery(slotId, level: level, status: status)
+    }
+
+    func sendReleasedFromMain() {
+        link.sendReleasedFromMain(slotId)
     }
 }

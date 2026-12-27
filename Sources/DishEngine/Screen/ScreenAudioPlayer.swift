@@ -10,16 +10,25 @@ import DishCore
 import Foundation
 
 /// Preallocated lock-free SPSC ring carrying decoded `ScreenAudioPacket`s from
-/// `ThreadRole.mediaReceive` to `ThreadRole.screenAudio`.
-private final class ScreenAudioPacketRing: @unchecked Sendable {
+/// `ThreadRole.mediaReceive` to `ThreadRole.screenAudio` using raw pointer
+/// storage (zero Swift Array exclusivity/CoW races).
+final class ScreenAudioPacketRing: @unchecked Sendable {
     private static let capacity = 64
     private static let mask = capacity - 1
 
-    private var slots: [ScreenAudioPacket?] = Array(repeating: nil, count: capacity)
+    private let storage: UnsafeMutablePointer<ScreenAudioPacket?>
     private let readPos = AtomicWord.allocate(0)
     private let writePos = AtomicWord.allocate(0)
 
+    init() {
+        storage = UnsafeMutablePointer<ScreenAudioPacket?>.allocate(capacity: Self.capacity)
+        storage.initialize(repeating: nil, count: Self.capacity)
+    }
+
     deinit {
+        drainOnConsumer()
+        storage.deinitialize(count: Self.capacity)
+        storage.deallocate()
         readPos.deallocate()
         writePos.deallocate()
     }
@@ -28,7 +37,7 @@ private final class ScreenAudioPacketRing: @unchecked Sendable {
         let written = writePos.loadRelaxed()
         let read = readPos.load()
         guard Int(written &- read) < ScreenAudioPlayer.maxQueuedPackets else { return false }
-        slots[Int(written) & Self.mask] = packet
+        storage.advanced(by: Int(written) & Self.mask).pointee = packet
         writePos.store(written &+ 1)
         return true
     }
@@ -37,9 +46,9 @@ private final class ScreenAudioPacketRing: @unchecked Sendable {
         let read = readPos.loadRelaxed()
         let written = writePos.load()
         guard read < written else { return nil }
-        let idx = Int(read) & Self.mask
-        let packet = slots[idx]
-        slots[idx] = nil
+        let slotPtr = storage.advanced(by: Int(read) & Self.mask)
+        let packet = slotPtr.move()
+        slotPtr.initialize(to: nil)
         readPos.store(read &+ 1)
         return packet
     }
@@ -147,19 +156,20 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         ring.clear()
         _ = resetGen.incrementAndGet()
         runOnLifecycleSync {
-            stopOnLifecycleQueue(syncDecodeReset: true)
+            stopOnLifecycleQueue()
         }
     }
 
     /// Non-blocking stop for live track switches on `ThreadRole.mediaReceive`.
+    /// Runs full synchronous decode-queue reset on the serial `lifecycleQueue` so
+    /// any subsequent `startAsync()` cannot race with `ring.resetWhileStopped()`.
     func stopAsync() {
         desiredActive.set(false)
         active.set(false)
         ring.clear()
         _ = resetGen.incrementAndGet()
         lifecycleQueue.async { [weak self] in
-            guard let self, !desiredActive.get() else { return }
-            stopOnLifecycleQueue(syncDecodeReset: false)
+            self?.stopOnLifecycleQueue()
         }
     }
 
@@ -186,7 +196,10 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     }
 
     private func startOnLifecycleQueue(onOutputLost: @escaping @Sendable () -> Void) -> Bool {
-        guard !active.get() else { return true }
+        if outputPort != nil {
+            active.set(true)
+            return true
+        }
         let ring = ring
         let port = outputFactory { buffer, frames in
             ring.read(into: buffer, count: frames * ScreenMediaConstants.audioChannels)
@@ -201,7 +214,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         return true
     }
 
-    private func stopOnLifecycleQueue(syncDecodeReset: Bool) {
+    private func stopOnLifecycleQueue() {
         routeMonitor.stop()
         outputPort?.stop()
         outputPort = nil
@@ -212,9 +225,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             seenResetGen = resetGen.get()
             ring.resetWhileStopped()
         }
-        if !syncDecodeReset {
-            decodeQueue.async(execute: resetDecoder)
-        } else if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
+        if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
             resetDecoder()
         } else {
             decodeQueue.sync(execute: resetDecoder)

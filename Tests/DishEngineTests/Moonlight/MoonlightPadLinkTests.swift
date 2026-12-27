@@ -225,4 +225,34 @@ final class MoonlightPadLinkTests: XCTestCase {
         XCTAssertEqual(controller, 0)
         XCTAssertEqual(type, MoonlightMotionType.gyro)
     }
+
+    func testReleasedPadLaneNeverRoutesToNextPadReusingNumberAndColdMainFlushesAreIsolated() throws {
+        _ = link.acquire("padA", as: playStation)
+        link.install(sender)
+        _ = sender.take()
+        let oldLane = try XCTUnwrap(link.lane(for: "padA"))
+        XCTAssertEqual(oldLane.number, 0)
+
+        _ = link.release("padA")
+        _ = sender.take()
+
+        let padB = link.acquire("padB", as: xbox)
+        XCTAssertEqual(padB?.number, 0)
+        let newLane = try XCTUnwrap(link.lane(for: "padB"))
+        XCTAssertFalse(oldLane === newLane, "slot reuse must allocate a fresh lane instance")
+        _ = sender.take()
+
+        // Residual callback on padA's stale lane must drop harmlessly without touching padB.
+        oldLane.sendReport(GamepadReport(buttons: UInt16(MoonlightButton.buttonX)))
+        XCTAssertEqual(sender.take(), [], "deactivated lane must drop stale reports after slot reuse")
+
+        // Cold `@MainActor` battery and release flushes go through link's cold lock without mutating newLane.
+        let sink = MoonlightLaneSink(link: link, slotId: "padB", lane: newLane)
+        sink.sendBatteryFromMain(level: 85, status: .discharging)
+        sink.sendReleasedFromMain()
+        let mainSent = sender.take()
+        XCTAssertEqual(mainSent.count, 2)
+        XCTAssertEqual(mainSent[0], .battery(0, MoonlightBatteryState.discharging, 85))
+        XCTAssertEqual(mainSent[1], .state(rest(0, mask: 0b0001)))
+    }
 }

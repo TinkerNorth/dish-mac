@@ -373,14 +373,18 @@ public struct ReplayWindow: Sendable, Equatable {
         guard newWord > oldWord else { return }
         let wordAdvance = newWord &- oldWord
         if wordAdvance >= UInt64(Self.wordCount) {
-            for idx in words.indices {
+            var idx = 0
+            while idx < Self.wordCount {
                 words[idx] = 0
+                idx += 1
             }
             return
         }
-        for step in UInt64(1) ... wordAdvance {
+        var step: UInt64 = 1
+        while step <= wordAdvance {
             let slot = Int((oldWord &+ step) % UInt64(Self.wordCount))
             words[slot] = 0
+            step &+= 1
         }
     }
 

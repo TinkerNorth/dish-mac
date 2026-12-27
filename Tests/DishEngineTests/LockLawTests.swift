@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import CryptoKit
 import DishCore
 import Foundation
 import XCTest
@@ -78,6 +79,41 @@ final class LockLawTests: XCTestCase {
             listed: MoonlightLockLaws.orderMayNest
         )
         XCTAssertNil(nestingCycle(Array(snapshot.edges.keys)), "the nesting order has a cycle")
+    }
+
+    func testSatelliteLifecycleRekeyAndCloseHoldZeroLocksAcrossBlockingCalls() throws {
+        let satellite = try LoopbackSatellite(capacity: 1024)
+        satellite.start()
+        defer { _ = satellite.stop() }
+        let client = SatelliteClient()
+        let keyA = SymmetricKey(data: Data(repeating: 0x11, count: 32))
+        let keyB = SymmetricKey(data: Data(repeating: 0x22, count: 32))
+
+        resetLockStats()
+        XCTAssertTrue(client.setConnectionParams(host: "127.0.0.1", udpPort: satellite.port, token: satellite.token, sessionKey: keyA))
+        client.sendReport(controllerIndex: 0, report: GamepadReport(buttons: 1))
+        XCTAssertTrue(client.setConnectionParams(host: "127.0.0.1", udpPort: satellite.port, token: satellite.token, sessionKey: keyB))
+        client.sendReport(controllerIndex: 0, report: GamepadReport(buttons: 2))
+        client.flushSends()
+        client.closeSocket()
+
+        let snapshot = lockStatsSnapshot()
+        XCTAssertEqual(snapshot.acquired(by: .send), [], "Send thread must acquire zero tracked locks")
+        XCTAssertEqual(labels(snapshot.blocking.keys), [], "re-key and closeSocket must never hold a TrackedLock across blocking calls")
+        XCTAssertEqual(labels(snapshot.edges.keys), [], "re-key and closeSocket must not nest tracked locks")
+    }
+
+    func testProductionFeedbackQueueAndPadActuatorsTakeZeroTrackedLocks() {
+        let input = GameControllerInput(connected: [], paths: InputPaths(choices: UsbPathChoiceStore(), reader: InertHidPadReader()))
+        let pad = input.feedback.pad(for: "law-slot")
+        resetLockStats()
+        input.padActuators.file(nil, for: "law-slot")
+        pad.post(rumble: RumbleCommand(controllerIndex: 0, strongMagnitude: 10000, weakMagnitude: 5000, durationMs: 50))
+        pad.post(lightbar: LightbarCommand(controllerIndex: 0, r: 10, g: 20, b: 30))
+        input.padActuators.queue.sync {}
+
+        let snapshot = lockStatsSnapshot()
+        XCTAssertEqual(snapshot.acquired(by: .feedback), [], "production dish.feedback queue must acquire zero tracked locks")
     }
 
     private struct MoonlightRun {

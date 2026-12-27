@@ -315,6 +315,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         frameMailbox.publish(decoded)
         completions.push(
             .decoded(
+                generation: metadata.generation,
                 frame: metadata.frameNumber,
                 completeAtUs: metadata.completeAtUs,
                 outputAtUs: nowUs,

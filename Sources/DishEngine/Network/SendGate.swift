@@ -7,45 +7,6 @@ import DishAtomics
 import DishCore
 import Foundation
 
-/// The key and token one session PUT installed, as one object, so a re-key
-/// swaps both at once.
-final class SessionGeneration: Sendable {
-    /// Before any PUT, while the socket is closed: nothing is sent under it.
-    static let unkeyed = SessionGeneration(key: SymmetricKey(data: Data(count: ProtocolConstants.cryptoKeySize)), token: 0)
-
-    let key: SymmetricKey
-    let token: UInt32
-
-    init(key: SymmetricKey, token: UInt32) {
-        self.key = key
-        self.token = token
-    }
-}
-
-/// `sendto`'s shape, so a test can stand in for the socket.
-typealias SocketSend = (
-    _ fd: Int32,
-    _ bytes: UnsafeRawPointer?,
-    _ count: Int,
-    _ flags: Int32,
-    _ address: UnsafePointer<sockaddr>?,
-    _ addressLength: socklen_t
-) -> Int
-
-extension SatelliteClient {
-    /// The socket's own `sendto`.
-    static func systemSend(
-        _ fd: Int32,
-        _ bytes: UnsafeRawPointer?,
-        _ count: Int,
-        _ flags: Int32,
-        _ address: UnsafePointer<sockaddr>?,
-        _ addressLength: socklen_t
-    ) -> Int {
-        Darwin.sendto(fd, bytes, count, flags, address, addressLength)
-    }
-}
-
 /// Cold-path control command handed to `SatelliteSendQueue`'s dedicated sender
 /// thread so re-keys, socket swaps, counter placement and shutdown serialize
 /// naturally with outbound sends without any lock on hot producers.
@@ -105,10 +66,11 @@ final class SatelliteSendQueue: @unchecked Sendable {
     private let tally: WireTally
     private let sendCounterWord: AtomicWord
 
-    /// Cold-path lock serializing control operations (`configure`, `stop`,
-    /// `flush`, `placeCounter`, `drawMaterial`). Never touched by hot producers
-    /// or by the sender thread's fast path.
-    private let controlLock = TrackedLock("satellite.sendControl")
+    /// Cold-path serial queue serializing control operations (`configure`, `stop`,
+    /// `flush`, `placeCounter`, `drawMaterial`) without holding any `TrackedLock`
+    /// across cross-thread semaphore or thread-join waits.
+    private let controlQueue = DispatchQueue(label: "dish.satellite.sendControl", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let controlQueueKey = DispatchSpecificKey<UInt8>()
     private let controlMail = Mailbox<SendControlCommand>()
 
     // Owned exclusively by the single `.userInteractive` sender thread while running.
@@ -144,6 +106,7 @@ final class SatelliteSendQueue: @unchecked Sendable {
         let pipes = Self.openWakePipe()
         wakeReadFd = pipes.read
         wakeWriteFd = pipes.write
+        controlQueue.setSpecific(key: controlQueueKey, value: 1)
     }
 
     deinit {
@@ -192,6 +155,7 @@ final class SatelliteSendQueue: @unchecked Sendable {
                     wakeIfSleeping()
                     return true
                 }
+                pos = enqueuePos.loadRelaxed()
             } else if diff < 0 {
                 return false
             } else {
@@ -230,68 +194,76 @@ final class SatelliteSendQueue: @unchecked Sendable {
         generation fresh: SessionGeneration,
         resetCounter: Bool
     ) -> Int32 {
-        controlLock.withLock {
-            startThreadIfNeededLocked()
+        runControlSync {
+            startThreadIfNeededOnControlQueue()
             let op = SendControlCommand(.configure(
                 fd: newFd,
                 dest: newDest,
                 generation: fresh,
                 resetCounter: resetCounter
             ))
-            dispatchControlLocked(op)
+            dispatchControlOnControlQueue(op)
             return op.retiredFd
         }
     }
 
     func placeCounter(_ value: UInt64) {
-        controlLock.withLock {
+        runControlSync {
             guard running.get() else {
                 sendCounter = value
                 sendCounterWord.store(Int64(bitPattern: value))
                 return
             }
-            dispatchControlLocked(SendControlCommand(.placeCounter(value)))
+            dispatchControlOnControlQueue(SendControlCommand(.placeCounter(value)))
         }
     }
 
     func nextSendMaterial() -> (key: SymmetricKey, token: UInt32, sequence: UInt64) {
-        controlLock.withLock {
+        runControlSync {
             guard running.get() else {
                 sendCounter &+= 1
                 sendCounterWord.store(Int64(bitPattern: sendCounter))
                 return (generation.key, generation.token, sendCounter)
             }
             let op = SendControlCommand(.drawMaterial)
-            dispatchControlLocked(op)
+            dispatchControlOnControlQueue(op)
             return op.material ?? (SessionGeneration.unkeyed.key, 0, 0)
         }
     }
 
     /// Wait until all packets enqueued prior to this call have been sealed and sent.
     func flush() {
-        controlLock.withLock {
+        runControlSync {
             guard running.get() else { return }
-            dispatchControlLocked(SendControlCommand(.flush))
+            dispatchControlOnControlQueue(SendControlCommand(.flush))
         }
     }
 
     /// Stop the sender thread, join it, and return the retired socket fd (-1 if none).
     func stopAndTakeFd() -> Int32 {
-        controlLock.withLock {
+        runControlSync {
             guard running.get() else {
                 let retired = fd
                 fd = -1
                 return retired
             }
             let op = SendControlCommand(.stop)
-            dispatchControlLocked(op)
+            dispatchControlOnControlQueue(op)
+            blockingRegion("satellite.send.stop")
             stopped.wait()
             drainWakePipe()
             return op.retiredFd
         }
     }
 
-    private func startThreadIfNeededLocked() {
+    private func runControlSync<T>(_ body: () -> T) -> T {
+        if DispatchQueue.getSpecific(key: controlQueueKey) != nil {
+            return body()
+        }
+        return controlQueue.sync(execute: body)
+    }
+
+    private func startThreadIfNeededOnControlQueue() {
         guard !running.getAndSet(true) else { return }
         drainWakePipe()
         let group = stopped
@@ -305,9 +277,11 @@ final class SatelliteSendQueue: @unchecked Sendable {
         thread.start()
     }
 
-    private func dispatchControlLocked(_ op: SendControlCommand) {
+    private func dispatchControlOnControlQueue(_ op: SendControlCommand) {
         controlMail.post(op)
+        atomicFenceSeqCst()
         wakeAlways()
+        blockingRegion("satellite.sendControl.wait")
         op.done.wait()
     }
 }
@@ -434,6 +408,9 @@ private extension SatelliteSendQueue {
 
     private func sleepUntilWork() {
         senderSleeping.store(1)
+        // Dekker seq_cst barrier pairs with producer `wakeIfSleeping()` so neither
+        // thread can miss the other's store on x86-64 TSO or ARMv8.3+ FEAT_LRCPC.
+        atomicFenceSeqCst()
         let nextIdx = Int(dequeuePos & mask)
         let slotReady = AtomicWord(address: sequences + nextIdx).load() == dequeuePos &+ 1
         if slotReady || controlMail.hasMail || !running.get() {
@@ -451,6 +428,7 @@ private extension SatelliteSendQueue {
     }
 
     private func wakeIfSleeping() {
+        atomicFenceSeqCst()
         if senderSleeping.load() != 0, senderSleeping.exchange(0) != 0 {
             wakeAlways()
         }

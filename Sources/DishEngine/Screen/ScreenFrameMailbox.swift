@@ -68,6 +68,7 @@ package final class ScreenFrameMailbox: Sendable {
 /// without taking a lock on either thread.
 enum DecodeCompletionEvent: Sendable {
     case decoded(
+        generation: Int64,
         frame: UInt32,
         completeAtUs: UInt64,
         outputAtUs: UInt64,

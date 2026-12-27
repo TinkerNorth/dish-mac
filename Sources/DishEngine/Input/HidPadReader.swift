@@ -21,99 +21,9 @@
 
 import DishCore
 import Foundation
-import GameController
 import IOKit.hid
 import IOKit.hidsystem
 import os
-
-/// GameController's answer for one device, asked on the main actor.
-struct GameControllerProbe: Sendable {
-    /// Whether the framework will vend a controller for the device.
-    let supports: @MainActor () -> Bool
-
-    /// `GCController.supportsHIDDevice` over a device the reader holds.
-    static func live(_ device: IOHIDDevice) -> GameControllerProbe {
-        let box = LockedBox(device, name: "hid.probe")
-        return GameControllerProbe { GCController.supportsHIDDevice(box.get()) }
-    }
-}
-
-/// A device the reader opened, as the main actor first hears of it.
-struct HidPadArrival {
-    let slotId: String
-    let lane: HidPadLane
-    let probe: GameControllerProbe
-
-    var candidate: HidPadCandidate {
-        lane.candidate
-    }
-}
-
-/// Why macOS would not let Dish open a pad it was asked to read.
-package enum ClaimRefusal: Equatable {
-    /// Its collections include a keyboard or a mouse, and Dish has no Input
-    /// Monitoring permission.
-    case inputMonitoring
-    /// Another app holds it, or it would not open.
-    case busy
-}
-
-/// `IOHIDDeviceOpen`'s answer as the user reads it.
-func claimRefusal(_ status: IOReturn) -> ClaimRefusal {
-    status == kIOReturnNotPermitted ? .inputMonitoring : .busy
-}
-
-/// What the reader tells the main actor, each call already on it.
-struct HidPadEvents {
-    let arrived: @Sendable (HidPadArrival) -> Void
-    let removed: @Sendable (_ slotId: String) -> Void
-    /// A claimed pad would not open.
-    var refused: @Sendable (_ slotId: String, _ refusal: ClaimRefusal) -> Void = ignoreRefusal
-}
-
-/// Nobody listening for a refusal.
-@Sendable
-func ignoreRefusal(_: String, _: ClaimRefusal) {}
-
-/// The reader's seam: IOKit in the app, a fake in tests, nothing at all in
-/// a test that builds the composition root.
-protocol HidPadReading: AnyObject, Sendable {
-    /// Starts reading; each lane publishes through `wiring`.
-    func start(wiring: HidPadWiring, events: HidPadEvents)
-    /// Stops reading one pad GameController turned out to read.
-    func release(slotId: String)
-    /// Opens an opt-in pad the user picked Direct for, and starts its output.
-    func claim(slotId: String)
-    /// Gives an opt-in pad back as it came; it stays open for a later claim.
-    func unclaim(slotId: String)
-    /// The active controller data changed: a pad that arrives from now on
-    /// is classified against it.
-    func useServedModels(_ served: ServedDirectModels)
-    /// Checks TCC Input Monitoring permission without prompting.
-    func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void)
-}
-
-extension HidPadReading {
-    /// A reader that takes no served row hears the change and does nothing.
-    func useServedModels(_: ServedDirectModels) {}
-
-    func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void) {
-        completion(nil)
-    }
-}
-
-/// Reads nothing: the composition root's default outside the app.
-final class InertHidPadReader: HidPadReading {
-    init() {}
-
-    func start(wiring: HidPadWiring, events: HidPadEvents) {}
-
-    func release(slotId: String) {}
-
-    func claim(slotId: String) {}
-
-    func unclaim(slotId: String) {}
-}
 
 final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     static let log = Logger(subsystem: "com.tinkernorth.dish", category: "Direct")
@@ -129,6 +39,8 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private struct Entry {
         let device: IOHIDDevice
         let lane: HidPadLane
+        let registryId: UInt64
+        let hasRegistryEntryId: Bool
     }
 
     /// The reader thread's run loop, once it runs.
@@ -140,10 +52,19 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private var entries = HidEntryRegistry<Entry>()
     /// The start sequence's watch per Switch lane, by slot id.
     private var watches: [String: SwitchStreamWatch] = [:]
-    /// On-demand run-loop timers: nil whenever 0 Direct / Switch pads exist so
-    /// the HID thread burns zero idle wakeups.
-    private var reconcileTimer: CFRunLoopTimer?
+    /// On-demand timers: nil whenever 0 Direct / Switch pads exist so the HID
+    /// thread burns zero idle wakeups. Presence reconciliation runs off the
+    /// `.userInteractive` HID report thread on `reconcileQueue`.
+    private var reconcileTimer: DispatchSourceTimer?
     private var streamWatchTimer: CFRunLoopTimer?
+    /// Snapshot of active IORegistry entry IDs polled by `reconcileQueue` at 1 Hz
+    /// without invoking `IOHIDManagerCopyDevices` on the HID report thread.
+    private let watchedRegistryIds = LockedBox<Set<UInt64>>([], name: "direct.reconcileIds")
+    private let reconcileQueue = DispatchQueue(
+        label: "com.tinkernorth.dish.hid.reconcile",
+        qos: .utility,
+        autoreleaseFrequency: .workItem
+    )
     /// The opt-in lanes a claim opened, by slot id; every other lane opens
     /// as it arrives.
     private var opened: Set<String> = []
@@ -210,11 +131,14 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         CFRunLoopRun()
     }
 
-    /// Arms or disarms the 1 Hz reconcile and 4 Hz Switch stream-watch timers
-    /// on the reader's run loop so 0 Direct/Switch pads produce 0 idle wakeups.
+    /// Arms or disarms the off-thread 1 Hz reconcile and 4 Hz Switch stream-watch
+    /// timers so 0 Direct/Switch pads produce 0 idle wakeups and device presence
+    /// polling never blocks the `.userInteractive` HID report thread.
     private func syncTimers() {
         guard let runLoop = CFRunLoopGetCurrent() else { return }
-        syncReconcileTimer(on: runLoop, needed: !entries.reading.isEmpty)
+        let trackedIds = Set(entries.reading.compactMap { $0.hasRegistryEntryId ? $0.registryId : nil })
+        watchedRegistryIds.set(trackedIds)
+        syncReconcileTimer(needed: !trackedIds.isEmpty)
         syncStreamWatchTimer(on: runLoop, needed: !watches.isEmpty)
     }
 
@@ -223,7 +147,9 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
             guard streamWatchTimer == nil else { return }
             let firstFire = CFAbsoluteTimeGetCurrent() + Self.streamWatchSeconds
             let timer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, firstFire, Self.streamWatchSeconds, 0, 0) { [weak self] _ in
-                self?.tickStreams()
+                autoreleasepool {
+                    self?.tickStreams()
+                }
             }
             if let timer {
                 CFRunLoopTimerSetTolerance(timer, 0.05)
@@ -236,20 +162,22 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         }
     }
 
-    private func syncReconcileTimer(on runLoop: CFRunLoop, needed: Bool) {
+    private func syncReconcileTimer(needed: Bool) {
         if needed {
             guard reconcileTimer == nil else { return }
-            let firstFire = CFAbsoluteTimeGetCurrent() + Self.reconcileSeconds
-            let timer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, firstFire, Self.reconcileSeconds, 0, 0) { [weak self] _ in
-                self?.reconcile()
+            let timer = DispatchSource.makeTimerSource(queue: reconcileQueue)
+            timer.schedule(
+                deadline: .now() + Self.reconcileSeconds,
+                repeating: Self.reconcileSeconds,
+                leeway: .milliseconds(250)
+            )
+            timer.setEventHandler { [weak self] in
+                self?.reconcileOffThread()
             }
-            if let timer {
-                CFRunLoopTimerSetTolerance(timer, 0.25)
-                CFRunLoopAddTimer(runLoop, timer, .defaultMode)
-                reconcileTimer = timer
-            }
+            timer.resume()
+            reconcileTimer = timer
         } else if let timer = reconcileTimer {
-            CFRunLoopTimerInvalidate(timer)
+            timer.cancel()
             reconcileTimer = nil
         }
     }
@@ -265,7 +193,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     /// A device that matches several rules arrives once per rule; only its
     /// first reference opens a lane.
     fileprivate func matched(_ device: IOHIDDevice) {
-        let registryId = Self.registryId(of: device)
+        let (registryId, hasRegistryEntryId) = Self.registryIdentity(of: device)
         guard !entries.knows(registryId), let wiring, let events, let classified = hidPadCandidate(
             Self.properties(of: device),
             served: served
@@ -281,7 +209,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         let lane = HidPadLane(slotId: slotId, candidate: candidate, wiring: wiring, openedNs: openedNs, output: output, writes: writes)
         let waitsForAClaim = candidate.model?.rule == .optIn
         guard waitsForAClaim || open(device, lane: lane) else { return }
-        entries.file(registryId, Entry(device: device, lane: lane))
+        entries.file(registryId, Entry(device: device, lane: lane, registryId: registryId, hasRegistryEntryId: hasRegistryEntryId))
         startWatching(lane)
         syncTimers()
         events.arrived(HidPadArrival(slotId: slotId, lane: lane, probe: .live(device)))
@@ -426,16 +354,6 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         end(entry)
     }
 
-    /// Every lane whose device macOS no longer lists is ended.
-    private func reconcile() {
-        guard let manager else { return }
-        let devices = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>) ?? []
-        let present = Set(devices.map(Self.registryId(of:)))
-        for entry in entries.reconcile(present: present) {
-            end(entry)
-        }
-    }
-
     private func end(_ entry: Entry) {
         close(entry)
         syncTimers()
@@ -467,19 +385,53 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         IOHIDDeviceClose(entry.device, IOOptionBits(kIOHIDOptionsTypeNone))
         Unmanaged.passUnretained(entry.lane).release()
     }
+}
 
-    /// The IORegistry entry behind a reference: the identity every reference
-    /// IOHIDManager hands back for one device shares. Should the lookup fail,
-    /// the reference's own identity stands in, which reads such a device once
-    /// per reference, as before.
-    private static func registryId(of device: IOHIDDevice) -> UInt64 {
-        var registryId: UInt64 = 0
-        let status = IORegistryEntryGetRegistryEntryID(IOHIDDeviceGetService(device), &registryId)
-        let fallback = UInt64(UInt(bitPattern: ObjectIdentifier(device).hashValue))
-        return status == KERN_SUCCESS ? registryId : fallback
+private extension IOKitHidPadReader {
+    /// Polls IORegistry entry presence on `.utility` `reconcileQueue` and posts
+    /// back to the HID run loop only when a tracked device actually vanished.
+    func reconcileOffThread() {
+        autoreleasepool {
+            let tracked = watchedRegistryIds.get()
+            guard !tracked.isEmpty else { return }
+            let vanished = tracked.filter { !Self.isRegistryEntryPresent($0) }
+            guard !vanished.isEmpty else { return }
+            perform { [self] in
+                autoreleasepool {
+                    for registryId in vanished {
+                        if let entry = entries.remove(registryId) {
+                            end(entry)
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    private static func properties(of device: IOHIDDevice) -> [String: Any] {
+    static func isRegistryEntryPresent(_ registryId: UInt64) -> Bool {
+        guard let matching = IORegistryEntryIDMatching(registryId) else { return true }
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+        guard service != IO_OBJECT_NULL else { return false }
+        IOObjectRelease(service)
+        return true
+    }
+
+    /// The IORegistry entry behind a reference: the identity every reference
+    /// IOHIDManager hands back for one device shares.
+    static func registryIdentity(of device: IOHIDDevice) -> (id: UInt64, fromRegistry: Bool) {
+        var registryId: UInt64 = 0
+        let status = IORegistryEntryGetRegistryEntryID(IOHIDDeviceGetService(device), &registryId)
+        if status == KERN_SUCCESS {
+            return (registryId, true)
+        }
+        return (UInt64(UInt(bitPattern: ObjectIdentifier(device).hashValue)), false)
+    }
+
+    static func registryId(of device: IOHIDDevice) -> UInt64 {
+        registryIdentity(of: device).id
+    }
+
+    static func properties(of device: IOHIDDevice) -> [String: Any] {
         Dictionary(uniqueKeysWithValues: hidPadPropertyKeys.compactMap { key in
             IOHIDDeviceGetProperty(device, key as CFString).map { (key, $0 as Any) }
         })
@@ -489,11 +441,15 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
 /// The manager's match callback, on the reader's run loop.
 private func hidPadMatched(context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, device: IOHIDDevice) {
     guard let context else { return }
-    Unmanaged<IOKitHidPadReader>.fromOpaque(context).takeUnretainedValue().matched(device)
+    autoreleasepool {
+        Unmanaged<IOKitHidPadReader>.fromOpaque(context).takeUnretainedValue().matched(device)
+    }
 }
 
 /// The manager's removal callback, on the reader's run loop.
 private func hidPadRemoved(context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?, device: IOHIDDevice) {
     guard let context else { return }
-    Unmanaged<IOKitHidPadReader>.fromOpaque(context).takeUnretainedValue().removed(device)
+    autoreleasepool {
+        Unmanaged<IOKitHidPadReader>.fromOpaque(context).takeUnretainedValue().removed(device)
+    }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import CryptoKit
 import Darwin
 import DishCore
 import Foundation
@@ -10,6 +11,17 @@ import XCTest
 /// Verifies that macOS steady-state real-time hot paths perform zero heap
 /// allocations on their executing thread using Darwin's `malloc_logger` hook.
 final class HotPathAllocationTests: XCTestCase {
+
+    func testMallocProbeDetectsHeapAllocation() {
+        var holder: UnsafeMutableRawPointer?
+        let allocs = MallocProbe.measureAllocations {
+            holder = malloc(256)
+            if let ptr = holder {
+                free(ptr)
+            }
+        }
+        XCTAssertGreaterThan(allocs, 0, "MallocProbe must observe real Darwin heap allocations (cannot silently return 0)")
+    }
 
     func testPadFeedPublishIsZeroAllocation() {
         let sink = CountingInputSink()
@@ -78,6 +90,120 @@ final class HotPathAllocationTests: XCTestCase {
         XCTAssertEqual(allocs, 0, "WindowRing, MicSampleRing, and ScreenAudioRing must perform 0 heap allocations")
     }
 
+    func testPacketSendAndHidRingsAreZeroAllocation() {
+        let laneRing = LanePacketRing()
+        let screenPacketRing = ScreenAudioPacketRing()
+        let hidRing = HidReportRing()
+        let sendCounter = AtomicWord.allocate(0)
+        defer { sendCounter.deallocate() }
+        let sendQueue = makeRunningSendQueue(sendCounter: sendCounter)
+        defer { _ = sendQueue.stopAndTakeFd() }
+
+        let opusBytes = Data([0x11, 0x22, 0x33, 0x44])
+        let audioFrame = AudioFrame(controllerIndex: 0, seq: 1, opus: opusBytes)
+        let screenAudio = ScreenAudioPacket(
+            flags: [],
+            seq: 1,
+            sendTimeUs: 1000,
+            captureAgeUs: 500,
+            primary: opusBytes,
+            previous: nil
+        )
+        var hidBytes: [UInt8] = [0x01, 0x02, 0x03, 0x04]
+
+        var allocs: Int64 = -1
+        hidBytes.withUnsafeMutableBufferPointer { hidMut in
+            let hidBuf = UnsafeBufferPointer(hidMut)
+            allocs = MallocProbe.measureAllocations {
+                var iter = 0
+                while iter < 100 {
+                    _ = laneRing.push(.speaker, audioFrame)
+                    _ = laneRing.pop()
+                    _ = screenPacketRing.push(screenAudio)
+                    _ = screenPacketRing.pop()
+                    hidMut[0] = UInt8(truncatingIfNeeded: iter)
+                    hidRing.write(hidBuf, uptimeNs: UInt64(iter))
+                    _ = sendQueue.enqueue(msgType: ProtocolConstants.msgInput, payloadCount: 8) { out in
+                        out[0] = UInt8(truncatingIfNeeded: iter)
+                    }
+                    iter += 1
+                }
+            }
+        }
+        sendQueue.flush()
+        XCTAssertEqual(
+            allocs,
+            0,
+            "LanePacketRing, ScreenAudioPacketRing, HidReportRing.write, and SatelliteSendQueue.enqueue must allocate 0 heap objects"
+        )
+    }
+
+    func testScreenWireDecodeAndReplayAreZeroAllocation() throws {
+        let fixtures = try makeScreenHotPathFixtures()
+        var replay = ReplayWindow()
+        var store = FrameStore(maxFrameBytes: 65536)
+        try warmScreenHotPath(fixtures: fixtures, replay: &replay, store: &store)
+
+        let decodeVideoAllocs = MallocProbe.measureAllocations {
+            var iter = 0
+            while iter < 100 {
+                _ = ScreenWire.decodeVideo(fixtures.videoInner)
+                iter += 1
+            }
+        }
+        let decodeAudioAllocs = MallocProbe.measureAllocations {
+            var iter = 0
+            while iter < 100 {
+                _ = ScreenWire.decodeAudio(fixtures.audioInner)
+                iter += 1
+            }
+        }
+        var parseReplayAllocs: Int64 = -1
+        fixtures.sealed.withUnsafeBytes { (rawSealed: UnsafeRawBufferPointer) in
+            parseReplayAllocs = MallocProbe.measureAllocations {
+                var iter = 0
+                while iter < 100 {
+                    if let header = MediaCrypto.parseHeader(rawSealed) {
+                        let pktNum = header.packetNumber &+ UInt64(iter) &+ 1
+                        if replay.shouldAccept(pktNum) {
+                            replay.commit(pktNum, nowUs: UInt64(iter) &* 1000 &+ 2000)
+                        }
+                    }
+                    iter += 1
+                }
+            }
+        }
+        XCTAssertEqual(decodeVideoAllocs, 0, "Zero-copy ScreenWire.decodeVideo must allocate 0 heap objects")
+        XCTAssertEqual(decodeAudioAllocs, 0, "Zero-copy ScreenWire.decodeAudio must allocate 0 heap objects")
+        XCTAssertEqual(parseReplayAllocs, 0, "MediaCrypto.parseHeader and in-order ReplayWindow must allocate 0 heap objects")
+    }
+
+    func testFrameStoreShardIngestAndMediaCryptoBudget() throws {
+        let fixtures = try makeScreenHotPathFixtures()
+        var replay = ReplayWindow()
+        var store = FrameStore(maxFrameBytes: 65536)
+        try warmScreenHotPath(fixtures: fixtures, replay: &replay, store: &store)
+
+        let shardAllocs = MallocProbe.measureAllocations {
+            _ = store.ingestVideo(fixtures.shard1, arrivalUs: 1010)
+            _ = store.ingestVideo(fixtures.shard2, arrivalUs: 1020)
+        }
+        let openAllocs = MallocProbe.measureAllocations {
+            _ = try? MediaCrypto.openDatagram(
+                fixtures.sealed,
+                aead: .chacha20poly1305,
+                key: fixtures.key,
+                expectedStreamId: 0x1122_3344
+            )
+        }
+        XCTAssertEqual(shardAllocs, 0, "Steady-state FrameStore.ingestVideo into an active PartialVideoFrame must allocate 0 heap objects")
+        XCTAssertLessThanOrEqual(
+            openAllocs,
+            8,
+            "MediaCrypto.openDatagram must stay within CryptoKit's internal SealedBox/plaintext budget (zero wrapper allocs)"
+        )
+    }
+
     func testInOrderAudioJitterWindowAndShardPlanAreZeroAllocation() {
         var jitter = AudioJitterWindow()
         let packet = Data([0xAA, 0xBB, 0xCC, 0xDD])
@@ -129,6 +255,98 @@ final class HotPathAllocationTests: XCTestCase {
     }
 }
 
+private extension HotPathAllocationTests {
+    func warmScreenHotPath(fixtures: ScreenHotPathFixtures, replay: inout ReplayWindow, store: inout FrameStore) throws {
+        _ = ScreenWire.decodeVideo(fixtures.videoInner)
+        _ = ScreenWire.decodeAudio(fixtures.audioInner)
+        _ = try MediaCrypto.openDatagram(
+            fixtures.sealed,
+            aead: .chacha20poly1305,
+            key: fixtures.key,
+            expectedStreamId: 0x1122_3344
+        )
+        replay.commit(1, nowUs: 1000)
+        _ = store.ingestVideo(fixtures.shard0, arrivalUs: 1000)
+    }
+
+    func makeRunningSendQueue(sendCounter: AtomicWord) -> SatelliteSendQueue {
+        let sendQueue = SatelliteSendQueue(
+            capacity: 256,
+            sendCounterWord: sendCounter,
+            tally: WireTally(),
+            sendDatagram: { _, _, count, _, _, _ in count }
+        )
+        let gen = SessionGeneration(key: SymmetricKey(data: Data(repeating: 0x22, count: 32)), token: 7)
+        var dest = sockaddr_in()
+        dest.sin_family = sa_family_t(AF_INET)
+        dest.sin_port = UInt16(9).bigEndian
+        _ = inet_pton(AF_INET, "127.0.0.1", &dest.sin_addr)
+        _ = sendQueue.configure(fd: 0, dest: dest, generation: gen, resetCounter: true)
+        _ = sendQueue.enqueue(msgType: ProtocolConstants.msgInput, payloadCount: 8) { buf in
+            buf[0] = 0
+        }
+        sendQueue.flush()
+        return sendQueue
+    }
+
+    struct ScreenHotPathFixtures {
+        let videoInner: Data
+        let audioInner: Data
+        let key: SymmetricKey
+        let sealed: Data
+        let shard0: ScreenVideoPacket
+        let shard1: ScreenVideoPacket
+        let shard2: ScreenVideoPacket
+    }
+
+    func makeScreenHotPathFixtures() throws -> ScreenHotPathFixtures {
+        let payload = Data(repeating: 0xAB, count: 1000)
+        let makePacket: (UInt16) -> ScreenVideoPacket = { shard in
+            ScreenVideoPacket(
+                flags: .keyframe,
+                frame: 1,
+                refFrame: 0,
+                frameBytes: 4000,
+                dataShards: 4,
+                parityShards: 0,
+                shard: shard,
+                sendTimeUs: 1000,
+                captureAgeUs: 500,
+                payload: payload
+            )
+        }
+        let videoInner = ScreenWire.encodeVideo(makePacket(0))
+        let audioInner = ScreenWire.encodeAudio(
+            ScreenAudioPacket(
+                flags: .redundant,
+                seq: 7,
+                sendTimeUs: 2000,
+                captureAgeUs: 200,
+                primary: Data(repeating: 0x55, count: 60),
+                previous: Data(repeating: 0x66, count: 60)
+            )
+        )
+        let key = SymmetricKey(data: Data(repeating: 0x42, count: 32))
+        let sealed = try MediaCrypto.sealDatagram(
+            aead: .chacha20poly1305,
+            key: key,
+            streamId: 0x1122_3344,
+            packetNumber: 1,
+            inner: videoInner
+        )
+        let shard0 = try XCTUnwrap(ScreenWire.decodeVideo(videoInner))
+        return ScreenHotPathFixtures(
+            videoInner: videoInner,
+            audioInner: audioInner,
+            key: key,
+            sealed: sealed,
+            shard0: shard0,
+            shard1: makePacket(1),
+            shard2: makePacket(2)
+        )
+    }
+}
+
 private final class CountingInputSink: InputSink, @unchecked Sendable {
     let count = AtomicCounter()
     func sendReport(_: GamepadReport) {
@@ -161,7 +379,7 @@ private enum MallocProbe {
         serializeLock.lock()
         defer { serializeLock.unlock() }
         guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger") else {
-            return 0
+            return -1
         }
         let loggerPtr = sym.assumingMemoryBound(to: LoggerFn?.self)
         let previous = loggerPtr.pointee

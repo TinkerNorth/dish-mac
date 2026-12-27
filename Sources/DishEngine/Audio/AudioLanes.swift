@@ -10,46 +10,81 @@
 import DishCore
 import Foundation
 
-/// Preallocated lock-free SPSC ring carrying inbound Opus packets from
-/// `ThreadRole.receive` to `ThreadRole.audioDecode` without per-packet GCD
-/// closure allocations.
-private final class LanePacketRing: @unchecked Sendable {
+/// Preallocated lock-free bounded MPSC ring carrying inbound Opus packets from
+/// `ThreadRole.receive` (or concurrent producers) to `ThreadRole.audioDecode`
+/// using raw pointer storage (zero Swift Array exclusivity/CoW races, zero
+/// per-packet GCD closure allocations).
+final class LanePacketRing: @unchecked Sendable {
     private static let capacity = 16
     private static let mask = capacity - 1
 
-    private var lanes: [LanePlayout.Lane] = Array(repeating: .speaker, count: capacity)
-    private var frames: [AudioFrame?] = Array(repeating: nil, count: capacity)
+    private let lanes: UnsafeMutablePointer<LanePlayout.Lane>
+    private let frames: UnsafeMutablePointer<AudioFrame?>
+    private let sequences: UnsafeMutablePointer<Int64>
     private let readPos = AtomicWord.allocate(0)
     private let writePos = AtomicWord.allocate(0)
 
+    init() {
+        lanes = UnsafeMutablePointer<LanePlayout.Lane>.allocate(capacity: Self.capacity)
+        lanes.initialize(repeating: .speaker, count: Self.capacity)
+        frames = UnsafeMutablePointer<AudioFrame?>.allocate(capacity: Self.capacity)
+        frames.initialize(repeating: nil, count: Self.capacity)
+        sequences = UnsafeMutablePointer<Int64>.allocate(capacity: Self.capacity)
+        for idx in 0 ..< Self.capacity {
+            sequences.advanced(by: idx).initialize(to: Int64(idx))
+        }
+    }
+
     deinit {
+        drainOnConsumer()
+        lanes.deinitialize(count: Self.capacity)
+        lanes.deallocate()
+        frames.deinitialize(count: Self.capacity)
+        frames.deallocate()
+        sequences.deinitialize(count: Self.capacity)
+        sequences.deallocate()
         readPos.deallocate()
         writePos.deallocate()
     }
 
     func push(_ lane: LanePlayout.Lane, _ frame: AudioFrame) -> Bool {
-        let written = writePos.loadRelaxed()
-        let read = readPos.load()
-        guard Int(written &- read) < LanePlayout.queueDepth else { return false }
-        let idx = Int(written) & Self.mask
-        lanes[idx] = lane
-        frames[idx] = frame
-        writePos.store(written &+ 1)
-        return true
+        var pos = writePos.loadRelaxed()
+        while true {
+            let read = readPos.load()
+            if Int(pos &- read) >= LanePlayout.queueDepth {
+                return false
+            }
+            let idx = Int(pos) & Self.mask
+            let seqWord = AtomicWord(address: sequences.advanced(by: idx))
+            let diff = seqWord.load() &- pos
+            if diff == 0 {
+                if writePos.compareExchange(expected: pos, desired: pos &+ 1) {
+                    lanes.advanced(by: idx).pointee = lane
+                    frames.advanced(by: idx).pointee = frame
+                    seqWord.store(pos &+ 1)
+                    return true
+                }
+                pos = writePos.loadRelaxed()
+            } else if diff < 0 {
+                return false
+            } else {
+                pos = writePos.loadRelaxed()
+            }
+        }
     }
 
     func pop() -> (LanePlayout.Lane, AudioFrame)? {
-        let read = readPos.loadRelaxed()
-        let written = writePos.load()
-        guard read < written else { return nil }
-        let idx = Int(read) & Self.mask
-        let lane = lanes[idx]
-        guard let frame = frames[idx] else {
-            readPos.store(read &+ 1)
-            return nil
-        }
-        frames[idx] = nil
-        readPos.store(read &+ 1)
+        let pos = readPos.loadRelaxed()
+        let idx = Int(pos) & Self.mask
+        let seqWord = AtomicWord(address: sequences.advanced(by: idx))
+        guard seqWord.load() == pos &+ 1 else { return nil }
+        let lane = lanes.advanced(by: idx).pointee
+        let framePtr = frames.advanced(by: idx)
+        let frame = framePtr.move()
+        framePtr.initialize(to: nil)
+        seqWord.store(pos &+ Int64(Self.capacity))
+        readPos.store(pos &+ 1)
+        guard let frame else { return nil }
         return (lane, frame)
     }
 

@@ -69,8 +69,9 @@ final class PlayWindowController {
     @ObservationIgnored private(set) var isHoveringOverlay = false
     @ObservationIgnored private var isKeyboardFocused = false
     @ObservationIgnored private var isMenuOpen = false
-    @ObservationIgnored private var overlayHideTimer: Timer?
-    @ObservationIgnored private var cursorHideTimer: Timer?
+    @ObservationIgnored private var autoHideTimer: Timer?
+    @ObservationIgnored private var lastActivityTime: CFTimeInterval = 0
+    @ObservationIgnored private var isCursorHidden = false
 
     static let autoHideDelay: TimeInterval = 4.0
 
@@ -110,19 +111,16 @@ final class PlayWindowController {
     /// windowed `Escape`, `Tab`, or Play menu) and arm the 4 s idle timer.
     func summonOverlay() {
         overlayVisible = true
-        NSCursor.setHiddenUntilMouseMoves(false)
-        cancelCursorHideTimer()
-        scheduleOverlayHideIfAllowed()
+        showCursorIfHidden()
+        lastActivityTime = CACurrentMediaTime()
+        reconcileAutoHideTimer()
     }
 
     /// Explicitly dismiss the command overlay back to clean video.
     func dismissOverlay() {
-        overlayHideTimer?.invalidate()
-        overlayHideTimer = nil
         overlayVisible = false
-        if isFullScreen {
-            scheduleCursorHideIfFullScreen()
-        }
+        lastActivityTime = CACurrentMediaTime()
+        reconcileAutoHideTimer()
     }
 
     /// Single-click picture toggles the on-demand command overlay.
@@ -135,13 +133,13 @@ final class PlayWindowController {
     }
 
     /// D-96: passive mouse movement NEVER summons the command overlay; in
-    /// fullscreen it only unhides the cursor and reschedules the 4 s cursor-hide timer.
+    /// fullscreen it only unhides the cursor and coalesces into the single
+    /// idle timer via a timestamp update (zero per-event timer/Task allocations).
     func handleMouseMoved() {
-        NSCursor.setHiddenUntilMouseMoves(false)
-        if overlayVisible {
-            scheduleOverlayHideIfAllowed()
-        } else if isFullScreen {
-            scheduleCursorHideIfFullScreen()
+        showCursorIfHidden()
+        lastActivityTime = CACurrentMediaTime()
+        if autoHideTimer == nil, overlayVisible || isFullScreen, !shouldPauseAutoHide {
+            armAutoHideTimer(delay: Self.autoHideDelay)
         }
     }
 
@@ -196,65 +194,78 @@ final class PlayWindowController {
 
     func noteFullScreenChanged(_ fullScreen: Bool) {
         isFullScreen = fullScreen
-        if fullScreen {
-            if !overlayVisible {
-                scheduleCursorHideIfFullScreen()
-            }
-        } else {
-            cancelCursorHideTimer()
-            NSCursor.setHiddenUntilMouseMoves(false)
+        if !fullScreen {
+            showCursorIfHidden()
         }
-        reconcileOverlayTimer()
+        lastActivityTime = CACurrentMediaTime()
+        reconcileAutoHideTimer()
     }
 
     func cancelAutoHide() {
-        overlayHideTimer?.invalidate()
-        overlayHideTimer = nil
-        cancelCursorHideTimer()
+        autoHideTimer?.invalidate()
+        autoHideTimer = nil
         isMenuOpen = false
-        NSCursor.setHiddenUntilMouseMoves(false)
+        showCursorIfHidden()
     }
 
     private func reconcileOverlayTimer() {
-        guard overlayVisible else { return }
+        reconcileAutoHideTimer()
+    }
+
+    private func reconcileAutoHideTimer() {
+        guard overlayVisible || isFullScreen else {
+            autoHideTimer?.invalidate()
+            autoHideTimer = nil
+            return
+        }
         if shouldPauseAutoHide {
-            overlayHideTimer?.invalidate()
-            overlayHideTimer = nil
+            autoHideTimer?.invalidate()
+            autoHideTimer = nil
+            showCursorIfHidden()
+            return
+        }
+        let elapsed = CACurrentMediaTime() - lastActivityTime
+        let remaining = max(0.05, Self.autoHideDelay - elapsed)
+        armAutoHideTimer(delay: remaining)
+    }
+
+    private func armAutoHideTimer(delay: TimeInterval) {
+        autoHideTimer?.invalidate()
+        autoHideTimer = Self.makeAutoHideTimer(delay: delay) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleAutoHideTimerFired()
+            }
+        }
+    }
+
+    private func handleAutoHideTimerFired() {
+        autoHideTimer = nil
+        guard overlayVisible || isFullScreen, !shouldPauseAutoHide else { return }
+        let remaining = Self.autoHideDelay - (CACurrentMediaTime() - lastActivityTime)
+        if remaining > 0.05 {
+            armAutoHideTimer(delay: remaining)
+            return
+        }
+        if overlayVisible {
+            overlayVisible = false
+            if isFullScreen {
+                hideCursor()
+            }
+        } else if isFullScreen {
+            hideCursor()
+        }
+    }
+
+    private func showCursorIfHidden() {
+        if isCursorHidden {
             NSCursor.setHiddenUntilMouseMoves(false)
-        } else {
-            scheduleOverlayHideIfAllowed()
+            isCursorHidden = false
         }
     }
 
-    private func scheduleOverlayHideIfAllowed() {
-        overlayHideTimer?.invalidate()
-        overlayHideTimer = nil
-        guard overlayVisible, !shouldPauseAutoHide else { return }
-        overlayHideTimer = Self.makeAutoHideTimer(delay: Self.autoHideDelay) { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, overlayVisible, !shouldPauseAutoHide else { return }
-                overlayVisible = false
-                if isFullScreen {
-                    NSCursor.setHiddenUntilMouseMoves(true)
-                }
-            }
-        }
-    }
-
-    private func scheduleCursorHideIfFullScreen() {
-        cancelCursorHideTimer()
-        guard isFullScreen, !overlayVisible, !shouldPauseAutoHide else { return }
-        cursorHideTimer = Self.makeAutoHideTimer(delay: Self.autoHideDelay) { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, isFullScreen, !overlayVisible, !shouldPauseAutoHide else { return }
-                NSCursor.setHiddenUntilMouseMoves(true)
-            }
-        }
-    }
-
-    private func cancelCursorHideTimer() {
-        cursorHideTimer?.invalidate()
-        cursorHideTimer = nil
+    private func hideCursor() {
+        NSCursor.setHiddenUntilMouseMoves(true)
+        isCursorHidden = true
     }
 
     /// Swift 6.3.3 CI-safe timer factory (`nonisolated static func` avoids capturing `@MainActor` isolation).

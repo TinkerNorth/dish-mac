@@ -157,15 +157,19 @@ final class PadAudioInput {
     private let unit: AudioUnit
     private let capture: AudioCapture
     private let channels: Int
-    private var scratch: [Float]
+    private let scratchCapacity: Int
+    private let scratch: UnsafeMutablePointer<Float>
 
     /// Nil when the unit cannot be bound to the device in the wire's shape.
     init?(device: AudioObjectID, channels: Int, render capture: @escaping AudioCapture) {
-        guard let unit = HALUnit.make() else { return nil }
+        guard let unit = HALUnit.make(), channels > 0 else { return nil }
         self.unit = unit
         self.capture = capture
         self.channels = channels
-        scratch = [Float](repeating: 0, count: 4096 * channels)
+        let sampleCount = 4096 * channels
+        scratchCapacity = sampleCount
+        scratch = UnsafeMutablePointer<Float>.allocate(capacity: sampleCount)
+        scratch.initialize(repeating: 0, count: sampleCount)
         let input: AudioUnitElement = 1
         let output: AudioUnitElement = 0
         var format = HALUnit.format(channels: channels)
@@ -181,6 +185,8 @@ final class PadAudioInput {
                 UInt32(MemoryLayout.size(ofValue: format))
             ) == noErr
         guard bound, installInputCallback(unit) else {
+            scratch.deinitialize(count: sampleCount)
+            scratch.deallocate()
             AudioComponentInstanceDispose(unit)
             return nil
         }
@@ -190,6 +196,8 @@ final class PadAudioInput {
         AudioOutputUnitStop(unit)
         AudioUnitUninitialize(unit)
         AudioComponentInstanceDispose(unit)
+        scratch.deinitialize(count: scratchCapacity)
+        scratch.deallocate()
     }
 
     private func installInputCallback(_ unit: AudioUnit) -> Bool {
@@ -213,7 +221,8 @@ final class PadAudioInput {
         AudioUnitUninitialize(unit)
     }
 
-    /// Pull the arrived buffer out of the unit into the scratch and hand it on.
+    /// Pull the arrived buffer out of the unit into the raw preallocated scratch
+    /// buffer (zero Swift Array CoW/exclusivity on CoreAudio RT thread).
     fileprivate func pull(
         _ flags: UnsafeMutablePointer<AudioUnitRenderActionFlags>,
         _ time: UnsafePointer<AudioTimeStamp>,
@@ -221,26 +230,21 @@ final class PadAudioInput {
     ) {
         ThreadRole.audioCapture.enterThread()
         guard channels > 0 else { return }
-        let maxFrames = scratch.count / channels
+        let maxFrames = scratchCapacity / channels
         let safeFrames = min(Int(frames), maxFrames)
         guard safeFrames > 0 else { return }
         let needed = safeFrames * channels
-        let status = scratch.withUnsafeMutableBytes { raw -> OSStatus in
-            var list = AudioBufferList(
-                mNumberBuffers: 1,
-                mBuffers: AudioBuffer(
-                    mNumberChannels: UInt32(channels),
-                    mDataByteSize: UInt32(needed * MemoryLayout<Float>.size),
-                    mData: raw.baseAddress
-                )
+        var list = AudioBufferList(
+            mNumberBuffers: 1,
+            mBuffers: AudioBuffer(
+                mNumberChannels: UInt32(channels),
+                mDataByteSize: UInt32(needed * MemoryLayout<Float>.size),
+                mData: UnsafeMutableRawPointer(scratch)
             )
-            return AudioUnitRender(unit, flags, time, 1, UInt32(safeFrames), &list)
-        }
+        )
+        let status = AudioUnitRender(unit, flags, time, 1, UInt32(safeFrames), &list)
         guard status == noErr else { return }
-        scratch.withUnsafeBufferPointer { buffer in
-            guard let base = buffer.baseAddress else { return }
-            capture(base, safeFrames)
-        }
+        capture(UnsafePointer(scratch), safeFrames)
     }
 }
 

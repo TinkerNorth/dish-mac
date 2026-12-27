@@ -14,52 +14,19 @@ protocol ScreenOutputRouteMonitoring: AnyObject {
     func stop()
 }
 
-/// Watches CoreAudio's default output device, its alive flag, and its
-/// headphone-jack / data-source state. Fires `onOutputLost` when an active
-/// output dies or unplugs to built-in speakers.
-final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Sendable {
+/// Queue-confined CoreAudio listener handles owned independently of the outer
+/// `ScreenOutputRouteMonitor` so `stop()` and `deinit` always remove every
+/// registered listener block even if the monitor deallocates immediately.
+private final class RouteMonitorState: @unchecked Sendable {
+    var defaultListener: AudioObjectPropertyListenerBlock?
+    var deviceAliveListener: AudioObjectPropertyListenerBlock?
+    var deviceJackListener: AudioObjectPropertyListenerBlock?
+    var watchedDevice: AudioDeviceID = kAudioObjectUnknown
+    var watchedWasExternal = false
+    var onOutputLost: (@Sendable () -> Void)?
 
-    private let queue = DispatchQueue(label: "dish.screen.outputRoute", qos: .userInitiated, autoreleaseFrequency: .workItem)
-    private let generation = AtomicInt(0)
-    private var defaultListener: AudioObjectPropertyListenerBlock?
-    private var deviceAliveListener: AudioObjectPropertyListenerBlock?
-    private var deviceJackListener: AudioObjectPropertyListenerBlock?
-    private var watchedDevice: AudioDeviceID = kAudioObjectUnknown
-    private var watchedWasExternal = false
-    private var onOutputLost: (@Sendable () -> Void)?
-
-    init() {}
-
-    deinit {
-        _ = generation.incrementAndGet()
-    }
-
-    func start(onOutputLost: @escaping @Sendable () -> Void) {
-        let token = generation.incrementAndGet()
-        queue.async { [weak self] in
-            guard let self, generation.get() == token else { return }
-            stopOnQueue()
-            self.onOutputLost = onOutputLost
-            let device = Self.currentDefaultOutputDevice()
-            watchedDevice = device
-            watchedWasExternal = Self.isExternalOrHeadphoneOutput(device)
-            installSystemListenerOnQueue()
-            installDeviceListenersOnQueue(device: device)
-        }
-    }
-
-    func stop() {
-        let token = generation.incrementAndGet()
-        queue.async { [weak self] in
-            guard let self, generation.get() == token else { return }
-            stopOnQueue()
-        }
-    }
-
-    // MARK: - Queue-confined CoreAudio registration
-
-    private func stopOnQueue() {
-        removeDeviceListenersOnQueue()
+    func stopOnQueue(queue: DispatchQueue) {
+        removeDeviceListenersOnQueue(queue: queue)
         if let listener = defaultListener {
             var addr = AudioObjectPropertyAddress(
                 mSelector: kAudioHardwarePropertyDefaultOutputDevice,
@@ -74,8 +41,82 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
             )
             defaultListener = nil
         }
+        watchedDevice = kAudioObjectUnknown
+        watchedWasExternal = false
         onOutputLost = nil
     }
+
+    func removeDeviceListenersOnQueue(queue: DispatchQueue) {
+        let device = watchedDevice
+        guard device != kAudioObjectUnknown else { return }
+        if let block = deviceAliveListener {
+            var addr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDeviceIsAlive,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            AudioObjectRemovePropertyListenerBlock(device, &addr, queue, block)
+            deviceAliveListener = nil
+        }
+        if let block = deviceJackListener {
+            var addr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyJackIsConnected,
+                mScope: kAudioObjectPropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            AudioObjectRemovePropertyListenerBlock(device, &addr, queue, block)
+            deviceJackListener = nil
+        }
+    }
+}
+
+/// Watches CoreAudio's default output device, its alive flag, and its
+/// headphone-jack / data-source state. Fires `onOutputLost` when an active
+/// output dies or unplugs to built-in speakers.
+final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Sendable {
+
+    private let queue = DispatchQueue(label: "dish.screen.outputRoute", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let generation = AtomicInt(0)
+    private let state = RouteMonitorState()
+
+    init() {}
+
+    deinit {
+        _ = generation.incrementAndGet()
+        let state = state
+        let queue = queue
+        queue.async {
+            state.stopOnQueue(queue: queue)
+        }
+    }
+
+    func start(onOutputLost: @escaping @Sendable () -> Void) {
+        let token = generation.incrementAndGet()
+        queue.async { [weak self] in
+            guard let self, generation.get() == token else { return }
+            state.stopOnQueue(queue: queue)
+            state.onOutputLost = onOutputLost
+            let device = Self.currentDefaultOutputDevice()
+            state.watchedDevice = device
+            state.watchedWasExternal = Self.isExternalOrHeadphoneOutput(device)
+            installSystemListenerOnQueue()
+            installDeviceListenersOnQueue(device: device)
+        }
+    }
+
+    func stop() {
+        let token = generation.incrementAndGet()
+        let state = state
+        let queue = queue
+        queue.async { [weak self] in
+            if let self, generation.get() != token {
+                return
+            }
+            state.stopOnQueue(queue: queue)
+        }
+    }
+
+    // MARK: - Queue-confined CoreAudio registration
 
     private func installSystemListenerOnQueue() {
         var addr = AudioObjectPropertyAddress(
@@ -93,7 +134,7 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
             block
         )
         if status == noErr {
-            defaultListener = block
+            state.defaultListener = block
         }
     }
 
@@ -108,12 +149,12 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
             self?.handleDeviceAliveChangedOnQueue()
         }
         if AudioObjectAddPropertyListenerBlock(device, &aliveAddr, queue, aliveBlock) == noErr {
-            deviceAliveListener = aliveBlock
+            state.deviceAliveListener = aliveBlock
         }
 
         var jackAddr = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyJackIsConnected,
-            mScope: kAudioDevicePropertyScopeOutput,
+            mScope: kAudioObjectPropertyScopeOutput,
             mElement: kAudioObjectPropertyElementMain
         )
         if AudioObjectHasProperty(device, &jackAddr) {
@@ -121,61 +162,38 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
                 self?.handleJackChangedOnQueue()
             }
             if AudioObjectAddPropertyListenerBlock(device, &jackAddr, queue, jackBlock) == noErr {
-                deviceJackListener = jackBlock
+                state.deviceJackListener = jackBlock
             }
         }
     }
 
-    private func removeDeviceListenersOnQueue() {
-        let device = watchedDevice
-        guard device != kAudioObjectUnknown else { return }
-        if let block = deviceAliveListener {
-            var addr = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyDeviceIsAlive,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
-            AudioObjectRemovePropertyListenerBlock(device, &addr, queue, block)
-            deviceAliveListener = nil
-        }
-        if let block = deviceJackListener {
-            var addr = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyJackIsConnected,
-                mScope: kAudioDevicePropertyScopeOutput,
-                mElement: kAudioObjectPropertyElementMain
-            )
-            AudioObjectRemovePropertyListenerBlock(device, &addr, queue, block)
-            deviceJackListener = nil
-        }
-    }
-
     private func handleDefaultDeviceChangedOnQueue() {
-        let previous = watchedDevice
-        let previousWasExternal = watchedWasExternal
+        let previous = state.watchedDevice
+        let previousWasExternal = state.watchedWasExternal
         let next = Self.currentDefaultOutputDevice()
-        removeDeviceListenersOnQueue()
-        watchedDevice = next
-        watchedWasExternal = Self.isExternalOrHeadphoneOutput(next)
+        state.removeDeviceListenersOnQueue(queue: queue)
+        state.watchedDevice = next
+        state.watchedWasExternal = Self.isExternalOrHeadphoneOutput(next)
         installDeviceListenersOnQueue(device: next)
 
         let lostOutput = next == kAudioObjectUnknown
             || (previous != kAudioObjectUnknown && previous != next && (!Self.isDeviceAlive(previous) || previousWasExternal))
         if lostOutput {
-            onOutputLost?()
+            state.onOutputLost?()
         }
     }
 
     private func handleDeviceAliveChangedOnQueue() {
-        guard watchedDevice != kAudioObjectUnknown else { return }
-        if !Self.isDeviceAlive(watchedDevice) {
-            onOutputLost?()
+        guard state.watchedDevice != kAudioObjectUnknown else { return }
+        if !Self.isDeviceAlive(state.watchedDevice) {
+            state.onOutputLost?()
         }
     }
 
     private func handleJackChangedOnQueue() {
-        guard watchedDevice != kAudioObjectUnknown else { return }
-        if Self.isJackDisconnected(watchedDevice) {
-            onOutputLost?()
+        guard state.watchedDevice != kAudioObjectUnknown else { return }
+        if Self.isJackDisconnected(state.watchedDevice) {
+            state.onOutputLost?()
         }
     }
 
@@ -217,7 +235,7 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
         var size = UInt32(MemoryLayout<UInt32>.size)
         var addr = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyJackIsConnected,
-            mScope: kAudioDevicePropertyScopeOutput,
+            mScope: kAudioObjectPropertyScopeOutput,
             mElement: kAudioObjectPropertyElementMain
         )
         guard AudioObjectHasProperty(device, &addr),
@@ -249,7 +267,7 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
         }
         var jackAddr = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyJackIsConnected,
-            mScope: kAudioDevicePropertyScopeOutput,
+            mScope: kAudioObjectPropertyScopeOutput,
             mElement: kAudioObjectPropertyElementMain
         )
         if AudioObjectHasProperty(device, &jackAddr) {

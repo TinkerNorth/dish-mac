@@ -248,6 +248,7 @@ final class VideoToolboxDecoderTests: XCTestCase {
             let event: DecodeCompletionEvent = (idx % 3 == 0)
                 ? .failed(generation: Int64(producer))
                 : .decoded(
+                    generation: Int64(producer),
                     frame: UInt32(idx + 1),
                     completeAtUs: UInt64(idx),
                     outputAtUs: UInt64(idx + 10),
@@ -302,7 +303,7 @@ final class VideoToolboxDecoderTests: XCTestCase {
         var decoded: [UInt32] = []
         while decoded.count < count, Date() < deadline {
             while let event = completions.pop() {
-                if case let .decoded(frame, _, _, _, _, width, height) = event {
+                if case let .decoded(_, frame, _, _, _, _, width, height) = event {
                     XCTAssertEqual(width, 320)
                     XCTAssertEqual(height, 180)
                     decoded.append(frame)

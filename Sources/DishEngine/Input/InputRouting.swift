@@ -110,7 +110,10 @@ func resolvedRoutes(_ snapshot: RoutingSnapshot) -> [String: Route] {
         if let moon = route.sink as? MoonlightPadSink,
            let lane = moon.link.lane(for: moon.slotId)
         {
-            return Route(sink: MoonlightLaneSink(lane: lane), flags: route.flags)
+            return Route(
+                sink: MoonlightLaneSink(link: moon.link, slotId: moon.slotId, lane: lane),
+                flags: route.flags
+            )
         }
         return route
     }

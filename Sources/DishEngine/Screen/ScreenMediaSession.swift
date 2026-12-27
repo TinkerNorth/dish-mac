@@ -280,13 +280,27 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         reportsSentWord.deallocate()
     }
 
+    private static let lifecycleQueueKey = DispatchSpecificKey<UInt8>()
+    private static let lifecycleQueue: DispatchQueue = {
+        let queue = DispatchQueue(label: "dish.screen.sessionLifecycle", qos: .userInitiated, autoreleaseFrequency: .workItem)
+        queue.setSpecific(key: lifecycleQueueKey, value: 1)
+        return queue
+    }()
+
     func start() {
         guard !activeFlag.getAndSet(true) else { return }
-        if audioActiveOnLoop {
-            audioActiveOnLoop = audioPlayer?.start(onOutputLost: callbacks.onAudioOutputLost) ?? false
+        runOnLifecycleSync {
+            startOnLifecycleQueue()
         }
-        socket.start(delegate: self)
-        socket.wake()
+    }
+
+    /// Non-blocking start serialized behind any pending `stopAsync` on `lifecycleQueue`.
+    func startAsync() {
+        guard !activeFlag.getAndSet(true) else { return }
+        Self.lifecycleQueue.async { [self] in
+            guard activeFlag.get() else { return }
+            startOnLifecycleQueue()
+        }
     }
 
     /// Lock-free track reconfiguration for a live `keep` stream (gaining/losing video or audio).
@@ -302,6 +316,54 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     func stop() {
         guard activeFlag.getAndSet(false) else { return }
+        socket.requestStop()
+        runOnLifecycleSync {
+            finishStopOnLifecycleQueue()
+        }
+    }
+
+    /// Non-blocking teardown for `@MainActor` callers: wakes the media socket
+    /// immediately and runs blocking thread/AudioUnit/VideoToolbox joins on
+    /// `lifecycleQueue`. Optional `then` runs strictly after teardown completes.
+    func stopAsync(then after: (@Sendable () -> Void)? = nil) {
+        frameMailbox.clear()
+        guard activeFlag.getAndSet(false) else {
+            if let after {
+                Self.lifecycleQueue.async(execute: after)
+            }
+            return
+        }
+        socket.requestStop()
+        Self.lifecycleQueue.async { [self] in
+            finishStopOnLifecycleQueue()
+            after?()
+        }
+    }
+
+    static func closeSocketAsync(_ socket: MediaUdpSocket) {
+        socket.requestStop()
+        lifecycleQueue.async {
+            socket.close()
+        }
+    }
+
+    private func runOnLifecycleSync(_ body: () -> Void) {
+        if DispatchQueue.getSpecific(key: Self.lifecycleQueueKey) != nil {
+            body()
+        } else {
+            Self.lifecycleQueue.sync(execute: body)
+        }
+    }
+
+    private func startOnLifecycleQueue() {
+        if audioActiveOnLoop {
+            audioActiveOnLoop = audioPlayer?.start(onOutputLost: callbacks.onAudioOutputLost) ?? false
+        }
+        socket.start(delegate: self)
+        socket.wake()
+    }
+
+    private func finishStopOnLifecycleQueue() {
         socket.stopLoop()
         audioActiveOnLoop = false
         audioPlayer?.stop()
@@ -309,7 +371,9 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         videoDecoder = nil
         frameMailbox.clear()
     }
+}
 
+extension ScreenMediaSession {
     func telemetrySnapshot(audioState: ScreenTelemetryAudioState = .noSound) -> ScreenMediaTelemetry {
         // Acquire `firstPictureFlag` before reading frame metrics to pair with the
         // release store at the end of `drainDecodeCompletions`.

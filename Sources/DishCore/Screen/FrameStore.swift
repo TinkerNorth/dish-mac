@@ -72,10 +72,12 @@ public struct FrameStoreStep: Equatable, Sendable {
 /// Pure frame reassembly store implementing contract Rules 1 through 5.
 public struct FrameStore: Sendable {
     private static let maxBufferedFrames = 64
+    private static let maxPooledPartials = 4
     private static let submittedRetentionWindow: UInt32 = 256
 
     private let maxFrameBytes: Int
     var frames: [UInt32: PartialVideoFrame] = [:]
+    private var partialPool: [PartialVideoFrame] = []
     var submittedFrames: Set<UInt32> = []
     var unseenOverdueSinceUs: [UInt32: UInt64] = [:]
     var lastReportedGapFrame: UInt32?
@@ -106,9 +108,17 @@ public struct FrameStore: Sendable {
             return FrameStoreStep(newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
         }
         // Detach before mutating so refcount == 1 (zero CoW cloning on every shard).
-        let detached = frames.removeValue(forKey: packet.frame)
-        let existed = detached != nil
-        var partial = detached ?? makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
+        // Keep `removed` scoped strictly inside the `if` block so `-Onone` releases
+        // it before `insertShard` mutates `slab`, `dataBits`, and `blockReceivedCounts`.
+        let existed: Bool
+        var partial: PartialVideoFrame
+        if let removed = frames.removeValue(forKey: packet.frame) {
+            existed = true
+            partial = removed
+        } else {
+            existed = false
+            partial = makePartial(packet: packet, plan: plan, arrivalUs: arrivalUs)
+        }
         guard partial.insertShard(Int(packet.shard), payload: packet.payload) else {
             if existed {
                 frames[packet.frame] = partial
@@ -124,7 +134,7 @@ public struct FrameStore: Sendable {
             evictOldestBufferedFrame()
         }
         frames[packet.frame] = partial
-        let ready = drainDecodable()
+        let ready = completedCount > 0 ? drainDecodable() : []
         return FrameStoreStep(readyFrames: ready, completedCount: completedCount, newlyLateGap: checkNewlyLateGap(nowUs: arrivalUs))
     }
 
@@ -256,20 +266,42 @@ public struct FrameStore: Sendable {
 }
 
 private extension FrameStore {
-    func makePartial(packet: ScreenVideoPacket, plan: ShardPlan, arrivalUs: UInt64) -> PartialVideoFrame {
-        var partial = PartialVideoFrame(
-            frame: packet.frame,
-            refFrame: packet.refFrame,
-            isKeyframe: packet.flags.contains(.keyframe),
-            plan: plan,
-            firstArrivalUs: arrivalUs,
-            sendTimeUs: packet.sendTimeUs,
-            captureAgeUs: packet.captureAgeUs
-        )
+    mutating func makePartial(packet: ScreenVideoPacket, plan: ShardPlan, arrivalUs: UInt64) -> PartialVideoFrame {
+        var partial: PartialVideoFrame
+        if var recycled = partialPool.popLast() {
+            recycled.reset(
+                frame: packet.frame,
+                refFrame: packet.refFrame,
+                isKeyframe: packet.flags.contains(.keyframe),
+                plan: plan,
+                firstArrivalUs: arrivalUs,
+                sendTimeUs: packet.sendTimeUs,
+                captureAgeUs: packet.captureAgeUs
+            )
+            partial = recycled
+        } else {
+            partial = PartialVideoFrame(
+                frame: packet.frame,
+                refFrame: packet.refFrame,
+                isKeyframe: packet.flags.contains(.keyframe),
+                plan: plan,
+                firstArrivalUs: arrivalUs,
+                sendTimeUs: packet.sendTimeUs,
+                captureAgeUs: packet.captureAgeUs
+            )
+        }
         if let existingOverdue = unseenOverdueSinceUs[packet.frame] {
             partial.overdueSinceUs = existingOverdue
         }
         return partial
+    }
+
+    mutating func recycle(_ partial: PartialVideoFrame) {
+        if partialPool.count < Self.maxPooledPartials {
+            var cleaned = partial
+            cleaned.assembledData = nil
+            partialPool.append(cleaned)
+        }
     }
 
     mutating func markOlderFramesOverdue(before newerFrame: UInt32, nowUs: UInt64) {
@@ -346,7 +378,9 @@ private extension FrameStore {
 
     mutating func dropOlderFrames(upToAndIncluding frame: UInt32) {
         for key in frames.keys where key <= frame {
-            frames.removeValue(forKey: key)
+            if let removed = frames.removeValue(forKey: key) {
+                recycle(removed)
+            }
         }
         for key in unseenOverdueSinceUs.keys where key <= frame {
             unseenOverdueSinceUs.removeValue(forKey: key)
@@ -354,8 +388,8 @@ private extension FrameStore {
     }
 
     mutating func evictOldestBufferedFrame() {
-        if let oldest = frames.keys.min() {
-            frames.removeValue(forKey: oldest)
+        if let oldest = frames.keys.min(), let removed = frames.removeValue(forKey: oldest) {
+            recycle(removed)
         }
     }
 

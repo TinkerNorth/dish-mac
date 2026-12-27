@@ -143,11 +143,17 @@ final class MediaUdpSocket: @unchecked Sendable {
         }
     }
 
-    /// Stop only the receive loop while keeping the bound port open for reuse.
-    func stopLoop() {
+    /// Non-blocking stop request: clears the run flag and wakes `poll()` immediately
+    /// without waiting for the loop thread to exit.
+    func requestStop() {
         if running.getAndSet(false) {
             wake()
         }
+    }
+
+    /// Stop only the receive loop while keeping the bound port open for reuse.
+    func stopLoop() {
+        requestStop()
         if DispatchQueue.getSpecific(key: queueKey) == nil {
             _ = stopped.wait(timeout: .now() + 1.0)
             drainWakePipe()
