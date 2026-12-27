@@ -482,7 +482,9 @@ func hidPadReportCallback(
     length: CFIndex
 ) {
     guard let context else { return }
-    let lane = Unmanaged<HidPadLane>.fromOpaque(context).takeUnretainedValue()
-    let bytes = UnsafeBufferPointer(start: report, count: min(Int(length), lane.capacity))
-    lane.receive(bytes, nowNs: DispatchTime.now().uptimeNanoseconds)
+    autoreleasepool {
+        let lane = Unmanaged<HidPadLane>.fromOpaque(context).takeUnretainedValue()
+        let bytes = UnsafeBufferPointer(start: report, count: min(Int(length), lane.capacity))
+        lane.receive(bytes, nowNs: DispatchTime.now().uptimeNanoseconds)
+    }
 }

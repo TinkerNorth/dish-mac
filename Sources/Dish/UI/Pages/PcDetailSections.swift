@@ -4,6 +4,54 @@
 import DishEngine
 import SwiftUI
 
+/// Active pairing banner on `PcDetailPage`: keeps the 4-digit client PIN visible
+/// while the user views this PC mid-pairing, with actions to reopen the pairing
+/// overlay or cancel explicitly.
+struct PcDetailActivePairingBanner: View {
+    let state: PcDetailActivePairingState
+    let onShowPairing: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s5) {
+            HStack(spacing: DishSpace.s4) {
+                VStack(alignment: .leading, spacing: DishSpace.s1) {
+                    Text(state.title)
+                        .dishFont(.heading)
+                        .foregroundColor(DishTheme.onSurface)
+                    Text(state.prompt)
+                        .dishFont(.detail)
+                        .foregroundColor(DishTheme.muted)
+                }
+                Spacer(minLength: 0)
+                PinCells(digits: state.clientPinCells, stroke: DishTheme.outline, ink: DishTheme.primary)
+            }
+            HStack(spacing: DishSpace.s4) {
+                Text(state.statusText)
+                    .dishFont(.detail)
+                    .foregroundColor(state.statusTone)
+                Spacer(minLength: 0)
+                Button(state.cancelLabel, action: onCancel)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                Button(action: onShowPairing) {
+                    Text(state.showPairingLabel)
+                        .foregroundColor(DishTheme.onPrimary)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            }
+        }
+        .padding(DishSpace.s6)
+        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.primary, lineWidth: DishSize.hairline)
+        )
+    }
+}
+
 /// Overview card on `PcDetailPage`: header, copyable address, inline `Edit address` toggle, and TOFU fingerprint.
 struct PcDetailOverviewCard: View {
     let detail: PcDetailLoadedState

@@ -11,14 +11,14 @@ import XCTest
 @MainActor
 final class MoonlightFeedbackRouterTests: XCTestCase {
 
-    private struct Rumble: Equatable {
+    private struct Rumble: Equatable, Sendable {
         var deviceId: String
         var strong: UInt16
         var weak: UInt16
         var durationMs: UInt16
     }
 
-    private struct Lamp: Equatable {
+    private struct Lamp: Equatable, Sendable {
         var deviceId: String
         var r: UInt8
         var g: UInt8
@@ -32,21 +32,35 @@ final class MoonlightFeedbackRouterTests: XCTestCase {
     )
     private let table = RoutingTable()
     private let gate = ForwardingGate()
-    private var rumbles: [Rumble] = []
-    private var lamps: [Lamp] = []
+    private let rumblesBox = LockedBox<[Rumble]>([])
+    private let lampsBox = LockedBox<[Lamp]>([])
     private var conn: MoonlightConnection!
     private var router: MoonlightFeedbackRouter!
 
+    private var rumbles: [Rumble] {
+        rumblesBox.get()
+    }
+
+    private var lamps: [Lamp] {
+        lampsBox.get()
+    }
+
     override func setUp() async throws {
         try await super.setUp()
+        rumblesBox.set([])
+        lampsBox.set([])
         conn = MoonlightConnection(id: "moonlight:10.0.0.5", host: MoonlightHost(name: "PC", address: "10.0.0.5"))
         _ = conn.acquirePad("ds", as: playStation)
         route(rumble: true)
+        let rumblesBox = rumblesBox
+        let lampsBox = lampsBox
         let actuators = MoonlightFeedbackActuators(
-            rumble: { [weak self] deviceId, strong, weak, durationMs in
-                self?.rumbles.append(Rumble(deviceId: deviceId, strong: strong, weak: weak, durationMs: durationMs))
+            rumble: { deviceId, strong, weak, durationMs in
+                rumblesBox.mutate { $0.append(Rumble(deviceId: deviceId, strong: strong, weak: weak, durationMs: durationMs)) }
             },
-            lightbar: { [weak self] deviceId, r, g, b in self?.lamps.append(Lamp(deviceId: deviceId, r: r, g: g, b: b)) }
+            lightbar: { deviceId, r, g, b in
+                lampsBox.mutate { $0.append(Lamp(deviceId: deviceId, r: r, g: g, b: b)) }
+            }
         )
         router = MoonlightFeedbackRouter(actuators: actuators, gate: gate, table: table)
         router.wire([conn.id: conn])

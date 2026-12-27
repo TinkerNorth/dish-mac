@@ -20,6 +20,7 @@ struct AppPreferenceStores {
     let usbPaths: UsbPathChoiceStore
     let remaps: JoystickRemapStore
     let controllerDb: ControllerDbPreferenceStore
+    let playTelemetry: PlayTelemetryPreferenceStore
 
     @MainActor
     init(defaults: UserDefaults) {
@@ -36,5 +37,6 @@ struct AppPreferenceStores {
         usbPaths = UsbPathChoiceStore(defaults: defaults)
         remaps = JoystickRemapStore(defaults: defaults)
         controllerDb = ControllerDbPreferenceStore(defaults: defaults)
+        playTelemetry = PlayTelemetryPreferenceStore(defaults: defaults)
     }
 }

@@ -33,11 +33,22 @@ package extension AppModel {
         return OpenPairing(server: server, attempt: attempt)
     }
 
-    /// Open the card on `server`'s row and file a fresh operator request.
+    /// Open the pairing overlay for `server` and file a fresh operator request.
+    /// If the same satellite already has an active `.awaiting` request, reveal
+    /// the overlay without resetting its 4-digit code.
     func beginPairing(_ server: DiscoveredServer) {
+        if pairingTarget?.id == server.id,
+           let existing = pairingAttempts[server.id],
+           existing.phase == .awaiting
+        {
+            pairingTarget = server
+            pairingOverlayVisible = true
+            return
+        }
         closeCard(otherThan: server.id)
         wifi.pairWithClientPin(server, clientPin: PairingClient.generateClientPin())
         pairingTarget = server
+        pairingOverlayVisible = true
     }
 
     /// A row's Pair button.
@@ -52,21 +63,45 @@ package extension AppModel {
         wifi.pairWithPin(server, pin: pin)
     }
 
-    /// After a decline or an expiry: the old request stops and a new code is filed.
+    /// After a decline or an expiry: the old request stops and a guaranteed
+    /// fresh 4-digit code is filed.
     func newCode(_ serverId: String) {
+        let previousPin = pairingAttempts[serverId]?.clientPin
+        guard let server = pairableServer(serverId) else { return }
         wifi.cancelApproval(serverId)
-        beginPairing(serverId: serverId)
+        var freshPin = PairingClient.generateClientPin()
+        while freshPin == previousPin {
+            freshPin = PairingClient.generateClientPin()
+        }
+        closeCard(otherThan: server.id)
+        wifi.pairWithClientPin(server, clientPin: freshPin)
+        pairingTarget = server
+        pairingOverlayVisible = true
     }
 
-    /// Cancel, or leaving the Connections surface: no poll outlives the card.
+    /// Temporarily hides the shell pairing overlay while keeping the active
+    /// pairing attempt and 4-digit code alive across pages (e.g. PC detail).
+    func minimizePairingOverlay() {
+        pairingOverlayVisible = false
+    }
+
+    /// Re-shows the shell pairing overlay for the active pairing attempt.
+    func showPairingOverlay() {
+        if pairingTarget != nil {
+            pairingOverlayVisible = true
+        }
+    }
+
+    /// Explicit cancel: no poll outlives cancellation.
     func cancelPairing(_ serverId: String) {
         wifi.cancelApproval(serverId)
         if pairingTarget?.id == serverId {
             pairingTarget = nil
+            pairingOverlayVisible = true
         }
     }
 
-    /// The Connections surface closed with a card open.
+    /// Explicit teardown helper when an inline surface (such as Setup) ends.
     func leftConnections() {
         guard let open = pairingTarget else { return }
         cancelPairing(open.id)
@@ -92,6 +127,7 @@ package extension AppModel {
     private func followPairing(_ attempts: [String: PairingAttempt]) {
         guard let target = pairingTarget, attempts[target.id] == nil else { return }
         pairingTarget = nil
+        pairingOverlayVisible = true
     }
 
     private func closeCard(otherThan id: String) {
@@ -100,11 +136,12 @@ package extension AppModel {
     }
 
     /// The freshest record of a satellite: the pooled connection's, then the
-    /// scan's, then the remembered one.
+    /// scan's, then the remembered one, then the active pairing target.
     internal func pairableServer(_ id: String) -> DiscoveredServer? {
+        let current = pairingTarget?.id == id ? pairingTarget : nil
         let pooled = wifi.get(id)?.server
         let discovered = wifi.discoveredServers.first { $0.id == id }
         let remembered = wifi.remembered().first { $0.id == id }?.toDiscovered()
-        return pooled ?? discovered ?? remembered
+        return pooled ?? discovered ?? remembered ?? current
     }
 }

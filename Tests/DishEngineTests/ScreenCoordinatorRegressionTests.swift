@@ -189,16 +189,16 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         XCTAssertNil(coordinator.snapshots[id]?.stillRunningAppName)
         XCTAssertEqual(coordinator.snapshots[id]?.closingAppId, "steamBigPicture")
 
-        let timedOut = ScreenStateResponse(
-            epoch: 12,
-            apps: [
-                ScreenApp(id: "desktop", kind: .desktop, name: "Desktop", running: true, closing: false),
-                ScreenApp(id: "steamBigPicture", kind: .steamBigPicture, name: "Steam Big Picture", running: true, closing: false)
-            ]
-        )
+        let timedOut = ScreenStateResponse(epoch: 12, apps: [
+            ScreenApp(id: "desktop", kind: .desktop, name: "Desktop", running: true, closing: false),
+            ScreenApp(id: "steamBigPicture", kind: .steamBigPicture, name: "Steam Big Picture", running: true, closing: false)
+        ])
         await coordinator.applyState(timedOut, for: id)
+        XCTAssertEqual(coordinator.snapshots[id]?.stillRunningAppId, "steamBigPicture")
         XCTAssertEqual(coordinator.snapshots[id]?.stillRunningAppName, "Steam Big Picture")
         coordinator.maintenanceTick(now: Date().addingTimeInterval(3.5))
+        XCTAssertEqual(coordinator.snapshots[id]?.stillRunningAppName, "Steam Big Picture")
+        coordinator.dismissStillRunning(connectionId: id)
         XCTAssertNil(coordinator.snapshots[id]?.stillRunningAppName)
     }
 

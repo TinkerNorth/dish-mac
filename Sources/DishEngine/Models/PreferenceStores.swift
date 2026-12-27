@@ -444,3 +444,22 @@ package struct OnboardingPreferenceStore {
         defaults.removeObject(forKey: Self.welcomeCompletedKey)
     }
 }
+
+/// Persists the opt-in D-96 Play Telemetry HUD preference (`false` by default).
+@MainActor
+package final class PlayTelemetryPreferenceStore: StateSource<Bool> {
+    static let enabledKey = "play_telemetry_hud_enabled"
+
+    private let defaults: UserDefaults
+
+    package init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init(initial: defaults.bool(forKey: Self.enabledKey))
+    }
+
+    package func setEnabled(_ enabled: Bool) {
+        guard enabled != state else { return }
+        defaults.set(enabled, forKey: Self.enabledKey)
+        setState(enabled)
+    }
+}

@@ -7,84 +7,469 @@ import DishAtomics
 import DishCore
 import Foundation
 
-/// The satellite session's send gate: a priority-inheriting Darwin unfair lock
-/// one sender holds from claiming its counter to its non-blocking `sendto`,
-/// upholding the satellite's strict monotonic counter-order rule without a
-/// userspace `sched_yield()` spinlock. A re-key and a socket change hold it
-/// too so no send seals under a retiring key or writes to a closing fd.
-final class SendGate: @unchecked Sendable {
-    private let unfairLock = UnsafeMutablePointer<os_unfair_lock_s>.allocate(capacity: 1)
-    private let held = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+/// Cold-path control command handed to `SatelliteSendQueue`'s dedicated sender
+/// thread so re-keys, socket swaps, counter placement and shutdown serialize
+/// naturally with outbound sends without any lock on hot producers.
+private final class SendControlCommand {
+    enum Kind {
+        case configure(
+            fd: Int32?,
+            dest: sockaddr_in?,
+            generation: SessionGeneration,
+            resetCounter: Bool
+        )
+        case placeCounter(UInt64)
+        case drawMaterial
+        case flush
+        case stop
+    }
 
-    init() {
-        unfairLock.initialize(to: os_unfair_lock_s())
-        held.initialize(to: 0)
+    let kind: Kind
+    let done = DispatchSemaphore(value: 0)
+    var retiredFd: Int32 = -1
+    var material: (key: SymmetricKey, token: UInt32, sequence: UInt64)?
+
+    init(_ kind: Kind) {
+        self.kind = kind
+    }
+}
+
+/// Lock-free bounded Vyukov MPSC ring buffer + dedicated `.userInteractive` UDP
+/// sender thread (`ThreadRole.send`). Hot producers (`Input`, `HidReader`,
+/// `AudioCapture`, `Heartbeat`, `Main`) claim a preallocated slot via a single
+/// CAS, encode directly into the slot buffer, and return with zero locks and
+/// zero heap allocations. The single consumer thread owns `generation`, `fd`,
+/// `dest`, and the monotonic send counter, upholding strict counter order with
+/// zero cross-thread lock contention across AEAD seal and `sendto()`.
+final class SatelliteSendQueue: @unchecked Sendable {
+
+    static let defaultCapacity = 256
+    private static let slotStride = ProtocolConstants.udpDatagramMaxBytes
+    private static let maxDrainBatch = 64
+
+    private let capacity: Int
+    private let mask: Int64
+    private let storage: UnsafeMutableRawPointer
+    private let sequences: UnsafeMutablePointer<Int64>
+    private let innerCounts: UnsafeMutablePointer<Int>
+    private let msgTypes: UnsafeMutablePointer<UInt16>
+
+    private let enqueuePos = AtomicWord.allocate(0)
+    private let senderSleeping = AtomicWord.allocate(0)
+    private let running = AtomicBool(false)
+    private let stopped = DispatchGroup()
+
+    private let wakeReadFd: Int32
+    private let wakeWriteFd: Int32
+
+    private let sendDatagram: SocketSend
+    private let tally: WireTally
+    private let sendCounterWord: AtomicWord
+
+    /// Cold-path serial queue serializing control operations (`configure`, `stop`,
+    /// `flush`, `placeCounter`, `drawMaterial`) without holding any `TrackedLock`
+    /// across cross-thread semaphore or thread-join waits.
+    private let controlQueue = DispatchQueue(label: "dish.satellite.sendControl", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    private let controlQueueKey = DispatchSpecificKey<UInt8>()
+    private let controlMail = Mailbox<SendControlCommand>()
+
+    // Owned exclusively by the single `.userInteractive` sender thread while running.
+    private var dequeuePos: Int64 = 0
+    private var generation = SessionGeneration.unkeyed
+    private var fd: Int32 = -1
+    private var dest = sockaddr_in()
+    private var sendCounter: UInt64 = 0
+
+    init(
+        capacity: Int = SatelliteSendQueue.defaultCapacity,
+        sendCounterWord: AtomicWord,
+        tally: WireTally,
+        sendDatagram: @escaping SocketSend
+    ) {
+        let clamped = Self.nextPowerOfTwo(max(4, capacity))
+        self.capacity = clamped
+        mask = Int64(clamped - 1)
+        self.sendCounterWord = sendCounterWord
+        self.tally = tally
+        self.sendDatagram = sendDatagram
+
+        storage = UnsafeMutableRawPointer.allocate(byteCount: clamped * Self.slotStride, alignment: 16)
+        sequences = UnsafeMutablePointer<Int64>.allocate(capacity: clamped)
+        innerCounts = UnsafeMutablePointer<Int>.allocate(capacity: clamped)
+        msgTypes = UnsafeMutablePointer<UInt16>.allocate(capacity: clamped)
+        for index in 0 ..< clamped {
+            (sequences + index).initialize(to: Int64(index))
+            (innerCounts + index).initialize(to: 0)
+            (msgTypes + index).initialize(to: 0)
+        }
+
+        let pipes = Self.openWakePipe()
+        wakeReadFd = pipes.read
+        wakeWriteFd = pipes.write
+        controlQueue.setSpecific(key: controlQueueKey, value: 1)
     }
 
     deinit {
-        unfairLock.deinitialize(count: 1)
-        unfairLock.deallocate()
-        held.deinitialize(count: 1)
-        held.deallocate()
+        _ = stopAndTakeFd()
+        if wakeReadFd >= 0 {
+            Darwin.close(wakeReadFd)
+        }
+        if wakeWriteFd >= 0 {
+            Darwin.close(wakeWriteFd)
+        }
+        enqueuePos.deallocate()
+        senderSleeping.deallocate()
+        storage.deallocate()
+        sequences.deallocate()
+        innerCounts.deallocate()
+        msgTypes.deallocate()
     }
 
-    func take() {
-        os_unfair_lock_lock(unfairLock)
-        dish_atomic_store_i32(held, 1)
+    // MARK: - Hot-path lock-free producer
+
+    /// Lock-free, zero-allocation enqueue into the bounded MPSC ring.
+    /// Returns false immediately if the client is closed or the ring is full.
+    @discardableResult
+    func enqueue(msgType: UInt16, payloadCount: Int, encode: (UnsafeMutableRawBufferPointer) -> Void) -> Bool {
+        guard running.get(), payloadCount >= 0 else { return false }
+        let innerCount = ProtocolConstants.innerHeaderSize + payloadCount
+        let datagramCount = ProtocolConstants.headerSize + innerCount + ProtocolConstants.authTagSize
+        guard datagramCount <= ProtocolConstants.udpDatagramMaxBytes else { return false }
+
+        var pos = enqueuePos.loadRelaxed()
+        while true {
+            let idx = Int(pos & mask)
+            let seqWord = AtomicWord(address: sequences + idx)
+            let seq = seqWord.load()
+            let diff = seq &- pos
+            if diff == 0 {
+                if enqueuePos.compareExchange(expected: pos, desired: pos &+ 1) {
+                    writeSlot(
+                        idx: idx,
+                        pos: pos,
+                        msgType: msgType,
+                        payloadCount: payloadCount,
+                        innerCount: innerCount,
+                        encode: encode
+                    )
+                    wakeIfSleeping()
+                    return true
+                }
+                pos = enqueuePos.loadRelaxed()
+            } else if diff < 0 {
+                return false
+            } else {
+                pos = enqueuePos.loadRelaxed()
+            }
+        }
     }
 
-    func release() {
-        dish_atomic_store_i32(held, 0)
-        os_unfair_lock_unlock(unfairLock)
+    private func writeSlot(
+        idx: Int,
+        pos: Int64,
+        msgType: UInt16,
+        payloadCount: Int,
+        innerCount: Int,
+        encode: (UnsafeMutableRawBufferPointer) -> Void
+    ) {
+        let base = storage.advanced(by: idx * Self.slotStride)
+        let inner = UnsafeMutableRawBufferPointer(
+            start: base.advanced(by: ProtocolConstants.headerSize),
+            count: innerCount
+        )
+        PacketCodec.writeInnerHeader(msgType: msgType, payloadCount: payloadCount, into: inner)
+        encode(UnsafeMutableRawBufferPointer(rebasing: inner[ProtocolConstants.innerHeaderSize...]))
+        innerCounts[idx] = innerCount
+        msgTypes[idx] = msgType
+        AtomicWord(address: sequences + idx).store(pos &+ 1)
     }
 
-    /// Whether a sender holds it now; a snapshot, for the tests.
-    var isTaken: Bool {
-        dish_atomic_load_relaxed_i32(held) != 0
+    // MARK: - Cold-path control operations
+
+    /// Install session generation (and optionally swap socket fd/destination).
+    /// Returns any retired socket fd to close after the sender thread switched.
+    func configure(
+        fd newFd: Int32?,
+        dest newDest: sockaddr_in?,
+        generation fresh: SessionGeneration,
+        resetCounter: Bool
+    ) -> Int32 {
+        runControlSync {
+            startThreadIfNeededOnControlQueue()
+            let op = SendControlCommand(.configure(
+                fd: newFd,
+                dest: newDest,
+                generation: fresh,
+                resetCounter: resetCounter
+            ))
+            dispatchControlOnControlQueue(op)
+            return op.retiredFd
+        }
     }
 
-    func hold<T>(_ body: () throws -> T) rethrows -> T {
-        take()
-        defer { release() }
-        return try body()
+    func placeCounter(_ value: UInt64) {
+        runControlSync {
+            guard running.get() else {
+                sendCounter = value
+                sendCounterWord.store(Int64(bitPattern: value))
+                return
+            }
+            dispatchControlOnControlQueue(SendControlCommand(.placeCounter(value)))
+        }
+    }
+
+    func nextSendMaterial() -> (key: SymmetricKey, token: UInt32, sequence: UInt64) {
+        runControlSync {
+            guard running.get() else {
+                sendCounter &+= 1
+                sendCounterWord.store(Int64(bitPattern: sendCounter))
+                return (generation.key, generation.token, sendCounter)
+            }
+            let op = SendControlCommand(.drawMaterial)
+            dispatchControlOnControlQueue(op)
+            return op.material ?? (SessionGeneration.unkeyed.key, 0, 0)
+        }
+    }
+
+    /// Wait until all packets enqueued prior to this call have been sealed and sent.
+    func flush() {
+        runControlSync {
+            guard running.get() else { return }
+            dispatchControlOnControlQueue(SendControlCommand(.flush))
+        }
+    }
+
+    /// Stop the sender thread, join it, and return the retired socket fd (-1 if none).
+    func stopAndTakeFd() -> Int32 {
+        runControlSync {
+            guard running.get() else {
+                let retired = fd
+                fd = -1
+                return retired
+            }
+            let op = SendControlCommand(.stop)
+            dispatchControlOnControlQueue(op)
+            blockingRegion("satellite.send.stop")
+            stopped.wait()
+            drainWakePipe()
+            return op.retiredFd
+        }
+    }
+
+    private func runControlSync<T>(_ body: () -> T) -> T {
+        if DispatchQueue.getSpecific(key: controlQueueKey) != nil {
+            return body()
+        }
+        return controlQueue.sync(execute: body)
+    }
+
+    private func startThreadIfNeededOnControlQueue() {
+        guard !running.getAndSet(true) else { return }
+        drainWakePipe()
+        let group = stopped
+        group.enter()
+        let thread = Thread { [self] in
+            defer { group.leave() }
+            runSenderLoop()
+        }
+        thread.name = "dish.satellite.send"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    private func dispatchControlOnControlQueue(_ op: SendControlCommand) {
+        controlMail.post(op)
+        atomicFenceSeqCst()
+        wakeAlways()
+        blockingRegion("satellite.sendControl.wait")
+        op.done.wait()
     }
 }
 
-/// The key and token one session PUT installed, as one object, so a re-key
-/// swaps both at once.
-final class SessionGeneration: Sendable {
-    /// Before any PUT, while the socket is closed: nothing is sent under it.
-    static let unkeyed = SessionGeneration(key: SymmetricKey(data: Data(count: ProtocolConstants.cryptoKeySize)), token: 0)
+// MARK: - Dedicated `.userInteractive` consumer thread
 
-    let key: SymmetricKey
-    let token: UInt32
+private extension SatelliteSendQueue {
 
-    init(key: SymmetricKey, token: UInt32) {
-        self.key = key
-        self.token = token
+    func runSenderLoop() {
+        ThreadRole.send.enterThread()
+        var shouldExit = false
+        while !shouldExit {
+            autoreleasepool {
+                let processed = drainReadySlots(limit: Self.maxDrainBatch)
+                if let op = controlMail.take() {
+                    shouldExit = handleControl(op)
+                    return
+                }
+                if processed == 0 {
+                    sleepUntilWork()
+                }
+            }
+        }
+        running.set(false)
     }
-}
 
-/// `sendto`'s shape, so a test can stand in for the socket.
-typealias SocketSend = (
-    _ fd: Int32,
-    _ bytes: UnsafeRawPointer?,
-    _ count: Int,
-    _ flags: Int32,
-    _ address: UnsafePointer<sockaddr>?,
-    _ addressLength: socklen_t
-) -> Int
+    @discardableResult
+    private func drainReadySlots(limit: Int) -> Int {
+        var count = 0
+        while count < limit {
+            let idx = Int(dequeuePos & mask)
+            let seqWord = AtomicWord(address: sequences + idx)
+            guard seqWord.load() == dequeuePos &+ 1 else { break }
+            sealAndSendSlot(idx: idx)
+            seqWord.store(dequeuePos &+ Int64(capacity))
+            dequeuePos &+= 1
+            count += 1
+        }
+        return count
+    }
 
-extension SatelliteClient {
-    /// The socket's own `sendto`.
-    static func systemSend(
-        _ fd: Int32,
-        _ bytes: UnsafeRawPointer?,
-        _ count: Int,
-        _ flags: Int32,
-        _ address: UnsafePointer<sockaddr>?,
-        _ addressLength: socklen_t
-    ) -> Int {
-        Darwin.sendto(fd, bytes, count, flags, address, addressLength)
+    private func drainAllReadySlots() {
+        while drainReadySlots(limit: Self.maxDrainBatch) > 0 {}
+    }
+
+    private func handleControl(_ op: SendControlCommand) -> Bool {
+        var shouldExit = false
+        switch op.kind {
+        case let .configure(newFd, newDest, fresh, resetCounter):
+            drainAllReadySlots()
+            if let newFd {
+                op.retiredFd = fd
+                fd = newFd
+            }
+            if let newDest {
+                dest = newDest
+            }
+            generation = fresh
+            if resetCounter {
+                sendCounter = 0
+                sendCounterWord.store(0)
+            }
+        case let .placeCounter(value):
+            drainAllReadySlots()
+            sendCounter = value
+            sendCounterWord.store(Int64(bitPattern: value))
+        case .drawMaterial:
+            sendCounter &+= 1
+            sendCounterWord.store(Int64(bitPattern: sendCounter))
+            op.material = (generation.key, generation.token, sendCounter)
+        case .flush:
+            drainAllReadySlots()
+        case .stop:
+            drainAllReadySlots()
+            op.retiredFd = fd
+            fd = -1
+            running.set(false)
+            shouldExit = true
+        }
+        op.done.signal()
+        return shouldExit
+    }
+
+    private func sealAndSendSlot(idx: Int) {
+        let activeFd = fd
+        guard activeFd >= 0 else { return }
+        let innerCount = innerCounts[idx]
+        let msgType = msgTypes[idx]
+        let datagramCount = ProtocolConstants.headerSize + innerCount + ProtocolConstants.authTagSize
+        let datagram = UnsafeMutableRawBufferPointer(start: storage.advanced(by: idx * Self.slotStride), count: datagramCount)
+
+        sendCounter &+= 1
+        let sequence = sendCounter
+        sendCounterWord.store(Int64(bitPattern: sequence))
+        guard sequence <= UInt64(UInt32.max) else { return }
+
+        let counter = UInt32(sequence)
+        let box = UnsafeMutableRawBufferPointer(rebasing: datagram[ProtocolConstants.headerSize...])
+        guard let sealed = try? SessionCrypto.seal(
+            UnsafeRawBufferPointer(rebasing: box[..<innerCount]),
+            into: box,
+            key: generation.key,
+            direction: .up,
+            counter: counter,
+            token: generation.token
+        ) else { return }
+        PacketCodec.writeHeader(token: generation.token, counter: counter, into: datagram)
+        var address = dest
+        blockingRegion("satellite.sendto")
+        _ = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { target in
+                sendDatagram(
+                    activeFd,
+                    UnsafeRawPointer(datagram.baseAddress),
+                    ProtocolConstants.headerSize + sealed,
+                    MSG_DONTWAIT,
+                    target,
+                    socklen_t(MemoryLayout<sockaddr_in>.size)
+                )
+            }
+        }
+        tally.sent(msgType)
+    }
+
+    private func sleepUntilWork() {
+        senderSleeping.store(1)
+        // Dekker seq_cst barrier pairs with producer `wakeIfSleeping()` so neither
+        // thread can miss the other's store on x86-64 TSO or ARMv8.3+ FEAT_LRCPC.
+        atomicFenceSeqCst()
+        let nextIdx = Int(dequeuePos & mask)
+        let slotReady = AtomicWord(address: sequences + nextIdx).load() == dequeuePos &+ 1
+        if slotReady || controlMail.hasMail || !running.get() {
+            senderSleeping.store(0)
+            return
+        }
+        if wakeReadFd >= 0 {
+            var pfd = pollfd(fd: wakeReadFd, events: Int16(POLLIN), revents: 0)
+            _ = Darwin.poll(&pfd, 1, 50)
+            drainWakePipe()
+        } else {
+            sched_yield()
+        }
+        senderSleeping.store(0)
+    }
+
+    private func wakeIfSleeping() {
+        atomicFenceSeqCst()
+        if senderSleeping.load() != 0, senderSleeping.exchange(0) != 0 {
+            wakeAlways()
+        }
+    }
+
+    private func wakeAlways() {
+        guard wakeWriteFd >= 0 else { return }
+        var byte: UInt8 = 1
+        _ = Darwin.write(wakeWriteFd, &byte, 1)
+    }
+
+    private func drainWakePipe() {
+        guard wakeReadFd >= 0 else { return }
+        var byte: UInt8 = 0
+        while Darwin.read(wakeReadFd, &byte, 1) > 0 {}
+    }
+
+    private static func nextPowerOfTwo(_ value: Int) -> Int {
+        var power = 1
+        while power < value {
+            power <<= 1
+        }
+        return power
+    }
+
+    private static func openWakePipe() -> (read: Int32, write: Int32) {
+        var fds: (Int32, Int32) = (-1, -1)
+        let opened = withUnsafeMutablePointer(to: &fds) { pointer in
+            pointer.withMemoryRebound(to: Int32.self, capacity: 2) { Darwin.pipe($0) }
+        }
+        guard opened == 0 else { return (-1, -1) }
+        configureWakeFd(fds.0)
+        configureWakeFd(fds.1)
+        return (fds.0, fds.1)
+    }
+
+    private static func configureWakeFd(_ fd: Int32) {
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 {
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        }
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
     }
 }

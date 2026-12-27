@@ -70,7 +70,7 @@ final class MoonlightControlSession: @unchecked Sendable {
     /// Whether a send goes out at all, read before it claims a sequence;
     /// written with the state, under the lock.
     private let sending = AtomicBool(false)
-    private let lock = TrackedLock(os_unfair_lock_s(), "moonlight.session")
+    private let lock = TrackedLock("moonlight.session")
     private let enet: EnetClient
     private var stateValue = State.idle
     private var lastPingMs: Int64 = 0

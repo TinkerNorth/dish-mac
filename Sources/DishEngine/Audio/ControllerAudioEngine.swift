@@ -18,64 +18,6 @@ import DishCore
 import DishKernel
 import Foundation
 
-/// What one controller's audio needs: where its frames go (its satellite and
-/// the controller index it holds there, none for a pad no host carries) and
-/// what decides them.
-package struct AudioBinding {
-    package let slotId: String
-    package let connection: WifiConnection?
-    package let controllerIndex: Int
-    package let route: PadAudioFunction?
-    package let facts: AudioFacts
-
-    package init(slotId: String, connection: WifiConnection?, controllerIndex: Int, route: PadAudioFunction?, facts: AudioFacts) {
-        self.slotId = slotId
-        self.connection = connection
-        self.controllerIndex = controllerIndex
-        self.route = route
-        self.facts = facts
-    }
-}
-
-/// Where the inspector's test tone plays: the pad's speaker pair, or its
-/// haptics lanes.
-package enum ToneLane: Hashable {
-    case speaker
-    case haptics
-}
-
-/// What one controller's audio is doing, for the chips and the diagnostics.
-package struct ControllerAudioState: Hashable {
-    package var plan = AudioPlan.silent
-    /// The lamp state the game asked for, rendered by the UI: the DualSense
-    /// lamp itself is beyond GameController on a Mac.
-    package var micLed: MicLedState?
-    /// The lane the inspector's test tone plays on right now, nil while none.
-    package var tone: ToneLane?
-    /// The inspector's microphone meter, while it listens.
-    package var micMeter: MicLevel?
-    /// The system refused the pad's output, or its microphone, at the
-    /// endpoint the route names now; the satellite's descriptor follows.
-    package var playbackRefused = false
-    package var captureRefused = false
-
-    package init(
-        plan: AudioPlan = .silent,
-        micLed: MicLedState? = nil,
-        tone: ToneLane? = nil,
-        micMeter: MicLevel? = nil,
-        playbackRefused: Bool = false,
-        captureRefused: Bool = false
-    ) {
-        self.plan = plan
-        self.micLed = micLed
-        self.tone = tone
-        self.micMeter = micMeter
-        self.playbackRefused = playbackRefused
-        self.captureRefused = captureRefused
-    }
-}
-
 @MainActor
 package final class ControllerAudioEngine: StateSource<[String: ControllerAudioState]> {
 
@@ -213,6 +155,7 @@ private final class SlotAudio {
     private let playout: LanePlayout
     private let capture: MicCapture
     private var applyWatch: AnyCancellable?
+    private var clientWatch: AnyCancellable?
     private var output: AudioOutputPort?
     private var input: AudioInputPort?
     private var outputChannels = 0
@@ -290,6 +233,8 @@ private final class SlotAudio {
     func close() {
         releaseHandlers()
         applyWatch = nil
+        clientWatch = nil
+        capture.setTransportSink(nil)
         toneTimer?.cancel()
         toneTimer = nil
         tone = nil
@@ -401,10 +346,16 @@ private final class SlotAudio {
     private func installHandlers(_ connection: WifiConnection?) {
         guard let connection else {
             applyWatch = nil
+            clientWatch = nil
+            capture.setTransportSink(nil)
             return
         }
         let playout = playout
         applyWatch = connection.applyCountPublisher(of: slotId).dropFirst().sink { _ in playout.restart() }
+        clientWatch = connection.clientChanged.sink { [weak self] in
+            self?.publishMicTransportSink()
+        }
+        publishMicTransportSink()
         let slotId = slotId
         let onLamp = onLamp
         let handlers = PadAudioHandlers(
@@ -413,6 +364,22 @@ private final class SlotAudio {
             micLed: { command in Task { @MainActor in onLamp(slotId, command.state) } }
         )
         connection.setPadAudio(handlers, controllerIndex: controllerIndex)
+    }
+
+    private func publishMicTransportSink() {
+        guard let connection,
+              let liveClient = connection.client,
+              connection.micSeqs.indices.contains(controllerIndex) else
+        {
+            capture.setTransportSink(nil)
+            return
+        }
+        let sink = MicTransportSink(
+            client: liveClient,
+            controllerIndex: UInt8(truncatingIfNeeded: controllerIndex),
+            micSeq: connection.micSeqs[controllerIndex]
+        )
+        capture.setTransportSink(sink)
     }
 
     private func releaseHandlers() {
@@ -458,11 +425,10 @@ private final class SlotAudio {
             capture.setDelivering(false)
             return
         }
+        publishMicTransportSink()
         capture.setDelivering(next.capture)
         guard input == nil else { return }
         let capture = capture
-        let controllerIndex = controllerIndex
-        capture.onWindow = { opus in connection?.sendMicAudio(opus: opus, controllerIndex: controllerIndex) }
         input = ports.makeInput(device: route.device.id, channels: AudioWire.micChannels) { buffer, frames in
             capture.push(buffer, frames: frames)
         }

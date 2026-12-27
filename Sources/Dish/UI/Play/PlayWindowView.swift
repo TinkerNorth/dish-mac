@@ -5,9 +5,11 @@ import DishEngine
 import DishTokens
 import SwiftUI
 
-/// Dedicated D-94 macOS Play window: zero-copy Metal `PictureSurfaceView` over
-/// black `DishTheme.pictureGround`, floating auto-hiding `PlayPillView`, dark
-/// chrome, and attached polite `Close <App>?` confirmation.
+/// Dedicated D-96 video-player-style macOS Play window: zero-copy Metal
+/// `PictureSurfaceView` over pure black `DishTheme.pictureGround`, ZERO chrome
+/// at rest over clean live video, transient non-blocking status banner strictly
+/// for abnormal/in-flight conditions, on-demand video-player command overlay,
+/// opt-in non-interactive 2 Hz Telemetry HUD leaf, and two-stage Close / Force close.
 struct PlayWindowView: View {
 
     @Environment(AppModel.self) var model
@@ -15,7 +17,8 @@ struct PlayWindowView: View {
     let controller: PlayWindowController
 
     @State private var pendingClose: PcDetailCloseAppConfirmation?
-    @FocusState private var pillFocused: Bool
+    @State private var pendingForceClose: PcDetailCloseAppConfirmation?
+    @FocusState private var overlayFocused: Bool
 
     private let words = L10n.app
 
@@ -35,30 +38,58 @@ struct PlayWindowView: View {
         )
     }
 
+    private var forceClosePresented: Binding<Bool> {
+        Binding(
+            get: { pendingForceClose != nil },
+            set: { presented in
+                if !presented {
+                    pendingForceClose = nil
+                    controller.isForceCloseDialogOpen = false
+                }
+            }
+        )
+    }
+
     var body: some View {
         let current = state
-        ZStack(alignment: .top) {
+        ZStack {
             DishTheme.pictureGround.ignoresSafeArea()
             PictureSurfaceView(
                 mailbox: model.playFrameMailbox,
+                onSingleClick: { controller.toggleOverlay() },
                 onDoubleClick: { controller.toggleFullScreen() }
             )
             .ignoresSafeArea()
 
-            PlayPillView(
-                state: current,
-                onSoundHere: { bringSoundToPicture(current) },
-                onToggleFullScreen: { controller.toggleFullScreen() },
-                onCloseApp: { openCloseConfirm(current) },
-                onStop: { stopPicture(current) },
-                onHoverChange: { controller.setHoveringPill($0) }
-            )
-            .focused($pillFocused)
-            .padding(.top, DishSize.playPillTopInset)
-            .opacity(controller.pillVisible ? 1 : 0)
-            .animation(reduceMotion ? nil : .easeInOut(duration: DishMotion.normal), value: controller.pillVisible)
-            .allowsHitTesting(controller.pillVisible)
+            PlayTelemetryHudLeaf(overlayVisible: controller.overlayVisible)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            if let banner = current.banner {
+                PlayStatusBannerView(
+                    banner: banner,
+                    onForceClose: { openForceCloseConfirm(current) },
+                    onDismiss: { dismissStillRunningBanner(current) }
+                )
+                .padding(.top, DishSize.playPillTopInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+
+            if controller.overlayVisible {
+                PlayCommandOverlayView(
+                    state: current,
+                    onResume: { controller.dismissOverlay() },
+                    onLeaveStream: { leaveStream(current) },
+                    onCloseApp: { openCloseConfirm(current) },
+                    onForceClose: { openForceCloseConfirm(current) },
+                    onSound: { handleSoundAction(current) },
+                    onToggleFullScreen: { controller.toggleFullScreen() },
+                    onHoverChange: { controller.setHoveringOverlay($0) }
+                )
+                .focused($overlayFocused)
+                .transition(.opacity)
+            }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: DishMotion.normal), value: controller.overlayVisible)
         .background(
             PlayWindowHost(
                 controller: controller,
@@ -69,13 +100,7 @@ struct PlayWindowView: View {
                 }
             )
         )
-        .onAppear {
-            controller.updateForceKeepVisible(current.keepPillVisible)
-        }
-        .onChange(of: current.keepPillVisible) { _, keep in
-            controller.updateForceKeepVisible(keep)
-        }
-        .onChange(of: pillFocused) { _, focused in
+        .onChange(of: overlayFocused) { _, focused in
             controller.setKeyboardFocused(focused)
         }
         .onChange(of: controller.requestCloseAppSheet) { _, requested in
@@ -84,20 +109,26 @@ struct PlayWindowView: View {
                 openCloseConfirm(current)
             }
         }
+        .onChange(of: controller.requestForceCloseAppSheet) { _, requested in
+            if requested {
+                controller.requestForceCloseAppSheet = false
+                openForceCloseConfirm(current)
+            }
+        }
         .confirmationDialog(
             closeAppDialogTitle(pendingClose),
             isPresented: closePresented,
             titleVisibility: .visible
         ) {
             if let confirm = pendingClose, let cid = current.connectionId {
+                Button(confirm.cancel, role: .cancel) {
+                    pendingClose = nil
+                    controller.isCloseDialogOpen = false
+                }
                 Button(confirm.confirm, role: .destructive) {
                     pendingClose = nil
                     controller.isCloseDialogOpen = false
                     model.closeScreenApp(connectionId: cid, appId: confirm.appId, appName: confirm.appName)
-                }
-                Button(confirm.cancel, role: .cancel) {
-                    pendingClose = nil
-                    controller.isCloseDialogOpen = false
                 }
             }
         } message: {
@@ -105,12 +136,39 @@ struct PlayWindowView: View {
                 Text(confirm.message)
             }
         }
+        .confirmationDialog(
+            closeAppDialogTitle(pendingForceClose),
+            isPresented: forceClosePresented,
+            titleVisibility: .visible
+        ) {
+            if let confirm = pendingForceClose, let cid = current.connectionId {
+                Button(confirm.cancel, role: .cancel) {
+                    pendingForceClose = nil
+                    controller.isForceCloseDialogOpen = false
+                }
+                Button(confirm.confirm, role: .destructive) {
+                    pendingForceClose = nil
+                    controller.isForceCloseDialogOpen = false
+                    model.forceCloseScreenApp(connectionId: cid, appId: confirm.appId, appName: confirm.appName)
+                }
+            }
+        } message: {
+            if let confirm = pendingForceClose {
+                Text(confirm.message)
+            }
+        }
     }
 
-    /// `Sound Here` inside the Play pill while showing here sends `audio:"picture"` (`play-states.md`).
-    private func bringSoundToPicture(_ current: PlayWindowState) {
+    private func handleSoundAction(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.setScreenSoundWithScreen(connectionId: cid)
+        switch current.soundAction.intent {
+        case .mute:
+            model.setScreenSoundOff(connectionId: cid)
+        case .unmute, .soundWithScreen, .soundHere:
+            model.setScreenSoundWithScreen(connectionId: cid)
+        case .unsupported:
+            break
+        }
     }
 
     private func openCloseConfirm(_ current: PlayWindowState) {
@@ -119,7 +177,18 @@ struct PlayWindowView: View {
         pendingClose = confirm
     }
 
-    private func stopPicture(_ current: PlayWindowState) {
+    private func openForceCloseConfirm(_ current: PlayWindowState) {
+        guard let confirm = current.forceCloseConfirm else { return }
+        controller.isForceCloseDialogOpen = true
+        pendingForceClose = confirm
+    }
+
+    private func dismissStillRunningBanner(_ current: PlayWindowState) {
+        guard let cid = current.connectionId else { return }
+        model.dismissStillRunning(connectionId: cid)
+    }
+
+    private func leaveStream(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
         model.stopScreen(connectionId: cid, alsoStopSoundHere: false)
     }

@@ -20,8 +20,10 @@ package struct PcScreenSnapshot: Equatable, Sendable {
     package var localEnding: LocalPictureEnding?
     package var pendingTileAppId: String?
     package var closingAppId: String?
+    package var stillRunningAppId: String?
     package var stillRunningAppName: String?
     package var couldntPlaySound: Bool
+    package var soundOffBannerActive: Bool
     package var targets: [ScreenTarget]
     package var targetsSearching: Bool
 
@@ -32,8 +34,10 @@ package struct PcScreenSnapshot: Equatable, Sendable {
         localEnding: LocalPictureEnding? = nil,
         pendingTileAppId: String? = nil,
         closingAppId: String? = nil,
+        stillRunningAppId: String? = nil,
         stillRunningAppName: String? = nil,
         couldntPlaySound: Bool = false,
+        soundOffBannerActive: Bool = false,
         targets: [ScreenTarget] = [],
         targetsSearching: Bool = false
     ) {
@@ -43,8 +47,10 @@ package struct PcScreenSnapshot: Equatable, Sendable {
         self.localEnding = localEnding
         self.pendingTileAppId = pendingTileAppId
         self.closingAppId = closingAppId
+        self.stillRunningAppId = stillRunningAppId
         self.stillRunningAppName = stillRunningAppName
         self.couldntPlaySound = couldntPlaySound
+        self.soundOffBannerActive = soundOffBannerActive
         self.targets = targets
         self.targetsSearching = targetsSearching
     }
@@ -63,11 +69,13 @@ package struct PlayWindowFacts: Equatable, Sendable {
     package var isCaptureBlocked: Bool
     package var hasFirstPicture: Bool
     package var closingAppName: String?
+    package var stillRunningAppId: String?
     package var stillRunningAppName: String?
     package var audioRoute: ScreenAudioRoute?
     package var audioOn: ScreenAudioPlace
     package var hostSoundSupported: Bool
     package var couldntPlaySound: Bool
+    package var soundOffBannerActive: Bool
     package var telemetry: ScreenMediaTelemetry
 
     package init(
@@ -82,11 +90,13 @@ package struct PlayWindowFacts: Equatable, Sendable {
         isCaptureBlocked: Bool = false,
         hasFirstPicture: Bool = false,
         closingAppName: String? = nil,
+        stillRunningAppId: String? = nil,
         stillRunningAppName: String? = nil,
         audioRoute: ScreenAudioRoute? = .picture,
         audioOn: ScreenAudioPlace = .none,
         hostSoundSupported: Bool = true,
         couldntPlaySound: Bool = false,
+        soundOffBannerActive: Bool = false,
         telemetry: ScreenMediaTelemetry = ScreenMediaTelemetry()
     ) {
         self.isOpen = isOpen
@@ -100,11 +110,13 @@ package struct PlayWindowFacts: Equatable, Sendable {
         self.isCaptureBlocked = isCaptureBlocked
         self.hasFirstPicture = hasFirstPicture
         self.closingAppName = closingAppName
+        self.stillRunningAppId = stillRunningAppId
         self.stillRunningAppName = stillRunningAppName
         self.audioRoute = audioRoute
         self.audioOn = audioOn
         self.hostSoundSupported = hostSoundSupported
         self.couldntPlaySound = couldntPlaySound
+        self.soundOffBannerActive = soundOffBannerActive
         self.telemetry = telemetry
     }
 }
@@ -139,6 +151,7 @@ struct ObservedConnectionState: Equatable {
 struct ClosingAppTracker {
     let appId: String
     let appName: String
+    let startedAt: Date
     var sawClosingTrue: Bool
     var deleteCompleted: Bool
 }
@@ -159,8 +172,10 @@ package final class ScreenCoordinator {
     package internal(set) var sessionVisiblePlayIds: Set<String> = []
     /// Narrow non-1Hz connection ID currently shown in the Play window (`A34` `Showing here`).
     package internal(set) var playWindowOpenConnectionId: String?
-    /// Dedicated Play window state (D-94).
+    /// Dedicated Play window state (D-96 structural state — never churns at 2 Hz/60 Hz).
     package internal(set) var playWindow = PlayWindowFacts()
+    /// Isolated 2 Hz telemetry slice observed ONLY by `PlayTelemetryHudLeaf` and `PcDetailPictureLeaf`.
+    package internal(set) var playTelemetry = ScreenMediaTelemetry()
     /// Background sound-alone state for `MenuBarExtra` & Dock menu (D-94).
     package internal(set) var menuBarSound = MenuBarSoundFacts()
     /// Pending tier-4 toast for background sound ending out of sight (consumed once on foreground).
@@ -195,8 +210,11 @@ package final class ScreenCoordinator {
     @ObservationIgnored var pendingTilePress: (connectionId: String, appId: String)?
     @ObservationIgnored var localEndingTimers: [String: Date] = [:]
     @ObservationIgnored var closingTrackers: [String: ClosingAppTracker] = [:]
-    @ObservationIgnored var stillRunningTimers: [String: Date] = [:]
     @ObservationIgnored var couldntPlaySoundTimers: [String: Date] = [:]
+    @ObservationIgnored var soundOffBannerTimers: [String: Date] = [:]
+    @ObservationIgnored var lastObservedAudioRoute: [String: ScreenAudioRoute?] = [:]
+    @ObservationIgnored var telemetryHudEnabled = false
+    @ObservationIgnored var telemetryTickTask: Task<Void, Never>?
     @ObservationIgnored var pendingSoundEndedToastAt: Date?
     @ObservationIgnored var lastObservedPublishedFrames: Int64 = 0
     @ObservationIgnored var lastAppliedScreenEpoch: [String: UInt32] = [:]
@@ -253,6 +271,8 @@ package final class ScreenCoordinator {
     func stop() {
         maintenanceTask?.cancel()
         maintenanceTask = nil
+        telemetryTickTask?.cancel()
+        telemetryTickTask = nil
         targetsPollTask?.cancel()
         targetsPollTask = nil
         connectionObservers.removeAll()
@@ -366,7 +386,25 @@ package final class ScreenCoordinator {
     }
 
     func maintenanceTick(now: Date = Date()) {
-        var needsWindowRefresh = false
+        pruneExpiredLocalEndings(now: now)
+        let escalated = escalateTimedOutCloses(now: now)
+        let clearedBanners = clearTransientBanners(now: now)
+        let published = frameMailbox.publishedCount
+        if published != lastObservedPublishedFrames {
+            lastObservedPublishedFrames = published
+            displayWake.noteFrameChanged()
+        }
+        displayWake.evaluate()
+        if activeSession != nil || escalated || clearedBanners {
+            updatePlayWindowAndMenuBar()
+        }
+        if let pending = pendingTilePress, let conn = wifi.connections[pending.connectionId], conn.state == .idle || conn.state == .stale {
+            pendingTilePress = nil
+            updatePendingTileState(connectionId: pending.connectionId, appId: nil)
+        }
+    }
+
+    private func pruneExpiredLocalEndings(now: Date) {
         for (id, recordedAt) in localEndingTimers where now.timeIntervalSince(recordedAt) >= 600 {
             localEndingTimers.removeValue(forKey: id)
             if var snap = snapshots[id] {
@@ -378,97 +416,44 @@ package final class ScreenCoordinator {
             pendingSoundEndedToast = nil
             pendingSoundEndedToastAt = nil
         }
-        for (id, startedAt) in stillRunningTimers where now.timeIntervalSince(startedAt) >= 3.0 {
-            stillRunningTimers.removeValue(forKey: id)
+    }
+
+    /// D-96: after 8 s of waiting on graceful close, surface `Force close` until dismissed/forced/exited.
+    private func escalateTimedOutCloses(now: Date) -> Bool {
+        var changed = false
+        for (id, tracker) in closingTrackers where now.timeIntervalSince(tracker.startedAt) >= Self.closeGraceSeconds {
+            closingTrackers.removeValue(forKey: id)
             if var snap = snapshots[id] {
-                snap.stillRunningAppName = nil
+                snap.closingAppId = nil
+                snap.stillRunningAppId = tracker.appId
+                snap.stillRunningAppName = tracker.appName
                 snapshots[id] = snap
-                needsWindowRefresh = true
+                changed = true
             }
         }
+        return changed
+    }
+
+    private func clearTransientBanners(now: Date) -> Bool {
+        var changed = false
         for (id, startedAt) in couldntPlaySoundTimers where now.timeIntervalSince(startedAt) >= 3.0 {
             couldntPlaySoundTimers.removeValue(forKey: id)
             if var snap = snapshots[id] {
                 snap.couldntPlaySound = false
                 snapshots[id] = snap
-                needsWindowRefresh = true
+                changed = true
             }
         }
-        let published = frameMailbox.publishedCount
-        if published != lastObservedPublishedFrames {
-            lastObservedPublishedFrames = published
-            displayWake.noteFrameChanged()
-        }
-        displayWake.evaluate()
-        if activeSession != nil || needsWindowRefresh {
-            updatePlayWindowAndMenuBar()
-        }
-        if let pending = pendingTilePress, let conn = wifi.connections[pending.connectionId], conn.state == .idle || conn.state == .stale {
-            pendingTilePress = nil
-            updatePendingTileState(connectionId: pending.connectionId, appId: nil)
-        }
-    }
-
-    // MARK: - Viewer identity & media lifecycle
-
-    func ensureViewer() -> (socket: MediaUdpSocket, salt: Data, tagHex: String)? {
-        if let socket = viewerSocket, let salt = viewerSalt, let tag = viewerTagHex {
-            return (socket, salt, tag)
-        }
-        guard let socket = MediaUdpSocket() else { return nil }
-        var bytes = [UInt8](repeating: 0, count: ScreenMediaConstants.saltBytes)
-        let rc = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        guard rc == errSecSuccess else {
-            socket.close()
-            return nil
-        }
-        let salt = Data(bytes)
-        let tagHex = MediaCrypto.viewerTagHex(viewerSalt: salt)
-        viewerSocket = socket
-        viewerSalt = salt
-        viewerTagHex = tagHex
-        return (socket, salt, tagHex)
-    }
-
-    func viewerDescriptor() -> ScreenViewerDescriptor? {
-        guard let viewer = ensureViewer() else { return nil }
-        let metrics = displayMetricsProvider()
-        return ScreenViewerProbe.descriptor(
-            port: viewer.socket.localPort,
-            viewerSaltHex: hexEncodeLower(viewer.salt),
-            displayWidth: metrics.width,
-            displayHeight: metrics.height,
-            refreshHz: metrics.refreshHz,
-            displaySupportsHdr10: metrics.supportsHdr10,
-            maxLuminanceNits: metrics.maxLuminanceNits
-        )
-    }
-
-    func stopMediaSession(closeSocket: Bool) {
-        let retiringSession = activeSession
-        activeSession = nil
-        activeMediaConnectionId = nil
-        displayWake.setReceivingPicture(false)
-        var retiringSocket: MediaUdpSocket?
-        if closeSocket {
-            for task in openingStreamTasks.values {
-                task.cancel()
+        for (id, startedAt) in soundOffBannerTimers where now.timeIntervalSince(startedAt) >= 3.0 {
+            soundOffBannerTimers.removeValue(forKey: id)
+            if var snap = snapshots[id] {
+                snap.soundOffBannerActive = false
+                snapshots[id] = snap
+                changed = true
             }
-            openingStreamTasks.removeAll()
-            retiringSocket = viewerSocket
-            viewerSocket = nil
-            viewerSalt = nil
-            viewerTagHex = nil
-            openedStreamKeys.removeAll()
-            derivedStreamKeys.removeAll()
         }
-        if let retiringSession {
-            let socketToClose = retiringSocket
-            retiringSession.stopAsync {
-                socketToClose?.close()
-            }
-        } else if let retiringSocket {
-            ScreenMediaSession.closeSocketAsync(retiringSocket)
-        }
+        return changed
     }
+
+    static let closeGraceSeconds: TimeInterval = 8.0
 }

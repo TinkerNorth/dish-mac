@@ -195,7 +195,7 @@ struct PcDetailPictureLeaf: View {
     private let words = L10n.app
 
     var body: some View {
-        let figures = screenPictureFiguresText(model.playWindowFacts.telemetry, words: words)
+        let figures = screenPictureFiguresText(model.playTelemetryHud, words: words)
         if let figures {
             HStack {
                 Text(label)

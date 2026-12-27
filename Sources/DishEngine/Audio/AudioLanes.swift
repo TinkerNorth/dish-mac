@@ -10,10 +10,93 @@
 import DishCore
 import Foundation
 
-/// The two down lanes: a bounded queue off the receive thread, decode on
-/// one serial queue through a jitter window per lane, and a lock-free SPSC
-/// ring per lane the device's IO thread reads with zero locks and zero heap
-/// allocations.
+/// Preallocated lock-free bounded MPSC ring carrying inbound Opus packets from
+/// `ThreadRole.receive` (or concurrent producers) to `ThreadRole.audioDecode`
+/// using raw pointer storage (zero Swift Array exclusivity/CoW races, zero
+/// per-packet GCD closure allocations).
+final class LanePacketRing: @unchecked Sendable {
+    private static let capacity = 16
+    private static let mask = capacity - 1
+
+    private let lanes: UnsafeMutablePointer<LanePlayout.Lane>
+    private let frames: UnsafeMutablePointer<AudioFrame?>
+    private let sequences: UnsafeMutablePointer<Int64>
+    private let readPos = AtomicWord.allocate(0)
+    private let writePos = AtomicWord.allocate(0)
+
+    init() {
+        lanes = UnsafeMutablePointer<LanePlayout.Lane>.allocate(capacity: Self.capacity)
+        lanes.initialize(repeating: .speaker, count: Self.capacity)
+        frames = UnsafeMutablePointer<AudioFrame?>.allocate(capacity: Self.capacity)
+        frames.initialize(repeating: nil, count: Self.capacity)
+        sequences = UnsafeMutablePointer<Int64>.allocate(capacity: Self.capacity)
+        for idx in 0 ..< Self.capacity {
+            sequences.advanced(by: idx).initialize(to: Int64(idx))
+        }
+    }
+
+    deinit {
+        drainOnConsumer()
+        lanes.deinitialize(count: Self.capacity)
+        lanes.deallocate()
+        frames.deinitialize(count: Self.capacity)
+        frames.deallocate()
+        sequences.deinitialize(count: Self.capacity)
+        sequences.deallocate()
+        readPos.deallocate()
+        writePos.deallocate()
+    }
+
+    func push(_ lane: LanePlayout.Lane, _ frame: AudioFrame) -> Bool {
+        var pos = writePos.loadRelaxed()
+        while true {
+            let read = readPos.load()
+            if Int(pos &- read) >= LanePlayout.queueDepth {
+                return false
+            }
+            let idx = Int(pos) & Self.mask
+            let seqWord = AtomicWord(address: sequences.advanced(by: idx))
+            let diff = seqWord.load() &- pos
+            if diff == 0 {
+                if writePos.compareExchange(expected: pos, desired: pos &+ 1) {
+                    lanes.advanced(by: idx).pointee = lane
+                    frames.advanced(by: idx).pointee = frame
+                    seqWord.store(pos &+ 1)
+                    return true
+                }
+                pos = writePos.loadRelaxed()
+            } else if diff < 0 {
+                return false
+            } else {
+                pos = writePos.loadRelaxed()
+            }
+        }
+    }
+
+    func pop() -> (LanePlayout.Lane, AudioFrame)? {
+        let pos = readPos.loadRelaxed()
+        let idx = Int(pos) & Self.mask
+        let seqWord = AtomicWord(address: sequences.advanced(by: idx))
+        guard seqWord.load() == pos &+ 1 else { return nil }
+        let lane = lanes.advanced(by: idx).pointee
+        let framePtr = frames.advanced(by: idx)
+        let frame = framePtr.move()
+        framePtr.initialize(to: nil)
+        seqWord.store(pos &+ Int64(Self.capacity))
+        readPos.store(pos &+ 1)
+        guard let frame else { return nil }
+        return (lane, frame)
+    }
+
+    func drainOnConsumer() {
+        while pop() != nil {}
+    }
+}
+
+/// The two down lanes: a preallocated lock-free SPSC packet ring off the
+/// receive thread, decode on one serial queue through a jitter window per lane,
+/// and a lock-free SPSC sample ring per lane the device's IO thread reads with
+/// zero locks and zero heap allocations.
 final class LanePlayout: @unchecked Sendable {
     enum Lane: CaseIterable {
         case speaker
@@ -26,6 +109,8 @@ final class LanePlayout: @unchecked Sendable {
     }
 
     private let queue = ThreadRole.audioDecode.queue(label: "dish.audio.decode", qos: .userInteractive)
+    private let packetRing = LanePacketRing()
+    private let wakeSource: DispatchSourceUserDataOr
     private let speakerRing = WindowRing(channels: 2)
     private let hapticRing = WindowRing(channels: 2)
     private let speakerEnabled = AtomicBool(false)
@@ -34,7 +119,6 @@ final class LanePlayout: @unchecked Sendable {
     private let speakerConcealed = AtomicInt(0)
     private let hapticPlayed = AtomicInt(0)
     private let hapticConcealed = AtomicInt(0)
-    private let pending = AtomicInt(0)
     private let restartGen = AtomicInt(0)
 
     /// Owned solely by `queue` (`dish.audio.decode`).
@@ -48,22 +132,32 @@ final class LanePlayout: @unchecked Sendable {
     /// depth (160 ms), as dish-android does.
     static let queueDepth = 8
 
+    init() {
+        wakeSource = DispatchSource.makeUserDataOrSource(queue: queue)
+        wakeSource.setEventHandler { [weak self] in
+            self?.drainPackets()
+        }
+        wakeSource.resume()
+    }
+
+    deinit {
+        wakeSource.cancel()
+    }
+
     func setLanes(speaker: Bool, haptic: Bool) {
         speakerEnabled.set(speaker)
         hapticEnabled.set(haptic)
     }
 
-    /// Receive thread: hand the frame to the decode queue, bounded with an
-    /// atomic fetch-add / decrement pair so concurrent enqueue/decode never
-    /// races or wedges.
+    /// Receive thread: push into the preallocated SPSC packet ring and coalesce
+    /// a non-blocking wake to the decode queue. Zero locks, zero closure allocs.
     func enqueue(_ lane: Lane, _ frame: AudioFrame) {
-        let depth = pending.incrementAndGet()
-        guard depth <= Self.queueDepth else {
-            _ = pending.decrementAndGet()
-            return
-        }
-        queue.async { [self] in
-            _ = pending.decrementAndGet()
+        guard packetRing.push(lane, frame) else { return }
+        wakeSource.or(data: 1)
+    }
+
+    private func drainPackets() {
+        while let (lane, frame) = packetRing.pop() {
             decode(lane, frame)
         }
     }
@@ -92,9 +186,8 @@ final class LanePlayout: @unchecked Sendable {
     private func decodeSpeaker(_ frame: AudioFrame) {
         let decoder = speakerDecoder ?? OpusDecoder(channels: 2)
         speakerDecoder = decoder
-        let events = speakerWindow.push(frame)
         guard let decoder else { return }
-        for event in events {
+        speakerWindow.push(frame) { event in
             switch event {
             case let .packet(opus):
                 decoder.decode(opus) { speakerRing.write($0) }
@@ -111,9 +204,8 @@ final class LanePlayout: @unchecked Sendable {
     private func decodeHaptic(_ frame: AudioFrame) {
         let decoder = hapticDecoder ?? OpusDecoder(channels: 2)
         hapticDecoder = decoder
-        let events = hapticWindow.push(frame)
         guard let decoder else { return }
-        for event in events {
+        hapticWindow.push(frame) { event in
             switch event {
             case let .packet(opus):
                 decoder.decode(opus) { hapticRing.write($0) }
@@ -189,6 +281,7 @@ final class LanePlayout: @unchecked Sendable {
         speakerRing.clear()
         hapticRing.clear()
         queue.sync {
+            packetRing.drainOnConsumer()
             syncRestartGeneration()
             speakerRing.resetWhileStopped()
             hapticRing.resetWhileStopped()
@@ -196,7 +289,22 @@ final class LanePlayout: @unchecked Sendable {
     }
 }
 
+/// Lock-free mic transport route published directly into `MicCapture.sinksMail`
+/// whenever the connection's live `SatelliteClient` changes, eliminating
+/// `TrackedLock("connection.client")` on `ThreadRole.audioCapture`.
+struct MicTransportSink: Sendable {
+    let client: SatelliteClient
+    let controllerIndex: UInt8
+    let micSeq: AtomicInt
+
+    func send(_ opus: Data) {
+        let seq = UInt16(truncatingIfNeeded: micSeq.incrementAndGet() - 1)
+        client.sendMicAudio(AudioFrame(controllerIndex: controllerIndex, seq: seq, opus: opus))
+    }
+}
+
 private struct MicSinks {
+    var transport: MicTransportSink?
     var onWindow: ((Data) -> Void)?
     var onLevel: ((MicLevel) -> Void)?
 }
@@ -211,7 +319,8 @@ private final class MicSinksBox {
 
 /// The microphone: samples from the Core Audio RT input thread enter a
 /// preallocated lock-free SPSC ring and coalesce a non-blocking wake signal to
-/// the capture queue. Zero locks and zero heap allocations on the IO thread.
+/// the capture queue. Zero locks and zero heap allocations on the IO thread,
+/// and zero locks on `ThreadRole.audioCapture` when delivering to `SatelliteClient`.
 final class MicCapture: @unchecked Sendable {
     private let queue = ThreadRole.audioCapture.queue(label: "dish.audio.capture", qos: .userInteractive)
     private let ring = MicSampleRing()
@@ -251,6 +360,12 @@ final class MicCapture: @unchecked Sendable {
     var onLevel: ((MicLevel) -> Void)? {
         get { sinksLock.get().onLevel }
         set { updateSinks { $0.onLevel = newValue } }
+    }
+
+    /// Publish a resolved live `SatelliteClient` directly into the lock-free
+    /// `sinksMail` so `.audioCapture` sends without touching `ClientRef`.
+    func setTransportSink(_ sink: MicTransportSink?) {
+        updateSinks { $0.transport = sink }
     }
 
     private func updateSinks(_ edit: (inout MicSinks) -> Void) {
@@ -302,6 +417,10 @@ final class MicCapture: @unchecked Sendable {
         self.encoder = encoder
         guard let opus = encoder?.encode(samples) else { return }
         _ = sentCount.incrementAndGet()
-        consumerSinks.onWindow?(opus)
+        if let transport = consumerSinks.transport {
+            transport.send(opus)
+        } else {
+            consumerSinks.onWindow?(opus)
+        }
     }
 }

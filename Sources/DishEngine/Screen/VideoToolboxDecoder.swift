@@ -147,7 +147,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         }
     }
 
-    /// Permanently invalidate the decoder and drop any pending callbacks.
+    /// Permanently invalidate the decoder synchronously (used on cold session teardown).
     func invalidate() {
         _ = generationWord.fetchAdd(1)
         let cleanup = {

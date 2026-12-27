@@ -83,6 +83,11 @@ static inline void dish_atomic_fence_release(void) {
     __atomic_thread_fence(__ATOMIC_RELEASE);
 }
 
+/// Full sequential-consistency barrier (Dekker store-load ordering).
+static inline void dish_atomic_fence_seq_cst(void) {
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+
 #pragma clang assume_nonnull end
 
 #endif

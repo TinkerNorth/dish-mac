@@ -365,20 +365,14 @@ private func setupLeft(_ state: NavigationState, _ ending: SetupEnding) -> Navig
     }
 }
 
-/// The walk draws a pairing card in its own Destination step; anywhere else
-/// the card lives on Connections.
+/// The shell renders one pairing overlay over whichever page the user is on
+/// (and Setup draws it inline), so opening a pairing card never jumps pages.
 private func pairingShown(_ state: NavigationState) -> NavigationStep {
-    guard case .setup = state.path.last else { return guarded(state, .select(.connections)) }
-    return NavigationStep(state: state, effects: [])
+    NavigationStep(state: state, effects: [])
 }
 
-/// The walk draws a Moonlight PIN card in its own Destination step; anywhere
-/// else the card lives on Connections.
+/// The shell renders one Moonlight PIN overlay over whichever page the user is
+/// on (and Setup draws it inline), so minting a PIN never jumps pages.
 private func moonlightPinShown(_ state: NavigationState) -> NavigationStep {
-    switch state.path.last {
-    case .setup:
-        NavigationStep(state: state, effects: [])
-    default:
-        guarded(state, .external(.showDestination(.connections)))
-    }
+    NavigationStep(state: state, effects: [])
 }

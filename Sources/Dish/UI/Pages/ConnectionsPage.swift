@@ -22,7 +22,9 @@ struct ConnectionsPage: View {
             openPairing: model.openPairing,
             discoveredConnections: model.discoveredConnections,
             moonlightPin: model.moonlightPin,
-            searchQuery: searchQuery
+            searchQuery: searchQuery,
+            pairingOverlayVisible: model.pairingOverlayVisible,
+            shellOwnsMoonlightOverlay: true
         )
         return connectionsPageState(inputs, words: words)
     }
@@ -104,6 +106,9 @@ private struct ConnectionsPageContent: View {
                 }
                 if let searchEmpty = state.searchEmpty {
                     EmptyStateCard(title: searchEmpty.title, message: searchEmpty.message)
+                }
+                if let pairing = state.orphanOpenPairing {
+                    PairingCardHost(server: pairing.server, attempt: pairing.attempt)
                 }
                 if let pin = state.orphanMoonlightPin {
                     MoonlightPinCard(

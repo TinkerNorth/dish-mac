@@ -9,7 +9,7 @@ import XCTest
 
 final class PlayWindowMappersTests: XCTestCase {
 
-    func testPlayWindowTitleAndTitleCaseMenuItems() {
+    func testPlayWindowTitleBannerAndCommandControls() {
         let facts = PlayWindowFacts(
             isOpen: true,
             connectionId: "mid:den",
@@ -21,26 +21,29 @@ final class PlayWindowMappersTests: XCTestCase {
             audioRoute: .off,
             audioOn: .none,
             hostSoundSupported: true,
-            telemetry: ScreenMediaTelemetry(width: 1920, height: 1080, fps: 60, latencyMs: 12)
+            soundOffBannerActive: true
         )
         let windowed = playWindowState(facts: facts, isFullScreen: false)
         XCTAssertEqual(windowed.windowTitle, "Steam Big Picture · Den")
-        XCTAssertEqual(windowed.pillTitle, "Den")
-        XCTAssertEqual(windowed.pillStatus?.text, "Sound off")
-        XCTAssertTrue(windowed.keepPillVisible)
-        XCTAssertEqual(windowed.soundItem?.title, "Sound with the Screen")
-        XCTAssertEqual(windowed.soundItem?.isEnabled, true)
-        XCTAssertEqual(windowed.fullScreenTitle, "Full Screen")
-        XCTAssertEqual(windowed.closeAppTitle, "Close App")
+        XCTAssertEqual(windowed.overlayTitle, "Steam Big Picture · Den")
+        XCTAssertEqual(windowed.banner?.text, "Sound off")
+        XCTAssertEqual(windowed.resumeTitle, "Resume")
+        XCTAssertEqual(windowed.leaveStreamTitle, "Leave stream")
+        XCTAssertEqual(windowed.telemetryTitle, "Telemetry")
+        XCTAssertEqual(windowed.soundAction.title, "Sound with the screen")
+        XCTAssertEqual(windowed.soundAction.intent, .soundWithScreen)
+        XCTAssertTrue(windowed.soundAction.isEnabled)
+        XCTAssertEqual(windowed.fullScreenTitle, "Full screen")
+        XCTAssertEqual(windowed.closeAppTitle, "Close app")
         XCTAssertEqual(windowed.closeConfirm?.confirm, "Close app")
         XCTAssertTrue(windowed.canCloseApp)
-        XCTAssertEqual(windowed.pictureFigures, "1920 × 1080 · 60 fps · 12 ms")
+        XCTAssertFalse(windowed.canForceClose)
 
         let fullScreen = playWindowState(facts: facts, isFullScreen: true)
-        XCTAssertEqual(fullScreen.fullScreenTitle, "Exit Full Screen")
+        XCTAssertEqual(fullScreen.fullScreenTitle, "Exit full screen")
     }
 
-    func testDesktopPlayWindowUsesDesktopPrefixAndCannotCloseDesktop() {
+    func testCleanLiveDesktopStreamHasZeroRestChromeAndCannotCloseDesktop() {
         let facts = PlayWindowFacts(
             isOpen: true,
             connectionId: "mid:den",
@@ -55,15 +58,16 @@ final class PlayWindowMappersTests: XCTestCase {
         )
         let state = playWindowState(facts: facts, isFullScreen: false)
         XCTAssertEqual(state.windowTitle, "Desktop · Den")
-        XCTAssertEqual(state.pillTitle, "Den")
-        XCTAssertNil(state.pillStatus)
-        XCTAssertFalse(state.keepPillVisible)
-        XCTAssertNil(state.soundItem)
+        XCTAssertNil(state.banner, "D-96: zero persistent banner/chrome at rest over clean live video")
+        XCTAssertEqual(state.soundAction.title, "Mute")
+        XCTAssertEqual(state.soundAction.intent, .mute)
+        XCTAssertTrue(state.soundAction.isEnabled)
         XCTAssertFalse(state.canCloseApp)
         XCTAssertNil(state.closeConfirm)
+        XCTAssertFalse(state.canForceClose)
     }
 
-    func testPlayPillShowsDisabledSoundHereWhenUnsupportedAndSoundHereWhenOtherHoldsSound() {
+    func testPlayOverlaySoundControlHandlesUnsupportedAndOtherDeviceStates() {
         let unsupported = PlayWindowFacts(
             isOpen: true,
             connectionId: "mid:den",
@@ -77,9 +81,9 @@ final class PlayWindowMappersTests: XCTestCase {
             hostSoundSupported: false
         )
         let unsupportedState = playWindowState(facts: unsupported, isFullScreen: false)
-        XCTAssertEqual(unsupportedState.soundItem?.title, "Sound Here")
-        XCTAssertEqual(unsupportedState.soundItem?.isEnabled, false)
-        XCTAssertEqual(unsupportedState.soundItem?.accessibilityHint, "Sound not supported")
+        XCTAssertEqual(unsupportedState.soundAction.title, "Sound not supported")
+        XCTAssertEqual(unsupportedState.soundAction.intent, .unsupported)
+        XCTAssertFalse(unsupportedState.soundAction.isEnabled)
 
         let otherSound = PlayWindowFacts(
             isOpen: true,
@@ -94,11 +98,12 @@ final class PlayWindowMappersTests: XCTestCase {
             hostSoundSupported: true
         )
         let otherState = playWindowState(facts: otherSound, isFullScreen: false)
-        XCTAssertEqual(otherState.soundItem?.title, "Sound Here")
-        XCTAssertEqual(otherState.soundItem?.isEnabled, true)
+        XCTAssertEqual(otherState.soundAction.title, "Sound here")
+        XCTAssertEqual(otherState.soundAction.intent, .soundHere)
+        XCTAssertTrue(otherState.soundAction.isEnabled)
     }
 
-    func testPlayMenuRoutesToFocusedCardWhenPlayWindowIsNotKeyAndHandlesSoundOff() {
+    func testPlayMenuRoutesToFocusedCardWhenPlayWindowIsNotKeyAndExposesD96Items() {
         let playWindowFacts = PlayWindowFacts(
             isOpen: true,
             connectionId: "mid:a",
@@ -107,6 +112,8 @@ final class PlayWindowMappersTests: XCTestCase {
             appName: "Steam Big Picture",
             isDesktop: false,
             hasFirstPicture: true,
+            stillRunningAppId: "steam-bp",
+            stillRunningAppName: "Steam Big Picture",
             audioRoute: .off,
             audioOn: .none,
             hostSoundSupported: true
@@ -119,33 +126,46 @@ final class PlayWindowMappersTests: XCTestCase {
             canOpen: true
         ) { _ in }
 
-        // Main window key with PC B's card focused while PC A's Play window sits open behind it.
         let mainActive = playMenuState(facts: playWindowFacts, isPlayWindowActive: false, focusedCard: focusedCard)
         XCTAssertTrue(mainActive.canShowHere)
         XCTAssertTrue(mainActive.canSoundHere)
         XCTAssertFalse(mainActive.soundHereTargetsPlayWindow)
+        XCTAssertTrue(mainActive.canToggleTelemetry)
+        XCTAssertTrue(mainActive.canLeaveStream)
         XCTAssertTrue(mainActive.canStop)
         XCTAssertFalse(mainActive.stopTargetsPlayWindow)
         XCTAssertTrue(mainActive.canToggleFullScreen)
         XCTAssertFalse(mainActive.canCloseApp)
+        XCTAssertFalse(mainActive.canForceClose)
 
-        // Play window key with sound off everywhere: Sound with the Screen enabled, Sound Here disabled.
         let playActive = playMenuState(facts: playWindowFacts, isPlayWindowActive: true, focusedCard: focusedCard)
         XCTAssertFalse(playActive.canShowHere)
         XCTAssertFalse(playActive.canSoundHere)
         XCTAssertTrue(playActive.canSoundWithScreen)
         XCTAssertTrue(playActive.soundWithScreenTargetsPlayWindow)
+        XCTAssertTrue(playActive.canToggleMute)
+        XCTAssertTrue(playActive.isMuted)
+        XCTAssertTrue(playActive.canToggleTelemetry)
+        XCTAssertTrue(playActive.canLeaveStream)
         XCTAssertTrue(playActive.canCloseApp)
+        XCTAssertTrue(playActive.canForceClose)
         XCTAssertTrue(playActive.canStop)
         XCTAssertTrue(playActive.stopTargetsPlayWindow)
     }
 
     @MainActor
-    func testPlayWindowControllerHoldsPillVisibleWhileMenuIsOpenAndArtworkRenders() {
+    func testPlayWindowControllerDefaultsToZeroChromePausesOnMenuAndArtworkRenders() {
         let controller = PlayWindowController()
+        XCTAssertFalse(controller.overlayVisible, "D-96: overlay must start hidden at rest")
+        controller.handleMouseMoved()
+        XCTAssertFalse(controller.overlayVisible, "D-96: passive mouseMoved must never summon overlay")
+        controller.summonOverlay()
+        XCTAssertTrue(controller.overlayVisible)
         controller.setMenuOpen(true)
-        XCTAssertTrue(controller.shouldKeepPillVisible)
+        XCTAssertTrue(controller.shouldPauseAutoHide)
         controller.setMenuOpen(false)
+        controller.dismissOverlay()
+        XCTAssertFalse(controller.overlayVisible)
 
         let artwork = dishNowPlayingArtwork()
         let img = artwork.image(at: CGSize(width: 128, height: 128))
@@ -160,28 +180,31 @@ final class PlayWindowMappersTests: XCTestCase {
     func testPlayWindowControllerCoalescesMouseMovedIntoSingleTimer() {
         let controller = PlayWindowController()
         defer { controller.cancelAutoHide() }
+        // D-96: passive mouse movement at rest never summons the overlay or arms a timer.
         controller.handleMouseMoved()
+        XCTAssertFalse(controller.overlayVisible)
+        XCTAssertNil(controller.activeHideTimerIdentity)
+
+        // Once the overlay is summoned, repeated mouse movement coalesces into a single Timer.
+        controller.summonOverlay()
         let firstTimer = controller.activeHideTimerIdentity
         XCTAssertNotNil(firstTimer)
         for _ in 0 ..< 100 {
             controller.handleMouseMoved()
         }
         XCTAssertEqual(controller.activeHideTimerIdentity, firstTimer)
-        XCTAssertTrue(controller.pillVisible)
+        XCTAssertTrue(controller.overlayVisible)
     }
 
     func testPlayWindowDefaultSizeClampsTo85PercentPreserving16By9AndFloor() {
-        // Large display: stays at exact 1280 × 720.
         XCTAssertEqual(
             playWindowDefaultSize(availableFrame: CGRect(x: 0, y: 0, width: 2560, height: 1440)),
             CGSize(width: 1280, height: 720)
         )
-        // Compact MacBook display (1280 × 800): clamped to 85% width (1088) × 612 (16:9).
         XCTAssertEqual(
             playWindowDefaultSize(availableFrame: CGRect(x: 0, y: 0, width: 1280, height: 800)),
             CGSize(width: 1088, height: 612)
         )
-        // Tiny screen: floored at 480 × 270.
         XCTAssertEqual(
             playWindowDefaultSize(availableFrame: CGRect(x: 0, y: 0, width: 400, height: 300)),
             CGSize(width: 480, height: 270)

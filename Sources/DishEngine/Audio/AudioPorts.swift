@@ -122,15 +122,19 @@ final class WindowRing: @unchecked Sendable {
         let count = frames * channels
         guard count > 0, let start = prepareRead(samples: count) else { return }
         var ringIndex = Int(start % Int64(capacity))
-        for frame in 0 ..< frames {
+        var frame = 0
+        while frame < frames {
             let dest = frame * destChannels + channelOffset
-            for channel in 0 ..< channels {
+            var channel = 0
+            while channel < channels {
                 buffer[dest + channel] = storage[ringIndex]
                 ringIndex += 1
                 if ringIndex == capacity {
                     ringIndex = 0
                 }
+                channel += 1
             }
+            frame += 1
         }
         readPos.store(start + Int64(count))
     }

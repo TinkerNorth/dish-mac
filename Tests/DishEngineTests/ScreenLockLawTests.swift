@@ -134,7 +134,8 @@ final class ScreenLockLawTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         session.updateTracks(
             video: ScreenVideoStreamSpec(codec: .h264, width: 320, height: 180, fps: 60),
-            audioEnabled: true
+            audioEnabled: true,
+            captureStrategy: .virtual
         )
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
     }

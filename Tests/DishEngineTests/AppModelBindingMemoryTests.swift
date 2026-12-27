@@ -54,6 +54,7 @@ final class AppModelBindingMemoryTests: XCTestCase {
 
     /// The satellite joins the pool, as the launch's reconnect sweep puts it there.
     private func poolDen() {
+        store.remember(den)
         model.wifi.register(WifiConnection(id: den.id, server: den, tickIntervalNs: .max))
     }
 

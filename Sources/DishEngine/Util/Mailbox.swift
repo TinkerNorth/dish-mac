@@ -25,7 +25,7 @@ final class Mailbox<Value: AnyObject>: Sendable {
     }
 
     var hasMail: Bool {
-        slot.loadRelaxed() != 0
+        slot.load() != 0
     }
 
     /// The newest object posted since the last take, or nil.

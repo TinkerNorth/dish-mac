@@ -353,11 +353,18 @@ final class PictureMetalRenderer: NSObject, CAMetalDisplayLinkDelegate {
 final class PictureMetalHostView: NSView {
 
     private let renderer: PictureMetalRenderer?
+    private let onSingleClick: () -> Void
     private let onDoubleClick: () -> Void
     private var screenObserver: NSObjectProtocol?
+    private var pendingSingleClick: DispatchWorkItem?
 
-    init(mailbox: ScreenFrameMailbox, onDoubleClick: @escaping () -> Void) {
+    init(
+        mailbox: ScreenFrameMailbox,
+        onSingleClick: @escaping () -> Void = {},
+        onDoubleClick: @escaping () -> Void
+    ) {
         renderer = PictureMetalRenderer(mailbox: mailbox)
+        self.onSingleClick = onSingleClick
         self.onDoubleClick = onDoubleClick
         super.init(frame: .zero)
         wantsLayer = true
@@ -376,6 +383,8 @@ final class PictureMetalHostView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         removeScreenObserver()
+        pendingSingleClick?.cancel()
+        pendingSingleClick = nil
         guard let window, let metalLayer = layer as? CAMetalLayer else {
             renderer?.detach()
             return
@@ -418,7 +427,18 @@ final class PictureMetalHostView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 {
+            pendingSingleClick?.cancel()
+            pendingSingleClick = nil
             onDoubleClick()
+        } else if event.clickCount == 1 {
+            pendingSingleClick?.cancel()
+            let item = DispatchWorkItem { [weak self] in
+                self?.pendingSingleClick = nil
+                self?.onSingleClick()
+            }
+            pendingSingleClick = item
+            let delay = min(max(NSEvent.doubleClickInterval, 0.15), 0.25)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
         } else {
             super.mouseDown(with: event)
         }

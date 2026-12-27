@@ -16,6 +16,7 @@ struct PcDetailInputs {
     let rememberedScreenGrants: [String: RememberedScreenGrant]
     let playWindowOpenConnectionId: String?
     let heldScreenViewerTagHex: String?
+    let openPairing: OpenPairing?
 
     init(
         connectionId: String,
@@ -25,7 +26,8 @@ struct PcDetailInputs {
         screenSnapshots: [String: PcScreenSnapshot] = [:],
         rememberedScreenGrants: [String: RememberedScreenGrant] = [:],
         playWindowOpenConnectionId: String? = nil,
-        heldScreenViewerTagHex: String? = nil
+        heldScreenViewerTagHex: String? = nil,
+        openPairing: OpenPairing? = nil
     ) {
         self.connectionId = connectionId
         self.connections = connections
@@ -35,7 +37,21 @@ struct PcDetailInputs {
         self.rememberedScreenGrants = rememberedScreenGrants
         self.playWindowOpenConnectionId = playWindowOpenConnectionId
         self.heldScreenViewerTagHex = heldScreenViewerTagHex
+        self.openPairing = openPairing
     }
+}
+
+/// Active pairing banner shown inside `PcDetailPage` so the 4-digit pairing code
+/// remains visible if the user navigates to or inspects that PC mid-pairing.
+struct PcDetailActivePairingState: Equatable {
+    let title: String
+    let prompt: String
+    let clientPinCells: [String]
+    let statusText: String
+    let statusTone: Color
+    let showPairingLabel: String
+    let cancelLabel: String
+    let serverId: String
 }
 
 struct PcDetailBoundPad: Equatable, Identifiable {
@@ -86,6 +102,7 @@ struct PcDetailLoadedState: Equatable {
     let statusTone: Color
     let fingerprintLabel: String
     let fingerprintValue: String
+    let activePairing: PcDetailActivePairingState?
     let capabilities: PcDetailCapabilities
     let screen: PcDetailScreenState?
     let yoursSlots: Int
@@ -152,6 +169,7 @@ private func buildPcDetailLoadedState(
         statusTone: card.visual.statusTone,
         fingerprintLabel: words.securityFingerprint,
         fingerprintValue: summary.tofuFingerprint ?? words.notPinnedYet,
+        activePairing: pcDetailActivePairing(summary: summary, openPairing: inputs.openPairing, words: words),
         capabilities: pcDetailCapabilities(summary, words: words),
         screen: pcDetailScreenForLoaded(summary: summary, inputs: inputs, words: words),
         yoursSlots: summary.boundSlotIds.count,
@@ -190,6 +208,26 @@ private func pcDetailScreenForLoaded(
         isPlayWindowOpen: inputs.playWindowOpenConnectionId == summary.id,
         heldViewerTagHex: inputs.heldScreenViewerTagHex,
         words: words
+    )
+}
+
+private func pcDetailActivePairing(
+    summary: ConnectionSummary,
+    openPairing: OpenPairing?,
+    words: L10n
+) -> PcDetailActivePairingState? {
+    guard let open = openPairing, open.server.id == summary.id else { return nil }
+    let name = serverTitle(open.server)
+    let request = pairingRequestState(open.attempt, satelliteName: name, words: words)
+    return PcDetailActivePairingState(
+        title: words.pairWith(name),
+        prompt: request?.approvePrompt ?? words.typePinOnSatellite(name),
+        clientPinCells: request?.clientPinCells ?? Array(repeating: "", count: 4),
+        statusText: request?.status ?? words.waitingForApproval,
+        statusTone: request?.statusColor ?? DishTheme.muted,
+        showPairingLabel: words.pair,
+        cancelLabel: words.cancel,
+        serverId: open.server.id
     )
 }
 

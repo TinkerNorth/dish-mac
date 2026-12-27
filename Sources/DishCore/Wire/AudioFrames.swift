@@ -48,6 +48,8 @@ public struct AudioFrame: Equatable, Sendable {
     /// packet, never an empty one).
     public static func parse(_ payload: Data) -> AudioFrame? {
         guard payload.count > AudioWire.headerBytes else { return nil }
+        // Own the Opus bytes: the receive loop passes a no-copy view into its
+        // reusable datagram buffer, so a slice would alias the next packet.
         let opus = Data(payload[(payload.startIndex + AudioWire.headerBytes)...])
         return AudioFrame(controllerIndex: payload.byte(0), seq: payload.u16BE(1), opus: opus)
     }
@@ -91,9 +93,9 @@ public struct MicLedCommand: Equatable, Sendable {
     /// Parse `ctrlIdx(1) + state(1)`; nil on truncation or a state byte this
     /// client does not know, which a newer server may send.
     public static func parse(_ payload: Data) -> MicLedCommand? {
-        let bytes = [UInt8](payload)
-        guard bytes.count >= ProtocolConstants.micLedPayloadBytes, let state = MicLedState(rawValue: bytes[1]) else { return nil }
-        return MicLedCommand(controllerIndex: bytes[0], state: state)
+        guard payload.count >= ProtocolConstants.micLedPayloadBytes,
+              let state = MicLedState(rawValue: payload.byte(1)) else { return nil }
+        return MicLedCommand(controllerIndex: payload.byte(0), state: state)
     }
 }
 

@@ -25,6 +25,16 @@ extension AppModel {
         screen.onSoundEndedToast = { [weak self] message in
             self?.screenSoundEndedEvents.send(message)
         }
+        screen.setTelemetryHudEnabled(playTelemetryHudEnabled)
+        playTelemetryPreferences.statePublisher
+            .sink { [weak self] enabled in
+                guard let self else { return }
+                if playTelemetryHudEnabled != enabled {
+                    playTelemetryHudEnabled = enabled
+                }
+                screen.setTelemetryHudEnabled(enabled)
+            }
+            .store(in: &cancellables)
         screen.start()
     }
 
@@ -60,9 +70,14 @@ package extension AppModel {
         screen.playWindowOpenConnectionId
     }
 
-    /// Full state for the dedicated Play window (D-94).
+    /// Full structural state for the dedicated Play window (D-96).
     var playWindowFacts: PlayWindowFacts {
         screen.playWindow
+    }
+
+    /// Isolated 2 Hz live telemetry snapshot observed only by `PlayTelemetryHudLeaf` and `PcDetailPictureLeaf`.
+    var playTelemetryHud: ScreenMediaTelemetry {
+        screen.playTelemetry
     }
 
     /// Narrow sound-alone state for `MenuBarExtra` & Dock menu (D-94).
@@ -160,6 +175,24 @@ package extension AppModel {
         Task { @MainActor [weak self] in
             await self?.screen.closeApp(connectionId: connectionId, appId: appId, appName: appName)
         }
+    }
+
+    func forceCloseScreenApp(connectionId: String, appId: String, appName: String) {
+        Task { @MainActor [weak self] in
+            await self?.screen.forceCloseApp(connectionId: connectionId, appId: appId, appName: appName)
+        }
+    }
+
+    func dismissStillRunning(connectionId: String) {
+        screen.dismissStillRunning(connectionId: connectionId)
+    }
+
+    func setPlayTelemetryHudEnabled(_ enabled: Bool) {
+        playTelemetryPreferences.setEnabled(enabled)
+    }
+
+    func togglePlayTelemetryHud() {
+        playTelemetryPreferences.setEnabled(!playTelemetryHudEnabled)
     }
 
     func setScreenTargetsPolling(connectionId: String?) {

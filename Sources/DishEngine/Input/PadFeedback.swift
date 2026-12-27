@@ -45,7 +45,7 @@ final class PadFeedback {
 
     init(
         actuators: FeedbackActuators,
-        queue: DispatchQueue = DispatchQueue(label: "dish.feedback", qos: .userInteractive),
+        queue: DispatchQueue = ThreadRole.feedback.queue(label: "dish.feedback", qos: .userInteractive),
         clockMs: @escaping @Sendable () -> Int64 = wallClockMs
     ) {
         self.actuators = actuators

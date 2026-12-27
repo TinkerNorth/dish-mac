@@ -16,6 +16,10 @@ struct ConnectionsInputs {
     var discoveredConnections: [ConnectionSummary] = []
     var moonlightPin: MoonlightPinPrompt?
     var searchQuery = ""
+    /// True while the shell owns the modal-free Satellite pairing overlay.
+    var pairingOverlayVisible = false
+    /// True while the shell owns the modal-free Moonlight PIN overlay.
+    var shellOwnsMoonlightOverlay = false
 }
 
 struct ConnectionsScanAction: Equatable {
@@ -82,6 +86,7 @@ struct ConnectionsPageState: Equatable {
     let blocker: ConnectionsBlocker?
     let zeroCanvas: ConnectionsZeroCanvasState?
     let searchEmpty: EmptyStateModel?
+    let orphanOpenPairing: OpenPairing?
     let orphanMoonlightPin: ActiveMoonlightPinState?
     let forget: ForgetDialogState
 }
@@ -105,12 +110,13 @@ private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n)
     let blocker = connectionsBlocker(facts, hasFound: !discoveredSummaries.isEmpty, words: words)
     let showCanvas = !isFiltering && inputs.connections.isEmpty && discoveredSummaries.isEmpty && blocker == nil
     let searching = permitted && (anyScanning || (showCanvas && facts.discoveryActive))
-    let pin = activeMoonlightPin(inputs.moonlightPin, words: words)
+    let inlinePairing = inputs.pairingOverlayVisible ? nil : inputs.openPairing
+    let pin = inputs.shellOwnsMoonlightOverlay ? nil : activeMoonlightPin(inputs.moonlightPin, words: words)
     let pairedIds = Set(paired.map(\.id))
     let foundIds = Set(found.map(\.id))
     let foundOptions = FoundSectionOptions(
         showIdle: !paired.isEmpty && blocker == nil && !isFiltering && !searching,
-        pairing: inputs.openPairing,
+        pairing: inlinePairing,
         pin: pin
     )
     return ConnectionsPageState(
@@ -121,11 +127,12 @@ private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n)
         searchPrompt: words.searchPcsPrompt,
         pairedTitle: words.pairedTitle,
         foundTitle: words.foundOnNetwork,
-        paired: pairedSection(paired, pairedIds: pairedIds, pairing: inputs.openPairing, pin: pin, words: words),
+        paired: pairedSection(paired, pairedIds: pairedIds, pairing: inlinePairing, pin: pin, words: words),
         found: foundSection(found, foundIds: foundIds, options: foundOptions, words: words),
         blocker: blocker,
         zeroCanvas: showCanvas ? zeroStateCanvas(isSearching: searching, words: words) : nil,
         searchEmpty: connectionsSearchEmpty(isFiltering: isFiltering, paired: paired, found: found, words: words),
+        orphanOpenPairing: inlinePairing.flatMap { pairedIds.contains($0.server.id) || foundIds.contains($0.server.id) ? nil : $0 },
         orphanMoonlightPin: pin.flatMap { pairedIds.contains($0.hostId) || foundIds.contains($0.hostId) ? nil : $0 },
         forget: connectionsForget(inputs, words: words)
     )

@@ -6,8 +6,96 @@
 
 import DishCore
 import Foundation
+import Security
 
 extension ScreenCoordinator {
+
+    // MARK: - Telemetry ticker & viewer identity
+
+    func setTelemetryHudEnabled(_ enabled: Bool) {
+        guard telemetryHudEnabled != enabled else { return }
+        telemetryHudEnabled = enabled
+        reconcileTelemetryTicker()
+    }
+
+    func reconcileTelemetryTicker() {
+        let shouldRun = telemetryHudEnabled && playWindow.isOpen && activeSession != nil
+        if shouldRun {
+            refreshPlayTelemetrySnapshot()
+            guard telemetryTickTask == nil else { return }
+            telemetryTickTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    guard !Task.isCancelled, let self else { return }
+                    refreshPlayTelemetrySnapshot()
+                }
+            }
+        } else {
+            telemetryTickTask?.cancel()
+            telemetryTickTask = nil
+        }
+    }
+
+    func ensureViewer() -> (socket: MediaUdpSocket, salt: Data, tagHex: String)? {
+        if let socket = viewerSocket, let salt = viewerSalt, let tag = viewerTagHex {
+            return (socket, salt, tag)
+        }
+        guard let socket = MediaUdpSocket() else { return nil }
+        var bytes = [UInt8](repeating: 0, count: ScreenMediaConstants.saltBytes)
+        let rc = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        guard rc == errSecSuccess else {
+            socket.close()
+            return nil
+        }
+        let salt = Data(bytes)
+        let tagHex = MediaCrypto.viewerTagHex(viewerSalt: salt)
+        viewerSocket = socket
+        viewerSalt = salt
+        viewerTagHex = tagHex
+        return (socket, salt, tagHex)
+    }
+
+    func viewerDescriptor() -> ScreenViewerDescriptor? {
+        guard let viewer = ensureViewer() else { return nil }
+        let metrics = displayMetricsProvider()
+        return ScreenViewerProbe.descriptor(
+            port: viewer.socket.localPort,
+            viewerSaltHex: hexEncodeLower(viewer.salt),
+            displayWidth: metrics.width,
+            displayHeight: metrics.height,
+            refreshHz: metrics.refreshHz,
+            displaySupportsHdr10: metrics.supportsHdr10,
+            maxLuminanceNits: metrics.maxLuminanceNits
+        )
+    }
+
+    func stopMediaSession(closeSocket: Bool) {
+        let retiringSession = activeSession
+        activeSession = nil
+        activeMediaConnectionId = nil
+        displayWake.setReceivingPicture(false)
+        var retiringSocket: MediaUdpSocket?
+        if closeSocket {
+            for task in openingStreamTasks.values {
+                task.cancel()
+            }
+            openingStreamTasks.removeAll()
+            retiringSocket = viewerSocket
+            viewerSocket = nil
+            viewerSalt = nil
+            viewerTagHex = nil
+            openedStreamKeys.removeAll()
+            derivedStreamKeys.removeAll()
+        }
+        if let retiringSession {
+            let socketToClose = retiringSocket
+            retiringSession.stopAsync {
+                socketToClose?.close()
+            }
+        } else if let retiringSocket {
+            ScreenMediaSession.closeSocketAsync(retiringSocket)
+        }
+    }
 
     // MARK: - Connection link & grant edge handling
 
@@ -112,15 +200,19 @@ extension ScreenCoordinator {
 
         if let live = activeSession, activeMediaConnectionId == id, live.streamId == offer.id {
             let hadVideo = live.hasVideo
-            live.updateTracks(video: offer.video, audioEnabled: offer.audio != nil)
+            live.updateTracks(video: offer.video, audioEnabled: offer.audio != nil, captureStrategy: offer.captureStrategy)
             displayWake.setReceivingPicture(offer.video != nil)
             if offer.video != nil, !hadVideo || !playWindow.isOpen {
                 playWindow.isOpen = true
                 playWindowOpenConnectionId = id
+                if state.audio.route == .off {
+                    armSoundOffBanner(for: id)
+                }
                 onOpenPlayWindow?()
             } else if offer.video == nil, playWindow.isOpen, playWindow.connectionId == id {
                 closePlayWindowUI()
             }
+            reconcileTelemetryTicker()
             return
         }
 
@@ -176,8 +268,12 @@ extension ScreenCoordinator {
         if latestOffer.video != nil, !playWindow.isOpen {
             playWindow.isOpen = true
             playWindowOpenConnectionId = id
+            if latestState.audio.route == .off {
+                armSoundOffBanner(for: id)
+            }
             onOpenPlayWindow?()
         }
+        reconcileTelemetryTicker()
     }
 
     private func makeMediaCallbacks(connectionId id: String, streamId: UInt32) -> ScreenMediaCallbacks {
@@ -217,7 +313,10 @@ extension ScreenCoordinator {
         let activeId = activeMediaConnectionId
         let activeSnap = activeId.flatMap { snapshots[$0] }
         let activeState = activeSnap?.state
-        let telemetry = activeSession?.telemetrySnapshot() ?? ScreenMediaTelemetry()
+        let telemetry = currentTelemetrySnapshot(activeSnap: activeSnap, activeState: activeState)
+        if playTelemetry != telemetry {
+            playTelemetry = telemetry
+        }
         let conn = activeId.flatMap { wifi.connections[$0] }
         let pcName: String = if let server = conn?.server {
             server.name.isEmpty ? server.ip : server.name
@@ -253,7 +352,43 @@ extension ScreenCoordinator {
         if playWindowOpenConnectionId != nextOpenId {
             playWindowOpenConnectionId = nextOpenId
         }
+        reconcileTelemetryTicker()
         syncNowPlaying(holdingSoundAlone: holdingSoundAlone, activeId: activeId)
+    }
+
+    func refreshPlayTelemetrySnapshot() {
+        let activeId = activeMediaConnectionId
+        let activeSnap = activeId.flatMap { snapshots[$0] }
+        let next = currentTelemetrySnapshot(activeSnap: activeSnap, activeState: activeSnap?.state)
+        if playTelemetry != next {
+            playTelemetry = next
+        }
+    }
+
+    private func currentTelemetrySnapshot(
+        activeSnap: PcScreenSnapshot?,
+        activeState: ScreenStateResponse?
+    ) -> ScreenMediaTelemetry {
+        let audioState = resolveTelemetryAudioState(
+            hostSoundSupported: activeSnap?.access.hostSoundSupported ?? true,
+            audio: activeState?.audio
+        )
+        return activeSession?.telemetrySnapshot(audioState: audioState) ?? ScreenMediaTelemetry(audioState: audioState)
+    }
+
+    private func resolveTelemetryAudioState(
+        hostSoundSupported: Bool,
+        audio: ScreenAudioState?
+    ) -> ScreenTelemetryAudioState {
+        guard hostSoundSupported, let audio else { return .noSound }
+        if audio.route == .off {
+            return .soundOff
+        }
+        switch audio.on {
+        case .selfDevice: return .soundOn
+        case .other, .cast: return .soundElsewhere
+        case .none: return .noSound
+        }
     }
 
     private func buildPlayWindowFacts(
@@ -282,12 +417,13 @@ extension ScreenCoordinator {
             isCaptureBlocked: telemetry.isCaptureBlocked,
             hasFirstPicture: telemetry.hasFirstPicture,
             closingAppName: closingName,
+            stillRunningAppId: activeSnap?.stillRunningAppId,
             stillRunningAppName: activeSnap?.stillRunningAppName,
             audioRoute: activeState?.audio.route,
             audioOn: activeState?.audio.on ?? .none,
             hostSoundSupported: activeSnap?.access.hostSoundSupported ?? true,
             couldntPlaySound: activeSnap?.couldntPlaySound ?? false,
-            telemetry: telemetry
+            soundOffBannerActive: activeSnap?.soundOffBannerActive ?? false
         )
     }
 
@@ -330,6 +466,7 @@ extension ScreenCoordinator {
     func closePlayWindowUI() {
         playWindow.isOpen = false
         playWindowOpenConnectionId = nil
+        reconcileTelemetryTicker()
         displayWake.setWindowState(visible: false, miniaturized: false)
         onClosePlayWindow?()
     }

@@ -23,6 +23,9 @@ extension ScreenMediaSession {
 
     func processPendingTrackConfig() {
         guard let config = trackConfigMailbox.take() else { return }
+        if let strategy = config.captureStrategy {
+            storeCaptureStrategy(strategy)
+        }
         reconcileAudioTrackOnLoop(enabled: config.audioEnabled)
         reconcileVideoTrackOnLoop(spec: config.video)
     }
@@ -42,26 +45,7 @@ extension ScreenMediaSession {
 
     private func reconcileVideoTrackOnLoop(spec: ScreenVideoStreamSpec?) {
         guard spec != currentVideoSpec else { return }
-        videoDecoder?.retire()
-        videoDecoder = nil
-        frameMailbox.clear()
-        while completions.pop() != nil {}
-        frameStore = FrameStore(maxFrameBytes: maxFrameBytes)
-        decoderLoad.reset()
-        pathBehind.reset()
-        telemetryStore.resetVideoStats()
-        telemetryStore.updateVideoTrack(spec)
-        completedSinceReport = 0
-        lastPipelineUs = 0
-        fpsWindowStartUs = 0
-        fpsWindowFrames = 0
-        hasLastVideoJitterSample = false
-        jitterEwma16 = 0
-        consecutiveDecodeFailures = 0
-        captureBlockedFlag.set(false)
-        firstPictureFlag.set(false)
-        fpsWord.store(0)
-        latencyMsWord.store(-1)
+        resetVideoTrackLoopState(spec: spec)
         currentVideoSpec = spec
         if let video = spec {
             hasVideoOnLoop = true
@@ -69,6 +53,7 @@ extension ScreenMediaSession {
             frameIntervalUs = UInt64(1_000_000 / max(1, video.fps))
             widthWord.store(Int64(video.width))
             heightWord.store(Int64(video.height))
+            storeCodec(video.codec)
             let wakeSocket = socket
             videoDecoder = VideoToolboxDecoder(
                 codec: video.codec,
@@ -82,7 +67,37 @@ extension ScreenMediaSession {
             hasVideoFlag.set(false)
             widthWord.store(0)
             heightWord.store(0)
+            storeCodec(nil)
         }
+    }
+
+    private func resetVideoTrackLoopState(spec: ScreenVideoStreamSpec?) {
+        videoDecoder?.retire()
+        videoDecoder = nil
+        frameMailbox.clear()
+        while completions.pop() != nil {}
+        frameStore = FrameStore(maxFrameBytes: maxFrameBytes)
+        decoderLoad.reset()
+        pathBehind.reset()
+        telemetryStore.resetVideoStats()
+        telemetryStore.updateVideoTrack(spec)
+        completedSinceReport = 0
+        lastPipelineUs = 0
+        fpsWindowStartUs = 0
+        fpsWindowFrames = 0
+        lossWindowStartUs = 0
+        lossWindowShownFrames = 0
+        lossWindowLostFrames = 0
+        lastDecodedFrameNumber = 0
+        hasLastVideoJitterSample = false
+        jitterEwma16 = 0
+        consecutiveDecodeFailures = 0
+        captureBlockedFlag.set(false)
+        firstPictureFlag.set(false)
+        fpsWord.store(0)
+        latencyMsWord.store(-1)
+        decodeTenthsMsWord.store(-1)
+        lossTenthsPercentWord.store(0)
     }
 
     func handlePlaintext(_ plaintext: Data, datagramBytes: Int, nowUs: UInt64, streamNowUs: UInt64) {
@@ -109,6 +124,10 @@ extension ScreenMediaSession {
 
     private func handlePong(_ pong: ScreenPongPacket, streamNowUs: UInt64) {
         streamClock.recordPong(pong, receivedAtUs: streamNowUs)
+        if let bestRtt = streamClock.bestRttUs {
+            let tenthsMs = Int64((bestRtt &+ 50) / 100)
+            rttTenthsMsWord.store(tenthsMs)
+        }
         if let rttUs = streamClock.lastRttUs {
             telemetryStore.recordNetworkRttUs(rttUs)
         }
@@ -235,6 +254,9 @@ extension ScreenMediaSession {
         let outputStreamUs = summary.outputAtUs >= createdAtUs ? (summary.outputAtUs &- createdAtUs) : streamNowUs
         let pipelineDelta = outputStreamUs >= summary.completeAtUs ? (outputStreamUs &- summary.completeAtUs) : 0
         lastPipelineUs = UInt16(min(pipelineDelta, UInt64(UInt16.max)))
+        let decode10 = decoderLoad.decode10us(nowUs: outputStreamUs)
+        let effectiveDecodeUs = decode10 > 0 ? UInt64(decode10) * 10 : pipelineDelta
+        decodeTenthsMsWord.store(Int64((effectiveDecodeUs &+ 50) / 100))
         telemetryStore.recordDecodeCompleted(
             decodeUs: summary.decodeUs,
             pipelineUs: Int(min(pipelineDelta, UInt64(Int.max))) + frameMailbox.lastRenderUs
@@ -247,6 +269,7 @@ extension ScreenMediaSession {
             latencyMsWord.store(Int64(latencyMs))
         }
         let loadEvent = decoderLoad.onOutput(nowUs: outputStreamUs)
+        recordFrameLoss(frameNumber: summary.frame, nowUs: nowUs)
         recordFrameRate(nowUs: nowUs)
         // Publish `firstPictureFlag` last so readers observing `hasFirstPicture == true`
         // are guaranteed to see the first frame's dimensions, decode time, and latency.
@@ -389,65 +412,5 @@ extension ScreenMediaSession {
         lastEchoSendTimeUs = sendTimeUs
         lastEchoArrivalUs = UInt32(truncatingIfNeeded: streamNowUs)
         lastEchoAtUs = nowUs
-    }
-
-    private func recordFrameRate(nowUs: UInt64) {
-        if fpsWindowStartUs == 0 {
-            fpsWindowStartUs = nowUs
-        }
-        fpsWindowFrames += 1
-        let elapsedUs = nowUs &- fpsWindowStartUs
-        if elapsedUs >= 1_000_000 {
-            let measured = Int((UInt64(fpsWindowFrames) * 1_000_000 + elapsedUs / 2) / elapsedUs)
-            fpsWord.store(Int64(measured))
-            telemetryStore.recordFps(measured)
-            fpsWindowStartUs = nowUs
-            fpsWindowFrames = 0
-        }
-    }
-
-    func recordRateAndLoss(datagramBytes: Int, nowUs: UInt64) {
-        if rateWindowStartUs == 0 {
-            rateWindowStartUs = nowUs
-            lossWindowStartHighest = replay.highestPacket
-            lossWindowStartReceived = replay.receivedPackets
-        }
-        rateWindowBytes &+= UInt64(max(0, datagramBytes))
-        let elapsedUs = nowUs &- rateWindowStartUs
-        guard elapsedUs >= 1_000_000 else { return }
-        let bits = rateWindowBytes.multipliedReportingOverflow(by: 8).partialValue
-        let bps = Int(min(bits * 1_000_000 / elapsedUs, UInt64(Int.max)))
-        telemetryStore.recordBitrateBps(bps)
-        let deltaHighest = replay.highestPacket >= lossWindowStartHighest
-            ? (replay.highestPacket &- lossWindowStartHighest)
-            : 0
-        let deltaReceived = replay.receivedPackets >= lossWindowStartReceived
-            ? (replay.receivedPackets &- lossWindowStartReceived)
-            : 0
-        if deltaHighest > 0 {
-            let lost = deltaHighest > deltaReceived ? (deltaHighest &- deltaReceived) : 0
-            let ppm = Int(min((lost * 1_000_000) / deltaHighest, 1_000_000))
-            telemetryStore.recordLossPerMillion(ppm)
-        } else if deltaReceived > 0 {
-            telemetryStore.recordLossPerMillion(0)
-        }
-        rateWindowStartUs = nowUs
-        rateWindowBytes = 0
-        lossWindowStartHighest = replay.highestPacket
-        lossWindowStartReceived = replay.receivedPackets
-    }
-
-    private func recordVideoJitter(sendTimeUs: UInt32, arrivalUs: UInt64) {
-        defer {
-            lastVideoSendTimeUs = sendTimeUs
-            lastVideoArrivalUs = arrivalUs
-            hasLastVideoJitterSample = true
-        }
-        guard hasLastVideoJitterSample, arrivalUs >= lastVideoArrivalUs else { return }
-        let sendDelta = Int64(Int32(bitPattern: sendTimeUs &- lastVideoSendTimeUs))
-        let arrivalDelta = Int64(min(arrivalUs &- lastVideoArrivalUs, UInt64(Int64.max)))
-        let diff = abs(arrivalDelta - sendDelta)
-        jitterEwma16 += diff - (jitterEwma16 >> 4)
-        telemetryStore.recordJitterUs(Int(max(0, jitterEwma16 >> 4)))
     }
 }

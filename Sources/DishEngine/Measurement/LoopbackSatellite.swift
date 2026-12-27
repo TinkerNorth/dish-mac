@@ -5,6 +5,7 @@ import CryptoKit
 import Darwin
 import DishCore
 import Foundation
+import os
 
 /// A satellite's data plane on the loopback, as fast as one socket and one
 /// thread allow: each uplink datagram is opened with the session key and kept
@@ -157,29 +158,29 @@ private func littleEndian16(_ data: Data, at offset: Int) -> Int16 {
 /// counters leave in order. The harness's own locks stay untracked, out of
 /// the counts they take.
 private final class Downlink: @unchecked Sendable {
-    private var lock = os_unfair_lock_s()
+    private let lock = OSAllocatedUnfairLock<Void>()
     private var counter: UInt32 = 0
     private var client: sockaddr_in?
     private var delivered = 0
 
     var sent: Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         return delivered
     }
 
     func learn(_ address: sockaddr_in) {
-        os_unfair_lock_lock(&lock)
+        lock.lock()
         if client == nil {
             client = address
         }
-        os_unfair_lock_unlock(&lock)
+        lock.unlock()
     }
 
     /// Lost like any datagram when the socket refuses it.
     func send(fd: Int32, msgType: UInt16, payload: Data, key: SymmetricKey, token: UInt32) {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         guard var destination = client else { return }
         counter &+= 1
         let inner = PacketCodec.innerFrame(msgType: msgType, payload: payload)

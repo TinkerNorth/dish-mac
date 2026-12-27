@@ -71,3 +71,10 @@ func atomicFenceAcquire() {
 func atomicFenceRelease() {
     dish_atomic_fence_release()
 }
+
+/// Full sequential-consistency memory fence for Dekker store-load ordering
+/// between a producer's slot publish and sleep-flag check (and the consumer's
+/// sleep-flag store and ring/mail recheck).
+func atomicFenceSeqCst() {
+    dish_atomic_fence_seq_cst()
+}
