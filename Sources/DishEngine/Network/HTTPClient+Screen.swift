@@ -16,11 +16,21 @@ package enum AppArtFetchResult: Equatable, Sendable {
 package enum AppArtValidation {
     package static let maxBytes = 4 * 1024 * 1024
 
-    /// Deterministic traversal-safe SHA-256 lowercase hex filename stem for `(connectionId, appId, variant)`.
+    /// Deterministic 16-hex host prefix so `AppArtworkCache.evictHost(connectionId:)`
+    /// can locate and delete every cached image for a forgotten PC cleanly in O(N).
+    package static func hostHexPrefix(connectionId: String) -> String {
+        let digest = SHA256.hash(data: Data("host:\(connectionId)".utf8))
+        return digest.prefix(8).map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+    }
+
+    /// Deterministic traversal-safe 64-hex filename stem for `(connectionId, appId, variant)`:
+    /// 16-hex host prefix + 48-hex item SHA-256 digest (64 lowercase hex digits total).
     package static func sha256DiskStem(connectionId: String, appId: String, variant: ScreenAppArtVariant) -> String {
+        let hostPrefix = hostHexPrefix(connectionId: connectionId)
         let input = "\(connectionId)\u{0}\(appId)\u{0}\(variant.rawValue)"
         let digest = SHA256.hash(data: Data(input.utf8))
-        return digest.map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+        let itemSuffix = digest.prefix(24).map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+        return hostPrefix + itemSuffix
     }
 
     /// Verifies PNG (`89 50 4E 47`), JPEG (`FF D8 FF`), or WebP (`RIFF....WEBP`) magic bytes.
@@ -211,6 +221,27 @@ extension HTTPClient {
         return .image(raw.body, etag: raw.etag)
     }
 
+    /// `POST /api/screen/overlay` — controls the Chromecast receiver telemetry HUD (`off`, `intro`, `pinned`, D-109).
+    func postScreenOverlay(
+        ip: String,
+        port: Int,
+        mode: ScreenCastOverlayMode,
+        deviceId: String,
+        hmacProof: String
+    ) async -> Bool {
+        let body = try? JSONEncoder().encode(ScreenOverlayRequest(overlay: mode))
+        let raw = await perform(
+            path: "/api/screen/overlay",
+            ip: ip,
+            port: port,
+            method: "POST",
+            body: body,
+            deviceId: deviceId,
+            hmacProof: hmacProof
+        )
+        return (200 ... 299).contains(raw.status)
+    }
+
     /// `POST /api/host/sleep` — suspend the PC when `power.sleepAllowed == true` (Protocol 7 / D-101).
     func postHostSleep(
         ip: String,
@@ -261,7 +292,7 @@ extension HTTPClient {
         Locale.preferredLanguages.first ?? "en"
     }
 
-    private func stampScreenState(_ raw: RawReply) -> ScreenStateReply {
+    func stampScreenState(_ raw: RawReply) -> ScreenStateReply {
         let errorBody = decode(RestErrorBody.self, from: raw)
         let state = raw.status == 200 ? decode(ScreenStateResponse.self, from: raw) : nil
         return ScreenStateReply(

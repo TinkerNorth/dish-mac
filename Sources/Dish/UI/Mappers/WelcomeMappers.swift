@@ -1,10 +1,60 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishCore
+import DishEngine
 import Foundation
 
-/// The first-run welcome, the desktops' four pages: what Dish is, how it
-/// reaches the host, Satellite to install there, and the walk Finish opens.
+/// Pure visual row for a discovered PC on Page 2 of first-run Welcome (D-102).
+struct FastTrackDiscoveredPcRow: Equatable, Identifiable {
+    let id: String
+    let name: String
+    let detail: String
+    let actionTitle: String
+}
+
+/// Pure visual model for the wired D-102 Fast-Track Onboarding step.
+struct FastTrackOnboardingVisual: Equatable {
+    let step: FastTrackOnboardingStep
+    let discoveredRows: [FastTrackDiscoveredPcRow]
+    let isScanning: Bool
+    let customConnectionTitle: String
+    let scanAgainTitle: String
+}
+
+func fastTrackOnboardingVisual(
+    pairedConnections: [ConnectionSummary],
+    discoveredConnections: [ConnectionSummary],
+    slots: [ControllerSlot],
+    isScanning: Bool,
+    words: L10n = .app
+) -> FastTrackOnboardingVisual {
+    let step = fastTrackOnboardingStep(
+        pairedConnections: pairedConnections,
+        discoveredConnections: discoveredConnections,
+        slots: slots,
+        words: words
+    )
+    let rows = discoveredConnections.prefix(4).map { pc in
+        FastTrackDiscoveredPcRow(
+            id: pc.id,
+            name: connectionTitle(pc),
+            detail: pc.address,
+            actionTitle: words.pair
+        )
+    }
+    return FastTrackOnboardingVisual(
+        step: step,
+        discoveredRows: Array(rows),
+        isScanning: isScanning,
+        customConnectionTitle: words.customConnection,
+        scanAgainTitle: words.scanAgain
+    )
+}
+
+/// Two-page multi-protocol first-run Welcome state (D-98, D-102):
+/// Page 0 introduces streaming & controllers across Satellite / Sunshine / Apollo / Wolf / Punktfunk;
+/// Page 1 mounts the live D-102 Fast-Track PC discovery & 1-click Play/Pair view.
 struct WelcomeState: Equatable {
     let page: Int
     let eyebrow: String
@@ -12,7 +62,9 @@ struct WelcomeState: Equatable {
     let body: String
     /// The dish mark heads the first page only.
     let showsMark: Bool
-    /// The page's one call to action, the Satellite download.
+    /// True on Page 1 where `FastTrackOnboardingView` mounts live LAN discovery.
+    let showsFastTrack: Bool
+    /// Satellite download link offered on Page 0.
     let download: WelcomeLink?
     let dots: [StepPip]
     /// Nil on the first page.
@@ -30,15 +82,13 @@ struct WelcomeLink: Equatable {
     let url: URL?
 }
 
-/// The welcome's pages, in order.
+/// The welcome's two pages, in order.
 enum WelcomePage: Int, CaseIterable {
     case welcome
-    case howItWorks
-    case oneMoreThing
-    case youreSet
+    case findYourPc
 }
 
-/// The welcome on `page`, clamped to the four there are.
+/// The welcome on `page`, clamped to the two pages.
 func welcomeState(page: Int, words: L10n = .app) -> WelcomeState {
     let pages = WelcomePage.allCases
     let index = min(max(page, 0), pages.count - 1)
@@ -51,7 +101,8 @@ func welcomeState(page: Int, words: L10n = .app) -> WelcomeState {
         title: text.title,
         body: text.body,
         showsMark: shown == .welcome,
-        download: shown == .oneMoreThing ? WelcomeLink(title: words.openDownloadPage, url: URL(string: DishLinks.satellite)) : nil,
+        showsFastTrack: shown == .findYourPc,
+        download: shown == .welcome ? WelcomeLink(title: words.openDownloadPage, url: URL(string: DishLinks.satellite)) : nil,
         dots: pages.indices.map { StepPip(id: $0, label: nil, phase: welcomeDot($0, current: index)) },
         back: index == 0 ? nil : words.back,
         skip: words.skip,
@@ -69,14 +120,18 @@ private struct WelcomeWords {
 
 private func welcomeWords(_ page: WelcomePage, words: L10n) -> WelcomeWords {
     switch page {
-    case .welcome: WelcomeWords(eyebrow: words.welcomeEyebrow, title: words.yourControllerOnYourPc, body: words.welcomeIntro)
-    case .howItWorks: WelcomeWords(eyebrow: words.howItWorks, title: words.aShortHopOverWifi, body: words.howItWorksBody)
-    case .oneMoreThing: WelcomeWords(
-            eyebrow: words.oneMoreThing,
-            title: words.installSatelliteOnTheHostPc,
-            body: words.installSatelliteBody
+    case .welcome:
+        WelcomeWords(
+            eyebrow: words.welcomeEyebrow,
+            title: words.playYourPcOnThisMac,
+            body: words.welcomeMultiProtocolBody
         )
-    case .youreSet: WelcomeWords(eyebrow: words.youreSet, title: words.readyWhenYouAre, body: words.youreSetBody)
+    case .findYourPc:
+        WelcomeWords(
+            eyebrow: words.connections,
+            title: words.findYourPcTitle,
+            body: words.findYourPcSubtitle
+        )
     }
 }
 

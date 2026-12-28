@@ -25,8 +25,8 @@ extension ScreenCoordinator {
     }
 
     func reconcileTelemetryTicker() {
-        let hasLiveMedia = activeSession != nil || activeMoonlightPlay != nil
-        let shouldRun = (telemetryHudEnabled || audioStreamPopoverOpen) && playWindow.isOpen && hasLiveMedia
+        let hasLiveMedia = activeSession != nil || activeMoonlightContext != nil
+        let shouldRun = playWindow.isOpen && hasLiveMedia
         if shouldRun {
             refreshPlayTelemetrySnapshot()
             guard telemetryTickTask == nil else { return }
@@ -117,22 +117,38 @@ extension ScreenCoordinator {
         let current = ObservedConnectionState(state: conn.state, screenGranted: conn.screenAccess.screenGranted)
         guard current != previous else { return }
         observedConnections[id] = current
+        dispatchConnectionTransition(id: id, previous: previous, current: current)
+        updatePlayWindowAndMenuBar()
+    }
 
-        let wasLiveSession = previous?.state == .live || previous?.state == .faltering
-        let isLiveSession = current.state == .live || current.state == .faltering
-
-        if current.state == .live, current.screenGranted, !(previous?.state == .live && previous?.screenGranted == true) {
+    private func dispatchConnectionTransition(
+        id: String,
+        previous: ObservedConnectionState?,
+        current: ObservedConnectionState
+    ) {
+        if isNewlyLiveGranted(previous: previous, current: current) {
             Task { @MainActor [weak self] in
                 await self?.handleEnteredLiveGranted(connectionId: id)
             }
-        } else if wasLiveSession, !isLiveSession {
+        } else if isLiveLink(previous?.state), !isLiveLink(current.state) {
             handleLeftLiveSession(connectionId: id)
         } else if !current.screenGranted, previous?.screenGranted == true {
             handleGrantRevoked(connectionId: id)
-        } else if current.state == .idle || current.state == .stale, previous?.state == .linking {
+        } else if (current.state == .idle || current.state == .stale), previous?.state == .linking {
             clearPendingTilePress(for: id)
         }
-        updatePlayWindowAndMenuBar()
+    }
+
+    private func isLiveLink(_ state: WifiConnection.State?) -> Bool {
+        state == .live || state == .faltering
+    }
+
+    private func isNewlyLiveGranted(
+        previous: ObservedConnectionState?,
+        current: ObservedConnectionState
+    ) -> Bool {
+        guard current.state == .live, current.screenGranted else { return false }
+        return !(previous?.state == .live && previous?.screenGranted == true)
     }
 
     private func handleEnteredLiveGranted(connectionId id: String) async {
@@ -147,32 +163,29 @@ extension ScreenCoordinator {
     private func handleLeftLiveSession(connectionId id: String) {
         lastAppliedScreenEpoch.removeValue(forKey: id)
         lastOrphanCleanupEpoch.removeValue(forKey: id)
-        let wasHoldingVideoHere = activeMediaConnectionId == id
-            && activeSession?.hasVideo == true
-            && snapshots[id]?.state?.video == .selfDevice
-        let wasHoldingSoundAlone = activeMediaConnectionId == id
-            && !wasHoldingVideoHere
-            && snapshots[id]?.state?.audio.on == .selfDevice
-        if activeMediaConnectionId == id {
-            stopMediaSession(closeSocket: false)
-            if playWindow.isOpen, playWindow.connectionId == id {
-                closePlayWindowUI()
-            }
-        }
-        if pausedSoundConnectionId == id {
-            pausedSoundConnectionId = nil
-        }
-        if wasHoldingVideoHere {
+        let (wasVideo, wasSoundAlone) = activeMediaOwnership(for: id)
+        tearDownActiveMediaForConnection(id)
+        if wasVideo {
             recordLocalEnding(.connectionLost, for: id)
-        } else if wasHoldingSoundAlone {
+        } else if wasSoundAlone {
             deliverSoundEndedToast(.soundConnectionLost)
         }
         clearPendingTilePress(for: id)
     }
 
-    private func handleGrantRevoked(connectionId id: String) {
+    private func activeMediaOwnership(for id: String) -> (video: Bool, soundAlone: Bool) {
+        guard activeMediaConnectionId == id else { return (false, false) }
+        let video = activeSession?.hasVideo == true && snapshots[id]?.state?.video == .selfDevice
+        let soundAlone = !video && snapshots[id]?.state?.audio.on == .selfDevice
+        return (video, soundAlone)
+    }
+
+    private func tearDownActiveMediaForConnection(_ id: String) {
         if activeMediaConnectionId == id {
             stopMediaSession(closeSocket: false)
+            if case .satellite(id) = activePlaySession {
+                activePlaySession = .none
+            }
             if playWindow.isOpen, playWindow.connectionId == id {
                 closePlayWindowUI()
             }
@@ -180,6 +193,10 @@ extension ScreenCoordinator {
         if pausedSoundConnectionId == id {
             pausedSoundConnectionId = nil
         }
+    }
+
+    private func handleGrantRevoked(connectionId id: String) {
+        tearDownActiveMediaForConnection(id)
         clearPendingTilePress(for: id)
     }
 
@@ -193,24 +210,36 @@ extension ScreenCoordinator {
     // MARK: - Media session reconciliation
 
     func reconcileMediaSession(state: ScreenStateResponse, for id: String) async {
-        guard let offer = state.stream,
-              ScreenDecisions.offerMatchesViewer(offer, viewerTagHex: viewerTagHex),
-              state.video == .selfDevice || state.audio.on == .selfDevice else
-        {
-            if activeMediaConnectionId == id {
-                stopMediaSession(closeSocket: false)
-                if playWindow.isOpen, playWindow.connectionId == id {
-                    closePlayWindowUI()
-                }
-            }
+        guard let offer = matchingSelfOffer(state: state) else {
+            tearDownIfActiveMedia(for: id)
             return
         }
-
         if let live = activeSession, activeMediaConnectionId == id, live.streamId == offer.id {
             updateExistingMediaSession(live, offer: offer, state: state, for: id)
             return
         }
+        await ensureOpenedMediaSession(offer: offer, for: id)
+    }
 
+    private func matchingSelfOffer(state: ScreenStateResponse) -> ScreenStreamOffer? {
+        guard let offer = state.stream,
+              ScreenDecisions.offerMatchesViewer(offer, viewerTagHex: viewerTagHex),
+              state.video == .selfDevice || state.audio.on == .selfDevice else
+        {
+            return nil
+        }
+        return offer
+    }
+
+    private func tearDownIfActiveMedia(for id: String) {
+        guard activeMediaConnectionId == id else { return }
+        stopMediaSession(closeSocket: false)
+        if playWindow.isOpen, playWindow.connectionId == id {
+            closePlayWindowUI()
+        }
+    }
+
+    private func ensureOpenedMediaSession(offer: ScreenStreamOffer, for id: String) async {
         let streamKey = OpenedStreamKey(connectionId: id, streamId: offer.id)
         if let inFlight = openingStreamTasks[streamKey] {
             await inFlight.value
@@ -241,15 +270,25 @@ extension ScreenCoordinator {
             captureStrategy: offer.captureStrategy
         )
         displayWake.setReceivingPicture(offer.video != nil)
-        if offer.video != nil, !hadVideo || !playWindow.isOpen {
-            playWindow.isOpen = true
-            playWindowOpenConnectionId = id
-            if state.audio.route == .off {
-                armSoundOffBanner(for: id)
+        if offer.video != nil {
+            if case let .moonlight(moon) = activePlaySession {
+                onMoonlightStopRequested?(moon.hostId)
             }
-            onOpenPlayWindow?()
-        } else if offer.video == nil, playWindow.isOpen, playWindow.connectionId == id {
-            closePlayWindowUI()
+            activePlaySession = .satellite(connectionId: id)
+            if !hadVideo || !playWindow.isOpen {
+                resetDiagnosticsForNewStream()
+                playWindow.isOpen = true
+                playWindowOpenConnectionId = id
+                if state.audio.route == .off {
+                    armSoundOffBanner(for: id)
+                }
+                onOpenPlayWindow?()
+            }
+        } else if offer.video == nil, case .satellite(id) = activePlaySession {
+            activePlaySession = .none
+            if playWindow.isOpen, playWindow.connectionId == id {
+                closePlayWindowUI()
+            }
         }
         reconcileTelemetryTicker()
     }
@@ -282,18 +321,34 @@ extension ScreenCoordinator {
             recordLocalEnding(.couldntShowScreen, for: id)
             return
         }
+        activateOpenedMediaSession(session, offer: latestOffer, state: latestState, for: id)
+    }
+
+    private func activateOpenedMediaSession(
+        _ session: ScreenMediaSession,
+        offer: ScreenStreamOffer,
+        state: ScreenStateResponse,
+        for id: String
+    ) {
         activeSession = session
         activeMediaConnectionId = id
-        onSessionCreated?(id, latestOffer.id)
-        displayWake.setReceivingPicture(latestOffer.video != nil)
+        onSessionCreated?(id, offer.id)
+        displayWake.setReceivingPicture(offer.video != nil)
         session.startAsync()
-        if latestOffer.video != nil, !playWindow.isOpen {
-            playWindow.isOpen = true
-            playWindowOpenConnectionId = id
-            if latestState.audio.route == .off {
-                armSoundOffBanner(for: id)
+        if offer.video != nil {
+            if case let .moonlight(moon) = activePlaySession {
+                onMoonlightStopRequested?(moon.hostId)
             }
-            onOpenPlayWindow?()
+            activePlaySession = .satellite(connectionId: id)
+            resetDiagnosticsForNewStream()
+            if !playWindow.isOpen {
+                playWindow.isOpen = true
+                playWindowOpenConnectionId = id
+                if state.audio.route == .off {
+                    armSoundOffBanner(for: id)
+                }
+                onOpenPlayWindow?()
+            }
         }
         reconcileTelemetryTicker()
     }
@@ -324,6 +379,15 @@ extension ScreenCoordinator {
             onFatalDecoderError: { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, activeSession?.streamId == streamId else { return }
+                    let activeCodec = snapshots[id]?.state?.stream?.video?.codec
+                    if activeCodec == .av1 || activeCodec == .hevc {
+                        stopMediaSession(closeSocket: false)
+                        activePlaySession = .satellite(connectionId: id)
+                        let codecName = activeCodec == .av1 ? "AV1" : "HEVC"
+                        setActiveDiagnostic(.decoderFallbackFailed(codecName: codecName))
+                        updatePlayWindowAndMenuBar()
+                        return
+                    }
                     recordLocalEnding(.couldntShowScreen, for: id)
                     await stopPicture(connectionId: id, alsoStopSoundHere: false)
                 }

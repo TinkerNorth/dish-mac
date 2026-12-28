@@ -12,213 +12,7 @@ import Foundation
 import Observation
 import Security
 
-/// Per-PC snapshot exposed to narrow `@Observable` UI slices.
-package struct PcScreenSnapshot: Equatable, Sendable {
-    package var connectionId: String
-    package var access: ScreenAccessFacts
-    package var state: ScreenStateResponse?
-    package var localEnding: LocalPictureEnding?
-    package var pendingTileAppId: String?
-    package var closingAppId: String?
-    package var stillRunningAppId: String?
-    package var stillRunningAppName: String?
-    package var couldntPlaySound: Bool
-    package var soundOffBannerActive: Bool
-    package var targets: [ScreenTarget]
-    package var targetsSearching: Bool
-
-    package init(
-        connectionId: String,
-        access: ScreenAccessFacts = ScreenAccessFacts(),
-        state: ScreenStateResponse? = nil,
-        localEnding: LocalPictureEnding? = nil,
-        pendingTileAppId: String? = nil,
-        closingAppId: String? = nil,
-        stillRunningAppId: String? = nil,
-        stillRunningAppName: String? = nil,
-        couldntPlaySound: Bool = false,
-        soundOffBannerActive: Bool = false,
-        targets: [ScreenTarget] = [],
-        targetsSearching: Bool = false
-    ) {
-        self.connectionId = connectionId
-        self.access = access
-        self.state = state
-        self.localEnding = localEnding
-        self.pendingTileAppId = pendingTileAppId
-        self.closingAppId = closingAppId
-        self.stillRunningAppId = stillRunningAppId
-        self.stillRunningAppName = stillRunningAppName
-        self.couldntPlaySound = couldntPlaySound
-        self.soundOffBannerActive = soundOffBannerActive
-        self.targets = targets
-        self.targetsSearching = targetsSearching
-    }
-}
-
-/// Narrow observable state for the D-94 dedicated Play window.
-package struct PlayWindowFacts: Equatable, Sendable {
-    package var isOpen: Bool
-    package var connectionId: String?
-    package var pcName: String
-    package var appId: String?
-    package var appName: String
-    package var isDesktop: Bool
-    package var isStarting: Bool
-    package var isStoppedResponding: Bool
-    package var isCaptureBlocked: Bool
-    package var hasFirstPicture: Bool
-    package var closingAppName: String?
-    package var stillRunningAppId: String?
-    package var stillRunningAppName: String?
-    package var audioRoute: ScreenAudioRoute?
-    package var audioOn: ScreenAudioPlace
-    package var hostSoundSupported: Bool
-    package var couldntPlaySound: Bool
-    package var soundOffBannerActive: Bool
-    package var telemetry: ScreenMediaTelemetry
-    package var sessionMode: ScreenSessionMode
-    package var isMoonlight: Bool
-    package var switchableApps: [ScreenApp]
-    package var quickSettings: StreamQuickSettings
-    package var liveReconfigureState: StreamLiveReconfigureState
-    package var liveReconfigureHelperNote: String?
-    package var hostCapabilities: StreamHostCapabilityGate
-    package var displayMetrics: ScreenDisplayMetrics
-    package var clipboardSyncEnabled: Bool
-    package var swapCommandControl: Bool
-    package var audioStream: PlayAudioStreamFacts
-
-    package init(
-        isOpen: Bool = false,
-        connectionId: String? = nil,
-        pcName: String = "",
-        appId: String? = nil,
-        appName: String = "",
-        isDesktop: Bool = true,
-        isStarting: Bool = false,
-        isStoppedResponding: Bool = false,
-        isCaptureBlocked: Bool = false,
-        hasFirstPicture: Bool = false,
-        closingAppName: String? = nil,
-        stillRunningAppId: String? = nil,
-        stillRunningAppName: String? = nil,
-        audioRoute: ScreenAudioRoute? = .picture,
-        audioOn: ScreenAudioPlace = .none,
-        hostSoundSupported: Bool = true,
-        couldntPlaySound: Bool = false,
-        soundOffBannerActive: Bool = false,
-        telemetry: ScreenMediaTelemetry = ScreenMediaTelemetry(),
-        sessionMode: ScreenSessionMode = .game,
-        isMoonlight: Bool = false,
-        switchableApps: [ScreenApp] = [],
-        quickSettings: StreamQuickSettings = StreamQuickSettings(),
-        liveReconfigureState: StreamLiveReconfigureState = .idle,
-        liveReconfigureHelperNote: String? = nil,
-        hostCapabilities: StreamHostCapabilityGate = .unrestricted,
-        displayMetrics: ScreenDisplayMetrics = ScreenDisplayMetrics(),
-        clipboardSyncEnabled: Bool = false,
-        swapCommandControl: Bool = false,
-        audioStream: PlayAudioStreamFacts = PlayAudioStreamFacts()
-    ) {
-        self.isOpen = isOpen
-        self.connectionId = connectionId
-        self.pcName = pcName
-        self.appId = appId
-        self.appName = appName
-        self.isDesktop = isDesktop
-        self.isStarting = isStarting
-        self.isStoppedResponding = isStoppedResponding
-        self.isCaptureBlocked = isCaptureBlocked
-        self.hasFirstPicture = hasFirstPicture
-        self.closingAppName = closingAppName
-        self.stillRunningAppId = stillRunningAppId
-        self.stillRunningAppName = stillRunningAppName
-        self.audioRoute = audioRoute
-        self.audioOn = audioOn
-        self.hostSoundSupported = hostSoundSupported
-        self.couldntPlaySound = couldntPlaySound
-        self.soundOffBannerActive = soundOffBannerActive
-        self.telemetry = telemetry
-        self.sessionMode = sessionMode
-        self.isMoonlight = isMoonlight
-        self.switchableApps = switchableApps
-        self.quickSettings = quickSettings
-        self.liveReconfigureState = liveReconfigureState
-        self.liveReconfigureHelperNote = liveReconfigureHelperNote
-        self.hostCapabilities = hostCapabilities
-        self.displayMetrics = displayMetrics
-        self.clipboardSyncEnabled = clipboardSyncEnabled
-        self.swapCommandControl = swapCommandControl
-        self.audioStream = audioStream
-    }
-}
-
-/// Narrow observable state for menu bar & Dock while holding PC sound alone.
-package struct MenuBarSoundFacts: Equatable, Sendable {
-    package var connectionId: String?
-    package var pcName: String?
-    package var isHoldingSoundAlone: Bool
-
-    package init(connectionId: String? = nil, pcName: String? = nil, isHoldingSoundAlone: Bool = false) {
-        self.connectionId = connectionId
-        self.pcName = pcName
-        self.isHoldingSoundAlone = isHoldingSoundAlone
-    }
-}
-
-/// Composite key ensuring a given `(connectionId, streamId)` is opened at most
-/// once per viewer salt (prevents AEAD nonce reuse on concurrent refreshes).
-struct OpenedStreamKey: Hashable, Sendable {
-    let connectionId: String
-    let streamId: UInt32
-}
-
-/// Last observed link/grant state per pooled connection for edge detection.
-struct ObservedConnectionState: Equatable {
-    var state: SessionState
-    var screenGranted: Bool
-}
-
-/// Tracks an in-flight polite app close (`DELETE /api/screen/apps/{id}`).
-struct ClosingAppTracker {
-    let appId: String
-    let appName: String
-    let startedAt: Date
-    var sawClosingTrue: Bool
-    var deleteCompleted: Bool
-}
-
-/// Metadata for an active Moonlight-family stream shown in the unified Play Window.
-package struct MoonlightPlayContext: Equatable, Sendable {
-    package var hostId: String
-    package var pcName: String
-    package var appId: String
-    package var appName: String
-    package var isDesktop: Bool
-    package var switchableApps: [ScreenApp]
-    package var quickSettings: StreamQuickSettings
-
-    package init(
-        hostId: String,
-        pcName: String,
-        appId: String,
-        appName: String,
-        isDesktop: Bool,
-        switchableApps: [ScreenApp],
-        quickSettings: StreamQuickSettings
-    ) {
-        self.hostId = hostId
-        self.pcName = pcName
-        self.appId = appId
-        self.appName = appName
-        self.isDesktop = isDesktop
-        self.switchableApps = switchableApps
-        self.quickSettings = quickSettings
-    }
-}
-
-/// Coordinates protocol-6 control plane, media-lane sessions, display wake, and Now Playing.
+/// Coordinates protocol-6/7/8 control plane, media-lane sessions, display wake, and Now Playing.
 @MainActor
 @Observable
 package final class ScreenCoordinator {
@@ -240,10 +34,14 @@ package final class ScreenCoordinator {
     package internal(set) var playTelemetry = ScreenMediaTelemetry()
     /// Isolated 2 Hz D-95 14-field per-stage telemetry slice observed ONLY by `PlayTelemetryHudLeaf` in `Full` mode.
     package internal(set) var playPerStageTelemetry = ScreenTelemetrySnapshot()
+    /// Pending Protocol 8 multi-stream join prompt when a PC already has an active viewer.
+    package internal(set) var activeMultiStreamJoinPrompt: MultiStreamJoinPrompt?
+    /// Active single-fix Play Window diagnostic state (M-06 / D-102).
+    package internal(set) var activeDiagnostic: StreamActiveDiagnostic?
     /// Optional external telemetry provider for Moonlight/Sunshine/Apollo/Vibepollo/Wolf/Punktfunk Play sessions.
     @ObservationIgnored var moonlightTelemetryProvider: ((String) -> (ScreenMediaTelemetry, ScreenTelemetrySnapshot)?)?
-    /// Active Moonlight Play Window metadata (when Play Window displays a Moonlight-family host).
-    @ObservationIgnored var activeMoonlightPlay: MoonlightPlayContext?
+    /// Authoritative single owner of the Play Window (MAC-P0-1: eliminates Moonlight/Satellite clobber).
+    @ObservationIgnored var activePlaySession: ActivePlaySession = .none
     /// Explicit per-session user override of Game Mode vs Desktop Mode (`D-99`).
     @ObservationIgnored var sessionModeOverrides: [String: ScreenSessionMode] = [:]
     /// Background sound-alone state for `MenuBarExtra` & Dock menu (D-94).
@@ -258,9 +56,11 @@ package final class ScreenCoordinator {
     @ObservationIgnored var displayMetricsProvider: () -> ScreenDisplayMetrics
     @ObservationIgnored let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
     @ObservationIgnored var onSoundEndedToast: ((SoundEndedMessage) -> Void)?
+    @ObservationIgnored var onCastTargetGone: ((CastTargetGoneNotice) -> Void)?
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
     @ObservationIgnored var onClosePlayWindow: (() -> Void)?
     @ObservationIgnored var onMoonlightStopRequested: ((String) -> Void)?
+    @ObservationIgnored var onMoonlightLocalMuteChanged: ((String, Bool) -> Void)?
     @ObservationIgnored var onMoonlightReconfigureRequested: ((String, StreamQuickSettings) async -> Bool)?
     @ObservationIgnored var globalStreamSettingsProvider: () -> StreamQuickSettings = { StreamQuickSettings() }
     @ObservationIgnored var hostCapabilityGateProvider: (String) -> StreamHostCapabilityGate = { _ in .unrestricted }
@@ -270,8 +70,21 @@ package final class ScreenCoordinator {
     @ObservationIgnored var liveSessionQuickSettings: StreamQuickSettings?
     @ObservationIgnored var liveReconfigureState: StreamLiveReconfigureState = .idle
     @ObservationIgnored var liveReconfigureHelperNote: String?
+    @ObservationIgnored var multiStreamInfoBanner: String?
+    @ObservationIgnored var congestedSince: Date?
+    @ObservationIgnored var congestionDismissedForStreamId: UInt32?
+    @ObservationIgnored var streamOpenedWithoutPictureAt: Date?
+    @ObservationIgnored var diagnosticDismissed: StreamActiveDiagnostic?
     /// Test/instrumentation hook invoked when a new `ScreenMediaSession` is created.
     @ObservationIgnored var onSessionCreated: ((String, UInt32) -> Void)?
+
+    /// Convenience accessor for the active Moonlight Play context when `.moonlight` owns the window.
+    var activeMoonlightContext: MoonlightPlayContext? {
+        if case let .moonlight(context) = activePlaySession {
+            return context
+        }
+        return nil
+    }
 
     // Viewer identity (in-memory only: viewerSalt is NEVER persisted or logged).
     @ObservationIgnored var viewerSocket: MediaUdpSocket?

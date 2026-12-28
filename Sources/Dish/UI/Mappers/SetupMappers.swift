@@ -108,6 +108,8 @@ struct SetupInputStep: Equatable {
     let pads: [SetupPadRow]
     /// The waiting state while no pad is attached.
     let waiting: EmptyStateModel?
+    /// Screen-only escape hatch when 0 controllers are attached (M-14).
+    let skipControllerTitle: String?
 }
 
 struct SetupPadRow: Equatable, Identifiable {
@@ -288,12 +290,12 @@ func blockerCard(_ blocker: SetupBlocker, host: String, words: L10n = .app) -> B
     }
 }
 
-private func setupPadName(_ walk: SetupWizardState, _ inputs: SetupInputs) -> String {
+func setupPadName(_ walk: SetupWizardState, _ inputs: SetupInputs) -> String {
     let slot = inputs.slots.first { $0.id == walk.draft?.slotId }
     return slot?.name ?? walk.draft?.slotId ?? ""
 }
 
-private func setupHostName(_ walk: SetupWizardState, _ inputs: SetupInputs) -> String {
+func setupHostName(_ walk: SetupWizardState, _ inputs: SetupInputs) -> String {
     let id = walk.draft?.current.connectionId
     let summary = inputs.connections.first { $0.id == id }
     return summary.map(connectionTitle) ?? id ?? ""
@@ -335,7 +337,8 @@ func inputStep(_ draft: BindingDraft?, _ inputs: SetupInputs, words: L10n = .app
     return SetupInputStep(
         heading: SetupHeading(title: title, subtitle: words.eachIsDrawnAsItsNode),
         pads: rows,
-        waiting: rows.isEmpty ? waiting : nil
+        waiting: rows.isEmpty ? waiting : nil,
+        skipControllerTitle: rows.isEmpty ? words.skipControllerScreenOnly : nil
     )
 }
 
@@ -346,19 +349,20 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
     let found = setupSatelliteFoundRows(inputs, facts: facts, words: words)
     let moonlightFound = setupMoonlightFoundRows(inputs, words: words)
     let moonlightPin = setupInlineMoonlightPin(inputs, moonlightFound: moonlightFound, words: words)
-    let nothingToPick = paired.satellites.isEmpty && paired.moonlight.isEmpty && found.isEmpty && moonlightFound.isEmpty
-    let scanning = facts.scanning || facts.moonlight.scanning
-    let isSearching = facts.localNetworkPrimed && !facts.localNetworkDenied && (scanning || facts.discoveryActive)
-    let showsMoonlight = !paired.moonlight.isEmpty || !moonlightFound.isEmpty || moonlightPin != nil
-    let subtitle = isSearching ? words.scanningYourWifiForASatellite : words.pickThePcThisControllerShouldDrive
+    let status = setupDestinationDiscoveryStatus(
+        facts: facts, paired: paired, found: found, moonlightFound: moonlightFound, moonlightPin: moonlightPin
+    )
     return SetupDestinationStep(
-        heading: SetupHeading(title: words.whichPc, subtitle: subtitle),
+        heading: SetupHeading(
+            title: words.whichPc,
+            subtitle: status.isSearching ? words.scanningYourWifiForASatellite : words.pickThePcThisControllerShouldDrive
+        ),
         foundTitle: words.foundOnNetwork,
         customConnectionTitle: words.customConnection,
         scan: scanControl(
-            scanning: scanning,
+            scanning: status.scanning,
             discoveryActive: facts.discoveryActive,
-            hasAnyPcs: !nothingToPick,
+            hasAnyPcs: !status.nothingToPick,
             denied: facts.localNetworkDenied,
             primed: facts.localNetworkPrimed,
             idleTitle: words.rescan,
@@ -371,12 +375,57 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
         moonlight: paired.moonlight,
         moonlightFound: moonlightFound,
         moonlightPin: moonlightPin,
-        showsMoonlightSection: showsMoonlight,
-        looking: nothingToPick && isSearching ? setupLookingCard(scanning: scanning, words: words) : nil,
-        empty: nothingToPick && facts.localNetworkPrimed && !isSearching ? noPcsFound(facts, words: words) : nil,
-        footnote: found.isEmpty && moonlightFound.isEmpty ? words.dontSeeYourPc : words.pairingIsOneTime,
+        showsMoonlightSection: status.showsMoonlight,
+        looking: status.showLooking ? setupLookingCard(scanning: status.scanning, words: words) : nil,
+        empty: status.showEmpty ? noPcsFound(facts, words: words) : nil,
+        footnote: status.hasFoundRows ? words.pairingIsOneTime : words.dontSeeYourPc,
         getApp: SettingsLinkState(title: words.getSatellite, url: URL(string: DishLinks.satellite))
     )
+}
+
+private struct SetupDestinationDiscoveryStatus {
+    let nothingToPick: Bool
+    let scanning: Bool
+    let isSearching: Bool
+    let showsMoonlight: Bool
+    let showLooking: Bool
+    let showEmpty: Bool
+    let hasFoundRows: Bool
+}
+
+private func setupDestinationDiscoveryStatus(
+    facts: ConnectionsFacts,
+    paired: DestinationSectionState,
+    found: [FoundRowState],
+    moonlightFound: [MoonlightHostRowState],
+    moonlightPin: ActiveMoonlightPinState?
+) -> SetupDestinationDiscoveryStatus {
+    let nothingToPick = paired.satellites.isEmpty && paired.moonlight.isEmpty && found.isEmpty && moonlightFound.isEmpty
+    let scanning = facts.scanning || facts.moonlight.scanning
+    let isSearching = isSetupDiscoverySearching(facts: facts, scanning: scanning)
+    let showsMoonlight = hasMoonlightSetupContent(paired: paired, moonlightFound: moonlightFound, moonlightPin: moonlightPin)
+    return SetupDestinationDiscoveryStatus(
+        nothingToPick: nothingToPick,
+        scanning: scanning,
+        isSearching: isSearching,
+        showsMoonlight: showsMoonlight,
+        showLooking: nothingToPick && isSearching,
+        showEmpty: nothingToPick && facts.localNetworkPrimed && !isSearching,
+        hasFoundRows: !found.isEmpty || !moonlightFound.isEmpty
+    )
+}
+
+private func isSetupDiscoverySearching(facts: ConnectionsFacts, scanning: Bool) -> Bool {
+    guard facts.localNetworkPrimed, !facts.localNetworkDenied else { return false }
+    return scanning || facts.discoveryActive
+}
+
+private func hasMoonlightSetupContent(
+    paired: DestinationSectionState,
+    moonlightFound: [MoonlightHostRowState],
+    moonlightPin: ActiveMoonlightPinState?
+) -> Bool {
+    !paired.moonlight.isEmpty || !moonlightFound.isEmpty || moonlightPin != nil
 }
 
 private func setupSatelliteFoundRows(_ inputs: SetupInputs, facts: ConnectionsFacts, words: L10n) -> [FoundRowState] {
@@ -436,55 +485,4 @@ private func noPcsFound(_ facts: ConnectionsFacts, words: L10n) -> NothingFoundS
     )
     nothing.settings = localNetworkSettings(denied: facts.localNetworkDenied, words: words)
     return nothing
-}
-
-func typeStep(
-    _ walk: SetupWizardState,
-    draft: BindingDraft,
-    candidate: ControllerSlot,
-    _ inputs: SetupInputs,
-    words: L10n = .app
-) -> SetupTypeStep {
-    let emulate = emulateSection(candidate, draft: draft, words: words)
-    let heading = switch walk.hostKind {
-    case .moonlight: SetupHeading(title: words.howShouldTheHostSeeIt, subtitle: words.dishAsksTheHostToPlugIn(setupHostName(walk, inputs)))
-    case .satellite, nil: SetupHeading(title: words.howShouldThePcSeeIt, subtitle: words.pickTheControllerThePcShouldReport)
-    }
-    return SetupTypeStep(heading: heading, emulate: emulate, waiting: emulate == nil ? words.waitingOnTheType : nil)
-}
-
-func sessionStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n = .app) -> SetupSessionStep {
-    let hostId = draft.current.connectionId ?? ""
-    let summary = inputs.connections.first { $0.id == hostId }
-    let host = summary.map(connectionTitle) ?? hostId
-    return SetupSessionStep(
-        heading: SetupHeading(title: words.session, subtitle: words.withoutAPick(host)),
-        hostId: hostId,
-        picker: appPicker(hostId, host: host, facts: inputs.facts.connections.moonlight, words: words)
-    )
-}
-
-func feelStep(_ candidate: ControllerSlot, words: L10n = .app) -> SetupFeelStep {
-    SetupFeelStep(
-        heading: SetupHeading(title: words.howShouldItFeel, subtitle: words.onlyTheExtrasBothSupport),
-        functions: functionsSection(candidate, words: words),
-        footnote: words.nothingHereIsSavedYet
-    )
-}
-
-/// The binding as it will be drawn: the pad, where it goes and as what,
-/// and what carries there; Bind is the first write.
-func reviewStep(_ walk: SetupWizardState, candidate: ControllerSlot, _ inputs: SetupInputs, words: L10n = .app) -> SetupReviewStep {
-    let host = setupHostName(walk, inputs)
-    let flags = effectiveFlags(global: inputs.facts.forwarding, slot: candidate.preferences)
-    return SetupReviewStep(
-        heading: SetupHeading(title: words.reviewAndBind, subtitle: words.everythingAboveIsDecided),
-        lines: [
-            SetupReviewLine(label: words.inputSection, value: setupPadName(walk, inputs)),
-            SetupReviewLine(label: words.destinationSection, value: host),
-            SetupReviewLine(label: words.type, value: emulatedTypeName(candidate.emulation, words: words))
-        ],
-        carries: carriesSection(capabilityTable(candidate, flags, words: words), words: words),
-        footnote: words.nothingOnTheHostHasChangedYet(host)
-    )
 }

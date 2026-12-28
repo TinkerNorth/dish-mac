@@ -6,9 +6,10 @@ import DishEngine
 import DishTokens
 import SwiftUI
 
-/// Callbacks for the Satellite Play Command Overlay "Audio stream" popover.
+/// Callbacks for the Play Command Overlay "Audio stream" popover.
 struct PlayAudioStreamActions {
     let onSelectRoute: (PlayAudioStreamRouteChoice) -> Void
+    let onReclaimSoundHere: () -> Void
     let onSelectLocalMute: (PlayAudioLocalMuteChoice) -> Void
     let onChangeQuickSettings: (StreamQuickSettings) -> Void
     let onResetAudioDefaults: () -> Void
@@ -33,12 +34,16 @@ struct PlayAudioStreamPopover: View {
                 .dishFont(.heading)
                 .foregroundColor(DishTheme.onSurface)
             liveStateCard
-            routeControl
+            if !visual.isMoonlight {
+                routeControl
+            }
             localMuteControl
-            formatControl
-            captureControl
-            Divider().background(DishTheme.outline)
-            scopeFooter
+            if !visual.isMoonlight {
+                formatControl
+                captureControl
+                Divider().background(DishTheme.outline)
+                scopeFooter
+            }
         }
         .padding(DishSpace.s5)
         .frame(minWidth: DishSize.overlayWidth)
@@ -75,20 +80,31 @@ struct PlayAudioStreamPopover: View {
     }
 
     private var routeControl: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s1) {
+        VStack(alignment: .leading, spacing: DishSpace.s2) {
             Picker(
                 visual.routeLabel,
-                selection: Binding(
+                selection: Binding<PlayAudioStreamRouteChoice?>(
                     get: { visual.routeChoice },
-                    set: { actions.onSelectRoute($0) }
+                    set: { choice in
+                        if let choice {
+                            actions.onSelectRoute(choice)
+                        }
+                    }
                 )
             ) {
                 ForEach(visual.routeOptions) { option in
-                    Text(option.label).tag(option.value)
+                    Text(option.label).tag(Optional(option.value))
                 }
             }
             .pickerStyle(.segmented)
             .disabled(!visual.hostSupportsSound)
+            if let reclaim = visual.reclaimSoundActionTitle {
+                Button(reclaim, action: actions.onReclaimSoundHere)
+                    .buttonStyle(.borderedProminent)
+                    .tint(DishTheme.primary)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                    .controlSize(.small)
+            }
             Text(visual.routeHelp)
                 .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)

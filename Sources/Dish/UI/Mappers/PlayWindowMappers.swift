@@ -59,21 +59,21 @@ struct PlayWindowState: Equatable {
     let overlayTitle: String
     let topBarSoundBadge: PlayTopBarSoundBadge?
     let banner: PlayStatusBannerVisual?
-    let resumeTitle: String
-    let dismissHelp: String
-    let leaveStreamTitle: String
-    let leaveStreamHelp: String
-    let telemetryTitle: String
-    let telemetryOnLabel: String
-    let telemetryOffLabel: String
+    var resumeTitle = ""
+    var dismissHelp = ""
+    var leaveStreamTitle = ""
+    var leaveStreamHelp = ""
+    var telemetryTitle = ""
+    var telemetryOnLabel = ""
+    var telemetryOffLabel = ""
     let soundAction: PlayOverlaySoundAction
     let fullScreenTitle: String
     let fullScreenSymbolName: String
     let canCloseApp: Bool
-    let closeAppTitle: String
+    var closeAppTitle = ""
     let closeConfirm: PcDetailCloseAppConfirmation?
     let canForceClose: Bool
-    let forceCloseTitle: String
+    var forceCloseTitle = ""
     let forceCloseConfirm: PcDetailCloseAppConfirmation?
     let sessionMode: ScreenSessionMode
     let inputModeLabel: String
@@ -90,6 +90,7 @@ struct PlayWindowState: Equatable {
     var sendClipboardTitle = ""
     var clipboardSyncLabel = ""
     let clipboardSyncEnabled: Bool
+    let swapCommandControl: Bool
     var quickSettingsTitle = ""
     let quickSettings: StreamQuickSettingsVisual
     let audioStream: PlayAudioStreamVisual
@@ -100,6 +101,18 @@ struct PlayWindowState: Equatable {
     let congestionHint: String?
     var congestionSymbolName = "wifi.exclamationmark"
     let lowerBitrateTitle: String?
+    let diagnosticHint: StreamDiagnosticHint?
+    var modeToastLabel: String?
+    var modeToastSymbolName = "gamecontroller"
+    var inputPolicyBadge: PlayInputPolicyBadgeVisual?
+    var displayItems: [PlayDisplaySwitchItem] = []
+    var displaySwitcherLabel = ""
+    var virtualKeyboardTitle = ""
+    var moveScreenTitle: String?
+    var destinationVisual: PlayDestinationVisual
+    var viewersActionTitle: String?
+    var rosterVisual: MultiStreamRosterVisual
+    var multiStreamInfoBanner: String?
 }
 
 private struct PlayOverlayDynamicState {
@@ -109,23 +122,32 @@ private struct PlayOverlayDynamicState {
     let forceCloseConfirm: PcDetailCloseAppConfirmation?
     let isFullScreen: Bool
     let pointerLocked: Bool
+    let snapshot: PcScreenSnapshot?
+    let modeToast: ScreenSessionMode?
 }
 
 func playWindowState(
     facts: PlayWindowFacts,
     isFullScreen: Bool,
     pointerLocked: Bool = false,
+    snapshots: [String: PcScreenSnapshot] = [:],
+    modeToast: ScreenSessionMode? = nil,
     words: L10n = .app
 ) -> PlayWindowState {
+    let snapshot = facts.connectionId.flatMap { snapshots[$0] }
     let dynamic = PlayOverlayDynamicState(
         windowTitle: playWindowTitle(facts, words: words),
         bannerDecision: playWindowBannerDecision(facts),
         closeConfirm: playWindowCloseConfirm(facts, words: words),
         forceCloseConfirm: playWindowForceCloseConfirm(facts, words: words),
         isFullScreen: isFullScreen,
-        pointerLocked: pointerLocked
+        pointerLocked: pointerLocked,
+        snapshot: snapshot,
+        modeToast: modeToast
     )
-    return assemblePlayWindowState(facts: facts, dynamic: dynamic, words: words)
+    var state = assemblePlayWindowState(facts: facts, dynamic: dynamic, words: words)
+    applyPlayOverlayExtras(&state, facts: facts, dynamic: dynamic, words: words)
+    return state
 }
 
 private func assemblePlayWindowState(
@@ -134,30 +156,30 @@ private func assemblePlayWindowState(
     words: L10n
 ) -> PlayWindowState {
     let modeWord = facts.sessionMode == .desktop ? words.desktopMode : words.gameMode
-    let congested = facts.telemetry.lossPercent > 5.0
+    let congested = isPlayStreamCongested(facts)
     let fsIcon = dynamic.isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-    var state = PlayWindowState(
+    let destination = playDestinationVisual(
+        targets: dynamic.snapshot?.targets ?? [],
+        selectedTargetId: nil,
+        searching: dynamic.snapshot?.targetsSearching ?? false,
+        castBlocked: dynamic.snapshot?.castBlocked ?? false,
+        words: words
+    )
+    let canForceClose = dynamic.forceCloseConfirm != nil
+    let canCloseApp = dynamic.closeConfirm != nil && !canForceClose
+    return PlayWindowState(
         connectionId: facts.connectionId,
         appId: facts.appId,
         windowTitle: dynamic.windowTitle,
         overlayTitle: dynamic.windowTitle,
         topBarSoundBadge: playTopBarSoundBadge(facts, words: words),
-        banner: mapStatusBanner(dynamic.bannerDecision, canForceClose: dynamic.forceCloseConfirm != nil, words: words),
-        resumeTitle: words.resume,
-        dismissHelp: words.close,
-        leaveStreamTitle: words.leaveStream,
-        leaveStreamHelp: words.leaveStreamDescription,
-        telemetryTitle: words.telemetry,
-        telemetryOnLabel: words.on,
-        telemetryOffLabel: words.off,
+        banner: mapStatusBanner(dynamic.bannerDecision, canForceClose: canForceClose, words: words),
         soundAction: playOverlaySoundAction(facts, words: words),
         fullScreenTitle: dynamic.isFullScreen ? words.exitFullScreenAction : words.fullScreenAction,
         fullScreenSymbolName: fsIcon,
-        canCloseApp: dynamic.closeConfirm != nil && dynamic.forceCloseConfirm == nil,
-        closeAppTitle: words.closeApp,
+        canCloseApp: canCloseApp,
         closeConfirm: dynamic.closeConfirm,
-        canForceClose: dynamic.forceCloseConfirm != nil,
-        forceCloseTitle: words.forceClose,
+        canForceClose: canForceClose,
         forceCloseConfirm: dynamic.forceCloseConfirm,
         sessionMode: facts.sessionMode,
         inputModeLabel: words.inputModeLabel(modeWord),
@@ -166,15 +188,57 @@ private func assemblePlayWindowState(
         pointerLockTitle: dynamic.pointerLocked ? words.releasePointerAction : words.captureInputAction,
         pointerLockedHint: dynamic.pointerLocked ? words.pointerCapturedHint : nil,
         clipboardSyncEnabled: facts.clipboardSyncEnabled,
+        swapCommandControl: facts.swapCommandControl,
         quickSettings: livePlayQuickSettingsVisual(facts, words: words),
         audioStream: playAudioStreamVisual(facts: facts, words: words),
         switchApps: buildSwitchAppItems(facts, words: words),
         isMoonlight: facts.isMoonlight,
         congestionHint: congested ? words.congestionDetectedHint : nil,
-        lowerBitrateTitle: congested ? words.lowerBitrateAction : nil
+        lowerBitrateTitle: congested ? words.lowerBitrateAction : nil,
+        diagnosticHint: resolvePlayDiagnosticHint(facts, words: words),
+        destinationVisual: destination,
+        rosterVisual: multiStreamRosterVisual(facts: facts, words: words)
     )
+}
+
+private func isPlayStreamCongested(_ facts: PlayWindowFacts) -> Bool {
+    facts.activeDiagnostic == .congestion || facts.telemetry.lossPercent > 5.0
+}
+
+private func applyPlayOverlayExtras(
+    _ state: inout PlayWindowState,
+    facts: PlayWindowFacts,
+    dynamic: PlayOverlayDynamicState,
+    words: L10n
+) {
+    state.modeToastLabel = playModeToastLabel(dynamic.modeToast, words: words)
+    state.modeToastSymbolName = dynamic.modeToast == .desktop ? "cursorarrow" : "gamecontroller"
+    state.inputPolicyBadge = playInputPolicyBadge(facts: facts, words: words)
+    state.displayItems = playDisplaySwitchItems(facts: facts, words: words)
+    state.moveScreenTitle = facts.isMoonlight ? nil : words.moveScreenToAction
+    state.viewersActionTitle = !facts.isMoonlight && !facts.roster.isEmpty ? words.viewersCountAction(facts.roster.count) : nil
+    state.multiStreamInfoBanner = facts.multiStreamInfoBanner
     applyPlayOverlayLabels(&state, words: words)
-    return state
+}
+
+private func resolvePlayDiagnosticHint(_ facts: PlayWindowFacts, words: L10n) -> StreamDiagnosticHint? {
+    guard let diagnostic = facts.activeDiagnostic else { return nil }
+    let pc = facts.pcName.isEmpty ? words.play : facts.pcName
+    switch diagnostic {
+    case let .udpMediaBlocked(port):
+        return StreamDiagnosticMappers.udpMediaBlocked(pcName: pc, mediaPort: port, words: words)
+    case .headlessMonitorOff:
+        return StreamDiagnosticMappers.headlessMonitorOff(pcName: pc, words: words)
+    case .congestion:
+        return StreamDiagnosticMappers.congestion(lossPercent: 10.0, words: words)
+    case let .decoderFallbackFailed(codecName):
+        return StreamDiagnosticMappers.decoderFallbackFailed(codecName: codecName, pcName: pc, words: words)
+    }
+}
+
+func playModeToastLabel(_ mode: ScreenSessionMode?, words: L10n = .app) -> String? {
+    guard let mode else { return nil }
+    return mode == .desktop ? words.playModeToastDesktop : words.playModeToastGame
 }
 
 private func livePlayQuickSettingsVisual(_ facts: PlayWindowFacts, words: L10n) -> StreamQuickSettingsVisual {
@@ -190,6 +254,15 @@ private func livePlayQuickSettingsVisual(_ facts: PlayWindowFacts, words: L10n) 
 }
 
 private func applyPlayOverlayLabels(_ state: inout PlayWindowState, words: L10n) {
+    state.resumeTitle = words.resume
+    state.dismissHelp = words.close
+    state.leaveStreamTitle = words.leaveStream
+    state.leaveStreamHelp = words.leaveStreamDescription
+    state.telemetryTitle = words.telemetry
+    state.telemetryOnLabel = words.on
+    state.telemetryOffLabel = words.off
+    state.closeAppTitle = words.closeApp
+    state.forceCloseTitle = words.forceClose
     state.specialKeysTitle = words.specialKeys
     state.winCmdTitle = words.winCmdKey
     state.altTabTitle = words.altTabKey
@@ -201,6 +274,8 @@ private func applyPlayOverlayLabels(_ state: inout PlayWindowState, words: L10n)
     state.quickSettingsTitle = words.quickSettings
     state.savedForGameToast = words.savedForThisGameToast
     state.savedForPcToast = words.savedForThisPcToast
+    state.displaySwitcherLabel = words.displaySwitcherLabel
+    state.virtualKeyboardTitle = words.virtualKeyboardAction
 }
 
 /// D-96 top-bar sound badge: shown whenever sound is muted (`Sound off`) or playing elsewhere.
@@ -263,54 +338,14 @@ private func playWindowBannerDecision(_ facts: PlayWindowFacts) -> PlayPillStatu
 }
 
 private func playOverlaySoundAction(_ facts: PlayWindowFacts, words: L10n) -> PlayOverlaySoundAction {
-    if !facts.isMoonlight {
-        let isSilent = !facts.hostSoundSupported || facts.audioRoute == .off || facts.audioStream.locallyMuted
-        let symbol = isSilent ? "speaker.slash.fill" : (facts.audioOn == .selfDevice ? "speaker.wave.2.fill" : "speaker.wave.2")
-        return PlayOverlaySoundAction(
-            title: words.audioStreamAction,
-            symbolName: symbol,
-            isEnabled: true,
-            accessibilityHint: words.audioStreamAction,
-            intent: .audioStream
-        )
-    }
-    return playMoonlightSoundAction(facts, words: words)
-}
-
-private func playMoonlightSoundAction(_ facts: PlayWindowFacts, words: L10n) -> PlayOverlaySoundAction {
-    if !facts.hostSoundSupported {
-        return PlayOverlaySoundAction(
-            title: words.soundNotSupported,
-            symbolName: "speaker.slash",
-            isEnabled: false,
-            accessibilityHint: words.soundNotSupported,
-            intent: .unsupported
-        )
-    }
-    if facts.audioRoute == .off {
-        return PlayOverlaySoundAction(
-            title: words.soundWithTheScreen,
-            symbolName: "speaker.slash.fill",
-            isEnabled: true,
-            accessibilityHint: words.unmuteAction,
-            intent: .soundWithScreen
-        )
-    }
-    if facts.audioOn == .selfDevice {
-        return PlayOverlaySoundAction(
-            title: words.muteAction,
-            symbolName: "speaker.wave.2.fill",
-            isEnabled: true,
-            accessibilityHint: words.muteAction,
-            intent: .mute
-        )
-    }
+    let isSilent = !facts.hostSoundSupported || facts.audioRoute == .off || facts.audioStream.locallyMuted
+    let symbol = isSilent ? "speaker.slash.fill" : (facts.audioOn == .selfDevice ? "speaker.wave.2.fill" : "speaker.wave.2")
     return PlayOverlaySoundAction(
-        title: words.soundHere,
-        symbolName: "speaker.wave.2",
+        title: words.audioStreamAction,
+        symbolName: symbol,
         isEnabled: true,
-        accessibilityHint: words.soundHere,
-        intent: .soundHere
+        accessibilityHint: words.audioStreamAction,
+        intent: .audioStream
     )
 }
 

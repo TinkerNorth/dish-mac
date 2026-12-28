@@ -133,6 +133,20 @@ actor AppArtworkCache {
         nilEtagMemoryExpiry.removeAll()
     }
 
+    /// Removes every cached disk and memory artwork entry belonging to a forgotten PC (D-104).
+    func evictHost(connectionId: String) {
+        let prefix = AppArtValidation.hostHexPrefix(connectionId: connectionId)
+        memoryCache.removeAllObjects()
+        nilEtagMemoryExpiry = nilEtagMemoryExpiry.filter { !$0.key.hasPrefix("\(connectionId)::") }
+        let fm = FileManager.default
+        if let entries = try? fm.contentsOfDirectory(at: diskDirectory, includingPropertiesForKeys: nil) {
+            for url in entries where url.lastPathComponent.hasPrefix(prefix) {
+                try? fm.removeItem(at: url)
+            }
+        }
+        estimatedDiskBytes = nil
+    }
+
     /// Off-main Retina downsampling using ImageIO (`CGImageSourceCreateThumbnailAtIndex`).
     static func decodeThumbnail(data: Data, maxPixelSize: Int) -> CGImage? {
         guard !data.isEmpty,
@@ -238,28 +252,30 @@ actor AppArtworkCache {
     private static func memoryKey(for request: AppArtworkRequest) -> String {
         "\(request.connectionId)::\(request.appId)::\(request.variant.rawValue)::\(request.etag ?? "")::\(request.maxPixelSize)"
     }
+}
 
-    // MARK: - Disk storage (`Caches/AppArt/`)
+// MARK: - Disk storage (`Caches/AppArt/`)
 
-    private func ensureDiskDirectory() {
+private extension AppArtworkCache {
+    func ensureDiskDirectory() {
         guard !diskDirectoryCreated else { return }
         try? FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
         diskDirectoryCreated = true
     }
 
-    private func imageURL(stem: String) -> URL {
+    func imageURL(stem: String) -> URL {
         diskDirectory.appendingPathComponent("\(stem).img", isDirectory: false)
     }
 
-    private func etagURL(stem: String) -> URL {
+    func etagURL(stem: String) -> URL {
         diskDirectory.appendingPathComponent("\(stem).etag", isDirectory: false)
     }
 
-    private func readDiskBytes(stem: String) -> Data? {
+    func readDiskBytes(stem: String) -> Data? {
         readDiskEntry(stem: stem)?.data
     }
 
-    private func readDiskEntry(stem: String) -> (data: Data, modified: Date?)? {
+    func readDiskEntry(stem: String) -> (data: Data, modified: Date?)? {
         let url = imageURL(stem: stem)
         guard let data = try? Data(contentsOf: url),
               !data.isEmpty,
@@ -272,13 +288,13 @@ actor AppArtworkCache {
         return (data, values?.contentModificationDate)
     }
 
-    private func readDiskEtag(stem: String) -> String? {
+    func readDiskEtag(stem: String) -> String? {
         guard let raw = try? String(contentsOf: etagURL(stem: stem), encoding: .utf8) else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private func writeDisk(data: Data, etag: String?, stem: String) {
+    func writeDisk(data: Data, etag: String?, stem: String) {
         guard !data.isEmpty,
               data.count <= AppArtValidation.maxBytes,
               AppArtValidation.hasRecognizedImageMagic(data) else
@@ -298,17 +314,17 @@ actor AppArtworkCache {
         recordDiskWriteAndPruneIfNeeded(deltaBytes: data.count - previousSize)
     }
 
-    private func touchDiskEntry(stem: String) {
+    func touchDiskEntry(stem: String) {
         let imgUrl = imageURL(stem: stem)
         try? FileManager.default.setAttributes([.modificationDate: now()], ofItemAtPath: imgUrl.path)
     }
 
-    private func writeDiskEtag(_ etag: String, stem: String) {
+    func writeDiskEtag(_ etag: String, stem: String) {
         ensureDiskDirectory()
         try? etag.write(to: etagURL(stem: stem), atomically: true, encoding: .utf8)
     }
 
-    private func recordDiskWriteAndPruneIfNeeded(deltaBytes: Int) {
+    func recordDiskWriteAndPruneIfNeeded(deltaBytes: Int) {
         if let current = estimatedDiskBytes {
             let next = max(0, current + deltaBytes)
             estimatedDiskBytes = next
@@ -317,7 +333,7 @@ actor AppArtworkCache {
         pruneDiskIfNeeded()
     }
 
-    private func pruneDiskIfNeeded() {
+    func pruneDiskIfNeeded() {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
             at: diskDirectory,

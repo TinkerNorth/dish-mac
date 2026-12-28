@@ -11,6 +11,7 @@ struct GameInspectorView: View {
     let state: GameInspectorState
     let onPlay: () -> Void
     let onRequestCloseApp: (PcDetailCloseAppConfirmation) -> Void
+    var onRequestForceCloseApp: (PcDetailCloseAppConfirmation) -> Void = { _ in }
     let onChangeSettings: (StreamSettingsOverride) -> Void
     let onResetSettings: () -> Void
     let onDismiss: () -> Void
@@ -32,19 +33,13 @@ struct GameInspectorView: View {
 
     private var heroHeader: some View {
         ZStack(alignment: .bottomLeading) {
-            AppArtworkImageView(request: state.heroRequest) {
-                ZStack {
-                    DishTheme.surfaceDim
-                    VStack(spacing: DishSpace.s2) {
-                        Image(systemName: state.symbolName)
-                            .dishFont(.title)
-                            .foregroundColor(DishTheme.muted)
-                        Text(state.monogram)
-                            .dishFont(.eyebrow)
-                            .foregroundColor(DishTheme.mutedStrong)
-                    }
-                }
-            }
+            DishFramedArtworkView(
+                request: state.heroRequest,
+                appId: state.id,
+                monogram: state.monogram,
+                symbolName: state.symbolName,
+                isLandscapeContainer: true
+            )
             .frame(maxWidth: .infinity)
             .frame(height: DishSize.heroBannerHeight)
             .clipped()
@@ -128,7 +123,13 @@ struct GameInspectorView: View {
             .tint(DishTheme.primary)
             .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
 
-            if let confirm = state.closeConfirm {
+            if let forceConfirm = state.forceCloseConfirm {
+                Button(state.forceCloseTitle, role: .destructive) {
+                    onRequestForceCloseApp(forceConfirm)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            } else if let confirm = state.closeConfirm {
                 Button(state.closeAppTitle, role: .destructive) {
                     onRequestCloseApp(confirm)
                 }

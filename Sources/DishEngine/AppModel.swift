@@ -92,6 +92,8 @@ package final class AppModel {
     package internal(set) var pairingOverlayVisible = true
     /// The Moonlight host that minted a PIN for the user to type into it.
     package internal(set) var moonlightPin: MoonlightPinPrompt?
+    /// Whether the shell-owned Moonlight PIN overlay is shown (Esc / X minimizes without cancelling).
+    package internal(set) var moonlightPinOverlayVisible = true
     /// Modal-free unified Custom connection overlay presentation (D-83).
     package internal(set) var customConnectionSheet = CustomConnectionSheetState()
     /// The most recent failure, until the app clears it.
@@ -102,6 +104,14 @@ package final class AppModel {
     @ObservationIgnored package let screenSoundEndedEvents = PassthroughSubject<SoundEndedMessage, Never>()
     /// Auto-bind notices when playing an app on another screen binds connected unbound pads (D-91).
     @ObservationIgnored package let playAutoBoundEvents = PassthroughSubject<PlayAutoBindNotice, Never>()
+    /// Toast events emitted when a Chromecast target disappears (`404 unknownTarget`, D-109).
+    @ObservationIgnored package let castTargetGoneEvents = PassthroughSubject<CastTargetGoneNotice, Never>()
+    /// Edge events emitted by gamepad `LB+RB+Select+Start` chord to toggle the Play Command Overlay.
+    @ObservationIgnored package let playOverlayToggleEvents = PassthroughSubject<Void, Never>()
+    /// Edge events emitted by Desktop Mode gamepad `Y` button to toggle the Virtual Keyboard popover.
+    @ObservationIgnored package let playVirtualKeyboardToggleEvents = PassthroughSubject<Void, Never>()
+    /// Callback invoked when a PC is forgotten so UI caches (artwork) can evict disk files.
+    @ObservationIgnored package var onHostForgotten: ((String) -> Void)?
     /// The app-wide microphone word the header's chip shows.
     package private(set) var micIndicator = MicIndicatorState.hidden
     /// Whether the system lets Dish capture a microphone.
@@ -119,8 +129,11 @@ package final class AppModel {
     /// D-101 Wake-on-LAN active & failed state per PC.
     package internal(set) var wakingConnectionIds: Set<String> = []
     package internal(set) var wakeFailedConnectionIds: Set<String> = []
-    /// D-99 Game Mode FPS pointer-lock state & mode-switch toast message.
+    /// D-99 Game Mode FPS pointer-lock state & transient 1.5 s mode-switch toast.
     package internal(set) var playPointerLocked = false
+    package internal(set) var playModeToastMode: ScreenSessionMode?
+    /// D-109 idle destination override per PC selected from the Home `Play on:` pill (`nil` = This Mac).
+    package internal(set) var selectedPlayDestinations: [String: String] = [:]
     /// D-99 / D-104 full app library catalog and scanning state per PC.
     package internal(set) var playLibraryApps: [String: [ScreenApp]] = [:]
     package internal(set) var libraryScanningConnectionIds: Set<String> = []
@@ -167,12 +180,12 @@ package final class AppModel {
 
     @ObservationIgnored let slotsSubject = CurrentValueSubject<[ControllerSlot], Never>([])
     @ObservationIgnored let windowVisibleSubject = CurrentValueSubject<Bool, Never>(false)
-    @ObservationIgnored private let boundPreferencesSubject = CurrentValueSubject<[String: SlotPreferences], Never>([:])
+    @ObservationIgnored let boundPreferencesSubject = CurrentValueSubject<[String: SlotPreferences], Never>([:])
 
     /// Thread-safe mirror of `settings` for the callback threads.
     let gate = ForwardingGate()
     let routing = InputRouting()
-    private let returnPaths: ReturnPathRouter
+    let returnPaths: ReturnPathRouter
     /// A host's rumble and lamp onto the pad bound to the number it names.
     let moonlightFeedback: MoonlightFeedbackRouter
     /// What the bindings last asked of the hosts, so an unchanged desire converges nothing.
@@ -185,20 +198,23 @@ package final class AppModel {
     /// the preferences; the wake controller follows it.
     let wakeState: Composer<WakeState>
     private let wakePipeline: WakePipeline
-    private let recorder: DiagnosticsRecorder
+    let recorder: DiagnosticsRecorder
     /// Whether the lid closed on a stream, across one sleep.
     let lidWatch: LidWatch
     @ObservationIgnored var foregroundWindowVisible = false
     @ObservationIgnored var hasWindowAppearanceEvent = false
     @ObservationIgnored var windowMiniaturized = false
     @ObservationIgnored let playInputRouter = PlayInputRouter()
+    @ObservationIgnored let desktopVirtualMouseDriver = DesktopVirtualMouseDriver()
+    @ObservationIgnored let libraryMetadataStore: LibraryMetadataStore
     @ObservationIgnored var cachedPlaySinkConnectionId: String?
     @ObservationIgnored var cachedPlaySinkTargetId: ObjectIdentifier?
     @ObservationIgnored var cachedPlaySink: (any PlayInputSink)?
     @ObservationIgnored var cachedSwapCommandControlByPc: [String: Bool] = [:]
     @ObservationIgnored var libraryEtags: [String: String] = [:]
-    @ObservationIgnored var playGamepadChordTask: Task<Void, Never>?
+    @ObservationIgnored var playModeToastTask: Task<Void, Never>?
     @ObservationIgnored var wakeTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var pendingWakeAppByConnection: [String: String] = [:]
     @ObservationIgnored var systemAsleep = false
     @ObservationIgnored var appHidden = false
     @ObservationIgnored var appIsActive = true
@@ -209,43 +225,6 @@ package final class AppModel {
     @ObservationIgnored var customConnectionAttemptId: UUID?
     @ObservationIgnored var applyResendTask: Task<Void, Never>?
     @ObservationIgnored var cancellables = Set<AnyCancellable>()
-
-    /// The app's entry point: production stores, the host's lifecycle
-    /// signals, the running build's version for the update check, the crash
-    /// uploader behind the Share crash reports switch.
-    package convenience init(
-        lifecycle: LifecycleSignals,
-        appVersion: String,
-        crashLog: CrashLog,
-        crashUploader: CrashUploader,
-        loginItem: (any LoginItemGateway)? = nil,
-        nowPlaying: (any ScreenNowPlayingGateway)? = nil
-    ) {
-        let store = ConnectionStore()
-        let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
-        let moonlight = MoonlightConnectionManager(
-            store: MoonlightHostStore(),
-            gateway: gateway,
-            identity: nil,
-            startContinuousBrowse: { MoonlightDiscovery.browseContinuously(onUpdate: $0) }
-        )
-        self.init(
-            store: store,
-            lifecycle: lifecycle,
-            appVersion: appVersion,
-            crashLog: crashLog,
-            crashUploader: crashUploader,
-            moonlight: moonlight,
-            hidPads: DirectPadReaders([IOKitHidPadReader(), XusbPadReader(bus: IOUSBHostXusbBus())]),
-            hidCapture: IOKitHidReportCapture(),
-            controllerDbGateway: Self.controllerDbClient(),
-            controllerDbCache: .live(),
-            deviceConditions: .live,
-            loginItem: loginItem,
-            nowPlaying: nowPlaying
-        )
-        Self.mintMoonlightIdentity(into: moonlight, gateway: gateway)
-    }
 
     init(
         inhibitor: WakeInhibitor? = nil,
@@ -269,7 +248,8 @@ package final class AppModel {
         machine: HostMachine = .current(),
         deviceConditions: DeviceConditionsReading = .none,
         loginItem: (any LoginItemGateway)? = nil,
-        nowPlaying: (any ScreenNowPlayingGateway)? = nil
+        nowPlaying: (any ScreenNowPlayingGateway)? = nil,
+        libraryMetadataStore: LibraryMetadataStore? = nil
     ) {
         let wifi = WifiConnectionManager(store: store, approvalPolling: approvalPolling, discovery: discovery)
         let moonlight = moonlight ?? Self.defaultMoonlight(defaults: defaults, store: store)
@@ -310,12 +290,53 @@ package final class AppModel {
         moonlightFeedback = MoonlightFeedbackRouter(actuators: .live(input), gate: gate, table: routing.table)
         audio = Self.audioPipeline(hub: hub, wifi: wifi, input: input, slots: prefs.slots, dependencies: audioDependencies)
         screen = ScreenCoordinator(wifi: wifi, nowPlaying: nowPlaying ?? NoopScreenNowPlayingGateway())
+        self.libraryMetadataStore = libraryMetadataStore ?? LibraryMetadataStore()
         (outcomes, bench, inspector) = Self.inspectorTests(input)
         crashReporting = CrashReportingController(defaults: defaults, uploader: crashUploader)
         lidWatch = LidWatch(clamshell: clamshell ?? IOKitClamshellState())
         PerfSignposts.withInterval("Startup.WireObservers") {
             wireObservers(pipeline: pipeline, lifecycle: lifecycle)
         }
+    }
+}
+
+extension AppModel {
+
+    /// The app's entry point: production stores, the host's lifecycle
+    /// signals, the running build's version for the update check, the crash
+    /// uploader behind the Share crash reports switch.
+    package convenience init(
+        lifecycle: LifecycleSignals,
+        appVersion: String,
+        crashLog: CrashLog,
+        crashUploader: CrashUploader,
+        loginItem: (any LoginItemGateway)? = nil,
+        nowPlaying: (any ScreenNowPlayingGateway)? = nil
+    ) {
+        let store = ConnectionStore()
+        let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
+        let moonlight = MoonlightConnectionManager(
+            store: MoonlightHostStore(),
+            gateway: gateway,
+            identity: nil,
+            startContinuousBrowse: { MoonlightDiscovery.browseContinuously(onUpdate: $0) }
+        )
+        self.init(
+            store: store,
+            lifecycle: lifecycle,
+            appVersion: appVersion,
+            crashLog: crashLog,
+            crashUploader: crashUploader,
+            moonlight: moonlight,
+            hidPads: DirectPadReaders([IOKitHidPadReader(), XusbPadReader(bus: IOUSBHostXusbBus())]),
+            hidCapture: IOKitHidReportCapture(),
+            controllerDbGateway: Self.controllerDbClient(),
+            controllerDbCache: .live(),
+            deviceConditions: .live,
+            loginItem: loginItem,
+            nowPlaying: nowPlaying
+        )
+        Self.mintMoonlightIdentity(into: moonlight, gateway: gateway)
     }
 
     /// The gate and the routing table installed first, then the observers
@@ -335,6 +356,7 @@ package final class AppModel {
         controllerDb.start()
         audio.start()
         startScreenCoordinator()
+        hydrateOfflineLibraries()
         observeMicIndicator()
         observeReturnPathWiring()
         observeSettings()
@@ -348,132 +370,5 @@ package final class AppModel {
         if store.onboarding.localNetworkPrimed {
             wifi.autoReconnectAll()
         }
-    }
-}
-
-extension AppModel {
-
-    // MARK: - Wiring
-
-    private func observeSlots() {
-        let picks = Publishers.CombineLatest3(
-            wifi.typeOverrides.statePublisher,
-            wifi.motionStatus.statePublisher,
-            slotPreferences.statePublisher
-        )
-        let sound = Publishers.CombineLatest3(audio.routes.statePublisher, audio.engine.statePublisher, audio.mutes.statePublisher)
-        Publishers.CombineLatest4(
-            input.slotsPublisher,
-            hub.connectionsPublisher,
-            hub.bindingsPublisher,
-            Publishers.CombineLatest(picks, sound)
-        )
-        .sink { [weak self] gcSlots, connections, bindings, facts in
-            let (overrides, motion, preferences) = facts.0
-            let (routes, audio, mutes) = facts.1
-            let snapshot = SlotFactsSnapshot(
-                overrides: overrides,
-                motion: motion,
-                preferences: preferences,
-                routes: routes,
-                audio: audio,
-                mutes: mutes
-            )
-            self?.rebuildSlots(gcSlots: gcSlots, connections: connections, bindings: bindings, facts: snapshot)
-        }
-        .store(in: &cancellables)
-    }
-
-    private func observeMicIndicator() {
-        audio.indicator.statePublisher
-            .sink { [weak self] state in self?.micIndicator = state }
-            .store(in: &cancellables)
-        audio.permission.statePublisher
-            .sink { [weak self] permitted in self?.micPermitted = permitted }
-            .store(in: &cancellables)
-    }
-
-    /// The flight recorder reads what the UI renders; the window's source
-    /// reads the slot list the same way.
-    private func observeDiagnostics() {
-        diagnostics.useSlots { [weak self] in self?.slots ?? [] }
-        diagnostics.useAudio { [weak self] slotId in self?.audio.padDiagnostics(slotId) }
-        diagnostics.useBackgroundInput { [weak self] in self?.input.monitorsBackgroundEvents ?? false }
-        hub.connectionsPublisher
-            .sink { [weak self] rows in self?.recorder.observeLinks(rows) }
-            .store(in: &cancellables)
-        slotsSubject
-            .sink { [weak self] slots in self?.recorder.observeSlots(slots) }
-            .store(in: &cancellables)
-    }
-
-    /// The table and every connection's switches follow the bindings, the
-    /// two pools, the global switches and the per-controller ones.
-    private func observeRoutingTable() {
-        let globalSwitches = settings.changes.prepend(())
-        let switches = Publishers.CombineLatest(globalSwitches, boundPreferencesSubject.removeDuplicates())
-        Publishers.CombineLatest4(hub.bindingsPublisher, wifi.connectionsPublisher, moonlight.connectionsPublisher, switches)
-            .sink { [weak self] bindings, pool, hosts, switches in
-                self?.refreshRouting(bindings: bindings, pool: pool, hosts: hosts, preferences: switches.1)
-            }
-            .store(in: &cancellables)
-    }
-
-    /// One fold feeds both the hot path's table and the descriptors: a
-    /// changed claim re-sends a live slot's descriptor whole.
-    private func refreshRouting(
-        bindings: [String: String],
-        pool: [String: WifiConnection],
-        hosts: [String: MoonlightConnection],
-        preferences: [String: SlotPreferences]
-    ) {
-        let global = settings.flags
-        let flags = slotFlags(bindings: bindings, global: global, preferences: preferences)
-        let snapshot = routeSnapshot(bindings: bindings, pool: pool, flags: flags, global: global, moonlight: hosts)
-        routing.publish(snapshot, to: input.processor)
-        returnPaths.route(snapshot, global: global)
-        for conn in pool.values {
-            conn.setForwardingFlags(global)
-            conn.setSlotFlags(flags)
-        }
-    }
-
-    private func observeReturnPathWiring() {
-        wifi.connectionsPublisher
-            .sink { [weak self] pool in
-                self?.returnPaths.wire(pool)
-                self?.followClients(pool)
-            }
-            .store(in: &cancellables)
-    }
-
-    /// A feed's route holds its connection's live client, so a connect or a
-    /// teardown hands every pad its route again.
-    private func followClients(_ pool: [String: WifiConnection]) {
-        for conn in pool.values {
-            conn.onClientChanged = { [weak self] in
-                guard let self else { return }
-                routing.republish(to: input.processor)
-            }
-        }
-    }
-
-    private func observeEvents() {
-        wifi.events
-            .sink { [weak self] event in self?.handle(event) }
-            .store(in: &cancellables)
-    }
-
-    private func handle(_ event: ConnectionEvent) {
-        switch event {
-        case let .pairingRequired(server): beginPairing(server)
-        case let .failure(failure): report(failure)
-        case let .pairingFailed(serverId, failure): reportPairingFailure(serverId: serverId, failure)
-        }
-    }
-
-    func report(_ failure: ConnectionFailure) {
-        lastFailure = failure
-        failures.send(failure)
     }
 }

@@ -7,24 +7,32 @@ import SwiftUI
 /// Pinned 16:9 launcher tile (`Desktop`, `Steam Big Picture`, `Playnite`, D-104).
 struct AppLibraryLauncherCardView: View {
     let tile: AppLibraryTileState
+    var isCurrent = false
     let onPlay: () -> Void
     let onInspect: () -> Void
 
     @State private var hovered = false
 
+    private var showsHoverControls: Bool {
+        if hovered {
+            return true
+        }
+        return isCurrent
+    }
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Button(action: onPlay) {
                 ZStack(alignment: .bottomLeading) {
-                    AppArtworkImageView(request: tile.coverRequest) {
-                        ZStack {
-                            DishTheme.surfaceDim
-                            Image(systemName: tile.symbolName)
-                                .dishFont(.title)
-                                .foregroundColor(DishTheme.muted)
-                        }
-                    }
-                    .frame(width: DishSize.launcherTileWidth, height: DishSize.launcherTileHeight)
+                    DishFramedArtworkView(
+                        request: tile.coverRequest,
+                        appId: tile.id,
+                        monogram: tile.monogram,
+                        symbolName: tile.symbolName,
+                        isLandscapeContainer: true
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: DishSize.launcherTileHeight)
                     .clipped()
 
                     LinearGradient(
@@ -44,7 +52,8 @@ struct AppLibraryLauncherCardView: View {
                     }
                     .padding(DishSpace.s4)
                 }
-                .frame(width: DishSize.launcherTileWidth, height: DishSize.launcherTileHeight)
+                .frame(maxWidth: .infinity)
+                .frame(height: DishSize.launcherTileHeight)
                 .background(DishTheme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous))
                 .overlay(
@@ -55,7 +64,7 @@ struct AppLibraryLauncherCardView: View {
             .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.cardRadius))
             .accessibilityLabel(tile.accessibilityLabel)
 
-            if hovered {
+            if showsHoverControls {
                 Button(action: onInspect) {
                     Image(systemName: "gearshape")
                         .dishFont(.detail)
@@ -126,9 +135,13 @@ struct AppLibraryPosterCardView: View {
             Color.clear
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay {
-                    AppArtworkImageView(request: tile.coverRequest) {
-                        fallbackPoster
-                    }
+                    DishFramedArtworkView(
+                        request: tile.coverRequest,
+                        appId: tile.id,
+                        monogram: tile.monogram,
+                        symbolName: tile.symbolName,
+                        isLandscapeContainer: false
+                    )
                 }
                 .clipped()
 
@@ -175,19 +188,5 @@ struct AppLibraryPosterCardView: View {
             RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
                 .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
         )
-    }
-
-    private var fallbackPoster: some View {
-        ZStack {
-            DishTheme.surfaceDim
-            VStack(spacing: DishSpace.s3) {
-                Image(systemName: tile.symbolName)
-                    .dishFont(.title)
-                    .foregroundColor(DishTheme.muted)
-                Text(tile.monogram)
-                    .dishFont(.eyebrow)
-                    .foregroundColor(DishTheme.mutedStrong)
-            }
-        }
     }
 }

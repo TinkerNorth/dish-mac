@@ -8,11 +8,66 @@ import Foundation
 /// metrics & host capability gating intents on `AppModel`.
 package extension AppModel {
 
+    /// Hydrates cached offline libraries from disk once at startup (D-104).
+    internal func hydrateOfflineLibraries() {
+        let store = libraryMetadataStore
+        Task { @MainActor [weak self] in
+            let loaded = await store.loadAll()
+            guard let self else { return }
+            for (connectionId, apps) in loaded where playLibraryApps[connectionId] == nil && !apps.isEmpty {
+                playLibraryApps[connectionId] = apps
+            }
+        }
+    }
+
     func loadAppLibrary(connectionId: String, forceRefresh: Bool = false) {
         if ConnectionHub.isMoonlight(connectionId) {
-            let vendorSource = moonlight.hostFacts[connectionId]?.vendor.displayName
-            let runningGameId = moonlight.hostFacts[connectionId].flatMap { $0.currentGame != 0 ? String($0.currentGame) : nil }
-            let apps = (moonlight.hostApps[connectionId] ?? []).map { app in
+            loadMoonlightAppLibrary(connectionId: connectionId)
+            return
+        }
+        libraryScanningConnectionIds.insert(connectionId)
+        let cachedEtag = forceRefresh ? nil : libraryEtags[connectionId]
+        let metadataStore = libraryMetadataStore
+        Task { @MainActor [weak self] in
+            await self?.fetchSatelliteAppLibrary(connectionId: connectionId, cachedEtag: cachedEtag)
+        }
+    }
+
+    private func fetchSatelliteAppLibrary(connectionId: String, cachedEtag: String?) async {
+        defer { libraryScanningConnectionIds.remove(connectionId) }
+        if playLibraryApps[connectionId] == nil,
+           let offline = await libraryMetadataStore.apps(for: connectionId),
+           !offline.isEmpty
+        {
+            playLibraryApps[connectionId] = offline
+        }
+        if let result = await wifi.fetchScreenLibrary(for: connectionId, ifNoneMatch: cachedEtag) {
+            await applySatelliteLibraryResult(result, connectionId: connectionId)
+        } else if playLibraryApps[connectionId] == nil,
+                  let stateApps = screen.snapshots[connectionId]?.state?.apps
+        {
+            playLibraryApps[connectionId] = stateApps
+            await libraryMetadataStore.save(stateApps, for: connectionId)
+        }
+    }
+
+    private func applySatelliteLibraryResult(_ result: ScreenLibraryFetchResult, connectionId: String) async {
+        if let etag = result.etag, !etag.isEmpty {
+            libraryEtags[connectionId] = etag
+        }
+        if !result.notModified, let library = result.response {
+            playLibraryApps[connectionId] = library.apps
+            await libraryMetadataStore.save(library.apps, for: connectionId)
+        }
+    }
+
+    private func loadMoonlightAppLibrary(connectionId: String) {
+        let vendorSource = moonlight.hostFacts[connectionId]?.vendor.displayName
+        let runningGameId = moonlight.hostFacts[connectionId].flatMap { $0.currentGame != 0 ? String($0.currentGame) : nil }
+        let hostApps = moonlight.hostApps[connectionId] ?? []
+        let metadataStore = libraryMetadataStore
+        if !hostApps.isEmpty {
+            let apps = hostApps.map { app in
                 let isDesktop = app.title.lowercased().contains("desktop")
                 return ScreenApp(
                     id: app.id,
@@ -25,22 +80,14 @@ package extension AppModel {
                 )
             }
             playLibraryApps[connectionId] = apps
-            return
-        }
-        libraryScanningConnectionIds.insert(connectionId)
-        let cachedEtag = forceRefresh ? nil : libraryEtags[connectionId]
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer { libraryScanningConnectionIds.remove(connectionId) }
-            if let result = await wifi.fetchScreenLibrary(for: connectionId, ifNoneMatch: cachedEtag) {
-                if let etag = result.etag, !etag.isEmpty {
-                    libraryEtags[connectionId] = etag
+            Task { await metadataStore.save(apps, for: connectionId) }
+        } else if playLibraryApps[connectionId] == nil {
+            Task { @MainActor [weak self] in
+                if let cached = await metadataStore.apps(for: connectionId), !cached.isEmpty,
+                   self?.playLibraryApps[connectionId] == nil
+                {
+                    self?.playLibraryApps[connectionId] = cached
                 }
-                if !result.notModified, let library = result.response {
-                    playLibraryApps[connectionId] = library.apps
-                }
-            } else if playLibraryApps[connectionId] == nil, let stateApps = screen.snapshots[connectionId]?.state?.apps {
-                playLibraryApps[connectionId] = stateApps
             }
         }
     }

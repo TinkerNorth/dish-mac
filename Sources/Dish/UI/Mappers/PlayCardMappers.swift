@@ -6,7 +6,17 @@ import DishEngine
 import Foundation
 import SwiftUI
 
-/// Pure model for one 340 pt Mac Play card (`A1`–`A34`, D-91, D-94).
+/// Optional Satellite destination pill + live Cast companion popover model (D-109).
+struct PlayCardDestinationAccessory: Equatable {
+    let playOnLabel: String
+    let destinationVisual: PlayDestinationVisual
+    let castRemoteTitle: String?
+    let castCompanion: CastCompanionVisual?
+    let castCurrentAppId: String?
+    let castCurrentAppName: String
+}
+
+/// Pure model for one 340 pt Mac Play card (`A1`–`A34`, D-91, D-94, D-109).
 struct HomePlayCardModel: Identifiable, Equatable {
     let id: String
     let name: String
@@ -16,6 +26,7 @@ struct HomePlayCardModel: Identifiable, Equatable {
     let commandSpec: PlayCardCommandSpec
     let soundHereIsOn: Bool
     let stopAlsoStopsSoundAlone: Bool
+    let destinationAccessory: PlayCardDestinationAccessory?
 }
 
 /// Builds the ordered Home Play cards for every Satellite PC whose last answer
@@ -32,6 +43,7 @@ func homePlayCards(
     moonlightApps: [String: [MoonlightApp]] = [:],
     wakingConnectionIds: Set<String> = [],
     wakeFailedConnectionIds: Set<String> = [],
+    selectedPlayDestinations: [String: String] = [:],
     words: L10n = .app
 ) -> [HomePlayCardModel] {
     connections.compactMap { summary in
@@ -40,7 +52,8 @@ func homePlayCards(
             isPlayWindowOpen: playWindowOpenConnectionId == summary.id,
             pairingInFlight: pairingInFlight.contains(summary.id),
             isWaking: wakingConnectionIds.contains(summary.id),
-            wakeFailed: wakeFailedConnectionIds.contains(summary.id)
+            wakeFailed: wakeFailedConnectionIds.contains(summary.id),
+            selectedDestinationId: selectedPlayDestinations[summary.id]
         )
         if summary.kind == .moonlight {
             guard summary.live != .stale else { return nil }
@@ -155,14 +168,13 @@ private func buildPlayCard(
         pcFixAction: mapped.pcFixAction,
         isPlayWindowOpen: options.isPlayWindowOpen
     )
+    let destinationAccessory = buildPlayDestinationAccessory(
+        summary: summary, snapshot: snapshot, access: access,
+        selectedTargetId: options.selectedDestinationId, words: words
+    )
     return makePlayCardModel(
-        summary: summary,
-        name: name,
-        mapped: mapped,
-        controls: controls,
-        tiles: tiles,
-        commandSpec: commandSpec,
-        words: words
+        summary: summary, name: name, mapped: mapped, controls: controls,
+        tiles: tiles, commandSpec: commandSpec, destinationAccessory: destinationAccessory, words: words
     )
 }
 
@@ -173,6 +185,7 @@ private func makePlayCardModel(
     controls: PlayCardControls,
     tiles: [PlayAppTileVisual],
     commandSpec: PlayCardCommandSpec,
+    destinationAccessory: PlayCardDestinationAccessory?,
     words: L10n
 ) -> HomePlayCardModel {
     let accessibleSummary = "\(words.play), \(name), \(mapped.text)"
@@ -196,7 +209,8 @@ private func makePlayCardModel(
         visual: visual,
         commandSpec: commandSpec,
         soundHereIsOn: controls.soundHereOn,
-        stopAlsoStopsSoundAlone: !controls.showStop && controls.soundHereOn
+        stopAlsoStopsSoundAlone: !controls.showStop && controls.soundHereOn,
+        destinationAccessory: destinationAccessory
     )
 }
 
@@ -336,20 +350,28 @@ private func buildPlayCommandSpec(
     let showingAnywhere = controls.selectedAppId != nil
     let showingHere = controls.status == .showingHere || isPlayWindowOpen
     let soundOffEverywhere = state?.audio.route == .off
-    let canShowHere = showingAnywhere && !showingHere && summary.live == .connected
-    let canSoundHere = access.hostSoundSupported
-        && controls.showSoundHere
-        && !controls.soundHereOn
-        && !(showingHere && soundOffEverywhere)
-    let canSoundWithScreen = access.hostSoundSupported && showingAnywhere && soundOffEverywhere
-    let canStop = controls.showStop || controls.soundHereOn
     return PlayCardCommandSpec(
         pcFix: nil,
-        canShowHere: canShowHere,
-        canSoundHere: canSoundHere,
-        canSoundWithScreen: canSoundWithScreen,
-        canStop: canStop
+        canShowHere: showingAnywhere && !showingHere && summary.live == .connected,
+        canSoundHere: canOfferSoundHere(
+            hostSoundSupported: access.hostSoundSupported,
+            controls: controls,
+            showingHere: showingHere,
+            soundOffEverywhere: soundOffEverywhere
+        ),
+        canSoundWithScreen: access.hostSoundSupported && showingAnywhere && soundOffEverywhere,
+        canStop: controls.showStop || controls.soundHereOn
     )
+}
+
+private func canOfferSoundHere(
+    hostSoundSupported: Bool,
+    controls: PlayCardControls,
+    showingHere: Bool,
+    soundOffEverywhere: Bool
+) -> Bool {
+    guard hostSoundSupported, controls.showSoundHere, !controls.soundHereOn else { return false }
+    return !(showingHere && soundOffEverywhere)
 }
 
 func buildPlayAppTiles(

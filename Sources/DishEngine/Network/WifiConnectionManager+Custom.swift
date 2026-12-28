@@ -260,7 +260,7 @@ extension WifiConnectionManager {
             await adoptPairedKey(sharedKey, conn: conn, server: candidate)
             guard !Task.isCancelled else { return .cancelled }
             return .connectedOrUpdated
-        case .authRequired, .pendingApproval:
+        case .authRequired, .pendingApproval, .pinBurned:
             return .needsPairing(candidate)
         case let .versionMismatch(supported, supportedMin):
             if lowerOfferOrFail(conn, intent: .userInitiated, offered: offered, supported: supported, supportedMin: supportedMin) {

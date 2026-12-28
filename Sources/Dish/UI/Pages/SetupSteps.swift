@@ -11,10 +11,11 @@ struct SetupStepView: View {
 
     @Environment(AppModel.self) var model
     let content: SetupStepContent
+    var onSkipController: () -> Void = {}
 
     var body: some View {
         switch content {
-        case let .input(step): SetupInputStepView(step: step, pick: model.pickSetupPad)
+        case let .input(step): SetupInputStepView(step: step, pick: model.pickSetupPad, onSkipController: onSkipController)
         case let .destination(step): SetupDestinationStepView(step: step)
         case let .type(step): SetupTypeStepView(step: step, edit: model.editSetup)
         case let .session(step): SetupSessionStepView(step: step)
@@ -44,12 +45,18 @@ struct SetupHeadingView: View {
 private struct SetupInputStepView: View {
     let step: SetupInputStep
     let pick: (String) -> Void
+    let onSkipController: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s6) {
             SetupHeadingView(heading: step.heading)
             if let waiting = step.waiting {
                 EmptyStateCard(title: waiting.title, message: waiting.message)
+            }
+            if let skipTitle = step.skipControllerTitle {
+                Button(skipTitle, action: onSkipController)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             ForEach(step.pads) { pad in
                 SetupPadRowView(row: pad, pick: pick)

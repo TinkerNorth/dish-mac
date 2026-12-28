@@ -129,6 +129,7 @@ package final class ScreenFrameMailbox: Sendable {
     private let drawableScaleMilliWord = AtomicWord.allocatePadded(0)
     private let displayEdrFlag = AtomicBool(false)
     private let redrawRequestedFlag = AtomicBool(true)
+    private let remoteCursorVisibleFlag = AtomicBool(false)
 
     package init() {
         let totalWords = Self.hdrSlotCount * Self.hdrWordsPerSlot
@@ -173,8 +174,14 @@ package final class ScreenFrameMailbox: Sendable {
 
     /// Publish a hardware cursor position/shape update from `mediaReceive`.
     package func publishCursor(_ cursor: ScreenCursorState) {
+        remoteCursorVisibleFlag.set(cursor.visible)
         cursorMailbox.post(cursor)
         triggerWake()
+    }
+
+    /// True while the PC has published a visible remote hardware cursor (for Desktop Mode single cursor, M-05).
+    package var isRemoteCursorVisible: Bool {
+        remoteCursorVisibleFlag.get()
     }
 
     /// Consume the newest frame if one arrived since the last draw.
@@ -291,6 +298,7 @@ package final class ScreenFrameMailbox: Sendable {
     package func clear() {
         _ = mailbox.take()
         _ = cursorMailbox.take()
+        remoteCursorVisibleFlag.set(false)
         storeHdrMetadata(nil)
         lastRenderUsWord.store(0)
         redrawRequestedFlag.set(true)

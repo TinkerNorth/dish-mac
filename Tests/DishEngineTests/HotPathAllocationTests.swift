@@ -44,6 +44,26 @@ final class HotPathAllocationTests: XCTestCase {
         XCTAssertEqual(allocs, 0, "PadFeed.publishIfChanged must allocate 0 heap objects in steady state")
     }
 
+    func testPadFeedPublishWithActivePlayChordIsZeroAllocation() {
+        let sink = CountingInputSink()
+        let feed = PadFeed(deviceId: "alloc-chord-pad", lastInputMs: AtomicInt(), sent: AtomicCounter())
+        feed.post(route: Route(sink: sink, flags: ForwardingFlags()))
+        feed.setPlayChordMode(active: true, desktopMode: false, wakeRelay: nil)
+        var report = GamepadReport()
+        report.buttons = 1
+        feed.publishIfChanged(report)
+
+        let allocs = MallocProbe.measureAllocations {
+            var tick: UInt16 = 2
+            while tick < 502 {
+                report.buttons = tick
+                feed.publishIfChanged(report)
+                tick += 1
+            }
+        }
+        XCTAssertEqual(allocs, 0, "PadFeed.publishIfChanged with active Play chord filter must allocate 0 heap objects")
+    }
+
     func testAudioRingsAreZeroAllocation() {
         let windowRing = WindowRing(channels: 2, capacityWindows: 8)
         let micRing = MicSampleRing(windowSamples: AudioWire.samplesPerChannel, capacityWindows: 8)

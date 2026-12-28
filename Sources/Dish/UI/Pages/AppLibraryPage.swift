@@ -22,6 +22,7 @@ struct AppLibraryPage: View {
     @State private var inspectedAppId: String?
     @State private var focusedAppId: String?
     @State private var pendingClose: PcDetailCloseAppConfirmation?
+    @State private var pendingForceClose: PcDetailCloseAppConfirmation?
 
     private let words = L10n.app
 
@@ -71,6 +72,17 @@ struct AppLibraryPage: View {
         )
     }
 
+    private var forceCloseDialogPresented: Binding<Bool> {
+        Binding(
+            get: { pendingForceClose != nil },
+            set: { presented in
+                if !presented {
+                    pendingForceClose = nil
+                }
+            }
+        )
+    }
+
     var body: some View {
         let current = state
         AppLibraryPageContent(
@@ -92,6 +104,7 @@ struct AppLibraryPage: View {
                     state: detail,
                     onPlay: { model.playApp(connectionId: connectionId, appId: detail.id) },
                     onRequestCloseApp: { pendingClose = $0 },
+                    onRequestForceCloseApp: { pendingForceClose = $0 },
                     onChangeSettings: { override in
                         model.setAppStreamOverride(override, for: connectionId, appId: detail.id)
                     },
@@ -117,6 +130,23 @@ struct AppLibraryPage: View {
             }
         } message: {
             if let confirm = pendingClose {
+                Text(confirm.message)
+            }
+        }
+        .confirmationDialog(
+            closeAppDialogTitle(pendingForceClose),
+            isPresented: forceCloseDialogPresented,
+            titleVisibility: .visible
+        ) {
+            if let confirm = pendingForceClose {
+                Button(confirm.cancel, role: .cancel) { pendingForceClose = nil }
+                Button(confirm.confirm, role: .destructive) {
+                    pendingForceClose = nil
+                    model.forceCloseScreenApp(connectionId: connectionId, appId: confirm.appId, appName: confirm.appName)
+                }
+            }
+        } message: {
+            if let confirm = pendingForceClose {
                 Text(confirm.message)
             }
         }
@@ -156,6 +186,10 @@ struct AppLibraryPage: View {
         case .closeApp:
             if let confirm = tile.closeConfirm {
                 pendingClose = confirm
+            }
+        case .forceCloseApp:
+            if let confirm = tile.forceCloseConfirm {
+                pendingForceClose = confirm
             }
         default:
             break
@@ -280,21 +314,27 @@ private struct AppLibraryPageContent: View {
     private var launchersSection: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             SectionHeader(title: state.launchersTitle)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: DishSpace.cardGap) {
-                    ForEach(state.launchers) { tile in
-                        let groups = libraryAppCommandGroups(tile.commandSpec, words: words)
-                        AppLibraryLauncherCardView(
-                            tile: tile,
-                            onPlay: { onPlay(tile.id) },
-                            onInspect: { onInspect(tile.id) }
-                        )
-                        .cardCommands(groups) { command in
-                            onCommand(command, tile)
-                        }
+            RovingCardGrid(
+                items: state.launchers,
+                rotorTitle: state.launchersTitle,
+                itemName: \.name,
+                rotorLabel: \.accessibilityLabel,
+                adaptiveRange: DishSize.launcherTileWidth ... DishSize.launcherTileMaxWidth,
+                onOpen: { onPlay($0.id) },
+                onFocusChange: { focusedAppId = $0 },
+                card: { tile, isCurrent in
+                    let groups = libraryAppCommandGroups(tile.commandSpec, words: words)
+                    AppLibraryLauncherCardView(
+                        tile: tile,
+                        isCurrent: isCurrent,
+                        onPlay: { onPlay(tile.id) },
+                        onInspect: { onInspect(tile.id) }
+                    )
+                    .cardCommands(groups) { command in
+                        onCommand(command, tile)
                     }
                 }
-            }
+            )
         }
     }
 

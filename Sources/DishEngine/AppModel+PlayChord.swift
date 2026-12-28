@@ -71,6 +71,17 @@ package extension AppModel {
         playInputRouter.handleKey(macKeyCode: macKeyCode, down: down, modifiers: modifiers, isRepeat: isRepeat)
     }
 
+    func sendPlayVirtualKey(hidUsage: UInt16, modifiers: HidModifierMask = []) {
+        syncPlayInputSink()
+        playInputRouter.handleHidKey(usage: hidUsage, down: true, modifiers: modifiers)
+        playInputRouter.handleHidKey(usage: hidUsage, down: false, modifiers: [])
+    }
+
+    func sendPlayText(_ text: String) {
+        syncPlayInputSink()
+        playInputRouter.sendText(text)
+    }
+
     func sendPlaySpecialKey(_ chord: SpecialKeyChord) {
         syncPlayInputSink()
         playInputRouter.sendSpecialChord(chord)
@@ -105,82 +116,106 @@ package extension AppModel {
         playInputRouter.sendClipboardText(text)
     }
 
-    func startPlayGamepadChordLoop() {
-        guard playGamepadChordTask == nil else { return }
-        playGamepadChordTask = Task { @MainActor [weak self] in
-            var chord = HoldStartModeChord()
-            var lastLeftClick = false
-            var lastRightClick = false
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 8_333_333)
-                guard !Task.isCancelled, let self else { return }
-                guard screen.playWindow.isOpen else {
-                    playGamepadChordTask = nil
-                    return
+    func setPlaySessionMode(_ mode: ScreenSessionMode) {
+        guard let cid = screen.playWindow.connectionId else { return }
+        if mode == .desktop {
+            playPointerLocked = false
+        }
+        Task { @MainActor [weak self] in
+            await self?.screen.setSessionMode(connectionId: cid, mode: mode)
+            self?.syncPlayPadChordMode()
+        }
+    }
+
+    func togglePlaySessionMode() {
+        let next: ScreenSessionMode = screen.playWindow.sessionMode == .game ? .desktop : .game
+        setPlaySessionMode(next)
+        showPlayModeToast(next)
+    }
+
+    func setPlayPointerLocked(_ locked: Bool) {
+        if playPointerLocked != locked {
+            playPointerLocked = locked
+        }
+    }
+
+    @discardableResult
+    func togglePlayPointerLock() -> Bool {
+        let next = !playPointerLocked
+        playPointerLocked = next
+        return next
+    }
+
+    func setScreenSoundMutedForMoonlight(_ muted: Bool, connectionId: String) {
+        guard ConnectionHub.isMoonlight(connectionId) else { return }
+        screen.setLocalSoundMuted(muted)
+    }
+
+    /// Wires zero-MainActor-poll chord & virtual-mouse callbacks once at startup (M-10).
+    internal func configureDesktopVirtualMouseCallbacks() {
+        desktopVirtualMouseDriver.setCallbacks(DesktopVirtualMouseDriver.Callbacks(
+            onModeToggle: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, screen.playWindow.isOpen else { return }
+                    togglePlaySessionMode()
+                    pulseActivePlayPadHaptic()
                 }
-                pollPlayGamepadChord(
-                    chord: &chord,
-                    lastLeftClick: &lastLeftClick,
-                    lastRightClick: &lastRightClick
-                )
+            },
+            onOverlayToggle: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, screen.playWindow.isOpen else { return }
+                    playOverlayToggleEvents.send(())
+                }
+            },
+            onVirtualKeyboardToggle: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, screen.playWindow.isOpen else { return }
+                    playVirtualKeyboardToggleEvents.send(())
+                }
+            }
+        ))
+    }
+
+    /// Pushes current Play Window active/mode state atomically into bound `PadFeed`s
+    /// and `DesktopVirtualMouseDriver` (0 Hz idle when Play is closed or centered).
+    func syncPlayPadChordMode() {
+        syncPlayInputSink()
+        let isOpen = screen.playWindow.isOpen
+        let desktopMode = screen.playWindow.sessionMode == .desktop
+        let activeDeviceIds: Set<String> = if isOpen, let cid = screen.playWindow.connectionId {
+            Set(slots.filter { $0.isConnected && $0.boundConnectionId == cid }.map(\.id))
+        } else {
+            []
+        }
+        let feeds = input.processor.setPlayChordMode(
+            activeDeviceIds: activeDeviceIds,
+            desktopMode: desktopMode,
+            wakeRelay: isOpen ? desktopVirtualMouseDriver.wakeRelay : nil
+        )
+        desktopVirtualMouseDriver.configure(
+            active: isOpen && !feeds.isEmpty,
+            desktopMode: desktopMode,
+            sink: cachedPlaySink,
+            feeds: feeds
+        )
+    }
+
+    /// Surfaces a transient 1.5 s D-99 mode-switch toast (`Desktop mode` / `Game mode`).
+    func showPlayModeToast(_ mode: ScreenSessionMode) {
+        playModeToastTask?.cancel()
+        playModeToastMode = mode
+        playModeToastTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, let self else { return }
+            if playModeToastMode == mode {
+                playModeToastMode = nil
             }
         }
     }
 
-    func stopPlayGamepadChordLoop() {
-        playGamepadChordTask?.cancel()
-        playGamepadChordTask = nil
-    }
-
-    private func pollPlayGamepadChord(
-        chord: inout HoldStartModeChord,
-        lastLeftClick: inout Bool,
-        lastRightClick: inout Bool
-    ) {
+    private func pulseActivePlayPadHaptic() {
         guard let cid = screen.playWindow.connectionId,
-              let padSlot = slots.first(where: { $0.isConnected && $0.boundConnectionId == cid }),
-              let report = input.processor.latestInput(padSlot.id)?.filtered else { return }
-        let nowMs = DispatchTime.now().uptimeNanoseconds / 1_000_000
-        if chord.update(startPressed: (report.buttons & 0x0010) != 0, nowMs: nowMs) {
-            togglePlaySessionMode()
-            input.applyRumble(deviceId: padSlot.id, strongMagnitude: 0x6000, weakMagnitude: 0x6000, durationMs: 25)
-        }
-        guard screen.playWindow.sessionMode == .desktop else {
-            lastLeftClick = false
-            lastRightClick = false
-            return
-        }
-        applyDesktopVirtualMouse(report: report, lastLeftClick: &lastLeftClick, lastRightClick: &lastRightClick)
-    }
-
-    private func applyDesktopVirtualMouse(
-        report: GamepadReport,
-        lastLeftClick: inout Bool,
-        lastRightClick: inout Bool
-    ) {
-        let step = PlayPointerGeometry.virtualMouseStep(
-            rightStickX: report.rx,
-            rightStickY: report.ry,
-            leftStickX: report.lx,
-            leftStickY: report.ly,
-            cursorSpeed: 3.5,
-            scrollSpeed: 6.0
-        )
-        if step.dx != 0 || step.dy != 0 {
-            sendPlayPointerRel(dx: step.dx, dy: step.dy)
-        }
-        if step.scrollV != 0 || step.scrollH != 0 {
-            sendPlayScroll(vertical: step.scrollV, horizontal: step.scrollH)
-        }
-        let leftDown = (report.buttons & 0x1000) != 0
-        if leftDown != lastLeftClick {
-            lastLeftClick = leftDown
-            sendPlayMouseButton(button: 1, down: leftDown)
-        }
-        let rightDown = (report.buttons & 0x2000) != 0
-        if rightDown != lastRightClick {
-            lastRightClick = rightDown
-            sendPlayMouseButton(button: 3, down: rightDown)
-        }
+              let padSlot = slots.first(where: { $0.isConnected && $0.boundConnectionId == cid }) else { return }
+        input.applyRumble(deviceId: padSlot.id, strongMagnitude: 0x6000, weakMagnitude: 0x6000, durationMs: 25)
     }
 }

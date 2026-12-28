@@ -6,9 +6,11 @@ import DishKernel
 import Foundation
 
 /// Why a typed satellite PIN did not pair, for the card's inline error.
-package enum PinRejection: Equatable {
+package enum PinRejection: Equatable, Hashable, Sendable {
     /// The satellite refused the PIN.
     case wrongPin
+    /// The satellite burned the PIN after failed attempts and requested backoff.
+    case pinBurned(retryAfterSec: Int)
     /// The satellite answered that it is still waiting for its operator.
     case pending
     /// No protocol version both ends speak.

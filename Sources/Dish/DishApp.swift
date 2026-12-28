@@ -113,7 +113,8 @@ struct DishApp: App {
         Window(L10n.app.play, id: DishWindow.play) {
             PlayWindowView(
                 controller: playWindow,
-                onOpenAppLibrary: { cid in show(.showPage(.appLibrary(connectionId: cid))) }
+                onOpenAppLibrary: { cid in show(.showPage(.appLibrary(connectionId: cid))) },
+                onShowConnectionCheck: { cid in show(.showPage(.pcDetail(connectionId: cid))) }
             )
             .preferredColorScheme(.dark)
             .environment(\.dishTextSize, dishTextSize)
@@ -140,12 +141,35 @@ struct DishApp: App {
         updateNotifier.bind(checker: model.updates, center: notifications)
         lidNotifier.bind(lidPausedStreaming: model.lidPausedStreaming, center: notifications)
         padNotifier.bind(keepsDisconnecting: model.padKeepsDisconnecting, center: notifications)
+        bindPlayNotifiersAndCallbacks()
+        dockBadge.bind(health: model.liveHealthPublisher)
+        bindSystemNotifications()
+        bindSwipeBack()
+        editMenu.install()
+        intentContext.updateShow(show)
+        bindDelegate()
+    }
+
+    private func bindPlayNotifiersAndCallbacks() {
         playNotifier.bind(
             soundEnded: model.screenSoundEndedEvents.eraseToAnyPublisher(),
             autoBound: model.playAutoBoundEvents.eraseToAnyPublisher(),
             undoAutoBind: { [weak model] slotIds in model?.undoAutoBind(slotIds: slotIds) },
             center: notifications
         )
+        playNotifier.bindPlayEvents(
+            castTargetGone: model.castTargetGoneEvents.eraseToAnyPublisher(),
+            overlayToggle: model.playOverlayToggleEvents.eraseToAnyPublisher(),
+            onToggleOverlay: { [weak playWindow] in playWindow?.toggleOverlay() },
+            virtualKeyboardToggle: model.playVirtualKeyboardToggleEvents.eraseToAnyPublisher(),
+            onToggleVirtualKeyboard: { [weak playWindow] in playWindow?.requestToggleVirtualKeyboardPopover() },
+            center: notifications
+        )
+        model.onHostForgotten = { [artworkCache] id in
+            Task {
+                await artworkCache.evictHost(connectionId: id)
+            }
+        }
         model.setScreenNowPlayingTitle { L10n.app.pcSound }
         model.setScreenDisplayMetricsProvider { [weak playWindow] in
             currentDisplayMetrics(for: playWindow?.window)
@@ -165,15 +189,12 @@ struct DishApp: App {
                 playWindow.programmaticallyClose()
             }
         )
-        dockBadge.bind(health: model.liveHealthPublisher)
-        bindSystemNotifications()
-        bindSwipeBack()
-        editMenu.install()
-        intentContext.updateShow(show)
-        bindDelegate()
     }
+}
 
-    private func bindSystemNotifications() {
+private extension DishApp {
+
+    func bindSystemNotifications() {
         systemNotifications.bind(
             health: model.liveHealthPublisher,
             handlers: SystemNotificationService.Handlers(
@@ -186,7 +207,7 @@ struct DishApp: App {
         )
     }
 
-    private func bindSwipeBack() {
+    func bindSwipeBack() {
         swipeBack.install(
             canGoBack: { [weak model, weak navigation] in
                 guard let model, let navigation else { return false }
@@ -202,7 +223,7 @@ struct DishApp: App {
         )
     }
 
-    private func bindDelegate() {
+    func bindDelegate() {
         delegate.bind(
             background: model.background,
             announcer: systemNotifications,
@@ -239,7 +260,7 @@ struct DishApp: App {
         )
     }
 
-    private func handleDeepLink(_ url: URL) {
+    func handleDeepLink(_ url: URL) {
         guard let action = routeDeepLink(url) else { return }
         deepLinkHydration.cancel()
         switch action {
@@ -269,7 +290,7 @@ struct DishApp: App {
         }
     }
 
-    private func finishDeepLinkNavigation(_ request: ExternalRequest) {
+    func finishDeepLinkNavigation(_ request: ExternalRequest) {
         let slotIds = Set((model.slots + model.offlineSlots).map(\.id))
         let connectionIds = Set((model.connections + model.discoveredConnections).map(\.id))
         let resolved = resolveDeepLinkRequest(request, knownSlotIds: slotIds, knownConnectionIds: connectionIds)
@@ -284,17 +305,17 @@ struct DishApp: App {
         }
     }
 
-    private func quitMoonlightApp(_ host: MoonlightHost) {
+    func quitMoonlightApp(_ host: MoonlightHost) {
         model.quitMoonlightApp(host.id)
     }
 
     /// The window comes up, closed or not, on what was asked for.
-    private func show(_ request: ExternalRequest) {
+    func show(_ request: ExternalRequest) {
         openWindow(id: DishWindow.main)
         navigation.send(.external(request))
     }
 
-    private func makeArtworkLoader() -> AppArtworkLoader {
+    func makeArtworkLoader() -> AppArtworkLoader {
         let cache = artworkCache
         let appModel = model
         return AppArtworkLoader { request in
@@ -309,7 +330,7 @@ struct DishApp: App {
         }
     }
 
-    private func openCustomConnection() {
+    func openCustomConnection() {
         openWindow(id: DishWindow.main)
         activateDish()
         model.openCustomConnection()
@@ -379,104 +400,4 @@ func crashReportingAddress(_ bundle: Bundle) -> String? {
 func bundleVersion(_ bundle: Bundle) -> String {
     let short = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     return isValidVersion(short) ? short : "0.0.0"
-}
-
-/// The close-to-background, Dock menu/reopen, and live-Quit confirmation rules at the AppKit seam (D-71).
-@MainActor
-final class DishAppDelegate: NSObject, NSApplicationDelegate {
-    struct LifecycleHooks {
-        var liveStreamNames: @MainActor () -> [String] = { [] }
-        var holdsActivePlayOrSound: @MainActor () -> Bool = { false }
-        var needsScreenQuitFlush: @MainActor () -> Bool = { false }
-        var flushScreenOnQuit: (@MainActor () async -> Void)?
-        var stopStreaming: @MainActor () -> Void = {}
-        var reopenMainWindow: (@MainActor () -> Void)?
-    }
-
-    private var background: BackgroundPreferenceStore?
-    private var announcer: (any BackgroundAnnouncing)?
-    private var lifecycle = LifecycleHooks()
-    private var dockState: (@MainActor () -> DockMenuState)?
-    private var dockActions: DockMenuController.Actions?
-    private var dockMenuController: DockMenuController?
-
-    func bind(
-        background: BackgroundPreferenceStore,
-        announcer: any BackgroundAnnouncing,
-        lifecycle: LifecycleHooks = LifecycleHooks(),
-        dockState: (@MainActor () -> DockMenuState)? = nil,
-        dockActions: DockMenuController.Actions? = nil
-    ) {
-        self.background = background
-        self.announcer = announcer
-        self.lifecycle = lifecycle
-        self.dockState = dockState
-        self.dockActions = dockActions
-    }
-
-    func applicationDockMenu(_: NSApplication) -> NSMenu? {
-        guard let dockState, let dockActions else { return nil }
-        let controller = dockMenuController ?? DockMenuController()
-        dockMenuController = controller
-        return controller.buildMenu(state: dockState(), actions: dockActions)
-    }
-
-    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            lifecycle.reopenMainWindow?()
-        } else {
-            activateDish()
-        }
-        return true
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
-        if lifecycle.holdsActivePlayOrSound() {
-            return false
-        }
-        guard let background else { return true }
-        let action = decideWindowCloseAction(backgroundEnabled: background.state.runInBackground, trayAvailable: true)
-        if shouldAnnounceBackground(action, alreadyAnnounced: background.state.noticeShown) {
-            announcer?.announce()
-            background.setNoticeShown(true)
-        }
-        return action == .quit
-    }
-
-    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        let liveNames = lifecycle.liveStreamNames()
-        if !liveNames.isEmpty {
-            let words = L10n.app
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = words.quitWhileStreamingTitle
-            alert.informativeText = liveNames.count == 1
-                ? words.quitWhileStreamingSingle(liveNames[0])
-                : words.quitWhileStreamingMany(liveNames.count)
-            alert.addButton(withTitle: words.quit)
-            alert.addButton(withTitle: words.cancel)
-            guard alert.runModal() == .alertFirstButtonReturn else {
-                return .terminateCancel
-            }
-            lifecycle.stopStreaming()
-        }
-        guard lifecycle.needsScreenQuitFlush(), let flush = lifecycle.flushScreenOnQuit else {
-            return .terminateNow
-        }
-        var replied = false
-        let finishQuit: @MainActor () -> Void = {
-            guard !replied else { return }
-            replied = true
-            NSApplication.shared.reply(toApplicationShouldTerminate: true)
-        }
-        Task { @MainActor in
-            await flush()
-            finishQuit()
-        }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            finishQuit()
-        }
-        return .terminateLater
-    }
 }

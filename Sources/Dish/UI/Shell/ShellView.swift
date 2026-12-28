@@ -28,7 +28,9 @@ struct ShellView: View {
                 customConnection: model.customConnectionSheet,
                 openPairing: model.openPairing,
                 pairingOverlayVisible: model.pairingOverlayVisible,
-                moonlightPin: model.moonlightPin
+                moonlightPin: model.moonlightPin,
+                moonlightPinOverlayVisible: model.moonlightPinOverlayVisible,
+                multiStreamJoinPrompt: model.activeMultiStreamJoinPrompt
             )
         )
     }
@@ -70,11 +72,42 @@ struct ShellView: View {
             if let moonlightOverlay = state.moonlightPinOverlay {
                 MoonlightPinOverlay(
                     title: moonlightOverlay.title,
+                    closeHelp: moonlightOverlay.closeHelp,
                     state: moonlightOverlay.pin.card,
+                    onHide: model.minimizeMoonlightPinOverlay,
                     cancel: { model.cancelMoonlightPairing(moonlightOverlay.pin.hostId) },
                     newCode: { model.newMoonlightCode(moonlightOverlay.pin.hostId) }
                 )
                 .id(moonlightOverlay.pin.hostId)
+            }
+            if let joinPrompt = state.multiStreamJoinPrompt {
+                ZStack {
+                    DishTheme.scrim
+                    MultiStreamJoinPopover(
+                        prompt: joinPrompt,
+                        onWatchTogether: {
+                            model.joinMultiStreamAttach(
+                                connectionId: joinPrompt.connectionId,
+                                displayId: joinPrompt.activeDisplayId,
+                                appId: joinPrompt.appId
+                            )
+                        },
+                        onOwnVirtualScreen: {
+                            model.joinMultiStreamVirtual(
+                                connectionId: joinPrompt.connectionId,
+                                appId: joinPrompt.appId
+                            )
+                        },
+                        onTakeOver: {
+                            model.joinMultiStreamTakeOver(
+                                connectionId: joinPrompt.connectionId,
+                                appId: joinPrompt.appId
+                            )
+                        },
+                        onCancel: model.dismissMultiStreamJoinPrompt
+                    )
+                }
+                .onExitCommand(perform: model.dismissMultiStreamJoinPrompt)
             }
         }
         .onAppear {

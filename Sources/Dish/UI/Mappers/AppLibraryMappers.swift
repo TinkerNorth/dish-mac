@@ -68,6 +68,7 @@ struct AppLibraryTileState: Equatable, Identifiable {
     let settingsHelp: String
     let commandSpec: LibraryAppCommandSpec
     let closeConfirm: PcDetailCloseAppConfirmation?
+    let forceCloseConfirm: PcDetailCloseAppConfirmation?
     let accessibilityLabel: String
 }
 
@@ -90,6 +91,8 @@ struct GameInspectorState: Equatable {
     let playTitle: String
     let closeAppTitle: String
     let closeConfirm: PcDetailCloseAppConfirmation?
+    let forceCloseTitle: String
+    let forceCloseConfirm: PcDetailCloseAppConfirmation?
     let closeInspectorHelp: String
     let metadataRows: [GameInspectorMetadataRow]
     let streamSettings: StreamSettingsOverrideVisual
@@ -101,6 +104,7 @@ struct AppLibraryInputs {
     let connections: [ConnectionSummary]
     let libraryApps: [ScreenApp]
     let snapshotApps: [ScreenApp]
+    let stillRunningAppId: String?
     let moonlightApps: [MoonlightApp]
     let searchQuery: String
     let selectedFilter: AppLibraryFilter
@@ -120,6 +124,7 @@ struct AppLibraryInputs {
         connections: [ConnectionSummary],
         libraryApps: [ScreenApp] = [],
         snapshotApps: [ScreenApp] = [],
+        stillRunningAppId: String? = nil,
         moonlightApps: [MoonlightApp] = [],
         searchQuery: String = "",
         selectedFilter: AppLibraryFilter = .all,
@@ -138,6 +143,7 @@ struct AppLibraryInputs {
         self.connections = connections
         self.libraryApps = libraryApps
         self.snapshotApps = snapshotApps
+        self.stillRunningAppId = stillRunningAppId
         self.moonlightApps = moonlightApps
         self.searchQuery = searchQuery
         self.selectedFilter = selectedFilter
@@ -176,6 +182,7 @@ struct AppLibraryInputs {
             connections: connections,
             libraryApps: libraryAppsByPc[connectionId] ?? [],
             snapshotApps: snapshots[connectionId]?.state?.apps ?? [],
+            stillRunningAppId: snapshots[connectionId]?.stillRunningAppId,
             moonlightApps: moonlightAppsByPc[connectionId] ?? [],
             searchQuery: searchQuery,
             selectedFilter: selectedFilter,
@@ -449,6 +456,12 @@ private func buildLibraryTile(
         )
         : nil
     let closeConfirm = makeCloseConfirm(app: app, name: name, words: words)
+    let forceCloseConfirm = makeForceCloseConfirm(
+        app: app,
+        name: name,
+        stillRunningAppId: inputs.stillRunningAppId,
+        words: words
+    )
     return AppLibraryTileState(
         id: app.id,
         name: name,
@@ -461,8 +474,13 @@ private func buildLibraryTile(
         badges: cornerBadges(app: app, isRunning: isRunning, hasCustom: hasCustom, multiSource: multiSource, words: words),
         playLabel: words.play,
         settingsHelp: words.openGameSettingsHelp,
-        commandSpec: LibraryAppCommandSpec(canResetSettings: hasCustom, canCloseApp: isRunning),
+        commandSpec: LibraryAppCommandSpec(
+            canResetSettings: hasCustom,
+            canCloseApp: isRunning && forceCloseConfirm == nil,
+            canForceClose: forceCloseConfirm != nil
+        ),
         closeConfirm: closeConfirm,
+        forceCloseConfirm: forceCloseConfirm,
         accessibilityLabel: words.playAppOnPc(name, pcName)
     )
 }

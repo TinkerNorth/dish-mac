@@ -212,9 +212,9 @@ private func rebindSlotId(_ state: NavigationState, from oldId: String, to newId
         case .controller(oldId):
             changed = true
             return .controller(slotId: newId)
-        case let .editBinding(slotId: currentId, preselectedConnectionId: _) where currentId == oldId:
+        case let .editBinding(slotId: currentId, preselectedConnectionId: preselected) where currentId == oldId:
             changed = true
-            return .editBinding(slotId: newId, preselectedConnectionId: nil)
+            return .editBinding(slotId: newId, preselectedConnectionId: preselected)
         case .deadZones(oldId):
             changed = true
             return .deadZones(slotId: newId)

@@ -9,6 +9,7 @@ excluded:
   - .build
   - .swiftpm
   - Dish.app
+  - Sources/DishTokens/DishTokens.swift
 
 line_length:
   warning: 140

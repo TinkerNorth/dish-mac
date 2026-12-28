@@ -8,11 +8,12 @@ behind all of it are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## The shell
 
-[`ShellView`](../Sources/Dish/UI/Shell/ShellView.swift) is the one window's
-content: a `NavigationSplitView` whose sidebar is the rail and whose detail is
-the shell header over a `NavigationStack`. The default and minimum window
-sizes come from `DishLayout` through `DishSize`. There is no second window and no
-`Settings {}` scene.
+[`ShellView`](../Sources/Dish/UI/Shell/ShellView.swift) is the main window's
+content (`DishWindow.main`): a `NavigationSplitView` whose sidebar is the rail
+and whose detail is the shell header over a `NavigationStack`. The default and
+minimum window sizes come from `DishLayout` through `DishSize`. There is no
+`Settings {}` scene; live screen streaming opens in the dedicated
+video-player-style Play window (`DishWindow.play`, D-94, D-96).
 
 Navigation is data. [`NavigationMachine.swift`](../Sources/Dish/Navigation/NavigationMachine.swift)
 is a pure reducer; [`NavigationStore`](../Sources/Dish/Navigation/NavigationStore.swift)
@@ -52,12 +53,13 @@ The rail has four destinations in order (D-88).
 On a first run (`onboarding_welcome_completed` unset, read through
 `OnboardingPreferenceStore` when the `NavigationStore` is built) the state's
 `showingWelcome` is up and the shell draws `WelcomeView` over everything in
-a `ZStack`, full-window, not a sheet: the desktops' four pages
-(`WelcomeMappers`), their step dots, Back / Skip / Next, Finish on the last,
-and Esc as Skip. The page index is the view's own; every word, the dots and
-which way Next and Back turn come from `welcomeState(page:)`. Skip and
-Finish send `welcome(.skip / .finish)`; the store's effect persists the
-flag, so the welcome shows once.
+a `ZStack`, full-window, not a sheet: two multi-protocol pages
+(`WelcomeMappers`: Page 0 intro + Page 1 live D-102 `FastTrackOnboardingView`
+supporting 0-controller discovery and 1-click Play/Pair), their step dots,
+Back / Skip / Next, Finish on the last, and Esc as Skip. The page index is the
+view's own; every word, the dots and which way Next and Back turn come from
+`welcomeState(page:)`. Skip and Finish send `welcome(.skip / .finish)`; the
+store's effect persists the flag, so the welcome shows once.
 
 ### The header
 
@@ -113,12 +115,13 @@ blockers (Connection lost, Controller unplugged) are not modal: a
 `Sources/Dish`; "Applying binding…" is an in-page overlay (`ApplyOverlay`),
 not a modal.
 
-Everything else that would have been a sheet is an **inline card or form inside the
-page that started it**: the satellite pairing card under its section, the
-Moonlight PIN card inside its section, and the unified "Custom connection" form.
-A card is drawn from the page's state and closes when that state goes; leaving
-Connections ends what any open card waits on (`pageDisappeared(.connections)`
-closes both the satellite pairing card and the Moonlight PIN pairing).
+Everything else that would have been a sheet is either a **shell-owned
+modal-free overlay** (`PairingOverlay`, `MoonlightPinOverlay`,
+`CustomConnectionOverlay`, `MultiStreamJoinPopover`) or an **in-window
+popover / trailing inspector** (`PlayCommandOverlayView` popovers,
+`PlayDestinationPopover`, `CastCompanionPopover`, `GameInspectorView` via
+`.inspector`). Minimizing `PairingOverlay` or `MoonlightPinOverlay` keeps the
+pairing attempt alive inline on Connections and PC details.
 
 ## Pages
 
@@ -440,7 +443,9 @@ Today's kit: `ShellHeader` (with `StreamingPill` and `MicChip`), `RailItem`,
 | Keys | Action |
 |---|---|
 | ⌘, | Settings |
-| ⌘1, ⌘2, ⌘3 | Home, Controllers, Connections |
+| ⌘1, ⌘2, ⌘3, ⌘4 | Home, Controllers, Connections, Settings |
 | ⌘[ | Back, enabled exactly while a page is pushed |
-| Esc | Skip on the welcome; Cancel in the setup walk, through its leave guard |
+| ⌥⌘O | Toggle Play Command Overlay (D-96) |
+| ⌃⌘F | Toggle Play Full Screen |
+| Esc | Skip on the welcome; Cancel in the setup walk, through its leave guard; D-96 precedence / Hold Esc 1.2 s in the Play window |
 | Return | Next or Finish on the welcome; Continue › or Bind in the setup walk |

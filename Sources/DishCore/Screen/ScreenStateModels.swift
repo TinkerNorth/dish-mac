@@ -59,6 +59,11 @@ public struct ScreenStateResponse: Equatable, Sendable {
     public var sessionMode: ScreenSessionMode?
     public var onGameExit: String?
     public var cursorSeparate: Bool
+    public var multiStream: MultiStreamMetaDto?
+    public var capacity: MultiStreamCapacityDto?
+    public var displays: [MultiStreamDisplayDto]
+    public var streams: [MultiStreamEntryDto]
+    public var roster: [MultiStreamRosterEntryDto]
 
     public init(
         epoch: UInt32 = 0,
@@ -70,7 +75,12 @@ public struct ScreenStateResponse: Equatable, Sendable {
         ended: ScreenEnded? = nil,
         sessionMode: ScreenSessionMode? = nil,
         onGameExit: String? = nil,
-        cursorSeparate: Bool = false
+        cursorSeparate: Bool = false,
+        multiStream: MultiStreamMetaDto? = nil,
+        capacity: MultiStreamCapacityDto? = nil,
+        displays: [MultiStreamDisplayDto] = [],
+        streams: [MultiStreamEntryDto] = [],
+        roster: [MultiStreamRosterEntryDto] = []
     ) {
         self.epoch = epoch
         self.apps = apps
@@ -82,12 +92,18 @@ public struct ScreenStateResponse: Equatable, Sendable {
         self.sessionMode = sessionMode
         self.onGameExit = onGameExit
         self.cursorSeparate = cursorSeparate
+        self.multiStream = multiStream
+        self.capacity = capacity
+        self.displays = displays
+        self.streams = streams
+        self.roster = roster
     }
 }
 
 extension ScreenStateResponse: Decodable {
     private enum CodingKeys: String, CodingKey {
         case epoch, apps, app, video, audio, stream, ended, sessionMode, onGameExit, cursorSeparate
+        case multiStream, capacity, displays, streams, roster
     }
 
     public init(from decoder: Decoder) throws {
@@ -103,6 +119,11 @@ extension ScreenStateResponse: Decodable {
         sessionMode = rawMode.flatMap(ScreenSessionMode.init(rawValue:))
         onGameExit = try container.decodeIfPresent(String.self, forKey: .onGameExit)
         cursorSeparate = try container.decodeIfPresent(Bool.self, forKey: .cursorSeparate) ?? false
+        multiStream = try? container.decodeIfPresent(MultiStreamMetaDto.self, forKey: .multiStream)
+        capacity = try? container.decodeIfPresent(MultiStreamCapacityDto.self, forKey: .capacity)
+        displays = (try? container.decodeIfPresent([MultiStreamDisplayDto].self, forKey: .displays)) ?? []
+        streams = (try? container.decodeIfPresent([MultiStreamEntryDto].self, forKey: .streams)) ?? []
+        roster = (try? container.decodeIfPresent([MultiStreamRosterEntryDto].self, forKey: .roster)) ?? []
     }
 }
 
@@ -125,20 +146,63 @@ public struct ScreenLibraryResponse: Decodable, Equatable, Sendable {
     }
 }
 
+/// Native Dish TV app detected alongside a Cast target (D-109 deduplication).
+public struct NativeDishTargetInfo: Codable, Equatable, Hashable, Sendable {
+    public var deviceId: String
+    public var name: String
+    public var online: Bool
+    public var platform: String
+
+    public init(deviceId: String, name: String, online: Bool = true, platform: String = "") {
+        self.deviceId = deviceId
+        self.name = name
+        self.online = online
+        self.platform = platform
+    }
+
+    private enum CodingKeys: String, CodingKey { case deviceId, name, online, platform }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        deviceId = try container.decodeIfPresent(String.self, forKey: .deviceId) ?? ""
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        online = try container.decodeIfPresent(Bool.self, forKey: .online) ?? false
+        platform = try container.decodeIfPresent(String.self, forKey: .platform) ?? ""
+    }
+}
+
+/// Chromecast receiver telemetry HUD mode (`POST /api/screen/overlay`).
+public enum ScreenCastOverlayMode: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case off
+    case intro
+    case pinned
+}
+
 public struct ScreenTarget: Decodable, Equatable, Hashable, Sendable, Identifiable {
     public var id: String
     public var kind: String
     public var name: String
     public var model: String
+    public var capabilityTier: String?
+    public var nativeDish: NativeDishTargetInfo?
 
-    public init(id: String, kind: String = "cast", name: String, model: String = "") {
+    public init(
+        id: String,
+        kind: String = "cast",
+        name: String,
+        model: String = "",
+        capabilityTier: String? = nil,
+        nativeDish: NativeDishTargetInfo? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.name = name
         self.model = model
+        self.capabilityTier = capabilityTier
+        self.nativeDish = nativeDish
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, name, model }
+    private enum CodingKeys: String, CodingKey { case id, kind, name, model, capabilityTier, nativeDish }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -146,23 +210,28 @@ public struct ScreenTarget: Decodable, Equatable, Hashable, Sendable, Identifiab
         kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? "cast"
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         model = try container.decodeIfPresent(String.self, forKey: .model) ?? ""
+        capabilityTier = try container.decodeIfPresent(String.self, forKey: .capabilityTier)
+        nativeDish = try? container.decodeIfPresent(NativeDishTargetInfo.self, forKey: .nativeDish)
     }
 }
 
 public struct ScreenTargetsResponse: Decodable, Equatable, Sendable {
     public var searching: Bool
+    public var castBlocked: Bool
     public var targets: [ScreenTarget]
 
-    public init(searching: Bool = false, targets: [ScreenTarget] = []) {
+    public init(searching: Bool = false, castBlocked: Bool = false, targets: [ScreenTarget] = []) {
         self.searching = searching
+        self.castBlocked = castBlocked
         self.targets = targets
     }
 
-    private enum CodingKeys: String, CodingKey { case searching, targets }
+    private enum CodingKeys: String, CodingKey { case searching, castBlocked, targets }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         searching = try container.decodeIfPresent(Bool.self, forKey: .searching) ?? false
+        castBlocked = try container.decodeIfPresent(Bool.self, forKey: .castBlocked) ?? false
         targets = try container.decodeIfPresent([ScreenTarget].self, forKey: .targets) ?? []
     }
 }

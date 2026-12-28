@@ -34,6 +34,7 @@ struct PcDetailPage: View {
                 playWindowOpenConnectionId: model.playWindowOpenConnectionId,
                 heldScreenViewerTagHex: model.heldScreenViewerTagHex,
                 openPairing: model.openPairing,
+                moonlightPin: model.moonlightPin,
                 wakingConnectionIds: model.wakingConnectionIds,
                 wakeFailedConnectionIds: model.wakeFailedConnectionIds,
                 globalStreamSettings: model.preferenceFacts.globalStreamSettings,
@@ -95,13 +96,7 @@ struct PcDetailPage: View {
 
     private func scrollStack(_ detail: PcDetailLoadedState) -> some View {
         LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
-            if let pairing = detail.activePairing {
-                PcDetailActivePairingBanner(
-                    state: pairing,
-                    onShowPairing: model.showPairingOverlay,
-                    onCancel: { model.cancelPairing(pairing.serverId) }
-                )
-            }
+            activePairingSection(detail)
             PcDetailOverviewCard(
                 detail: detail,
                 editingAddress: $editingAddress,
@@ -135,9 +130,34 @@ struct PcDetailPage: View {
     }
 
     @ViewBuilder
+    private func activePairingSection(_ detail: PcDetailLoadedState) -> some View {
+        if let pairing = detail.activePairing {
+            PcDetailActivePairingBanner(
+                state: pairing,
+                onShowPairing: {
+                    if pairing.isMoonlightPin {
+                        model.showMoonlightPinOverlay()
+                    } else {
+                        model.showPairingOverlay()
+                    }
+                },
+                onCancel: {
+                    if pairing.isMoonlightPin {
+                        model.cancelMoonlightPairing()
+                    } else {
+                        model.cancelPairing(pairing.serverId)
+                    }
+                }
+            )
+        }
+    }
+
+    @ViewBuilder
     private func advancedDetailSections(_ detail: PcDetailLoadedState) -> some View {
         if let picker = detail.appPicker {
-            moonlightAppCard(picker, hostId: detail.id)
+            moonlightAppCard(picker, detail: detail)
+        } else if detail.canOpenAppLibrary {
+            moonlightLibraryFooterCard(detail: detail)
         }
         if let quality = detail.streamQuality {
             PcDetailStreamQualityCard(
@@ -166,6 +186,10 @@ struct PcDetailPage: View {
             onCloseApp: { appId, appName in
                 model.closeScreenApp(connectionId: detail.id, appId: appId, appName: appName)
             },
+            onForceCloseApp: { appId, appName in
+                model.forceCloseScreenApp(connectionId: detail.id, appId: appId, appName: appName)
+            },
+            onOpenAppLibrary: { navigation.send(.push(.appLibrary(connectionId: detail.id))) },
             onShowOff: { model.stopScreen(connectionId: detail.id, alsoStopSoundHere: false) },
             onShowHere: { model.showScreenHere(connectionId: detail.id) },
             onShowCast: { model.showScreenOnCast(connectionId: detail.id, targetId: $0) },
@@ -177,8 +201,10 @@ struct PcDetailPage: View {
             }
         )
     }
+}
 
-    private func submitAddress(
+private extension PcDetailPage {
+    func submitAddress(
         _ detail: PcDetailLoadedState,
         choice: CustomConnectionProtocolChoice,
         address: String,
@@ -197,10 +223,37 @@ struct PcDetailPage: View {
         )
     }
 
-    private func moonlightAppCard(_ picker: AppPickerState, hostId: String) -> some View {
+    func moonlightAppCard(_ picker: AppPickerState, detail: PcDetailLoadedState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s4) {
             MoonlightAppPicker(state: picker) { appId in
-                model.pickMoonlightApp(hostId, appId: appId)
+                model.pickMoonlightApp(detail.id, appId: appId)
+            }
+            HStack(spacing: DishSpace.s3) {
+                Button(detail.playAppLabel) {
+                    model.playApp(connectionId: detail.id, appId: picker.selection)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(DishTheme.primary)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+
+                Button(detail.allAppsLabel) {
+                    navigation.send(.push(.appLibrary(connectionId: detail.id)))
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+
+                if detail.canCloseMoonlightApp {
+                    Button(detail.closeAppLabel, role: .destructive) {
+                        model.closeScreenApp(connectionId: detail.id, appId: picker.selection, appName: "")
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                }
+            }
+            if let castNote = detail.moonlightCastNote {
+                Text(castNote)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
             }
         }
         .padding(DishSpace.s6)
@@ -211,12 +264,33 @@ struct PcDetailPage: View {
         )
     }
 
-    private func copyAddress(_ address: String) {
+    func moonlightLibraryFooterCard(detail: PcDetailLoadedState) -> some View {
+        VStack(alignment: .leading, spacing: DishSpace.s3) {
+            Button(detail.allAppsLabel) {
+                navigation.send(.push(.appLibrary(connectionId: detail.id)))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            if let castNote = detail.moonlightCastNote {
+                Text(castNote)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+            }
+        }
+        .padding(DishSpace.s6)
+        .background(RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous).fill(DishTheme.surface))
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+        )
+    }
+
+    func copyAddress(_ address: String) {
         pasteboard.copy(address)
         notifications.info(title: words.addressCopied, key: "copy.address")
     }
 
-    private func sceneTarget(for detail: PcDetailLoadedState) -> FocusedCardTarget {
+    func sceneTarget(for detail: PcDetailLoadedState) -> FocusedCardTarget {
         let groups = pcCardCommandGroups(detail.commandSpec, words: words)
         return FocusedCardTarget(
             id: detail.id,
@@ -229,7 +303,7 @@ struct PcDetailPage: View {
         }
     }
 
-    private func runPrimary(_ detail: PcDetailLoadedState) {
+    func runPrimary(_ detail: PcDetailLoadedState) {
         switch detail.primaryAction {
         case .pair, .pairAgain: model.pairConnection(detail.id)
         case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(detail.id)
@@ -242,7 +316,7 @@ struct PcDetailPage: View {
         }
     }
 
-    private func runCommand(_ command: CardCommandKind, detail: PcDetailLoadedState) {
+    func runCommand(_ command: CardCommandKind, detail: PcDetailLoadedState) {
         switch command {
         case .pair, .pairAgain: model.pairConnection(detail.id)
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(detail.id)

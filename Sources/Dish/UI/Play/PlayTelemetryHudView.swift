@@ -14,6 +14,7 @@ struct PlayTelemetryHudLeaf: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let overlayVisible: Bool
+    var topSafeInset: CGFloat = 0
 
     private let words = L10n.app
 
@@ -29,10 +30,10 @@ struct PlayTelemetryHudLeaf: View {
     var body: some View {
         if let hud = state {
             VStack(alignment: .leading, spacing: DishSpace.s1) {
-                ForEach(Array(hud.lines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
+                ForEach(hud.styledLines) { line in
+                    Text(line.text)
                         .dishFont(.monoDetail, tabular: true)
-                        .foregroundColor(DishTheme.artOnScrim)
+                        .foregroundColor(line.tone)
                         .lineLimit(1)
                 }
             }
@@ -47,12 +48,7 @@ struct PlayTelemetryHudLeaf: View {
                     .strokeBorder(DishTheme.telemetryHudBorder, lineWidth: DishSize.hairline)
             )
             .padding(.leading, DishSize.playPillTopInset)
-            .padding(
-                .top,
-                overlayVisible
-                    ? DishSize.playPillTopInset + DishSize.playTelemetryClearance
-                    : DishSize.playPillTopInset
-            )
+            .padding(.top, playTelemetryHudTopPadding(overlayVisible: overlayVisible, topSafeInset: topSafeInset))
             .animation(reduceMotion ? nil : .easeInOut(duration: DishMotion.normal), value: overlayVisible)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

@@ -47,6 +47,8 @@ final class HTTPClient: Sendable {
         let deviceName: String
         let protocolVersion: Int
         let hmacProof: String
+        let clientFormFactor: String
+        let clientPlatform: String
         let controllers: [ControllerDescriptor]
         let hostFeatures: HostFeaturesBody
 
@@ -96,6 +98,8 @@ final class HTTPClient: Sendable {
             deviceName: deviceName,
             protocolVersion: protocolVersion,
             hmacProof: hmacProof,
+            clientFormFactor: "desktop",
+            clientPlatform: "macos",
             controllers: controllers,
             hostFeatures: .init(
                 mouseControl: mouseControl,
@@ -297,7 +301,9 @@ final class HTTPClient: Sendable {
             status != 0 || !body.isEmpty
         }
     }
+}
 
+extension HTTPClient {
     func perform(
         path: String,
         ip: String,
@@ -354,21 +360,21 @@ final class HTTPClient: Sendable {
         return try? JSONDecoder().decode(type, from: raw.body)
     }
 
-    private func stamp(_ decoded: SessionResponse?, _ raw: RawReply) -> SessionResponse {
+    func stamp(_ decoded: SessionResponse?, _ raw: RawReply) -> SessionResponse {
         var out = decoded ?? SessionResponse()
         out.httpStatus = raw.status
         out.reachable = raw.reachable
         return out
     }
 
-    private func stamp(_ decoded: SessionViewDto?, _ raw: RawReply) -> SessionViewDto {
+    func stamp(_ decoded: SessionViewDto?, _ raw: RawReply) -> SessionViewDto {
         var out = decoded ?? SessionViewDto()
         out.httpStatus = raw.status
         out.reachable = raw.reachable
         return out
     }
 
-    private func stamp(_ decoded: ControllerPutResponse?, _ raw: RawReply) -> ControllerPutResponse {
+    func stamp(_ decoded: ControllerPutResponse?, _ raw: RawReply) -> ControllerPutResponse {
         var out = decoded ?? ControllerPutResponse()
         out.httpStatus = raw.status
         out.reachable = raw.reachable
@@ -378,7 +384,7 @@ final class HTTPClient: Sendable {
     /// Generic ack for routes the caller doesn't decode (DELETE pair /
     /// session): DishCore's `RestReply` feeds `classifyRest` and the
     /// terminal-401 check.
-    private func ack(_ raw: RawReply) -> RestReply {
+    func ack(_ raw: RawReply) -> RestReply {
         let code = decode(SessionResponse.self, from: raw)?.code ?? ""
         return RestReply(status: raw.status, bodyParsed: raw.reachable, code: code)
     }

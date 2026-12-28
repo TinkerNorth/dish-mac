@@ -31,8 +31,9 @@ struct ShellCommands: Commands {
                 .keyboardShortcut(",", modifiers: .command)
         }
         CommandGroup(replacing: .newItem) {
-            Button(words.addAControllerMenu) { navigation.send(.openSetup(seedSlotId: nil)) }
+            Button(words.addABindingMenu) { navigation.send(.openSetup(seedSlotId: nil)) }
                 .keyboardShortcut("n", modifiers: .command)
+            Button(words.addAControllerMenu) { show(.showDestination(.controllers)) }
             Button(words.manageConnectionsMenu) {
                 show(.showDestination(.connections))
             }
@@ -113,9 +114,9 @@ struct ShellCommands: Commands {
             Divider()
             Button(words.leaveStreamMenu, action: runPlayLeaveStream)
                 .disabled(!playMenu.canLeaveStream)
-            Button(words.closeAppMenu) { playWindow?.requestCloseCurrentApp() }
+            Button(words.closeAppMenu, action: runPlayCloseApp)
                 .disabled(!playMenu.canCloseApp)
-            Button(words.forceCloseMenu) { playWindow?.requestForceCloseCurrentApp() }
+            Button(words.forceCloseMenu, action: runPlayForceCloseApp)
                 .disabled(!playMenu.canForceClose)
             Divider()
             Button(words.stopWord, action: runPlayStop)
@@ -129,9 +130,8 @@ struct ShellCommands: Commands {
             controllerMenuItem(words.tryAgainMenu, command: .tryAgain)
             Divider()
             controllerMenuItem(words.switchMenu, command: .switchToDirect)
+            controllerMenuItem(words.checkButtonsMenu, command: .checkButtons)
             controllerMenuItem(words.allowMenu, command: .allow)
-            controllerMenuItem(words.pairMenu, command: .pair)
-            controllerMenuItem(words.reconnectMenu, command: .reconnect)
             controllerMenuItem(words.seeWhyMenu, command: .seeWhy)
             controllerMenuItem(words.seeAllMenu, command: .seeAll)
             Divider()
@@ -244,10 +244,30 @@ struct ShellCommands: Commands {
 
     private func runPlayMuteToggle() {
         guard let cid = model.playWindowFacts.connectionId else { return }
+        if model.playWindowFacts.isMoonlight {
+            model.setScreenSoundMutedForMoonlight(!playMenu.isMuted, connectionId: cid)
+            return
+        }
         if playMenu.isMuted {
             model.setScreenSoundWithScreen(connectionId: cid)
         } else {
             model.setScreenSoundOff(connectionId: cid)
+        }
+    }
+
+    private func runPlayCloseApp() {
+        if playMenu.closeTargetsLibraryCard {
+            run(.closeApp)
+        } else {
+            playWindow?.requestCloseCurrentApp()
+        }
+    }
+
+    private func runPlayForceCloseApp() {
+        if playMenu.forceCloseTargetsLibraryCard {
+            run(.forceCloseApp)
+        } else {
+            playWindow?.requestForceCloseCurrentApp()
         }
     }
 
@@ -292,6 +312,8 @@ struct PlayMenuState: Equatable {
     let soundHereTargetsPlayWindow: Bool
     let soundWithScreenTargetsPlayWindow: Bool
     let stopTargetsPlayWindow: Bool
+    let closeTargetsLibraryCard: Bool
+    let forceCloseTargetsLibraryCard: Bool
 }
 
 func playMenuState(
@@ -301,37 +323,88 @@ func playMenuState(
 ) -> PlayMenuState {
     let isOpen = facts.isOpen && facts.connectionId != nil
     let activeWindow = isOpen && isPlayWindowActive
-    let playCardOffers: (CardCommandKind) -> Bool = { cmd in
-        guard let target = focusedCard, target.kind == .play else { return false }
-        return target.offers(cmd)
-    }
-    let windowSoundOff = activeWindow && facts.hostSoundSupported && facts.audioRoute == .off
-    let windowSoundHere = activeWindow && facts.hostSoundSupported && facts.audioOn == .selfDevice
-    let windowSoundElsewhere = activeWindow
-        && facts.hostSoundSupported
-        && facts.audioOn != .selfDevice
-        && facts.audioRoute != .off
-    let windowCanCloseApp = activeWindow
-        && !facts.isDesktop
-        && facts.appId != nil
-        && facts.closingAppName == nil
-    let windowCanForceClose = activeWindow
-        && !facts.isDesktop
-        && facts.stillRunningAppId != nil
+    let audio = playWindowAudioMenuFlags(facts: facts, activeWindow: activeWindow)
+    let windowFlags = playMenuWindowCloseFlags(facts: facts, activeWindow: activeWindow)
+    let cardFlags = playMenuCardFlags(focusedCard: focusedCard, activeWindow: activeWindow)
+    let soundWithScreenWindow = audio.off && !facts.isMoonlight
     return PlayMenuState(
-        canShowHere: !activeWindow && playCardOffers(.showHere),
-        canSoundHere: windowSoundElsewhere || (!activeWindow && playCardOffers(.soundHere)),
-        canSoundWithScreen: windowSoundOff || (!activeWindow && playCardOffers(.soundWithScreen)),
-        canToggleMute: windowSoundHere || windowSoundOff,
-        isMuted: windowSoundOff,
+        canShowHere: cardFlags.showHere,
+        canSoundHere: audio.elsewhere || cardFlags.soundHere,
+        canSoundWithScreen: soundWithScreenWindow || cardFlags.soundWithScreen,
+        canToggleMute: audio.here || audio.off,
+        isMuted: audio.off,
         canToggleTelemetry: isOpen,
         canToggleFullScreen: isOpen,
         canLeaveStream: isOpen,
-        canCloseApp: windowCanCloseApp,
-        canForceClose: windowCanForceClose,
-        canStop: activeWindow || playCardOffers(.stopScreen),
-        soundHereTargetsPlayWindow: windowSoundElsewhere,
-        soundWithScreenTargetsPlayWindow: windowSoundOff,
-        stopTargetsPlayWindow: activeWindow
+        canCloseApp: windowFlags.closeApp || cardFlags.libraryClose,
+        canForceClose: windowFlags.forceClose || cardFlags.libraryForceClose,
+        canStop: activeWindow || cardFlags.stopScreen,
+        soundHereTargetsPlayWindow: audio.elsewhere,
+        soundWithScreenTargetsPlayWindow: soundWithScreenWindow,
+        stopTargetsPlayWindow: activeWindow,
+        closeTargetsLibraryCard: cardFlags.libraryClose,
+        forceCloseTargetsLibraryCard: cardFlags.libraryForceClose
     )
+}
+
+private struct PlayMenuCardFlags {
+    let showHere: Bool
+    let soundHere: Bool
+    let soundWithScreen: Bool
+    let stopScreen: Bool
+    let libraryClose: Bool
+    let libraryForceClose: Bool
+}
+
+private func playMenuWindowCloseFlags(
+    facts: PlayWindowFacts,
+    activeWindow: Bool
+) -> (closeApp: Bool, forceClose: Bool) {
+    guard activeWindow, !facts.isDesktop else { return (false, false) }
+    return (
+        closeApp: facts.appId != nil && facts.closingAppName == nil,
+        forceClose: facts.stillRunningAppId != nil
+    )
+}
+
+private func playMenuCardFlags(
+    focusedCard: FocusedCardTarget?,
+    activeWindow: Bool
+) -> PlayMenuCardFlags {
+    let playCard = cardKindChecker(focusedCard, kind: .play)
+    let libraryCard = cardKindChecker(focusedCard, kind: .libraryApp)
+    let inactive = !activeWindow
+    return PlayMenuCardFlags(
+        showHere: inactive && playCard(.showHere),
+        soundHere: inactive && playCard(.soundHere),
+        soundWithScreen: inactive && playCard(.soundWithScreen),
+        stopScreen: playCard(.stopScreen),
+        libraryClose: inactive && libraryCard(.closeApp),
+        libraryForceClose: inactive && libraryCard(.forceCloseApp)
+    )
+}
+
+private func cardKindChecker(
+    _ focusedCard: FocusedCardTarget?,
+    kind: FocusedCardTarget.Kind
+) -> (CardCommandKind) -> Bool {
+    { cmd in
+        guard let target = focusedCard, target.kind == kind else { return false }
+        return target.offers(cmd)
+    }
+}
+
+private func playWindowAudioMenuFlags(
+    facts: PlayWindowFacts,
+    activeWindow: Bool
+) -> (off: Bool, here: Bool, elsewhere: Bool) {
+    guard activeWindow, facts.hostSoundSupported else { return (false, false, false) }
+    if facts.isMoonlight {
+        let muted = facts.audioStream.locallyMuted
+        return (off: muted, here: !muted, elsewhere: false)
+    }
+    let off = facts.audioRoute == .off
+    let here = facts.audioOn == .selfDevice
+    let elsewhere = !here && !off
+    return (off: off, here: here, elsewhere: elsewhere)
 }

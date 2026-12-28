@@ -11,6 +11,7 @@ struct PlayCardBuildOptions {
     let pairingInFlight: Bool
     let isWaking: Bool
     let wakeFailed: Bool
+    var selectedDestinationId: String?
 }
 
 func buildMoonlightPlayCard(
@@ -51,7 +52,8 @@ func buildMoonlightPlayCard(
         visual: visual,
         commandSpec: commandSpec,
         soundHereIsOn: false,
-        stopAlsoStopsSoundAlone: false
+        stopAlsoStopsSoundAlone: false,
+        destinationAccessory: nil
     )
 }
 

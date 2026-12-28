@@ -65,10 +65,13 @@ struct PairingOverlay: View {
 }
 
 /// Shell-owned modal-free Moonlight PIN overlay over `DishTheme.scrim`.
+/// Pressing Esc or the top-right close button minimizes without cancelling pairing (M-16).
 struct MoonlightPinOverlay: View {
 
     let title: String
+    let closeHelp: String
     let state: MoonlightPinCardState
+    let onHide: () -> Void
     let cancel: () -> Void
     let newCode: () -> Void
 
@@ -76,10 +79,22 @@ struct MoonlightPinOverlay: View {
         ZStack {
             DishTheme.scrim
             VStack(alignment: .leading, spacing: DishSpace.s5) {
-                Text(title)
-                    .dishFont(.title3)
-                    .foregroundColor(DishTheme.onSurface)
-                    .lineLimit(1)
+                HStack(spacing: DishSpace.s4) {
+                    Text(title)
+                        .dishFont(.title3)
+                        .foregroundColor(DishTheme.onSurface)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button(action: onHide) {
+                        Image(systemName: "xmark")
+                            .dishFont(.detail)
+                            .foregroundColor(DishTheme.muted)
+                            .frame(width: DishSize.target, height: DishSize.target)
+                    }
+                    .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.controlRadius))
+                    .help(closeHelp)
+                    .accessibilityLabel(closeHelp)
+                }
                 MoonlightPinCard(state: state, cancel: cancel, newCode: newCode)
             }
             .padding(DishSpace.s8)
@@ -92,6 +107,6 @@ struct MoonlightPinOverlay: View {
             )
             .padding(DishSpace.page)
         }
-        .onExitCommand(perform: cancel)
+        .onExitCommand(perform: onHide)
     }
 }

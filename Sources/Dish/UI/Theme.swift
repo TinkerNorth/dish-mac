@@ -55,14 +55,16 @@ enum DishTheme {
     /// The wash under an in-page overlay.
     static let scrim = DishColor.scrim
     /// Soft edge gradient scrim under the on-demand Play command overlay (D-96).
-    static let playOverlayScrim = Color(dark: 0x060818, light: 0x060818, alpha: 0.72)
+    static let playOverlayScrim = DishColor.playOverlayScrim
     /// WCAG-verified artwork legibility scrim over cover/hero art (D-104).
     static let artScrim = DishColor.artScrim
     /// Invariant light ink drawn over `artScrim` in both dark and light themes (D-104).
     static let artOnScrim = DishColor.artOnScrim
-    /// High-contrast dark capsule surface and crisp border for the opt-in live Play telemetry HUD (D-96).
-    static let telemetryHudFill = Color(dark: 0x060818, light: 0x060818, alpha: 0.92)
-    static let telemetryHudBorder = Color(dark: 0x6C7799, light: 0x6C7799)
+    /// High-contrast dark capsule surface, border, and inks for the opt-in live Play telemetry HUD (D-96, D-105).
+    static let telemetryHudFill = DishColor.telemetryHudScrim
+    static let telemetryHudBorder = DishColor.telemetryHudBorder
+    static let telemetryHudText = DishColor.telemetryHudText
+    static let telemetryHudMuted = DishColor.telemetryHudMuted
     /// The one hue beyond the accent, kept for donations.
     static let pulse = DishColor.pulse
 
@@ -78,6 +80,14 @@ enum DishTheme {
     static let brandGlyphHighlightOff = Color(dark: 0xFFFFFF, light: 0xFFFFFF, alpha: 0.22)
     /// The dark cut under an "off" slash, for contrast on any ground.
     static let brandSlashCut = Color(dark: 0x0F1620, light: 0xF2F4F8)
+
+    /// Deterministic 135-degree dark-cinema fallback art gradient backed by `DishFallbackPalette.stops` (D-104, D-108).
+    static func fallbackGradient(index: Int) -> LinearGradient {
+        let stops = DishFallbackPalette.stops
+        let safeIndex = abs(index) % max(1, stops.count)
+        let stop = stops[safeIndex]
+        return LinearGradient(colors: [stop.start, stop.end], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 }
 
 /// The shell's measures, backed by `DishTokens` (`DishSize`, `DishLayout`, `DishRadius`).
@@ -109,6 +119,8 @@ enum DishSize {
     static let posterCardMaxWidth: CGFloat = 220
     /// Pinned 16:9 launcher tile width in Library (D-104).
     static let launcherTileWidth: CGFloat = 240
+    /// Maximum adaptive column width for 16:9 launcher tiles in Library (D-104).
+    static let launcherTileMaxWidth: CGFloat = 320
     /// Pinned 16:9 launcher tile height in Library (D-104).
     static let launcherTileHeight: CGFloat = 135
     /// 16:9 hero banner height inside the 340 px Game Detail Inspector (D-104).

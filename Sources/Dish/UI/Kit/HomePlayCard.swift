@@ -80,7 +80,7 @@ struct PlayCardVisual: Equatable {
 }
 
 /// 340 pt deterministic Mac Play card (174 pt Default / 190 pt Large, mac.md, D-91, D-94, D-104).
-struct HomePlayCard<TileArtwork: View>: View {
+struct HomePlayCard<TileArtwork: View, HeaderAccessory: View>: View {
 
     let visual: PlayCardVisual
     let buttonsFocusable: Bool
@@ -90,6 +90,7 @@ struct HomePlayCard<TileArtwork: View>: View {
     let onStop: () -> Void
     let onPcFix: () -> Void
     let tileArtwork: (PlayAppTileVisual) -> TileArtwork
+    let headerAccessory: () -> HeaderAccessory
 
     @Environment(\.dishTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -173,6 +174,8 @@ struct HomePlayCard<TileArtwork: View>: View {
                         .help(visual.address)
                 }
             }
+            Spacer(minLength: DishSpace.s2)
+            headerAccessory()
         }
     }
 
@@ -394,7 +397,7 @@ private extension HomePlayCard {
     }
 }
 
-extension HomePlayCard where TileArtwork == EmptyView {
+extension HomePlayCard where TileArtwork == EmptyView, HeaderAccessory == EmptyView {
     init(
         visual: PlayCardVisual,
         buttonsFocusable: Bool,
@@ -412,7 +415,33 @@ extension HomePlayCard where TileArtwork == EmptyView {
             onToggleSoundHere: onToggleSoundHere,
             onStop: onStop,
             onPcFix: onPcFix,
-            tileArtwork: { _ in EmptyView() }
+            tileArtwork: { _ in EmptyView() },
+            headerAccessory: { EmptyView() }
+        )
+    }
+}
+
+extension HomePlayCard where HeaderAccessory == EmptyView {
+    init(
+        visual: PlayCardVisual,
+        buttonsFocusable: Bool,
+        onOpenPc: @escaping () -> Void,
+        onSelectTile: @escaping (PlayAppTileVisual) -> Void,
+        onToggleSoundHere: @escaping () -> Void,
+        onStop: @escaping () -> Void,
+        onPcFix: @escaping () -> Void,
+        tileArtwork: @escaping (PlayAppTileVisual) -> TileArtwork
+    ) {
+        self.init(
+            visual: visual,
+            buttonsFocusable: buttonsFocusable,
+            onOpenPc: onOpenPc,
+            onSelectTile: onSelectTile,
+            onToggleSoundHere: onToggleSoundHere,
+            onStop: onStop,
+            onPcFix: onPcFix,
+            tileArtwork: tileArtwork,
+            headerAccessory: { EmptyView() }
         )
     }
 }

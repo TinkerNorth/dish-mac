@@ -120,6 +120,14 @@ extension L10n {
 
     // MARK: - Bitrate explanations & guide
 
+    var audioStreamBringSoundHere: String {
+        catalog.text("Bring sound here")
+    }
+
+    func bitrateSavedMbps(_ mbps: Int) -> String {
+        catalog.format("%lld Mbps (Saved)", mbps)
+    }
+
     var bitrateGuideShow: String {
         catalog.text("What each bitrate means")
     }

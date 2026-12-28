@@ -38,7 +38,7 @@ package extension ScreenCoordinator {
         let current = snapshots[id]?.state
         let willShowHere = (current?.video ?? ScreenVideoPlace.none) == ScreenVideoPlace.none
         if willShowHere {
-            await stopOtherPcIfNeeded(startingOn: id)
+            await stopActivePlaySessionIfNeeded(exceptConnectionId: id)
         }
         let resolved = resolvedStreamSettings(connectionId: id, appId: appId)
         liveSessionQuickSettings = resolved
@@ -64,7 +64,7 @@ package extension ScreenCoordinator {
     /// Show the PC's screen here in the dedicated Play window.
     func showHere(connectionId id: String) async {
         clearLocalEnding(for: id)
-        await stopOtherPcIfNeeded(startingOn: id)
+        await stopActivePlaySessionIfNeeded(exceptConnectionId: id)
         let current = snapshots[id]?.state
         let activeAppId = current?.app?.id ?? "desktop"
         let resolved = resolvedStreamSettings(connectionId: id, appId: activeAppId)
@@ -112,7 +112,7 @@ package extension ScreenCoordinator {
     /// Move or bring PC sound onto this Mac.
     func setSoundHere(connectionId id: String) async {
         if activeMediaConnectionId != nil, activeMediaConnectionId != id {
-            await stopOtherPcIfNeeded(startingOn: id)
+            await stopOtherPcAudioIfNeeded(startingOn: id)
         }
         pausedSoundConnectionId = nil
         userLocalSoundMuted = false
@@ -156,195 +156,6 @@ package extension ScreenCoordinator {
         await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
     }
 
-    /// User closed the Play window (⌘W or Close button): stop picture (`video:"none"`).
-    func handlePlayWindowClosed() {
-        displayWake.setWindowState(visible: false, miniaturized: false)
-        if let moon = activeMoonlightPlay {
-            activeMoonlightPlay = nil
-            playWindow.isOpen = false
-            playWindowOpenConnectionId = nil
-            reconcileTelemetryTicker()
-            onMoonlightStopRequested?(moon.hostId)
-            return
-        }
-        guard let id = playWindow.connectionId else { return }
-        playWindow.isOpen = false
-        playWindowOpenConnectionId = nil
-        Task { @MainActor [weak self] in
-            await self?.stopPicture(connectionId: id, alsoStopSoundHere: false)
-        }
-    }
-
-    /// Opens the unified Play Window backed by a Moonlight / Sunshine / Apollo /
-    /// Vibepollo / Wolf / Punktfunk RTP video + audio stream (D-98).
-    func openMoonlightPlayWindow(_ context: MoonlightPlayContext) {
-        stopMediaSession(closeSocket: false)
-        activeMoonlightPlay = context
-        liveSessionQuickSettings = context.quickSettings
-        liveReconfigureState = .idle
-        liveReconfigureHelperNote = nil
-        frameMailbox.pacingMode = context.quickSettings.pacingMode
-        let preferredMode: ScreenSessionMode? = switch context.quickSettings.sessionMode {
-        case .auto: nil
-        case .game: .game
-        case .desktop: .desktop
-        }
-        let mode = sessionModeOverrides[context.hostId] ?? preferredMode ?? (context.isDesktop ? .desktop : .game)
-        playWindow = PlayWindowFacts(
-            isOpen: true,
-            connectionId: context.hostId,
-            pcName: context.pcName,
-            appId: context.appId,
-            appName: context.appName,
-            isDesktop: context.isDesktop,
-            isStarting: false,
-            isStoppedResponding: false,
-            isCaptureBlocked: false,
-            hasFirstPicture: false,
-            audioRoute: .picture,
-            audioOn: .selfDevice,
-            hostSoundSupported: true,
-            sessionMode: mode,
-            isMoonlight: true,
-            switchableApps: context.switchableApps,
-            quickSettings: context.quickSettings,
-            liveReconfigureState: .idle,
-            liveReconfigureHelperNote: nil,
-            hostCapabilities: hostCapabilityGateProvider(context.hostId),
-            displayMetrics: displayMetricsProvider(),
-            clipboardSyncEnabled: wifi.store.clipboardSyncEnabled(for: context.hostId),
-            swapCommandControl: wifi.store.swapCommandControl(for: context.hostId)
-        )
-        playWindowOpenConnectionId = context.hostId
-        displayWake.setReceivingPicture(true)
-        onOpenPlayWindow?()
-        reconcileTelemetryTicker()
-    }
-
-    /// Closes an active Moonlight Play Window after cancelling the remote app (`/cancel`).
-    func closeMoonlightPlayWindow(hostId: String) {
-        guard activeMoonlightPlay?.hostId == hostId else { return }
-        activeMoonlightPlay = nil
-        liveSessionQuickSettings = nil
-        liveReconfigureState = .idle
-        liveReconfigureHelperNote = nil
-        closePlayWindowUI()
-    }
-
-    /// Stops any local media session for `id` and returns the screen delta to send
-    /// before forgetting the PC (including stopping a Cast picture Dish sent, D-91).
-    func stopDeltaForForget(connectionId id: String) -> ScreenWriteDelta? {
-        let state = snapshots[id]?.state
-        if activeMediaConnectionId == id {
-            stopMediaSession(closeSocket: false)
-            if playWindow.isOpen, playWindow.connectionId == id {
-                closePlayWindowUI()
-            }
-            updatePlayWindowAndMenuBar()
-        }
-        guard let state else { return nil }
-        let clearVideo = switch state.video {
-        case .selfDevice, .cast(_, _, .selfDevice): true
-        case .none, .other, .cast(_, _, .other): false
-        }
-        let clearAudio = state.audio.on == .selfDevice && state.audio.route == .device
-        guard clearVideo || clearAudio else { return nil }
-        return ScreenWriteDelta(video: clearVideo ? "none" : nil, audio: clearAudio ? "none" : nil)
-    }
-
-    /// Cleanly suspends active media sessions when the Mac goes to sleep.
-    func handleSystemSleep() {
-        stopMediaSession(closeSocket: false)
-        displayWake.release()
-        updatePlayWindowAndMenuBar()
-    }
-
-    /// Track Play window visibility & miniaturization for D-94 display-sleep hold.
-    func setPlayWindowVisibility(visible: Bool, miniaturized: Bool) {
-        displayWake.setWindowState(visible: visible, miniaturized: miniaturized)
-    }
-
-    /// Track Dish foreground activation so background sound-ended toasts surface once.
-    func setAppActive(_ active: Bool) {
-        isAppActive = active
-        if active, let toast = pendingSoundEndedToast {
-            let expired = pendingSoundEndedToastAt.map { Date().timeIntervalSince($0) >= 600 } ?? false
-            pendingSoundEndedToast = nil
-            pendingSoundEndedToastAt = nil
-            if !expired {
-                onSoundEndedToast?(toast)
-            }
-        }
-    }
-
-    /// Cancel any pending offline/connecting tile press (e.g. navigating away from Home).
-    func cancelPendingTilePress() {
-        guard let pending = pendingTilePress else { return }
-        pendingTilePress = nil
-        updatePendingTileState(connectionId: pending.connectionId, appId: nil)
-    }
-
-    /// Start or stop the 2 s Cast targets poll while a PC's `Show on` picker is open.
-    func setTargetsPolling(connectionId id: String?) {
-        guard targetsPollConnectionId != id else { return }
-        targetsPollTask?.cancel()
-        targetsPollTask = nil
-        targetsPollConnectionId = id
-        guard let id else { return }
-        targetsPollTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                if let reply = await wifi.fetchScreenTargets(for: id), let body = reply.response {
-                    var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
-                    snap.targets = body.targets
-                    snap.targetsSearching = body.searching
-                    snapshots[id] = snap
-                }
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-            }
-        }
-    }
-
-    /// True when quitting Dish requires flushing a `POST /api/screen` stop delta.
-    var hasActiveScreenToFlushOnQuit: Bool {
-        quitStopDelta() != nil
-    }
-
-    /// Quitting Dish stops any active picture or sound held by this Mac and awaits
-    /// the `POST /api/screen` write so Satellite learns before the process exits.
-    func flushStopForQuit() async {
-        let pending = quitStopDelta()
-        stopMediaSession(closeSocket: true)
-        displayWake.release()
-        nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
-        guard let pending else { return }
-        _ = await wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
-    }
-
-    /// Synchronous fallback for `willTerminate` when `flushStopForQuit()` did not run.
-    func stopAllForQuit() {
-        let pending = quitStopDelta()
-        stopMediaSession(closeSocket: true)
-        displayWake.release()
-        nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
-        guard let pending else { return }
-        Task { @MainActor [weak self] in
-            _ = await self?.wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
-        }
-    }
-
-    private func quitStopDelta() -> (connectionId: String, delta: ScreenWriteDelta)? {
-        guard let activeId = activeMediaConnectionId,
-              let activeState = snapshots[activeId]?.state else
-        {
-            return nil
-        }
-        let clearVideo = activeState.video == .selfDevice
-        let clearAudio = activeState.audio.on == .selfDevice && activeState.audio.route == .device
-        guard clearVideo || clearAudio else { return nil }
-        return (activeId, ScreenWriteDelta(video: clearVideo ? "none" : nil, audio: clearAudio ? "none" : nil))
-    }
-
     // MARK: - Internal convergence
 
     internal func sendWrite(connectionId id: String, delta: ScreenWriteDelta, openPlayWindowOnSelfVideo: Bool) async {
@@ -358,23 +169,33 @@ package extension ScreenCoordinator {
             return
         }
         if reply.httpStatus == 200, let state = reply.state {
-            let soundSupported = snapshots[id]?.access.hostSoundSupported ?? true
-            let requestedSound = delta.audio == "self" || delta.audio == "picture"
-            let silentSound = soundSupported && requestedSound && state.app != nil && state.audio.on == .none
-            await applyState(state, for: id)
-            updateCouldntPlaySound(for: id, failed: silentSound, videoHere: state.video == .selfDevice)
-            if openPlayWindowOnSelfVideo,
-               state.video == .selfDevice,
-               ScreenDecisions.offerMatchesViewer(state.stream, viewerTagHex: viewerTagHex)
-            {
-                playWindow.isOpen = true
-                playWindowOpenConnectionId = id
-                onOpenPlayWindow?()
-            }
-            updatePlayWindowAndMenuBar()
+            await handleWriteSuccess(state: state, for: id, delta: delta, openPlayWindowOnSelfVideo: openPlayWindowOnSelfVideo)
             return
         }
         handleWriteError(reply, for: id, delta: delta)
+    }
+
+    private func handleWriteSuccess(
+        state: ScreenStateResponse,
+        for id: String,
+        delta: ScreenWriteDelta,
+        openPlayWindowOnSelfVideo: Bool
+    ) async {
+        let soundSupported = snapshots[id]?.access.hostSoundSupported ?? true
+        let requestedSound = delta.audio == "self" || delta.audio == "picture"
+        let silentSound = soundSupported && requestedSound && state.app != nil && state.audio.on == .none
+        await applyState(state, for: id)
+        updateCouldntPlaySound(for: id, failed: silentSound, videoHere: state.video == .selfDevice)
+        if openPlayWindowOnSelfVideo,
+           state.video == .selfDevice,
+           ScreenDecisions.offerMatchesViewer(state.stream, viewerTagHex: viewerTagHex)
+        {
+            activePlaySession = .satellite(connectionId: id)
+            playWindow.isOpen = true
+            playWindowOpenConnectionId = id
+            onOpenPlayWindow?()
+        }
+        updatePlayWindowAndMenuBar()
     }
 
     private func updateCouldntPlaySound(for id: String, failed: Bool, videoHere: Bool) {
@@ -400,22 +221,11 @@ package extension ScreenCoordinator {
         case (404, "unknownApp"):
             recordLocalEnding(.couldntStart, for: id)
         case (404, "unknownTarget"):
-            if let targetId = delta.video, var snap = snapshots[id] {
-                snap.targets.removeAll { $0.id == targetId }
-                snapshots[id] = snap
-            }
+            handleUnknownCastTarget(targetId: delta.video, for: id)
         case (422, "nothingPlayable"):
-            if delta.audio == "self", delta.video == nil {
-                updateCouldntPlaySound(for: id, failed: true, videoHere: false)
-            } else {
-                recordLocalEnding(.couldntShowScreen, for: id)
-            }
+            handleNothingPlayable(for: id, delta: delta)
         case (403, _):
-            wifi.store.markScreenRevoked(for: id)
-            refreshRememberedGrants()
-            if let conn = wifi.connections[id] {
-                syncAccess(for: id, conn: conn)
-            }
+            handleScreenForbidden(for: id)
         default:
             if !reply.reachable {
                 recordLocalEnding(.connectionLost, for: id)
@@ -424,11 +234,50 @@ package extension ScreenCoordinator {
         updatePlayWindowAndMenuBar()
     }
 
+    private func handleNothingPlayable(for id: String, delta: ScreenWriteDelta) {
+        if delta.audio == "self", delta.video == nil {
+            updateCouldntPlaySound(for: id, failed: true, videoHere: false)
+        } else {
+            recordLocalEnding(.couldntShowScreen, for: id)
+        }
+    }
+
+    private func handleScreenForbidden(for id: String) {
+        wifi.store.markScreenRevoked(for: id)
+        refreshRememberedGrants()
+        if let conn = wifi.connections[id] {
+            syncAccess(for: id, conn: conn)
+        }
+    }
+
+    private func handleUnknownCastTarget(targetId: String?, for id: String) {
+        guard let targetId, var snap = snapshots[id] else { return }
+        let rawId = targetId.hasPrefix("cast:") ? String(targetId.dropFirst("cast:".count)) : targetId
+        let targetName = snap.targets.first { $0.id == targetId || $0.id == rawId }?.name ?? ""
+        snap.targets.removeAll { $0.id == targetId || $0.id == rawId }
+        snapshots[id] = snap
+        onCastTargetGone?(CastTargetGoneNotice(connectionId: id, targetId: targetId, targetName: targetName))
+        Task { @MainActor [weak self] in
+            await self?.refreshTargetsNow(for: id)
+        }
+    }
+
     internal func applyState(_ state: ScreenStateResponse, for id: String) async {
         if let lastEpoch = lastAppliedScreenEpoch[id], state.epoch < lastEpoch {
             return
         }
         lastAppliedScreenEpoch[id] = state.epoch
+        recordAppliedScreenSnapshot(state: state, for: id)
+        if triggerOrphanCleanupIfNeeded(state: state, for: id) {
+            updatePlayWindowAndMenuBar()
+            return
+        }
+        handleSoundEndingNotice(state: state, for: id)
+        await reconcileMediaSession(state: state, for: id)
+        updatePlayWindowAndMenuBar()
+    }
+
+    private func recordAppliedScreenSnapshot(state: ScreenStateResponse, for id: String) {
         var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
         snap.state = state
         if let conn = wifi.connections[id] {
@@ -443,24 +292,21 @@ package extension ScreenCoordinator {
         snapshots[id] = snap
         wifi.store.rememberScreenApps(state.apps, for: id)
         refreshRememberedGrants()
+    }
 
-        // Orphaned self-viewing cleanup (once per epoch, only when no write is in flight).
-        if writeInFlightCount[id, default: 0] == 0,
-           lastOrphanCleanupEpoch[id] != state.epoch,
-           ScreenDecisions.isOrphanedSelfViewing(state: state, heldViewerTagHex: viewerTagHex),
-           let cleanup = ScreenDecisions.orphanCleanupDelta(state: state)
+    private func triggerOrphanCleanupIfNeeded(state: ScreenStateResponse, for id: String) -> Bool {
+        guard writeInFlightCount[id, default: 0] == 0,
+              lastOrphanCleanupEpoch[id] != state.epoch,
+              ScreenDecisions.isOrphanedSelfViewing(state: state, heldViewerTagHex: viewerTagHex),
+              let cleanup = ScreenDecisions.orphanCleanupDelta(state: state) else
         {
-            lastOrphanCleanupEpoch[id] = state.epoch
-            Task { @MainActor [weak self] in
-                await self?.sendWrite(connectionId: id, delta: cleanup, openPlayWindowOnSelfVideo: false)
-            }
-            updatePlayWindowAndMenuBar()
-            return
+            return false
         }
-
-        handleSoundEndingNotice(state: state, for: id)
-        await reconcileMediaSession(state: state, for: id)
-        updatePlayWindowAndMenuBar()
+        lastOrphanCleanupEpoch[id] = state.epoch
+        Task { @MainActor [weak self] in
+            await self?.sendWrite(connectionId: id, delta: cleanup, openPlayWindowOnSelfVideo: false)
+        }
+        return true
     }
 
     private func handleSoundEndingNotice(state: ScreenStateResponse, for id: String) {
@@ -479,14 +325,19 @@ package extension ScreenCoordinator {
         }
     }
 
-    private func stopOtherPcIfNeeded(startingOn newId: String) async {
+    private func stopOtherPcAudioIfNeeded(startingOn newId: String) async {
         guard let otherId = activeMediaConnectionId, otherId != newId else { return }
         let otherState = snapshots[otherId]?.state
         let clearVideo = otherState?.video == .selfDevice
         let clearAudio = otherState?.audio.on == .selfDevice && otherState?.audio.route == .device
         stopMediaSession(closeSocket: false)
-        if clearVideo, playWindow.isOpen, playWindow.connectionId == otherId {
-            closePlayWindowUI()
+        if clearVideo {
+            if case .satellite(otherId) = activePlaySession {
+                activePlaySession = .none
+            }
+            if playWindow.isOpen, playWindow.connectionId == otherId {
+                closePlayWindowUI()
+            }
         }
         guard clearVideo || clearAudio else { return }
         let delta = ScreenWriteDelta(video: clearVideo ? "none" : nil, audio: clearAudio ? "none" : nil)

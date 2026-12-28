@@ -10,6 +10,10 @@ extension L10n {
         catalog.text("Add a Controller")
     }
 
+    var addABindingMenu: String {
+        catalog.text("Add a Binding")
+    }
+
     var manageConnectionsMenu: String {
         catalog.text("Manage Connections")
     }

@@ -5,10 +5,10 @@ import DishCore
 import DishEngine
 import SwiftUI
 
-/// Settings in canonical 9-section order (D-72):
-/// 1. This device · 2. Appearance · 3. Forwarded features · 4. Power and screen ·
-/// 5. Platform and input · 6. Updates and controller database · 7. Setup and help ·
-/// 8. Diagnostics and support · 9. About and Support Dish (Support Dish last).
+/// Settings in canonical 10-section order (D-72, D-103):
+/// 1. This device · 2. Appearance · 3. Streaming · 4. Forwarded features ·
+/// 5. Power and screen · 6. Platform and input · 7. Updates and controller database ·
+/// 8. Setup and help · 9. Diagnostics and support · 10. About and Support Dish (Support Dish last).
 struct SettingsPage: View {
 
     @Environment(AppModel.self) var model
@@ -47,7 +47,7 @@ struct SettingsPage: View {
         .onDisappear { model.pageDisappeared(.settings) }
     }
 
-    /// Sections 1–5 on the left, 6–9 on the right at wide widths.
+    /// Sections 1–5 on the left, 6–10 on the right at wide widths.
     private static let leftColumn = 5
 
     private func push(_ page: Page) {

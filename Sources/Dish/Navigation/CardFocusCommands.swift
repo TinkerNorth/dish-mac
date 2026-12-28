@@ -19,6 +19,7 @@ enum CardCommandKind: Hashable, Sendable {
     case bindElsewhere
     case tryAgain
     case unbind
+    case checkButtons
     // PC & binding-link actions
     case pair
     case pairAgain
@@ -42,6 +43,7 @@ enum CardCommandKind: Hashable, Sendable {
     case gameSettings
     case resetGameSettings
     case closeApp
+    case forceCloseApp
 }
 
 struct CardCommandItem: Equatable, Identifiable {
@@ -258,11 +260,11 @@ func playCardCommandGroups(_ spec: PlayCardCommandSpec, words: L10n = .app) -> [
     if spec.canSoundWithScreen {
         middle.append(CardCommandItem(kind: .soundWithScreen, title: words.soundWithTheScreenMenu))
     }
+    if spec.canStop {
+        middle.append(CardCommandItem(kind: .stopScreen, title: words.stopWord))
+    }
     if !middle.isEmpty {
         groups.append(CardCommandGroup(id: 1, items: middle))
-    }
-    if spec.canStop {
-        groups.append(CardCommandGroup(id: 2, items: [CardCommandItem(kind: .stopScreen, title: words.stopWord)]))
     }
     return groups
 }
@@ -271,17 +273,19 @@ func playCardCommandGroups(_ spec: PlayCardCommandSpec, words: L10n = .app) -> [
 struct LibraryAppCommandSpec: Equatable {
     let canResetSettings: Bool
     let canCloseApp: Bool
+    let canForceClose: Bool
 
-    init(canResetSettings: Bool = false, canCloseApp: Bool = false) {
+    init(canResetSettings: Bool = false, canCloseApp: Bool = false, canForceClose: Bool = false) {
         self.canResetSettings = canResetSettings
         self.canCloseApp = canCloseApp
+        self.canForceClose = canForceClose
     }
 }
 
 /// Builds the exact D-49 / D-61 / D-104 command groups for a library game/app tile.
 func libraryAppCommandGroups(_ spec: LibraryAppCommandSpec, words: L10n = .app) -> [CardCommandGroup] {
     var groups: [CardCommandGroup] = [
-        CardCommandGroup(id: 0, items: [CardCommandItem(kind: .playApp, title: words.playMenu)])
+        CardCommandGroup(id: 0, items: [CardCommandItem(kind: .open, title: words.playMenu)])
     ]
     var middle: [CardCommandItem] = [
         CardCommandItem(kind: .gameSettings, title: words.gameSettingsMenu)
@@ -290,8 +294,12 @@ func libraryAppCommandGroups(_ spec: LibraryAppCommandSpec, words: L10n = .app) 
         middle.append(CardCommandItem(kind: .resetGameSettings, title: words.resetToDefaultMenu))
     }
     groups.append(CardCommandGroup(id: 1, items: middle))
-    if spec.canCloseApp {
-        groups.append(CardCommandGroup(id: 2, items: [CardCommandItem(kind: .closeApp, title: words.closeAppMenu, destructive: true)]))
+    if spec.canForceClose {
+        let item = CardCommandItem(kind: .forceCloseApp, title: words.forceCloseMenu, destructive: true)
+        groups.append(CardCommandGroup(id: 2, items: [item]))
+    } else if spec.canCloseApp {
+        let item = CardCommandItem(kind: .closeApp, title: words.closeAppMenu, destructive: true)
+        groups.append(CardCommandGroup(id: 2, items: [item]))
     }
     return groups
 }

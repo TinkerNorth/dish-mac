@@ -13,19 +13,6 @@ import XCTest
 final class NavigationMachineTests: XCTestCase {
 
     private let root = NavigationState()
-    private var pushed: NavigationState {
-        NavigationState(destination: .settings, path: [.diagnostics, .inspector(slotId: "pad")])
-    }
-
-    private var guardedPage: NavigationState {
-        var state = pushed
-        state.leaveGuarded = true
-        return state
-    }
-
-    private func step(_ state: NavigationState, _ event: NavigationEvent) -> NavigationStep {
-        reduceNavigation(state, event)
-    }
 
     // MARK: - Unguarded
 
@@ -315,6 +302,22 @@ final class NavigationMachineTests: XCTestCase {
     }
 }
 
+private extension NavigationMachineTests {
+    var pushed: NavigationState {
+        NavigationState(destination: .settings, path: [.diagnostics, .inspector(slotId: "pad")])
+    }
+
+    var guardedPage: NavigationState {
+        var state = pushed
+        state.leaveGuarded = true
+        return state
+    }
+
+    func step(_ state: NavigationState, _ event: NavigationEvent) -> NavigationStep {
+        reduceNavigation(state, event)
+    }
+}
+
 final class D88NavigationRebindTests: XCTestCase {
 
     func testRebindConnectionIdKeepsPcDetailAndEditBindingPreselectionAlive() {
@@ -338,7 +341,7 @@ final class D88NavigationRebindTests: XCTestCase {
         )
     }
 
-    func testRebindSlotIdClearsEditBindingPreselection() {
+    func testRebindSlotIdPreservesEditBindingPreselection() {
         let initial = NavigationState(
             destination: .connections,
             path: [
@@ -351,7 +354,7 @@ final class D88NavigationRebindTests: XCTestCase {
             rebound.state.path,
             [
                 .pcDetail(connectionId: "mid:den"),
-                .editBinding(slotId: "hid:054c:0ce6", preselectedConnectionId: nil)
+                .editBinding(slotId: "hid:054c:0ce6", preselectedConnectionId: "mid:den")
             ]
         )
     }

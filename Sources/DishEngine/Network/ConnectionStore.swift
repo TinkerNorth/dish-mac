@@ -122,6 +122,7 @@ final class ConnectionStore {
     /// The pads' standing satellite bindings, beside the satellites they name.
     let bindingMemory: BindingMemoryStore
     private var rememberedCache: [RememberedWifi]?
+    var screenGrantsCache: [String: RememberedScreenGrant]?
     private let deviceIdKey = "deviceId"
     private let wifiListKey = "wifi_list"
     private let legacyMigrationSentinel = "wifi_legacy_migrated_v1"
@@ -321,7 +322,9 @@ final class ConnectionStore {
         }
         return false
     }
+}
 
+extension ConnectionStore {
     /// The box just gained a stable id. For every legacy row (no machineId)
     /// at the same address: carry its pairing key forward to the stable id
     /// (the stable row's own key wins if it already has one), then drop the
