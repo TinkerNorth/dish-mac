@@ -261,7 +261,7 @@ struct StreamBitrateGuideSection: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: DishSize.controlRadius, style: .continuous)
-                .strokeBorder(DishTheme.outlineSubtle, lineWidth: DishSize.hairline)
+                .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
         )
     }
 }

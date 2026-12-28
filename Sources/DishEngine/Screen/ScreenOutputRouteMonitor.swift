@@ -233,8 +233,7 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
     }
 
     private func handleDeviceAliveChangedOnQueue() {
-        guard state.watchedDevice != kAudioObjectUnknown else { return }
-        guard !Self.isDeviceAlive(state.watchedDevice) else { return }
+        guard state.watchedDevice != kAudioObjectUnknown, !Self.isDeviceAlive(state.watchedDevice) else { return }
         let wasDisplay = Self.isDisplayAudioOutput(state.watchedDevice)
         let hasNext = Self.currentDefaultOutputDevice() != kAudioObjectUnknown
         if Self.shouldStopOnDeviceAliveLost(wasDisplay: wasDisplay, hasNextDevice: hasNext) {

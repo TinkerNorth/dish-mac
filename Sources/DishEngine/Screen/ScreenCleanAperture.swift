@@ -26,8 +26,8 @@ package struct ScreenCleanAperture: Equatable, Sendable {
     }
 
     package static func compute(cleanRect: CGRect, codedWidth: Int, codedHeight: Int) -> ScreenCleanAperture {
-        guard codedWidth > 0, codedHeight > 0 else { return full(width: codedWidth, height: codedHeight) }
-        guard cleanRect.width > 0, cleanRect.height > 0,
+        guard codedWidth > 0, codedHeight > 0,
+              cleanRect.width > 0, cleanRect.height > 0,
               cleanRect.origin.x.isFinite, cleanRect.origin.y.isFinite,
               cleanRect.width.isFinite, cleanRect.height.isFinite else
         {

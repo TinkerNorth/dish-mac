@@ -194,7 +194,7 @@ private func formatLiveOpusLine(
         return words.audioStreamCaptureInactive
     }
     let ch = health.channels > 0 ? health.channels : max(2, facts.audioStream.channels)
-    let layout: String = switch ch {
+    let layout = switch ch {
     case 8: "7.1"
     case 6: "5.1"
     case 1: "1.0"

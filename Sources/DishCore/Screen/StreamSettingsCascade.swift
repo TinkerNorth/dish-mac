@@ -65,7 +65,7 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
             displayStrategy != nil,
             sessionMode != nil
         ]
-        return present.filter { $0 }.count
+        return present.filter(\.self).count
     }
 
     /// Converts a legacy flat `StreamQuickSettings` (pre-D-103) into sparse overrides,
