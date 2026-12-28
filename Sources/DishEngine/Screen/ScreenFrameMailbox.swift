@@ -16,6 +16,10 @@ package final class ScreenDecodedFrame: @unchecked Sendable {
     package let frameNumber: UInt32
     package let width: Int
     package let height: Int
+    package let uvOriginX: Float
+    package let uvOriginY: Float
+    package let uvSizeX: Float
+    package let uvSizeY: Float
     package let deliveredAtUs: UInt64
     package let isHdr10: Bool
     package let isChroma444: Bool
@@ -29,8 +33,19 @@ package final class ScreenDecodedFrame: @unchecked Sendable {
     ) {
         self.pixelBuffer = pixelBuffer
         self.frameNumber = frameNumber
-        width = CVPixelBufferGetWidth(pixelBuffer)
-        height = CVPixelBufferGetHeight(pixelBuffer)
+        let codedWidth = CVPixelBufferGetWidth(pixelBuffer)
+        let codedHeight = CVPixelBufferGetHeight(pixelBuffer)
+        let aperture = ScreenCleanAperture.compute(
+            cleanRect: CVImageBufferGetCleanRect(pixelBuffer),
+            codedWidth: codedWidth,
+            codedHeight: codedHeight
+        )
+        width = aperture.visibleWidth
+        height = aperture.visibleHeight
+        uvOriginX = aperture.uvOriginX
+        uvOriginY = aperture.uvOriginY
+        uvSizeX = aperture.uvSizeX
+        uvSizeY = aperture.uvSizeY
         self.deliveredAtUs = deliveredAtUs
         let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
         let format10Bit = format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange

@@ -30,9 +30,10 @@ final class PlayWindowMappersTests: XCTestCase {
         XCTAssertEqual(windowed.resumeTitle, "Resume")
         XCTAssertEqual(windowed.leaveStreamTitle, "Leave stream")
         XCTAssertEqual(windowed.telemetryTitle, "Telemetry")
-        XCTAssertEqual(windowed.soundAction.title, "Sound with the screen")
-        XCTAssertEqual(windowed.soundAction.intent, .soundWithScreen)
+        XCTAssertEqual(windowed.soundAction.title, "Audio stream")
+        XCTAssertEqual(windowed.soundAction.intent, .audioStream)
         XCTAssertTrue(windowed.soundAction.isEnabled)
+        XCTAssertEqual(windowed.audioStream.routeChoice, .off)
         XCTAssertEqual(windowed.fullScreenTitle, "Full screen")
         XCTAssertEqual(windowed.closeAppTitle, "Close app")
         XCTAssertEqual(windowed.closeConfirm?.confirm, "Close app")
@@ -59,9 +60,10 @@ final class PlayWindowMappersTests: XCTestCase {
         let state = playWindowState(facts: facts, isFullScreen: false)
         XCTAssertEqual(state.windowTitle, "Desktop · Den")
         XCTAssertNil(state.banner, "D-96: zero persistent banner/chrome at rest over clean live video")
-        XCTAssertEqual(state.soundAction.title, "Mute")
-        XCTAssertEqual(state.soundAction.intent, .mute)
+        XCTAssertEqual(state.soundAction.title, "Audio stream")
+        XCTAssertEqual(state.soundAction.intent, .audioStream)
         XCTAssertTrue(state.soundAction.isEnabled)
+        XCTAssertEqual(state.audioStream.routeChoice, .withScreen)
         XCTAssertFalse(state.canCloseApp)
         XCTAssertNil(state.closeConfirm)
         XCTAssertFalse(state.canForceClose)
@@ -81,26 +83,28 @@ final class PlayWindowMappersTests: XCTestCase {
             hostSoundSupported: false
         )
         let unsupportedState = playWindowState(facts: unsupported, isFullScreen: false)
-        XCTAssertEqual(unsupportedState.soundAction.title, "Sound not supported")
-        XCTAssertEqual(unsupportedState.soundAction.intent, .unsupported)
-        XCTAssertFalse(unsupportedState.soundAction.isEnabled)
+        XCTAssertEqual(unsupportedState.soundAction.title, "Audio stream")
+        XCTAssertEqual(unsupportedState.soundAction.intent, .audioStream)
+        XCTAssertTrue(unsupportedState.soundAction.isEnabled)
+        XCTAssertFalse(unsupportedState.audioStream.hostSupportsSound)
 
-        let otherSound = PlayWindowFacts(
+        let moonlightMuted = PlayWindowFacts(
             isOpen: true,
-            connectionId: "mid:den",
+            connectionId: "moonlight:den",
             pcName: "Den",
             appId: "desktop",
             appName: "Desktop",
             isDesktop: true,
             hasFirstPicture: true,
-            audioRoute: .device,
-            audioOn: .other,
-            hostSoundSupported: true
+            audioRoute: .picture,
+            audioOn: .selfDevice,
+            hostSoundSupported: true,
+            isMoonlight: true
         )
-        let otherState = playWindowState(facts: otherSound, isFullScreen: false)
-        XCTAssertEqual(otherState.soundAction.title, "Sound here")
-        XCTAssertEqual(otherState.soundAction.intent, .soundHere)
-        XCTAssertTrue(otherState.soundAction.isEnabled)
+        let moonlightState = playWindowState(facts: moonlightMuted, isFullScreen: false)
+        XCTAssertEqual(moonlightState.soundAction.title, "Mute")
+        XCTAssertEqual(moonlightState.soundAction.intent, .mute)
+        XCTAssertTrue(moonlightState.soundAction.isEnabled)
     }
 
     func testPlayMenuRoutesToFocusedCardWhenPlayWindowIsNotKeyAndExposesD96Items() {

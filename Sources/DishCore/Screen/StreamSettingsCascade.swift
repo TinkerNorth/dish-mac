@@ -17,6 +17,7 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
     public var codec: StreamCodecPreference?
     public var color: StreamColorPreference?
     public var soundFormat: StreamSoundFormatPreference?
+    public var soundStrategy: StreamSoundStrategyPreference?
     public var displayStrategy: StreamDisplayStrategyPreference?
     public var sessionMode: StreamSessionModePreference?
 
@@ -29,6 +30,7 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
         codec: StreamCodecPreference? = nil,
         color: StreamColorPreference? = nil,
         soundFormat: StreamSoundFormatPreference? = nil,
+        soundStrategy: StreamSoundStrategyPreference? = nil,
         displayStrategy: StreamDisplayStrategyPreference? = nil,
         sessionMode: StreamSessionModePreference? = nil
     ) {
@@ -40,6 +42,7 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
         self.codec = codec
         self.color = color
         self.soundFormat = soundFormat
+        self.soundStrategy = soundStrategy
         self.displayStrategy = displayStrategy
         self.sessionMode = sessionMode
     }
@@ -49,38 +52,20 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
     }
 
     public var customizedCount: Int {
-        var count = 0
-        if resolution != nil {
-            count += 1
-        }
-        if refresh != nil {
-            count += 1
-        }
-        if maxBitrateKbps != nil {
-            count += 1
-        }
-        if hdr != nil {
-            count += 1
-        }
-        if pacingMode != nil {
-            count += 1
-        }
-        if codec != nil {
-            count += 1
-        }
-        if color != nil {
-            count += 1
-        }
-        if soundFormat != nil {
-            count += 1
-        }
-        if displayStrategy != nil {
-            count += 1
-        }
-        if sessionMode != nil {
-            count += 1
-        }
-        return count
+        let present: [Bool] = [
+            resolution != nil,
+            refresh != nil,
+            maxBitrateKbps != nil,
+            hdr != nil,
+            pacingMode != nil,
+            codec != nil,
+            color != nil,
+            soundFormat != nil,
+            soundStrategy != nil,
+            displayStrategy != nil,
+            sessionMode != nil
+        ]
+        return present.filter(\.self).count
     }
 
     /// Converts a legacy flat `StreamQuickSettings` (pre-D-103) into sparse overrides,
@@ -95,6 +80,7 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
             codec: legacy.codec == .auto ? nil : legacy.codec,
             color: legacy.color == .yuv420 ? nil : legacy.color,
             soundFormat: legacy.soundFormat == .auto ? nil : legacy.soundFormat,
+            soundStrategy: legacy.soundStrategy == .auto ? nil : legacy.soundStrategy,
             displayStrategy: legacy.displayStrategy == .auto ? nil : legacy.displayStrategy,
             sessionMode: legacy.sessionMode == .auto ? nil : legacy.sessionMode
         )
@@ -111,6 +97,7 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
             codec: target.codec == parent.codec ? nil : target.codec,
             color: target.color == parent.color ? nil : target.color,
             soundFormat: target.soundFormat == parent.soundFormat ? nil : target.soundFormat,
+            soundStrategy: target.soundStrategy == parent.soundStrategy ? nil : target.soundStrategy,
             displayStrategy: target.displayStrategy == parent.displayStrategy ? nil : target.displayStrategy,
             sessionMode: target.sessionMode == parent.sessionMode ? nil : target.sessionMode
         )
@@ -127,6 +114,7 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
             codec: codec ?? parent.codec,
             color: color ?? parent.color,
             soundFormat: soundFormat ?? parent.soundFormat,
+            soundStrategy: soundStrategy ?? parent.soundStrategy,
             displayStrategy: displayStrategy ?? parent.displayStrategy,
             sessionMode: sessionMode ?? parent.sessionMode
         )

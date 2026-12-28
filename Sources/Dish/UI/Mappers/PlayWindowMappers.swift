@@ -24,6 +24,7 @@ struct PlayTopBarSoundBadge: Equatable {
 
 /// Sound control intent inside the D-96 on-demand command overlay.
 enum PlayOverlaySoundIntent: Equatable {
+    case audioStream
     case mute
     case unmute
     case soundWithScreen
@@ -91,6 +92,7 @@ struct PlayWindowState: Equatable {
     let clipboardSyncEnabled: Bool
     var quickSettingsTitle = ""
     let quickSettings: StreamQuickSettingsVisual
+    let audioStream: PlayAudioStreamVisual
     var savedForGameToast = ""
     var savedForPcToast = ""
     let switchApps: [PlaySwitchAppItem]
@@ -165,6 +167,7 @@ private func assemblePlayWindowState(
         pointerLockedHint: dynamic.pointerLocked ? words.pointerCapturedHint : nil,
         clipboardSyncEnabled: facts.clipboardSyncEnabled,
         quickSettings: livePlayQuickSettingsVisual(facts, words: words),
+        audioStream: playAudioStreamVisual(facts: facts, words: words),
         switchApps: buildSwitchAppItems(facts, words: words),
         isMoonlight: facts.isMoonlight,
         congestionHint: congested ? words.congestionDetectedHint : nil,
@@ -205,6 +208,9 @@ private func playTopBarSoundBadge(_ facts: PlayWindowFacts, words: L10n) -> Play
     guard facts.hostSoundSupported else { return nil }
     if facts.audioRoute == .off {
         return PlayTopBarSoundBadge(text: words.soundOff, symbolName: "speaker.slash.fill")
+    }
+    if facts.audioStream.locallyMuted {
+        return PlayTopBarSoundBadge(text: words.audioStreamMutedLocally, symbolName: "speaker.slash.fill")
     }
     if facts.audioOn != .selfDevice, facts.audioOn != .none {
         return PlayTopBarSoundBadge(text: words.soundElsewhere, symbolName: "speaker.wave.2")
@@ -257,6 +263,21 @@ private func playWindowBannerDecision(_ facts: PlayWindowFacts) -> PlayPillStatu
 }
 
 private func playOverlaySoundAction(_ facts: PlayWindowFacts, words: L10n) -> PlayOverlaySoundAction {
+    if !facts.isMoonlight {
+        let isSilent = !facts.hostSoundSupported || facts.audioRoute == .off || facts.audioStream.locallyMuted
+        let symbol = isSilent ? "speaker.slash.fill" : (facts.audioOn == .selfDevice ? "speaker.wave.2.fill" : "speaker.wave.2")
+        return PlayOverlaySoundAction(
+            title: words.audioStreamAction,
+            symbolName: symbol,
+            isEnabled: true,
+            accessibilityHint: words.audioStreamAction,
+            intent: .audioStream
+        )
+    }
+    return playMoonlightSoundAction(facts, words: words)
+}
+
+private func playMoonlightSoundAction(_ facts: PlayWindowFacts, words: L10n) -> PlayOverlaySoundAction {
     if !facts.hostSoundSupported {
         return PlayOverlaySoundAction(
             title: words.soundNotSupported,

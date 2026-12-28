@@ -286,6 +286,7 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
     public var channelLayout: String?
     public var sampleRate: Int
     public var frameUs: Int
+    public var bitrateKbps: Int?
     public var soundStrategy: ScreenSoundStrategy?
 
     public init(
@@ -294,6 +295,7 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
         channelLayout: String? = nil,
         sampleRate: Int = ScreenMediaConstants.audioSampleRate,
         frameUs: Int = ScreenMediaConstants.audioFrameUs,
+        bitrateKbps: Int? = nil,
         soundStrategy: ScreenSoundStrategy? = nil
     ) {
         self.codec = codec
@@ -301,10 +303,13 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
         self.channelLayout = channelLayout
         self.sampleRate = sampleRate
         self.frameUs = frameUs
+        self.bitrateKbps = bitrateKbps
         self.soundStrategy = soundStrategy
     }
 
-    private enum CodingKeys: String, CodingKey { case codec, channels, channelLayout, sampleRate, frameUs, soundStrategy }
+    private enum CodingKeys: String, CodingKey {
+        case codec, channels, channelLayout, sampleRate, frameUs, bitrateKbps, soundStrategy
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -313,6 +318,7 @@ public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
         channelLayout = try container.decodeIfPresent(String.self, forKey: .channelLayout)
         sampleRate = try container.decodeIfPresent(Int.self, forKey: .sampleRate) ?? ScreenMediaConstants.audioSampleRate
         frameUs = try container.decodeIfPresent(Int.self, forKey: .frameUs) ?? ScreenMediaConstants.audioFrameUs
+        bitrateKbps = try container.decodeIfPresent(Int.self, forKey: .bitrateKbps)
         soundStrategy = try container.decodeIfPresent(ScreenSoundStrategy.self, forKey: .soundStrategy)
     }
 }

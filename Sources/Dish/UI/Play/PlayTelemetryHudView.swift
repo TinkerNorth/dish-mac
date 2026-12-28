@@ -32,7 +32,7 @@ struct PlayTelemetryHudLeaf: View {
                 ForEach(Array(hud.lines.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .dishFont(.monoDetail, tabular: true)
-                        .foregroundColor(DishTheme.onSurface)
+                        .foregroundColor(DishTheme.artOnScrim)
                         .lineLimit(1)
                 }
             }
@@ -44,7 +44,7 @@ struct PlayTelemetryHudLeaf: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
-                    .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
+                    .strokeBorder(DishTheme.telemetryHudBorder, lineWidth: DishSize.hairline)
             )
             .padding(.leading, DishSize.playPillTopInset)
             .padding(

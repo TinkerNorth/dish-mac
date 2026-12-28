@@ -13,10 +13,14 @@ import Foundation
 import Metal
 import QuartzCore
 
-/// Uniforms passed to the aspect-fit vertex shader (`scaleX`, `scaleY`).
+/// Uniforms passed to the aspect-fit vertex shader (`scaleX/Y` and clean-aperture UV sub-rect).
 struct PictureQuadUniforms {
     var scaleX: Float
     var scaleY: Float
+    var uvOriginX: Float = 0
+    var uvOriginY: Float = 0
+    var uvSizeX: Float = 1
+    var uvSizeY: Float = 1
 }
 
 /// Uniforms passed to the hardware cursor quad shader in NDC.
@@ -239,7 +243,11 @@ struct PictureRenderCore {
             videoWidth: frame.width,
             videoHeight: frame.height,
             drawableWidth: Int(drawableSize.width),
-            drawableHeight: Int(drawableSize.height)
+            drawableHeight: Int(drawableSize.height),
+            uvOriginX: frame.uvOriginX,
+            uvOriginY: frame.uvOriginY,
+            uvSizeX: frame.uvSizeX,
+            uvSizeY: frame.uvSizeY
         )
         encoder.setRenderPipelineState(pipelineState(for: mode))
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<PictureQuadUniforms>.stride, index: 0)
@@ -395,16 +403,41 @@ extension PictureRenderCore {
         videoWidth: Int,
         videoHeight: Int,
         drawableWidth: Int,
-        drawableHeight: Int
+        drawableHeight: Int,
+        uvOriginX: Float = 0,
+        uvOriginY: Float = 0,
+        uvSizeX: Float = 1,
+        uvSizeY: Float = 1
     ) -> PictureQuadUniforms {
         guard videoWidth > 0, videoHeight > 0, drawableWidth > 0, drawableHeight > 0 else {
-            return PictureQuadUniforms(scaleX: 1, scaleY: 1)
+            return PictureQuadUniforms(
+                scaleX: 1,
+                scaleY: 1,
+                uvOriginX: uvOriginX,
+                uvOriginY: uvOriginY,
+                uvSizeX: uvSizeX,
+                uvSizeY: uvSizeY
+            )
         }
         let videoAspect = Float(videoWidth) / Float(videoHeight)
         let viewAspect = Float(drawableWidth) / Float(drawableHeight)
         if videoAspect > viewAspect {
-            return PictureQuadUniforms(scaleX: 1, scaleY: viewAspect / videoAspect)
+            return PictureQuadUniforms(
+                scaleX: 1,
+                scaleY: viewAspect / videoAspect,
+                uvOriginX: uvOriginX,
+                uvOriginY: uvOriginY,
+                uvSizeX: uvSizeX,
+                uvSizeY: uvSizeY
+            )
         }
-        return PictureQuadUniforms(scaleX: videoAspect / viewAspect, scaleY: 1)
+        return PictureQuadUniforms(
+            scaleX: videoAspect / viewAspect,
+            scaleY: 1,
+            uvOriginX: uvOriginX,
+            uvOriginY: uvOriginY,
+            uvSizeX: uvSizeX,
+            uvSizeY: uvSizeY
+        )
     }
 }

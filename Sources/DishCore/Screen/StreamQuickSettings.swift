@@ -88,6 +88,32 @@ public enum StreamSoundFormatPreference: Int, Codable, Equatable, Hashable, Send
     case surround71 = 8
 }
 
+/// Satellite PC sound capture strategy preference (`Auto`, `Virtual sound`, `Shared speakers`).
+public enum StreamSoundStrategyPreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case auto
+    case virtualSink = "virtual_sink"
+    case loopbackShared = "loopback_shared"
+}
+
+/// Estimated Satellite adaptive Auto bitrate window for a resolved video mode.
+public struct SatelliteAutoBitrateRange: Equatable, Sendable {
+    public var floorMbps: Int
+    public var startMbps: Int
+    public var ceilingMbps: Int
+    public var width: Int
+    public var height: Int
+    public var fps: Int
+
+    public init(floorMbps: Int = 2, startMbps: Int, ceilingMbps: Int, width: Int, height: Int, fps: Int) {
+        self.floorMbps = floorMbps
+        self.startMbps = startMbps
+        self.ceilingMbps = ceilingMbps
+        self.width = width
+        self.height = height
+        self.fps = fps
+    }
+}
+
 /// D-103 session-level display strategy request (`Auto`, `Virtual display`, `Physical monitor`).
 public enum StreamDisplayStrategyPreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case auto
@@ -132,6 +158,7 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
     public var codec: StreamCodecPreference
     public var color: StreamColorPreference
     public var soundFormat: StreamSoundFormatPreference
+    public var soundStrategy: StreamSoundStrategyPreference
     public var displayStrategy: StreamDisplayStrategyPreference
     public var sessionMode: StreamSessionModePreference
 
@@ -147,6 +174,7 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
         codec: StreamCodecPreference = .auto,
         color: StreamColorPreference = .yuv420,
         soundFormat: StreamSoundFormatPreference = .auto,
+        soundStrategy: StreamSoundStrategyPreference = .auto,
         displayStrategy: StreamDisplayStrategyPreference = .auto,
         sessionMode: StreamSessionModePreference = .auto
     ) {
@@ -158,13 +186,14 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
         self.codec = codec
         self.color = color
         self.soundFormat = soundFormat
+        self.soundStrategy = soundStrategy
         self.displayStrategy = displayStrategy
         self.sessionMode = sessionMode
     }
 
     private enum CodingKeys: String, CodingKey {
         case resolution, refresh, maxBitrateKbps, hdr, pacingMode, codec
-        case color, soundFormat, displayStrategy, sessionMode
+        case color, soundFormat, soundStrategy, displayStrategy, sessionMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -178,6 +207,7 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
         codec = (try? container.decodeIfPresent(StreamCodecPreference.self, forKey: .codec)) ?? .auto
         color = (try? container.decodeIfPresent(StreamColorPreference.self, forKey: .color)) ?? .yuv420
         soundFormat = (try? container.decodeIfPresent(StreamSoundFormatPreference.self, forKey: .soundFormat)) ?? .auto
+        soundStrategy = (try? container.decodeIfPresent(StreamSoundStrategyPreference.self, forKey: .soundStrategy)) ?? .auto
         displayStrategy = (try? container.decodeIfPresent(StreamDisplayStrategyPreference.self, forKey: .displayStrategy)) ?? .auto
         sessionMode = (try? container.decodeIfPresent(StreamSessionModePreference.self, forKey: .sessionMode)) ?? .auto
     }
@@ -191,6 +221,7 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
             && codec == .auto
             && color == .yuv420
             && soundFormat == .auto
+            && soundStrategy == .auto
             && displayStrategy == .auto
             && sessionMode == .auto
     }
@@ -210,9 +241,42 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
             codec: codec.rawValue,
             chroma: color.rawValue,
             audioChannels: soundFormat.rawValue,
+            soundStrategy: soundStrategy.rawValue,
             pacingMode: pacingMode.rawValue,
             displayStrategy: displayStrategy.rawValue,
             sessionMode: sessionMode.rawValue
+        )
+    }
+
+    /// Mirrors Satellite's adaptive rate-control starting rate and 2..150 Mbps ceiling.
+    public static func estimateSatelliteAutoBitrateRange(
+        width: Int,
+        height: Int,
+        fps: Int,
+        codec: StreamCodecPreference,
+        av1Supported: Bool,
+        hevcSupported: Bool
+    ) -> SatelliteAutoBitrateRange {
+        let safeW = max(320, width)
+        let safeH = max(240, height)
+        let safeFps = min(max(fps, 24), 480)
+        let bpp: Double = switch codec {
+        case .av1: 0.09
+        case .hevc: 0.11
+        case .h264: 0.16
+        case .pyrowave: 0.24
+        case .auto: av1Supported ? 0.09 : (hevcSupported ? 0.11 : 0.16)
+        }
+        let rawStart = (Double(safeW) * Double(safeH) * Double(safeFps) * bpp) / 1_000_000.0
+        let startMbps = min(max(Int(rawStart.rounded()), 2), 150)
+        let ceilingMbps = min(max(startMbps * 3, startMbps), 150)
+        return SatelliteAutoBitrateRange(
+            floorMbps: 2,
+            startMbps: startMbps,
+            ceilingMbps: ceilingMbps,
+            width: safeW,
+            height: safeH,
+            fps: safeFps
         )
     }
 
@@ -231,8 +295,9 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
             || previous.hdr != next.hdr
             || previous.displayStrategy != next.displayStrategy
             || previous.sessionMode != next.sessionMode
-        let bitrateChanged = previous.maxBitrateKbps != next.maxBitrateKbps
-        let pacingChanged = previous.pacingMode != next.pacingMode
+        let fastPath1Changed = previous.maxBitrateKbps != next.maxBitrateKbps
+            || previous.pacingMode != next.pacingMode
+            || previous.soundStrategy != next.soundStrategy
 
         if isMoonlight {
             let moonlightNeedsReconnect = fastPath3Changed
@@ -240,11 +305,12 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
                 || previous.refresh != next.refresh
                 || previous.hdr != next.hdr
                 || previous.displayStrategy != next.displayStrategy
-                || bitrateChanged
+                || previous.maxBitrateKbps != next.maxBitrateKbps
             if moonlightNeedsReconnect {
                 return .fastPath3Reconnect
             }
-            return (pacingChanged || previous.sessionMode != next.sessionMode) ? .fastPath1Atomic : .none
+            let localOnly = previous.pacingMode != next.pacingMode || previous.sessionMode != next.sessionMode
+            return localOnly ? .fastPath1Atomic : .none
         }
 
         if fastPath3Changed {
@@ -253,7 +319,7 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
         if fastPath2Changed {
             return .fastPath2InPlace
         }
-        return (bitrateChanged || pacingChanged) ? .fastPath1Atomic : .none
+        return fastPath1Changed ? .fastPath1Atomic : .none
     }
 
     public static func clampedBitrateKbps(_ kbps: Int) -> Int {
@@ -273,6 +339,7 @@ public struct StreamQuickSettingsWire: Encodable, Equatable, Hashable, Sendable 
     public var codec: String
     public var chroma: String
     public var audioChannels: Int
+    public var soundStrategy: String
     public var pacingMode: String
     public var displayStrategy: String
     public var sessionMode: String
@@ -286,6 +353,7 @@ public struct StreamQuickSettingsWire: Encodable, Equatable, Hashable, Sendable 
         codec: String = "auto",
         chroma: String = "420",
         audioChannels: Int = 0,
+        soundStrategy: String = "auto",
         pacingMode: String = ScreenFramePacingMode.balanced.rawValue,
         displayStrategy: String = "auto",
         sessionMode: String = "auto"
@@ -298,6 +366,7 @@ public struct StreamQuickSettingsWire: Encodable, Equatable, Hashable, Sendable 
         self.codec = codec
         self.chroma = chroma
         self.audioChannels = audioChannels
+        self.soundStrategy = soundStrategy
         self.pacingMode = pacingMode
         self.displayStrategy = displayStrategy
         self.sessionMode = sessionMode

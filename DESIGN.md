@@ -65,7 +65,8 @@ Fills derived from the palette, named so no view multiplies an alpha itself:
 | `DishTheme.playOverlayScrim` | `#060818` @ 72 % | `#060818` @ 72 % | Soft edge gradient scrim behind the on-demand Play command overlay (D-96) |
 | `DishTheme.artScrim` | `#060818` @ 80 % | `#060818` @ 80 % | Artwork legibility scrim over box art and hero banners (`DishColor.artScrim`, D-104) |
 | `DishTheme.artOnScrim` | `#E6ECFF` | `#E6ECFF` | Invariant light ink drawn over `artScrim` in dark and light themes (`DishColor.artOnScrim`, D-104) |
-| `DishTheme.telemetryHudFill` | `#060818` @ 74 % | `#060818` @ 74 % | Opt-in live Play telemetry HUD dark capsule surface (D-96) |
+| `DishTheme.telemetryHudFill` | `#060818` @ 92 % | `#060818` @ 92 % | Opt-in live Play telemetry HUD high-contrast dark capsule surface (D-96) |
+| `DishTheme.telemetryHudBorder` | `#6C7799` | `#6C7799` | Invariant border around the live Play telemetry HUD dark capsule (D-96) |
 
 The one hue beyond the accent, kept for donations (`pulse`):
 

@@ -126,4 +126,34 @@ final class PictureMetalConfigTests: XCTestCase {
         XCTAssertNil(layer.edrMetadata)
         XCTAssertEqual(layer.colorspace?.name, CGColorSpace.itur_709)
     }
+
+    func testCleanApertureComputationCropsMacroblockPaddingAccurately() {
+        let padded4k = ScreenCleanAperture.compute(
+            cleanRect: CGRect(x: 0, y: 0, width: 3840, height: 2160),
+            codedWidth: 3840,
+            codedHeight: 2176
+        )
+        XCTAssertEqual(padded4k.visibleWidth, 3840)
+        XCTAssertEqual(padded4k.visibleHeight, 2160)
+        XCTAssertEqual(padded4k.uvOriginX, 0, accuracy: 0.0001)
+        XCTAssertEqual(padded4k.uvOriginY, 0, accuracy: 0.0001)
+        XCTAssertEqual(padded4k.uvSizeX, 1, accuracy: 0.0001)
+        XCTAssertEqual(padded4k.uvSizeY, Float(2160.0 / 2176.0), accuracy: 0.0001)
+
+        let offset = ScreenCleanAperture.compute(
+            cleanRect: CGRect(x: 16, y: 8, width: 1920, height: 1080),
+            codedWidth: 1952,
+            codedHeight: 1096
+        )
+        XCTAssertEqual(offset.visibleWidth, 1920)
+        XCTAssertEqual(offset.visibleHeight, 1080)
+        XCTAssertEqual(offset.uvOriginX, Float(16.0 / 1952.0), accuracy: 0.0001)
+        XCTAssertEqual(offset.uvOriginY, Float(8.0 / 1096.0), accuracy: 0.0001)
+
+        let invalid = ScreenCleanAperture.compute(cleanRect: .zero, codedWidth: 1920, codedHeight: 1080)
+        XCTAssertEqual(invalid.visibleWidth, 1920)
+        XCTAssertEqual(invalid.visibleHeight, 1080)
+        XCTAssertEqual(invalid.uvSizeX, 1, accuracy: 0.0001)
+        XCTAssertEqual(invalid.uvSizeY, 1, accuracy: 0.0001)
+    }
 }

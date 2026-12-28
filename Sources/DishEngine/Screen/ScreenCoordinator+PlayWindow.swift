@@ -4,6 +4,38 @@
 import DishCore
 import Foundation
 
+/// Satellite live audio stream state surfaced inside the Play Command Overlay Audio stream popover.
+package struct PlayAudioStreamFacts: Equatable, Sendable {
+    package var receivingSound: Bool
+    package var locallyMuted: Bool
+    package var channels: Int
+    package var bitrateKbps: Int?
+    package var activeStrategy: ScreenSoundStrategy?
+    package var strategyLockedByHost: Bool
+    package var hostPeriodMs: Double?
+    package var castTargetName: String?
+
+    package init(
+        receivingSound: Bool = false,
+        locallyMuted: Bool = false,
+        channels: Int = ScreenMediaConstants.audioChannels,
+        bitrateKbps: Int? = nil,
+        activeStrategy: ScreenSoundStrategy? = nil,
+        strategyLockedByHost: Bool = false,
+        hostPeriodMs: Double? = nil,
+        castTargetName: String? = nil
+    ) {
+        self.receivingSound = receivingSound
+        self.locallyMuted = locallyMuted
+        self.channels = channels
+        self.bitrateKbps = bitrateKbps
+        self.activeStrategy = activeStrategy
+        self.strategyLockedByHost = strategyLockedByHost
+        self.hostPeriodMs = hostPeriodMs
+        self.castTargetName = castTargetName
+    }
+}
+
 /// Play window structural projection, isolated 2 Hz telemetry refresh,
 /// congestion edge sync, and Now Playing coordination.
 extension ScreenCoordinator {
@@ -128,17 +160,12 @@ extension ScreenCoordinator {
     ) -> PlayWindowFacts {
         let currentApp = activeState?.app
         let appRecord = currentApp.flatMap { cur in activeState?.apps.first(where: { $0.id == cur.id }) }
-        let closingName: String? = activeSnap?.closingAppId.flatMap { cid in
-            activeState?.apps.first(where: { $0.id == cid })?.name
-        }
+        let closingName = activeSnap?.closingAppId.flatMap { cid in activeState?.apps.first(where: { $0.id == cid })?.name }
         let isDesktop = (appRecord?.kind ?? .desktop) == .desktop
-        let defaultMode: ScreenSessionMode = activeState?.sessionMode ?? (isDesktop ? .desktop : .game)
-        let effectiveMode = activeId.flatMap { sessionModeOverrides[$0] } ?? defaultMode
-        let resolvedQuick = activeId.map { resolvedStreamSettings(connectionId: $0, appId: currentApp?.id) } ?? StreamQuickSettings()
-        let activeQuick = liveSessionQuickSettings ?? resolvedQuick
-        let capabilities = activeId.map { hostCapabilityGateProvider($0) } ?? .unrestricted
-        let clipSync = activeId.map { wifi.store.clipboardSyncEnabled(for: $0) } ?? false
-        let swapCmd = activeId.map { wifi.store.swapCommandControl(for: $0) } ?? false
+        let effectiveMode = activeId.flatMap { sessionModeOverrides[$0] } ?? activeState?.sessionMode ?? (isDesktop ? .desktop : .game)
+        let activeQuick = liveSessionQuickSettings
+            ?? activeId.map { resolvedStreamSettings(connectionId: $0, appId: currentApp?.id) }
+            ?? StreamQuickSettings()
         return PlayWindowFacts(
             isOpen: playWindow.isOpen && holdingVideoHere,
             connectionId: holdingVideoHere ? activeId : nil,
@@ -165,10 +192,41 @@ extension ScreenCoordinator {
             quickSettings: activeQuick,
             liveReconfigureState: liveReconfigureState,
             liveReconfigureHelperNote: liveReconfigureHelperNote,
-            hostCapabilities: capabilities,
+            hostCapabilities: activeId.map { hostCapabilityGateProvider($0) } ?? .unrestricted,
             displayMetrics: displayMetricsProvider(),
-            clipboardSyncEnabled: clipSync,
-            swapCommandControl: swapCmd
+            clipboardSyncEnabled: activeId.map { wifi.store.clipboardSyncEnabled(for: $0) } ?? false,
+            swapCommandControl: activeId.map { wifi.store.swapCommandControl(for: $0) } ?? false,
+            audioStream: buildAudioStreamFacts(activeSnap: activeSnap, activeState: activeState, telemetry: telemetry)
+        )
+    }
+
+    private func buildAudioStreamFacts(
+        activeSnap: PcScreenSnapshot?,
+        activeState: ScreenStateResponse?,
+        telemetry: ScreenMediaTelemetry
+    ) -> PlayAudioStreamFacts {
+        let stream = activeState?.stream
+        let pipeline = activeSnap?.access.hostPipeline
+        let receiving = activeState?.audio.on == .selfDevice && stream?.audio != nil
+        let configured = pipeline?.soundStrategyConfigured
+        let lockedByHost = configured != nil && configured != .auto
+        let activeStrategy = stream?.audio?.soundStrategy
+            ?? stream?.telemetry?.soundStrategyActive
+            ?? pipeline?.soundStrategyActive
+        let castName: String? = if case let .cast(_, name, _) = activeState?.video, !name.isEmpty {
+            name
+        } else {
+            nil
+        }
+        return PlayAudioStreamFacts(
+            receivingSound: receiving,
+            locallyMuted: userLocalSoundMuted,
+            channels: stream?.audio?.channels ?? telemetry.audioHealth.channels,
+            bitrateKbps: stream?.audio?.bitrateKbps,
+            activeStrategy: activeStrategy,
+            strategyLockedByHost: lockedByHost,
+            hostPeriodMs: pipeline?.soundPeriodMs,
+            castTargetName: castName
         )
     }
 
@@ -228,5 +286,13 @@ extension ScreenCoordinator {
         var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
         snap.pendingTileAppId = appId
         snapshots[id] = snap
+    }
+
+    /// Mute or unmute local CoreAudio playback on this Mac without changing PC sound routing.
+    package func setLocalSoundMuted(_ muted: Bool) {
+        guard userLocalSoundMuted != muted else { return }
+        userLocalSoundMuted = muted
+        activeSession?.setLocalAudioMuted(muted)
+        updatePlayWindowAndMenuBar()
     }
 }

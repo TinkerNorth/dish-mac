@@ -134,6 +134,32 @@ final class ScreenAudioPacketRing: @unchecked Sendable {
     }
 }
 
+/// Lock-free live audio output health reported to the Satellite Audio stream popover.
+package struct ScreenAudioHealthSnapshot: Equatable, Sendable {
+    package var isPlaying: Bool
+    package var channels: Int
+    package var queuedFrames: Int
+    package var targetFrames: Int
+    package var underruns: Int
+    package var locallyMuted: Bool
+
+    package init(
+        isPlaying: Bool = false,
+        channels: Int = ScreenMediaConstants.audioChannels,
+        queuedFrames: Int = 0,
+        targetFrames: Int = ScreenMediaConstants.audioFrameSamples * 2,
+        underruns: Int = 0,
+        locallyMuted: Bool = false
+    ) {
+        self.isPlaying = isPlaying
+        self.channels = channels
+        self.queuedFrames = queuedFrames
+        self.targetFrames = targetFrames
+        self.underruns = underruns
+        self.locallyMuted = locallyMuted
+    }
+}
+
 /// Plays protocol-6 48 kHz stereo 5 ms Opus packets to the Mac's default audio output.
 final class ScreenAudioPlayer: @unchecked Sendable {
 
@@ -160,6 +186,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
 
     private let active = AtomicBool(false)
     private let desiredActive = AtomicBool(false)
+    private let localMutedFlag = AtomicBool(false)
     private let resetGen = AtomicInt(0)
     private let decodedCount = AtomicInt(0)
     private let redundantCount = AtomicInt(0)
@@ -198,6 +225,29 @@ final class ScreenAudioPlayer: @unchecked Sendable {
 
     var isRunning: Bool {
         active.get()
+    }
+
+    var isLocallyMuted: Bool {
+        localMutedFlag.get()
+    }
+
+    func setLocalMuted(_ muted: Bool) {
+        localMutedFlag.set(muted)
+        if muted {
+            ring.clear()
+        }
+    }
+
+    func healthSnapshot() -> ScreenAudioHealthSnapshot {
+        let ch = max(1, channels)
+        return ScreenAudioHealthSnapshot(
+            isPlaying: active.get(),
+            channels: ch,
+            queuedFrames: ring.queuedSamples / ch,
+            targetFrames: ScreenMediaConstants.audioFrameSamples * 2,
+            underruns: ring.underruns,
+            locallyMuted: localMutedFlag.get()
+        )
     }
 
     var counters: Counters {
@@ -370,13 +420,20 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         let flags = ScreenAudioFlags(rawValue: slot.flagsRaw)
         let isPcm16 = flags.contains(.pcm16)
 
+        let muted = localMutedFlag.get()
         if let prev = lastSeq {
             let delta = Int32(bitPattern: slot.seq &- prev)
             if delta <= 0 {
                 return
             }
             if delta == 2, flags.contains(.redundant), slot.previousCount > 0 {
-                codec.decodeRaw(bytes: previousPtr, count: slot.previousCount, isPcm16: isPcm16) { ring.write($0) }
+                codec.decodeRaw(bytes: previousPtr, count: slot.previousCount, isPcm16: isPcm16) { pcm in
+                    if muted {
+                        codec.emitSilence { ring.write($0) }
+                    } else {
+                        ring.write(pcm)
+                    }
+                }
                 _ = redundantCount.incrementAndGet()
             } else if delta > 1 {
                 let missing = min(Int(delta - 1), Self.maxConcealedGapPackets)
@@ -387,7 +444,13 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             }
         }
         lastSeq = slot.seq
-        codec.decodeRaw(bytes: primaryPtr, count: slot.primaryCount, isPcm16: isPcm16) { ring.write($0) }
+        codec.decodeRaw(bytes: primaryPtr, count: slot.primaryCount, isPcm16: isPcm16) { pcm in
+            if muted {
+                codec.emitSilence { ring.write($0) }
+            } else {
+                ring.write(pcm)
+            }
+        }
         _ = decodedCount.incrementAndGet()
     }
 }

@@ -39,6 +39,7 @@ package struct ScreenMediaTelemetry: Equatable, Sendable {
     package var hasFirstPicture: Bool
     package var acceptedDatagrams: UInt64
     package var reportsSent: UInt64
+    package var audioHealth: ScreenAudioHealthSnapshot
 
     package init(
         width: Int = 0,
@@ -56,7 +57,8 @@ package struct ScreenMediaTelemetry: Equatable, Sendable {
         isCaptureBlocked: Bool = false,
         hasFirstPicture: Bool = false,
         acceptedDatagrams: UInt64 = 0,
-        reportsSent: UInt64 = 0
+        reportsSent: UInt64 = 0,
+        audioHealth: ScreenAudioHealthSnapshot = ScreenAudioHealthSnapshot()
     ) {
         self.width = width
         self.height = height
@@ -74,6 +76,7 @@ package struct ScreenMediaTelemetry: Equatable, Sendable {
         self.hasFirstPicture = hasFirstPicture
         self.acceptedDatagrams = acceptedDatagrams
         self.reportsSent = reportsSent
+        self.audioHealth = audioHealth
     }
 }
 
@@ -129,6 +132,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     let activeFlag = AtomicBool(false)
     let endedNotified = AtomicBool(false)
     let hasVideoFlag: AtomicBool
+    let localAudioMutedFlag = AtomicBool(false)
     let widthWord = AtomicWord.allocate(0)
     let heightWord = AtomicWord.allocate(0)
     let fpsWord = AtomicWord.allocate(0)
@@ -287,10 +291,23 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     }
 
     func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
-        if let factory = audioPlayerFactory {
-            return factory(channels)
-        }
-        return ScreenAudioPlayer(channels: channels)
+        let player = audioPlayerFactory?(channels) ?? ScreenAudioPlayer(channels: channels)
+        player.setLocalMuted(localAudioMutedFlag.get())
+        return player
+    }
+
+    func setLocalAudioMuted(_ muted: Bool) {
+        localAudioMutedFlag.set(muted)
+        audioPlayer?.setLocalMuted(muted)
+    }
+
+    func audioHealthSnapshot() -> ScreenAudioHealthSnapshot {
+        audioPlayer?.healthSnapshot()
+            ?? ScreenAudioHealthSnapshot(
+                isPlaying: false,
+                channels: audioChannelsOnLoop,
+                locallyMuted: localAudioMutedFlag.get()
+            )
     }
 
     deinit {
@@ -432,7 +449,8 @@ extension ScreenMediaSession {
             isCaptureBlocked: captureBlockedFlag.get(),
             hasFirstPicture: hasFirstPicture,
             acceptedDatagrams: UInt64(bitPattern: acceptedDatagramsWord.load()),
-            reportsSent: UInt64(bitPattern: reportsSentWord.load())
+            reportsSent: UInt64(bitPattern: reportsSentWord.load()),
+            audioHealth: audioHealthSnapshot()
         )
     }
 

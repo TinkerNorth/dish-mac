@@ -208,7 +208,41 @@ struct PlayWindowView: View {
             onSaveForPc: { saveLiveForPc(current) },
             onSwitchApp: { item in handleSwitchApp(item, current: current) },
             onLowerBitrate: { lowerBitrate(current) },
-            onHoverChange: { controller.setHoveringOverlay($0) }
+            onHoverChange: { controller.setHoveringOverlay($0) },
+            onAudioPopoverOpenChange: { open in
+                controller.setMenuOpen(open)
+                model.setAudioStreamPopoverOpen(open)
+            },
+            audioStreamActions: audioStreamActions(current)
+        )
+    }
+
+    private func audioStreamActions(_ current: PlayWindowState) -> PlayAudioStreamActions {
+        PlayAudioStreamActions(
+            onSelectRoute: { choice in
+                guard let cid = current.connectionId else { return }
+                switch choice {
+                case .withScreen: model.setScreenSoundWithScreen(connectionId: cid)
+                case .off: model.setScreenSoundOff(connectionId: cid)
+                }
+            },
+            onSelectLocalMute: { choice in
+                model.setScreenSoundLocalMuted(choice == .mutedLocally)
+            },
+            onChangeQuickSettings: { next in
+                if let cid = current.connectionId {
+                    model.applyLiveStreamSettings(next, for: cid)
+                }
+            },
+            onResetAudioDefaults: {
+                guard let cid = current.connectionId else { return }
+                var next = current.quickSettings.settings
+                next.soundFormat = .auto
+                next.soundStrategy = .auto
+                model.applyLiveStreamSettings(next, for: cid)
+            },
+            onSaveForGame: { saveLiveForGame(current) },
+            onSaveForPc: { saveLiveForPc(current) }
         )
     }
 
@@ -263,12 +297,12 @@ struct PlayWindowView: View {
             return
         }
         switch current.soundAction.intent {
+        case .audioStream, .unsupported:
+            break
         case .mute:
             model.setScreenSoundOff(connectionId: cid)
         case .unmute, .soundWithScreen, .soundHere:
             model.setScreenSoundWithScreen(connectionId: cid)
-        case .unsupported:
-            break
         }
     }
 

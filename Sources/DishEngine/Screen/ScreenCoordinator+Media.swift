@@ -18,9 +18,15 @@ extension ScreenCoordinator {
         reconcileTelemetryTicker()
     }
 
+    func setAudioStreamPopoverOpen(_ open: Bool) {
+        guard audioStreamPopoverOpen != open else { return }
+        audioStreamPopoverOpen = open
+        reconcileTelemetryTicker()
+    }
+
     func reconcileTelemetryTicker() {
         let hasLiveMedia = activeSession != nil || activeMoonlightPlay != nil
-        let shouldRun = telemetryHudEnabled && playWindow.isOpen && hasLiveMedia
+        let shouldRun = (telemetryHudEnabled || audioStreamPopoverOpen) && playWindow.isOpen && hasLiveMedia
         if shouldRun {
             refreshPlayTelemetrySnapshot()
             guard telemetryTickTask == nil else { return }
@@ -74,6 +80,7 @@ extension ScreenCoordinator {
         let retiringSession = activeSession
         activeSession = nil
         activeMediaConnectionId = nil
+        userLocalSoundMuted = false
         displayWake.setReceivingPicture(false)
         var retiringSocket: MediaUdpSocket?
         if closeSocket {

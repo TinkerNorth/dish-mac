@@ -96,6 +96,10 @@ enum PictureMetalShaders {
     struct Uniforms {
         float scaleX;
         float scaleY;
+        float uvOriginX;
+        float uvOriginY;
+        float uvSizeX;
+        float uvSizeY;
     };
 
     struct CursorUniforms {
@@ -123,7 +127,7 @@ enum PictureMetalShaders {
         };
         VertexOut out;
         out.position = float4(positions[vid].x * u.scaleX, positions[vid].y * u.scaleY, 0.0, 1.0);
-        out.texCoord = uvs[vid];
+        out.texCoord = float2(u.uvOriginX, u.uvOriginY) + uvs[vid] * float2(u.uvSizeX, u.uvSizeY);
         return out;
     }
 

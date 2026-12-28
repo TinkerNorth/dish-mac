@@ -167,25 +167,76 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
         }
     }
 
+    /// Returns true only for removable personal/headphone transports where an unplug should
+    /// halt PC sound to avoid playing over built-in speakers. HDMI and DisplayPort are
+    /// excluded because TV/monitor/AVR mode switches and EDID renegotiations transiently
+    /// bounce the display audio route.
+    package static func isRemovableHeadphoneTransport(_ transport: UInt32) -> Bool {
+        switch transport {
+        case kAudioDeviceTransportTypeBluetooth,
+             kAudioDeviceTransportTypeBluetoothLE,
+             kAudioDeviceTransportTypeUSB,
+             kAudioDeviceTransportTypeAirPlay:
+            true
+        default:
+            false
+        }
+    }
+
+    package static func isDisplayAudioTransport(_ transport: UInt32) -> Bool {
+        transport == kAudioDeviceTransportTypeHDMI || transport == kAudioDeviceTransportTypeDisplayPort
+    }
+
+    package static func shouldStopOnDefaultDeviceChange(
+        previousChanged: Bool,
+        previousWasExternal: Bool,
+        previousWasDisplay: Bool,
+        previousAlive: Bool,
+        hasNextDevice: Bool
+    ) -> Bool {
+        guard hasNextDevice else { return true }
+        guard previousChanged else { return false }
+        if previousWasDisplay {
+            return false
+        }
+        return !previousAlive || previousWasExternal
+    }
+
+    package static func shouldStopOnDeviceAliveLost(
+        wasDisplay: Bool,
+        hasNextDevice: Bool
+    ) -> Bool {
+        guard hasNextDevice else { return true }
+        return !wasDisplay
+    }
+
     private func handleDefaultDeviceChangedOnQueue() {
         let previous = state.watchedDevice
         let previousWasExternal = state.watchedWasExternal
+        let previousWasDisplay = Self.isDisplayAudioOutput(previous)
         let next = Self.currentDefaultOutputDevice()
         state.removeDeviceListenersOnQueue(queue: queue)
         state.watchedDevice = next
         state.watchedWasExternal = Self.isExternalOrHeadphoneOutput(next)
         installDeviceListenersOnQueue(device: next)
 
-        let lostOutput = next == kAudioObjectUnknown
-            || (previous != kAudioObjectUnknown && previous != next && (!Self.isDeviceAlive(previous) || previousWasExternal))
+        let lostOutput = Self.shouldStopOnDefaultDeviceChange(
+            previousChanged: previous != kAudioObjectUnknown && previous != next,
+            previousWasExternal: previousWasExternal,
+            previousWasDisplay: previousWasDisplay,
+            previousAlive: previous != kAudioObjectUnknown && Self.isDeviceAlive(previous),
+            hasNextDevice: next != kAudioObjectUnknown
+        )
         if lostOutput {
             state.onOutputLost?()
         }
     }
 
     private func handleDeviceAliveChangedOnQueue() {
-        guard state.watchedDevice != kAudioObjectUnknown else { return }
-        if !Self.isDeviceAlive(state.watchedDevice) {
+        guard state.watchedDevice != kAudioObjectUnknown, !Self.isDeviceAlive(state.watchedDevice) else { return }
+        let wasDisplay = Self.isDisplayAudioOutput(state.watchedDevice)
+        let hasNext = Self.currentDefaultOutputDevice() != kAudioObjectUnknown
+        if Self.shouldStopOnDeviceAliveLost(wasDisplay: wasDisplay, hasNextDevice: hasNext) {
             state.onOutputLost?()
         }
     }
@@ -243,8 +294,8 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
         return connected == 0
     }
 
-    private static func isExternalOrHeadphoneOutput(_ device: AudioDeviceID) -> Bool {
-        guard device != kAudioObjectUnknown else { return false }
+    private static func transportType(_ device: AudioDeviceID) -> UInt32? {
+        guard device != kAudioObjectUnknown else { return nil }
         var transport: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         var addr = AudioObjectPropertyAddress(
@@ -252,18 +303,19 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        if AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &transport) == noErr {
-            switch transport {
-            case kAudioDeviceTransportTypeBluetooth,
-                 kAudioDeviceTransportTypeBluetoothLE,
-                 kAudioDeviceTransportTypeUSB,
-                 kAudioDeviceTransportTypeDisplayPort,
-                 kAudioDeviceTransportTypeHDMI,
-                 kAudioDeviceTransportTypeAirPlay:
-                return true
-            default:
-                break
-            }
+        guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &transport) == noErr else { return nil }
+        return transport
+    }
+
+    private static func isDisplayAudioOutput(_ device: AudioDeviceID) -> Bool {
+        guard let transport = transportType(device) else { return false }
+        return isDisplayAudioTransport(transport)
+    }
+
+    private static func isExternalOrHeadphoneOutput(_ device: AudioDeviceID) -> Bool {
+        guard device != kAudioObjectUnknown else { return false }
+        if let transport = transportType(device), isRemovableHeadphoneTransport(transport) {
+            return true
         }
         var jackAddr = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyJackIsConnected,
