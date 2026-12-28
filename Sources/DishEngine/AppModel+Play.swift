@@ -289,6 +289,14 @@ package extension AppModel {
         }
     }
 
+    func setScreenSoundLocalMuted(_ muted: Bool) {
+        screen.setLocalSoundMuted(muted)
+    }
+
+    func setAudioStreamPopoverOpen(_ open: Bool) {
+        screen.setAudioStreamPopoverOpen(open)
+    }
+
     func closeScreenApp(connectionId: String, appId: String, appName: String) {
         if ConnectionHub.isMoonlight(connectionId) {
             Task { @MainActor [weak self] in

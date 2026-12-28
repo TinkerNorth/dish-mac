@@ -87,6 +87,7 @@ package struct PlayWindowFacts: Equatable, Sendable {
     package var displayMetrics: ScreenDisplayMetrics
     package var clipboardSyncEnabled: Bool
     package var swapCommandControl: Bool
+    package var audioStream: PlayAudioStreamFacts
 
     package init(
         isOpen: Bool = false,
@@ -117,7 +118,8 @@ package struct PlayWindowFacts: Equatable, Sendable {
         hostCapabilities: StreamHostCapabilityGate = .unrestricted,
         displayMetrics: ScreenDisplayMetrics = ScreenDisplayMetrics(),
         clipboardSyncEnabled: Bool = false,
-        swapCommandControl: Bool = false
+        swapCommandControl: Bool = false,
+        audioStream: PlayAudioStreamFacts = PlayAudioStreamFacts()
     ) {
         self.isOpen = isOpen
         self.connectionId = connectionId
@@ -148,6 +150,7 @@ package struct PlayWindowFacts: Equatable, Sendable {
         self.displayMetrics = displayMetrics
         self.clipboardSyncEnabled = clipboardSyncEnabled
         self.swapCommandControl = swapCommandControl
+        self.audioStream = audioStream
     }
 }
 
@@ -291,6 +294,8 @@ package final class ScreenCoordinator {
     @ObservationIgnored var soundOffBannerTimers: [String: Date] = [:]
     @ObservationIgnored var lastObservedAudioRoute: [String: ScreenAudioRoute?] = [:]
     @ObservationIgnored var telemetryHudEnabled = false
+    @ObservationIgnored var audioStreamPopoverOpen = false
+    @ObservationIgnored var userLocalSoundMuted = false
     @ObservationIgnored var telemetryTickTask: Task<Void, Never>?
     @ObservationIgnored var pendingSoundEndedToastAt: Date?
     @ObservationIgnored var lastObservedPublishedFrames: Int64 = 0

@@ -30,9 +30,10 @@ final class PlayWindowMappersTests: XCTestCase {
         XCTAssertEqual(windowed.resumeTitle, "Resume")
         XCTAssertEqual(windowed.leaveStreamTitle, "Leave stream")
         XCTAssertEqual(windowed.telemetryTitle, "Telemetry")
-        XCTAssertEqual(windowed.soundAction.title, "Sound with the screen")
-        XCTAssertEqual(windowed.soundAction.intent, .soundWithScreen)
+        XCTAssertEqual(windowed.soundAction.title, "Audio stream")
+        XCTAssertEqual(windowed.soundAction.intent, .audioStream)
         XCTAssertTrue(windowed.soundAction.isEnabled)
+        XCTAssertEqual(windowed.audioStream.routeChoice, .off)
         XCTAssertEqual(windowed.fullScreenTitle, "Full screen")
         XCTAssertEqual(windowed.closeAppTitle, "Close app")
         XCTAssertEqual(windowed.closeConfirm?.confirm, "Close app")
@@ -59,9 +60,10 @@ final class PlayWindowMappersTests: XCTestCase {
         let state = playWindowState(facts: facts, isFullScreen: false)
         XCTAssertEqual(state.windowTitle, "Desktop · Den")
         XCTAssertNil(state.banner, "D-96: zero persistent banner/chrome at rest over clean live video")
-        XCTAssertEqual(state.soundAction.title, "Mute")
-        XCTAssertEqual(state.soundAction.intent, .mute)
+        XCTAssertEqual(state.soundAction.title, "Audio stream")
+        XCTAssertEqual(state.soundAction.intent, .audioStream)
         XCTAssertTrue(state.soundAction.isEnabled)
+        XCTAssertEqual(state.audioStream.routeChoice, .withScreen)
         XCTAssertFalse(state.canCloseApp)
         XCTAssertNil(state.closeConfirm)
         XCTAssertFalse(state.canForceClose)
@@ -81,26 +83,100 @@ final class PlayWindowMappersTests: XCTestCase {
             hostSoundSupported: false
         )
         let unsupportedState = playWindowState(facts: unsupported, isFullScreen: false)
-        XCTAssertEqual(unsupportedState.soundAction.title, "Sound not supported")
-        XCTAssertEqual(unsupportedState.soundAction.intent, .unsupported)
-        XCTAssertFalse(unsupportedState.soundAction.isEnabled)
+        XCTAssertEqual(unsupportedState.soundAction.title, "Audio stream")
+        XCTAssertEqual(unsupportedState.soundAction.intent, .audioStream)
+        XCTAssertTrue(unsupportedState.soundAction.isEnabled)
+        XCTAssertFalse(unsupportedState.audioStream.hostSupportsSound)
 
-        let otherSound = PlayWindowFacts(
+        let moonlightMuted = PlayWindowFacts(
             isOpen: true,
-            connectionId: "mid:den",
+            connectionId: "moonlight:den",
             pcName: "Den",
             appId: "desktop",
             appName: "Desktop",
             isDesktop: true,
             hasFirstPicture: true,
-            audioRoute: .device,
-            audioOn: .other,
-            hostSoundSupported: true
+            audioRoute: .picture,
+            audioOn: .selfDevice,
+            hostSoundSupported: true,
+            isMoonlight: true
         )
-        let otherState = playWindowState(facts: otherSound, isFullScreen: false)
-        XCTAssertEqual(otherState.soundAction.title, "Sound here")
-        XCTAssertEqual(otherState.soundAction.intent, .soundHere)
-        XCTAssertTrue(otherState.soundAction.isEnabled)
+        let moonlightState = playWindowState(facts: moonlightMuted, isFullScreen: false)
+        XCTAssertEqual(moonlightState.soundAction.title, "Mute")
+        XCTAssertEqual(moonlightState.soundAction.intent, .mute)
+        XCTAssertTrue(moonlightState.soundAction.isEnabled)
+    }
+
+    func testSatelliteAudioStreamLiveFactsAndLocalMuteBadge() {
+        var facts = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            appId: "game-1",
+            appName: "Hades II",
+            isDesktop: false,
+            hasFirstPicture: true,
+            audioRoute: .picture,
+            audioOn: .selfDevice,
+            hostSoundSupported: true,
+            audioStream: PlayAudioStreamFacts(
+                receivingSound: true,
+                locallyMuted: false,
+                channels: 6,
+                bitrateKbps: 256,
+                activeStrategy: .virtualSink,
+                strategyLockedByHost: false,
+                hostPeriodMs: 5.0
+            )
+        )
+        let telemetry = ScreenMediaTelemetry(
+            audioHealth: ScreenAudioHealthSnapshot(
+                isPlaying: true,
+                channels: 6,
+                queuedFrames: 480,
+                targetFrames: 480,
+                underruns: 0,
+                locallyMuted: false
+            )
+        )
+        let rows = playAudioStreamLiveFacts(facts: facts, telemetry: telemetry)
+        XCTAssertEqual(rows.first(where: { $0.id == "status" })?.value, "Playing on this Mac")
+        XCTAssertEqual(rows.first(where: { $0.id == "format" })?.value, "Opus · 48 kHz · 5 ms · 5.1 · 256 kbps")
+        XCTAssertEqual(rows.first(where: { $0.id == "capture" })?.value, "Virtual sound · 5 ms")
+        XCTAssertEqual(rows.first(where: { $0.id == "buffer" })?.value, "10 ms (target 10 ms)")
+        XCTAssertEqual(rows.first(where: { $0.id == "underruns" })?.value, "0")
+
+        facts.audioStream.locallyMuted = true
+        let mutedState = playWindowState(facts: facts, isFullScreen: false)
+        XCTAssertEqual(mutedState.topBarSoundBadge?.text, "Muted on this Mac")
+    }
+
+    func testSoundStrategyLiveReconfigureAndBitrateGuide() {
+        let prev = StreamQuickSettings()
+        var next = prev
+        next.soundStrategy = .virtualSink
+        XCTAssertEqual(StreamQuickSettings.liveReconfigurePath(from: prev, to: next, isMoonlight: false), .fastPath1Atomic)
+        XCTAssertEqual(next.wirePayload.soundStrategy, "virtual_sink")
+
+        let range = StreamQuickSettings.estimateSatelliteAutoBitrateRange(
+            width: 3840,
+            height: 2160,
+            fps: 60,
+            codec: .hevc,
+            av1Supported: true,
+            hevcSupported: true
+        )
+        XCTAssertEqual(range.floorMbps, 2)
+        XCTAssertEqual(range.startMbps, 55)
+        XCTAssertEqual(range.ceilingMbps, 150)
+
+        let guide = streamBitrateGuideVisual(
+            effectiveSettings: StreamQuickSettings(),
+            displayMetrics: ScreenDisplayMetrics(width: 2560, height: 1440, refreshHz: 120, supportsHdr10: false),
+            gate: .unrestricted
+        )
+        XCTAssertTrue(guide.explanation.contains("2 to"))
+        XCTAssertEqual(guide.guideLines.count, 5)
     }
 
     func testPlayMenuRoutesToFocusedCardWhenPlayWindowIsNotKeyAndExposesD96Items() {

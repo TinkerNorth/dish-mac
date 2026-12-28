@@ -1781,6 +1781,251 @@
         }
       }
     },
+    "%lld Mbps cap above Auto's 150 Mbps ceiling for 4K high refresh, HDR, or 4:4:4 over LAN.": {
+      "comment": "Manual bitrate explanation for 200 to 250 Mbps caps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograničenje %lld Mbps iznad Automatskih 150 Mbps za 4K visokog osvježavanja, HDR ili 4:4:4 preko LAN-a."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obergrenze %lld Mbit/s über dem 150-Mbit/s-Limit der Automatik für 4K mit hoher Bildrate, HDR oder 4:4:4 im LAN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de %lld Mbps sobre el techo de 150 Mbps de Automático para 4K de alta frecuencia, HDR o 4:4:4 en LAN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plafond de %lld Mbit/s au-dessus des 150 Mbit/s d'Auto pour la 4K haute fréquence, HDR ou 4:4:4 en LAN."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite de %lld Mbps acima dos 150 Mbps do Automático para 4K de alta taxa, HDR ou 4:4:4 via LAN."
+          }
+        }
+      }
+    },
+    "%lld Mbps cap for 1080p at 120 Hz or 1440p at 60 Hz on strong Wi-Fi. Adapts down to 2 Mbps.": {
+      "comment": "Manual bitrate explanation for 40 to 65 Mbps caps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograničenje %lld Mbps za 1080p na 120 Hz ili 1440p na 60 Hz na jakom Wi-Fi-ju. Spušta se do 2 Mbps."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obergrenze %lld Mbit/s für 1080p bei 120 Hz oder 1440p bei 60 Hz im starken WLAN. Bis 2 Mbit/s."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de %lld Mbps para 1080p a 120 Hz o 1440p a 60 Hz en Wi-Fi rápido. Baja hasta 2 Mbps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plafond de %lld Mbit/s pour 1080p à 120 Hz ou 1440p à 60 Hz en Wi-Fi rapide. Jusqu'à 2 Mbit/s."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite de %lld Mbps para 1080p a 120 Hz ou 1440p a 60 Hz em Wi-Fi forte. Reduz até 2 Mbps."
+          }
+        }
+      }
+    },
+    "%lld Mbps cap for 1440p at 120 to 144 Hz or 4K at 60 Hz on fast Wi-Fi or Ethernet.": {
+      "comment": "Manual bitrate explanation for 80 to 120 Mbps caps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograničenje %lld Mbps za 1440p na 120 do 144 Hz ili 4K na 60 Hz preko brzog Wi-Fi-ja ili Etherneta."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obergrenze %lld Mbit/s für 1440p bei 120 bis 144 Hz oder 4K bei 60 Hz über schnelles WLAN oder Ethernet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de %lld Mbps para 1440p a 120 a 144 Hz o 4K a 60 Hz en Wi-Fi rápido o Ethernet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plafond de %lld Mbit/s pour 1440p à 120 à 144 Hz ou 4K à 60 Hz en Wi-Fi rapide ou Ethernet."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite de %lld Mbps para 1440p a 120 a 144 Hz ou 4K a 60 Hz em Wi-Fi rápido ou Ethernet."
+          }
+        }
+      }
+    },
+    "%lld Mbps cap for 720p to 1080p at 60 Hz on busy Wi-Fi. Still adapts down to 2 Mbps.": {
+      "comment": "Manual bitrate explanation for 20 to 30 Mbps caps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograničenje %lld Mbps za 720p do 1080p na 60 Hz na opterećenom Wi-Fi-ju. Spušta se do 2 Mbps."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obergrenze %lld Mbit/s für 720p bis 1080p bei 60 Hz im ausgelasteten WLAN. Passt sich bis 2 Mbit/s an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de %lld Mbps para 720p a 1080p a 60 Hz en Wi-Fi saturado. Baja hasta 2 Mbps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plafond de %lld Mbit/s pour 720p à 1080p à 60 Hz sur Wi-Fi chargé. S'adapte jusqu'à 2 Mbit/s."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite de %lld Mbps para 720p a 1080p a 60 Hz em Wi-Fi congestionado. Reduz até 2 Mbps."
+          }
+        }
+      }
+    },
+    "%lld Mbps cap for weak Wi-Fi or cellular links. Still adapts down to 2 Mbps.": {
+      "comment": "Manual bitrate explanation for 5 to 15 Mbps caps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograničenje %lld Mbps za slab Wi-Fi ili mobilne mreže. I dalje se spušta do 2 Mbps."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obergrenze %lld Mbit/s für schwaches WLAN oder Mobilfunk. Passt sich bis 2 Mbit/s an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de %lld Mbps para Wi-Fi débil o datos móviles. Sigue bajando hasta 2 Mbps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plafond de %lld Mbit/s pour Wi-Fi faible ou réseau mobile. S'adapte jusqu'à 2 Mbit/s."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite de %lld Mbps para Wi-Fi fraco ou rede móvel. Continua reduzindo até 2 Mbps."
+          }
+        }
+      }
+    },
+    "%lld Mbps cap matching Auto's ceiling for 4K at 120 Hz or HDR on Gigabit Ethernet.": {
+      "comment": "Manual bitrate explanation for 150 Mbps cap.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograničenje %lld Mbps koje odgovara plafonu za Automatski kod 4K na 120 Hz ili HDR preko Gigabit Etherneta."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obergrenze %lld Mbit/s passend zur Automatik-Grenze für 4K bei 120 Hz oder HDR über Gigabit-Ethernet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite de %lld Mbps igual al techo de Automático para 4K a 120 Hz o HDR en Gigabit Ethernet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plafond de %lld Mbit/s égal au maximum d'Auto pour la 4K à 120 Hz ou HDR en Ethernet Gigabit."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite de %lld Mbps igual ao teto do Automático para 4K a 120 Hz ou HDR em Ethernet Gigabit."
+          }
+        }
+      }
+    },
+    "%lld Mbps fixed target bitrate for this Moonlight host.": {
+      "comment": "Manual bitrate explanation on Moonlight hosts.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiksna ciljna brzina prijenosa od %lld Mbps za ovaj Moonlight računar."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feste Zielbitrate von %lld Mbit/s für diesen Moonlight-Host."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasa de bits fija de %lld Mbps para este equipo Moonlight."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Débit cible fixe de %lld Mbit/s pour cet hôte Moonlight."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taxa de bits fixa de %lld Mbps para este host Moonlight."
+          }
+        }
+      }
+    },
     "%lld PCs are currently streaming. Quitting will drop your controller connections.": {
       "localizations": {
         "bs": {
@@ -2907,6 +3152,41 @@
         }
       }
     },
+    "%lld ms (target %lld ms)": {
+      "comment": "Audio output buffer depth in milliseconds alongside its target.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (cilj %lld ms)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (Ziel %lld ms)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (objetivo %lld ms)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (cible %lld ms)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (alvo %lld ms)"
+          }
+        }
+      }
+    },
     "%lld of %lld": {
       "localizations": {
         "bs": {
@@ -3745,6 +4025,76 @@
         }
       }
     },
+    "20 to 50 Mbps: Busy to strong Wi-Fi cap for 1080p to 1440p.": {
+      "comment": "Bitrate guide tier for 20 to 50 Mbps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 do 50 Mbps: Granica za opterećen do jak Wi-Fi kod 1080p do 1440p."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 bis 50 Mbit/s: Obergrenze für ausgelastetes bis starkes WLAN bei 1080p bis 1440p."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 a 50 Mbps: Tope para Wi-Fi saturado a rápido en 1080p a 1440p."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 à 50 Mbit/s : Plafond pour Wi-Fi chargé à rapide en 1080p à 1440p."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 a 50 Mbps: Limite para Wi-Fi ocupado a forte em 1080p a 1440p."
+          }
+        }
+      }
+    },
+    "200 to 250 Mbps: Raises the cap above Auto's 150 Mbps ceiling for 4K, HDR, or 4:4:4 over LAN.": {
+      "comment": "Bitrate guide tier for 200 to 250 Mbps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 do 250 Mbps: Podiže granicu iznad Automatskih 150 Mbps za 4K, HDR ili 4:4:4 preko LAN-a."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 bis 250 Mbit/s: Hebt das Limit über 150 Mbit/s der Automatik für 4K, HDR oder 4:4:4 im LAN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 a 250 Mbps: Eleva el tope sobre los 150 Mbps de Automático para 4K, HDR o 4:4:4 en LAN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 à 250 Mbit/s : Relève le plafond au-dessus des 150 Mbit/s d'Auto pour 4K, HDR ou 4:4:4 en LAN."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 a 250 Mbps: Eleva o limite acima dos 150 Mbps do Automático para 4K, HDR ou 4:4:4 via LAN."
+          }
+        }
+      }
+    },
     "4:2:0": {
       "comment": "Standard 4:2:0 chroma subsampling option (D-103).",
       "localizations": {
@@ -3815,6 +4165,41 @@
         }
       }
     },
+    "5 to 15 Mbps: Weak Wi-Fi or cellular cap.": {
+      "comment": "Bitrate guide tier for 5 to 15 Mbps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 do 15 Mbps: Granica za slab Wi-Fi ili mobilnu mrežu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 bis 15 Mbit/s: Obergrenze für schwaches WLAN oder Mobilfunk."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 a 15 Mbps: Tope para Wi-Fi débil o datos móviles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 à 15 Mbit/s : Plafond pour Wi-Fi faible ou réseau mobile."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 a 15 Mbps: Limite para Wi-Fi fraco ou rede móvel."
+          }
+        }
+      }
+    },
     "5.1 surround": {
       "localizations": {
         "bs": {
@@ -3845,6 +4230,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Surround 5.1"
+          }
+        }
+      }
+    },
+    "65 to 150 Mbps: Fast Wi-Fi or Gigabit Ethernet cap for high-refresh 1440p or 4K.": {
+      "comment": "Bitrate guide tier for 65 to 150 Mbps.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 do 150 Mbps: Granica za brz Wi-Fi ili Gigabit Ethernet kod 1440p visokog osvježavanja ili 4K."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 bis 150 Mbit/s: Obergrenze für schnelles WLAN oder Gigabit-Ethernet bei 1440p mit hoher Bildrate oder 4K."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 a 150 Mbps: Tope para Wi-Fi rápido o Gigabit Ethernet en 1440p de alta frecuencia o 4K."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 à 150 Mbit/s : Plafond pour Wi-Fi rapide ou Ethernet Gigabit en 1440p haute fréquence ou 4K."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "65 a 150 Mbps: Limite para Wi-Fi rápido ou Ethernet Gigabit em 1440p de alta taxa ou 4K."
           }
         }
       }
@@ -4367,6 +4787,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Créditos das bibliotecas em que o Dish é construído."
+          }
+        }
+      }
+    },
+    "Active": {
+      "comment": "Segmented choice when local audio output on this Mac is unmuted.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivno"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiv"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actif"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativo"
           }
         }
       }
@@ -5932,6 +6387,41 @@
         }
       }
     },
+    "Audio stream": {
+      "comment": "Satellite Play Command Overlay button opening the Audio stream popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio stream"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiostream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flujo de audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flux audio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fluxo de áudio"
+          }
+        }
+      }
+    },
     "Audio tests": {
       "comment": "Inspector section.",
       "localizations": {
@@ -6037,6 +6527,146 @@
         }
       }
     },
+    "Auto adapts from 2 to %lld Mbps (starts near %lld Mbps for %lldx%lld at %lld Hz), up to 150 Mbps.": {
+      "comment": "Dynamic Auto bitrate explanation on Satellite hosts.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatski se prilagođava od 2 do %lld Mbps (počinje blizu %lld Mbps za %lldx%lld na %lld Hz), do 150 Mbps."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch passt sich von 2 bis %lld Mbit/s an (startet bei ca. %lld Mbit/s für %lldx%lld bei %lld Hz), bis 150 Mbit/s."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático se adapta de 2 a %lld Mbps (empieza cerca de %lld Mbps para %lldx%lld a %lld Hz), hasta 150 Mbps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto s'adapte de 2 à %lld Mbit/s (démarre vers %lld Mbit/s pour %lldx%lld à %lld Hz), jusqu'à 150 Mbit/s."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático adapta-se de 2 a %lld Mbps (começa perto de %lld Mbps para %lldx%lld a %lld Hz), até 150 Mbps."
+          }
+        }
+      }
+    },
+    "Auto picks a fixed target bitrate from your resolution, frame rate, and codec.": {
+      "comment": "Auto bitrate explanation on Moonlight hosts.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatski bira fiksnu ciljnu brzinu prijenosa prema rezoluciji, broju sličica i kodeku."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch wählt eine feste Zielbitrate anhand von Auflösung, Bildrate und Codec."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático elige una tasa de bits fija según tu resolución, frecuencia de cuadros y códec."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto choisit un débit cible fixe selon votre résolution, fréquence d'images et codec."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático escolhe uma taxa de bits fixa com base na resolução, taxa de quadros e codec."
+          }
+        }
+      }
+    },
+    "Auto picks stereo or surround to match your output device. Changes reconnect audio.": {
+      "comment": "Helper copy under the Sound format picker.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatski bira stereo ili surround prema izlaznom uređaju. Promjene ponovo povezuju zvuk."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch wählt Stereo oder Surround passend zum Ausgabegerät. Änderungen verbinden Audio neu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático elige estéreo o envolvente según tu dispositivo de salida. Los cambios reconectan el audio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto choisit stéréo ou surround selon votre sortie audio. Les changements reconnectent l'audio."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático escolhe estéreo ou surround conforme sua saída de áudio. Alterações reconectam o áudio."
+          }
+        }
+      }
+    },
+    "Auto prefers a virtual audio device so PC speakers stay quiet, falling back to shared speakers.": {
+      "comment": "Helper copy for Auto PC sound capture strategy.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatski preferira virtuelni audio uređaj kako bi zvučnici računara ostali tihi, uz povratak na dijeljene zvučnike."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch bevorzugt ein virtuelles Audiogerät, damit die PC-Lautsprecher stumm bleiben, und fällt sonst auf geteilte Lautsprecher zurück."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático prefiere un dispositivo de audio virtual para silenciar los altavoces del PC, con respaldo en altavoces compartidos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto préfère un périphérique audio virtuel pour garder les haut-parleurs du PC silencieux, avec repli sur les haut-parleurs partagés."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático prefere um dispositivo de áudio virtual para manter os alto-falantes do PC silenciosos, voltando aos alto-falantes compartilhados."
+          }
+        }
+      }
+    },
     "Auto sends %@ for this controller.": {
       "comment": "Picker detail; the argument is the type's name.",
       "localizations": {
@@ -6068,6 +6698,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Automático envia %@ para este controle."
+          }
+        }
+      }
+    },
+    "Auto: Adapts live from 2 to 150 Mbps by mode and network headroom (Moonlight picks a fixed target).": {
+      "comment": "Bitrate guide summary for Auto.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatski: Prilagođava se uživo od 2 do 150 Mbps prema režimu i mreži (Moonlight bira fiksni cilj)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch: Passt sich live von 2 bis 150 Mbit/s an Modus und Netzwerkreserve an (Moonlight wählt festen Zielwert)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático: Se adapta en vivo de 2 a 150 Mbps según modo y red (Moonlight elige un objetivo fijo)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto : S'adapte en direct de 2 à 150 Mbit/s selon le mode et la marge réseau (Moonlight choisit une cible fixe)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático: Adapta-se ao vivo de 2 a 150 Mbps pelo modo e rede (Moonlight usa alvo fixo)."
           }
         }
       }
@@ -7492,6 +8157,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Capturar teclado e mouse"
+          }
+        }
+      }
+    },
+    "Captures from a dedicated virtual audio device so sound plays only on the stream.": {
+      "comment": "Helper copy for Virtual sound PC capture strategy.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snima sa namjenskog virtuelnog audio uređaja tako da zvuk ide samo u prenos."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimmt von einem eigenen virtuellen Audiogerät auf, sodass der Ton nur im Stream läuft."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura desde un dispositivo de audio virtual dedicado para que el sonido salga solo en la transmisión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture depuis un périphérique audio virtuel dédié afin que le son sorte uniquement sur le flux."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura de um dispositivo de áudio virtual dedicado para que o som toque apenas na transmissão."
+          }
+        }
+      }
+    },
+    "Captures from the PC's default playback device while keeping local PC speakers active.": {
+      "comment": "Helper copy for Shared speakers PC capture strategy.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snima sa podrazumijevanog uređaja za reprodukciju na računaru dok lokalni zvučnici ostaju aktivni."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimmt vom Standard-Wiedergabegerät des PCs auf und lässt lokale PC-Lautsprecher aktiv."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura desde el dispositivo de reproducción predeterminado del PC manteniendo activos sus altavoces locales."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture depuis le périphérique de lecture par défaut du PC tout en gardant ses haut-parleurs actifs."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura do dispositivo de reprodução padrão do PC mantendo os alto-falantes locais ativos."
           }
         }
       }
@@ -10490,6 +11225,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Os controles continuam transmitindo. Saia pelo ícone da barra de menus."
+          }
+        }
+      }
+    },
+    "Controls whether the PC streams audio alongside the screen.": {
+      "comment": "Helper copy under the Stream sound route control.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Određuje da li računar šalje zvuk zajedno sa ekranom."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legt fest, ob der PC Ton zusammen mit dem Bild überträgt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controla si el PC transmite audio junto con la pantalla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indique si le PC diffuse le son avec l'écran."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Define se o PC transmite áudio junto com a tela."
           }
         }
       }
@@ -15816,6 +16586,41 @@
         }
       }
     },
+    "Format": {
+      "comment": "Audio stream Opus format fact label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formato"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formato"
+          }
+        }
+      }
+    },
     "Forward gyroscope and accelerometer to the PC for motion aiming in games that support it.": {
       "comment": "Settings toggle detail.",
       "localizations": {
@@ -17242,6 +18047,41 @@
         }
       }
     },
+    "Hide bitrate guide": {
+      "comment": "Disclosure button hiding bitrate guide.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sakrij vodič za brzinu prijenosa"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitraten-Übersicht ausblenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar guía de tasa de bits"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer le guide des débits"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar guia de taxa de bits"
+          }
+        }
+      }
+    },
     "Hide file": {
       "comment": "The report page button: hides the file preview.",
       "localizations": {
@@ -17655,6 +18495,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inativa"
+          }
+        }
+      }
+    },
+    "Inactive": {
+      "comment": "Placeholder when audio format or PC capture is inactive.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neaktivno"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaktiv"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inactivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inactif"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inativo"
           }
         }
       }
@@ -20206,6 +21081,41 @@
         }
       }
     },
+    "Live audio state": {
+      "comment": "Section heading for live audio telemetry inside the Audio stream popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stanje zvuka uživo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live-Audiostatus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estado del audio en vivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État audio en direct"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estado do áudio ao vivo"
+          }
+        }
+      }
+    },
     "Live input": {
       "comment": "Inspector section.",
       "localizations": {
@@ -20347,6 +21257,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "O acesso à Rede Local está desativado"
+          }
+        }
+      }
+    },
+    "Locked by Satellite settings on the PC.": {
+      "comment": "Warning note when Satellite on the PC pins a specific sound capture strategy.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaključano u Satellite postavkama na računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durch die Satellite-Einstellungen auf dem PC gesperrt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueado por los ajustes de Satellite en el PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verrouillé par les réglages de Satellite sur le PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueado pelas configurações do Satellite no PC."
           }
         }
       }
@@ -22497,6 +23442,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Silenciar microfone"
+          }
+        }
+      }
+    },
+    "Muted locally": {
+      "comment": "Segmented choice when local audio output on this Mac is muted.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokalno utišano"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokal stumm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciado localmente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupé localement"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciado localmente"
+          }
+        }
+      }
+    },
+    "Muted on this Mac": {
+      "comment": "Audio stream status and top-bar badge when locally muted on this Mac.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utišano na ovom Macu"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac stumm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciado en este Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupé sur ce Mac"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciado neste Mac"
           }
         }
       }
@@ -26334,6 +27349,41 @@
         }
       }
     },
+    "Output buffer": {
+      "comment": "Audio stream local playback ring buffer fact label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izlazni bafer"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabepuffer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Búfer de salida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tampon de sortie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buffer de saída"
+          }
+        }
+      }
+    },
     "Overrides are stored per device and take effect immediately.": {
       "comment": "Dead zones: the page's footnote.",
       "localizations": {
@@ -26434,6 +27484,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "App do host"
+          }
+        }
+      }
+    },
+    "PC capture": {
+      "comment": "Audio stream PC capture strategy fact label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snimanje na računaru"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC-Aufnahme"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura del PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture du PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura do PC"
           }
         }
       }
@@ -26641,6 +27726,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Som do PC"
+          }
+        }
+      }
+    },
+    "PC sound capture": {
+      "comment": "Picker label for Satellite host sound capture strategy.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snimanje zvuka na računaru"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC-Tonaufnahme"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura de sonido del PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture audio du PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captura de som do PC"
           }
         }
       }
@@ -28067,6 +29187,111 @@
           "stringUnit": {
             "state": "translated",
             "value": "LEDs de jogador precisam do modo Direto"
+          }
+        }
+      }
+    },
+    "Playing on %@": {
+      "comment": "Audio stream status when PC sound is playing on a named Cast receiver.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprodukuje se na %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabe auf %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduciendo en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture sur %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduzindo em %@"
+          }
+        }
+      }
+    },
+    "Playing on another device": {
+      "comment": "Audio stream status when PC sound is routed to another device.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprodukuje se na drugom uređaju"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabe auf einem anderen Gerät"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduciendo en otro dispositivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture sur un autre appareil"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduzindo em outro dispositivo"
+          }
+        }
+      }
+    },
+    "Playing on this Mac": {
+      "comment": "Audio stream status when live PC audio is playing on this Mac.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprodukuje se na ovom Macu"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabe auf diesem Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduciendo en este Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture sur ce Mac"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduzindo neste Mac"
           }
         }
       }
@@ -34770,6 +35995,41 @@
         }
       }
     },
+    "Silences audio only on this Mac while keeping the PC audio stream running.": {
+      "comment": "Helper copy under the local mute control.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utišava zvuk samo na ovom Macu dok audio prenos sa računara ostaje aktivan."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet den Ton nur auf diesem Mac stumm, während der PC-Audiostream weiterläuft."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencia el audio solo en este Mac mientras el flujo de audio del PC sigue activo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupe le son uniquement sur ce Mac tout en gardant le flux audio du PC actif."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencia o áudio apenas neste Mac mantendo o fluxo de áudio do PC ativo."
+          }
+        }
+      }
+    },
     "Skip": {
       "comment": "The first-run welcome: skip.",
       "localizations": {
@@ -36816,6 +38076,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Qualidade da transmissão"
+          }
+        }
+      }
+    },
+    "Stream sound": {
+      "comment": "Control label for PC audio stream routing.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvuk prenosa"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream-Ton"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonido de la transmisión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son du flux"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Som da transmissão"
+          }
+        }
+      }
+    },
+    "Stream sound off": {
+      "comment": "Audio stream status when PC stream audio route is turned off.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvuk prenosa isključen"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream-Ton aus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonido de la transmisión desactivado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son du flux désactivé"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Som da transmissão desativado"
           }
         }
       }
@@ -41200,6 +42530,41 @@
         }
       }
     },
+    "Underruns": {
+      "comment": "Audio stream local buffer underrun counter label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prekidi bafera"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pufferunterläufe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cortes de búfer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sous-débits"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltas de buffer"
+          }
+        }
+      }
+    },
     "Undo": {
       "localizations": {
         "bs": {
@@ -42174,6 +43539,41 @@
         }
       }
     },
+    "Waiting for audio": {
+      "comment": "Audio stream status while waiting for the first audio packets.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čekanje na zvuk"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf Audio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente de l'audio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando áudio"
+          }
+        }
+      }
+    },
     "Waiting for controller": {
       "localizations": {
         "bs": {
@@ -42656,6 +44056,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "O que o Dish coleta?"
+          }
+        }
+      }
+    },
+    "What each bitrate means": {
+      "comment": "Disclosure button showing bitrate guide.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šta svaka brzina prijenosa znači"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was jede Bitrate bedeutet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué significa cada tasa de bits"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce que signifie chaque débit"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que cada taxa de bits significa"
           }
         }
       }

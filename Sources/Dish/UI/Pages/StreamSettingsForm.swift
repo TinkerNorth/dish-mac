@@ -44,6 +44,7 @@ struct StreamQuickSettingsForm: View {
             concretePicker(visual.labels.refresh, options: visual.refreshOptions, keyPath: \.refresh)
             concretePicker(visual.labels.hdr, options: visual.hdrOptions, keyPath: \.hdr)
             concretePicker(visual.labels.bitrate, options: visual.bitrateOptions, keyPath: \.maxBitrateKbps)
+            StreamBitrateGuideSection(visual: visual.bitrateGuide)
             concretePicker(visual.labels.pacing, options: visual.pacingOptions, keyPath: \.pacingMode)
         }
     }
@@ -181,6 +182,7 @@ struct StreamSettingsOverrideForm: View {
             overridePicker(visual.labels.refresh, options: visual.refreshOptions, keyPath: \.refresh)
             overridePicker(visual.labels.hdr, options: visual.hdrOptions, keyPath: \.hdr)
             overridePicker(visual.labels.bitrate, options: visual.bitrateOptions, keyPath: \.maxBitrateKbps)
+            StreamBitrateGuideSection(visual: visual.bitrateGuide)
             overridePicker(visual.labels.pacing, options: visual.pacingOptions, keyPath: \.pacingMode)
         }
     }
@@ -218,6 +220,48 @@ struct StreamSettingsOverrideForm: View {
                 updated[keyPath: keyPath] = nextValue
                 onChange(updated)
             }
+        )
+    }
+}
+
+/// Contextual bitrate explanation and collapsible "What each bitrate means" guide.
+struct StreamBitrateGuideSection: View {
+    let visual: StreamBitrateGuideVisual
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s2) {
+            Text(visual.explanation)
+                .dishFont(.caption)
+                .foregroundColor(DishTheme.onSurface)
+                .fixedSize(horizontal: false, vertical: true)
+            if !visual.guideLines.isEmpty {
+                Button(expanded ? visual.hideGuideLabel : visual.showGuideLabel) {
+                    expanded.toggle()
+                }
+                .buttonStyle(.link)
+                .controlSize(.small)
+                if expanded {
+                    VStack(alignment: .leading, spacing: DishSpace.s1) {
+                        ForEach(Array(visual.guideLines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .dishFont(.caption)
+                                .foregroundColor(DishTheme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(DishSpace.s3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: DishSize.controlRadius, style: .continuous)
+                .fill(DishTheme.surfaceDim)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.controlRadius, style: .continuous)
+                .strokeBorder(DishTheme.outlineSubtle, lineWidth: DishSize.hairline)
         )
     }
 }

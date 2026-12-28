@@ -101,6 +101,8 @@ struct PlayCommandOverlayActions {
     let onSwitchApp: (PlaySwitchAppItem) -> Void
     let onLowerBitrate: () -> Void
     let onHoverChange: (Bool) -> Void
+    let onAudioPopoverOpenChange: (Bool) -> Void
+    let audioStreamActions: PlayAudioStreamActions
 }
 
 /// D-96/D-99/D-101 on-demand Video-Player Command Overlay:
@@ -117,6 +119,7 @@ struct PlayCommandOverlayView: View {
     @State private var specialKeysOpen = false
     @State private var clipboardOpen = false
     @State private var qualityOpen = false
+    @State private var audioStreamOpen = false
 
     var body: some View {
         ZStack {
@@ -454,7 +457,13 @@ private extension PlayCommandOverlayView {
     }
 
     var soundButton: some View {
-        Button(action: actions.onSound) {
+        Button {
+            if state.soundAction.intent == .audioStream {
+                audioStreamOpen.toggle()
+            } else {
+                actions.onSound()
+            }
+        } label: {
             HStack(spacing: DishSpace.s2) {
                 Image(systemName: state.soundAction.symbolName)
                     .dishFont(.detail)
@@ -466,6 +475,11 @@ private extension PlayCommandOverlayView {
         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         .disabled(!state.soundAction.isEnabled)
         .accessibilityHint(state.soundAction.accessibilityHint)
+        .popover(isPresented: $audioStreamOpen, arrowEdge: .top) {
+            PlayAudioStreamPopover(visual: state.audioStream, actions: actions.audioStreamActions)
+        }
+        .onChange(of: audioStreamOpen) { _, open in actions.onAudioPopoverOpenChange(open) }
+        .onDisappear { actions.onAudioPopoverOpenChange(false) }
     }
 
     var fullScreenButton: some View {

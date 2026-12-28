@@ -60,8 +60,9 @@ enum DishTheme {
     static let artScrim = DishColor.artScrim
     /// Invariant light ink drawn over `artScrim` in both dark and light themes (D-104).
     static let artOnScrim = DishColor.artOnScrim
-    /// Semi-transparent dark capsule surface for the opt-in live Play telemetry HUD (D-96).
-    static let telemetryHudFill = Color(dark: 0x060818, light: 0x060818, alpha: 0.74)
+    /// High-contrast dark capsule surface and crisp border for the opt-in live Play telemetry HUD (D-96).
+    static let telemetryHudFill = Color(dark: 0x060818, light: 0x060818, alpha: 0.92)
+    static let telemetryHudBorder = Color(dark: 0x6C7799, light: 0x6C7799)
     /// The one hue beyond the accent, kept for donations.
     static let pulse = DishColor.pulse
 

@@ -64,6 +64,7 @@ struct StreamQuickSettingsVisual: Equatable {
     let saveForPcLabel: String?
     let resetLabel: String
     let canReset: Bool
+    let bitrateGuide: StreamBitrateGuideVisual
     let settings: StreamQuickSettings
 }
 
@@ -90,6 +91,7 @@ struct StreamSettingsOverrideVisual: Equatable {
     let unsupportedNote: String?
     let resetLabel: String
     let canReset: Bool
+    let bitrateGuide: StreamBitrateGuideVisual
     let override: StreamSettingsOverride
     let parent: StreamQuickSettings
 }
@@ -162,6 +164,12 @@ func streamQuickSettingsVisual(
         saveForPcLabel: isLiveSession ? words.saveForThisPc : nil,
         resetLabel: words.resetToDefault,
         canReset: isLiveSession || !quickSettings.isAllAuto,
+        bitrateGuide: streamBitrateGuideVisual(
+            effectiveSettings: quickSettings,
+            displayMetrics: displayMetrics,
+            gate: gate,
+            words: words
+        ),
         settings: quickSettings
     )
 }
@@ -198,6 +206,12 @@ func streamSettingsOverrideVisual(
         unsupportedNote: capabilityRestrictionNote(gate: gate, words: words),
         resetLabel: words.resetToDefault,
         canReset: customized,
+        bitrateGuide: streamBitrateGuideVisual(
+            effectiveSettings: override.applied(to: parent),
+            displayMetrics: displayMetrics,
+            gate: gate,
+            words: words
+        ),
         override: override,
         parent: parent
     )

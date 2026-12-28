@@ -115,6 +115,8 @@ package extension ScreenCoordinator {
             await stopOtherPcIfNeeded(startingOn: id)
         }
         pausedSoundConnectionId = nil
+        userLocalSoundMuted = false
+        activeSession?.setLocalAudioMuted(false)
         let delta = ScreenDecisions.writeDelta(
             for: .soundHereOn,
             currentState: snapshots[id]?.state,
@@ -127,6 +129,8 @@ package extension ScreenCoordinator {
     /// Return PC sound to wherever the picture is (`audio: "picture"`).
     func setSoundWithScreen(connectionId id: String) async {
         pausedSoundConnectionId = nil
+        userLocalSoundMuted = false
+        activeSession?.setLocalAudioMuted(false)
         let delta = ScreenDecisions.writeDelta(
             for: .soundWithScreen,
             currentState: snapshots[id]?.state,
