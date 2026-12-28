@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+
+import DishCore
+import DishEngine
+import XCTest
+@testable import Dish
+
+final class PlayAudioStreamMappersTests: XCTestCase {
+
+    func testSatelliteAudioStreamLiveFactsAndLocalMuteBadge() {
+        var facts = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            appId: "game-1",
+            appName: "Hades II",
+            isDesktop: false,
+            hasFirstPicture: true,
+            audioRoute: .picture,
+            audioOn: .selfDevice,
+            hostSoundSupported: true,
+            audioStream: PlayAudioStreamFacts(
+                receivingSound: true,
+                locallyMuted: false,
+                channels: 6,
+                bitrateKbps: 256,
+                activeStrategy: .virtualSink,
+                strategyLockedByHost: false,
+                hostPeriodMs: 5.0
+            )
+        )
+        let telemetry = ScreenMediaTelemetry(
+            audioHealth: ScreenAudioHealthSnapshot(
+                isPlaying: true,
+                channels: 6,
+                queuedFrames: 480,
+                targetFrames: 480,
+                underruns: 0,
+                locallyMuted: false
+            )
+        )
+        let rows = playAudioStreamLiveFacts(facts: facts, telemetry: telemetry)
+        XCTAssertEqual(rows.first(where: { $0.id == "status" })?.value, "Playing on this Mac")
+        XCTAssertEqual(rows.first(where: { $0.id == "format" })?.value, "Opus · 48 kHz · 5 ms · 5.1 · 256 kbps")
+        XCTAssertEqual(rows.first(where: { $0.id == "capture" })?.value, "Virtual sound · 5 ms")
+        XCTAssertEqual(rows.first(where: { $0.id == "buffer" })?.value, "10 ms (target 10 ms)")
+        XCTAssertEqual(rows.first(where: { $0.id == "underruns" })?.value, "0")
+
+        facts.audioStream.locallyMuted = true
+        let mutedState = playWindowState(facts: facts, isFullScreen: false)
+        XCTAssertEqual(mutedState.topBarSoundBadge?.text, "Muted on this Mac")
+    }
+
+    func testSoundStrategyLiveReconfigureAndBitrateGuide() {
+        let prev = StreamQuickSettings()
+        var next = prev
+        next.soundStrategy = .virtualSink
+        XCTAssertEqual(StreamQuickSettings.liveReconfigurePath(from: prev, to: next, isMoonlight: false), .fastPath1Atomic)
+        XCTAssertEqual(next.wirePayload.soundStrategy, "virtual_sink")
+
+        let range = StreamQuickSettings.estimateSatelliteAutoBitrateRange(
+            width: 3840,
+            height: 2160,
+            fps: 60,
+            codec: .hevc,
+            av1Supported: true,
+            hevcSupported: true
+        )
+        XCTAssertEqual(range.floorMbps, 2)
+        XCTAssertEqual(range.startMbps, 55)
+        XCTAssertEqual(range.ceilingMbps, 150)
+
+        let guide = streamBitrateGuideVisual(
+            effectiveSettings: StreamQuickSettings(),
+            displayMetrics: ScreenDisplayMetrics(width: 2560, height: 1440, refreshHz: 120, supportsHdr10: false),
+            gate: .unrestricted
+        )
+        XCTAssertTrue(guide.explanation.contains("2 to"))
+        XCTAssertEqual(guide.guideLines.count, 5)
+    }
+}

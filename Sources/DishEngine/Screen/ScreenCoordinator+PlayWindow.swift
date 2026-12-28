@@ -160,18 +160,12 @@ extension ScreenCoordinator {
     ) -> PlayWindowFacts {
         let currentApp = activeState?.app
         let appRecord = currentApp.flatMap { cur in activeState?.apps.first(where: { $0.id == cur.id }) }
-        let closingName: String? = activeSnap?.closingAppId.flatMap { cid in
-            activeState?.apps.first(where: { $0.id == cid })?.name
-        }
+        let closingName = activeSnap?.closingAppId.flatMap { cid in activeState?.apps.first(where: { $0.id == cid })?.name }
         let isDesktop = (appRecord?.kind ?? .desktop) == .desktop
-        let defaultMode: ScreenSessionMode = activeState?.sessionMode ?? (isDesktop ? .desktop : .game)
-        let effectiveMode = activeId.flatMap { sessionModeOverrides[$0] } ?? defaultMode
-        let resolvedQuick = activeId.map { resolvedStreamSettings(connectionId: $0, appId: currentApp?.id) } ?? StreamQuickSettings()
-        let activeQuick = liveSessionQuickSettings ?? resolvedQuick
-        let capabilities = activeId.map { hostCapabilityGateProvider($0) } ?? .unrestricted
-        let clipSync = activeId.map { wifi.store.clipboardSyncEnabled(for: $0) } ?? false
-        let swapCmd = activeId.map { wifi.store.swapCommandControl(for: $0) } ?? false
-        let audioFacts = buildAudioStreamFacts(activeSnap: activeSnap, activeState: activeState, telemetry: telemetry)
+        let effectiveMode = activeId.flatMap { sessionModeOverrides[$0] } ?? activeState?.sessionMode ?? (isDesktop ? .desktop : .game)
+        let activeQuick = liveSessionQuickSettings
+            ?? activeId.map { resolvedStreamSettings(connectionId: $0, appId: currentApp?.id) }
+            ?? StreamQuickSettings()
         return PlayWindowFacts(
             isOpen: playWindow.isOpen && holdingVideoHere,
             connectionId: holdingVideoHere ? activeId : nil,
@@ -198,11 +192,11 @@ extension ScreenCoordinator {
             quickSettings: activeQuick,
             liveReconfigureState: liveReconfigureState,
             liveReconfigureHelperNote: liveReconfigureHelperNote,
-            hostCapabilities: capabilities,
+            hostCapabilities: activeId.map { hostCapabilityGateProvider($0) } ?? .unrestricted,
             displayMetrics: displayMetricsProvider(),
-            clipboardSyncEnabled: clipSync,
-            swapCommandControl: swapCmd,
-            audioStream: audioFacts
+            clipboardSyncEnabled: activeId.map { wifi.store.clipboardSyncEnabled(for: $0) } ?? false,
+            swapCommandControl: activeId.map { wifi.store.swapCommandControl(for: $0) } ?? false,
+            audioStream: buildAudioStreamFacts(activeSnap: activeSnap, activeState: activeState, telemetry: telemetry)
         )
     }
 
