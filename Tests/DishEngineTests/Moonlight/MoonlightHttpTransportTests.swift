@@ -98,4 +98,47 @@ final class MoonlightHttpTransportTests: XCTestCase {
         XCTAssertEqual(refused, .unreachable)
         XCTAssertEqual(server.requests, [], "the handshake was cancelled before any request bytes")
     }
+
+    func testBinaryAppAssetResponsePreservesExactNonUtf8PngBytes() async throws {
+        // Real PNG header + invalid UTF-8 bytes (0x89, 0xFF, 0xFE, 0x80) to prove zero UTF-8 corruption (D-104 P0 fix).
+        let pngPayload = Data([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0xFF, 0xFE, 0x80, 0xC0,
+            0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+        ])
+        let headers = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nETag: \"art-v1\"\r\nContent-Length: \(pngPayload.count)\r\n\r\n"
+        var wire = Data(headers.utf8)
+        wire.append(pngPayload)
+        server.answer("/appasset", .bytes(wire))
+        _ = try server.start()
+
+        let reply = await transport.get(request("/appasset?appid=42&AssetType=2&AssetIdx=0"), tls: nil, timeout: 5)
+        XCTAssertEqual(reply.status, 200)
+        XCTAssertEqual(reply.rawBody, pngPayload, "Binary PNG artwork bytes must survive transport verbatim")
+        XCTAssertEqual(reply.headers["etag"], "\"art-v1\"")
+    }
+
+    func testOversizedContentLengthIsRejectedCleanlyWithoutTruncation() async throws {
+        let oversizedLength = MoonlightHttpFraming.maxBodyBytes + 1024
+        var wire = Data("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(oversizedLength)\r\n\r\n".utf8)
+        wire.append(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+        server.answer("/oversized", .bytes(wire))
+        _ = try server.start()
+
+        let reply = await transport.get(request("/oversized"), tls: nil, timeout: 5)
+        XCTAssertEqual(reply, .payloadTooLarge)
+        XCTAssertFalse(reply.ok)
+        XCTAssertTrue(reply.rawBody.isEmpty)
+    }
+
+    func testHostileChunkedSize7FFFFFFFIsRejectedImmediately() async throws {
+        let wire = Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7FFFFFFF\r\npartial".utf8)
+        server.answer("/hostile-chunked", .bytes(wire))
+        _ = try server.start()
+
+        let reply = await transport.get(request("/hostile-chunked"), tls: nil, timeout: 5)
+        XCTAssertEqual(reply, .payloadTooLarge)
+        XCTAssertFalse(reply.ok)
+        XCTAssertTrue(reply.rawBody.isEmpty)
+    }
 }

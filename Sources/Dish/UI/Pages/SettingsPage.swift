@@ -31,6 +31,7 @@ struct SettingsPage: View {
             ) {
                 ThisDeviceSection(state: state)
                 AppearanceSection(state: state)
+                StreamingSection(state: state)
                 ForwardedFeaturesSection(state: state)
                 PowerAndScreenSection(state: state)
                 PlatformAndInputSection(state: state)

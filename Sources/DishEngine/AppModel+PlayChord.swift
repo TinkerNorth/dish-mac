@@ -14,7 +14,7 @@ package extension AppModel {
             clearCachedPlayInputSink(swapCommandControl: false)
             return
         }
-        let swap = store.swapCommandControl(for: cid)
+        let swap = cachedSwapCommandControl(for: cid)
         if ConnectionHub.isMoonlight(cid), let conn = moonlight.connections[cid] {
             attachCachedPlayInputSink(connectionId: cid, targetId: ObjectIdentifier(conn), swap: swap) {
                 MoonlightPlayInputSink(connection: conn)
@@ -26,6 +26,16 @@ package extension AppModel {
         } else {
             clearCachedPlayInputSink(swapCommandControl: swap)
         }
+    }
+
+    /// In-memory lookup for `swapCommandControl` so mouse-move & keystroke events never hit `UserDefaults`.
+    func cachedSwapCommandControl(for connectionId: String) -> Bool {
+        if let cached = cachedSwapCommandControlByPc[connectionId] {
+            return cached
+        }
+        let loaded = store.swapCommandControl(for: connectionId)
+        cachedSwapCommandControlByPc[connectionId] = loaded
+        return loaded
     }
 
     private func attachCachedPlayInputSink(

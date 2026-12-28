@@ -200,20 +200,7 @@ extension ScreenCoordinator {
         }
 
         if let live = activeSession, activeMediaConnectionId == id, live.streamId == offer.id {
-            let hadVideo = live.hasVideo
-            live.updateTracks(video: offer.video, audioEnabled: offer.audio != nil, captureStrategy: offer.captureStrategy)
-            displayWake.setReceivingPicture(offer.video != nil)
-            if offer.video != nil, !hadVideo || !playWindow.isOpen {
-                playWindow.isOpen = true
-                playWindowOpenConnectionId = id
-                if state.audio.route == .off {
-                    armSoundOffBanner(for: id)
-                }
-                onOpenPlayWindow?()
-            } else if offer.video == nil, playWindow.isOpen, playWindow.connectionId == id {
-                closePlayWindowUI()
-            }
-            reconcileTelemetryTicker()
+            updateExistingMediaSession(live, offer: offer, state: state, for: id)
             return
         }
 
@@ -231,6 +218,33 @@ extension ScreenCoordinator {
         }
         openingStreamTasks[streamKey] = task
         await task.value
+    }
+
+    private func updateExistingMediaSession(
+        _ live: ScreenMediaSession,
+        offer: ScreenStreamOffer,
+        state: ScreenStateResponse,
+        for id: String
+    ) {
+        let hadVideo = live.hasVideo
+        live.updateTracks(
+            video: offer.video,
+            audioEnabled: offer.audio != nil,
+            audioChannels: offer.audio?.channels ?? ScreenMediaConstants.audioChannels,
+            captureStrategy: offer.captureStrategy
+        )
+        displayWake.setReceivingPicture(offer.video != nil)
+        if offer.video != nil, !hadVideo || !playWindow.isOpen {
+            playWindow.isOpen = true
+            playWindowOpenConnectionId = id
+            if state.audio.route == .off {
+                armSoundOffBanner(for: id)
+            }
+            onOpenPlayWindow?()
+        } else if offer.video == nil, playWindow.isOpen, playWindow.connectionId == id {
+            closePlayWindowUI()
+        }
+        reconcileTelemetryTicker()
     }
 
     private func openNewMediaSession(offer: ScreenStreamOffer, for id: String, streamKey: OpenedStreamKey) async {
@@ -308,190 +322,5 @@ extension ScreenCoordinator {
                 }
             }
         )
-    }
-
-    func updatePlayWindowAndMenuBar() {
-        let activeId = activeMediaConnectionId
-        let activeSnap = activeId.flatMap { snapshots[$0] }
-        let activeState = activeSnap?.state
-        let telemetry = currentTelemetrySnapshot(activeSnap: activeSnap, activeState: activeState)
-        if playTelemetry != telemetry {
-            playTelemetry = telemetry
-        }
-        let conn = activeId.flatMap { wifi.connections[$0] }
-        let pcName: String = if let server = conn?.server {
-            server.name.isEmpty ? server.ip : server.name
-        } else {
-            ""
-        }
-
-        let holdingVideoHere = activeState?.video == .selfDevice && activeSession?.hasVideo == true
-        let holdingSoundAlone = activeState?.audio.on == .selfDevice && !holdingVideoHere
-
-        let nextMenuBar = MenuBarSoundFacts(
-            connectionId: holdingSoundAlone ? activeId : nil,
-            pcName: holdingSoundAlone ? pcName : nil,
-            isHoldingSoundAlone: holdingSoundAlone
-        )
-        if menuBarSound != nextMenuBar {
-            menuBarSound = nextMenuBar
-        }
-
-        let nextWindow = buildPlayWindowFacts(
-            activeId: activeId,
-            activeSnap: activeSnap,
-            activeState: activeState,
-            conn: conn,
-            pcName: pcName,
-            holdingVideoHere: holdingVideoHere,
-            telemetry: telemetry
-        )
-        if playWindow != nextWindow {
-            playWindow = nextWindow
-        }
-        let nextOpenId = nextWindow.isOpen ? nextWindow.connectionId : nil
-        if playWindowOpenConnectionId != nextOpenId {
-            playWindowOpenConnectionId = nextOpenId
-        }
-        reconcileTelemetryTicker()
-        syncNowPlaying(holdingSoundAlone: holdingSoundAlone, activeId: activeId)
-    }
-
-    func refreshPlayTelemetrySnapshot() {
-        if let moon = activeMoonlightPlay,
-           let (summary, perStage) = moonlightTelemetryProvider?(moon.hostId)
-        {
-            if playTelemetry != summary {
-                playTelemetry = summary
-            }
-            if playPerStageTelemetry != perStage {
-                playPerStageTelemetry = perStage
-            }
-            return
-        }
-        let activeId = activeMediaConnectionId
-        let activeSnap = activeId.flatMap { snapshots[$0] }
-        let next = currentTelemetrySnapshot(activeSnap: activeSnap, activeState: activeSnap?.state)
-        if playTelemetry != next {
-            playTelemetry = next
-        }
-        let nextPerStage = perStageTelemetrySnapshot()
-        if playPerStageTelemetry != nextPerStage {
-            playPerStageTelemetry = nextPerStage
-        }
-    }
-
-    private func currentTelemetrySnapshot(
-        activeSnap: PcScreenSnapshot?,
-        activeState: ScreenStateResponse?
-    ) -> ScreenMediaTelemetry {
-        let audioState = resolveTelemetryAudioState(
-            hostSoundSupported: activeSnap?.access.hostSoundSupported ?? true,
-            audio: activeState?.audio
-        )
-        return activeSession?.telemetrySnapshot(audioState: audioState) ?? ScreenMediaTelemetry(audioState: audioState)
-    }
-
-    private func resolveTelemetryAudioState(
-        hostSoundSupported: Bool,
-        audio: ScreenAudioState?
-    ) -> ScreenTelemetryAudioState {
-        guard hostSoundSupported, let audio else { return .noSound }
-        if audio.route == .off {
-            return .soundOff
-        }
-        switch audio.on {
-        case .selfDevice: return .soundOn
-        case .other, .cast: return .soundElsewhere
-        case .none: return .noSound
-        }
-    }
-
-    private func buildPlayWindowFacts(
-        activeId: String?,
-        activeSnap: PcScreenSnapshot?,
-        activeState: ScreenStateResponse?,
-        conn: WifiConnection?,
-        pcName: String,
-        holdingVideoHere: Bool,
-        telemetry: ScreenMediaTelemetry
-    ) -> PlayWindowFacts {
-        let currentApp = activeState?.app
-        let appRecord = currentApp.flatMap { cur in activeState?.apps.first(where: { $0.id == cur.id }) }
-        let closingName: String? = activeSnap?.closingAppId.flatMap { cid in
-            activeState?.apps.first(where: { $0.id == cid })?.name
-        }
-        let isDesktop = (appRecord?.kind ?? .desktop) == .desktop
-        let defaultMode: ScreenSessionMode = activeState?.sessionMode ?? (isDesktop ? .desktop : .game)
-        let effectiveMode = activeId.flatMap { sessionModeOverrides[$0] } ?? defaultMode
-        let savedQuick = activeId.map { wifi.store.quickSettings(for: $0) } ?? StreamQuickSettings()
-        let clipSync = activeId.map { wifi.store.clipboardSyncEnabled(for: $0) } ?? false
-        let swapCmd = activeId.map { wifi.store.swapCommandControl(for: $0) } ?? false
-        return PlayWindowFacts(
-            isOpen: playWindow.isOpen && holdingVideoHere,
-            connectionId: holdingVideoHere ? activeId : nil,
-            pcName: pcName,
-            appId: currentApp?.id,
-            appName: appRecord?.name ?? "",
-            isDesktop: isDesktop,
-            isStarting: currentApp?.state == .starting,
-            isStoppedResponding: telemetry.isStalled || conn?.state == .faltering,
-            isCaptureBlocked: telemetry.isCaptureBlocked,
-            hasFirstPicture: telemetry.hasFirstPicture,
-            closingAppName: closingName,
-            stillRunningAppId: activeSnap?.stillRunningAppId,
-            stillRunningAppName: activeSnap?.stillRunningAppName,
-            audioRoute: activeState?.audio.route,
-            audioOn: activeState?.audio.on ?? .none,
-            hostSoundSupported: activeSnap?.access.hostSoundSupported ?? true,
-            couldntPlaySound: activeSnap?.couldntPlaySound ?? false,
-            soundOffBannerActive: activeSnap?.soundOffBannerActive ?? false,
-            sessionMode: effectiveMode,
-            isMoonlight: false,
-            switchableApps: activeState?.apps ?? [],
-            quickSettings: savedQuick,
-            clipboardSyncEnabled: clipSync,
-            swapCommandControl: swapCmd
-        )
-    }
-
-    private func syncNowPlaying(holdingSoundAlone: Bool, activeId: String?) {
-        let title = nowPlayingTitleProvider()
-        if holdingSoundAlone, let id = activeId {
-            nowPlaying.update(
-                state: .playing(title: title),
-                onPlay: { [weak self] in
-                    Task { @MainActor [weak self] in await self?.setSoundHere(connectionId: id) }
-                },
-                onPause: { [weak self] in
-                    Task { @MainActor [weak self] in
-                        await self?.setSoundOff(connectionId: id, keepNowPlayingPaused: true)
-                    }
-                }
-            )
-        } else if activeId == nil, let pausedId = pausedSoundConnectionId,
-                  let snap = snapshots[pausedId], let state = snap.state,
-                  snap.access.screenGranted, snap.access.hostSoundSupported,
-                  state.video != .selfDevice, state.audio.on == .none
-        {
-            nowPlaying.update(
-                state: .paused(title: title),
-                onPlay: { [weak self] in
-                    Task { @MainActor [weak self] in await self?.setSoundHere(connectionId: pausedId) }
-                },
-                onPause: {}
-            )
-        } else {
-            pausedSoundConnectionId = nil
-            nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
-        }
-    }
-
-    func closePlayWindowUI() {
-        playWindow.isOpen = false
-        playWindowOpenConnectionId = nil
-        reconcileTelemetryTicker()
-        displayWake.setWindowState(visible: false, miniaturized: false)
-        onClosePlayWindow?()
     }
 }

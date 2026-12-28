@@ -39,8 +39,11 @@ package final class ScreenRenderThread: Sendable {
     }
 
     package func updateRefreshRate(_ refreshHz: Int) {
-        let clamped = max(60, min(240, refreshHz))
-        periodNsWord.store(Int64(1_000_000_000 / clamped))
+        let clamped = max(30, min(480, refreshHz))
+        let nextPeriod = Int64(1_000_000_000 / clamped)
+        if periodNsWord.exchange(nextPeriod) != nextPeriod {
+            wake()
+        }
     }
 
     /// Launch the RT render loop with thread-local `State` created on the RT thread.
@@ -56,10 +59,21 @@ package final class ScreenRenderThread: Sendable {
         let thread = Thread { [self] in
             defer { group.leave() }
             ThreadRole.videoRender.enterThread()
-            let initialPeriod = UInt64(max(4_000_000, periodNsWord.load()))
-            _ = ThreadRole.enterTimeConstraint(periodNs: initialPeriod, computationCapNs: 3_000_000)
+            var appliedPeriodNs = UInt64(max(2_000_000, periodNsWord.load()))
+            _ = ThreadRole.enterTimeConstraint(
+                periodNs: appliedPeriodNs,
+                computationCapNs: min(3_000_000, appliedPeriodNs / 2)
+            )
             var state = setup()
             while running.get() {
+                let targetPeriodNs = UInt64(max(2_000_000, periodNsWord.load()))
+                if targetPeriodNs != appliedPeriodNs {
+                    appliedPeriodNs = targetPeriodNs
+                    _ = ThreadRole.enterTimeConstraint(
+                        periodNs: appliedPeriodNs,
+                        computationCapNs: min(3_000_000, appliedPeriodNs / 2)
+                    )
+                }
                 // Seq-cst clear before `tick(&state)` pairs with `wakePending.exchange(1)`
                 // in `wake()` so no producer publication is ever missed.
                 wakePending.store(0)

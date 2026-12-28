@@ -4,7 +4,7 @@
 import DishTokens
 import SwiftUI
 
-/// Visual inputs for a single app tile on a 340 pt Mac Play card (`A1`–`A34`, D-91).
+/// Visual inputs for a single app tile on a 340 pt Mac Play card (`A1`–`A34`, D-91, D-104).
 struct PlayAppTileVisual: Equatable, Identifiable {
     let id: String
     let name: String
@@ -14,6 +14,32 @@ struct PlayAppTileVisual: Equatable, Identifiable {
     let isDisabled: Bool
     let isAllApps: Bool
     let accessibilityLabel: String
+    let hasArt: Bool
+    let artEtag: String?
+
+    init(
+        id: String,
+        name: String,
+        symbolName: String,
+        isRunning: Bool,
+        isSelected: Bool,
+        isDisabled: Bool,
+        isAllApps: Bool,
+        accessibilityLabel: String,
+        hasArt: Bool = false,
+        artEtag: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.symbolName = symbolName
+        self.isRunning = isRunning
+        self.isSelected = isSelected
+        self.isDisabled = isDisabled
+        self.isAllApps = isAllApps
+        self.accessibilityLabel = accessibilityLabel
+        self.hasArt = hasArt
+        self.artEtag = artEtag
+    }
 }
 
 /// Visual state of the Play card status mark (`status-mark.md`).
@@ -53,8 +79,8 @@ struct PlayCardVisual: Equatable {
     let accessibilitySummary: String
 }
 
-/// 340 pt deterministic Mac Play card (174 pt Default / 190 pt Large, mac.md, D-91, D-94).
-struct HomePlayCard: View {
+/// 340 pt deterministic Mac Play card (174 pt Default / 190 pt Large, mac.md, D-91, D-94, D-104).
+struct HomePlayCard<TileArtwork: View>: View {
 
     let visual: PlayCardVisual
     let buttonsFocusable: Bool
@@ -63,6 +89,7 @@ struct HomePlayCard: View {
     let onToggleSoundHere: () -> Void
     let onStop: () -> Void
     let onPcFix: () -> Void
+    let tileArtwork: (PlayAppTileVisual) -> TileArtwork
 
     @Environment(\.dishTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -322,6 +349,10 @@ struct HomePlayCard: View {
             .frame(maxWidth: .infinity)
             .frame(height: appTileHeight)
 
+            tileArtwork(tile)
+                .frame(maxWidth: .infinity)
+                .frame(height: appTileHeight)
+
             if tile.isSelected {
                 RoundedRectangle(cornerRadius: DishSize.playBarRadius, style: .continuous)
                     .fill(DishTheme.primary)
@@ -329,6 +360,7 @@ struct HomePlayCard: View {
                     .padding(.bottom, DishSize.playSelectedBarInset)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous))
         .overlay(alignment: .topTrailing) {
             if tile.isRunning {
                 Circle()
@@ -346,16 +378,41 @@ struct HomePlayCard: View {
                 .strokeBorder(tileContrastStroke(tile), lineWidth: DishSize.hairline)
         )
     }
+}
 
-    private func tileForeground(_ tile: PlayAppTileVisual) -> Color {
+private extension HomePlayCard {
+    func tileForeground(_ tile: PlayAppTileVisual) -> Color {
         if tile.isDisabled {
             return DishTheme.muted
         }
         return tile.isSelected ? DishTheme.onPrimaryFill : DishTheme.onSurface
     }
 
-    private func tileContrastStroke(_ tile: PlayAppTileVisual) -> Color {
+    func tileContrastStroke(_ tile: PlayAppTileVisual) -> Color {
         guard contrast == .increased else { return Color.clear }
         return tile.isDisabled ? DishTheme.disabled : DishTheme.outlineStrong
+    }
+}
+
+extension HomePlayCard where TileArtwork == EmptyView {
+    init(
+        visual: PlayCardVisual,
+        buttonsFocusable: Bool,
+        onOpenPc: @escaping () -> Void,
+        onSelectTile: @escaping (PlayAppTileVisual) -> Void,
+        onToggleSoundHere: @escaping () -> Void,
+        onStop: @escaping () -> Void,
+        onPcFix: @escaping () -> Void
+    ) {
+        self.init(
+            visual: visual,
+            buttonsFocusable: buttonsFocusable,
+            onOpenPc: onOpenPc,
+            onSelectTile: onSelectTile,
+            onToggleSoundHere: onToggleSoundHere,
+            onStop: onStop,
+            onPcFix: onPcFix,
+            tileArtwork: { _ in EmptyView() }
+        )
     }
 }

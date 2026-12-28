@@ -89,11 +89,18 @@ struct ScreenMediaCallbacks: Sendable {
 final class MediaTrackConfig: Sendable {
     let video: ScreenVideoStreamSpec?
     let audioEnabled: Bool
+    let audioChannels: Int
     let captureStrategy: ScreenCaptureStrategy?
 
-    init(video: ScreenVideoStreamSpec?, audioEnabled: Bool, captureStrategy: ScreenCaptureStrategy? = nil) {
+    init(
+        video: ScreenVideoStreamSpec?,
+        audioEnabled: Bool,
+        audioChannels: Int = ScreenMediaConstants.audioChannels,
+        captureStrategy: ScreenCaptureStrategy? = nil
+    ) {
         self.video = video
         self.audioEnabled = audioEnabled
+        self.audioChannels = (audioChannels == 6 || audioChannels == 8) ? audioChannels : ScreenMediaConstants.audioChannels
         self.captureStrategy = captureStrategy
     }
 }
@@ -112,7 +119,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     let reportEveryFrames: Int
     let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
-    let audioPlayerFactory: (@Sendable () -> ScreenAudioPlayer)?
+    let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
 
     let completions = DecodeCompletionRing()
     let trackConfigMailbox = Mailbox<MediaTrackConfig>()
@@ -196,7 +203,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         viewerSalt: Data,
         socket: MediaUdpSocket,
         frameMailbox: ScreenFrameMailbox = ScreenFrameMailbox(),
-        audioPlayerFactory: (@Sendable () -> ScreenAudioPlayer)? = nil,
+        audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil,
         callbacks: ScreenMediaCallbacks = ScreenMediaCallbacks()
     ) {
         guard let dest = MediaUdpSocket.resolveIPv4(host: hostAddress, port: offer.port),
@@ -281,7 +288,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
         if let factory = audioPlayerFactory {
-            return factory()
+            return factory(channels)
         }
         return ScreenAudioPlayer(channels: channels)
     }
@@ -325,14 +332,20 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         }
     }
 
-    /// Lock-free track reconfiguration for a live `keep` stream (gaining/losing video or audio).
+    /// Lock-free track reconfiguration for a live `keep` stream (gaining/losing video/audio or switching 2.0/5.1/7.1 channels).
     func updateTracks(
         video: ScreenVideoStreamSpec?,
         audioEnabled: Bool,
+        audioChannels: Int = ScreenMediaConstants.audioChannels,
         captureStrategy: ScreenCaptureStrategy? = nil
     ) {
         hasVideoFlag.set(video != nil)
-        trackConfigMailbox.post(MediaTrackConfig(video: video, audioEnabled: audioEnabled, captureStrategy: captureStrategy))
+        trackConfigMailbox.post(MediaTrackConfig(
+            video: video,
+            audioEnabled: audioEnabled,
+            audioChannels: audioChannels,
+            captureStrategy: captureStrategy
+        ))
         socket.wake()
     }
 

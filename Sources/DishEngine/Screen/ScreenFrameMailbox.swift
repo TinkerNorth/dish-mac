@@ -93,9 +93,19 @@ private final class WakeHandlerBox: Sendable {
 /// Lock-free newest-frame & hardware-cursor mailbox bridging `VideoToolboxDecoder`
 /// and `ScreenMediaSession` to the off-main RT `PictureMetalRenderer`.
 package final class ScreenFrameMailbox: Sendable {
+    private static let hdrSlotCount = 16
+    private static let hdrSlotMask: Int64 = 15
+    private static let hdrWordsPerSlot = 16
+    private static let hdrMaxReadAttempts = 4
+
     private let mailbox = Mailbox<ScreenDecodedFrame>()
     private let cursorMailbox = Mailbox<ScreenCursorState>()
     private let wakeBox = WaitFreeBox<WakeHandlerBox>(name: "screen.renderWake")
+    // Wait-free 16-slot cache-line-aligned ring holding packed ST 2086 + CTA-861.3 mastering
+    // metadata (zero locks, zero allocs, zero unbounded RT spins when a writer is preempted).
+    private let hdrSlotsBase: AtomicWord
+    private let hdrWriteTicket = AtomicWord.allocatePadded(0)
+    private let hdrPublishedTicket = AtomicWord.allocatePadded(0)
     private let sequenceWord = AtomicWord.allocatePadded(0)
     private let lastRenderUsWord = AtomicWord.allocatePadded(0)
     private let pacingModeWord = AtomicWord.allocatePadded(1)
@@ -105,9 +115,19 @@ package final class ScreenFrameMailbox: Sendable {
     private let displayEdrFlag = AtomicBool(false)
     private let redrawRequestedFlag = AtomicBool(true)
 
-    package init() {}
+    package init() {
+        let totalWords = Self.hdrSlotCount * Self.hdrWordsPerSlot
+        let storage = UnsafeMutablePointer<Int64>.allocate(capacity: totalWords)
+        storage.initialize(repeating: 0, count: totalWords)
+        hdrSlotsBase = AtomicWord(address: storage)
+    }
 
     deinit {
+        let totalWords = Self.hdrSlotCount * Self.hdrWordsPerSlot
+        hdrSlotsBase.address.deinitialize(count: totalWords)
+        hdrSlotsBase.address.deallocate()
+        hdrWriteTicket.deallocatePadded()
+        hdrPublishedTicket.deallocatePadded()
         sequenceWord.deallocatePadded()
         lastRenderUsWord.deallocatePadded()
         pacingModeWord.deallocatePadded()
@@ -222,12 +242,103 @@ package final class ScreenFrameMailbox: Sendable {
         Int(lastRenderUsWord.load())
     }
 
-    /// Discard any unconsumed pending frame or cursor (e.g. on stream stop).
+    /// Lock-free HDR10 static mastering metadata update (`0x010E` or clear on SDR revert).
+    package func setHdrMetadata(_ metadata: MoonlightHdrMetadata?) {
+        storeHdrMetadata(metadata)
+        markNeedsRedraw()
+    }
+
+    /// Current HDR10 static mastering metadata & generation counter (wait-free, zero-lock,
+    /// zero-allocation bounded read safe for RT `ScreenRenderThread`).
+    package var currentHdrMetadata: (metadata: MoonlightHdrMetadata?, generation: Int64) {
+        for _ in 0 ..< Self.hdrMaxReadAttempts {
+            let pub = hdrPublishedTicket.load()
+            if pub == 0 {
+                return (nil, 0)
+            }
+            let idx = Int(pub & Self.hdrSlotMask)
+            let seqBefore = hdrSlotWord(idx, field: 0).load()
+            guard seqBefore == pub else { continue }
+            let isPresent = hdrSlotWord(idx, field: 1).loadRelaxed()
+            let w0 = hdrSlotWord(idx, field: 2).loadRelaxed()
+            let w1 = hdrSlotWord(idx, field: 3).loadRelaxed()
+            let w2 = hdrSlotWord(idx, field: 4).loadRelaxed()
+            atomicFenceAcquire()
+            let seqAfter = hdrSlotWord(idx, field: 0).load()
+            if seqAfter == pub {
+                return isPresent != 0 ? (Self.unpackHdr(w0, w1, w2), pub) : (nil, pub)
+            }
+        }
+        return (nil, -1)
+    }
+
+    /// Discard any unconsumed pending frame, cursor, or HDR metadata (lock-free on `mediaReceive`).
     package func clear() {
         _ = mailbox.take()
         _ = cursorMailbox.take()
+        storeHdrMetadata(nil)
         lastRenderUsWord.store(0)
         redrawRequestedFlag.set(true)
+    }
+
+    private func hdrSlotWord(_ slot: Int, field: Int) -> AtomicWord {
+        AtomicWord(address: hdrSlotsBase.address.advanced(by: slot * Self.hdrWordsPerSlot + field))
+    }
+
+    private func storeHdrMetadata(_ metadata: MoonlightHdrMetadata?) {
+        let ticket = hdrWriteTicket.fetchAdd(1) + 1
+        let idx = Int(ticket & Self.hdrSlotMask)
+        hdrSlotWord(idx, field: 0).store(0)
+        atomicFenceRelease()
+        if let meta = metadata {
+            hdrSlotWord(idx, field: 1).storeRelaxed(1)
+            hdrSlotWord(idx, field: 2).storeRelaxed(Self.pack4(meta.redX, meta.redY, meta.greenX, meta.greenY))
+            hdrSlotWord(idx, field: 3).storeRelaxed(Self.pack4(meta.blueX, meta.blueY, meta.whitePointX, meta.whitePointY))
+            hdrSlotWord(idx, field: 4).storeRelaxed(Self.pack4(
+                meta.maxDisplayLuminance,
+                meta.minDisplayLuminance,
+                meta.maxContentLightLevel,
+                meta.maxFrameAverageLightLevel
+            ))
+        } else {
+            hdrSlotWord(idx, field: 1).storeRelaxed(0)
+            hdrSlotWord(idx, field: 2).storeRelaxed(0)
+            hdrSlotWord(idx, field: 3).storeRelaxed(0)
+            hdrSlotWord(idx, field: 4).storeRelaxed(0)
+        }
+        hdrSlotWord(idx, field: 0).store(ticket)
+        var published = hdrPublishedTicket.load()
+        while ticket > published {
+            if hdrPublishedTicket.compareExchange(expected: published, desired: ticket) {
+                break
+            }
+            published = hdrPublishedTicket.load()
+        }
+    }
+
+    private static func pack4(_ f0: UInt16, _ f1: UInt16, _ f2: UInt16, _ f3: UInt16) -> Int64 {
+        let bits = (UInt64(f0) << 48) | (UInt64(f1) << 32) | (UInt64(f2) << 16) | UInt64(f3)
+        return Int64(bitPattern: bits)
+    }
+
+    private static func unpackHdr(_ w0: Int64, _ w1: Int64, _ w2: Int64) -> MoonlightHdrMetadata {
+        let u0 = UInt64(bitPattern: w0)
+        let u1 = UInt64(bitPattern: w1)
+        let u2 = UInt64(bitPattern: w2)
+        return MoonlightHdrMetadata(
+            redX: UInt16((u0 >> 48) & 0xFFFF),
+            redY: UInt16((u0 >> 32) & 0xFFFF),
+            greenX: UInt16((u0 >> 16) & 0xFFFF),
+            greenY: UInt16(u0 & 0xFFFF),
+            blueX: UInt16((u1 >> 48) & 0xFFFF),
+            blueY: UInt16((u1 >> 32) & 0xFFFF),
+            whitePointX: UInt16((u1 >> 16) & 0xFFFF),
+            whitePointY: UInt16(u1 & 0xFFFF),
+            maxDisplayLuminance: UInt16((u2 >> 48) & 0xFFFF),
+            minDisplayLuminance: UInt16((u2 >> 32) & 0xFFFF),
+            maxContentLightLevel: UInt16((u2 >> 16) & 0xFFFF),
+            maxFrameAverageLightLevel: UInt16(u2 & 0xFFFF)
+        )
     }
 
     private func triggerWake() {

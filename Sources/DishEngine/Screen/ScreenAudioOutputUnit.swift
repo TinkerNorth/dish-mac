@@ -123,6 +123,52 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
         return min(Int(requested), capacityFrames)
     }
 
+    /// Probes the default CoreAudio output device's channel count (snapped to 2, 6, or 8)
+    /// so `Auto` audio format negotiates surround when an HDMI / multi-channel DAC is active.
+    package static func probeMaxOutputChannels() -> Int {
+        var deviceId = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var defaultAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &defaultAddr, 0, nil, &size, &deviceId) == noErr,
+              deviceId != AudioDeviceID(kAudioObjectUnknown) else
+        {
+            return ScreenMediaConstants.audioChannels
+        }
+        var streamAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: kAudioObjectPropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(deviceId, &streamAddr, 0, nil, &dataSize) == noErr,
+              dataSize >= UInt32(MemoryLayout<AudioBufferList>.size) else
+        {
+            return ScreenMediaConstants.audioChannels
+        }
+        let raw = UnsafeMutableRawPointer.allocate(
+            byteCount: Int(dataSize),
+            alignment: MemoryLayout<AudioBufferList>.alignment
+        )
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(deviceId, &streamAddr, 0, nil, &dataSize, raw) == noErr else {
+            return ScreenMediaConstants.audioChannels
+        }
+        let listPtr = raw.assumingMemoryBound(to: AudioBufferList.self)
+        let buffers = UnsafeMutableAudioBufferListPointer(listPtr)
+        let totalChannels = buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
+        if totalChannels >= 8 {
+            return 8
+        }
+        if totalChannels >= 6 {
+            return 6
+        }
+        return ScreenMediaConstants.audioChannels
+    }
+
     /// Requests a 5 ms (240 frames @ 48 kHz) HAL IO buffer size on the default
     /// output device, clamped to the device's advertised safe frame-size range.
     @discardableResult

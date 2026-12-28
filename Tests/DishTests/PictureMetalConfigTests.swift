@@ -80,4 +80,50 @@ final class PictureMetalConfigTests: XCTestCase {
         }
         XCTAssertNil(bank.texture(for: .custom, device: device))
     }
+
+    func testHdr10EdrMetadataConstructionAndZeroLatchSdrRevert() {
+        let meta = MoonlightHdrMetadata(
+            redX: 34000,
+            redY: 16000,
+            greenX: 13250,
+            greenY: 34500,
+            blueX: 7500,
+            blueY: 3000,
+            whitePointX: 15635,
+            whitePointY: 16450,
+            maxDisplayLuminance: 1000,
+            minDisplayLuminance: 1,
+            maxContentLightLevel: 800,
+            maxFrameAverageLightLevel: 400
+        )
+        let edr = PictureRenderCore.makeEdrMetadata(from: meta)
+        XCTAssertNotNil(edr, "Valid ST 2086 + CTA-861.3 metadata must produce CAEDRMetadata")
+
+        let layer = CAMetalLayer()
+        PictureRenderCore.applyLayerConfig(
+            config: PictureSurfaceMode.hdr10Passthrough.config,
+            drawableSize: CGSize(width: 1920, height: 1080),
+            contentsScale: 2.0,
+            displaySyncEnabled: true,
+            hdrMetadata: meta,
+            to: layer
+        )
+        XCTAssertEqual(layer.pixelFormat, .bgr10a2Unorm)
+        XCTAssertTrue(layer.wantsExtendedDynamicRangeContent)
+        XCTAssertNotNil(layer.edrMetadata)
+
+        // Switching back to SDR must cleanly clear EDR metadata and PQ colorspace with zero latch (D-103).
+        PictureRenderCore.applyLayerConfig(
+            config: PictureSurfaceMode.sdrNv12.config,
+            drawableSize: CGSize(width: 1920, height: 1080),
+            contentsScale: 2.0,
+            displaySyncEnabled: true,
+            hdrMetadata: nil,
+            to: layer
+        )
+        XCTAssertEqual(layer.pixelFormat, .bgra8Unorm)
+        XCTAssertFalse(layer.wantsExtendedDynamicRangeContent)
+        XCTAssertNil(layer.edrMetadata)
+        XCTAssertEqual(layer.colorspace?.name, CGColorSpace.itur_709)
+    }
 }

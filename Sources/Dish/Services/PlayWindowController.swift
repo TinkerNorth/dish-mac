@@ -25,28 +25,65 @@ func playWindowDefaultSize(availableFrame: CGRect?) -> CGSize {
     return CGSize(width: width, height: height)
 }
 
-/// Active screen pixel resolution, refresh rate, and HDR10/EDR capability for
-/// Protocol 6 `viewer` negotiation.
+/// Active screen physical pixel resolution, maximum refresh rate (up to 240 Hz+),
+/// and live/potential EDR HDR10 capability for Protocol 6/7 `viewer` negotiation
+/// and D-103 `Auto (Max display)` summaries.
 @MainActor
-func currentDisplayMetrics() -> ScreenDisplayMetrics {
-    let screen = NSScreen.main ?? NSScreen.screens.first
+func currentDisplayMetrics(for window: NSWindow? = nil) -> ScreenDisplayMetrics {
+    let screen = window?.screen ?? NSScreen.main ?? NSScreen.screens.first
+    let displayId = screen.flatMap(cgDisplayId(for:))
+    let mode = displayId.flatMap { CGDisplayCopyDisplayMode($0) }
+
     let scale = screen?.backingScaleFactor ?? 2.0
     let frame = screen?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
-    let width = max(640, Int((frame.width * scale).rounded()))
-    let height = max(360, Int((frame.height * scale).rounded()))
-    let refreshHz = max(60, screen?.maximumFramesPerSecond ?? 60)
-    let maxEdr = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0
-    let supportsHdr10 = maxEdr > 1.0
+    let fallbackWidth = max(640, Int((frame.width * scale).rounded()))
+    let fallbackHeight = max(360, Int((frame.height * scale).rounded()))
+    let pixelWidth = mode.map { max(640, $0.pixelWidth) } ?? fallbackWidth
+    let pixelHeight = mode.map { max(360, $0.pixelHeight) } ?? fallbackHeight
+
+    let screenMaxFps = screen?.maximumFramesPerSecond ?? 60
+    let modeFps = mode.map { Int($0.refreshRate.rounded()) } ?? 0
+    let probedMaxFps = displayId.map {
+        maxDisplayModeRefreshHz(displayId: $0, pixelWidth: pixelWidth, pixelHeight: pixelHeight)
+    } ?? 0
+    let refreshHz = max(30, min(480, max(screenMaxFps, max(modeFps, probedMaxFps))))
+
+    let currentEdr = screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1.0
+    let potentialEdr = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0
+    let peakEdr = max(currentEdr, potentialEdr)
+    let supportsHdr10 = peakEdr > 1.0
+    let isHdrCurrentlyActive = currentEdr > 1.0
     let maxLuminanceNits: Int? = supportsHdr10
-        ? min(10000, max(200, Int((maxEdr * 100.0).rounded())))
+        ? min(10000, max(200, Int((peakEdr * 100.0).rounded())))
         : nil
+
     return ScreenDisplayMetrics(
-        width: width,
-        height: height,
+        width: pixelWidth,
+        height: pixelHeight,
         refreshHz: refreshHz,
         supportsHdr10: supportsHdr10,
+        isHdrCurrentlyActive: isHdrCurrentlyActive,
         maxLuminanceNits: maxLuminanceNits
     )
+}
+
+@MainActor
+private func cgDisplayId(for screen: NSScreen) -> CGDirectDisplayID? {
+    let key = NSDeviceDescriptionKey("NSScreenNumber")
+    guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
+    return CGDirectDisplayID(number.uint32Value)
+}
+
+private func maxDisplayModeRefreshHz(displayId: CGDirectDisplayID, pixelWidth: Int, pixelHeight: Int) -> Int {
+    guard let modes = CGDisplayCopyAllDisplayModes(displayId, nil) as? [CGDisplayMode] else { return 0 }
+    var best = 0
+    for candidate in modes where candidate.pixelWidth == pixelWidth && candidate.pixelHeight == pixelHeight {
+        let hz = Int(candidate.refreshRate.rounded())
+        if hz > best {
+            best = hz
+        }
+    }
+    return best
 }
 
 /// Outcome of handling the `Escape` key in the D-96 Play window.

@@ -184,7 +184,7 @@ final class ScreenLockLawTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
-                audioPlayerFactory: { audioPlayer }
+                audioPlayerFactory: { _ in audioPlayer }
             )
         )
     }

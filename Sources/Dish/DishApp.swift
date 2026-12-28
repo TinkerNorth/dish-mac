@@ -25,7 +25,9 @@ struct DishApp: App {
     private let systemNotifications = SystemNotificationService()
     private let dockBadge = DockBadgeController()
     private let swipeBack = SwipeBackMonitor()
+    private let displayMetricsMonitor = DisplayMetricsMonitor()
     private let deepLinkHydration = DeepLinkHydrationBox()
+    private let artworkCache = AppArtworkCache()
     private let intentContext: DishIntentContext
     @State private var navigation: NavigationStore
     @NSApplicationDelegateAdaptor private var delegate: DishAppDelegate
@@ -87,6 +89,7 @@ struct DishApp: App {
                 .environment(\.pasteboard, .system)
                 .environment(\.diagnosticsMailer, .system)
                 .environment(\.openLoginItems, .system)
+                .environment(\.appArtworkLoader, makeArtworkLoader())
                 .frame(minWidth: DishSize.windowMinWidth, minHeight: DishSize.windowMinHeight)
                 .background(DishTheme.background.ignoresSafeArea())
                 .background(WindowFrameRestorer())
@@ -116,6 +119,7 @@ struct DishApp: App {
             .environment(\.dishTextSize, dishTextSize)
             .environment(\.dishAnimationsPaused, model.uiAnimationsPaused)
             .environment(model)
+            .environment(notifications)
             .frame(minWidth: DishSize.playWindowMinWidth, minHeight: DishSize.playWindowMinHeight)
         }
         .windowResizability(.contentMinSize)
@@ -143,7 +147,12 @@ struct DishApp: App {
             center: notifications
         )
         model.setScreenNowPlayingTitle { L10n.app.pcSound }
-        model.setScreenDisplayMetricsProvider { currentDisplayMetrics() }
+        model.setScreenDisplayMetricsProvider { [weak playWindow] in
+            currentDisplayMetrics(for: playWindow?.window)
+        }
+        displayMetricsMonitor.install { [weak model, weak playWindow] in
+            model?.updateDisplayMetrics(currentDisplayMetrics(for: playWindow?.window))
+        }
         model.setRemoteClipboardHandler { _, text in
             PlayClipboardBridge.writeRemoteText(text)
         }
@@ -283,6 +292,21 @@ struct DishApp: App {
     private func show(_ request: ExternalRequest) {
         openWindow(id: DishWindow.main)
         navigation.send(.external(request))
+    }
+
+    private func makeArtworkLoader() -> AppArtworkLoader {
+        let cache = artworkCache
+        let appModel = model
+        return AppArtworkLoader { request in
+            await cache.image(for: request) { ifNoneMatch in
+                await appModel.fetchAppArt(
+                    connectionId: request.connectionId,
+                    appId: request.appId,
+                    variant: request.variant,
+                    ifNoneMatch: ifNoneMatch
+                )
+            }
+        }
     }
 
     private func openCustomConnection() {

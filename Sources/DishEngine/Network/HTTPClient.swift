@@ -288,6 +288,7 @@ final class HTTPClient: Sendable {
     struct RawReply {
         var status = 0
         var body = Data()
+        var etag: String?
         /// The request outlived its timeout.
         var timedOut = false
         /// A transport-level failure with no HTTP status is unreachable; a
@@ -306,7 +307,8 @@ final class HTTPClient: Sendable {
         deviceId: String,
         hmacProof: String,
         timeout: TimeInterval? = nil,
-        acceptLanguage: String? = nil
+        acceptLanguage: String? = nil,
+        ifNoneMatch: String? = nil
     ) async -> RawReply {
         guard let url = URL(string: "https://\(ip):\(port)\(path)") else { return RawReply() }
         var req = URLRequest(url: url)
@@ -314,9 +316,14 @@ final class HTTPClient: Sendable {
             req.timeoutInterval = timeout
         }
         req.httpMethod = method
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if body != nil {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         if let acceptLanguage, !acceptLanguage.isEmpty {
             req.setValue(acceptLanguage, forHTTPHeaderField: "Accept-Language")
+        }
+        if let ifNoneMatch, !ifNoneMatch.isEmpty {
+            req.setValue(ifNoneMatch, forHTTPHeaderField: "If-None-Match")
         }
         // Every authenticated route carries the device id + a proof of the
         // pairing key (contract §hmacProof). Empty values are omitted — the
@@ -330,7 +337,9 @@ final class HTTPClient: Sendable {
         req.httpBody = body
         do {
             let (data, response) = try await session.data(for: req)
-            return RawReply(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
+            let httpResponse = response as? HTTPURLResponse
+            let etag = httpResponse?.value(forHTTPHeaderField: "ETag")
+            return RawReply(status: httpResponse?.statusCode ?? 0, body: data, etag: etag)
         } catch {
             // Includes TOFU mismatch aborts — indistinguishable from a
             // dropped connection by design.

@@ -124,8 +124,8 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
             displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
             nowPlayingTitleProvider: { "PC sound" },
-            audioPlayerFactory: {
-                ScreenAudioPlayer(outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
+            audioPlayerFactory: { channels in
+                ScreenAudioPlayer(channels: channels, outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
             }
         )
         coordinator.start()
@@ -254,8 +254,8 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
             wifi: wifi,
             displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
-            audioPlayerFactory: {
-                ScreenAudioPlayer(outputFactory: { _ in nil }, routeMonitor: StubRouteMonitor())
+            audioPlayerFactory: { channels in
+                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: StubRouteMonitor())
             }
         )
     }

@@ -147,12 +147,13 @@ final class MoonlightConnection: Identifiable {
         let oldMedia = mediaSession
         mediaSession = media
         oldMedia?.requestStop()
+        oldMedia?.clearFrameMailbox()
         let oldPinger: MoonlightMediaPinger?
         if let media {
             oldPinger = pinger
             pinger = nil
-            setHdrModeHandler { enabled, _ in
-                media.setHdr10(enabled)
+            setHdrModeHandler { enabled, metadata in
+                media.setHdr10(enabled, metadata: metadata)
             }
         } else {
             oldPinger = nil
@@ -160,6 +161,7 @@ final class MoonlightConnection: Identifiable {
         }
         Self.lifecycleQueue.async {
             oldMedia?.stop()
+            oldMedia?.clearFrameMailbox()
             oldPinger?.stop()
             media?.start()
         }
@@ -215,9 +217,11 @@ final class MoonlightConnection: Identifiable {
         session = nil
         link.clear()
         oldMedia?.requestStop()
+        oldMedia?.clearFrameMailbox()
         oldSession?.beginStop()
         Self.lifecycleQueue.async {
             oldMedia?.stop()
+            oldMedia?.clearFrameMailbox()
             oldPinger?.stop()
             oldSession?.finishStop()
         }

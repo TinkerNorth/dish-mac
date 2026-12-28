@@ -226,4 +226,69 @@ final class ServerCapabilitiesTests: XCTestCase {
         XCTAssertFalse(sdrDesc.display.hdr10)
         XCTAssertNil(sdrDesc.display.maxLuminanceNits)
     }
+
+    func testHostPowerNestingTopLevelFallbackAndD103ScreenCeilingFields() throws {
+        let nested = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(Self.d103HostPowerAndCeilingJSON.utf8))
+        XCTAssertTrue(nested.host.powerPresent)
+        XCTAssertTrue(nested.sleepSupported)
+        XCTAssertTrue(nested.sleepAllowed)
+        XCTAssertEqual(nested.host.screen.virtualDisplayMaxWidth, 7680)
+        XCTAssertEqual(nested.host.screen.virtualDisplayMaxHeight, 4320)
+        XCTAssertEqual(nested.host.screen.virtualDisplayMaxRefreshHz, 240)
+        XCTAssertEqual(nested.host.screen.physicalMaxRefreshHz, 144)
+        XCTAssertTrue(nested.host.screen.liveReconfigureSupported)
+        XCTAssertEqual(nested.host.screen.pacingModes, ["lowest_latency", "balanced", "smooth"])
+
+        let pipeline = try XCTUnwrap(nested.host.pipelineCapabilities)
+        XCTAssertEqual(pipeline.virtualDisplayMaxWidth, 7680)
+        XCTAssertEqual(pipeline.virtualDisplayMaxHeight, 4320)
+        XCTAssertEqual(pipeline.virtualDisplayMaxRefreshHz, 240)
+        XCTAssertEqual(pipeline.physicalMaxRefreshHz, 144)
+        XCTAssertTrue(pipeline.liveReconfigureSupported)
+        XCTAssertEqual(pipeline.pacingModes, ["lowest_latency", "balanced", "smooth"])
+
+        let fallback = try JSONDecoder().decode(ServerCapabilitiesDTO.self, from: Data(Self.legacyTopLevelPowerJSON.utf8))
+        XCTAssertFalse(fallback.host.powerPresent)
+        XCTAssertTrue(fallback.sleepSupported)
+        XCTAssertTrue(fallback.sleepAllowed)
+    }
+
+    private static let d103HostPowerAndCeilingJSON = """
+    {
+      "protocolVersion": 7,
+      "serverVersion": "2.8.0",
+      "host": {
+        "power": {
+          "sleepSupported": true,
+          "sleepAllowed": true
+        },
+        "screen": {
+          "supported": true,
+          "available": true,
+          "codecs": ["av1", "hevc", "h264"],
+          "virtualDisplayMaxWidth": 7680,
+          "virtualDisplayMaxHeight": 4320,
+          "virtualDisplayMaxRefreshHz": 240,
+          "physicalMaxRefreshHz": 144,
+          "liveReconfigureSupported": true,
+          "pacingModes": ["lowest_latency", "balanced", "smooth"]
+        },
+        "sound": {
+          "supported": true,
+          "available": true,
+          "maxChannels": 8
+        }
+      }
+    }
+    """
+
+    private static let legacyTopLevelPowerJSON = """
+    {
+      "protocolVersion": 7,
+      "power": {
+        "sleepSupported": true,
+        "sleepAllowed": true
+      }
+    }
+    """
 }

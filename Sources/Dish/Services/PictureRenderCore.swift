@@ -57,6 +57,7 @@ struct PictureRenderCore {
     var standardCursors = StandardCursorTextureBank()
     var activeSurfaceMode: PictureSurfaceMode = .sdrNv12
     var activeDisplaySync = true
+    var appliedHdrMetadataGen: Int64 = -1
     var lastDrawnDrawableSize: CGSize = .zero
     var needsRedraw = true
     var framesSinceCacheFlush = 0
@@ -148,22 +149,27 @@ struct PictureRenderCore {
     ) -> CGSize {
         let desiredSync = mailbox.pacingMode != .lowestLatency
         let desiredMetrics = mailbox.desiredDrawableMetrics
+        let (hdrMetadata, hdrMetadataGen) = mailbox.currentHdrMetadata
         let targetSize = desiredMetrics.widthPx > 0 && desiredMetrics.heightPx > 0
             ? CGSize(width: desiredMetrics.widthPx, height: desiredMetrics.heightPx)
             : layer.drawableSize
         let targetScale = desiredMetrics.backingScale > 0 ? desiredMetrics.backingScale : layer.contentsScale
+        let hdrMetaChanged = desiredMode == .hdr10Passthrough && hdrMetadataGen >= 0 && hdrMetadataGen != appliedHdrMetadataGen
         let layerChanged = desiredMode != activeSurfaceMode
             || desiredSync != activeDisplaySync
+            || hdrMetaChanged
             || targetSize != layer.drawableSize
             || abs(targetScale - layer.contentsScale) > 0.001
         if layerChanged {
             activeSurfaceMode = desiredMode
             activeDisplaySync = desiredSync
+            appliedHdrMetadataGen = desiredMode == .hdr10Passthrough ? hdrMetadataGen : -1
             Self.applyLayerConfig(
                 config: desiredMode.config,
                 drawableSize: targetSize,
                 contentsScale: targetScale,
                 displaySyncEnabled: desiredSync,
+                hdrMetadata: desiredMode == .hdr10Passthrough ? hdrMetadata : nil,
                 to: layer
             )
             needsRedraw = true
@@ -253,80 +259,9 @@ struct PictureRenderCore {
     }
 }
 
-// MARK: - Pipelines, Layer Config, Textures & Cursor Compositing
+// MARK: - Textures & Cursor Compositing
 
 extension PictureRenderCore {
-
-    static func makePipeline(
-        device: MTLDevice,
-        library: MTLLibrary,
-        vertex: MTLFunction,
-        config: PictureSurfaceConfig
-    ) -> MTLRenderPipelineState? {
-        guard let fragmentFn = library.makeFunction(name: config.fragmentFunctionName) else { return nil }
-        let desc = MTLRenderPipelineDescriptor()
-        desc.vertexFunction = vertex
-        desc.fragmentFunction = fragmentFn
-        desc.colorAttachments[0].pixelFormat = config.layerPixelFormat
-        return try? device.makeRenderPipelineState(descriptor: desc)
-    }
-
-    static func makeCursorPipeline(
-        device: MTLDevice,
-        library: MTLLibrary,
-        pixelFormat: MTLPixelFormat
-    ) -> MTLRenderPipelineState? {
-        guard let vertexFn = library.makeFunction(name: "cursorVertex"),
-              let fragmentFn = library.makeFunction(name: "cursorFragment") else { return nil }
-        let desc = MTLRenderPipelineDescriptor()
-        desc.vertexFunction = vertexFn
-        desc.fragmentFunction = fragmentFn
-        let attachment = desc.colorAttachments[0]
-        attachment?.pixelFormat = pixelFormat
-        attachment?.isBlendingEnabled = true
-        attachment?.rgbBlendOperation = .add
-        attachment?.alphaBlendOperation = .add
-        attachment?.sourceRGBBlendFactor = .sourceAlpha
-        attachment?.destinationRGBBlendFactor = .oneMinusSourceAlpha
-        attachment?.sourceAlphaBlendFactor = .one
-        attachment?.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        return try? device.makeRenderPipelineState(descriptor: desc)
-    }
-
-    static func applyLayerConfig(
-        config: PictureSurfaceConfig,
-        drawableSize: CGSize,
-        contentsScale: CGFloat,
-        displaySyncEnabled: Bool,
-        to layer: CAMetalLayer
-    ) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.pixelFormat = config.layerPixelFormat
-        layer.wantsExtendedDynamicRangeContent = config.wantsExtendedDynamicRange
-        if #available(macOS 26.0, *) {
-            layer.preferredDynamicRange = config.wantsExtendedDynamicRange ? .high : .standard
-        }
-        layer.colorspace = CGColorSpace(name: config.colorSpace.cgColorSpaceName)
-        layer.displaySyncEnabled = displaySyncEnabled
-        if contentsScale > 0, abs(layer.contentsScale - contentsScale) > 0.001 {
-            layer.contentsScale = contentsScale
-        }
-        if drawableSize.width > 0, drawableSize.height > 0, layer.drawableSize != drawableSize {
-            layer.drawableSize = drawableSize
-        }
-        CATransaction.commit()
-    }
-
-    static func applySurfaceConfig(_ config: PictureSurfaceConfig, to layer: CAMetalLayer) {
-        applyLayerConfig(
-            config: config,
-            drawableSize: layer.drawableSize,
-            contentsScale: layer.contentsScale,
-            displaySyncEnabled: layer.displaySyncEnabled,
-            to: layer
-        )
-    }
 
     func encodeHardwareCursor(
         encoder: MTLRenderCommandEncoder,

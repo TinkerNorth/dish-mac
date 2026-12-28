@@ -63,6 +63,8 @@ Fills derived from the palette, named so no view multiplies an alpha itself:
 | `DishTheme.micChipLive` | `#FF6B5C` | `#9C271B` | Live microphone mute chip accent |
 | `DishTheme.scrim` | `#060818` @ 80 % | `#060818` @ 56 % | The wash under an in-page overlay |
 | `DishTheme.playOverlayScrim` | `#060818` @ 72 % | `#060818` @ 72 % | Soft edge gradient scrim behind the on-demand Play command overlay (D-96) |
+| `DishTheme.artScrim` | `#060818` @ 80 % | `#060818` @ 80 % | Artwork legibility scrim over box art and hero banners (`DishColor.artScrim`, D-104) |
+| `DishTheme.artOnScrim` | `#E6ECFF` | `#E6ECFF` | Invariant light ink drawn over `artScrim` in dark and light themes (`DishColor.artOnScrim`, D-104) |
 | `DishTheme.telemetryHudFill` | `#060818` @ 74 % | `#060818` @ 74 % | Opt-in live Play telemetry HUD dark capsule surface (D-96) |
 
 The one hue beyond the accent, kept for donations (`pulse`):
@@ -128,6 +130,13 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.contentMaxGrid` | 1440 | Ultrawide max canvas cap for multi-column grids and 2-column Settings (D-80 Law 5) |
 | `DishSize.setupColumn` | 600 | Centered readable column for the 3-stage Setup walk (D-80 Law 5) |
 | `DishSize.sheetMaxWidth` | 560 | Modal overlay and popover maximum width cap (D-80 Law 4) |
+| `DishSize.desktopInspectorWidth` | 340 | Trailing non-sheet Inspector width for per-game detail & settings (`DishLayout.desktopInspectorWidth`, D-103, D-104) |
+| `DishSize.posterCardMinWidth` | 156 | Minimum column width for 2:3 game poster cards in Library (`DishLayout.posterCardMinWidth`, D-104) |
+| `DishSize.posterCardMaxWidth` | 220 | Maximum column width for 2:3 game poster cards in Library (D-104) |
+| `DishSize.launcherTileWidth` | 240 | Pinned 16:9 launcher tile width in Library (D-104) |
+| `DishSize.launcherTileHeight` | 135 | Pinned 16:9 launcher tile height in Library (D-104) |
+| `DishSize.heroBannerHeight` | 190 | 16:9 hero banner height inside the 340 px Game Detail Inspector (D-104) |
+| `DishSize.posterBadgeRadius` | 4 | Compact corner badge radius inside poster cards (D-104) |
 | `DishSize.bindingCardHeightDefault` | 218 | Fixed binding card height at Default text size (D-89) |
 | `DishSize.bindingCardHeightLarge` | 250 | Fixed binding card height at Large text size (D-89) |
 | `DishSize.controllerCardHeightDefault` | 178 | Fixed controller card height at Default text size (D-88) |

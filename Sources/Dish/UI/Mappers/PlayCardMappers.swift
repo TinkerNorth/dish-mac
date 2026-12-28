@@ -439,7 +439,9 @@ private func makeAppTile(
         isSelected: selectedAppId == app.id,
         isDisabled: !tilesEnabled,
         isAllApps: false,
-        accessibilityLabel: voice
+        accessibilityLabel: voice,
+        hasArt: app.hasArt(for: .cover),
+        artEtag: app.etag(for: .cover)
     )
 }
 

@@ -22,7 +22,11 @@ final class DesignLintTests: XCTestCase {
             "tvSafeYApple: CGFloat = 60",
             "tvFocusScale: CGFloat = 1.07",
             "handheldFocusScale: CGFloat = 1.04",
-            "pictureGround"
+            "pictureGround",
+            "artScrim",
+            "artOnScrim",
+            "desktopInspectorWidth: CGFloat = 340",
+            "posterCardMinWidth: CGFloat = 156"
         ] {
             XCTAssertTrue(tokens.contains(marker), "DishTokens.swift drifted from dish-design: missing \(marker)")
         }

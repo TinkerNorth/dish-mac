@@ -28,6 +28,16 @@ extension AppModel {
         screen.onMoonlightStopRequested = { [weak self] hostId in
             self?.moonlight.stopScreenStream(hostId: hostId)
         }
+        screen.globalStreamSettingsProvider = { [weak self] in
+            self?.globalStreamPreferences.state ?? StreamQuickSettings()
+        }
+        screen.hostCapabilityGateProvider = { [weak self] id in
+            self?.hostCapabilityGate(for: id) ?? .unrestricted
+        }
+        screen.onMoonlightReconfigureRequested = { [weak self] hostId, settings in
+            guard let self else { return false }
+            return await reconfigureMoonlightStream(hostId: hostId, settings: settings)
+        }
         screen.moonlightTelemetryProvider = { [weak self] hostId in
             guard let self, let conn = moonlight.connections[hostId], let media = conn.mediaSession else { return nil }
             let rttMs = conn.controlRoundTripMs.map(Double.init)
@@ -167,7 +177,7 @@ package extension AppModel {
         let picked = apps.first { $0.id == appId }
         let appName = picked?.title ?? (appId.isEmpty ? "Desktop" : appId)
         let metrics = screen.displayMetricsProvider()
-        let quick = store.quickSettings(for: hostId)
+        let resolved = screen.resolvedStreamSettings(connectionId: hostId, appId: appId)
         let serverInfo = moonlight.hostFacts[hostId]
         let config = MoonlightStreamConfig.forScreenStream(
             displayWidth: metrics.width,
@@ -176,12 +186,19 @@ package extension AppModel {
             displaySupportsHdr10: metrics.supportsHdr10,
             supportsAv1Decode: ScreenViewerProbe.supportsAv1HardwareDecode(),
             serverInfo: serverInfo,
-            quickSettings: quick
+            quickSettings: resolved,
+            maxAudioChannels: ScreenAudioOutputUnit.probeMaxOutputChannels()
         )
         let pcName = connections.first(where: { $0.id == hostId }).map { $0.name.isEmpty ? $0.address : $0.name } ?? hostId
         let switchable = apps.map { app in
             let isDesktop = app.title.lowercased().contains("desktop")
-            return ScreenApp(id: app.id, kind: isDesktop ? .desktop : .game, name: app.title)
+            return ScreenApp(
+                id: app.id,
+                kind: isDesktop ? .desktop : .game,
+                name: app.title,
+                hasArt: true,
+                hdrSupported: app.hdrSupported
+            )
         }
         let isDesktop = appName.lowercased().contains("desktop")
         screen.openMoonlightPlayWindow(MoonlightPlayContext(
@@ -191,12 +208,32 @@ package extension AppModel {
             appName: appName,
             isDesktop: isDesktop,
             switchableApps: switchable,
-            quickSettings: quick
+            quickSettings: resolved
         ))
         moonlight.startScreenStream(
             hostId: hostId,
             appId: appId,
             appName: appName,
+            config: config,
+            frameMailbox: screen.frameMailbox
+        )
+    }
+
+    private func reconfigureMoonlightStream(hostId: String, settings: StreamQuickSettings) async -> Bool {
+        let metrics = screen.displayMetricsProvider()
+        let serverInfo = moonlight.hostFacts[hostId]
+        let config = MoonlightStreamConfig.forScreenStream(
+            displayWidth: metrics.width,
+            displayHeight: metrics.height,
+            displayRefreshHz: metrics.refreshHz,
+            displaySupportsHdr10: metrics.supportsHdr10,
+            supportsAv1Decode: ScreenViewerProbe.supportsAv1HardwareDecode(),
+            serverInfo: serverInfo,
+            quickSettings: settings,
+            maxAudioChannels: ScreenAudioOutputUnit.probeMaxOutputChannels()
+        )
+        return await moonlight.reconfigureScreenStream(
+            hostId: hostId,
             config: config,
             frameMailbox: screen.frameMailbox
         )
@@ -253,12 +290,24 @@ package extension AppModel {
     }
 
     func closeScreenApp(connectionId: String, appId: String, appName: String) {
+        if ConnectionHub.isMoonlight(connectionId) {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await moonlight.cancelActiveApp(hostId: connectionId)
+                screen.closeMoonlightPlayWindow(hostId: connectionId)
+            }
+            return
+        }
         Task { @MainActor [weak self] in
             await self?.screen.closeApp(connectionId: connectionId, appId: appId, appName: appName)
         }
     }
 
     func forceCloseScreenApp(connectionId: String, appId: String, appName: String) {
+        if ConnectionHub.isMoonlight(connectionId) {
+            closeScreenApp(connectionId: connectionId, appId: appId, appName: appName)
+            return
+        }
         Task { @MainActor [weak self] in
             await self?.screen.forceCloseApp(connectionId: connectionId, appId: appId, appName: appName)
         }
@@ -308,45 +357,6 @@ package extension AppModel {
         let next = !playPointerLocked
         playPointerLocked = next
         return next
-    }
-
-    func loadAppLibrary(connectionId: String) {
-        if ConnectionHub.isMoonlight(connectionId) {
-            let apps = (moonlight.hostApps[connectionId] ?? []).map { app in
-                ScreenApp(
-                    id: app.id,
-                    kind: app.title.lowercased().contains("desktop") ? .desktop : .game,
-                    name: app.title,
-                    hasArt: true
-                )
-            }
-            playLibraryApps[connectionId] = apps
-            return
-        }
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let library = await wifi.fetchScreenLibrary(for: connectionId) {
-                playLibraryApps[connectionId] = library.apps
-            } else if let stateApps = screen.snapshots[connectionId]?.state?.apps {
-                playLibraryApps[connectionId] = stateApps
-            }
-        }
-    }
-
-    func loadAppArt(connectionId: String, appId: String) {
-        let key = "\(connectionId)::\(appId)"
-        guard playAppArt[key] == nil else { return }
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let bytes: Data? = if ConnectionHub.isMoonlight(connectionId), let host = moonlight.hostFor(connectionId) {
-                await moonlight.fetchAppAsset(host, appId: appId)
-            } else {
-                await wifi.fetchScreenAppArt(for: connectionId, appId: appId)
-            }
-            if let bytes, !bytes.isEmpty {
-                playAppArt[key] = bytes
-            }
-        }
     }
 
     func setScreenSoundMutedForMoonlight(_ muted: Bool, connectionId: String) {

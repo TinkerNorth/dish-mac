@@ -85,8 +85,8 @@ final class ScreenCoordinatorTests: XCTestCase {
             displayWake: ScreenDisplayWakeController(inhibitor: RecordingWakeInhibitor()),
             nowPlaying: nowPlaying,
             nowPlayingTitleProvider: { "PC sound" },
-            audioPlayerFactory: {
-                ScreenAudioPlayer(outputFactory: { _ in nil }, routeMonitor: DummyRouteMonitor())
+            audioPlayerFactory: { channels in
+                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: DummyRouteMonitor())
             }
         )
         coordinator.start()

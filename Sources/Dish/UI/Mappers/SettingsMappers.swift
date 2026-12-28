@@ -31,11 +31,12 @@ struct ShortcutReferenceRow: Equatable, Identifiable {
     }
 }
 
-/// Everything Settings draws across its canonical 9 sections (D-72).
+/// Everything Settings draws across its canonical sections (D-72, D-103).
 struct SettingsPageState: Equatable {
     let deviceName: String
     let theme: ThemeMode
     let textSize: TextSizeMode
+    let streaming: StreamQuickSettingsVisual
     let motion: Bool
     let rumble: Bool
     let touchpad: Bool
@@ -78,6 +79,13 @@ func settingsPageState(
         deviceName: preferences.deviceName,
         theme: preferences.theme,
         textSize: preferences.textSize,
+        streaming: streamQuickSettingsVisual(
+            preferences.globalStreamSettings,
+            displayMetrics: facts.displayMetrics,
+            sectionTitle: words.streamDefaultsTitle,
+            subtitle: words.streamDefaultsSubtitle,
+            words: words
+        ),
         motion: facts.forwarding.motion,
         rumble: facts.forwarding.rumble,
         touchpad: facts.forwarding.touchpad,

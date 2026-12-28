@@ -250,4 +250,36 @@ final class PlayWindowMappersTests: XCTestCase {
         )
         XCTAssertEqual(autoBindToastTitle(plural), "2 controllers bound to Den")
     }
+
+    func testLiveReconfigurePillsAndThisSessionPromotionActions() {
+        var facts = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            appId: "hades",
+            appName: "Hades II",
+            isDesktop: false,
+            hasFirstPicture: true,
+            liveReconfigureState: .applying,
+            liveReconfigureHelperNote: "restart_required",
+            hostCapabilities: StreamHostCapabilityGate(supportsAv1: false, supportsPyroWave: false, supportsChroma444: false),
+            displayMetrics: ScreenDisplayMetrics(width: 3456, height: 2234, refreshHz: 120, supportsHdr10: true)
+        )
+        let applyingState = playWindowState(facts: facts, isFullScreen: false)
+        XCTAssertEqual(applyingState.banner?.text, "Applying…")
+        XCTAssertEqual(applyingState.banner?.mark, .spinner)
+        XCTAssertEqual(applyingState.quickSettings.scopeLabel, "This session")
+        XCTAssertEqual(applyingState.quickSettings.saveForGameLabel, "Save for this game")
+        XCTAssertEqual(applyingState.quickSettings.saveForPcLabel, "Save for this PC")
+        XCTAssertEqual(applyingState.quickSettings.liveHelperNote, "Restart stream to apply.")
+        XCTAssertEqual(applyingState.quickSettings.unsupportedNote, "Not supported on this PC")
+        XCTAssertFalse(applyingState.quickSettings.codecOptions.contains { $0.value == .av1 })
+
+        facts.liveReconfigureState = .switching
+        facts.isDesktop = true
+        let switchingState = playWindowState(facts: facts, isFullScreen: false)
+        XCTAssertEqual(switchingState.banner?.text, "Switching…")
+        XCTAssertNil(switchingState.quickSettings.saveForGameLabel, "Desktop sessions offer Save for this PC only")
+        XCTAssertEqual(switchingState.quickSettings.saveForPcLabel, "Save for this PC")
+    }
 }

@@ -31,6 +31,9 @@ extension MoonlightVideoReceiver {
     }
 
     func runLoop() {
+        if !config.initialHdr10 {
+            frameMailbox.setHdrMetadata(nil)
+        }
         guard let target = UdpControlTransport.resolveIPv4Sync(host: config.address, port: config.port),
               let fd = UdpControlTransport.openConnectedUdpSocket(
                   target: target,

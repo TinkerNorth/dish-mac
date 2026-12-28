@@ -244,7 +244,8 @@ package final class MoonlightConnectionManager {
     var activeScreenHostId: String?
     var pendingScreenConfig: MoonlightStreamConfig?
     var pendingScreenMailbox: ScreenFrameMailbox?
-    var appArtCache: [String: Data] = [:]
+    /// Host whose live Moonlight session should seamlessly reconnect via `/resume` with updated config.
+    var pendingRenegotiateHostId: String?
     /// Bumped by forget, per host: a probe or a pairing notes the one it
     /// started under and writes nothing once it has moved.
     var epochs: [String: Int] = [:]

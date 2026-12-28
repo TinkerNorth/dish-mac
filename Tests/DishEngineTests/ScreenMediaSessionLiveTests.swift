@@ -230,7 +230,9 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
-                audioPlayerFactory: { ScreenAudioPlayer(outputFactory: { _ in nil }, routeMonitor: NoopLiveRouteMonitor()) }
+                audioPlayerFactory: { channels in
+                    ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopLiveRouteMonitor())
+                }
             )
         )
     }

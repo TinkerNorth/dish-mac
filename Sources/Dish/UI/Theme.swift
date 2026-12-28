@@ -56,6 +56,10 @@ enum DishTheme {
     static let scrim = DishColor.scrim
     /// Soft edge gradient scrim under the on-demand Play command overlay (D-96).
     static let playOverlayScrim = Color(dark: 0x060818, light: 0x060818, alpha: 0.72)
+    /// WCAG-verified artwork legibility scrim over cover/hero art (D-104).
+    static let artScrim = DishColor.artScrim
+    /// Invariant light ink drawn over `artScrim` in both dark and light themes (D-104).
+    static let artOnScrim = DishColor.artOnScrim
     /// Semi-transparent dark capsule surface for the opt-in live Play telemetry HUD (D-96).
     static let telemetryHudFill = Color(dark: 0x060818, light: 0x060818, alpha: 0.74)
     /// The one hue beyond the accent, kept for donations.
@@ -96,6 +100,20 @@ enum DishSize {
     static let contentMaxGrid = DishLayout.contentMaxGrid
     static let setupColumn = DishLayout.setupColumn
     static let sheetMaxWidth = DishLayout.sheetMaxWidth
+    /// Trailing 340 px non-sheet Inspector width for per-game detail & settings (D-103, D-104).
+    static let desktopInspectorWidth = DishLayout.desktopInspectorWidth
+    /// Minimum column width for 2:3 game poster cards in Library (D-104).
+    static let posterCardMinWidth = DishLayout.posterCardMinWidth
+    /// Maximum column width for 2:3 game poster cards in Library (D-104).
+    static let posterCardMaxWidth: CGFloat = 220
+    /// Pinned 16:9 launcher tile width in Library (D-104).
+    static let launcherTileWidth: CGFloat = 240
+    /// Pinned 16:9 launcher tile height in Library (D-104).
+    static let launcherTileHeight: CGFloat = 135
+    /// 16:9 hero banner height inside the 340 px Game Detail Inspector (D-104).
+    static let heroBannerHeight: CGFloat = 190
+    /// Compact corner badge radius inside poster cards (D-104).
+    static let posterBadgeRadius: CGFloat = 4
     /// Minimum macOS card heights at Default and Large text sizes (mac.md, D-80, D-88).
     static let bindingCardHeightDefault: CGFloat = 218
     static let bindingCardHeightLarge: CGFloat = 250

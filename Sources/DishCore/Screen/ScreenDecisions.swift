@@ -151,7 +151,7 @@ public enum ScreenWriteAct: Equatable, Sendable {
     case cleanOrphanedSelfViewing
 }
 
-/// Semantic D-94 Play pill status line (never includes `behind`).
+/// Semantic D-94 / D-96 / D-103 Play pill status line (never includes `behind`).
 public enum PlayPillStatus: Equatable, Sendable {
     case none
     case starting
@@ -159,6 +159,8 @@ public enum PlayPillStatus: Equatable, Sendable {
     case screenNotAvailable
     case closing(appName: String)
     case stillRunning(appName: String)
+    case applying
+    case switching
     case soundOff
     case couldntPlaySound
 }
@@ -268,7 +270,9 @@ public enum ScreenDecisions {
         for act: ScreenWriteAct,
         currentState: ScreenStateResponse?,
         viewer: ScreenViewerDescriptor?,
-        keepStreamId: UInt32?
+        keepStreamId: UInt32?,
+        quickSettings: StreamQuickSettingsWire? = nil,
+        sessionMode: String? = nil
     ) -> ScreenWriteDelta {
         let appWhenNone: String? = currentState?.app == nil ? "desktop" : nil
         let currentVideo = currentState?.video ?? ScreenVideoPlace.none
@@ -281,10 +285,20 @@ public enum ScreenDecisions {
                 video: videoIsNowhere ? "self" : nil,
                 audio: videoIsNowhere ? unmuteIfNone : nil,
                 keep: videoIsNowhere ? keepStreamId : nil,
-                viewer: videoIsNowhere ? viewer : nil
+                viewer: videoIsNowhere ? viewer : nil,
+                sessionMode: sessionMode,
+                quickSettings: quickSettings
             )
         case .showHere:
-            return ScreenWriteDelta(app: appWhenNone, video: "self", audio: unmuteIfNone, keep: keepStreamId, viewer: viewer)
+            return ScreenWriteDelta(
+                app: appWhenNone,
+                video: "self",
+                audio: unmuteIfNone,
+                keep: keepStreamId,
+                viewer: viewer,
+                sessionMode: sessionMode,
+                quickSettings: quickSettings
+            )
         case let .showOnCast(targetId):
             return ScreenWriteDelta(app: appWhenNone, video: targetId)
         case let .stopPicture(alsoStopSoundHere):
@@ -300,7 +314,7 @@ public enum ScreenDecisions {
         }
     }
 
-    /// D-96 transient status banner priority (zero chrome at rest when `.none`).
+    /// D-96 / D-103 transient status banner priority (zero chrome at rest when `.none`).
     public static func playPillStatus(
         isStarting: Bool,
         isStoppedResponding: Bool,
@@ -309,7 +323,8 @@ public enum ScreenDecisions {
         stillRunningAppName: String?,
         soundOff: Bool,
         couldntPlaySound: Bool,
-        hasFirstPicture: Bool = true
+        hasFirstPicture: Bool = true,
+        liveReconfigureState: StreamLiveReconfigureState = .idle
     ) -> PlayPillStatus {
         if !hasFirstPicture || isStarting {
             return .starting
@@ -325,6 +340,12 @@ public enum ScreenDecisions {
         }
         if let stillRunningAppName {
             return .stillRunning(appName: stillRunningAppName)
+        }
+        if liveReconfigureState == .applying {
+            return .applying
+        }
+        if liveReconfigureState == .switching {
+            return .switching
         }
         if couldntPlaySound {
             return .couldntPlaySound

@@ -37,6 +37,11 @@ enum CardCommandKind: Hashable, Sendable {
     case soundHere
     case soundWithScreen
     case stopScreen
+    // Library poster card actions (D-103, D-104)
+    case playApp
+    case gameSettings
+    case resetGameSettings
+    case closeApp
 }
 
 struct CardCommandItem: Equatable, Identifiable {
@@ -262,6 +267,35 @@ func playCardCommandGroups(_ spec: PlayCardCommandSpec, words: L10n = .app) -> [
     return groups
 }
 
+/// Pure library-card command inputs for D-103 / D-104 poster & launcher tiles.
+struct LibraryAppCommandSpec: Equatable {
+    let canResetSettings: Bool
+    let canCloseApp: Bool
+
+    init(canResetSettings: Bool = false, canCloseApp: Bool = false) {
+        self.canResetSettings = canResetSettings
+        self.canCloseApp = canCloseApp
+    }
+}
+
+/// Builds the exact D-49 / D-61 / D-104 command groups for a library game/app tile.
+func libraryAppCommandGroups(_ spec: LibraryAppCommandSpec, words: L10n = .app) -> [CardCommandGroup] {
+    var groups: [CardCommandGroup] = [
+        CardCommandGroup(id: 0, items: [CardCommandItem(kind: .playApp, title: words.playMenu)])
+    ]
+    var middle: [CardCommandItem] = [
+        CardCommandItem(kind: .gameSettings, title: words.gameSettingsMenu)
+    ]
+    if spec.canResetSettings {
+        middle.append(CardCommandItem(kind: .resetGameSettings, title: words.resetToDefaultMenu))
+    }
+    groups.append(CardCommandGroup(id: 1, items: middle))
+    if spec.canCloseApp {
+        groups.append(CardCommandGroup(id: 2, items: [CardCommandItem(kind: .closeApp, title: words.closeAppMenu, destructive: true)]))
+    }
+    return groups
+}
+
 /// VoiceOver Actions list (D-52): every command after Open, in exact menu order.
 func accessibilityCardCommands(from groups: [CardCommandGroup]) -> [CardCommandItem] {
     groups.flatMap(\.items).filter { $0.kind != .open }
@@ -307,6 +341,7 @@ struct FocusedCardTarget {
         case controller
         case pc
         case play
+        case libraryApp
     }
 
     let id: String

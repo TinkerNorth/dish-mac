@@ -93,6 +93,7 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
     public var aead: [MediaAead]
     public var link: ScreenLinkKind
     public var cursor: Bool
+    public let liveCodecSwitch: Bool
 
     public init(
         port: UInt16,
@@ -102,7 +103,8 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
         audio: ScreenViewerAudioCap = ScreenViewerAudioCap(),
         aead: [MediaAead],
         link: ScreenLinkKind = .wifi,
-        cursor: Bool = false
+        cursor: Bool = false,
+        liveCodecSwitch: Bool = true
     ) {
         self.port = port
         self.salt = salt
@@ -112,6 +114,7 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
         self.aead = aead
         self.link = link
         self.cursor = cursor
+        self.liveCodecSwitch = liveCodecSwitch
     }
 }
 

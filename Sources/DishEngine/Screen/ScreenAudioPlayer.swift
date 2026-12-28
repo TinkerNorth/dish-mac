@@ -154,7 +154,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     private let packetRing = ScreenAudioPacketRing()
     private let wakeSource: DispatchSourceUserDataOr
     private let ring: ScreenAudioRing
-    private let channels: Int
+    let channels: Int
     private let outputFactory: ScreenAudioOutputFactory?
     private let routeMonitor: any ScreenOutputRouteMonitoring
 

@@ -26,7 +26,7 @@ package extension ScreenCoordinator {
         await applyState(state, for: id)
     }
 
-    /// Play an app tile on a PC (from Home Play card or PC Detail).
+    /// Play an app tile on a PC (from Home Play card, PC Detail, or Library).
     func playApp(connectionId id: String, appId: String) async {
         clearLocalEnding(for: id)
         if let conn = wifi.connections[id], conn.state != .live {
@@ -40,13 +40,23 @@ package extension ScreenCoordinator {
         if willShowHere {
             await stopOtherPcIfNeeded(startingOn: id)
         }
+        let resolved = resolvedStreamSettings(connectionId: id, appId: appId)
+        liveSessionQuickSettings = resolved
+        liveReconfigureState = .idle
+        liveReconfigureHelperNote = nil
+        frameMailbox.pacingMode = resolved.pacingMode
+        let metrics = displayMetricsProvider()
         let viewer = willShowHere ? viewerDescriptor() : nil
         let keepId = willShowHere ? activeStreamId(for: id) : nil
+        applyResolvedSessionModeOverride(resolved.sessionMode, for: id)
+        let explicitMode = resolved.sessionMode.rawValue
         let delta = ScreenDecisions.writeDelta(
             for: .playApp(appId: appId),
             currentState: current,
             viewer: viewer,
-            keepStreamId: keepId
+            keepStreamId: keepId,
+            quickSettings: resolved.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height),
+            sessionMode: explicitMode
         )
         await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: true)
     }
@@ -56,11 +66,22 @@ package extension ScreenCoordinator {
         clearLocalEnding(for: id)
         await stopOtherPcIfNeeded(startingOn: id)
         let current = snapshots[id]?.state
+        let activeAppId = current?.app?.id ?? "desktop"
+        let resolved = resolvedStreamSettings(connectionId: id, appId: activeAppId)
+        liveSessionQuickSettings = resolved
+        liveReconfigureState = .idle
+        liveReconfigureHelperNote = nil
+        frameMailbox.pacingMode = resolved.pacingMode
+        let metrics = displayMetricsProvider()
+        applyResolvedSessionModeOverride(resolved.sessionMode, for: id)
+        let explicitMode = resolved.sessionMode.rawValue
         let delta = ScreenDecisions.writeDelta(
             for: .showHere,
             currentState: current,
             viewer: viewerDescriptor(),
-            keepStreamId: activeStreamId(for: id)
+            keepStreamId: activeStreamId(for: id),
+            quickSettings: resolved.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height),
+            sessionMode: explicitMode
         )
         await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: true)
     }
@@ -155,8 +176,16 @@ package extension ScreenCoordinator {
     func openMoonlightPlayWindow(_ context: MoonlightPlayContext) {
         stopMediaSession(closeSocket: false)
         activeMoonlightPlay = context
+        liveSessionQuickSettings = context.quickSettings
+        liveReconfigureState = .idle
+        liveReconfigureHelperNote = nil
         frameMailbox.pacingMode = context.quickSettings.pacingMode
-        let mode = sessionModeOverrides[context.hostId] ?? (context.isDesktop ? .desktop : .game)
+        let preferredMode: ScreenSessionMode? = switch context.quickSettings.sessionMode {
+        case .auto: nil
+        case .game: .game
+        case .desktop: .desktop
+        }
+        let mode = sessionModeOverrides[context.hostId] ?? preferredMode ?? (context.isDesktop ? .desktop : .game)
         playWindow = PlayWindowFacts(
             isOpen: true,
             connectionId: context.hostId,
@@ -175,6 +204,10 @@ package extension ScreenCoordinator {
             isMoonlight: true,
             switchableApps: context.switchableApps,
             quickSettings: context.quickSettings,
+            liveReconfigureState: .idle,
+            liveReconfigureHelperNote: nil,
+            hostCapabilities: hostCapabilityGateProvider(context.hostId),
+            displayMetrics: displayMetricsProvider(),
             clipboardSyncEnabled: wifi.store.clipboardSyncEnabled(for: context.hostId),
             swapCommandControl: wifi.store.swapCommandControl(for: context.hostId)
         )
@@ -184,33 +217,14 @@ package extension ScreenCoordinator {
         reconcileTelemetryTicker()
     }
 
-    /// Updates Game Mode vs. Desktop Mode for the active Play session (D-99).
-    func setSessionMode(connectionId id: String, mode: ScreenSessionMode) async {
-        sessionModeOverrides[id] = mode
-        if activeMoonlightPlay?.hostId == id {
-            playWindow.sessionMode = mode
-            return
-        }
-        wifi.connections[id]?.sendSessionMode(SessionModePacket(mode: mode, reason: .userOverride))
-        let delta = ScreenWriteDelta(sessionMode: mode.rawValue)
-        await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
-    }
-
-    /// Applies 6-control Stream Quick Settings live (D-101): immediately updates Metal
-    /// pacing mode and sends Protocol 7 `quickSettings` delta to Satellite hosts.
-    func applyQuickSettings(connectionId id: String, settings: StreamQuickSettings) async {
-        wifi.store.setQuickSettings(settings, for: id)
-        frameMailbox.pacingMode = settings.pacingMode
-        if activeMoonlightPlay?.hostId == id {
-            activeMoonlightPlay?.quickSettings = settings
-            playWindow.quickSettings = settings
-            return
-        }
-        if activeMediaConnectionId == id {
-            let delta = ScreenWriteDelta(quickSettings: settings.wirePayload)
-            await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
-        }
-        updatePlayWindowAndMenuBar()
+    /// Closes an active Moonlight Play Window after cancelling the remote app (`/cancel`).
+    func closeMoonlightPlayWindow(hostId: String) {
+        guard activeMoonlightPlay?.hostId == hostId else { return }
+        activeMoonlightPlay = nil
+        liveSessionQuickSettings = nil
+        liveReconfigureState = .idle
+        liveReconfigureHelperNote = nil
+        closePlayWindowUI()
     }
 
     /// Stops any local media session for `id` and returns the screen delta to send
@@ -329,7 +343,7 @@ package extension ScreenCoordinator {
 
     // MARK: - Internal convergence
 
-    private func sendWrite(connectionId id: String, delta: ScreenWriteDelta, openPlayWindowOnSelfVideo: Bool) async {
+    internal func sendWrite(connectionId id: String, delta: ScreenWriteDelta, openPlayWindowOnSelfVideo: Bool) async {
         writeInFlightCount[id, default: 0] += 1
         defer {
             let remaining = (writeInFlightCount[id] ?? 1) - 1
@@ -475,25 +489,7 @@ package extension ScreenCoordinator {
         await sendWrite(connectionId: otherId, delta: delta, openPlayWindowOnSelfVideo: false)
     }
 
-    private func activeStreamId(for id: String) -> UInt32? {
+    internal func activeStreamId(for id: String) -> UInt32? {
         activeMediaConnectionId == id ? activeSession?.streamId : nil
-    }
-
-    internal func recordLocalEnding(_ ending: LocalPictureEnding, for id: String) {
-        localEndingTimers[id] = Date()
-        var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
-        snap.localEnding = ending
-        snapshots[id] = snap
-    }
-
-    private func clearLocalEnding(for id: String) {
-        localEndingTimers.removeValue(forKey: id)
-        snapshots[id]?.localEnding = nil
-    }
-
-    internal func updatePendingTileState(connectionId id: String, appId: String?) {
-        var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
-        snap.pendingTileAppId = appId
-        snapshots[id] = snap
     }
 }

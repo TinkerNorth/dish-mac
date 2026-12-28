@@ -354,12 +354,16 @@ final class MoonlightVideoReceiver: Sendable {
         acceptedDatagramsWord.deallocatePadded()
     }
 
-    func setHdr10(_ enabled: Bool) {
+    func setHdr10(_ enabled: Bool, metadata: MoonlightHdrMetadata? = nil) {
         hdr10Flag.set(enabled)
+        frameMailbox.setHdrMetadata(enabled ? metadata : nil)
     }
 
     func start() {
         guard !running.getAndSet(true) else { return }
+        if !config.initialHdr10 {
+            frameMailbox.setHdrMetadata(nil)
+        }
         let group = stopped
         group.enter()
         queue.async { [self] in

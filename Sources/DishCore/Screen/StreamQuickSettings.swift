@@ -1,53 +1,71 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Progressive-disclosure 6-control Stream Quick Settings (D-101) and
+// Full 10-knob D-103 stream settings models (`Global -> Per-PC -> Per-Game -> Live`),
+// Protocol 7 wire payloads, live reconfiguration path classification, and
 // `Off | Compact | Full` Telemetry HUD mode persistence models.
 
 import Foundation
 
-/// D-101 frame pacing mode (applied to Metal presenter & audio cushion).
+/// D-101 / D-103 frame pacing mode (applied to Metal presenter & host FrameSchedule).
 public enum ScreenFramePacingMode: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case lowestLatency = "lowest_latency"
     case balanced
     case smooth
 }
 
-/// D-101 progressive-disclosure Stream Quick Settings resolution presets.
+/// D-103 stream resolution presets (`Auto`, `720p`, `1080p`, `1440p`, `4K`, `Native`).
 public enum StreamResolutionPreset: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case auto
-    case r4k = "4k"
-    case r1440p = "1440p"
-    case r1080p = "1080p"
     case r720p = "720p"
+    case r1080p = "1080p"
+    case r1440p = "1440p"
+    case r4k = "4k"
+    case native
 
     public var dimensions: (width: Int, height: Int) {
         switch self {
-        case .auto: (0, 0)
-        case .r4k: (3840, 2160)
-        case .r1440p: (2560, 1440)
-        case .r1080p: (1920, 1080)
+        case .auto, .native: (0, 0)
         case .r720p: (1280, 720)
+        case .r1080p: (1920, 1080)
+        case .r1440p: (2560, 1440)
+        case .r4k: (3840, 2160)
+        }
+    }
+
+    public func resolvedDimensions(displayWidth: Int, displayHeight: Int) -> (width: Int, height: Int) {
+        switch self {
+        case .auto:
+            return (0, 0)
+        case .native:
+            guard displayWidth > 0, displayHeight > 0 else { return (0, 0) }
+            return (max(640, displayWidth & ~1), max(360, displayHeight & ~1))
+        case .r720p, .r1080p, .r1440p, .r4k:
+            return dimensions
         }
     }
 }
 
-/// D-101 progressive-disclosure Stream Quick Settings refresh presets.
+/// D-103 stream refresh rate presets (`Auto`, `30` through `240 Hz`).
 public enum StreamRefreshPreset: Int, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case auto = 0
+    case hz30 = 30
     case hz60 = 60
     case hz90 = 90
     case hz120 = 120
     case hz144 = 144
+    case hz165 = 165
+    case hz240 = 240
 }
 
-/// D-101 Stream Quick Settings HDR override.
+/// D-103 stream HDR override (`Auto`, `On (HDR10)`, `Off (SDR)`).
 public enum StreamHdrPreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case auto
+    case on
     case off
 }
 
-/// D-101 Stream Quick Settings codec override.
+/// D-103 stream codec preference (`Auto`, `AV1`, `HEVC`, `H.264`, `PyroWave`).
 public enum StreamCodecPreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case auto
     case av1
@@ -56,7 +74,13 @@ public enum StreamCodecPreference: String, Codable, Equatable, Hashable, Sendabl
     case pyrowave
 }
 
-/// D-101 Stream Quick Settings audio format preference.
+/// D-103 stream color subsampling preference (`4:2:0`, `4:4:4`).
+public enum StreamColorPreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case yuv420 = "420"
+    case yuv444 = "444"
+}
+
+/// D-103 stream sound format preference (`Auto`, `Stereo`, `5.1 surround`, `7.1 surround`).
 public enum StreamSoundFormatPreference: Int, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case auto = 0
     case stereo = 2
@@ -64,7 +88,40 @@ public enum StreamSoundFormatPreference: Int, Codable, Equatable, Hashable, Send
     case surround71 = 8
 }
 
-/// Per-PC remembered 6-control Stream Quick Settings (100% Auto by default, D-101).
+/// D-103 session-level display strategy request (`Auto`, `Virtual display`, `Physical monitor`).
+public enum StreamDisplayStrategyPreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case auto
+    case virtual
+    case physical
+}
+
+/// D-103 session input mode preference (`Auto`, `Game`, `Desktop`).
+public enum StreamSessionModePreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case auto
+    case game
+    case desktop
+}
+
+/// D-103 live mid-stream reconfiguration path classification.
+public enum StreamLiveReconfigurePath: Equatable, Sendable {
+    /// No active stream change required.
+    case none
+    /// Fast Path 1: 0 ms lock-free atomic (`Bitrate`, `Frame pacing`), zero pill.
+    case fastPath1Atomic
+    /// Fast Path 2: seamless in-place on Satellite Protocol 7 (`Applying…`).
+    case fastPath2InPlace
+    /// Fast Path 3: seamless reconnect or codec/chroma/audio swap (`Switching…`).
+    case fastPath3Reconnect
+}
+
+/// Live transient status pill shown during mid-stream settings application (D-103).
+public enum StreamLiveReconfigureState: Equatable, Sendable {
+    case idle
+    case applying
+    case switching
+}
+
+/// Complete 10-knob stream settings (100% Auto / Balanced / 4:2:0 by default, D-103).
 public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
     public var resolution: StreamResolutionPreset
     public var refresh: StreamRefreshPreset
@@ -73,7 +130,10 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
     public var hdr: StreamHdrPreference
     public var pacingMode: ScreenFramePacingMode
     public var codec: StreamCodecPreference
+    public var color: StreamColorPreference
     public var soundFormat: StreamSoundFormatPreference
+    public var displayStrategy: StreamDisplayStrategyPreference
+    public var sessionMode: StreamSessionModePreference
 
     public static let minManualBitrateMbps = 5
     public static let maxManualBitrateMbps = 250
@@ -85,7 +145,10 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
         hdr: StreamHdrPreference = .auto,
         pacingMode: ScreenFramePacingMode = .balanced,
         codec: StreamCodecPreference = .auto,
-        soundFormat: StreamSoundFormatPreference = .auto
+        color: StreamColorPreference = .yuv420,
+        soundFormat: StreamSoundFormatPreference = .auto,
+        displayStrategy: StreamDisplayStrategyPreference = .auto,
+        sessionMode: StreamSessionModePreference = .auto
     ) {
         self.resolution = resolution
         self.refresh = refresh
@@ -93,7 +156,30 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
         self.hdr = hdr
         self.pacingMode = pacingMode
         self.codec = codec
+        self.color = color
         self.soundFormat = soundFormat
+        self.displayStrategy = displayStrategy
+        self.sessionMode = sessionMode
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case resolution, refresh, maxBitrateKbps, hdr, pacingMode, codec
+        case color, soundFormat, displayStrategy, sessionMode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        resolution = (try? container.decodeIfPresent(StreamResolutionPreset.self, forKey: .resolution)) ?? .auto
+        refresh = (try? container.decodeIfPresent(StreamRefreshPreset.self, forKey: .refresh)) ?? .auto
+        let rawBitrate = (try? container.decodeIfPresent(Int.self, forKey: .maxBitrateKbps)) ?? 0
+        maxBitrateKbps = Self.clampedBitrateKbps(rawBitrate)
+        hdr = (try? container.decodeIfPresent(StreamHdrPreference.self, forKey: .hdr)) ?? .auto
+        pacingMode = (try? container.decodeIfPresent(ScreenFramePacingMode.self, forKey: .pacingMode)) ?? .balanced
+        codec = (try? container.decodeIfPresent(StreamCodecPreference.self, forKey: .codec)) ?? .auto
+        color = (try? container.decodeIfPresent(StreamColorPreference.self, forKey: .color)) ?? .yuv420
+        soundFormat = (try? container.decodeIfPresent(StreamSoundFormatPreference.self, forKey: .soundFormat)) ?? .auto
+        displayStrategy = (try? container.decodeIfPresent(StreamDisplayStrategyPreference.self, forKey: .displayStrategy)) ?? .auto
+        sessionMode = (try? container.decodeIfPresent(StreamSessionModePreference.self, forKey: .sessionMode)) ?? .auto
     }
 
     public var isAllAuto: Bool {
@@ -103,11 +189,18 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
             && hdr == .auto
             && pacingMode == .balanced
             && codec == .auto
+            && color == .yuv420
             && soundFormat == .auto
+            && displayStrategy == .auto
+            && sessionMode == .auto
     }
 
     public var wirePayload: StreamQuickSettingsWire {
-        let dims = resolution.dimensions
+        wirePayload(displayWidth: 0, displayHeight: 0)
+    }
+
+    public func wirePayload(displayWidth: Int, displayHeight: Int) -> StreamQuickSettingsWire {
+        let dims = resolution.resolvedDimensions(displayWidth: displayWidth, displayHeight: displayHeight)
         return StreamQuickSettingsWire(
             maxWidth: dims.width,
             maxHeight: dims.height,
@@ -115,10 +208,52 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
             maxBitrateKbps: maxBitrateKbps,
             hdr: hdr.rawValue,
             codec: codec.rawValue,
-            chroma: "auto",
+            chroma: color.rawValue,
             audioChannels: soundFormat.rawValue,
-            pacingMode: pacingMode.rawValue
+            pacingMode: pacingMode.rawValue,
+            displayStrategy: displayStrategy.rawValue,
+            sessionMode: sessionMode.rawValue
         )
+    }
+
+    /// Classifies which D-103 live reconfiguration path applies when moving from `previous` to `next`.
+    public static func liveReconfigurePath(
+        from previous: StreamQuickSettings,
+        to next: StreamQuickSettings,
+        isMoonlight: Bool
+    ) -> StreamLiveReconfigurePath {
+        guard previous != next else { return .none }
+        let fastPath3Changed = previous.codec != next.codec
+            || previous.color != next.color
+            || previous.soundFormat != next.soundFormat
+        let fastPath2Changed = previous.resolution != next.resolution
+            || previous.refresh != next.refresh
+            || previous.hdr != next.hdr
+            || previous.displayStrategy != next.displayStrategy
+            || previous.sessionMode != next.sessionMode
+        let bitrateChanged = previous.maxBitrateKbps != next.maxBitrateKbps
+        let pacingChanged = previous.pacingMode != next.pacingMode
+
+        if isMoonlight {
+            let moonlightNeedsReconnect = fastPath3Changed
+                || previous.resolution != next.resolution
+                || previous.refresh != next.refresh
+                || previous.hdr != next.hdr
+                || previous.displayStrategy != next.displayStrategy
+                || bitrateChanged
+            if moonlightNeedsReconnect {
+                return .fastPath3Reconnect
+            }
+            return (pacingChanged || previous.sessionMode != next.sessionMode) ? .fastPath1Atomic : .none
+        }
+
+        if fastPath3Changed {
+            return .fastPath3Reconnect
+        }
+        if fastPath2Changed {
+            return .fastPath2InPlace
+        }
+        return (bitrateChanged || pacingChanged) ? .fastPath1Atomic : .none
     }
 
     public static func clampedBitrateKbps(_ kbps: Int) -> Int {
@@ -127,7 +262,8 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Wire JSON object sent inside `POST /api/screen` `quickSettings` (Protocol 7).
+/// Wire JSON object sent inside `POST /api/screen` `quickSettings` (Protocol 7 / D-103).
+/// Explicitly sends `maxBitrateKbps: 0` when resetting back to Auto.
 public struct StreamQuickSettingsWire: Encodable, Equatable, Hashable, Sendable {
     public var maxWidth: Int
     public var maxHeight: Int
@@ -138,6 +274,8 @@ public struct StreamQuickSettingsWire: Encodable, Equatable, Hashable, Sendable 
     public var chroma: String
     public var audioChannels: Int
     public var pacingMode: String
+    public var displayStrategy: String
+    public var sessionMode: String
 
     public init(
         maxWidth: Int = 0,
@@ -146,9 +284,11 @@ public struct StreamQuickSettingsWire: Encodable, Equatable, Hashable, Sendable 
         maxBitrateKbps: Int = 0,
         hdr: String = "auto",
         codec: String = "auto",
-        chroma: String = "auto",
+        chroma: String = "420",
         audioChannels: Int = 0,
-        pacingMode: String = ScreenFramePacingMode.balanced.rawValue
+        pacingMode: String = ScreenFramePacingMode.balanced.rawValue,
+        displayStrategy: String = "auto",
+        sessionMode: String = "auto"
     ) {
         self.maxWidth = maxWidth
         self.maxHeight = maxHeight
@@ -159,6 +299,8 @@ public struct StreamQuickSettingsWire: Encodable, Equatable, Hashable, Sendable 
         self.chroma = chroma
         self.audioChannels = audioChannels
         self.pacingMode = pacingMode
+        self.displayStrategy = displayStrategy
+        self.sessionMode = sessionMode
     }
 }
 

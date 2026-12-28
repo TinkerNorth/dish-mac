@@ -13,7 +13,14 @@ import Foundation
 enum MoonlightHttpFraming {
     static let userAgent = "Dish/1.0"
     static let maxHeadBytes = 16 * 1024
-    static let maxBodyBytes = 1024 * 1024
+    static let maxBodyBytes = 4 * 1024 * 1024
+    static let maxTotalBufferBytes = maxHeadBytes + maxBodyBytes
+    static let maxChunkLineBytes = 4 * 1024
+
+    enum FramingError: Equatable, Sendable {
+        case payloadTooLarge
+        case malformed
+    }
 
     struct Head: Equatable {
         var status: Int
@@ -26,6 +33,13 @@ enum MoonlightHttpFraming {
         case chunked
         case contentLength(Int)
         case untilClose
+        case invalid(FramingError)
+    }
+
+    enum BodyDecodeResult: Equatable {
+        case incomplete
+        case complete(Data)
+        case failed(FramingError)
     }
 
     /// `GET`, the host with its port when it is not the scheme default, and
@@ -66,46 +80,79 @@ enum MoonlightHttpFraming {
         if head.headers["transfer-encoding"]?.lowercased().contains("chunked") == true {
             return .chunked
         }
-        if let length = head.headers["content-length"].flatMap(Int.init) {
-            return .contentLength(max(0, min(length, maxBodyBytes)))
+        if let rawLength = head.headers["content-length"] {
+            let trimmed = rawLength.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return .invalid(.malformed) }
+            if let length = Int(trimmed) {
+                guard length >= 0 else { return .invalid(.malformed) }
+                return length > maxBodyBytes ? .invalid(.payloadTooLarge) : .contentLength(length)
+            }
+            let isUnsignedIntegerOverflow = trimmed.allSatisfy { $0.isASCII && $0.isNumber }
+            return .invalid(isUnsignedIntegerOverflow ? .payloadTooLarge : .malformed)
         }
         return .untilClose
     }
 
-    /// The body so far and whether it is complete, for the bytes after the head.
-    static func body(_ framing: Framing, from bytes: Data, closed: Bool) -> (body: Data, complete: Bool) {
+    /// Decodes body bytes with strict size bounds, rejecting oversized or malformed framing.
+    static func bodyResult(_ framing: Framing, from bytes: Data, closed: Bool) -> BodyDecodeResult {
         switch framing {
+        case let .invalid(error):
+            return .failed(error)
         case let .contentLength(length):
-            (bytes.prefix(length), bytes.count >= length || closed)
+            guard length >= 0, length <= maxBodyBytes else { return .failed(.payloadTooLarge) }
+            if bytes.count >= length {
+                return .complete(Data(bytes.prefix(length)))
+            }
+            return closed ? .complete(Data(bytes)) : .incomplete
         case .untilClose:
-            (bytes.prefix(maxBodyBytes), closed || bytes.count >= maxBodyBytes)
+            guard bytes.count <= maxBodyBytes else { return .failed(.payloadTooLarge) }
+            return closed ? .complete(Data(bytes)) : .incomplete
         case .chunked:
-            decodeChunked(bytes, closed: closed)
+            return decodeChunkedResult(bytes, closed: closed)
         }
     }
 
     /// Chunk size lines in hex (an extension after `;` ignored), a chunk,
-    /// its CRLF, down to the zero chunk; a body cut short is what arrived.
-    static func decodeChunked(_ bytes: Data, closed: Bool) -> (body: Data, complete: Bool) {
+    /// its CRLF, down to the zero chunk; oversized chunks or bodies fail immediately.
+    static func decodeChunkedResult(_ bytes: Data, closed: Bool) -> BodyDecodeResult {
+        guard bytes.count <= maxTotalBufferBytes else { return .failed(.payloadTooLarge) }
         var out = Data()
         var cursor = bytes.startIndex
-        while out.count < maxBodyBytes {
-            guard let lineEnd = bytes[cursor...].firstIndex(of: 0x0A) else { return (out, closed) }
+        while true {
+            guard let lineEnd = bytes[cursor...].firstIndex(of: 0x0A) else {
+                if bytes.distance(from: cursor, to: bytes.endIndex) > maxChunkLineBytes {
+                    return .failed(.malformed)
+                }
+                return closed ? .complete(out) : .incomplete
+            }
             let line = String(bytes: bytes[cursor ..< lineEnd], encoding: .utf8) ?? ""
             let sizeText = line.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-            guard let size = Int(sizeText, radix: 16) else { return (out, true) }
+            guard !sizeText.isEmpty, sizeText.allSatisfy(\.isHexDigit) else {
+                return .failed(.malformed)
+            }
+            guard let parsedSize = UInt64(sizeText, radix: 16),
+                  parsedSize <= UInt64(maxBodyBytes - out.count) else
+            {
+                return .failed(.payloadTooLarge)
+            }
+            let size = Int(parsedSize)
             if size == 0 {
-                return (out, true)
+                return .complete(out)
             }
             let chunkStart = bytes.index(after: lineEnd)
-            guard bytes.distance(from: chunkStart, to: bytes.endIndex) >= size + 2 else { return (
-                out + bytes[chunkStart...].prefix(size),
-                closed
-            ) }
-            out.append(bytes[chunkStart ..< chunkStart + size])
-            cursor = chunkStart + size + 2
+            let available = bytes.distance(from: chunkStart, to: bytes.endIndex)
+            guard available >= size + 2 else {
+                if closed {
+                    let take = min(available, size)
+                    out.append(bytes[chunkStart ..< bytes.index(chunkStart, offsetBy: take)])
+                    return .complete(out)
+                }
+                return .incomplete
+            }
+            let chunkEnd = bytes.index(chunkStart, offsetBy: size)
+            out.append(bytes[chunkStart ..< chunkEnd])
+            cursor = bytes.index(chunkEnd, offsetBy: 2)
         }
-        return (out, true)
     }
 
     private static func headEnd(_ buffer: Data) -> (headLength: Int, bodyStart: Int)? {

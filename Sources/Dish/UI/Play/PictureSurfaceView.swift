@@ -20,6 +20,7 @@ struct PictureSurfaceView: View {
     var onMouseButton: @MainActor (UInt8, Bool) -> Void = { _, _ in }
     var onScroll: @MainActor (Int16, Int16) -> Void = { _, _ in }
     var onTopEdgeSummon: @MainActor () -> Void = {}
+    var onDisplayMetricsChanged: @MainActor (ScreenDisplayMetrics) -> Void = { _ in }
 
     var body: some View {
         ZStack {
@@ -35,7 +36,8 @@ struct PictureSurfaceView: View {
                 onPointerRel: onPointerRel,
                 onMouseButton: onMouseButton,
                 onScroll: onScroll,
-                onTopEdgeSummon: onTopEdgeSummon
+                onTopEdgeSummon: onTopEdgeSummon,
+                onDisplayMetricsChanged: onDisplayMetricsChanged
             )
         }
         .ignoresSafeArea()
@@ -54,6 +56,7 @@ private struct PictureSurfaceRepresentable: NSViewRepresentable {
     let onMouseButton: @MainActor (UInt8, Bool) -> Void
     let onScroll: @MainActor (Int16, Int16) -> Void
     let onTopEdgeSummon: @MainActor () -> Void
+    let onDisplayMetricsChanged: @MainActor (ScreenDisplayMetrics) -> Void
 
     func makeNSView(context _: Context) -> PictureMetalHostView {
         let view = PictureMetalHostView(
@@ -86,7 +89,8 @@ private struct PictureSurfaceRepresentable: NSViewRepresentable {
             onPointerRel: onPointerRel,
             onMouseButton: onMouseButton,
             onScroll: onScroll,
-            onTopEdgeSummon: onTopEdgeSummon
+            onTopEdgeSummon: onTopEdgeSummon,
+            onDisplayMetricsChanged: onDisplayMetricsChanged
         )
     }
 }
