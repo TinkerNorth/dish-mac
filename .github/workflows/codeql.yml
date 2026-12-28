@@ -76,12 +76,12 @@ jobs:
           languages: ${{ matrix.language }}
           queries: security-extended,security-and-quality
 
-      # Debug build (-Onone, parallel across cores, no index store): CodeQL
-      # extracts the Swift frontend AST/SIL, so release -O / WMO wastes ~20 min
-      # optimizing machine code without changing analysis coverage (there are no
-      # #if DEBUG / #if RELEASE branches in the package).
+      # Debug build (-Onone, bounded parallelism to stay within macos-26 runner
+      # RAM while CodeQL traces every swift-frontend invocation, no index store):
+      # CodeQL extracts the Swift frontend AST/SIL, so release -O / WMO wastes
+      # ~20 min optimizing machine code without changing analysis coverage.
       - name: Build
-        run: swift build --disable-index-store
+        run: swift build --disable-index-store --jobs 2
 
       # Blocks and uploads: a finding fails the check and lands in code scanning.
       - name: Perform CodeQL analysis
