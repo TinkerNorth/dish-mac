@@ -46,6 +46,18 @@ final class WordMappersTests: XCTestCase {
         )
         XCTAssertEqual(failureText(.approvalDeclined), "The satellite declined the pairing request.")
         XCTAssertEqual(failureText(.approvalTimedOut), "No response from the satellite. The pairing request timed out.")
+        XCTAssertEqual(
+            failureText(.pairingWindowClosed),
+            "Open Pair a device on the PC first, or pair with its PIN."
+        )
+        XCTAssertEqual(
+            failureText(.pairingRateLimited(retryAfterSec: 30)),
+            "Too many pairing requests. Wait 30 seconds and try again."
+        )
+        XCTAssertEqual(
+            failureText(.pairingRateLimited(retryAfterSec: 0)),
+            "Too many pairing requests. Wait a moment and try again."
+        )
         XCTAssertEqual(failureText(.repairNeeded), "This satellite no longer recognizes this device. Re-pair needed.")
         XCTAssertEqual(failureText(.unreachable(detail: "timeout")), "PC unreachable. Has it moved networks? (timeout)")
         XCTAssertEqual(failureText(.noSharedKey), "No shared key. Re-pair needed.")

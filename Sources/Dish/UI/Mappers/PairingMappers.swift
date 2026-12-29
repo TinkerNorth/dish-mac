@@ -97,7 +97,7 @@ private func pairingHapticSignal(_ attempt: PairingAttempt) -> PairingHapticSign
         return .success
     }
     let phaseError = switch attempt.phase {
-    case .declined, .identityChanged, .versionMismatch: 1
+    case .declined, .pairingWindowClosed, .rateLimited, .identityChanged, .versionMismatch: 1
     case .idle, .awaiting, .approved, .timedOut: 0
     }
     let errorCount = attempt.rejections + phaseError
@@ -118,7 +118,7 @@ func pairingRequestState(_ attempt: PairingAttempt, satelliteName: String, words
         statusColor: line.color,
         showsProgress: line.waiting,
         hint: line.waiting ? words.aboutTwoMinutes : nil,
-        newCodeTitle: line.offersNewCode ? words.newCode : nil
+        newCodeTitle: line.actionTitle
     )
 }
 
@@ -147,33 +147,55 @@ private struct RequestStatusLine {
     let text: String
     let color: Color
     let waiting: Bool
-    let offersNewCode: Bool
+    let actionTitle: String?
 }
 
-/// Only a decline and an expiry offer a new code: a changed identity or
-/// another protocol version ends the request in a way no new code rescues.
+/// Only a decline, expiry, closed window, or rate-limit offers a retry button:
+/// a changed identity or another protocol version ends the request in a way no
+/// new code rescues.
 private func requestStatusLine(_ phase: ReversePairingPhase, satelliteName: String, words: L10n) -> RequestStatusLine? {
     switch phase {
     case .idle:
         nil
     case .awaiting:
-        RequestStatusLine(text: words.waitingForApproval, color: DishTheme.muted, waiting: true, offersNewCode: false)
+        RequestStatusLine(text: words.waitingForApproval, color: DishTheme.muted, waiting: true, actionTitle: nil)
     case .approved:
-        RequestStatusLine(text: words.approvedConnecting, color: DishTheme.success, waiting: false, offersNewCode: false)
+        RequestStatusLine(text: words.approvedConnecting, color: DishTheme.success, waiting: false, actionTitle: nil)
     case .declined:
-        RequestStatusLine(text: words.operatorDeclined, color: DishTheme.error, waiting: false, offersNewCode: true)
+        RequestStatusLine(text: words.operatorDeclined, color: DishTheme.error, waiting: false, actionTitle: words.newCode)
     case .timedOut:
-        RequestStatusLine(text: words.noApprovalCodeExpired, color: DishTheme.muted, waiting: false, offersNewCode: true)
+        RequestStatusLine(text: words.noApprovalCodeExpired, color: DishTheme.muted, waiting: false, actionTitle: words.newCode)
+    case .pairingWindowClosed:
+        RequestStatusLine(
+            text: words.pairingWindowClosed(satelliteName),
+            color: DishTheme.error,
+            waiting: false,
+            actionTitle: words.tryAgain
+        )
+    case let .rateLimited(retryAfterSec):
+        RequestStatusLine(
+            text: rateLimitedRequestText(retryAfterSec: retryAfterSec, satelliteName: satelliteName, words: words),
+            color: DishTheme.error,
+            waiting: false,
+            actionTitle: words.tryAgain
+        )
     case .identityChanged:
-        RequestStatusLine(text: words.identityChanged, color: DishTheme.error, waiting: false, offersNewCode: false)
+        RequestStatusLine(text: words.identityChanged, color: DishTheme.error, waiting: false, actionTitle: nil)
     case .versionMismatch:
         RequestStatusLine(
             text: words.differentSatelliteVersion(satelliteName),
             color: DishTheme.error,
             waiting: false,
-            offersNewCode: false
+            actionTitle: nil
         )
     }
+}
+
+private func rateLimitedRequestText(retryAfterSec: Int, satelliteName: String, words: L10n) -> String {
+    if retryAfterSec > 0 {
+        return words.pairingRateLimitedWait(satelliteName, retryAfterSec)
+    }
+    return words.pairingRateLimitedMoment(satelliteName)
 }
 
 /// Four cells, each one digit or empty.

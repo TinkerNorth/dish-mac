@@ -53,7 +53,7 @@ extension WifiConnectionManager {
         switch PairingClient.classify(pair) {
         case let .success(sharedKey):
             await adoptPairedKey(sharedKey, conn: conn, server: server)
-        case .authRequired, .pendingApproval, .pinBurned:
+        case .authRequired, .pendingApproval, .pairingWindowClosed, .rateLimited, .pinBurned:
             conn.markDisconnected()
             events.send(.pairingRequired(server))
         case let .versionMismatch(supported, supportedMin):
@@ -130,10 +130,14 @@ extension WifiConnectionManager {
         switch PairingClient.classify(pair) {
         case let .success(sharedKey):
             await adoptPinPairing(sharedKey, conn: conn, server: server)
-        case .authRequired:
+        case .authRequired, .pairingWindowClosed:
             rejectPin(conn, .wrongPin, failure: .pairingRejected(detail: pair.error))
-        case let .pinBurned(retryAfterSec):
-            rejectPin(conn, .pinBurned(retryAfterSec: retryAfterSec), failure: .pairingRejected(detail: pair.error))
+        case let .pinBurned(retryAfterSec), let .rateLimited(retryAfterSec):
+            rejectPin(
+                conn,
+                .pinBurned(retryAfterSec: retryAfterSec),
+                failure: .pairingRateLimited(retryAfterSec: retryAfterSec)
+            )
         case .pendingApproval:
             rejectPin(conn, .pending, failure: .pairingRejected(detail: pair.error))
         case let .versionMismatch(supported, supportedMin):

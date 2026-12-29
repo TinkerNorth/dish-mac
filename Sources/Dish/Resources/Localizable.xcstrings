@@ -27717,6 +27717,76 @@
         }
       }
     },
+    "Open Pair a device on %@ first, or enter its PIN above.": {
+      "comment": "Pairing card status when Satellite rejects Path B with HTTP 403 pairingWindowClosed.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prvo otvori Upari uređaj na %@ ili unesi njegov PIN iznad."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne zuerst Gerät koppeln auf %@ oder gib die PIN oben ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Vincular un dispositivo en %@ primero o introduce su PIN arriba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Associer un appareil sur %@ d’abord ou saisissez son code PIN ci-dessus."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra Parear um dispositivo em %@ primeiro ou digite o PIN dele acima."
+          }
+        }
+      }
+    },
+    "Open Pair a device on the PC first, or pair with its PIN.": {
+      "comment": "Connection failure toast when Path B is refused because the PC pairing window is closed.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prvo otvori Upari uređaj na računaru ili upari pomoću njegovog PIN-a."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne zuerst Gerät koppeln auf dem PC oder kopple mit der PIN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Vincular un dispositivo en el PC primero o vincula con su PIN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez Associer un appareil sur le PC d’abord ou associez avec son code PIN."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra Parear um dispositivo no PC primeiro ou pareie com o PIN dele."
+          }
+        }
+      }
+    },
     "Open Settings": {
       "localizations": {
         "bs": {
@@ -42725,6 +42795,146 @@
           "stringUnit": {
             "state": "translated",
             "value": "Muitas tentativas de PIN em %@. Aguarde %lld segundos e confira o novo código."
+          }
+        }
+      }
+    },
+    "Too many pairing requests on %@. Wait %lld seconds and try again.": {
+      "comment": "Pairing card status when Satellite rate-limits Path B with retryAfterSec.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previše zahtjeva za uparivanje na %@. Sačekaj %lld s i pokušaj ponovo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Kopplungsanfragen auf %@. Warte %lld Sekunden und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas solicitudes de vinculación en %@. Espera %lld segundos e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop de demandes d’association sur %@. Patientez %lld secondes et réessayez."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muitas solicitações de pareamento em %@. Aguarde %lld segundos e tente novamente."
+          }
+        }
+      }
+    },
+    "Too many pairing requests on %@. Wait a moment and try again.": {
+      "comment": "Pairing card status when Satellite rate-limits Path B without retryAfterSec.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previše zahtjeva za uparivanje na %@. Sačekaj trenutak i pokušaj ponovo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Kopplungsanfragen auf %@. Warte einen Moment und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas solicitudes de vinculación en %@. Espera un momento e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop de demandes d’association sur %@. Patientez un instant et réessayez."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muitas solicitações de pareamento em %@. Aguarde um momento e tente novamente."
+          }
+        }
+      }
+    },
+    "Too many pairing requests. Wait %lld seconds and try again.": {
+      "comment": "Connection failure toast when pairing is rate-limited with retryAfterSec.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previše zahtjeva za uparivanje. Sačekaj %lld s i pokušaj ponovo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Kopplungsanfragen. Warte %lld Sekunden und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas solicitudes de vinculación. Espera %lld segundos e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop de demandes d’association. Patientez %lld secondes et réessayez."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muitas solicitações de pareamento. Aguarde %lld segundos e tente novamente."
+          }
+        }
+      }
+    },
+    "Too many pairing requests. Wait a moment and try again.": {
+      "comment": "Connection failure toast when pairing is rate-limited without retryAfterSec.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previše zahtjeva za uparivanje. Sačekaj trenutak i pokušaj ponovo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Kopplungsanfragen. Warte einen Moment und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas solicitudes de vinculación. Espera un momento e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop de demandes d’association. Patientez un instant et réessayez."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muitas solicitações de pareamento. Aguarde um momento e tente novamente."
           }
         }
       }
