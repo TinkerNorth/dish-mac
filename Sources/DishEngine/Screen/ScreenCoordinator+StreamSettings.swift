@@ -55,7 +55,10 @@ package extension ScreenCoordinator {
             updatePlayWindowAndMenuBar()
             return
         }
-        await applySatelliteLiveQuickSettings(connectionId: id, settings: settings, path: path)
+        let changedChroma: ScreenChromaSubsampling? = settings.color != previous.color
+            ? (settings.color == .yuv444 ? .yuv444 : .yuv420)
+            : nil
+        await applySatelliteLiveQuickSettings(connectionId: id, settings: settings, path: path, changedChroma: changedChroma)
     }
 
     private func applyLiveSessionModeChange(
@@ -112,7 +115,8 @@ package extension ScreenCoordinator {
     private func applySatelliteLiveQuickSettings(
         connectionId id: String,
         settings: StreamQuickSettings,
-        path: StreamLiveReconfigurePath
+        path: StreamLiveReconfigurePath,
+        changedChroma: ScreenChromaSubsampling?
     ) async {
         liveReconfigureState = reconfigureState(for: path)
         playWindow.liveReconfigureState = liveReconfigureState
@@ -120,7 +124,13 @@ package extension ScreenCoordinator {
         let wire = settings.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
         let modeWire = settings.sessionMode.rawValue
         let keepId = activeStreamId(for: id)
-        if await tryPatchMultiStreamQuickSettings(connectionId: id, streamId: keepId, sessionMode: modeWire, wire: wire) {
+        if await tryPatchMultiStreamQuickSettings(
+            connectionId: id,
+            streamId: keepId,
+            sessionMode: modeWire,
+            wire: wire,
+            changedChroma: changedChroma
+        ) {
             return
         }
         let sparseDelta = ScreenWriteDelta(keep: keepId, sessionMode: modeWire, quickSettings: wire)
@@ -156,7 +166,8 @@ package extension ScreenCoordinator {
         connectionId id: String,
         streamId: UInt32?,
         sessionMode: String?,
-        wire: StreamQuickSettingsWire
+        wire: StreamQuickSettingsWire,
+        changedChroma: ScreenChromaSubsampling?
     ) async -> Bool {
         guard snapshots[id]?.state?.multiStream?.enabled == true,
               let streamId,
@@ -169,14 +180,18 @@ package extension ScreenCoordinator {
         {
             return false
         }
-        await applyPatchMultiStreamReply(patchReply, connectionId: id)
+        await applyPatchMultiStreamReply(patchReply, connectionId: id, changedChroma: changedChroma)
         liveReconfigureState = .idle
         await refresh(connectionId: id)
         updatePlayWindowAndMenuBar()
         return true
     }
 
-    private func applyPatchMultiStreamReply(_ reply: MultiStreamReply, connectionId id: String) async {
+    private func applyPatchMultiStreamReply(
+        _ reply: MultiStreamReply,
+        connectionId id: String,
+        changedChroma: ScreenChromaSubsampling?
+    ) async {
         if let updated = reply.stream {
             activeV8StreamDetails[id] = updated
         }
@@ -190,28 +205,20 @@ package extension ScreenCoordinator {
             await openDirectMediaSession(offer: offer, for: id)
             return
         }
-        guard activeMediaConnectionId == id,
-              let session = activeSession,
-              reply.stream != nil || reply.audioChannels != nil else
-        {
-            return
-        }
-        let videoSpec = reply.stream.flatMap(makeVideoSpec(from:)) ?? snapshots[id]?.state?.stream?.video
+        guard activeMediaConnectionId == id, let session = activeSession else { return }
         let route = activeV8AudioRoutes[id] ?? .withStream
         let audioOn = route == .withStream || route == .both || route == .deviceOnly
         let channels = reply.audioChannels ?? activeV8AudioChannels[id] ?? ScreenMediaConstants.audioChannels
-        session.updateTracks(video: videoSpec, audioEnabled: audioOn, audioChannels: channels)
-    }
-
-    private func makeVideoSpec(from entry: MultiStreamEntryDto) -> ScreenVideoStreamSpec? {
-        guard entry.width > 0 || entry.height > 0 || entry.fps > 0 else { return nil }
-        let codec = entry.codec.flatMap(ScreenVideoCodec.init(rawValue:)) ?? .hevc
-        return ScreenVideoStreamSpec(
-            codec: codec,
-            width: entry.width,
-            height: entry.height,
-            fps: max(30, entry.fps)
-        )
+        if let updated = reply.stream {
+            session.updateMultiStreamTracks(
+                video: updated,
+                requestedChroma: changedChroma,
+                audioEnabled: audioOn,
+                audioChannels: channels
+            )
+        } else if reply.audioChannels != nil {
+            session.updateAudioTrack(enabled: audioOn, channels: channels)
+        }
     }
 
     internal func applyResolvedSessionModeOverride(_ mode: StreamSessionModePreference, for id: String) {

@@ -215,6 +215,71 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertFalse(model.lifecycleState.playWindowOpen)
         XCTAssertTrue(model.screen.frameMailbox.isRenderPaused)
     }
+
+    func testGuestAudioOnlyPatchAndAudioRouteKeepVideoAlive() async throws {
+        let env = try await makeLiveEnvironment()
+        defer { env.cleanup() }
+        let coordinator = makeCoordinator(wifi: env.manager)
+        coordinator.start()
+        defer { coordinator.stop() }
+
+        let viewer = try XCTUnwrap(coordinator.ensureViewer())
+        env.sat.screenStreamCreateJSON = """
+        {"ok":true,"streamId":815,"port":\(env.ports.udp),
+         "salt":"00112233445566778899aabbccddeeff","viewerTag":"\(viewer.tagHex)",
+         "aead":"aes256gcm","fastPath":1,"audioChannels":8,"capturedChannels":8,
+         "stream":{"streamId":815,"displaySourceId":"disp-1","displayKind":"physical",
+           "inputPolicy":"interactive","video":{"codec":"hevc","width":2560,"height":1440,"fps":120}}}
+        """
+        env.sat.screenStateJSON = """
+        {"epoch":30,"apps":[{"id":"desktop","kind":"desktop","name":"Desktop","running":true}],
+         "app":{"id":"desktop","state":"running"},"video":{"on":"other"},"audio":{"on":"other","route":"picture"},
+         "multiStream":{"supported":true,"callerRole":"guest","maxStreams":4},"stream":null,"ended":null}
+        """
+        await coordinator.joinMultiStreamAttach(connectionId: env.id, displayId: "disp-1", appId: nil, hasBoundGamepad: false)
+        XCTAssertEqual(coordinator.activeSession?.hasVideo, true)
+
+        // B-09b: Guest audio-only PATCH with stream:null MUST keep video alive while updating audio 8 -> 6!
+        env.sat.screenStreamPatchJSON = #"{"ok":true,"fastPath":1,"audioChannels":6,"capturedChannels":6}"#
+        await coordinator.applyLiveQuickSettings(connectionId: env.id, settings: StreamQuickSettings(soundFormat: .surround51))
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(coordinator.activeSession?.hasVideo, true, "B-09b: Guest audio-only PATCH must never retire video")
+        XCTAssertEqual(coordinator.playWindow.audioStream.channels, 6)
+        XCTAssertEqual(coordinator.playWindow.audioStream.capturedChannels, 6)
+
+        // B-09b: Guest setAudioRouteV8 keeps video alive while toggling audio route pc_only -> with_stream.
+        await coordinator.setAudioRouteV8(connectionId: env.id, route: .pcOnly)
+        try await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(coordinator.activeSession?.hasVideo, true)
+    }
+
+    func testMergeVideoSpecPreserves444ChromaAndHdr10Metadata() {
+        let existing444 = ScreenVideoStreamSpec(
+            codec: .hevc,
+            chroma: .yuv444,
+            width: 2560,
+            height: 1440,
+            fps: 120,
+            hdr: .hdr10,
+            bitDepth: 10,
+            colorSpace: .bt2020pq,
+            displayMode: .virtualDriverEncode
+        )
+        let merged = ScreenMediaSession.mergeVideoSpec(
+            existing: existing444,
+            codec: .hevc,
+            width: 2560,
+            height: 1440,
+            fps: 60,
+            chroma: nil
+        )
+        XCTAssertEqual(merged.chroma, .yuv444, "B-09b: live PATCH without color change must preserve 4:4:4 chroma")
+        XCTAssertEqual(merged.hdr, .hdr10)
+        XCTAssertEqual(merged.bitDepth, 10)
+        XCTAssertEqual(merged.colorSpace, .bt2020pq)
+        XCTAssertEqual(merged.displayMode, .virtualDriverEncode)
+        XCTAssertEqual(merged.fps, 60)
+    }
 }
 
 private extension ScreenCoordinatorMultiStreamTests {

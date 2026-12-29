@@ -279,6 +279,11 @@ package extension ScreenCoordinator {
                 if let capturedCh = reply?.capturedChannels, capturedCh > 0 {
                     activeV8CapturedChannels[id] = capturedCh
                 }
+                if activeMediaConnectionId == id, let session = activeSession {
+                    let audioOn = route == .withStream || route == .both || route == .deviceOnly
+                    let channels = reply?.audioChannels ?? activeV8AudioChannels[id] ?? ScreenMediaConstants.audioChannels
+                    session.updateAudioTrack(enabled: audioOn, channels: channels)
+                }
                 await refresh(connectionId: id)
                 updatePlayWindowAndMenuBar()
                 return

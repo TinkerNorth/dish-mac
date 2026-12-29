@@ -27,7 +27,22 @@ extension ScreenMediaSession {
             storeCaptureStrategy(strategy)
         }
         reconcileAudioTrackOnLoop(enabled: config.audioEnabled, channels: config.audioChannels)
-        reconcileVideoTrackOnLoop(spec: config.video)
+        switch config.videoUpdate {
+        case .unchanged:
+            break
+        case let .replace(spec):
+            reconcileVideoTrackOnLoop(spec: spec)
+        case let .merge(codec, width, height, fps, chroma):
+            let merged = Self.mergeVideoSpec(
+                existing: currentVideoSpec,
+                codec: codec,
+                width: width,
+                height: height,
+                fps: fps,
+                chroma: chroma
+            )
+            reconcileVideoTrackOnLoop(spec: merged)
+        }
     }
 
     private func reconcileAudioTrackOnLoop(enabled: Bool, channels: Int) {
