@@ -33,7 +33,7 @@ final class ControllerBatteryMonitor {
     init(
         processor: GamepadInputProcessor,
         hostBattery: @escaping @Sendable () -> PadBattery,
-        ticker: any MainActorTicker = TimerTicker.shared
+        ticker: any MainActorTicker = TimerTicker()
     ) {
         self.processor = processor
         self.hostBattery = hostBattery

@@ -156,7 +156,7 @@ extension PlayWindowAnchorView {
             return
         }
         input.escapeHoldTimer?.cancel()
-        input.escapeHoldTimer = TimerTicker.shared.scheduleOnce(after: PlayEscapeHoldTracker.holdSeconds) { [weak self] in
+        input.escapeHoldTimer = TimerTicker().scheduleOnce(after: PlayEscapeHoldTracker.holdSeconds) { [weak self] in
             self?.handleEscapeHoldFired()
         }
     }

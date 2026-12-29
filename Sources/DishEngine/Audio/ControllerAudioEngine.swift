@@ -283,7 +283,7 @@ private final class SlotAudio {
         }
         probe.toneEnded = ended
         let cursor = ToneCursor()
-        probe.toneTimer = TimerTicker.shared.scheduleRepeating(
+        probe.toneTimer = TimerTicker().scheduleRepeating(
             after: 0,
             every: Double(AudioWire.frameMs) / 1000.0
         ) { [weak self] in
@@ -329,7 +329,7 @@ private final class SlotAudio {
             return false
         }
         probe.meterEnded = ended
-        probe.meterTimer = TimerTicker.shared.scheduleOnce(after: Double(meterMs) / 1000.0) { [weak self] in
+        probe.meterTimer = TimerTicker().scheduleOnce(after: Double(meterMs) / 1000.0) { [weak self] in
             self?.stopMicMeter()
             onChange()
         }

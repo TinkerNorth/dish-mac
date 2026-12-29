@@ -23,7 +23,7 @@ final class ControllerActivitySource: StateSource<Bool> {
         timeoutMs: @escaping () -> Int64,
         now: @escaping () -> Int64,
         tickIntervalMs: Int = 1000,
-        ticker: any MainActorTicker = TimerTicker.shared
+        ticker: any MainActorTicker = TimerTicker()
     ) {
         self.lastInputMs = lastInputMs
         self.timeoutMs = timeoutMs

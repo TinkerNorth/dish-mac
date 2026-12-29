@@ -230,7 +230,7 @@ func readsDeclaredLayout(_ candidate: HidPadCandidate) -> Bool {
 final class LiveInputPathScheduler: InputPathScheduler {
     private let ticker: any MainActorTicker
 
-    init(ticker: any MainActorTicker = TimerTicker.shared) {
+    init(ticker: any MainActorTicker = TimerTicker()) {
         self.ticker = ticker
     }
 

@@ -143,7 +143,7 @@ package final class InputInspector: StateSource<InputInspection> {
         outcomes: PadOutcomesStore,
         now: @escaping () -> Int64 = uptimeMs,
         pollMs: Int = 50,
-        ticker: any MainActorTicker = TimerTicker.shared
+        ticker: any MainActorTicker = TimerTicker()
     ) {
         self.processor = processor
         self.outcomes = outcomes

@@ -66,7 +66,6 @@ public extension MainActorTicker {
 /// Dropping a returned handle without calling `cancel()` still cancels the timer on `deinit`.
 @MainActor
 public final class TimerTicker: MainActorTicker {
-    public static let shared = TimerTicker()
 
     public init() {}
 

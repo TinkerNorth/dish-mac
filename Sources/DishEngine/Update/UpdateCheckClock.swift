@@ -34,7 +34,7 @@ final class UpdateCheckClock: StateSource<UpdateCheckTime> {
     init(
         lastCheckMs: @escaping () -> Int64,
         now: @escaping () -> Int64,
-        ticker: any MainActorTicker = TimerTicker.shared
+        ticker: any MainActorTicker = TimerTicker()
     ) {
         self.lastCheckMs = lastCheckMs
         self.now = now

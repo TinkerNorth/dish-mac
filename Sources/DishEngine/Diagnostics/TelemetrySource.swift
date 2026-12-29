@@ -104,7 +104,7 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
     private var ticks = 0
     private var timer: (any TickerHandle)?
 
-    package init(ticker: any MainActorTicker = TimerTicker.shared) {
+    package init(ticker: any MainActorTicker = TimerTicker()) {
         self.ticker = ticker
         super.init(initial: InputTelemetry())
     }

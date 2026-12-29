@@ -227,7 +227,7 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
 
     private func arm() {
         guard timer == nil, !paused else { return }
-        timer = TimerTicker.shared.scheduleRepeating(every: 1.0) { [weak self] in
+        timer = TimerTicker().scheduleRepeating(every: 1.0) { [weak self] in
             self?.refresh()
         }
     }
