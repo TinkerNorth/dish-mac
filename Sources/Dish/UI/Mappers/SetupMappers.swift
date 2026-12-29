@@ -350,7 +350,11 @@ func destinationStep(_ draft: BindingDraft, _ inputs: SetupInputs, words: L10n =
     let moonlightFound = setupMoonlightFoundRows(inputs, words: words)
     let moonlightPin = setupInlineMoonlightPin(inputs, moonlightFound: moonlightFound, words: words)
     let status = setupDestinationDiscoveryStatus(
-        facts: facts, paired: paired, found: found, moonlightFound: moonlightFound, moonlightPin: moonlightPin
+        facts: facts,
+        paired: paired,
+        found: found,
+        moonlightFound: moonlightFound,
+        moonlightPin: moonlightPin
     )
     return SetupDestinationStep(
         heading: SetupHeading(

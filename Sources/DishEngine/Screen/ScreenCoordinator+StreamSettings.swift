@@ -120,7 +120,7 @@ package extension ScreenCoordinator {
         let wire = settings.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
         let modeWire = settings.sessionMode.rawValue
         let keepId = activeStreamId(for: id)
-        if await tryPatchMultiStreamQuickSettings(connectionId: id, streamId: keepId, wire: wire, modeWire: modeWire) {
+        if await tryPatchMultiStreamQuickSettings(connectionId: id, streamId: keepId, wire: wire) {
             return
         }
         let sparseDelta = ScreenWriteDelta(keep: keepId, sessionMode: modeWire, quickSettings: wire)
@@ -155,22 +155,21 @@ package extension ScreenCoordinator {
     private func tryPatchMultiStreamQuickSettings(
         connectionId id: String,
         streamId: UInt32?,
-        wire: StreamQuickSettingsWire,
-        modeWire: String
+        wire: StreamQuickSettingsWire
     ) async -> Bool {
         guard snapshots[id]?.state?.multiStream?.enabled == true,
               let streamId,
               let patchReply = await wifi.patchScreenStream(
                   for: id,
                   streamId: streamId,
-                  request: PatchStreamRequest(quickSettings: wire, sessionMode: modeWire)
+                  request: PatchStreamRequest(quickSettings: wire)
               ),
-              let state = patchReply.state else
+              patchReply.ok else
         {
             return false
         }
         liveReconfigureState = .idle
-        await applyState(state, for: id)
+        await refresh(connectionId: id)
         return true
     }
 

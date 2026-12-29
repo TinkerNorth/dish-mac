@@ -64,6 +64,15 @@ final class MultiStreamAndCastMappersTests: XCTestCase {
         let blocked = playDestinationVisual(targets: [castOnly], selectedTargetId: nil, searching: false, castBlocked: true)
         XCTAssertNotNil(blocked.castBlockedNote)
         XCTAssertTrue(blocked.chromecastOptions[0].isDisabled)
+
+        let selectedNative = playDestinationVisual(
+            targets: [tvWithNative],
+            selectedTargetId: "cast:living",
+            searching: false,
+            castBlocked: false
+        )
+        XCTAssertTrue(selectedNative.dishOnTvOptions[0].isSelected, "Selecting target.id highlights Dish on TV")
+        XCTAssertFalse(selectedNative.hiddenWebCastOptions[0].isSelected)
     }
 
     func testCastCompanionVisualRoutesAudioOverlayAndSwitchApps() {

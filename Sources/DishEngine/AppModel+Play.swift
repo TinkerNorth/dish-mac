@@ -45,6 +45,9 @@ extension AppModel {
         screen.onClosePlayWindow = { [weak self] in
             self?.syncPlayPadChordMode()
         }
+        screen.onPlaySessionModeChanged = { [weak self] in
+            self?.syncPlayPadChordMode()
+        }
         screen.start()
     }
 
@@ -186,8 +189,7 @@ package extension AppModel {
         if let castTarget = selectedPlayDestinations[connectionId], !castTarget.isEmpty {
             emitAutoBindNotice(connectionId: connectionId, bound: bound)
             Task { @MainActor [weak self] in
-                await self?.screen.playApp(connectionId: connectionId, appId: appId)
-                await self?.screen.showOnCast(connectionId: connectionId, targetId: castTarget)
+                await self?.screen.playAppOnCast(connectionId: connectionId, appId: appId, targetId: castTarget)
             }
             return
         }

@@ -303,8 +303,8 @@ private extension DesktopVirtualMouseDriver {
     }
 
     func ensureTimerRunning() {
-        let timerToStart: (any DispatchSourceTimer)? = runtime.mutate { state in
-            guard !state.stopped, !state.timerRunning else { return nil }
+        runtime.mutate { state in
+            guard !state.stopped, !state.timerRunning else { return }
             state.timerRunning = true
             if let existing = state.timer {
                 existing.schedule(
@@ -312,7 +312,7 @@ private extension DesktopVirtualMouseDriver {
                     repeating: .nanoseconds(Int(Self.tickIntervalNs)),
                     leeway: .milliseconds(1)
                 )
-                return nil
+                return
             }
             let created = DispatchSource.makeTimerSource(queue: queue)
             created.schedule(
@@ -323,10 +323,9 @@ private extension DesktopVirtualMouseDriver {
             created.setEventHandler { [weak self] in
                 self?.handleTimerTickOnQueue()
             }
+            created.resume()
             state.timer = created
-            return created
         }
-        timerToStart?.resume()
     }
 
     func suspendTimerIfRunning() {

@@ -1,49 +1,54 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Protocol 8 Multi-Stream & Cast REST request DTOs and structured error envelope.
+// Protocol 8 Multi-Stream & Cast REST request/compact-reply DTOs aligned 1:1
+// with live `satellite/src/net/screen_json.cpp` (`parseCreateStreamRequest`,
+// `parsePatchStreamRequest`) and `satellite/src/net/routes_client.cpp`.
 
 import Foundation
 
-public struct CreateStreamVirtualSpec: Encodable, Equatable, Sendable {
-    public var width: Int
-    public var height: Int
-    public var refreshHz: Int
-    public var hdr10: Bool
-    public var persistentIdentity: Bool
+/// Flat `"displaySource"` object parsed by `parseCreateStreamRequest` & `parsePatchStreamRequest`.
+public struct CreateStreamDisplaySource: Encodable, Equatable, Sendable {
+    public var mode: String
+    public var displayId: String?
+    public var width: Int?
+    public var height: Int?
+    public var refreshHz: Int?
+    public var hdr10: Bool?
 
     public init(
-        width: Int,
-        height: Int,
-        refreshHz: Int,
-        hdr10: Bool = false,
-        persistentIdentity: Bool = true
+        mode: String,
+        displayId: String? = nil,
+        width: Int? = nil,
+        height: Int? = nil,
+        refreshHz: Int? = nil,
+        hdr10: Bool? = nil
     ) {
+        self.mode = mode
+        self.displayId = displayId
         self.width = width
         self.height = height
         self.refreshHz = refreshHz
         self.hdr10 = hdr10
-        self.persistentIdentity = persistentIdentity
-    }
-}
-
-public struct CreateStreamDisplayTarget: Encodable, Equatable, Sendable {
-    public var mode: String
-    public var displayId: String?
-    public var virtualSpec: CreateStreamVirtualSpec?
-
-    public init(mode: String, displayId: String? = nil, virtualSpec: CreateStreamVirtualSpec? = nil) {
-        self.mode = mode
-        self.displayId = displayId
-        self.virtualSpec = virtualSpec
     }
 
-    public static func attach(displayId: String) -> CreateStreamDisplayTarget {
-        CreateStreamDisplayTarget(mode: "attach", displayId: displayId)
+    public static func attach(displayId: String) -> CreateStreamDisplaySource {
+        CreateStreamDisplaySource(mode: "attach", displayId: displayId)
     }
 
-    public static func createVirtual(_ spec: CreateStreamVirtualSpec) -> CreateStreamDisplayTarget {
-        CreateStreamDisplayTarget(mode: "create_virtual", virtualSpec: spec)
+    public static func createVirtual(
+        width: Int,
+        height: Int,
+        refreshHz: Int,
+        hdr10: Bool = false
+    ) -> CreateStreamDisplaySource {
+        CreateStreamDisplaySource(
+            mode: "create_virtual",
+            width: width,
+            height: height,
+            refreshHz: refreshHz,
+            hdr10: hdr10
+        )
     }
 }
 
@@ -63,13 +68,12 @@ public struct CreateStreamAudioRequest: Encodable, Equatable, Sendable {
     }
 }
 
-/// Request body for `POST /api/screen/streams`.
+/// Request body for `POST /api/screen/streams` (`parseCreateStreamRequest`).
 public struct CreateStreamRequest: Encodable, Equatable, Sendable {
     public var app: String?
-    public var displayTarget: CreateStreamDisplayTarget?
-    public var requestedInputMode: StreamInputControlMode?
+    public var displaySource: CreateStreamDisplaySource?
+    public var inputPolicy: StreamInputControlMode?
     public var takeOver: Bool?
-    public var replaceStreamId: UInt32?
     public var target: String?
     public var audio: CreateStreamAudioRequest?
     public var viewer: ScreenViewerDescriptor?
@@ -77,20 +81,18 @@ public struct CreateStreamRequest: Encodable, Equatable, Sendable {
 
     public init(
         app: String? = nil,
-        displayTarget: CreateStreamDisplayTarget? = nil,
-        requestedInputMode: StreamInputControlMode? = nil,
+        displaySource: CreateStreamDisplaySource? = nil,
+        inputPolicy: StreamInputControlMode? = nil,
         takeOver: Bool? = nil,
-        replaceStreamId: UInt32? = nil,
         target: String? = nil,
         audio: CreateStreamAudioRequest? = nil,
         viewer: ScreenViewerDescriptor? = nil,
         quickSettings: StreamQuickSettingsWire? = nil
     ) {
         self.app = app
-        self.displayTarget = displayTarget
-        self.requestedInputMode = requestedInputMode
+        self.displaySource = displaySource
+        self.inputPolicy = inputPolicy
         self.takeOver = takeOver
-        self.replaceStreamId = replaceStreamId
         self.target = target
         self.audio = audio
         self.viewer = viewer
@@ -98,36 +100,33 @@ public struct CreateStreamRequest: Encodable, Equatable, Sendable {
     }
 }
 
-/// Request body for `PATCH /api/screen/streams/:id`.
+/// Request body for `PATCH /api/screen/streams/:id` (`parsePatchStreamRequest`).
 public struct PatchStreamRequest: Encodable, Equatable, Sendable {
-    public var displayId: String?
+    public var displaySource: CreateStreamDisplaySource?
     public var audio: CreateStreamAudioRequest?
     public var quickSettings: StreamQuickSettingsWire?
-    public var sessionMode: String?
 
     public init(
-        displayId: String? = nil,
+        displaySource: CreateStreamDisplaySource? = nil,
         audio: CreateStreamAudioRequest? = nil,
-        quickSettings: StreamQuickSettingsWire? = nil,
-        sessionMode: String? = nil
+        quickSettings: StreamQuickSettingsWire? = nil
     ) {
-        self.displayId = displayId
+        self.displaySource = displaySource
         self.audio = audio
         self.quickSettings = quickSettings
-        self.sessionMode = sessionMode
     }
 }
 
-/// Request body for `POST /api/screen/streams/:id/input-policy`.
+/// Request body for `POST /api/screen/streams/:id/input-policy` (`streamInputPolicyV8Route`).
 public struct StreamInputPolicyRequest: Encodable, Equatable, Sendable {
-    public var inputMode: StreamInputControlMode
+    public var inputPolicy: StreamInputControlMode
 
-    public init(inputMode: StreamInputControlMode) {
-        self.inputMode = inputMode
+    public init(inputPolicy: StreamInputControlMode) {
+        self.inputPolicy = inputPolicy
     }
 }
 
-/// Request body for `POST /api/screen/roster/panic-mute`.
+/// Request body for `POST /api/screen/roster/panic-mute` (`panicMuteV8Route`).
 public struct RosterPanicMuteRequest: Encodable, Equatable, Sendable {
     public var muted: Bool
 
@@ -136,12 +135,67 @@ public struct RosterPanicMuteRequest: Encodable, Equatable, Sendable {
     }
 }
 
-/// Request body for `POST /api/screen/overlay`.
+/// Request body for `POST /api/screen/overlay` (`overlayScreenRoute`).
 public struct ScreenOverlayRequest: Encodable, Equatable, Sendable {
     public var overlay: ScreenCastOverlayMode
 
     public init(overlay: ScreenCastOverlayMode) {
         self.overlay = overlay
+    }
+}
+
+/// Compact 2xx response envelope returned by Satellite Protocol 8 mutation endpoints
+/// (`POST /api/screen/streams`, `PATCH /api/screen/streams/:id`, `DELETE /api/screen/streams/:id`,
+/// `POST /api/screen/streams/:id/input-policy`, `POST /api/screen/roster/panic-mute`).
+public struct MultiStreamCompactReplyDto: Decodable, Equatable, Sendable {
+    public var ok: Bool
+    public var fastPath: Bool?
+    public var stream: MultiStreamEntryDto?
+    public var streamId: UInt32?
+    public var inputPolicy: StreamInputControlMode?
+    public var panicMutedGuests: Bool?
+    public var port: UInt16?
+    public var salt: String?
+    public var viewerTag: String?
+
+    public init(
+        ok: Bool = false,
+        fastPath: Bool? = nil,
+        stream: MultiStreamEntryDto? = nil,
+        streamId: UInt32? = nil,
+        inputPolicy: StreamInputControlMode? = nil,
+        panicMutedGuests: Bool? = nil,
+        port: UInt16? = nil,
+        salt: String? = nil,
+        viewerTag: String? = nil
+    ) {
+        self.ok = ok
+        self.fastPath = fastPath
+        self.stream = stream
+        self.streamId = streamId
+        self.inputPolicy = inputPolicy
+        self.panicMutedGuests = panicMutedGuests
+        self.port = port
+        self.salt = salt
+        self.viewerTag = viewerTag
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ok, fastPath, stream, streamId, inputPolicy, panicMutedGuests, port, salt, viewerTag
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        ok = try container.decodeIfPresent(Bool.self, forKey: .ok) ?? false
+        fastPath = try container.decodeIfPresent(Bool.self, forKey: .fastPath)
+        stream = try? container.decodeIfPresent(MultiStreamEntryDto.self, forKey: .stream)
+        streamId = try container.decodeIfPresent(UInt32.self, forKey: .streamId)
+        let rawPolicy = try container.decodeIfPresent(String.self, forKey: .inputPolicy)
+        inputPolicy = rawPolicy.flatMap(StreamInputControlMode.init(rawValue:))
+        panicMutedGuests = try container.decodeIfPresent(Bool.self, forKey: .panicMutedGuests)
+        port = try container.decodeIfPresent(UInt16.self, forKey: .port)
+        salt = try container.decodeIfPresent(String.self, forKey: .salt)
+        viewerTag = try container.decodeIfPresent(String.self, forKey: .viewerTag)
     }
 }
 
@@ -182,5 +236,86 @@ public struct MultiStreamErrorEnvelope: Decodable, Equatable, Sendable {
         maxVirtualDisplays = try container.decodeIfPresent(Int.self, forKey: .maxVirtualDisplays)
         fallbackAttachDisplayId = try container.decodeIfPresent(String.self, forKey: .fallbackAttachDisplayId)
         retryAfterSec = try container.decodeIfPresent(Int.self, forKey: .retryAfterSec)
+    }
+}
+
+/// Admin-only viewer roster entry derived from `multiStream.streams[]` when owner
+/// identity fields are present (empty for Guests per D-66).
+public struct MultiStreamRosterEntryDto: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public var streamId: UInt32
+    public var deviceId: String
+    public var deviceName: String
+    public var clientPlatform: String?
+    public var displayId: String
+    public var displayName: String
+    public var isVirtualDisplay: Bool
+    public var isSelf: Bool
+    public var isAdmin: Bool
+    public var inputMode: StreamInputControlMode
+    public var playerSlot: Int?
+    public var width: Int
+    public var height: Int
+    public var fps: Int
+    public var codec: String?
+
+    public var id: UInt32 {
+        streamId
+    }
+
+    public init(
+        streamId: UInt32,
+        deviceId: String = "",
+        deviceName: String = "",
+        clientPlatform: String? = nil,
+        displayId: String = "",
+        displayName: String = "",
+        isVirtualDisplay: Bool = false,
+        isSelf: Bool = false,
+        isAdmin: Bool = false,
+        inputMode: StreamInputControlMode = .viewOnly,
+        playerSlot: Int? = nil,
+        width: Int = 0,
+        height: Int = 0,
+        fps: Int = 0,
+        codec: String? = nil
+    ) {
+        self.streamId = streamId
+        self.deviceId = deviceId
+        self.deviceName = deviceName
+        self.clientPlatform = clientPlatform
+        self.displayId = displayId
+        self.displayName = displayName
+        self.isVirtualDisplay = isVirtualDisplay
+        self.isSelf = isSelf
+        self.isAdmin = isAdmin
+        self.inputMode = inputMode
+        self.playerSlot = playerSlot
+        self.width = width
+        self.height = height
+        self.fps = fps
+        self.codec = codec
+    }
+
+    public init(from entry: MultiStreamEntryDto) {
+        streamId = entry.id
+        deviceId = entry.deviceId
+        deviceName = entry.deviceName
+        clientPlatform = entry.clientPlatform
+        displayId = entry.displayId
+        displayName = entry.displayName
+        isVirtualDisplay = entry.isVirtualDisplay
+        isSelf = entry.isSelf
+        isAdmin = entry.isAdmin
+        inputMode = entry.inputMode
+        playerSlot = entry.playerSlot
+        width = entry.width
+        height = entry.height
+        fps = entry.fps
+        codec = entry.codec
+    }
+
+    public init(from decoder: Decoder) throws {
+        let entry = try MultiStreamEntryDto(from: decoder)
+        self.init(from: entry)
     }
 }

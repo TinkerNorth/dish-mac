@@ -34,8 +34,13 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         XCTAssertEqual(coordinator.activePlaySession, .satellite(connectionId: id))
 
         let mlContext = MoonlightPlayContext(
-            hostId: "moonlight:apollo-1", pcName: "Apollo", appId: "1", appName: "Hades II",
-            isDesktop: false, switchableApps: [], quickSettings: StreamQuickSettings()
+            hostId: "moonlight:apollo-1",
+            pcName: "Apollo",
+            appId: "1",
+            appName: "Hades II",
+            isDesktop: false,
+            switchableApps: [],
+            quickSettings: StreamQuickSettings()
         )
         await coordinator.prepareForMoonlightPlay(hostId: mlContext.hostId)
         XCTAssertEqual(sat.screenPosts.last?["video"] as? String, "none", "Sat->ML must clear Satellite video")
@@ -55,8 +60,12 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let server = DiscoveredServer(
-            name: "Den", ip: "127.0.0.1", udpPort: Int(ports.udp),
-            pairPort: Int(ports.rest), httpPort: Int(ports.rest), machineId: sat.machineId
+            name: "Den",
+            ip: "127.0.0.1",
+            udpPort: Int(ports.udp),
+            pairPort: Int(ports.rest),
+            httpPort: Int(ports.rest),
+            machineId: sat.machineId
         )
         let id = WifiConnection.idFor(server)
         let keyHex = FakeSatelliteRandom.hex(32)
@@ -84,8 +93,11 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
             video: .selfDevice,
             audio: ScreenAudioState(on: .selfDevice, route: .device),
             stream: ScreenStreamOffer(
-                id: 55, port: 9880, salt: String(repeating: "aa", count: 16),
-                viewerTag: viewerTagHex, aead: .chacha20poly1305,
+                id: 55,
+                port: 9880,
+                salt: String(repeating: "aa", count: 16),
+                viewerTag: viewerTagHex,
+                aead: .chacha20poly1305,
                 video: ScreenVideoStreamSpec(codec: .h264, width: 1920, height: 1080, fps: 60),
                 audio: ScreenAudioStreamSpec(codec: "opus", channels: 2, sampleRate: 48000, frameUs: 5000)
             )

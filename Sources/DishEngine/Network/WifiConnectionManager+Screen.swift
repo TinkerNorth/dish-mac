@@ -15,6 +15,9 @@ struct ScreenRestTarget {
     let connection: WifiConnection
 }
 
+/// Result of fetching `GET /api/screen/library` with optional ETag revalidation.
+typealias ScreenLibraryFetchResult = (response: ScreenLibraryResponse?, etag: String?, notModified: Bool)
+
 extension WifiConnectionManager {
 
     /// Resolve authenticated REST + pairing-key context for one paired Satellite PC.

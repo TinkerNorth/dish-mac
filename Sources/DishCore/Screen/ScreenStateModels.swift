@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Lenient Codable response DTOs for protocol-6 screen state snapshots and Cast targets.
+// Lenient Codable response DTOs for protocol-6/7/8 screen state snapshots and Cast targets.
 
 import Foundation
 
@@ -50,6 +50,7 @@ extension ScreenEnded: Decodable {
 /// and `DELETE /api/screen/apps/{id}`.
 public struct ScreenStateResponse: Equatable, Sendable {
     public var epoch: UInt32
+    public var protocolVersion: Int?
     public var apps: [ScreenApp]
     public var app: ScreenCurrentApp?
     public var video: ScreenVideoPlace
@@ -67,6 +68,7 @@ public struct ScreenStateResponse: Equatable, Sendable {
 
     public init(
         epoch: UInt32 = 0,
+        protocolVersion: Int? = nil,
         apps: [ScreenApp] = [],
         app: ScreenCurrentApp? = nil,
         video: ScreenVideoPlace = .none,
@@ -83,6 +85,7 @@ public struct ScreenStateResponse: Equatable, Sendable {
         roster: [MultiStreamRosterEntryDto] = []
     ) {
         self.epoch = epoch
+        self.protocolVersion = protocolVersion
         self.apps = apps
         self.app = app
         self.video = video
@@ -102,13 +105,15 @@ public struct ScreenStateResponse: Equatable, Sendable {
 
 extension ScreenStateResponse: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case epoch, apps, app, video, audio, stream, ended, sessionMode, onGameExit, cursorSeparate
+        case epoch, protocolVersion, apps, app, video, audio, stream, ended
+        case sessionMode, onGameExit, cursorSeparate
         case multiStream, capacity, displays, streams, roster
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         epoch = try container.decodeIfPresent(UInt32.self, forKey: .epoch) ?? 0
+        protocolVersion = try container.decodeIfPresent(Int.self, forKey: .protocolVersion)
         apps = try container.decodeIfPresent([ScreenApp].self, forKey: .apps) ?? []
         app = try container.decodeIfPresent(ScreenCurrentApp.self, forKey: .app)
         video = try container.decodeIfPresent(ScreenVideoPlace.self, forKey: .video) ?? .none
@@ -119,11 +124,64 @@ extension ScreenStateResponse: Decodable {
         sessionMode = rawMode.flatMap(ScreenSessionMode.init(rawValue:))
         onGameExit = try container.decodeIfPresent(String.self, forKey: .onGameExit)
         cursorSeparate = try container.decodeIfPresent(Bool.self, forKey: .cursorSeparate) ?? false
-        multiStream = try? container.decodeIfPresent(MultiStreamMetaDto.self, forKey: .multiStream)
-        capacity = try? container.decodeIfPresent(MultiStreamCapacityDto.self, forKey: .capacity)
-        displays = (try? container.decodeIfPresent([MultiStreamDisplayDto].self, forKey: .displays)) ?? []
-        streams = (try? container.decodeIfPresent([MultiStreamEntryDto].self, forKey: .streams)) ?? []
-        roster = (try? container.decodeIfPresent([MultiStreamRosterEntryDto].self, forKey: .roster)) ?? []
+
+        let meta = try? container.decodeIfPresent(MultiStreamMetaDto.self, forKey: .multiStream)
+        multiStream = meta
+        let topDisplays = (try? container.decodeIfPresent([MultiStreamDisplayDto].self, forKey: .displays)) ?? []
+        let resolvedDisplays = (meta?.displays.isEmpty == false ? meta?.displays : nil) ?? topDisplays
+        displays = resolvedDisplays
+
+        let topStreams = (try? container.decodeIfPresent([MultiStreamEntryDto].self, forKey: .streams)) ?? []
+        let rawStreams = (meta?.streams.isEmpty == false ? meta?.streams : nil) ?? topStreams
+        let resolvedStreams = Self.reconcileStreams(
+            rawStreams,
+            displays: resolvedDisplays,
+            selfStreamId: stream?.id
+        )
+        streams = resolvedStreams
+
+        let topRoster = (try? container.decodeIfPresent([MultiStreamRosterEntryDto].self, forKey: .roster)) ?? []
+        roster = Self.reconcileRoster(topRoster: topRoster, streams: resolvedStreams)
+
+        let explicitCapacity = try? container.decodeIfPresent(MultiStreamCapacityDto.self, forKey: .capacity)
+        capacity = explicitCapacity ?? meta.map {
+            MultiStreamCapacityDto(
+                activeStreams: resolvedStreams.count,
+                maxStreams: $0.maxStreams,
+                activeVirtualDisplays: $0.activeVirtualDisplays,
+                maxVirtualDisplays: $0.maxVirtualDisplays
+            )
+        }
+    }
+
+    private static func reconcileStreams(
+        _ rawStreams: [MultiStreamEntryDto],
+        displays: [MultiStreamDisplayDto],
+        selfStreamId: UInt32?
+    ) -> [MultiStreamEntryDto] {
+        let displayNames = Dictionary(uniqueKeysWithValues: displays.map { ($0.id, $0.name) })
+        return rawStreams.map { entry in
+            var resolved = entry
+            if !resolved.isSelf, let selfStreamId, resolved.id == selfStreamId {
+                resolved.isSelf = true
+            }
+            if resolved.displayName.isEmpty, let label = displayNames[resolved.displayId], !label.isEmpty {
+                resolved.displayName = label
+            }
+            return resolved
+        }
+    }
+
+    private static func reconcileRoster(
+        topRoster: [MultiStreamRosterEntryDto],
+        streams: [MultiStreamEntryDto]
+    ) -> [MultiStreamRosterEntryDto] {
+        if !topRoster.isEmpty {
+            return topRoster
+        }
+        let hasAdminIdentity = streams.contains { !$0.deviceId.isEmpty || !$0.deviceName.isEmpty }
+        guard hasAdminIdentity else { return [] }
+        return streams.map(MultiStreamRosterEntryDto.init(from:))
     }
 }
 

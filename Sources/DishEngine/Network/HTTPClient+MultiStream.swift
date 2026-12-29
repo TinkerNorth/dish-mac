@@ -4,10 +4,18 @@
 import DishCore
 import Foundation
 
-/// Stamped reply from Protocol 8 `/api/screen/streams*` endpoints (carrying
-/// structured v8 error envelope such as `409 VIRTUAL_DISPLAY_LIMIT_REACHED`).
+/// Stamped compact reply from Protocol 8 `/api/screen/streams*` & `/roster/panic-mute`
+/// endpoints, matching live `satellite/src/net/routes_client.cpp` (`201`/`200` compact
+/// JSON + structured v8 error envelope on 4xx/5xx).
 struct MultiStreamReply: Equatable, Sendable {
-    var state: ScreenStateResponse?
+    var ok = false
+    var fastPath: Bool?
+    var stream: MultiStreamEntryDto?
+    var streamId: UInt32?
+    var port: UInt16?
+    var salt: String?
+    var viewerTag: String?
+    var panicMutedGuests: Bool?
     var errorEnvelope: MultiStreamErrorEnvelope?
     var httpStatus = 0
     var reachable = false
@@ -135,7 +143,7 @@ extension HTTPClient {
         )
     }
 
-    /// `POST /api/screen/streams/:id/input-policy` — Admin update of a viewer's input mode.
+    /// `POST /api/screen/streams/:id/input-policy` — Admin update of a viewer's input policy.
     func postStreamInputPolicy(
         ip: String,
         port: Int,
@@ -145,7 +153,7 @@ extension HTTPClient {
         hmacProof: String,
         acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
     ) async -> MultiStreamReply {
-        let body = try? JSONEncoder().encode(StreamInputPolicyRequest(inputMode: mode))
+        let body = try? JSONEncoder().encode(StreamInputPolicyRequest(inputPolicy: mode))
         let raw = await perform(
             path: "/api/screen/streams/\(streamId)/input-policy",
             ip: ip,
@@ -183,11 +191,18 @@ extension HTTPClient {
     }
 
     private func stampMultiStream(_ raw: RawReply) -> MultiStreamReply {
-        let ok = (200 ... 299).contains(raw.status)
-        let state = ok ? decode(ScreenStateResponse.self, from: raw) : nil
-        let envelope = ok ? nil : decode(MultiStreamErrorEnvelope.self, from: raw)
+        let is2xx = (200 ... 299).contains(raw.status)
+        let compact = is2xx ? decode(MultiStreamCompactReplyDto.self, from: raw) : nil
+        let envelope = is2xx ? nil : decode(MultiStreamErrorEnvelope.self, from: raw)
         return MultiStreamReply(
-            state: state,
+            ok: is2xx && (compact?.ok ?? true),
+            fastPath: compact?.fastPath,
+            stream: compact?.stream,
+            streamId: compact?.streamId ?? compact?.stream?.id,
+            port: compact?.port,
+            salt: compact?.salt,
+            viewerTag: compact?.viewerTag,
+            panicMutedGuests: compact?.panicMutedGuests,
             errorEnvelope: envelope,
             httpStatus: raw.status,
             reachable: raw.reachable

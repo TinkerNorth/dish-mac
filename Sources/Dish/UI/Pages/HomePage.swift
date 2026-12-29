@@ -61,11 +61,14 @@ private struct HomePageContent: View {
     private let words = L10n.app
 
     private var unbindPresented: Binding<Bool> {
-        Binding(get: { pendingUnbind != nil }, set: {
-            if !$0 {
-                pendingUnbind = nil
+        Binding(
+            get: { pendingUnbind != nil },
+            set: {
+                if !$0 {
+                    pendingUnbind = nil
+                }
             }
-        })
+        )
     }
 
     var body: some View {

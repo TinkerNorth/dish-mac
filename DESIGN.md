@@ -62,11 +62,11 @@ Fills derived from the palette, named so no view multiplies an alpha itself:
 | `DishTheme.pillText` | `#E6ECFF` | `#0C1430` | Foreground text inside the live session pill (`DishColor.sessionPillText`) |
 | `DishTheme.micChipLive` | `#FF6B5C` | `#9C271B` | Live microphone mute chip accent |
 | `DishTheme.scrim` | `#060818` @ 80 % | `#060818` @ 56 % | The wash under an in-page overlay |
-| `DishTheme.playOverlayScrim` | `#060818` @ 72 % | `#060818` @ 72 % | Soft edge gradient scrim behind the on-demand Play command overlay (`DishColor.playOverlayScrim`, D-96) |
+| `DishTheme.playOverlayScrim` | `#000000` @ 68 % | `#000000` @ 68 % | Soft edge gradient scrim behind the on-demand Play command overlay (`DishColor.playOverlayScrim`, D-96) |
 | `DishTheme.artScrim` | `#060818` @ 80 % | `#060818` @ 80 % | Artwork legibility scrim over box art and hero banners (`DishColor.artScrim`, D-104) |
 | `DishTheme.artOnScrim` | `#E6ECFF` | `#E6ECFF` | Invariant light ink drawn over `artScrim` in dark and light themes (`DishColor.artOnScrim`, D-104) |
-| `DishTheme.telemetryHudFill` | `#060818` @ 88 % | `#060818` @ 88 % | Opt-in live Play telemetry HUD high-contrast dark capsule surface (`DishColor.telemetryHudScrim`, D-96, D-105) |
-| `DishTheme.telemetryHudBorder` | `#4FE3FF` @ 22 % | `#4FE3FF` @ 22 % | Invariant border around the live Play telemetry HUD dark capsule (`DishColor.telemetryHudBorder`, D-96, D-105) |
+| `DishTheme.telemetryHudFill` | `#060818` @ 92 % | `#060818` @ 92 % | Opt-in live Play telemetry HUD high-contrast dark capsule surface (`DishColor.telemetryHudScrim`, D-96, D-105) |
+| `DishTheme.telemetryHudBorder` | `#6C7799` | `#6C7799` | Invariant border around the live Play telemetry HUD dark capsule (`DishColor.telemetryHudBorder`, D-96, D-105) |
 | `DishTheme.telemetryHudText` | `#E6ECFF` | `#E6ECFF` | Primary invariant light ink inside the live Play telemetry HUD (`DishColor.telemetryHudText`, D-105) |
 | `DishTheme.telemetryHudMuted` | `#93A0C8` | `#93A0C8` | Secondary invariant muted ink inside the live Play telemetry HUD (`DishColor.telemetryHudMuted`, D-105) |
 

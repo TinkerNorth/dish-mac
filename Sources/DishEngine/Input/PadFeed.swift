@@ -135,6 +135,10 @@ final class PadFeed: @unchecked Sendable {
             setChordSignalBit(Self.chordSignalOverlayToggle)
             wakeNeeded = true
         }
+        if overlayTriggered || overlayWire.buttons != filtered.buttons {
+            holdStart.reset()
+            startDownNsWord.store(0)
+        }
         let startResult = filterStartHold(report: overlayWire, nowNs: nowNs, wakeNeeded: &wakeNeeded)
 
         if desktopMode {

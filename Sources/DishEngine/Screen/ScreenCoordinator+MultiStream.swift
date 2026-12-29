@@ -25,7 +25,7 @@ package extension ScreenCoordinator {
         let capacity = state.capacity ?? MultiStreamCapacityDto(
             activeStreams: state.streams.count,
             maxStreams: meta.maxStreams,
-            activeVirtualDisplays: state.displays.filter(\.isVirtual).count,
+            activeVirtualDisplays: meta.activeVirtualDisplays,
             maxVirtualDisplays: meta.maxVirtualDisplays
         )
         guard capacity.maxStreams > 1,
@@ -34,7 +34,7 @@ package extension ScreenCoordinator {
         {
             return nil
         }
-        let primaryDisplay = state.displays.first(where: { $0.activeStreamCount > 0 })
+        let primaryDisplay = state.displays.first { $0.activeStreamCount > 0 }
             ?? state.displays.first(where: \.isPrimary)
             ?? state.displays.first
         let conn = wifi.connections[id]
@@ -78,8 +78,8 @@ package extension ScreenCoordinator {
         let metrics = displayMetricsProvider()
         let request = CreateStreamRequest(
             app: appId,
-            displayTarget: .attach(displayId: displayId),
-            requestedInputMode: hasBoundGamepad ? .gamepadOnly : .viewOnly,
+            displaySource: .attach(displayId: displayId),
+            inputPolicy: hasBoundGamepad ? .gamepadOnly : .viewOnly,
             audio: CreateStreamAudioRequest(route: .withStream, soundStrategy: resolved.soundStrategy.rawValue),
             viewer: viewerDescriptor(),
             quickSettings: resolved.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
@@ -94,17 +94,16 @@ package extension ScreenCoordinator {
         let resolved = resolvedStreamSettings(connectionId: id, appId: appId)
         let metrics = displayMetricsProvider()
         let dims = resolved.resolution.resolvedDimensions(displayWidth: metrics.width, displayHeight: metrics.height)
-        let spec = CreateStreamVirtualSpec(
+        let displaySource = CreateStreamDisplaySource.createVirtual(
             width: dims.width > 0 ? dims.width : max(1280, metrics.width),
             height: dims.height > 0 ? dims.height : max(720, metrics.height),
             refreshHz: resolved.refresh == .auto ? max(60, metrics.refreshHz) : resolved.refresh.rawValue,
-            hdr10: resolved.hdr == .on || (resolved.hdr == .auto && metrics.supportsHdr10),
-            persistentIdentity: true
+            hdr10: resolved.hdr == .on || (resolved.hdr == .auto && metrics.supportsHdr10)
         )
         let request = CreateStreamRequest(
             app: appId,
-            displayTarget: .createVirtual(spec),
-            requestedInputMode: .interactive,
+            displaySource: displaySource,
+            inputPolicy: .interactive,
             audio: CreateStreamAudioRequest(route: .withStream, soundStrategy: resolved.soundStrategy.rawValue),
             viewer: viewerDescriptor(),
             quickSettings: resolved.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
@@ -120,7 +119,7 @@ package extension ScreenCoordinator {
         let metrics = displayMetricsProvider()
         let request = CreateStreamRequest(
             app: appId,
-            requestedInputMode: .interactive,
+            inputPolicy: .interactive,
             takeOver: true,
             audio: CreateStreamAudioRequest(route: .withStream, soundStrategy: resolved.soundStrategy.rawValue),
             viewer: viewerDescriptor(),
@@ -135,34 +134,34 @@ package extension ScreenCoordinator {
         let reply = await wifi.patchScreenStream(
             for: id,
             streamId: sid,
-            request: PatchStreamRequest(displayId: displayId)
+            request: PatchStreamRequest(displaySource: .attach(displayId: displayId))
         )
-        if let state = reply?.state {
-            await applyState(state, for: id)
+        if reply?.ok == true {
+            await refresh(connectionId: id)
         }
     }
 
     /// Admin update of one viewer's input policy (`POST /api/screen/streams/:id/input-policy`).
     func setViewerInputPolicy(connectionId id: String, streamId: UInt32, mode: StreamInputControlMode) async {
         let reply = await wifi.setStreamInputPolicy(for: id, streamId: streamId, mode: mode)
-        if let state = reply?.state {
-            await applyState(state, for: id)
+        if reply?.ok == true {
+            await refresh(connectionId: id)
         }
     }
 
     /// Admin removal of a sibling viewer (`DELETE /api/screen/streams/:id`).
     func removeViewerStream(connectionId id: String, streamId: UInt32) async {
         let reply = await wifi.deleteScreenStream(for: id, streamId: streamId)
-        if let state = reply?.state {
-            await applyState(state, for: id)
+        if reply?.ok == true {
+            await refresh(connectionId: id)
         }
     }
 
     /// Admin toggle pausing all guest input (`POST /api/screen/roster/panic-mute`).
     func setRosterPanicMute(connectionId id: String, muted: Bool) async {
         let reply = await wifi.setRosterPanicMute(for: id, muted: muted)
-        if let state = reply?.state {
-            await applyState(state, for: id)
+        if reply?.ok == true {
+            await refresh(connectionId: id)
         }
     }
 
@@ -200,11 +199,14 @@ package extension ScreenCoordinator {
             recordLocalEnding(.connectionLost, for: id)
             return
         }
-        if let state = reply.state {
-            let degraded = state.streams.first(where: \.isSelf)?.degradationReason
-            multiStreamInfoBanner = degraded
-            await applyState(state, for: id)
-            if state.video == .selfDevice, ScreenDecisions.offerMatchesViewer(state.stream, viewerTagHex: viewerTagHex) {
+        if reply.ok {
+            multiStreamInfoBanner = reply.stream?.degradationReason
+            await refresh(connectionId: id)
+            if let state = snapshots[id]?.state,
+               state.video == .selfDevice,
+               ScreenDecisions.offerMatchesViewer(state.stream, viewerTagHex: viewerTagHex),
+               !playWindow.isOpen
+            {
                 activePlaySession = .satellite(connectionId: id)
                 playWindow.isOpen = true
                 playWindowOpenConnectionId = id

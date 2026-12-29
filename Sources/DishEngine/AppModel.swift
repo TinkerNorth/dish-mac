@@ -270,9 +270,8 @@ package final class AppModel {
         (self.controllerDb, controllerDbPreferences, self.machine, self.appVersion, self.crashLog) = (
             controllerDb, prefs.controllerDb, machine, appVersion, crashLog
         )
-        playTelemetryPreferences = prefs.playTelemetry
-        playTelemetryHudEnabled = prefs.playTelemetry.state
-        globalStreamPreferences = prefs.globalStream
+        (playTelemetryPreferences, playTelemetryHudEnabled) = (prefs.playTelemetry, prefs.playTelemetry.state)
+        (globalStreamPreferences, self.libraryMetadataStore) = (prefs.globalStream, libraryMetadataStore ?? LibraryMetadataStore())
         (device, textSize, settings, theme, background, menuBar) = (
             prefs.device, prefs.textSize, prefs.settings, prefs.theme, prefs.background, prefs.menuBar
         )
@@ -290,7 +289,6 @@ package final class AppModel {
         moonlightFeedback = MoonlightFeedbackRouter(actuators: .live(input), gate: gate, table: routing.table)
         audio = Self.audioPipeline(hub: hub, wifi: wifi, input: input, slots: prefs.slots, dependencies: audioDependencies)
         screen = ScreenCoordinator(wifi: wifi, nowPlaying: nowPlaying ?? NoopScreenNowPlayingGateway())
-        self.libraryMetadataStore = libraryMetadataStore ?? LibraryMetadataStore()
         (outcomes, bench, inspector) = Self.inspectorTests(input)
         crashReporting = CrashReportingController(defaults: defaults, uploader: crashUploader)
         lidWatch = LidWatch(clamshell: clamshell ?? IOKitClamshellState())

@@ -59,6 +59,7 @@ package final class ScreenCoordinator {
     @ObservationIgnored var onCastTargetGone: ((CastTargetGoneNotice) -> Void)?
     @ObservationIgnored var onOpenPlayWindow: (() -> Void)?
     @ObservationIgnored var onClosePlayWindow: (() -> Void)?
+    @ObservationIgnored var onPlaySessionModeChanged: (() -> Void)?
     @ObservationIgnored var onMoonlightStopRequested: ((String) -> Void)?
     @ObservationIgnored var onMoonlightLocalMuteChanged: ((String, Bool) -> Void)?
     @ObservationIgnored var onMoonlightReconfigureRequested: ((String, StreamQuickSettings) async -> Bool)?
@@ -256,6 +257,7 @@ package final class ScreenCoordinator {
             var next = playWindow
             next.sessionMode = packet.mode
             playWindow = next
+            onPlaySessionModeChanged?()
         }
     }
 

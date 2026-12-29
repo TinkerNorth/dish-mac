@@ -86,6 +86,20 @@ package extension ScreenCoordinator {
         await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: true)
     }
 
+    /// Launch `appId` directly onto a Cast target (`cast:<id>`) in a single write
+    /// without flashing the local Mac Play window open (M-3).
+    func playAppOnCast(connectionId id: String, appId: String, targetId: String) async {
+        clearLocalEnding(for: id)
+        if let conn = wifi.connections[id], conn.state != .live {
+            pendingTilePress = (id, appId)
+            updatePendingTileState(connectionId: id, appId: appId)
+            wifi.connect(to: conn.server, intent: .userInitiated)
+            return
+        }
+        let delta = ScreenWriteDelta(app: appId, video: targetId)
+        await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
+    }
+
     /// Send the PC's picture to a Cast target (`cast:<id>`).
     func showOnCast(connectionId id: String, targetId: String) async {
         clearLocalEnding(for: id)

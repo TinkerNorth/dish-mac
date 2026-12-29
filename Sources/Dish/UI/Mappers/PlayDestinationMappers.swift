@@ -5,6 +5,16 @@ import DishCore
 import DishEngine
 import SwiftUI
 
+/// Optional Satellite destination pill + live Cast companion popover model (D-109).
+struct PlayCardDestinationAccessory: Equatable {
+    let playOnLabel: String
+    let destinationVisual: PlayDestinationVisual
+    let castRemoteTitle: String?
+    let castCompanion: CastCompanionVisual?
+    let castCurrentAppId: String?
+    let castCurrentAppName: String
+}
+
 /// Single selectable row inside the unified `PlayDestinationPopover` (D-109).
 struct PlayDestinationOption: Equatable, Identifiable {
     let id: String
@@ -114,7 +124,7 @@ private func partitionDestinationTargets(
     for target in targets {
         if let native = target.nativeDish {
             let nativeId = "native:\(native.deviceId)"
-            let selected = selectedTargetId == nativeId
+            let selected = selectedTargetId == target.id || selectedTargetId == nativeId
             result.dishOnTv.append(PlayDestinationOption(
                 id: nativeId,
                 targetId: target.id,
@@ -126,14 +136,20 @@ private func partitionDestinationTargets(
                 isDisabled: !native.online,
                 tint: selected ? DishTheme.primary : nil
             ))
-            let webSelected = selectedTargetId == target.id
+            let webSelected = selectedTargetId == "web:\(target.id)"
             result.hiddenWebCast.append(makeCastOption(
-                id: "web:\(target.id)", target: target, selected: webSelected, castBlocked: castBlocked
+                id: "web:\(target.id)",
+                target: target,
+                selected: webSelected,
+                castBlocked: castBlocked
             ))
         } else {
             let selected = selectedTargetId == target.id
             result.castOnly.append(makeCastOption(
-                id: target.id, target: target, selected: selected, castBlocked: castBlocked
+                id: target.id,
+                target: target,
+                selected: selected,
+                castBlocked: castBlocked
             ))
         }
     }

@@ -360,7 +360,8 @@ public extension ProtocolConstants {
     static let unknownTargetCode = "UNKNOWN_TARGET"
     static let virtualDisplayLimitReachedCode = "VIRTUAL_DISPLAY_LIMIT_REACHED"
     static let nothingPlayableCode = "NOTHING_PLAYABLE"
-    static let encoderCapacityExhaustedCode = "ENCODER_CAPACITY_EXHAUSTED"
+    static let streamLimitReachedCode = "STREAM_LIMIT_REACHED"
+    static let castLimitReachedCode = "CAST_LIMIT_REACHED"
     static let virtualDisplayDriverUnavailableCode = "VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE"
     /// 429 machine-readable PIN burn / PAKE confirmation failure codes.
     static let pinBurnedError = "pinBurned"

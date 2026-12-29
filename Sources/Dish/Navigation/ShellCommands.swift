@@ -189,11 +189,6 @@ struct ShellCommands: Commands {
         return target.offers(command)
     }
 
-    private func offersPlay(_ command: CardCommandKind) -> Bool {
-        guard let target = focusedCard, target.kind == .play else { return false }
-        return target.offers(command)
-    }
-
     private var isPlayWindowOpen: Bool {
         model.playWindowFacts.isOpen && model.playWindowFacts.connectionId != nil
     }

@@ -27,7 +27,6 @@ package extension AppModel {
         }
         libraryScanningConnectionIds.insert(connectionId)
         let cachedEtag = forceRefresh ? nil : libraryEtags[connectionId]
-        let metadataStore = libraryMetadataStore
         Task { @MainActor [weak self] in
             await self?.fetchSatelliteAppLibrary(connectionId: connectionId, cachedEtag: cachedEtag)
         }

@@ -143,7 +143,7 @@ struct PcDetailPage: View {
                 },
                 onCancel: {
                     if pairing.isMoonlightPin {
-                        model.cancelMoonlightPairing()
+                        model.cancelMoonlightPairing(pairing.serverId)
                     } else {
                         model.cancelPairing(pairing.serverId)
                     }

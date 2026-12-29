@@ -6,6 +6,28 @@ import DishEngine
 import Foundation
 import SwiftUI
 
+struct MappedPlayStatus {
+    let text: String
+    let tone: Color
+    let mark: PlayStatusMarkVisual
+    let pcFix: PcTileVisual.ActionVisual?
+    let pcFixAction: PcCardCommandSpec.PrimaryAction?
+
+    init(
+        text: String,
+        tone: Color,
+        mark: PlayStatusMarkVisual,
+        pcFix: PcTileVisual.ActionVisual? = nil,
+        pcFixAction: PcCardCommandSpec.PrimaryAction? = nil
+    ) {
+        self.text = text
+        self.tone = tone
+        self.mark = mark
+        self.pcFix = pcFix
+        self.pcFixAction = pcFixAction
+    }
+}
+
 struct PlayCardBuildOptions {
     let isPlayWindowOpen: Bool
     let pairingInFlight: Bool

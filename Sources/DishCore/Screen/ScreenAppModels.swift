@@ -222,7 +222,7 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
         art = try? container.decodeIfPresent(ScreenAppArtCatalog.self, forKey: .art)
         let rawHasArt = try container.decodeIfPresent(Bool.self, forKey: .hasArt) ?? false
         hasArt = art.map(\.hasAnyAvailable) ?? rawHasArt
-        artEtag = try (container.decodeIfPresent(String.self, forKey: .artEtag)) ?? art?.cover?.etag ?? art?.hero?.etag ?? art?.icon?.etag
+        artEtag = try container.decodeIfPresent(String.self, forKey: .artEtag) ?? art?.cover?.etag ?? art?.hero?.etag ?? art?.icon?.etag
         hdrSupported = try container.decodeIfPresent(Bool.self, forKey: .hdrSupported) ?? false
         closable = try container.decodeIfPresent(Bool.self, forKey: .closable) ?? (kind != .desktop)
         let rawHint = try container.decodeIfPresent(String.self, forKey: .sessionModeHint)

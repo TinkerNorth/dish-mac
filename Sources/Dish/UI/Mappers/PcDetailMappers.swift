@@ -143,15 +143,15 @@ struct PcDetailLoadedState: Equatable {
     let canBindController: Bool
     var bindControllerLabel = ""
     var emptyPadsNote = ""
-    let appPicker: AppPickerState?
+    var appPicker: AppPickerState?
     var allAppsLabel = ""
     var playAppLabel = ""
     var closeAppLabel = ""
     var moonlightCastNote: String?
     var canOpenAppLibrary = false
     var canCloseMoonlightApp = false
-    let primaryAction: PcCardCommandSpec.PrimaryAction?
-    let primaryLabel: String?
+    var primaryAction: PcCardCommandSpec.PrimaryAction?
+    var primaryLabel: String?
     var primaryProminent = false
     var canDisconnect = false
     var disconnectLabel = ""
@@ -197,7 +197,10 @@ private func buildPcDetailLoadedState(
     let snap = inputs.screenSnapshots[summary.id]
     let showDetail = summary.live != .found
     let pairing = pcDetailActivePairing(
-        summary: summary, openPairing: inputs.openPairing, moonlightPin: inputs.moonlightPin, words: words
+        summary: summary,
+        openPairing: inputs.openPairing,
+        moonlightPin: inputs.moonlightPin,
+        words: words
     )
     var state = PcDetailLoadedState(
         id: summary.id,
@@ -225,9 +228,6 @@ private func buildPcDetailLoadedState(
         boundPads: boundPadsList(for: summary, slots: inputs.slots, capacity: capacity, words: words),
         bindablePads: pcDetailBindablePads(inputs.slots, excluding: summary.id),
         canBindController: showDetail && summary.hasRoomForAnotherSlot,
-        appPicker: moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words),
-        primaryAction: card.commandSpec.primary,
-        primaryLabel: card.visual.action?.title,
         forgetConfirm: pcDetailForgetConfirmation(summary: summary, card: card, screenSnapshot: snap, words: words),
         commandSpec: card.commandSpec
     )
@@ -245,6 +245,9 @@ private func applyPcDetailExtras(
     inputs: PcDetailInputs,
     words: L10n
 ) {
+    state.appPicker = moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words)
+    state.primaryAction = card.commandSpec.primary
+    state.primaryLabel = card.visual.action?.title
     state.primaryProminent = card.visual.action?.prominent ?? false
     state.canDisconnect = card.commandSpec.canDisconnect
     state.isPaired = card.commandSpec.isPaired
