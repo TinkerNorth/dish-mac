@@ -139,7 +139,7 @@ extension ScreenCoordinator {
         }
     }
 
-    private func isLiveLink(_ state: WifiConnection.State?) -> Bool {
+    private func isLiveLink(_ state: SessionState?) -> Bool {
         state == .live || state == .faltering
     }
 

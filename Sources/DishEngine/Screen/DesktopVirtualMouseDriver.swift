@@ -18,7 +18,7 @@ final class PlayChordWakeRelay: Sendable {
     }
 
     func signal() {
-        wakeSource.add(data: 1)
+        wakeSource.or(data: 1)
     }
 }
 

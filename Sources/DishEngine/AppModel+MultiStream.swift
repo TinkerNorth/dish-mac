@@ -90,14 +90,14 @@ package extension AppModel {
         if let targetId, !targetId.isEmpty {
             selectedPlayDestinations[connectionId] = targetId
             let state = screen.snapshots[connectionId]?.state
-            let isLive = state?.video != nil && state?.video != .none
+            let isLive = state?.video != nil && state?.video != ScreenVideoPlace.none
             if isLive {
                 showScreenOnCast(connectionId: connectionId, targetId: targetId)
             }
         } else {
             selectedPlayDestinations.removeValue(forKey: connectionId)
             let state = screen.snapshots[connectionId]?.state
-            if let video = state?.video, video != .none, video != .selfDevice {
+            if let video = state?.video, video != ScreenVideoPlace.none, video != .selfDevice {
                 showScreenHere(connectionId: connectionId)
             }
         }

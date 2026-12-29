@@ -113,9 +113,9 @@ package final class AppModel {
     /// Callback invoked when a PC is forgotten so UI caches (artwork) can evict disk files.
     @ObservationIgnored package var onHostForgotten: ((String) -> Void)?
     /// The app-wide microphone word the header's chip shows.
-    package private(set) var micIndicator = MicIndicatorState.hidden
+    package internal(set) var micIndicator = MicIndicatorState.hidden
     /// Whether the system lets Dish capture a microphone.
-    package private(set) var micPermitted = true
+    package internal(set) var micPermitted = true
 
     // Per-slice stored facts backing `shellFacts` and narrow page slices so
     // SwiftUI `@Observable` tracks only the slice each view actually reads.
