@@ -95,6 +95,7 @@ struct MediaSessionTransportConfig: Sendable {
     let reportEveryFrames: Int
     let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
+    let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
 
     static func deriveKeyPair(
         pairingKeyData: Data,
@@ -218,7 +219,8 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             aead: offer.aead,
             reportEveryFrames: max(1, offer.reportEveryFrames),
             maxFrameBytes: offer.maxFrameBytes,
-            callbacks: callbacks
+            callbacks: callbacks,
+            audioPlayerFactory: audioPlayerFactory
         )
         hasVideoFlag = AtomicBool(offer.video != nil)
         wire = MediaWireState(
@@ -239,6 +241,12 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     deinit {
         stop()
+    }
+
+    func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
+        let player = config.audioPlayerFactory?(channels) ?? ScreenAudioPlayer(channels: channels)
+        player.setLocalMuted(localAudioMutedFlag.get())
+        return player
     }
 
     func setLocalAudioMuted(_ muted: Bool) {
