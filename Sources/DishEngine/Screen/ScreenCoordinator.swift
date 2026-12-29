@@ -106,6 +106,10 @@ package final class ScreenCoordinator {
     @ObservationIgnored var activeV8StreamDetails: [String: MultiStreamEntryDto] = [:]
     /// Latest live v8 audio route applied for this Mac per PC (`with_stream | both | pc_only | off`).
     @ObservationIgnored var activeV8AudioRoutes: [String: MultiStreamAudioRoute] = [:]
+    /// Latest v8 delivered audio channel count cached from HTTP 201 / PATCH (survives Guest `stream: nil`).
+    @ObservationIgnored var activeV8AudioChannels: [String: Int] = [:]
+    /// Latest v8 PC-captured audio channel count cached from HTTP 201 / PATCH (survives Guest `stream: nil`).
+    @ObservationIgnored var activeV8CapturedChannels: [String: Int] = [:]
     @ObservationIgnored var pausedSoundConnectionId: String?
     @ObservationIgnored var writeInFlightCount: [String: Int] = [:]
     @ObservationIgnored var lastOrphanCleanupEpoch: [String: UInt32] = [:]

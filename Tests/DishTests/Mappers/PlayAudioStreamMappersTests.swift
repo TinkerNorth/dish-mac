@@ -148,9 +148,29 @@ final class PlayAudioStreamMappersTests: XCTestCase {
         XCTAssertEqual(rows.first { $0.id == "format" }?.value, "PCM16 · 48 kHz · 5 ms · 7.1")
         XCTAssertEqual(rows.first { $0.id == "outputDevice" }?.value, "USB DAC (7.1)")
         XCTAssertEqual(rows.first { $0.id == "hwBuffer" }?.value, "5 ms (240 frames)")
+        XCTAssertEqual(visual.saveForPcLabel, "Save audio for this PC")
+        XCTAssertEqual(visual.resetLabel, "Reset audio to default")
+    }
 
-        // DRIFT-008: DishFramedArtworkView contrast fix for Light + Increase Contrast.
+    func testAudioOverrideResetVisibilityAndArtworkContrastMonogram() {
+        let autoWithSavedOverride = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            appId: "hades",
+            isDesktop: false,
+            quickSettings: StreamQuickSettings(soundFormat: .auto, soundStrategy: .auto),
+            audioStream: PlayAudioStreamFacts(hasSavedAudioOverride: true)
+        )
+        let overrideVisual = playAudioStreamVisual(facts: autoWithSavedOverride)
+        XCTAssertEqual(overrideVisual.saveForGameLabel, "Save audio for this game")
+        XCTAssertEqual(overrideVisual.saveForPcLabel, "Save audio for this PC")
+        XCTAssertEqual(overrideVisual.resetLabel, "Reset audio to default")
+        XCTAssertTrue(overrideVisual.hasCustomAudioSettings, "B-13: Reset stays enabled when a saved audio override exists")
+
+        // DRIFT-008 & N-01: DishFramedArtworkView contrast fix for Light + Increase Contrast.
         XCTAssertEqual(framedArtworkForegroundColors(increasedContrast: true).symbol, DishTheme.onSurface)
         XCTAssertEqual(framedArtworkForegroundColors(increasedContrast: false).symbol, DishTheme.artOnScrim)
+        XCTAssertEqual(framedArtworkForegroundColors(increasedContrast: false).monogram, DishTheme.artOnScrim)
     }
 }

@@ -119,14 +119,20 @@ func multiStreamUnavailableText(reason: String?, words: L10n = .app) -> String? 
         return words.multiStreamDriverNotInstalled
     case "driver_outdated", "VIRTUAL_DISPLAY_DRIVER_OUTDATED":
         return words.multiStreamDriverOutdated
-    case "virtual_display_limit_reached", "VIRTUAL_DISPLAY_LIMIT_REACHED":
+    case "driver_unhealthy", "VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE":
+        return words.multiStreamDriverUnhealthy
+    case "limit_reached", "virtual_display_limit_reached", "VIRTUAL_DISPLAY_LIMIT_REACHED":
         return words.multiStreamVirtualLimitReached
     case "encoder_capacity_exhausted", "ENCODER_CAPACITY_EXHAUSTED":
         return words.multiStreamEncoderCapacityExhausted
-    case "windows_only":
+    case "os_unsupported", "windows_only":
         return words.multiStreamWindowsOnlyVirtual
+    case "single_display_only":
+        return words.multiStreamSingleDisplayOnly
+    case "SESSION_STARTED_BY_OTHER":
+        return words.multiStreamSessionStartedByOther
     default:
-        return reason
+        return words.multiStreamSeparateScreenUnavailable
     }
 }
 

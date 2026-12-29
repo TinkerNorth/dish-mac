@@ -223,23 +223,75 @@ extension L10n {
         catalog.format("%lld Mbps cap above Auto's 150 Mbps ceiling for 4K high refresh, HDR, or 4:4:4 over LAN.", mbps)
     }
 
-    var bitrateGuideAutoLine: String {
-        catalog.text("Auto: Adapts live from 2 to 150 Mbps by mode and network headroom (Moonlight picks a fixed target).")
+    var saveVideoForThisGame: String {
+        catalog.text("Save video for this game")
     }
 
-    var bitrateGuideLowLine: String {
-        catalog.text("5 to 15 Mbps: Weak Wi-Fi or cellular cap.")
+    var saveVideoForThisPc: String {
+        catalog.text("Save video for this PC")
     }
 
-    var bitrateGuideMidLine: String {
-        catalog.text("20 to 50 Mbps: Busy to strong Wi-Fi cap for 1080p to 1440p.")
+    var resetVideoToDefault: String {
+        catalog.text("Reset video to default")
     }
 
-    var bitrateGuideHighLine: String {
-        catalog.text("65 to 150 Mbps: Fast Wi-Fi or Gigabit Ethernet cap for high-refresh 1440p or 4K.")
+    var saveAudioForThisGame: String {
+        catalog.text("Save audio for this game")
     }
 
-    var bitrateGuideUltraLine: String {
-        catalog.text("200 to 250 Mbps: Raises the cap above Auto's 150 Mbps ceiling for 4K, HDR, or 4:4:4 over LAN.")
+    var saveAudioForThisPc: String {
+        catalog.text("Save audio for this PC")
+    }
+
+    var resetAudioToDefault: String {
+        catalog.text("Reset audio to default")
+    }
+
+    var bitrateGuideTierAuto: String {
+        let sat = catalog.text(
+            "Auto: Adapts smoothly between 2 and 150 Mbps on Satellite based on display mode and Wi-Fi quality."
+        )
+        let moon = catalog.text("On Moonlight hosts, picks a fixed target for the chosen mode.")
+        return "\(sat) \(moon)"
+    }
+
+    var bitrateGuideTier5: String {
+        catalog.text("5 Mbps: Very tight links or 720p at 30 fps over distant Wi-Fi or mobile hotspots.")
+    }
+
+    var bitrateGuideTier10: String {
+        catalog.text("10 Mbps: Light 720p at 60 fps or low-bandwidth 1080p at 30 fps.")
+    }
+
+    var bitrateGuideTier20: String {
+        catalog.text("20 Mbps: Everyday 1080p at 60 fps on crowded 5 GHz Wi-Fi.")
+    }
+
+    var bitrateGuideTier35: String {
+        catalog.text("35 Mbps: Sharp 1080p at 60 to 120 fps or balanced 1440p at 60 fps.")
+    }
+
+    var bitrateGuideTier50: String {
+        catalog.text("50 Mbps: Crisp 1440p at 120 fps or everyday 4K at 60 fps SDR.")
+    }
+
+    var bitrateGuideTier80: String {
+        catalog.text("80 Mbps: High-detail 4K at 60 fps HDR10 on strong 5 or 6 GHz Wi-Fi.")
+    }
+
+    var bitrateGuideTier100: String {
+        catalog.text("100 Mbps: Fast-motion 4K at 60 to 120 fps HDR10 on Wi-Fi 6E/7 or Ethernet.")
+    }
+
+    var bitrateGuideTier150: String {
+        catalog.text("150 Mbps: Matches Satellite Auto ceiling. Reference 4K at 120 fps on wired gigabit Ethernet.")
+    }
+
+    var bitrateGuideTier200: String {
+        catalog.text("200 Mbps: Lifts cap above Auto for 4K high-refresh HDR10 on wired Ethernet.")
+    }
+
+    var bitrateGuideTier250: String {
+        catalog.text("250 Mbps: Maximum wired LAN ceiling for 4K or 5K at 120 Hz and 4:4:4 desktop text.")
     }
 }

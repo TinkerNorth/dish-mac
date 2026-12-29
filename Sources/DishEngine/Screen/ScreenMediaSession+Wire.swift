@@ -193,6 +193,7 @@ extension ScreenMediaSession {
         noteEcho(sendTimeUs: packet.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
         if let declared = packet.flags.declaredChannels, declared != audioChannelsOnLoop {
             audioChannelsOnLoop = declared
+            audioPlayer?.setTargetChannels(declared)
         }
         if audioActiveOnLoop {
             audioPlayer?.enqueue(packet)

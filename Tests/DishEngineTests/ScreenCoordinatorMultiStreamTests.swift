@@ -39,7 +39,8 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
          "app":{"id":"desktop","state":"running"},
          "video":{"on":"other"},
          "audio":{"on":"other","route":"picture"},
-         "multiStream":{"supported":true,"callerRole":"guest","maxStreams":4,"maxVirtualDisplays":2,"activeVirtualDisplays":0},
+         "multiStream":{"supported":true,"callerRole":"guest","maxStreams":4,
+           "maxVirtualDisplays":2,"activeVirtualDisplays":0,"activeStreamCount":3},
          "stream":null,"ended":null}
         """
 
@@ -53,8 +54,13 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertEqual(coordinator.activeV8StreamIds[env.id], 812)
         XCTAssertEqual(coordinator.activeSession?.streamId, 812, "MS-MAC-01/02: v8 stream opens from 201 and survives Guest GET")
         XCTAssertTrue(coordinator.playWindow.isOpen)
+        XCTAssertEqual(coordinator.playWindow.audioStream.capturedChannels, 2, "B-11: Guest capturedChannels survives GET stream:null")
+        XCTAssertEqual(coordinator.playWindow.audioStream.channels, 6)
+        XCTAssertEqual(coordinator.playWindow.activeViewerCount, 3, "B-11: activeViewerCount uses max across multiStream counts")
 
-        // Live audio route pc_only via PATCH, then leave with keepSoundAlone: false -> DELETE ?stopApp=false.
+        // B-09: PATCH carries sessionMode & fastPath==3 media offer; live audio route pc_only; DELETE ?stopApp=false.
+        await coordinator.applyLiveQuickSettings(connectionId: env.id, settings: StreamQuickSettings(sessionMode: .desktop))
+        XCTAssertEqual(env.sat.screenStreamPatches.last?.body["sessionMode"] as? String, "desktop")
         await coordinator.setAudioRouteV8(connectionId: env.id, route: .pcOnly)
         let audioPatch = try XCTUnwrap(env.sat.screenStreamPatches.last?.body["audio"] as? [String: Any])
         XCTAssertEqual(audioPatch["route"] as? String, "pc_only")
@@ -80,16 +86,21 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         """
         env.sat.screenDisplaysJSON = """
         {"displays":[
-           {"id":"disp-1","label":"Display 1","kind":"physical","primary":true,"width":2560,"height":1440,"refreshHz":120,"attachCount":1},
-           {"id":"disp-2","label":"Side Monitor","kind":"physical","primary":false,"width":1920,"height":1080,"refreshHz":60,"attachCount":0}
+           {"id":"disp-1","label":"Display 1","kind":"physical","primary":true,
+            "width":2560,"height":1440,"refreshHz":120,"attachCount":1},
+           {"id":"disp-2","label":"Side Monitor","kind":"physical","primary":false,
+            "width":1920,"height":1080,"refreshHz":60,"attachCount":0}
          ],
          "virtualDisplayDriver":{"id":"vdd","installed":false,"versionState":"not_installed","maxDisplays":0},
          "maxVirtualDisplays":0,"activeVirtualDisplays":0}
         """
         await coordinator.refresh(connectionId: env.id)
-        let prompt = try XCTUnwrap(
-            await coordinator.prepareMultiStreamJoinPrompt(connectionId: env.id, appId: nil, hasBoundGamepad: false)
+        let rawPrompt = await coordinator.prepareMultiStreamJoinPrompt(
+            connectionId: env.id,
+            appId: nil,
+            hasBoundGamepad: false
         )
+        let prompt = try XCTUnwrap(rawPrompt)
         XCTAssertEqual(env.sat.screenDisplaysGets, 1, "MS-MAC-03: prepareMultiStreamJoinPrompt must fetch GET /api/screen/displays")
         XCTAssertEqual(prompt.unusedPhysicalDisplays.map(\.id), ["disp-2"])
         XCTAssertFalse(prompt.canCreateVirtual)
@@ -115,27 +126,37 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         defer { coordinator.stop() }
         XCTAssertEqual(env.manager.store.screenGrant(for: env.id)?.granted, true)
 
-        // Role-scoped 403 FORBIDDEN must NEVER revoke persisted screen grant (ERR-WIRE-10).
+        // Role-scoped 403 FORBIDDEN & bare 403 without SCREEN_NOT_GRANTED must NEVER revoke grant (ERR-WIRE-08).
         env.sat.forcedScreenGetError = (403, ProtocolConstants.forbiddenCode, "Admin required")
         await coordinator.refresh(connectionId: env.id)
         XCTAssertEqual(env.manager.store.screenGrant(for: env.id)?.granted, true)
+        env.sat.forcedScreenGetError = (403, "", "")
+        await coordinator.refresh(connectionId: env.id)
+        XCTAssertEqual(env.manager.store.screenGrant(for: env.id)?.granted, true, "B-08: bare 403 must not revoke grant")
 
         // Explicit 403 SCREEN_NOT_GRANTED revokes persisted grant.
         env.sat.forcedScreenGetError = (403, ProtocolConstants.screenNotGrantedCode, "Screen not granted")
         await coordinator.refresh(connectionId: env.id)
         XCTAssertEqual(env.manager.store.screenGrant(for: env.id)?.granted, false)
 
-        // Restore grant and verify GET /api/screen/streams (ERR-WIRE-09) & malformed 2xx DECODE_ERROR (ERR-WIRE-05).
+        // Restore grant and verify GET /api/screen/streams (ERR-WIRE-09), empty roster clear, & malformed 2xx DECODE_ERROR.
         env.sat.forcedScreenGetError = nil
         env.manager.store.markScreenGranted(for: env.id)
         env.sat.screenStreamsJSON = """
         {"epoch":25,"callerRole":"admin","panicMutedGuests":true,
+         "displays":[{"id":"vdd-1","kind":"virtual","label":"Virtual Display 1","friendlyName":"MacBook Virtual"}],
          "streams":[{"streamId":901,"displaySourceId":"disp-1","ownerRole":"admin","deviceName":"MacBook","inputPolicy":"interactive"}]}
         """
         await coordinator.refresh(connectionId: env.id)
         await coordinator.refreshMultiStreamRoster(connectionId: env.id)
         XCTAssertEqual(env.sat.screenStreamsGets, 1)
         XCTAssertEqual(coordinator.snapshots[env.id]?.state?.streams.first?.id, 901)
+        XCTAssertEqual(coordinator.snapshots[env.id]?.state?.displays.first?.name, "MacBook Virtual")
+
+        // Empty streams clears stale roster rows (B-11).
+        env.sat.screenStreamsJSON = #"{"epoch":26,"callerRole":"admin","panicMutedGuests":false,"streams":[]}"#
+        await coordinator.refreshMultiStreamRoster(connectionId: env.id)
+        XCTAssertTrue(coordinator.snapshots[env.id]?.state?.streams.isEmpty == true)
 
         env.sat.screenStreamCreateJSON = "{not valid json"
         let malformed = await env.manager.createScreenStream(for: env.id, request: CreateStreamRequest())
@@ -168,11 +189,17 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertEqual(store.pcStreamOverride(for: pcId).resolution, .r4k, "Audio Save preserves Video override")
         XCTAssertEqual(store.pcStreamOverride(for: pcId).soundFormat, .surround51)
 
-        // APP-EDGE-26..28: Play window Spaces occlusion & display sleep pause Metal render.
-        model.lifecycleState.playWindowOpen = true
-        model.lifecycleState.playWindowVisible = true
-        model.syncPlayLifecycleEffects()
+        // B-06 & APP-EDGE-26..28: Production Play window open/close drives lifecycleState without manual mutation.
+        model.windowAppeared()
+        model.screen.onOpenPlayWindow?()
+        XCTAssertTrue(model.lifecycleState.playWindowOpen, "B-06: production open must set playWindowOpen")
+        XCTAssertFalse(model.screen.frameMailbox.isRenderPaused, "B-06: opening Play must unpause Metal rendering")
+        XCTAssertTrue(model.lifecycleState.shouldHoldDisplayWake)
+
+        // Closing Main window while Play stays open keeps Play rendering & UI ticks LIVE (APP-EDGE-26).
+        model.windowDisappeared()
         XCTAssertFalse(model.screen.frameMailbox.isRenderPaused)
+        XCTAssertFalse(model.uiAnimationsPaused)
 
         model.setPlayWindowOcclusion(true)
         XCTAssertTrue(model.screen.frameMailbox.isRenderPaused)
@@ -183,6 +210,10 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertTrue(model.screen.frameMailbox.isRenderPaused)
         model.handleDisplaysDidWake()
         XCTAssertFalse(model.screen.frameMailbox.isRenderPaused)
+
+        model.handlePlayWindowClosed()
+        XCTAssertFalse(model.lifecycleState.playWindowOpen)
+        XCTAssertTrue(model.screen.frameMailbox.isRenderPaused)
     }
 }
 

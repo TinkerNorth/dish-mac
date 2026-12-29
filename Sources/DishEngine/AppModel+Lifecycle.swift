@@ -169,12 +169,51 @@ package extension AppModel {
         syncForegroundDiscovery()
     }
 
+    func handlePlayWindowClosed() {
+        screen.handlePlayWindowClosed()
+        notePlayWindowClosed()
+    }
+
+    func setPlayWindowVisibility(visible: Bool, miniaturized: Bool) {
+        if visible, screen.playWindow.isOpen {
+            lifecycleState.playWindowOpen = true
+        }
+        lifecycleState.playWindowVisible = visible
+        lifecycleState.playWindowMiniaturized = miniaturized
+        if !visible {
+            lifecycleState.playWindowOccluded = false
+        }
+        syncScreenAppActive()
+        syncUiVisibility()
+    }
+
+    internal func notePlayWindowOpened() {
+        lifecycleState.playWindowOpen = true
+        lifecycleState.playWindowVisible = true
+        lifecycleState.playWindowMiniaturized = false
+        lifecycleState.playWindowOccluded = false
+        syncScreenAppActive()
+        syncUiVisibility()
+        syncPlayPadChordMode()
+    }
+
+    internal func notePlayWindowClosed() {
+        lifecycleState.playWindowOpen = false
+        lifecycleState.playWindowVisible = false
+        lifecycleState.playWindowMiniaturized = false
+        lifecycleState.playWindowOccluded = false
+        syncScreenAppActive()
+        syncUiVisibility()
+        syncPlayPadChordMode()
+    }
+
     /// Updates Spaces occlusion state for the Play window (`APP-EDGE-26`): pauses Metal
     /// presentation and releases display-sleep assertion while keeping audio + network live.
     func setPlayWindowOcclusion(_ occluded: Bool) {
         guard lifecycleState.playWindowOccluded != occluded else { return }
         lifecycleState.playWindowOccluded = occluded
-        syncPlayLifecycleEffects()
+        syncScreenAppActive()
+        syncUiVisibility()
     }
 
     /// Pauses Metal presentation, releases display wake, and zeroes held controls while
@@ -182,7 +221,8 @@ package extension AppModel {
     func handleDisplaysDidSleep() {
         guard !lifecycleState.displaysAsleep else { return }
         lifecycleState.displaysAsleep = true
-        syncPlayLifecycleEffects()
+        syncScreenAppActive()
+        syncUiVisibility()
         input.processor.zeroAndSendAll()
         syncPlayPadChordMode()
     }
@@ -191,7 +231,8 @@ package extension AppModel {
     func handleDisplaysDidWake() {
         guard lifecycleState.displaysAsleep else { return }
         lifecycleState.displaysAsleep = false
-        syncPlayLifecycleEffects()
+        syncScreenAppActive()
+        syncUiVisibility()
         syncPlayPadChordMode()
     }
 
@@ -201,8 +242,10 @@ package extension AppModel {
     }
 
     internal func syncScreenAppActive() {
-        let mainWindowInView = !hasWindowAppearanceEvent || foregroundWindowVisible
-        let active = appIsActive && mainWindowInView && !appHidden && !windowMiniaturized && !systemAsleep
+        let anyWindowLive = hasWindowAppearanceEvent
+            ? lifecycleState.isAnyWindowLive
+            : (lifecycleState.isPlayWindowLive || (!appHidden && !windowMiniaturized && !systemAsleep))
+        let active = appIsActive && anyWindowLive && !systemAsleep
         screen.setAppActive(active)
         if !active {
             screen.cancelPendingTilePress()
@@ -211,7 +254,9 @@ package extension AppModel {
     }
 
     internal func syncUiVisibility() {
-        let hidden = (hasWindowAppearanceEvent && !foregroundWindowVisible) || appHidden || windowMiniaturized || systemAsleep
+        let hidden = hasWindowAppearanceEvent
+            ? !lifecycleState.isAnyWindowLive
+            : (!lifecycleState.isPlayWindowLive && (appHidden || windowMiniaturized || systemAsleep))
         if uiAnimationsPaused != hidden {
             uiAnimationsPaused = hidden
         }
@@ -319,6 +364,7 @@ package extension AppModel {
 
     internal func handleDidBecomeActive() {
         appIsActive = true
+        lifecycleState.appActive = true
         syncScreenAppActive()
         refreshLoginItemStatus()
         input.paths.recheckInputMonitoring()
@@ -330,6 +376,7 @@ package extension AppModel {
 
     internal func handleDidResignActive() {
         appIsActive = false
+        lifecycleState.appActive = false
         syncScreenAppActive()
     }
 

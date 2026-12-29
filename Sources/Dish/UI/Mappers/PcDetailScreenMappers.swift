@@ -278,6 +278,16 @@ private func detailStatusSubline(
     }
 }
 
+private struct DetailAppRowContext {
+    let connectionId: String
+    let selectedId: String?
+    let closingAppId: String?
+    let stillRunningAppId: String?
+    let isConnected: Bool
+    let canPlay: Bool
+    let activeViewerCount: Int
+}
+
 private func detailAppRows(
     summary: ConnectionSummary,
     snapshot: PcScreenSnapshot?,
@@ -291,18 +301,22 @@ private func detailAppRows(
     let isConnected = summary.live == .connected && snapshot?.access.screenGranted == true
     let canPlay = canPlayDetailSummary(summary, isConnected: isConnected)
     let selectedId = selectedDetailAppId(state: state, isPlayWindowOpen: isPlayWindowOpen, heldViewerTagHex: heldViewerTagHex)
-    return sourceApps.map { app in
-        detailAppRow(
-            app,
-            connectionId: summary.id,
-            selectedId: selectedId,
-            closingAppId: snapshot?.closingAppId,
-            stillRunningAppId: snapshot?.stillRunningAppId,
-            isConnected: isConnected,
-            canPlay: canPlay,
-            words: words
-        )
-    }
+    let viewerCount = max(
+        1,
+        state?.multiStream?.activeViewerCount ?? 0,
+        state?.multiStream?.activeStreamCount ?? 0,
+        state?.streams.count ?? 0
+    )
+    let context = DetailAppRowContext(
+        connectionId: summary.id,
+        selectedId: selectedId,
+        closingAppId: snapshot?.closingAppId,
+        stillRunningAppId: snapshot?.stillRunningAppId,
+        isConnected: isConnected,
+        canPlay: canPlay,
+        activeViewerCount: viewerCount
+    )
+    return sourceApps.map { detailAppRow($0, context: context, words: words) }
 }
 
 private func canPlayDetailSummary(_ summary: ConnectionSummary, isConnected: Bool) -> Bool {
@@ -338,33 +352,34 @@ private func detailSourceApps(state: ScreenStateResponse?, remembered: Remembere
 
 private func detailAppRow(
     _ app: ScreenApp,
-    connectionId: String,
-    selectedId: String?,
-    closingAppId: String?,
-    stillRunningAppId: String?,
-    isConnected: Bool,
-    canPlay: Bool,
+    context: DetailAppRowContext,
     words: L10n
 ) -> PcDetailAppRowState {
     let displayName = detailAppDisplayName(app, words: words)
-    let isSelected = selectedId == app.id
-    let isClosing = app.closing || closingAppId == app.id
-    let showRunning = isConnected && app.running && app.kind != .desktop
-    let forceConfirm = makeForceCloseConfirm(app: app, name: displayName, stillRunningAppId: stillRunningAppId, words: words)
+    let isSelected = context.selectedId == app.id
+    let isClosing = app.closing || context.closingAppId == app.id
+    let showRunning = context.isConnected && app.running && app.kind != .desktop
+    let forceConfirm = makeForceCloseConfirm(app: app, name: displayName, stillRunningAppId: context.stillRunningAppId, words: words)
     return PcDetailAppRowState(
         id: app.id,
         name: displayName,
         symbolName: playAppSymbolName(app.kind),
-        coverRequest: detailAppCoverRequest(app, connectionId: connectionId),
+        coverRequest: detailAppCoverRequest(app, connectionId: context.connectionId),
         statusText: detailAppStatusText(isClosing: isClosing, showRunning: showRunning, words: words),
         isSelected: isSelected,
         rowFill: isSelected ? DishTheme.primaryFill : DishTheme.surfaceDim,
         titleTone: isSelected ? DishTheme.onPrimaryFill : DishTheme.onSurface,
-        canPlay: canPlay,
+        canPlay: context.canPlay,
         playLabel: isSelected ? words.multiStreamReturnToStream : words.play,
         canClose: showRunning && !isClosing && forceConfirm == nil,
         closeLabel: words.close,
-        closeConfirm: makeCloseAppConfirm(app: app, name: displayName, isSelected: isSelected, words: words),
+        closeConfirm: makeCloseAppConfirm(
+            app: app,
+            name: displayName,
+            isSelected: isSelected,
+            activeViewerCount: context.activeViewerCount,
+            words: words
+        ),
         canForceClose: forceConfirm != nil,
         forceCloseLabel: words.forceClose,
         forceCloseConfirm: forceConfirm
@@ -391,11 +406,16 @@ private func makeCloseAppConfirm(
     app: ScreenApp,
     name: String,
     isSelected: Bool,
+    activeViewerCount: Int,
     words: L10n
 ) -> PcDetailCloseAppConfirmation {
-    let message = isSelected
-        ? paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture)
-        : words.closeAppMessage
+    let message: String = if isSelected, activeViewerCount > 1 {
+        words.closeAppMultiViewerMessage(name, activeViewerCount)
+    } else if isSelected {
+        paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture)
+    } else {
+        words.closeAppMessage
+    }
     return PcDetailCloseAppConfirmation(
         appId: app.id,
         appName: name,

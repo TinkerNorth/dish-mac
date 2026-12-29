@@ -70,9 +70,10 @@ extension ScreenAudioPlayer {
     /// performing zero-alloc BS.775 fold-down (`ERR-WIRE-03`) or silent channel placement
     /// whenever `inputChannels != ring.channels`.
     private func writeDecodedPcm(_ pcm: UnsafeBufferPointer<Float>, inputChannels: Int) {
-        let outCh = ring.channels
+        let targetRing = ring
+        let outCh = targetRing.channels
         if inputChannels == outCh {
-            ring.write(pcm)
+            targetRing.write(pcm)
             return
         }
         guard let srcBase = pcm.baseAddress, inputChannels > 0 else { return }
@@ -92,7 +93,7 @@ extension ScreenAudioPlayer {
             } else {
                 Self.upPlaceChannels(src: srcBase, dst: dstBase, frames: frames, inCh: inputChannels, outCh: outCh)
             }
-            ring.write(UnsafeBufferPointer(start: dstBase, count: outSamples))
+            targetRing.write(UnsafeBufferPointer(start: dstBase, count: outSamples))
         }
     }
 

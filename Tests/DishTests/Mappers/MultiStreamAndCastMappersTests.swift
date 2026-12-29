@@ -189,4 +189,26 @@ final class MultiStreamAndCastMappersTests: XCTestCase {
         XCTAssertEqual(fnKeys.rows.count, 2)
         XCTAssertEqual(fnKeys.modeToggleLabel, "ABC")
     }
+
+    func testCanonicalReasonMappingsAndElevenStopBitrateGuide() {
+        // B-10: Canonical ERR-WIRE-06 reason enums never leak raw wire tokens.
+        for code in [
+            "driver_unhealthy", "limit_reached", "os_unsupported", "single_display_only",
+            "VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE", "SESSION_STARTED_BY_OTHER", "unknown_future_code"
+        ] {
+            let text = multiStreamUnavailableText(reason: code)
+            XCTAssertNotNil(text)
+            XCTAssertNotEqual(text, code, "ERR-WIRE-06: must never leak raw wire code \(code)")
+        }
+
+        // B-12: Canonical 11-stop Bitrate Guide (Auto + 10 stops from 5 to 250 Mbps).
+        let guide = streamBitrateGuideVisual(
+            effectiveSettings: StreamQuickSettings(),
+            displayMetrics: ScreenDisplayMetrics(),
+            gate: .unrestricted
+        )
+        XCTAssertEqual(guide.guideLines.count, 11)
+        XCTAssertTrue(guide.guideLines.first?.hasPrefix("Auto:") == true)
+        XCTAssertTrue(guide.guideLines.last?.hasPrefix("250 Mbps:") == true)
+    }
 }

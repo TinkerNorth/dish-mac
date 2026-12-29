@@ -167,9 +167,13 @@ func streamQuickSettingsVisual(
         unsupportedNote: capabilityRestrictionNote(gate: gate, words: words),
         liveHelperNote: mappedLiveHelperNote(liveHelperCode, words: words),
         scopeLabel: isLiveSession ? words.thisSessionScope : nil,
-        saveForGameLabel: isLiveSession && canSaveForGame ? words.saveForThisGame : nil,
-        saveForPcLabel: isLiveSession ? words.saveForThisPc : nil,
-        resetLabel: words.resetToDefault,
+        saveForGameLabel: isLiveSession && canSaveForGame
+            ? (isVideoOnly ? words.saveVideoForThisGame : words.saveForThisGame)
+            : nil,
+        saveForPcLabel: isLiveSession
+            ? (isVideoOnly ? words.saveVideoForThisPc : words.saveForThisPc)
+            : nil,
+        resetLabel: isVideoOnly ? words.resetVideoToDefault : words.resetToDefault,
         canReset: isLiveSession || !quickSettings.isAllAuto,
         isVideoOnly: isVideoOnly,
         bitrateGuide: streamBitrateGuideVisual(

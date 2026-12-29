@@ -4297,6 +4297,129 @@
         }
       }
     },
+    "10 Mbps: Light 720p at 60 fps or low-bandwidth 1080p at 30 fps.": {
+      "comment": "Bitrate guide 10 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: Light 720p at 60 fps or low-bandwidth 1080p at 30 fps."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: Lagani 720p pri 60 fps ili 1080p pri 30 fps s malom potrošnjom protoka."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbit/s: Leichtes 720p mit 60 fps oder bandbreitensparendes 1080p mit 30 fps."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: 720p ligero a 60 fps o 1080p a 30 fps con bajo ancho de banda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbit/s : 720p léger à 60 ips ou 1080p à 30 ips à faible bande passante."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: 720p leve a 60 fps ou 1080p a 30 fps com baixa largura de banda."
+          }
+        }
+      }
+    },
+    "100 Mbps: Fast-motion 4K at 60 to 120 fps HDR10 on Wi-Fi 6E/7 or Ethernet.": {
+      "comment": "Bitrate guide 100 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: Fast-motion 4K at 60 to 120 fps HDR10 on Wi-Fi 6E/7 or Ethernet."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: Brze scene u 4K pri 60 do 120 fps HDR10 preko Wi-Fi 6E/7 ili Etherneta."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbit/s: Schnelle Bewegungen in 4K mit 60 bis 120 fps HDR10 über WLAN 6E/7 oder Ethernet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: 4K con movimiento rápido de 60 a 120 fps HDR10 por Wi-Fi 6E/7 o Ethernet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbit/s : 4K rapide de 60 à 120 ips HDR10 en Wi-Fi 6E/7 ou Ethernet."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: 4K de ação rápida de 60 a 120 fps HDR10 em Wi-Fi 6E/7 ou Ethernet."
+          }
+        }
+      }
+    },
+    "150 Mbps: Matches Satellite Auto ceiling. Reference 4K at 120 fps on wired gigabit Ethernet.": {
+      "comment": "Bitrate guide 150 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Matches Satellite Auto ceiling. Reference 4K at 120 fps on wired gigabit Ethernet."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Odgovara gornjoj granici Satellite Automatski režima. Referentni 4K pri 120 fps preko žičnog gigabitnog Etherneta."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbit/s: Entspricht der Auto-Obergrenze von Satellite. Referenz-4K mit 120 fps über Gigabit-Ethernet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Iguala el tope Automático de Satellite. 4K de referencia a 120 fps en Ethernet gigabit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbit/s : Correspond au plafond Auto de Satellite. 4K de référence à 120 ips sur Ethernet gigabit."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Equivale ao teto Automático do Satellite. 4K de referência a 120 fps em Ethernet gigabit."
+          }
+        }
+      }
+    },
     "192.168.1.20 or den-pc.local": {
       "localizations": {
         "bs": {
@@ -4331,72 +4454,166 @@
         }
       }
     },
-    "20 to 50 Mbps: Busy to strong Wi-Fi cap for 1080p to 1440p.": {
-      "comment": "Bitrate guide tier for 20 to 50 Mbps.",
+    "20 Mbps: Everyday 1080p at 60 fps on crowded 5 GHz Wi-Fi.": {
+      "comment": "Bitrate guide 20 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 Mbps: Everyday 1080p at 60 fps on crowded 5 GHz Wi-Fi."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 do 50 Mbps: Granica za opterećen do jak Wi-Fi kod 1080p do 1440p."
+            "value": "20 Mbps: Svakodnevni 1080p pri 60 fps na opterećenoj 5 GHz Wi-Fi mreži."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 bis 50 Mbit/s: Obergrenze für ausgelastetes bis starkes WLAN bei 1080p bis 1440p."
+            "value": "20 Mbit/s: Alltägliches 1080p mit 60 fps in vollem 5-GHz-WLAN."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 a 50 Mbps: Tope para Wi-Fi saturado a rápido en 1080p a 1440p."
+            "value": "20 Mbps: 1080p diario a 60 fps en Wi-Fi de 5 GHz congestionado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 à 50 Mbit/s : Plafond pour Wi-Fi chargé à rapide en 1080p à 1440p."
+            "value": "20 Mbit/s : 1080p quotidien à 60 ips sur Wi-Fi 5 GHz chargé."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 a 50 Mbps: Limite para Wi-Fi ocupado a forte em 1080p a 1440p."
+            "value": "20 Mbps: 1080p diário a 60 fps em Wi-Fi 5 GHz congestionado."
           }
         }
       }
     },
-    "200 to 250 Mbps: Raises the cap above Auto's 150 Mbps ceiling for 4K, HDR, or 4:4:4 over LAN.": {
-      "comment": "Bitrate guide tier for 200 to 250 Mbps.",
+    "200 Mbps: Lifts cap above Auto for 4K high-refresh HDR10 on wired Ethernet.": {
+      "comment": "Bitrate guide 200 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 Mbps: Lifts cap above Auto for 4K high-refresh HDR10 on wired Ethernet."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 do 250 Mbps: Podiže granicu iznad Automatskih 150 Mbps za 4K, HDR ili 4:4:4 preko LAN-a."
+            "value": "200 Mbps: Podiže ograničenje iznad Automatskog za 4K visokog osvježavanja i HDR10 preko žičnog Etherneta."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 bis 250 Mbit/s: Hebt das Limit über 150 Mbit/s der Automatik für 4K, HDR oder 4:4:4 im LAN."
+            "value": "200 Mbit/s: Hebt das Limit über Auto für 4K mit hoher Bildrate und HDR10 über Ethernet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 a 250 Mbps: Eleva el tope sobre los 150 Mbps de Automático para 4K, HDR o 4:4:4 en LAN."
+            "value": "200 Mbps: Eleva el tope sobre Automático para 4K de alta frecuencia y HDR10 por Ethernet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 à 250 Mbit/s : Relève le plafond au-dessus des 150 Mbit/s d'Auto pour 4K, HDR ou 4:4:4 en LAN."
+            "value": "200 Mbit/s : Relève le plafond au-dessus d’Auto pour la 4K haute fréquence HDR10 sur Ethernet."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 a 250 Mbps: Eleva o limite acima dos 150 Mbps do Automático para 4K, HDR ou 4:4:4 via LAN."
+            "value": "200 Mbps: Eleva o teto acima do Automático para 4K de alta taxa e HDR10 em Ethernet cabeada."
+          }
+        }
+      }
+    },
+    "250 Mbps: Maximum wired LAN ceiling for 4K or 5K at 120 Hz and 4:4:4 desktop text.": {
+      "comment": "Bitrate guide 250 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Maximum wired LAN ceiling for 4K or 5K at 120 Hz and 4:4:4 desktop text."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Maksimalni limit za žičnu LAN mrežu za 4K ili 5K pri 120 Hz i 4:4:4 tekst na radnoj površini."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbit/s: Maximale LAN-Obergrenze für 4K oder 5K mit 120 Hz und 4:4:4-Desktoptext."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Tope máximo de LAN cableada para 4K o 5K a 120 Hz y texto de escritorio 4:4:4."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbit/s : Plafond LAN filaire maximal pour 4K ou 5K à 120 Hz et texte de bureau 4:4:4."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Teto máximo de LAN cabeada para 4K ou 5K a 120 Hz e texto de área de trabalho 4:4:4."
+          }
+        }
+      }
+    },
+    "35 Mbps: Sharp 1080p at 60 to 120 fps or balanced 1440p at 60 fps.": {
+      "comment": "Bitrate guide 35 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: Sharp 1080p at 60 to 120 fps or balanced 1440p at 60 fps."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: Oštar 1080p pri 60 do 120 fps ili uravnotežen 1440p pri 60 fps."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbit/s: Scharfes 1080p mit 60 bis 120 fps oder ausgewogenes 1440p mit 60 fps."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: 1080p nítido de 60 a 120 fps o 1440p equilibrado a 60 fps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbit/s : 1080p net de 60 à 120 ips ou 1440p équilibré à 60 ips."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: 1080p nítido de 60 a 120 fps ou 1440p equilibrado a 60 fps."
           }
         }
       }
@@ -4471,37 +4688,43 @@
         }
       }
     },
-    "5 to 15 Mbps: Weak Wi-Fi or cellular cap.": {
-      "comment": "Bitrate guide tier for 5 to 15 Mbps.",
+    "5 Mbps: Very tight links or 720p at 30 fps over distant Wi-Fi or mobile hotspots.": {
+      "comment": "Bitrate guide 5 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 Mbps: Very tight links or 720p at 30 fps over distant Wi-Fi or mobile hotspots."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 do 15 Mbps: Granica za slab Wi-Fi ili mobilnu mrežu."
+            "value": "5 Mbps: Vrlo slabe veze ili 720p pri 30 fps preko udaljenog Wi-Fi signala ili mobilne pristupne tačke."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 bis 15 Mbit/s: Obergrenze für schwaches WLAN oder Mobilfunk."
+            "value": "5 Mbit/s: Sehr knappe Verbindungen oder 720p mit 30 fps über schwaches WLAN oder Mobil-Hotspots."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 a 15 Mbps: Tope para Wi-Fi débil o datos móviles."
+            "value": "5 Mbps: Conexiones muy ajustadas o 720p a 30 fps por Wi-Fi lejano o puntos de acceso móviles."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 à 15 Mbit/s : Plafond pour Wi-Fi faible ou réseau mobile."
+            "value": "5 Mbit/s : Liaisons très limitées ou 720p à 30 ips sur Wi-Fi éloigné ou partage de connexion mobile."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 a 15 Mbps: Limite para Wi-Fi fraco ou rede móvel."
+            "value": "5 Mbps: Conexões muito limitadas ou 720p a 30 fps em Wi-Fi distante ou roteador móvel."
           }
         }
       }
@@ -4540,37 +4763,43 @@
         }
       }
     },
-    "65 to 150 Mbps: Fast Wi-Fi or Gigabit Ethernet cap for high-refresh 1440p or 4K.": {
-      "comment": "Bitrate guide tier for 65 to 150 Mbps.",
+    "50 Mbps: Crisp 1440p at 120 fps or everyday 4K at 60 fps SDR.": {
+      "comment": "Bitrate guide 50 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "50 Mbps: Crisp 1440p at 120 fps or everyday 4K at 60 fps SDR."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 do 150 Mbps: Granica za brz Wi-Fi ili Gigabit Ethernet kod 1440p visokog osvježavanja ili 4K."
+            "value": "50 Mbps: Oštar 1440p pri 120 fps ili svakodnevni 4K pri 60 fps SDR."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 bis 150 Mbit/s: Obergrenze für schnelles WLAN oder Gigabit-Ethernet bei 1440p mit hoher Bildrate oder 4K."
+            "value": "50 Mbit/s: Klares 1440p mit 120 fps oder alltägliches 4K mit 60 fps SDR."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 a 150 Mbps: Tope para Wi-Fi rápido o Gigabit Ethernet en 1440p de alta frecuencia o 4K."
+            "value": "50 Mbps: 1440p definido a 120 fps o 4K diario a 60 fps SDR."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 à 150 Mbit/s : Plafond pour Wi-Fi rapide ou Ethernet Gigabit en 1440p haute fréquence ou 4K."
+            "value": "50 Mbit/s : 1440p précis à 120 ips ou 4K quotidien à 60 ips SDR."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 a 150 Mbps: Limite para Wi-Fi rápido ou Ethernet Gigabit em 1440p de alta taxa ou 4K."
+            "value": "50 Mbps: 1440p definido a 120 fps ou 4K diário a 60 fps SDR."
           }
         }
       }
@@ -4605,6 +4834,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Surround 7.1"
+          }
+        }
+      }
+    },
+    "80 Mbps: High-detail 4K at 60 fps HDR10 on strong 5 or 6 GHz Wi-Fi.": {
+      "comment": "Bitrate guide 80 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: High-detail 4K at 60 fps HDR10 on strong 5 or 6 GHz Wi-Fi."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: Detaljan 4K pri 60 fps HDR10 na jakoj 5 ili 6 GHz Wi-Fi mreži."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbit/s: Detailreiches 4K mit 60 fps HDR10 über starkes 5- oder 6-GHz-WLAN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: 4K muy detallado a 60 fps HDR10 en Wi-Fi fuerte de 5 o 6 GHz."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbit/s : 4K très détaillé à 60 ips HDR10 sur Wi-Fi 5 ou 6 GHz puissant."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: 4K rico em detalhes a 60 fps HDR10 em Wi-Fi forte de 5 ou 6 GHz."
           }
         }
       }
@@ -4780,6 +5050,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uma pergunta"
+          }
+        }
+      }
+    },
+    "A separate screen isn’t available on this PC right now.": {
+      "comment": "Multi-stream generic fallback when a separate screen is unavailable (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A separate screen isn’t available on this PC right now."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaseban ekran trenutno nije dostupan na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein separater Bildschirm ist auf diesem PC derzeit nicht verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay una pantalla separada disponible en este PC en este momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un écran séparé n’est pas disponible sur ce PC pour le moment."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma tela separada não está disponível neste PC agora."
           }
         }
       }
@@ -6172,6 +6483,47 @@
         }
       }
     },
+    "Another viewer already started a screen on this PC.": {
+      "comment": "Multi-stream conflict: session started by another viewer (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another viewer already started a screen on this PC."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drugi gledalac je već pokrenuo ekran na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderer Zuschauer hat bereits einen Bildschirm auf diesem PC gestartet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro espectador ya inició una pantalla en este PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un autre spectateur a déjà lancé un écran sur ce PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outro espectador já iniciou uma tela neste PC."
+          }
+        }
+      }
+    },
     "Any active stream on %@ will disconnect.": {
       "localizations": {
         "bs": {
@@ -6915,7 +7267,7 @@
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio stream"
+            "value": "Zvučni tok"
           }
         },
         "de": {
@@ -7224,37 +7576,43 @@
         }
       }
     },
-    "Auto: Adapts live from 2 to 150 Mbps by mode and network headroom (Moonlight picks a fixed target).": {
-      "comment": "Bitrate guide summary for Auto.",
+    "Auto: Adapts smoothly between 2 and 150 Mbps on Satellite based on display mode and Wi-Fi quality.": {
+      "comment": "Bitrate guide Auto tier part 1 (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto: Adapts smoothly between 2 and 150 Mbps on Satellite based on display mode and Wi-Fi quality."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatski: Prilagođava se uživo od 2 do 150 Mbps prema režimu i mreži (Moonlight bira fiksni cilj)."
+            "value": "Automatski: Glatko prilagođava između 2 i 150 Mbps na Satelliteu prema režimu ekrana i kvalitetu Wi-Fi mreže."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch: Passt sich live von 2 bis 150 Mbit/s an Modus und Netzwerkreserve an (Moonlight wählt festen Zielwert)."
+            "value": "Auto: Passt sich auf Satellite nahtlos zwischen 2 und 150 Mbit/s an Anzeigemodus und WLAN-Qualität an."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático: Se adapta en vivo de 2 a 150 Mbps según modo y red (Moonlight elige un objetivo fijo)."
+            "value": "Automático: Se adapta entre 2 y 150 Mbps en Satellite según el modo de pantalla y la calidad del Wi-Fi."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto : S'adapte en direct de 2 à 150 Mbit/s selon le mode et la marge réseau (Moonlight choisit une cible fixe)."
+            "value": "Auto : S’adapte entre 2 et 150 Mbit/s sur Satellite selon le mode d’affichage et la qualité du Wi-Fi."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático: Adapta-se ao vivo de 2 a 150 Mbps pelo modo e rede (Moonlight usa alvo fixo)."
+            "value": "Automático: Adapta-se suavemente entre 2 e 150 Mbps no Satellite conforme o modo de tela e a qualidade do Wi-Fi."
           }
         }
       }
@@ -10204,40 +10562,118 @@
     "Closes %@ for all %lld viewers. Unsaved progress may be lost.": {
       "comment": "Multi-viewer Close app confirmation message (D-106, ERR-UX-07).",
       "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Closes %@ for %lld viewer. Unsaved progress may be lost."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Closes %@ for all %lld viewers. Unsaved progress may be lost."
+                }
+              }
+            }
+          }
+        },
         "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zatvara %@ za svih %lld gledalaca. Nesačuvani napredak može biti izgubljen."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zatvara %@ za %lld gledaoca. Nesačuvani napredak može biti izgubljen."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zatvara %@ za sva %lld gledaoca. Nesačuvani napredak može biti izgubljen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zatvara %@ za svih %lld gledalaca. Nesačuvani napredak može biti izgubljen."
+                }
+              }
+            }
           }
         },
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schließt %@ für alle %lld Zuschauer. Nicht gespeicherter Fortschritt kann verloren gehen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Closes %@ for all %lld viewers. Unsaved progress may be lost."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Schließt %@ für %lld Zuschauer. Nicht gespeicherter Fortschritt kann verloren gehen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Schließt %@ für alle %lld Zuschauer. Nicht gespeicherter Fortschritt kann verloren gehen."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cierra %@ para los %lld espectadores. El progreso no guardado puede perderse."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cierra %@ para %lld espectador. El progreso sin guardar puede perderse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cierra %@ para todos los %lld espectadores. El progreso sin guardar puede perderse."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ferme %@ pour les %lld spectateurs. La progression non enregistrée peut être perdue."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ferme %@ pour %lld spectateur. La progression non enregistrée peut être perdue."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ferme %@ pour les %lld spectateurs. La progression non enregistrée peut être perdue."
+                }
+              }
+            }
           }
         },
         "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fecha %@ para todos os %lld espectadores. O progresso não salvo pode ser perdido."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Fecha %@ para %lld espectador. O progresso não salvo pode ser perdido."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Fecha %@ para todos os %lld espectadores. O progresso não salvo pode ser perdido."
+                }
+              }
+            }
           }
         }
       }
@@ -12364,47 +12800,6 @@
         }
       }
     },
-    "Couldn't start a separate screen on %@": {
-      "comment": "Protocol 8 multi-stream 409/503 conflict banner heading (MS-MAC-04).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nije moguće pokrenuti zaseban ekran na %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Separater Bildschirm auf %@ konnte nicht gestartet werden"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't start a separate screen on %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo iniciar una pantalla separada en %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de démarrer un écran séparé sur %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não foi possível iniciar uma tela separada em %@"
-          }
-        }
-      }
-    },
     "Couldn’t apply": {
       "localizations": {
         "bs": {
@@ -12504,6 +12899,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Não foi possível alcançar %@. Verifique se está ligado e na sua rede."
+          }
+        }
+      }
+    },
+    "Couldn’t start a separate screen on %@": {
+      "comment": "Multi-stream 409/503 conflict banner title (MS-MAC-04).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t start a separate screen on %@"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nije moguće pokrenuti zaseban ekran na %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separater Bildschirm konnte auf %@ nicht gestartet werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar una pantalla separada en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de démarrer un écran séparé sur %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível iniciar uma tela separada em %@"
           }
         }
       }
@@ -26234,6 +26670,47 @@
         }
       }
     },
+    "No other display is available on this PC right now.": {
+      "comment": "Multi-stream unavailable reason: single display only (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other display is available on this PC right now."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ovom računaru trenutno nije dostupan nijedan drugi ekran."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem PC ist derzeit kein weiterer Bildschirm verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay otra pantalla disponible en este PC en este momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun autre écran n’est disponible sur ce PC pour le moment."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma outra tela está disponível neste PC agora."
+          }
+        }
+      }
+    },
     "No other viewers connected.": {
       "comment": "Empty state inside the Protocol 8 Admin roster popover.",
       "localizations": {
@@ -27939,6 +28416,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ligado (HDR10)"
+          }
+        }
+      }
+    },
+    "On Moonlight hosts, picks a fixed target for the chosen mode.": {
+      "comment": "Bitrate guide Auto tier part 2 (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On Moonlight hosts, picks a fixed target for the chosen mode."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na Moonlight računarima bira fiksnu ciljnu brzinu za odabrani režim."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Moonlight-PCs wird ein festes Ziel für den gewählten Modus gewählt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En PCs Moonlight elige un objetivo fijo para el modo seleccionado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur les PC Moonlight, choisit une cible fixe pour le mode sélectionné."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em PCs Moonlight, escolhe um alvo fixo para o modo selecionado."
           }
         }
       }
@@ -34100,6 +34618,47 @@
         }
       }
     },
+    "Reset audio to default": {
+      "comment": "Audio stream popover Reset action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset audio to default"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrati zvuk na zadano"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio auf Standard zurücksetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer audio a predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser l’audio par défaut"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir áudio para o padrão"
+          }
+        }
+      }
+    },
     "Reset dead zones for %@": {
       "comment": "Dead zones: the reset's accessibility label; the argument is the pad.",
       "localizations": {
@@ -34270,6 +34829,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restaurar padrões"
+          }
+        }
+      }
+    },
+    "Reset video to default": {
+      "comment": "Video stream popover Reset action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset video to default"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrati video na zadano"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video auf Standard zurücksetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer video a predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser la vidéo par défaut"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir vídeo para o padrão"
           }
         }
       }
@@ -35572,6 +36172,88 @@
         }
       }
     },
+    "Save audio for this PC": {
+      "comment": "Audio stream popover Save-for-PC action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save audio for this PC"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj zvuk za ovaj računar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio für diesen PC speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar audio para este PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer l’audio pour ce PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar áudio para este PC"
+          }
+        }
+      }
+    },
+    "Save audio for this game": {
+      "comment": "Audio stream popover Save-for-game action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save audio for this game"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj zvuk za ovu igru"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio für dieses Spiel speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar audio para este juego"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer l’audio pour ce jeu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar áudio para este jogo"
+          }
+        }
+      }
+    },
     "Save diagnostics": {
       "comment": "Diagnostics button: saves the diagnostics file where the person picks.",
       "localizations": {
@@ -35673,6 +36355,88 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salvar para este jogo"
+          }
+        }
+      }
+    },
+    "Save video for this PC": {
+      "comment": "Video stream popover Save-for-PC action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save video for this PC"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj video za ovaj računar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video für diesen PC speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar video para este PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer la vidéo pour ce PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar vídeo para este PC"
+          }
+        }
+      }
+    },
+    "Save video for this game": {
+      "comment": "Video stream popover Save-for-game action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save video for this game"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj video za ovu igru"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video für dieses Spiel speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar video para este juego"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer la vidéo pour ce jeu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar vídeo para este jogo"
           }
         }
       }
@@ -42723,6 +43487,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "A verificação de atualizações falhou. O Dish tentará novamente."
+          }
+        }
+      }
+    },
+    "The virtual display driver on this PC needs attention in Satellite.": {
+      "comment": "Multi-stream unavailable reason: virtual display driver unhealthy (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The virtual display driver on this PC needs attention in Satellite."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drajver virtuelnog ekrana na ovom računaru zahtijeva pažnju u Satelliteu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der virtuelle Anzeigetreiber auf diesem PC benötigt Aufmerksamkeit in Satellite."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El controlador de pantalla virtual de este PC requiere atención en Satellite."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le pilote d’affichage virtuel de ce PC nécessite une attention dans Satellite."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O driver de tela virtual neste PC precisa de atenção no Satellite."
           }
         }
       }

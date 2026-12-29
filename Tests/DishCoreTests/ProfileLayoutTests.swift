@@ -114,9 +114,9 @@ final class ProfileLayoutTests: XCTestCase {
         XCTAssertFalse(pressesOnly.isAdoptable)
         let steersOnly = resolveProfile(.of(.generic), elements: [["Left Thumbstick"]])
         XCTAssertFalse(steersOnly.isAdoptable)
-        XCTAssertTrue(ProfileLayout.isSystemRemoteProductCategory("Siri Remote"))
-        XCTAssertTrue(ProfileLayout.isSystemRemoteProductCategory("Apple TV Remote"))
-        XCTAssertFalse(ProfileLayout.isSystemRemoteProductCategory("DualSense Wireless Controller"))
+        XCTAssertTrue(isSystemRemoteProductCategory("Siri Remote"))
+        XCTAssertTrue(isSystemRemoteProductCategory("Apple TV Remote"))
+        XCTAssertFalse(isSystemRemoteProductCategory("DualSense Wireless Controller"))
     }
 
     // MARK: - The C buttons and the right stick

@@ -99,18 +99,21 @@ final class AudioChannelLayoutMathTests: XCTestCase {
             }
         }
         XCTAssertEqual(dst6[0], 1.0, accuracy: 0.0001, "positive sum must clamp to +1.0")
-        XCTAssertEqual(dst6[1], -0.9 + coeff * 0.8 + coeff * (-0.8), accuracy: 0.0001)
+        XCTAssertEqual(dst6[1], -0.9 + coeff * 0.8 - coeff * 0.8, accuracy: 0.0001)
     }
 
     func testAudioHeaderFlagsEncodeBits2To3ChannelLayoutAndPcm16() {
-        let stereo = ScreenAudioFlags([])
-        XCTAssertNil(stereo.declaredChannels, "legacy 0b00 leaves channel count to REST offer")
-        let layout51 = ScreenAudioFlags([.channelLayout51, .pcm16])
-        XCTAssertEqual(layout51.rawValue & 0x0C, 0x04)
+        let legacy = ScreenAudioFlags([])
+        XCTAssertNil(legacy.declaredChannels, "legacy 0b00 leaves channel count to REST offer")
+        let stereo = ScreenAudioFlags([.channelStereo])
+        XCTAssertEqual(stereo.rawValue & 0x0C, 0x04)
+        XCTAssertEqual(stereo.declaredChannels, 2)
+        let layout51 = ScreenAudioFlags([.channel51, .pcm16])
+        XCTAssertEqual(layout51.rawValue & 0x0C, 0x08)
         XCTAssertTrue(layout51.contains(.pcm16))
         XCTAssertEqual(layout51.declaredChannels, 6)
-        let layout71 = ScreenAudioFlags([.channelLayout71, .redundant])
-        XCTAssertEqual(layout71.rawValue & 0x0C, 0x08)
+        let layout71 = ScreenAudioFlags([.channel71, .redundant])
+        XCTAssertEqual(layout71.rawValue & 0x0C, 0x0C)
         XCTAssertTrue(layout71.contains(.redundant))
         XCTAssertEqual(layout71.declaredChannels, 8)
     }

@@ -21,6 +21,7 @@ package struct PlayAudioStreamFacts: Equatable, Sendable {
     package var localBufferFrames: Int
     package var supportsDualAudioRoute: Bool
     package var audioRouteV8: MultiStreamAudioRoute
+    package var hasSavedAudioOverride: Bool
 
     package init(
         receivingSound: Bool = false,
@@ -37,7 +38,8 @@ package struct PlayAudioStreamFacts: Equatable, Sendable {
         outputDeviceMaxChannels: Int = ScreenMediaConstants.audioChannels,
         localBufferFrames: Int = ScreenMediaConstants.audioFrameSamples,
         supportsDualAudioRoute: Bool = false,
-        audioRouteV8: MultiStreamAudioRoute = .withStream
+        audioRouteV8: MultiStreamAudioRoute = .withStream,
+        hasSavedAudioOverride: Bool = false
     ) {
         self.receivingSound = receivingSound
         self.locallyMuted = locallyMuted
@@ -54,6 +56,7 @@ package struct PlayAudioStreamFacts: Equatable, Sendable {
         self.localBufferFrames = localBufferFrames
         self.supportsDualAudioRoute = supportsDualAudioRoute
         self.audioRouteV8 = audioRouteV8
+        self.hasSavedAudioOverride = hasSavedAudioOverride
     }
 }
 
@@ -180,6 +183,10 @@ extension ScreenCoordinator {
         next.audioStream.localBufferFrames = outputInfo.bufferFrames
         next.audioStream.channels = context.quickSettings.soundFormat.requestedChannels(
             outputMaxChannels: outputInfo.maxChannels
+        )
+        next.audioStream.hasSavedAudioOverride = hasPersistedAudioOverride(
+            connectionId: context.hostId,
+            appId: context.isDesktop ? nil : context.appId
         )
         next.activeDiagnostic = activeDiagnostic
         applyProjectedPlayWindow(next)
@@ -331,12 +338,12 @@ extension ScreenCoordinator {
         facts.multiStreamInfoBanner = multiStreamInfoBanner ?? selfStream?.degradationReason
         facts.callerRole = activeState?.multiStream?.callerRole ?? .guest
         facts.isMultiStreamEnabled = activeState?.multiStream?.enabled == true
+        let meta = activeState?.multiStream
         facts.activeViewerCount = max(
             1,
-            activeState?.multiStream?.activeViewerCount
-                ?? activeState?.multiStream?.activeStreamCount
-                ?? activeState?.streams.count
-                ?? 1
+            meta?.activeViewerCount ?? 0,
+            meta?.activeStreamCount ?? 0,
+            activeState?.streams.count ?? 0
         )
         facts.multiStreamConflict = multiStreamConflictNotice
     }
@@ -364,11 +371,19 @@ extension ScreenCoordinator {
         let outputInfo = ScreenAudioOutputUnit.currentOutputDeviceInfo()
         let v8Route = activeId.flatMap { activeV8AudioRoutes[$0] }
             ?? (activeState?.audio.route == .off ? .off : .withStream)
+        let deliveredChannels = stream?.audio?.channels
+            ?? activeId.flatMap { activeV8AudioChannels[$0] }
+            ?? telemetry.audioHealth.channels
+        let capturedChannels = stream?.audio?.capturedChannels
+            ?? activeId.flatMap { activeV8CapturedChannels[$0] }
+        let savedAudio = activeId.map {
+            hasPersistedAudioOverride(connectionId: $0, appId: activeState?.app?.id)
+        } ?? false
         return PlayAudioStreamFacts(
             receivingSound: receiving,
             locallyMuted: userLocalSoundMuted,
-            channels: stream?.audio?.channels ?? telemetry.audioHealth.channels,
-            capturedChannels: stream?.audio?.capturedChannels,
+            channels: deliveredChannels,
+            capturedChannels: capturedChannels,
             isPcm16: telemetry.audioHealth.isPcm16,
             bitrateKbps: stream?.audio?.bitrateKbps,
             activeStrategy: activeStrategy,
@@ -379,8 +394,19 @@ extension ScreenCoordinator {
             outputDeviceMaxChannels: outputInfo.maxChannels,
             localBufferFrames: outputInfo.bufferFrames,
             supportsDualAudioRoute: activeState?.multiStream?.enabled == true,
-            audioRouteV8: v8Route
+            audioRouteV8: v8Route,
+            hasSavedAudioOverride: savedAudio
         )
+    }
+
+    private func hasPersistedAudioOverride(connectionId id: String, appId: String?) -> Bool {
+        if wifi.store.pcStreamOverride(for: id).hasAudioOverride {
+            return true
+        }
+        if let appId, wifi.store.appStreamOverride(for: id, appId: appId).hasAudioOverride {
+            return true
+        }
+        return false
     }
 
     private func syncNowPlaying(holdingSoundAlone: Bool, activeId: String?) {

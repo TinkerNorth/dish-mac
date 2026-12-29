@@ -117,7 +117,7 @@ package extension AppModel {
             return true
         }
         if customConnectionSheet.isPresented {
-            dismissCustomConnectionSheet()
+            dismissCustomConnection()
             return true
         }
         return false

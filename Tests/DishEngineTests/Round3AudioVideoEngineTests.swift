@@ -190,6 +190,29 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         }
         XCTAssertGreaterThan(sink.relCount.current(), 0, "non-neutral pad 1 must drive desktop mouse even when pad 0 is idle")
     }
+
+    func testStereoStartOnSurroundHardwarePreserves8ChRingAndPayloadHeadroom() {
+        XCTAssertEqual(ScreenAudioPacketRing.maxPayloadBytes, 4096, "N-02: must hold 7.1 5 ms PCM16 (3,840 B)")
+        let player = ScreenAudioPlayer(
+            channels: 2,
+            outputFactory: { _ in nil },
+            routeMonitor: NoopRound3AudioRouteMonitor(),
+            probedHardwareChannels: 8
+        )
+        defer { player.stop() }
+        XCTAssertEqual(player.primaryRing.channels, 8, "B-07: stereo start on 7.1 AVR must not clamp ring to 2ch")
+        XCTAssertEqual(player.ring.channels, 8)
+        XCTAssertEqual(player.healthSnapshot().outputChannels, 8)
+        player.setTargetChannels(6)
+        XCTAssertEqual(player.desiredInputChannelsWord.loadRelaxed(), 6)
+        player.setTargetChannels(8)
+        XCTAssertEqual(player.desiredInputChannelsWord.loadRelaxed(), 8)
+    }
+}
+
+private final class NoopRound3AudioRouteMonitor: ScreenOutputRouteMonitoring {
+    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
+    func stop() {}
 }
 
 private extension Round3AudioVideoEngineTests {

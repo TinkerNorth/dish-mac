@@ -155,6 +155,16 @@ final class HotPathGuardTests: XCTestCase {
             [],
             "ERR-WIRE-16: ThreadRole.mediaReceive must keep a persistent ScreenAudioPlayer and never trim FrameSlabPool mid-stream"
         )
+        let sessionOffenders = try RepoFiles.offendingLines(in: "Sources/DishEngine/Screen/ScreenMediaSession.swift") { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.hasPrefix("//") else { return false }
+            return trimmed.contains("ScreenAudioPlayer(")
+        }
+        XCTAssertLessThanOrEqual(
+            sessionOffenders.count,
+            1,
+            "ERR-WIRE-16: ScreenMediaSession must construct ScreenAudioPlayer only once in makeAudioPlayer"
+        )
     }
 
     /// Finds the first non-comment line matching `anchor`, locates its opening

@@ -48,9 +48,9 @@ enum NavigationReducerHelpers {
                 switch page {
                 case let .controller(slotId), let .editBinding(slotId, _), let .deadZones(slotId),
                      let .inspector(slotId), let .checkButtons(slotId):
-                    return validSlotIds.contains(slotId)
+                    validSlotIds.contains(slotId)
                 default:
-                    return true
+                    true
                 }
             }
             if filtered.count != pages.count {
@@ -78,9 +78,9 @@ enum NavigationReducerHelpers {
             let filtered = pages.filter { page in
                 switch page {
                 case let .pcDetail(cid, _), let .appLibrary(cid):
-                    return validConnectionIds.contains(cid)
+                    validConnectionIds.contains(cid)
                 default:
-                    return true
+                    true
                 }
             }
             if filtered.count != pages.count {

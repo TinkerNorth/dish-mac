@@ -40,10 +40,10 @@ extension AppModel {
             }
             .store(in: &cancellables)
         screen.onOpenPlayWindow = { [weak self] in
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowOpened()
         }
         screen.onClosePlayWindow = { [weak self] in
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowClosed()
         }
         screen.onPlaySessionModeChanged = { [weak self] in
             self?.syncPlayPadChordMode()
@@ -410,26 +410,13 @@ package extension AppModel {
         screen.cancelPendingTilePress()
     }
 
-    func handlePlayWindowClosed() {
-        screen.handlePlayWindowClosed()
-    }
-
-    func setPlayWindowVisibility(visible: Bool, miniaturized: Bool) {
-        lifecycleState.playWindowVisible = visible
-        lifecycleState.playWindowMiniaturized = miniaturized
-        if !visible {
-            lifecycleState.playWindowOccluded = false
-        }
-        syncPlayLifecycleEffects()
-    }
-
     func setPlayWindowCallbacks(open: @escaping () -> Void, close: @escaping () -> Void) {
         screen.onOpenPlayWindow = { [weak self] in
             open()
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowOpened()
         }
         screen.onClosePlayWindow = { [weak self] in
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowClosed()
             close()
         }
     }

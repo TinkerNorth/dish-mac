@@ -120,7 +120,7 @@ package extension ScreenCoordinator {
         let wire = settings.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
         let modeWire = settings.sessionMode.rawValue
         let keepId = activeStreamId(for: id)
-        if await tryPatchMultiStreamQuickSettings(connectionId: id, streamId: keepId, wire: wire) {
+        if await tryPatchMultiStreamQuickSettings(connectionId: id, streamId: keepId, sessionMode: modeWire, wire: wire) {
             return
         }
         let sparseDelta = ScreenWriteDelta(keep: keepId, sessionMode: modeWire, quickSettings: wire)
@@ -155,6 +155,7 @@ package extension ScreenCoordinator {
     private func tryPatchMultiStreamQuickSettings(
         connectionId id: String,
         streamId: UInt32?,
+        sessionMode: String?,
         wire: StreamQuickSettingsWire
     ) async -> Bool {
         guard snapshots[id]?.state?.multiStream?.enabled == true,
@@ -162,18 +163,55 @@ package extension ScreenCoordinator {
               let patchReply = await wifi.patchScreenStream(
                   for: id,
                   streamId: streamId,
-                  request: PatchStreamRequest(quickSettings: wire)
+                  request: PatchStreamRequest(sessionMode: sessionMode, quickSettings: wire)
               ),
               patchReply.ok else
         {
             return false
         }
-        if let updated = patchReply.stream {
-            activeV8StreamDetails[id] = updated
-        }
+        await applyPatchMultiStreamReply(patchReply, connectionId: id)
         liveReconfigureState = .idle
         await refresh(connectionId: id)
+        updatePlayWindowAndMenuBar()
         return true
+    }
+
+    private func applyPatchMultiStreamReply(_ reply: MultiStreamReply, connectionId id: String) async {
+        if let updated = reply.stream {
+            activeV8StreamDetails[id] = updated
+        }
+        if let audioCh = reply.audioChannels, audioCh > 0 {
+            activeV8AudioChannels[id] = audioCh
+        }
+        if let capturedCh = reply.capturedChannels, capturedCh > 0 {
+            activeV8CapturedChannels[id] = capturedCh
+        }
+        if reply.fastPath == 3, let offer = reply.makeStreamOffer() {
+            await openDirectMediaSession(offer: offer, for: id)
+            return
+        }
+        guard activeMediaConnectionId == id,
+              let session = activeSession,
+              reply.stream != nil || reply.audioChannels != nil else
+        {
+            return
+        }
+        let videoSpec = reply.stream.flatMap(makeVideoSpec(from:)) ?? snapshots[id]?.state?.stream?.video
+        let route = activeV8AudioRoutes[id] ?? .withStream
+        let audioOn = route == .withStream || route == .both || route == .deviceOnly
+        let channels = reply.audioChannels ?? activeV8AudioChannels[id] ?? ScreenMediaConstants.audioChannels
+        session.updateTracks(video: videoSpec, audioEnabled: audioOn, audioChannels: channels)
+    }
+
+    private func makeVideoSpec(from entry: MultiStreamEntryDto) -> ScreenVideoStreamSpec? {
+        guard entry.width > 0 || entry.height > 0 || entry.fps > 0 else { return nil }
+        let codec = entry.codec.flatMap(ScreenVideoCodec.init(rawValue:)) ?? .hevc
+        return ScreenVideoStreamSpec(
+            codec: codec,
+            width: entry.width,
+            height: entry.height,
+            fps: max(30, entry.fps)
+        )
     }
 
     internal func applyResolvedSessionModeOverride(_ mode: StreamSessionModePreference, for id: String) {

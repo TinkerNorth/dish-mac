@@ -32,8 +32,9 @@ extension SpsVuiValidator {
         guard let stopBitPos = rbspStopBitIndex(in: rbsp) else { return spsNal }
         var reader = RbspBitReader(bytes: rbsp)
         guard let slice = locateHevcSubLayerOrdering(reader: &reader),
-              slice.endBit <= stopBitPos else { return spsNal }
-        guard slice.entries.contains(where: { $0.maxNumReorderPics != 0 }) else {
+              slice.endBit <= stopBitPos,
+              slice.entries.contains(where: { $0.maxNumReorderPics != 0 }) else
+        {
             return spsNal
         }
         var writer = RbspBitWriter()
@@ -93,19 +94,34 @@ extension SpsVuiValidator {
             guard reader.readBits(32) != nil else { return false }
         }
         guard maxSubLayersMinus1 > 0 else { return true }
+        return skipHevcSubLayerProfileTierLevel(count: maxSubLayersMinus1, reader: &reader)
+    }
+
+    private static func skipHevcSubLayerProfileTierLevel(
+        count: Int,
+        reader: inout RbspBitReader
+    ) -> Bool {
         var profilePresent: [Bool] = []
         var levelPresent: [Bool] = []
-        profilePresent.reserveCapacity(maxSubLayersMinus1)
-        levelPresent.reserveCapacity(maxSubLayersMinus1)
-        for _ in 0 ..< maxSubLayersMinus1 {
+        profilePresent.reserveCapacity(count)
+        levelPresent.reserveCapacity(count)
+        for _ in 0 ..< count {
             guard let pFlag = reader.readBit(), let lFlag = reader.readBit() else { return false }
             profilePresent.append(pFlag == 1)
             levelPresent.append(lFlag == 1)
         }
-        for _ in maxSubLayersMinus1 ..< 8 {
+        for _ in count ..< 8 {
             guard reader.readBits(2) != nil else { return false } // reserved_zero_2bits[i]
         }
-        for idx in 0 ..< maxSubLayersMinus1 {
+        return skipHevcSubLayerPayloads(profilePresent: profilePresent, levelPresent: levelPresent, reader: &reader)
+    }
+
+    private static func skipHevcSubLayerPayloads(
+        profilePresent: [Bool],
+        levelPresent: [Bool],
+        reader: inout RbspBitReader
+    ) -> Bool {
+        for idx in 0 ..< profilePresent.count {
             if profilePresent[idx] {
                 guard reader.readBits(32) != nil,
                       reader.readBits(32) != nil,

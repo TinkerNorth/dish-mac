@@ -124,7 +124,7 @@ package extension AppModel {
         }
         guard changed, screen.playWindow.isOpen, let activeId = screen.playWindow.connectionId else { return }
         let quick = screen.playWindow.quickSettings
-        guard quick.resolution == .auto || quick.fps == .auto || quick.hdr == .auto else { return }
+        guard quick.resolution == .auto || quick.refresh == .auto || quick.hdr == .auto else { return }
         displayMetricsDebounceTask?.cancel()
         displayMetricsDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)

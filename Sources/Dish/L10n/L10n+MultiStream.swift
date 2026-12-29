@@ -49,6 +49,10 @@ extension L10n {
         catalog.text("Update the virtual display driver in Satellite to open a new screen.")
     }
 
+    var multiStreamDriverUnhealthy: String {
+        catalog.text("The virtual display driver on this PC needs attention in Satellite.")
+    }
+
     var multiStreamVirtualLimitReached: String {
         catalog.text("Maximum virtual displays are already in use on this PC.")
     }
@@ -61,8 +65,20 @@ extension L10n {
         catalog.text("Virtual screens require a Windows PC running Satellite.")
     }
 
+    var multiStreamSingleDisplayOnly: String {
+        catalog.text("No other display is available on this PC right now.")
+    }
+
+    var multiStreamSessionStartedByOther: String {
+        catalog.text("Another viewer already started a screen on this PC.")
+    }
+
+    var multiStreamSeparateScreenUnavailable: String {
+        catalog.text("A separate screen isn’t available on this PC right now.")
+    }
+
     func multiStreamConflictTitle(_ pcName: String) -> String {
-        catalog.format("Couldn't start a separate screen on %@", pcName)
+        catalog.format("Couldn’t start a separate screen on %@", pcName)
     }
 
     var multiStreamWatchTogether: String {

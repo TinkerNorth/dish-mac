@@ -241,6 +241,8 @@ package extension ScreenCoordinator {
         activeV8StreamIds.removeValue(forKey: id)
         activeV8StreamDetails.removeValue(forKey: id)
         activeV8AudioRoutes.removeValue(forKey: id)
+        activeV8AudioChannels.removeValue(forKey: id)
+        activeV8CapturedChannels.removeValue(forKey: id)
         if activeMediaConnectionId == id {
             stopMediaSession(closeSocket: false)
         }
@@ -270,6 +272,12 @@ package extension ScreenCoordinator {
                 activeV8AudioRoutes[id] = route
                 if let updated = reply?.stream {
                     activeV8StreamDetails[id] = updated
+                }
+                if let audioCh = reply?.audioChannels, audioCh > 0 {
+                    activeV8AudioChannels[id] = audioCh
+                }
+                if let capturedCh = reply?.capturedChannels, capturedCh > 0 {
+                    activeV8CapturedChannels[id] = capturedCh
                 }
                 await refresh(connectionId: id)
                 updatePlayWindowAndMenuBar()
@@ -307,16 +315,16 @@ package extension ScreenCoordinator {
     func refreshMultiStreamRoster(connectionId id: String) async {
         guard let reply = await wifi.fetchScreenStreams(for: id), let body = reply.response else { return }
         if var snap = snapshots[id], var state = snap.state {
-            if !body.streams.isEmpty {
-                state.streams = body.streams
+            state.streams = body.streams
+            if !body.displays.isEmpty {
+                state.displays = body.displays
             }
-            if !body.sessions.isEmpty {
-                var meta = state.multiStream ?? MultiStreamMetaDto()
-                meta.sessions = body.sessions
-                meta.activeStreamCount = max(body.streams.count, body.sessions.count)
-                meta.panicMuteActive = body.panicMutedGuests
-                state.multiStream = meta
-            }
+            var meta = state.multiStream ?? MultiStreamMetaDto()
+            meta.sessions = body.sessions
+            meta.activeStreamCount = max(body.streams.count, body.sessions.count)
+            meta.panicMuteActive = body.panicMutedGuests
+            meta.callerRole = body.callerRole
+            state.multiStream = meta
             snap.state = state
             snapshots[id] = snap
             updatePlayWindowAndMenuBar()
@@ -403,6 +411,12 @@ package extension ScreenCoordinator {
         }
         if let entry = reply.stream {
             activeV8StreamDetails[id] = entry
+        }
+        if let audioCh = reply.audioChannels, audioCh > 0 {
+            activeV8AudioChannels[id] = audioCh
+        }
+        if let capturedCh = reply.capturedChannels, capturedCh > 0 {
+            activeV8CapturedChannels[id] = capturedCh
         }
         activeV8AudioRoutes[id] = route
         multiStreamInfoBanner = reply.stream?.degradationReason

@@ -105,7 +105,9 @@ func playAudioStreamVisual(facts: PlayWindowFacts, words: L10n = .app) -> PlayAu
             StreamPickerOption(value: $0, label: streamSoundStrategyLabel($0, words: words))
         },
         saveForGameLabel: audioSaveForGameLabel(facts, words: words),
-        hasCustomAudioSettings: quick.soundFormat != .auto || (!facts.isMoonlight && quick.soundStrategy != .auto),
+        hasCustomAudioSettings: quick.soundFormat != .auto
+            || (!facts.isMoonlight && quick.soundStrategy != .auto)
+            || facts.audioStream.hasSavedAudioOverride,
         settings: quick
     )
     applyPlayAudioLabels(&visual, words: words)
@@ -175,7 +177,7 @@ private func audioReclaimTitle(_ facts: PlayWindowFacts, words: L10n) -> String?
 
 private func audioSaveForGameLabel(_ facts: PlayWindowFacts, words: L10n) -> String? {
     guard !facts.isDesktop, facts.appId != nil else { return nil }
-    return words.saveForThisGame
+    return words.saveAudioForThisGame
 }
 
 private func applyPlayAudioLabels(_ visual: inout PlayAudioStreamVisual, words: L10n) {
@@ -189,8 +191,8 @@ private func applyPlayAudioLabels(_ visual: inout PlayAudioStreamVisual, words: 
     visual.formatHelp = words.audioStreamFormatHelp
     visual.captureLabel = words.audioStreamCaptureSectionLabel
     visual.scopeLabel = words.thisSessionScope
-    visual.saveForPcLabel = words.saveForThisPc
-    visual.resetLabel = words.resetToDefault
+    visual.saveForPcLabel = words.saveAudioForThisPc
+    visual.resetLabel = words.resetAudioToDefault
 }
 
 private func resolveAudioRouteChoice(_ facts: PlayWindowFacts) -> PlayAudioStreamRouteChoice? {

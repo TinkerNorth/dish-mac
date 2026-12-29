@@ -183,6 +183,9 @@ package extension ScreenCoordinator {
         let v8Streams = activeV8StreamIds
         activeV8StreamIds.removeAll()
         activeV8StreamDetails.removeAll()
+        activeV8AudioRoutes.removeAll()
+        activeV8AudioChannels.removeAll()
+        activeV8CapturedChannels.removeAll()
         let pending = quitStopDelta()
         if case .satellite = activePlaySession {
             activePlaySession = .none
@@ -208,6 +211,9 @@ package extension ScreenCoordinator {
         let v8Streams = activeV8StreamIds
         activeV8StreamIds.removeAll()
         activeV8StreamDetails.removeAll()
+        activeV8AudioRoutes.removeAll()
+        activeV8AudioChannels.removeAll()
+        activeV8CapturedChannels.removeAll()
         let pending = quitStopDelta()
         if case .satellite = activePlaySession {
             activePlaySession = .none

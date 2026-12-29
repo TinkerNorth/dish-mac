@@ -96,3 +96,10 @@ public extension StreamQuickSettings {
         }
     }
 }
+
+public extension StreamSettingsOverride {
+    /// True when either Audio-domain knob (`soundFormat` or `soundStrategy`) has a persisted override.
+    var hasAudioOverride: Bool {
+        soundFormat != nil || soundStrategy != nil
+    }
+}

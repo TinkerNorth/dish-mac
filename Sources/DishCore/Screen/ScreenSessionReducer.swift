@@ -109,12 +109,12 @@ public struct ScreenPcState: Equatable, Sendable {
     public var isSelfStreaming: Bool {
         switch ownership {
         case .none:
-            return serverSnapshot?.video == .selfDevice
+            serverSnapshot?.video == .selfDevice
                 || (serverSnapshot?.streams.contains(where: \.isSelf) ?? false)
         case let .legacy(_, video, _, _):
-            return video
+            video
         case .v8, .moonlight:
-            return true
+            true
         }
     }
 

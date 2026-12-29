@@ -262,4 +262,22 @@ final class PcDetailScreenMappersTests: XCTestCase {
         XCTAssertEqual(swRow.value, "Software encoding")
         XCTAssertEqual(swRow.softwareEncodingNote, "Using software encoding on the PC.")
     }
+
+    func testPcDetailCloseAppShowsMultiViewerWarningWhenMultipleViewersWatch() throws {
+        let state = ScreenStateResponse(
+            apps: [ScreenApp(id: "hades", kind: .game, name: "Hades II", running: true)],
+            app: ScreenCurrentApp(id: "hades", state: .running),
+            video: .selfDevice,
+            multiStream: MultiStreamMetaDto(enabled: true, activeStreamCount: 3, activeViewerCount: 3)
+        )
+        let screen = try XCTUnwrap(pcDetailScreenState(
+            summary: satellitePc(),
+            snapshot: PcScreenSnapshot(connectionId: "mid:den", access: grantedAccess, state: state),
+            remembered: nil,
+            isPlayWindowOpen: true,
+            heldViewerTagHex: nil
+        ))
+        let appRow = try XCTUnwrap(screen.apps.first { $0.id == "hades" })
+        XCTAssertEqual(appRow.closeConfirm.message, "Closes Hades II for all 3 viewers. Unsaved progress may be lost.")
+    }
 }

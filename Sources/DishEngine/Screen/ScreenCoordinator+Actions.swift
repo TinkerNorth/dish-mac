@@ -26,13 +26,11 @@ package extension ScreenCoordinator {
         await applyState(state, for: id)
     }
 
-    /// ERR-WIRE-10: only `SCREEN_NOT_GRANTED` (or legacy v6/v7 403 without a v8 error code)
-    /// revokes the remembered screen grant; role-scoped `FORBIDDEN` never revokes it.
+    /// ERR-WIRE-08: `SCREEN_NOT_GRANTED` is the SOLE code that revokes the
+    /// remembered screen grant; bare 403 or role-scoped `FORBIDDEN` never revokes it.
     internal func isScreenNotGrantedError(code: String?, error: String?) -> Bool {
         let token = (code ?? error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if token.isEmpty {
-            return true
-        }
+        guard !token.isEmpty else { return false }
         return token.caseInsensitiveCompare(ProtocolConstants.screenNotGrantedCode) == .orderedSame
             || token == "screenNotGranted"
     }

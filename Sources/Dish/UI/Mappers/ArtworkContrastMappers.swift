@@ -15,5 +15,5 @@ func framedArtworkForegroundColors(increasedContrast: Bool) -> FramedArtworkFore
     if increasedContrast {
         return FramedArtworkForegroundColors(symbol: DishTheme.onSurface, monogram: DishTheme.mutedStrong)
     }
-    return FramedArtworkForegroundColors(symbol: DishTheme.artOnScrim, monogram: DishTheme.mutedStrong)
+    return FramedArtworkForegroundColors(symbol: DishTheme.artOnScrim, monogram: DishTheme.artOnScrim)
 }
