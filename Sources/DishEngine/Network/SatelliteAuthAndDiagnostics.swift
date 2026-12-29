@@ -116,7 +116,7 @@ final class SatelliteAuthAndDiagnostics {
     }
 
     private func pairingKeyBytes(_ hex: String) -> Data? {
-        guard hex.count == 64, let data = hexToBytes(hex), data.count == 32 else { return nil }
+        guard hex.count == 64, let data = hexDecode(hex), data.count == 32 else { return nil }
         return data
     }
 }

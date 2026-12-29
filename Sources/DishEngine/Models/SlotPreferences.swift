@@ -200,30 +200,51 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
         defaults.set(Self.rows(all) { $0.lightbar }, forKey: Self.lightbarKey)
     }
 
+    private struct EnabledRow: Codable {
+        let enabled: Bool
+        let slotId: String
+    }
+
+    private struct ModeRow: Codable {
+        let mode: String
+        let slotId: String
+    }
+
+    private struct LossyRow<Row: Decodable>: Decodable {
+        let value: Row?
+
+        init(from decoder: Decoder) throws {
+            value = try? Row(from: decoder)
+        }
+    }
+
     /// One row per controller, in a stable order, as the fleet's JSON shape.
     private static func rows(_ all: [String: SlotPreferences], _ enabled: (SlotPreferences) -> Bool) -> String {
-        encode(all.keys.sorted().map { ["slotId": $0, "enabled": enabled(all[$0] ?? SlotPreferences())] as [String: Any] })
+        encodeRows(all.keys.sorted().map { EnabledRow(enabled: enabled(all[$0] ?? SlotPreferences()), slotId: $0) })
     }
 
     /// Only a chosen pick is written, so an unchosen one reads as unchosen
     /// on the next launch.
     private static func modeRows(_ all: [String: SlotPreferences]) -> String {
         let chosen = all.keys.sorted().filter { all[$0]?.touchpadStored == true }
-        return encode(chosen.map { ["slotId": $0, "mode": (all[$0] ?? SlotPreferences()).touchpad.wireName] as [String: Any] })
+        return encodeRows(chosen.map { ModeRow(mode: (all[$0] ?? SlotPreferences()).touchpad.wireName, slotId: $0) })
     }
 
-    private static func encode(_ rows: [[String: Any]]) -> String {
-        let data = try? JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
-        return data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    private static func encodeRows(_ rows: [some Encodable]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(rows)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
     private static func read(_ defaults: UserDefaults) -> [String: SlotPreferences] {
         var all: [String: SlotPreferences] = [:]
-        for (slotId, enabled) in parse(defaults.string(forKey: motionKey)) {
-            all[slotId, default: SlotPreferences()].motion = enabled
-        }
-        for (slotId, enabled) in parse(defaults.string(forKey: rumbleKey)) {
-            all[slotId, default: SlotPreferences()].rumble = enabled
+        let toggles: [(String, WritableKeyPath<SlotPreferences, Bool>)] = [
+            (motionKey, \.motion), (rumbleKey, \.rumble), (micKey, \.mic), (speakerKey, \.speaker), (lightbarKey, \.lightbar)
+        ]
+        for (key, path) in toggles {
+            for (slotId, enabled) in parse(defaults.string(forKey: key)) {
+                all[slotId, default: SlotPreferences()][keyPath: path] = enabled
+            }
         }
         for (slotId, enabled) in parse(defaults.string(forKey: touchpadKey)) {
             all[slotId, default: SlotPreferences()].touchpad = enabled ? .pad : .off
@@ -232,39 +253,22 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
             all[slotId, default: SlotPreferences()].touchpad = mode
             all[slotId, default: SlotPreferences()].touchpadStored = true
         }
-        for (slotId, enabled) in parse(defaults.string(forKey: micKey)) {
-            all[slotId, default: SlotPreferences()].mic = enabled
-        }
-        for (slotId, enabled) in parse(defaults.string(forKey: speakerKey)) {
-            all[slotId, default: SlotPreferences()].speaker = enabled
-        }
-        for (slotId, enabled) in parse(defaults.string(forKey: lightbarKey)) {
-            all[slotId, default: SlotPreferences()].lightbar = enabled
-        }
         return all
     }
 
     /// The rows of one feature's list; anything but a list of
     /// `{slotId, enabled}` rows reads as nothing written.
     static func parse(_ json: String?) -> [(String, Bool)] {
-        rows(json).compactMap { row in
-            guard let slotId = row["slotId"] as? String, !slotId.isEmpty, let enabled = row["enabled"] as? Bool else { return nil }
-            return (slotId, enabled)
-        }
+        guard let json, let decoded = try? JSONDecoder().decode([LossyRow<EnabledRow>].self, from: Data(json.utf8)) else { return [] }
+        return decoded.compactMap(\.value).filter { !$0.slotId.isEmpty }.map { ($0.slotId, $0.enabled) }
     }
 
     /// The rows of the pick list; a row whose mode is not a wire word is
     /// skipped, so the on/off row beneath it still speaks.
     static func parseModes(_ json: String?) -> [(String, TouchpadPick)] {
-        rows(json).compactMap { row in
-            guard let slotId = row["slotId"] as? String, !slotId.isEmpty, let mode = row["mode"] as? String,
-                  isValidTouchpadPickName(mode) else { return nil }
-            return (slotId, TouchpadPick(wireName: mode))
-        }
-    }
-
-    private static func rows(_ json: String?) -> [[String: Any]] {
-        guard let json, let rows = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] else { return [] }
-        return rows
+        guard let json, let decoded = try? JSONDecoder().decode([LossyRow<ModeRow>].self, from: Data(json.utf8)) else { return [] }
+        return decoded.compactMap(\.value)
+            .filter { !$0.slotId.isEmpty && isValidTouchpadPickName($0.mode) }
+            .map { ($0.slotId, TouchpadPick(wireName: $0.mode)) }
     }
 }

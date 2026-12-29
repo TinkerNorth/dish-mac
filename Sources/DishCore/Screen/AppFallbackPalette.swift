@@ -30,15 +30,23 @@ public enum AppFallbackPalette {
         Int(fnv1a64(appId) & 7)
     }
 
+    private static let leadingArticles: Set = ["the", "an", "a"]
+
     /// Concise 1-to-2 character uppercase monogram for a fallback tile.
+    /// Strips one leading English article (`"The"`, `"An"`, `"A"`) when
+    /// followed by a non-empty remainder so all five Dish clients match.
     public static func monogram(for title: String) -> String {
-        let words = title.split { !$0.isLetter && !$0.isNumber }
+        let rawWords = title.split(whereSeparator: \.isWhitespace)
+        let words = rawWords.count > 1 && leadingArticles.contains(rawWords[0].lowercased())
+            ? rawWords.dropFirst()
+            : rawWords[...]
         guard let first = words.first else {
             return "?"
         }
-        if words.count >= 2, let second = words.dropFirst().first {
-            let pair = String(first.prefix(1)) + String(second.prefix(1))
-            return pair.uppercased()
+        if words.count >= 2, let second = words.dropFirst().first,
+           let firstChar = first.first, let secondChar = second.first
+        {
+            return String([firstChar, secondChar]).uppercased()
         }
         return String(first.prefix(2)).uppercased()
     }

@@ -1,40 +1,41 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishCore
 import XCTest
 @testable import DishEngine
 
 final class HexTests: XCTestCase {
 
-    func testHexToBytesRoundTripLower() {
+    func testHexDecodeRoundTripLower() {
         let data = Data([0x00, 0x01, 0xFE, 0xFF, 0xAB, 0xCD])
-        XCTAssertEqual(data.hexString, "0001feffabcd")
-        XCTAssertEqual(hexToBytes("0001feffabcd"), data)
+        XCTAssertEqual(hexEncodeLower(data), "0001feffabcd")
+        XCTAssertEqual(hexDecode("0001feffabcd"), data)
     }
 
-    func testHexToBytesAcceptsUppercase() {
-        XCTAssertEqual(hexToBytes("ABCD"), Data([0xAB, 0xCD]))
+    func testHexDecodeAcceptsUppercase() {
+        XCTAssertEqual(hexDecode("ABCD"), Data([0xAB, 0xCD]))
     }
 
-    func testHexToBytesRejectsOddLength() {
-        XCTAssertNil(hexToBytes("abc"))
+    func testHexDecodeRejectsOddLength() {
+        XCTAssertNil(hexDecode("abc"))
     }
 
-    func testHexToBytesRejectsNonHex() {
-        XCTAssertNil(hexToBytes("zzzz"))
-        XCTAssertNil(hexToBytes("12g4"))
+    func testHexDecodeRejectsNonHex() {
+        XCTAssertNil(hexDecode("zzzz"))
+        XCTAssertNil(hexDecode("12g4"))
     }
 
-    func testHexToBytesRejectsSignAndWhitespacePairs() {
+    func testHexDecodeRejectsSignAndWhitespacePairs() {
         // `UInt8(_, radix:)` parses "+5" as 5 — a strict decoder must not.
-        XCTAssertNil(hexToBytes("+5"))
-        XCTAssertNil(hexToBytes("-0"))
-        XCTAssertNil(hexToBytes(" a"))
-        XCTAssertNil(hexToBytes("ab+5"))
+        XCTAssertNil(hexDecode("+5"))
+        XCTAssertNil(hexDecode("-0"))
+        XCTAssertNil(hexDecode(" a"))
+        XCTAssertNil(hexDecode("ab+5"))
     }
 
-    func testHexToBytesEmpty() {
-        XCTAssertEqual(hexToBytes(""), Data())
+    func testHexDecodeEmpty() {
+        XCTAssertEqual(hexDecode(""), Data())
     }
 
     func testPutBE16EncodesBigEndian() {

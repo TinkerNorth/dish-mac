@@ -89,4 +89,13 @@ final class MoonlightRtspClientTests: XCTestCase {
         }
         XCTAssertNil(client.negotiated, "no control port, no stream")
     }
+
+    func testOversizedRtspResponseAboveCapIsRejected() async throws {
+        let hugeBody = String(repeating: "A", count: MoonlightRtspClient.maxResponseBytes + 1024)
+        host.reply("OPTIONS", "RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n\(hugeBody)")
+        let port = try host.start()
+        let client = MoonlightRtspClient(address: "127.0.0.1", port: port)
+        let ok = await client.perform(.options)
+        XCTAssertFalse(ok, "RTSP responses exceeding 64 KiB must be rejected to prevent OOM DoS")
+    }
 }

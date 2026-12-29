@@ -9,6 +9,10 @@ import Foundation
 /// `satellite_jni.cpp :: discoverServers`.
 enum LANDiscovery {
 
+    private struct ServiceTag: Decodable {
+        let service: String?
+    }
+
     static let defaultPort = 9879
     static let defaultTimeoutMs = 4000
 
@@ -77,14 +81,13 @@ enum LANDiscovery {
                 break
             }
             guard bytesRead > 0,
-                  let str = String(bytes: buf[0 ..< bytesRead], encoding: .utf8),
-                  str.contains("\"service\":\"satellite\""),
                   let ip = senderIp(from: &from),
-                  seen.insert(ip).inserted,
-                  let server = parseBeacon(json: str, ip: ip) else
+                  !seen.contains(ip),
+                  let server = parseBeacon(data: Data(buf[0 ..< bytesRead]), ip: ip) else
             {
                 continue
             }
+            seen.insert(ip)
             result.append(server)
         }
         return result
@@ -106,17 +109,19 @@ enum LANDiscovery {
     }
 
     /// The beacon JSON can contain extra fields (server version, etc.) so we
-    /// decode leniently into our own decoder, then overlay the IP we observed.
-    /// Internal (not private) so unit tests can exercise the parse path without
-    /// opening a UDP socket.
+    /// verify `service == "satellite"`, decode via `DiscoveredServer`, and
+    /// overlay the IP we observed.
     static func parseBeacon(json: String, ip: String) -> DiscoveredServer? {
-        guard let data = json.data(using: .utf8) else { return nil }
-        let dec = JSONDecoder()
-        guard var server = try? dec.decode(DiscoveredServer.self, from: data) else { return nil }
+        parseBeacon(data: Data(json.utf8), ip: ip)
+    }
+
+    static func parseBeacon(data: Data, ip: String) -> DiscoveredServer? {
+        let decoder = JSONDecoder()
+        guard let tag = try? decoder.decode(ServiceTag.self, from: data),
+              tag.service == "satellite",
+              var server = try? decoder.decode(DiscoveredServer.self, from: data),
+              !server.name.isEmpty else { return nil }
         server.ip = ip
-        if server.name.isEmpty {
-            return nil
-        }
         return server
     }
 }

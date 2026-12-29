@@ -241,6 +241,11 @@ final class MoonlightMappersTests: XCTestCase {
             webUiUrl: URL(string: "https://10.0.0.5:47990")
         ))
         XCTAssertNil(pinCard(on: "moonlight:other", MoonlightPinPrompt(host: host, pin: "0451")))
+        let ipv6Host = MoonlightHost(name: "PC", address: "fd00::1", uniqueId: "abc")
+        XCTAssertEqual(
+            pinCard(on: ipv6Host.id, MoonlightPinPrompt(host: ipv6Host, pin: "0451"))?.webUiUrl,
+            URL(string: "https://[fd00::1]:47990")
+        )
     }
 
     func testAppPickerListsAutoThenListedAppsAndHidesWhenEmpty() throws {

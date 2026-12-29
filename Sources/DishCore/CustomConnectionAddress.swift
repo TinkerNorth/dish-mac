@@ -47,14 +47,12 @@ public enum CustomConnectionAddressParser {
     public static let defaultSatelliteUdpPort = 9876
     public static let defaultMoonlightPort = Int(MoonlightProtocol.httpPort)
 
+    private static let forbiddenCharacters = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "/?#@"))
+
     public static func parse(_ rawInput: String) -> Result<ParsedCustomAddress, CustomAddressError> {
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(.empty) }
-        guard !trimmed.contains("://"),
-              trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else
-        {
-            return .failure(.invalidHost)
-        }
+        guard trimmed.rangeOfCharacter(from: forbiddenCharacters) == nil else { return .failure(.invalidHost) }
         if trimmed.hasPrefix("[") || trimmed.contains("]") {
             return parseBracketedIpv6(trimmed)
         }
@@ -71,27 +69,49 @@ public enum CustomConnectionAddressParser {
 
     public static func parseUdpPort(_ rawInput: String) -> Int? {
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return defaultSatelliteUdpPort
+        return trimmed.isEmpty ? defaultSatelliteUdpPort : parsePortNumber(trimmed)
+    }
+
+    /// Formats a host literal for URI authorities (`Host:`, RTSP, `URLComponents`),
+    /// bracketing bare IPv6 literals per RFC 3986.
+    public static func uriHost(_ host: String) -> String {
+        host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+    }
+
+    /// Builds an endpoint `URL` via `Foundation.URLComponents`, bracketing bare IPv6
+    /// literals and rejecting host strings that attempt path/query/user smuggling.
+    public static func endpointURL(
+        scheme: String = "https",
+        host: String,
+        port: Int,
+        path: String = "",
+        queryItems: [URLQueryItem]? = nil
+    ) -> URL? {
+        guard !host.isEmpty, (1 ... 65535).contains(port),
+              var comps = URLComponents(string: "\(scheme)://\(uriHost(host)):\(port)"),
+              comps.path.isEmpty, comps.query == nil, comps.fragment == nil, comps.user == nil else { return nil }
+        if !path.isEmpty, queryItems == nil {
+            guard let rel = URLComponents(string: path), rel.scheme == nil, rel.host == nil else { return nil }
+            (comps.percentEncodedPath, comps.percentEncodedQuery) = (rel.percentEncodedPath, rel.percentEncodedQuery)
+            return comps.url
         }
-        return parsePortNumber(trimmed)
+        if !path.isEmpty {
+            comps.path = path
+        }
+        comps.queryItems = queryItems
+        return comps.url
     }
 
     private static func parseBracketedIpv6(_ trimmed: String) -> Result<ParsedCustomAddress, CustomAddressError> {
-        guard trimmed.hasPrefix("["),
-              let closeIndex = trimmed.firstIndex(of: "]") else
-        {
-            return .failure(.invalidHost)
-        }
+        guard trimmed.hasPrefix("["), let closeIndex = trimmed.firstIndex(of: "]") else { return .failure(.invalidHost) }
         let host = String(trimmed[trimmed.index(after: trimmed.startIndex) ..< closeIndex])
         guard isValidIpv6Literal(host) else { return .failure(.invalidHost) }
-        let suffix = String(trimmed[trimmed.index(after: closeIndex)...])
+        let suffix = trimmed[trimmed.index(after: closeIndex)...]
         if suffix.isEmpty {
             return .success(ParsedCustomAddress(host: host, port: nil, isIpv6: true))
         }
         guard suffix.hasPrefix(":") else { return .failure(.invalidHost) }
-        let portString = String(suffix.dropFirst())
-        guard let port = parsePortNumber(portString) else { return .failure(.invalidPort) }
+        guard let port = parsePortNumber(String(suffix.dropFirst())) else { return .failure(.invalidPort) }
         return .success(ParsedCustomAddress(host: host, port: port, isIpv6: true))
     }
 
@@ -99,112 +119,81 @@ public enum CustomConnectionAddressParser {
         if isValidIpv6Literal(trimmed) {
             return .success(ParsedCustomAddress(host: trimmed, port: nil, isIpv6: true))
         }
-        if let lastColon = trimmed.lastIndex(of: ":") {
-            let candidateHost = String(trimmed[..<lastColon])
-            let portSuffix = String(trimmed[trimmed.index(after: lastColon)...])
-            if isValidIpv6Literal(candidateHost),
-               !portSuffix.isEmpty,
-               portSuffix.allSatisfy(\.isASCII),
-               portSuffix.allSatisfy(\.isNumber)
-            {
-                return .failure(.unbracketedIpv6Port)
-            }
+        if let lastColon = trimmed.lastIndex(of: ":"),
+           isValidIpv6Literal(String(trimmed[..<lastColon])),
+           trimmed[trimmed.index(after: lastColon)...].wholeMatch(of: #/^[0-9]+$/#) != nil
+        {
+            return .failure(.unbracketedIpv6Port)
         }
         return .failure(.invalidHost)
     }
 
     private static func parseSingleColon(_ trimmed: String) -> Result<ParsedCustomAddress, CustomAddressError> {
         let parts = trimmed.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-        let host = String(parts[0])
-        let portString = String(parts[1])
-        guard isValidIpv4OrHostname(host) else { return .failure(.invalidHost) }
-        guard let port = parsePortNumber(portString) else { return .failure(.invalidPort) }
-        return .success(ParsedCustomAddress(host: host, port: port, isIpv6: false))
+        guard isValidIpv4OrHostname(String(parts[0])) else { return .failure(.invalidHost) }
+        guard let port = parsePortNumber(String(parts[1])) else { return .failure(.invalidPort) }
+        return .success(ParsedCustomAddress(host: String(parts[0]), port: port, isIpv6: false))
     }
 
     private static func parsePortNumber(_ text: String) -> Int? {
-        guard !text.isEmpty, text.allSatisfy(\.isASCII), text.allSatisfy(\.isNumber),
-              let value = Int(text), (1 ... 65535).contains(value) else
-        {
-            return nil
-        }
+        guard !text.isEmpty, text.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let value = Int(text), (1 ... 65535).contains(value) else { return nil }
         return value
     }
 
-    private static func isValidIpv4Literal(_ host: String) -> Bool {
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4 else { return false }
-        return parts.allSatisfy { octet in
-            guard !octet.isEmpty, octet.count <= 3,
-                  octet.allSatisfy(\.isASCII), octet.allSatisfy(\.isNumber),
-                  let num = Int(octet), (0 ... 255).contains(num) else
-            {
-                return false
-            }
-            return octet.count == 1 || octet.first != "0"
-        }
-    }
-
+    /// Validates an RFC 4291 IPv6 literal (with optional `%zone` suffix) and confirms
+    /// `Foundation.URLComponents` accepts it as an RFC 3986 IP-literal.
     private static func isValidIpv6Literal(_ host: String) -> Bool {
-        let base = host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? host
-        guard !base.isEmpty, base.contains(":") else { return false }
-        let doubles = base.components(separatedBy: "::")
-        guard doubles.count <= 2 else { return false }
-        if doubles.count == 2 {
-            let left = doubles[0].isEmpty ? [] : doubles[0].split(separator: ":", omittingEmptySubsequences: false)
-            let right = doubles[1].isEmpty ? [] : doubles[1].split(separator: ":", omittingEmptySubsequences: false)
-            return isValidIpv6Groups(left, allowTrailingIpv4: right.isEmpty)
-                && isValidIpv6Groups(right, allowTrailingIpv4: true)
-                && (ipv6HextetCount(left) + ipv6HextetCount(right)) < 8
-        }
-        let groups = base.split(separator: ":", omittingEmptySubsequences: false)
-        return isValidIpv6Groups(groups, allowTrailingIpv4: true) && ipv6HextetCount(groups) == 8
+        let zoneSplit = host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
+        guard zoneSplit.count < 2 || !zoneSplit[1].isEmpty else { return false }
+        let base = zoneSplit[0]
+        let halves = String(base).components(separatedBy: "::")
+        guard base.contains(":"), halves.count <= 2,
+              URLComponents(string: "https://[\(base)]")?.host != nil else { return false }
+        let sides = halves.map { $0.isEmpty ? [] : $0.split(separator: ":", omittingEmptySubsequences: false) }
+        guard let leftCount = ipv6SideWeight(sides[0], allowIpv4: halves.count == 1),
+              let rightCount = ipv6SideWeight(sides.count == 2 ? sides[1] : [], allowIpv4: true) else { return false }
+        return halves.count == 2 ? (leftCount + rightCount) < 8 : leftCount == 8
     }
 
-    private static func isValidIpv6Groups(_ groups: [Substring], allowTrailingIpv4: Bool) -> Bool {
-        for (index, group) in groups.enumerated() {
-            let isLast = index == groups.count - 1
-            if isLast, allowTrailingIpv4, group.contains(".") {
-                return isValidIpv4Literal(String(group))
+    private static func ipv6SideWeight(_ groups: [Substring], allowIpv4: Bool) -> Int? {
+        var total = 0
+        for (idx, group) in groups.enumerated() {
+            if idx == groups.count - 1, allowIpv4, group.contains(".") {
+                guard isValidIpv4(group) else { return nil }
+                total += 2
+            } else if group.wholeMatch(of: #/^[0-9A-Fa-f]{1,4}$/#) != nil {
+                total += 1
+            } else {
+                return nil
             }
-            guard (1 ... 4).contains(group.count), group.allSatisfy(isHexDigit) else { return false }
         }
-        return true
+        return total
     }
 
-    private static func ipv6HextetCount(_ groups: [Substring]) -> Int {
-        guard let last = groups.last, last.contains(".") else { return groups.count }
-        return groups.count + 1
-    }
-
-    private static func isHexDigit(_ ch: Character) -> Bool {
-        ch.isASCII && ch.isHexDigit
+    private static func isValidIpv4(_ text: Substring) -> Bool {
+        let pattern = #/^(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$/#
+        return text.wholeMatch(of: pattern) != nil
     }
 
     private static func isValidIpv4OrHostname(_ host: String) -> Bool {
-        if isValidIpv4Literal(host) {
-            return true
-        }
-        return isValidHostname(host)
-    }
-
-    private static func isValidHostname(_ host: String) -> Bool {
         guard !host.isEmpty, host.count <= 253, !host.hasSuffix(".") else { return false }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        return !labels.isEmpty && labels.allSatisfy(isValidHostLabel)
-    }
-
-    private static func isValidHostLabel(_ label: Substring) -> Bool {
-        guard !label.isEmpty, label.count <= 63,
-              let first = label.first, let last = label.last,
-              isAsciiAlphaNumeric(first), isAsciiAlphaNumeric(last) else
-        {
-            return false
+        if labels.allSatisfy({ $0.wholeMatch(of: #/^[0-9]+$/#) != nil }) {
+            return isValidIpv4(host[...])
         }
-        return label.allSatisfy { isAsciiAlphaNumeric($0) || $0 == "-" }
+        return !labels.isEmpty && labels.allSatisfy { $0.wholeMatch(of: #/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/#) != nil }
     }
+}
 
-    private static func isAsciiAlphaNumeric(_ ch: Character) -> Bool {
-        ch.isASCII && (ch.isLetter || ch.isNumber)
-    }
+/// Strictly validates and normalizes a MAC address (`AA:BB:CC:DD:EE:FF`,
+/// `AA-BB-CC-DD-EE-FF`, or 12 hex digits) to uppercase colon-separated form,
+/// rejecting garbage characters, mixed separators, all-zero, and broadcast (`FF:…:FF`).
+public func normalizeMacAddress(_ raw: String?) -> String? {
+    guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+    let pattern = #/^(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$|^(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}$|^[0-9A-Fa-f]{12}$/#
+    guard trimmed.wholeMatch(of: pattern) != nil else { return nil }
+    let hex = trimmed.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "").uppercased()
+    guard hex != "000000000000", hex != "FFFFFFFFFFFF" else { return nil }
+    return stride(from: 0, to: 12, by: 2).map { String(hex.dropFirst($0).prefix(2)) }.joined(separator: ":")
 }

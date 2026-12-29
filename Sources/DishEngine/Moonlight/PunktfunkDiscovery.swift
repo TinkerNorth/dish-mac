@@ -48,19 +48,3 @@ enum PunktfunkDiscovery {
         )
     }
 }
-
-/// Normalizes a MAC address (`AA:BB:CC:DD:EE:FF` or `aa-bb-...`) into uppercase colon-separated form.
-package func normalizeMacAddress(_ raw: String?) -> String? {
-    guard let raw else { return nil }
-    let hexOnly = raw.uppercased().filter(\.isHexDigit)
-    guard hexOnly.count == 12 else { return nil }
-    var pairs: [String] = []
-    pairs.reserveCapacity(6)
-    var index = hexOnly.startIndex
-    for _ in 0 ..< 6 {
-        let next = hexOnly.index(index, offsetBy: 2)
-        pairs.append(String(hexOnly[index ..< next]))
-        index = next
-    }
-    return pairs.joined(separator: ":")
-}

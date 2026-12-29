@@ -22,13 +22,10 @@ public enum MoonlightCertificate {
 
     /// The PEM a host expects in phase 1: 64 columns, the usual armour.
     public static func pem(fromDer der: Data) -> String {
-        let base64 = der.base64EncodedString()
-        let lines = stride(from: 0, to: base64.count, by: 64).map { start -> String in
-            let from = base64.index(base64.startIndex, offsetBy: start)
-            let upTo = base64.index(from, offsetBy: 64, limitedBy: base64.endIndex) ?? base64.endIndex
-            return String(base64[from ..< upTo])
-        }
-        return (["-----BEGIN CERTIFICATE-----"] + lines + ["-----END CERTIFICATE-----"]).joined(separator: "\n") + "\n"
+        let body = der.base64EncodedString(options: [.lineLength64Characters, .endLineWithLineFeed])
+        return body.isEmpty
+            ? "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n"
+            : "-----BEGIN CERTIFICATE-----\n\(body)\n-----END CERTIFICATE-----\n"
     }
 
     /// The signatureValue's bytes, the leading unused-bits byte dropped.

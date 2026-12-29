@@ -22,6 +22,18 @@ final class MoonlightHttpFramingTests: XCTestCase {
             String(bytes: MoonlightHttpFraming.requestHead(scheme), encoding: .utf8)?.contains("Host: pc\r\n") ?? false,
             "the scheme default rides bare"
         )
+        let ipv6 = MoonlightHttpRequest(host: "fd00::1", port: 47989, tls: false, pathAndQuery: "/")
+        XCTAssertTrue(
+            String(bytes: MoonlightHttpFraming.requestHead(ipv6), encoding: .utf8)?.contains("Host: [fd00::1]:47989\r\n") ?? false
+        )
+        let tlsDefault = MoonlightHttpRequest(host: "fd00::1", port: 443, tls: true, pathAndQuery: "/")
+        XCTAssertTrue(
+            String(bytes: MoonlightHttpFraming.requestHead(tlsDefault), encoding: .utf8)?.contains("Host: [fd00::1]\r\n") ?? false
+        )
+        let tlsPort80 = MoonlightHttpRequest(host: "pc", port: 80, tls: true, pathAndQuery: "/")
+        XCTAssertTrue(
+            String(bytes: MoonlightHttpFraming.requestHead(tlsPort80), encoding: .utf8)?.contains("Host: pc:80\r\n") ?? false
+        )
     }
 
     func testTheHeadParsesInEitherLineEndingWithLowercaseNames() throws {

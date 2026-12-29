@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishCore
 import Foundation
 
 /// Narrow injectable async HTTP transport seam unlocking `< 5 ms` direct unit tests
@@ -76,7 +77,9 @@ package final class SatelliteHTTPExecutor: Sendable {
         acceptLanguage: String? = nil,
         ifNoneMatch: String? = nil
     ) async -> SatelliteRawReply {
-        guard let url = URL(string: "https://\(ip):\(port)\(path)") else { return SatelliteRawReply() }
+        guard let url = CustomConnectionAddressParser.endpointURL(host: ip, port: port, path: path) else {
+            return SatelliteRawReply()
+        }
         var req = URLRequest(url: url)
         if let timeout {
             req.timeoutInterval = timeout

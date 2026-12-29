@@ -2,13 +2,12 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
-import Foundation
 
 /// The preferences Settings draws beyond the global switches (which the
 /// controller pages read too, as `ShellFacts.forwarding`): each store's
 /// state, mirrored so a page reads one published value.
 package struct PreferenceFacts: Equatable {
-    package var deviceName = Host.current().localizedName ?? "This Mac"
+    package var deviceName = HostMachine.computerName()
     package var theme = ThemeMode.system
     package var textSize = TextSizeMode.default
     package var lightbar = LightbarMode.followGame
@@ -22,7 +21,7 @@ package struct PreferenceFacts: Equatable {
     package var globalStreamSettings = StreamQuickSettings()
 
     package init(
-        deviceName: String = Host.current().localizedName ?? "This Mac",
+        deviceName: String = HostMachine.computerName(),
         theme: ThemeMode = .system,
         textSize: TextSizeMode = .default,
         showInMenuBar: Bool = true,

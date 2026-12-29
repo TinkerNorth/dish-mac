@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Darwin
 import DishCore
 import Foundation
+import Network
 
 // MARK: - Server / protocol DTOs (names match Android Models.kt)
 
@@ -96,23 +96,10 @@ package struct DiscoveredServer: Codable, Hashable, Identifiable, Sendable {
     /// on anything else — the UDP data plane dials IPv4 literals only
     /// (`inet_pton`), exactly like the discovery beacon's `ip`.
     package static func manual(from input: String) -> DiscoveredServer? {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
-        let host: String
-        var udpPort = 9876
-        switch parts.count {
-        case 1:
-            host = String(parts[0])
-        case 2:
-            guard let port = Int(parts[1]), (1 ... 65535).contains(port) else { return nil }
-            host = String(parts[0])
-            udpPort = port
-        default:
-            return nil
-        }
-        var addr = in_addr()
-        guard !host.isEmpty, host.withCString({ inet_pton(AF_INET, $0, &addr) }) == 1 else { return nil }
-        return DiscoveredServer(name: "", ip: host, udpPort: udpPort, source: .manual)
+        guard case let .success(parsed) = CustomConnectionAddressParser.parse(input),
+              !parsed.isIpv6,
+              IPv4Address(parsed.host) != nil else { return nil }
+        return DiscoveredServer(name: "", ip: parsed.host, udpPort: parsed.port ?? 9876, source: .manual)
     }
 }
 

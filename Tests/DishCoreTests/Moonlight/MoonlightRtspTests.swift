@@ -92,6 +92,8 @@ final class MoonlightRtspTests: XCTestCase {
             .parse("RTSP/1.0 200 OK\r\nX-SS-Ping-Payload: 9A615601970AEC19\r\nTransport: server_port=47998\r\n\r\n"))
         XCTAssertEqual(media.pingPayload(), "9A615601970AEC19")
         XCTAssertEqual(media.serverPort(), 47998)
+        let upper = try XCTUnwrap(MoonlightRtspResponse.parse("RTSP/1.0 200 OK\r\nTransport: unicast;SERVER_PORT=48001\r\n\r\n"))
+        XCTAssertEqual(upper.serverPort(), 48001)
         XCTAssertNil(try XCTUnwrap(MoonlightRtspResponse.parse("RTSP/1.0 200 OK\r\nTransport: unicast\r\n\r\n")).serverPort())
     }
 

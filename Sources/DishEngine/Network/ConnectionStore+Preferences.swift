@@ -175,23 +175,24 @@ extension ConnectionStore {
         return migrated
     }
 
-    private func migrateLegacyPcSettings(from data: Data) -> [String: StreamSettingsOverride] {
-        guard let rawDict = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else {
-            return (try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data)) ?? [:]
-        }
-        var out: [String: StreamSettingsOverride] = [:]
-        for (pcId, entry) in rawDict {
-            guard let entryData = try? JSONSerialization.data(withJSONObject: entry) else { continue }
-            if let legacy = try? JSONDecoder().decode(StreamQuickSettings.self, from: entryData) {
+    private struct LegacyPcSettingEntry: Decodable {
+        let override: StreamSettingsOverride?
+
+        init(from decoder: Decoder) throws {
+            if let legacy = try? StreamQuickSettings(from: decoder) {
                 let converted = StreamSettingsOverride.fromLegacy(legacy)
-                if !converted.isEmpty {
-                    out[pcId] = converted
-                }
-            } else if let sparse = try? JSONDecoder().decode(StreamSettingsOverride.self, from: entryData), !sparse.isEmpty {
-                out[pcId] = sparse
+                override = converted.isEmpty ? nil : converted
+            } else if let sparse = try? StreamSettingsOverride(from: decoder), !sparse.isEmpty {
+                override = sparse
+            } else {
+                override = nil
             }
         }
-        return out
+    }
+
+    private func migrateLegacyPcSettings(from data: Data) -> [String: StreamSettingsOverride] {
+        let decoded = (try? JSONDecoder().decode([String: LegacyPcSettingEntry].self, from: data)) ?? [:]
+        return decoded.compactMapValues(\.override)
     }
 
     private func readAppOverrideMap() -> [String: StreamSettingsOverride] {

@@ -48,13 +48,23 @@ enum MoonlightCertificateMint {
     }
 
     private static func validity(now: Date) -> Data {
+        Asn1.sequence(
+            asn1Time(now.addingTimeInterval(-3600)) + asn1Time(now.addingTimeInterval(validitySeconds))
+        )
+    }
+
+    /// RFC 5280 §4.1.2.5: `UTCTime` (`0x17`) through 2049, `GeneralizedTime` (`0x18`) from 2050 onward.
+    static func asn1Time(_ date: Date) -> Data {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let isGeneralized = calendar.component(.year, from: date) >= 2050
         let formatter = DateFormatter()
+        formatter.calendar = calendar
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
-        formatter.dateFormat = "yyMMddHHmmss'Z'"
-        let notBefore = formatter.string(from: now.addingTimeInterval(-3600))
-        let notAfter = formatter.string(from: now.addingTimeInterval(validitySeconds))
-        return Asn1.sequence(Asn1.utcTime(notBefore) + Asn1.utcTime(notAfter))
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = isGeneralized ? "yyyyMMddHHmmss'Z'" : "yyMMddHHmmss'Z'"
+        let text = formatter.string(from: date)
+        return isGeneralized ? Asn1.generalizedTime(text) : Asn1.utcTime(text)
     }
 }
 
@@ -93,6 +103,10 @@ enum Asn1 {
 
     static func utcTime(_ value: String) -> Data {
         tagged(0x17, Data(value.utf8))
+    }
+
+    static func generalizedTime(_ value: String) -> Data {
+        tagged(0x18, Data(value.utf8))
     }
 
     static func oid(_ body: [UInt8]) -> Data {

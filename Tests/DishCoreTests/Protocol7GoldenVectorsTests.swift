@@ -216,6 +216,24 @@ final class Protocol7GoldenVectorsTests: XCTestCase {
         }
     }
 
+    func testFallbackMonogramGoldenVectorsMatchCanonicalSpec() {
+        let vectors: [(title: String, expected: String)] = [
+            ("The Witcher 3", "W3"),
+            ("Half-Life 2", "H2"),
+            ("A Plague Tale", "PT"),
+            ("An Untitled Game", "UG"),
+            ("Cyberpunk", "CY"),
+            ("The Matrix", "MA"),
+            ("X", "X"),
+            ("The", "TH"),
+            ("   ", "?"),
+            ("Über", "ÜB")
+        ]
+        for vector in vectors {
+            XCTAssertEqual(AppFallbackPalette.monogram(for: vector.title), vector.expected, "Monogram mismatch for '\(vector.title)'")
+        }
+    }
+
     // MARK: - Live Satellite Protocol 8 Multi-Stream & Cast JSON DTO Contracts
 
     func testProtocol8LiveSatelliteMultiStreamStateJsonContract() throws {

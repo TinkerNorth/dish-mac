@@ -19,8 +19,7 @@ package enum AppArtValidation {
     /// Deterministic 16-hex host prefix so `AppArtworkCache.evictHost(connectionId:)`
     /// can locate and delete every cached image for a forgotten PC cleanly in O(N).
     package static func hostHexPrefix(connectionId: String) -> String {
-        let digest = SHA256.hash(data: Data("host:\(connectionId)".utf8))
-        return digest.prefix(8).map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+        hexEncodeLower(SHA256.hash(data: Data("host:\(connectionId)".utf8)).prefix(8))
     }
 
     /// Deterministic traversal-safe 64-hex filename stem for `(connectionId, appId, variant)`:
@@ -28,33 +27,25 @@ package enum AppArtValidation {
     package static func sha256DiskStem(connectionId: String, appId: String, variant: ScreenAppArtVariant) -> String {
         let hostPrefix = hostHexPrefix(connectionId: connectionId)
         let input = "\(connectionId)\u{0}\(appId)\u{0}\(variant.rawValue)"
-        let digest = SHA256.hash(data: Data(input.utf8))
-        let itemSuffix = digest.prefix(24).map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+        let itemSuffix = hexEncodeLower(SHA256.hash(data: Data(input.utf8)).prefix(24))
         return hostPrefix + itemSuffix
     }
 
-    /// Verifies PNG (`89 50 4E 47`), JPEG (`FF D8 FF`), or WebP (`RIFF....WEBP`) magic bytes.
+    private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+    private static let jpegPrefix: [UInt8] = [0xFF, 0xD8, 0xFF]
+    private static let riffPrefix: [UInt8] = [0x52, 0x49, 0x46, 0x46]
+    private static let webpMarker: [UInt8] = [0x57, 0x45, 0x42, 0x50]
+
+    /// Verifies full 8-byte PNG (`89 50 4E 47 0D 0A 1A 0A`), JPEG (`FF D8 FF`), or WebP (`RIFF....WEBP`) magic bytes.
     package static func hasRecognizedImageMagic(_ data: Data) -> Bool {
-        guard data.count >= 4 else { return false }
-        let b0 = data[data.startIndex]
-        let b1 = data[data.index(data.startIndex, offsetBy: 1)]
-        let b2 = data[data.index(data.startIndex, offsetBy: 2)]
-        let b3 = data[data.index(data.startIndex, offsetBy: 3)]
-        if b0 == 0x89, b1 == 0x50, b2 == 0x4E, b3 == 0x47 {
+        if data.count >= pngSignature.count, data.prefix(pngSignature.count).elementsEqual(pngSignature) {
             return true
         }
-        if b0 == 0xFF, b1 == 0xD8, b2 == 0xFF {
+        if data.count >= jpegPrefix.count, data.prefix(jpegPrefix.count).elementsEqual(jpegPrefix) {
             return true
         }
-        if data.count >= 12,
-           b0 == 0x52, b1 == 0x49, b2 == 0x46, b3 == 0x46,
-           data[data.index(data.startIndex, offsetBy: 8)] == 0x57,
-           data[data.index(data.startIndex, offsetBy: 9)] == 0x45,
-           data[data.index(data.startIndex, offsetBy: 10)] == 0x42,
-           data[data.index(data.startIndex, offsetBy: 11)] == 0x50
-        {
-            return true
-        }
-        return false
+        return data.count >= 12
+            && data.prefix(4).elementsEqual(riffPrefix)
+            && data.dropFirst(8).prefix(4).elementsEqual(webpMarker)
     }
 }

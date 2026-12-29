@@ -56,4 +56,26 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         let identity = try XCTUnwrap(MoonlightIdentityStore.loadOrCreate(keychain: keychain))
         XCTAssertNotNil(identity.secIdentity(), "the key was born in the keychain")
     }
+
+    func testAsn1TimeSwitchesFromUtcTimeToGeneralizedTimeAt2050() throws {
+        let utc2049 = try XCTUnwrap(ISO8601DateFormatter().date(from: "2049-12-31T23:59:59Z"))
+        let encoded2049 = MoonlightCertificateMint.asn1Time(utc2049)
+        XCTAssertEqual(encoded2049.first, 0x17, "years before 2050 must encode as UTCTime (0x17)")
+        XCTAssertEqual(String(bytes: encoded2049.dropFirst(2), encoding: .ascii), "491231235959Z")
+
+        let gen2050 = try XCTUnwrap(ISO8601DateFormatter().date(from: "2050-01-01T00:00:00Z"))
+        let encoded2050 = MoonlightCertificateMint.asn1Time(gen2050)
+        XCTAssertEqual(encoded2050.first, 0x18, "years >= 2050 must encode as GeneralizedTime (0x18)")
+        XCTAssertEqual(String(bytes: encoded2050.dropFirst(2), encoding: .ascii), "20500101000000Z")
+
+        let mintDate2030 = try XCTUnwrap(ISO8601DateFormatter().date(from: "2030-06-01T12:00:00Z"))
+        let attrs: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048
+        ]
+        let key = try XCTUnwrap(SecKeyCreateRandomKey(attrs as CFDictionary, nil))
+        let der = try XCTUnwrap(MoonlightCertificateMint.selfSigned(privateKey: key, now: mintDate2030))
+        XCTAssertNotNil(der.range(of: Data([0x18, 0x0F]) + Data("2050".utf8)), "notAfter in 2050 must use GeneralizedTime tag 0x18")
+        XCTAssertNotNil(SecCertificateCreateWithData(nil, der as CFData), "macOS Security must parse GeneralizedTime cert")
+    }
 }

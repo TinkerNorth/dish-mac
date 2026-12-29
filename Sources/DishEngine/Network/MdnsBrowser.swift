@@ -5,6 +5,7 @@
 // `_satellite._udp` service, with the ports and the stable machine id read
 // from the TXT record. The browse itself is `BonjourScan`.
 
+import DishCore
 import Foundation
 import Network
 
