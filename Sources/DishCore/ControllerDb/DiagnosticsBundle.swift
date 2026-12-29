@@ -381,23 +381,17 @@ private func bundleController(_ pad: BundlePadFacts) -> BundleFile.Controller {
 private func bundleCaptureFile(_ capture: BundleCapture) -> BundleFile.Capture {
     let descriptor = BundleFile.ReportDescriptor(
         interface: capture.interfaceNumber,
-        hex: contiguousHex(capture.reportDescriptor),
+        hex: hexEncodeLower(capture.reportDescriptor),
         source: BundleFile.ReportDescriptor.fromTheOperatingSystem
     )
     return BundleFile.Capture(
-        device: capture.device.map(contiguousHex),
-        configuration: capture.configuration.map { contiguousHex(Array($0.joined())) },
+        device: capture.device.map { hexEncodeLower($0) },
+        configuration: capture.configuration.map { hexEncodeLower($0.joined()) },
         strings: BundleFile.Strings(manufacturer: capture.manufacturer, product: capture.product),
         guided: capture.guided.map(BundleFile.Guided.init),
         hidReportDescriptors: capture.reportDescriptor.isEmpty ? [] : [descriptor],
-        restReports: capture.restReports.map { BundleFile.Report(atMs: $0.atMs, hex: contiguousHex($0.bytes)) }
+        restReports: capture.restReports.map { BundleFile.Report(atMs: $0.atMs, hex: hexEncodeLower($0.bytes)) }
     )
-}
-
-/// "05010905": lowercase pairs with no separator, as dish-android writes them.
-private func contiguousHex(_ bytes: [UInt8]) -> String {
-    let posix = Locale(identifier: "en_US_POSIX")
-    return bytes.map { String(format: "%02x", locale: posix, $0) }.joined()
 }
 
 private func bundleHardware(_ hardware: BundleHardwareFacts) -> BundleFile.Hardware {

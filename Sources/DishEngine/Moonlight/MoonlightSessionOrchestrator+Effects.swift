@@ -219,7 +219,7 @@ extension MoonlightSessionOrchestrator {
             localAudioPlayMode: false,
             virtualDisplay: screenCfg.virtualDisplay,
             scaleFactor: screenCfg.virtualDisplay ? screenCfg.scaleFactor : nil,
-            clientName: Host.current().localizedName,
+            clientName: HostMachine.computerName(),
             hdrMode: screenCfg.hdr10,
             resumeMode: mode
         )

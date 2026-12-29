@@ -24,7 +24,7 @@ package final class DevicePreferenceStore: StateSource<String> {
         let stored = defaults.string(forKey: Self.deviceNameKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let initial: String
         if stored.isEmpty {
-            let resolved = fallbackName ?? (Host.current().localizedName ?? "This Mac")
+            let resolved = fallbackName ?? HostMachine.computerName()
             cachedFallbackName = resolved
             initial = resolved
         } else {
@@ -37,7 +37,7 @@ package final class DevicePreferenceStore: StateSource<String> {
         if let cachedFallbackName {
             return cachedFallbackName
         }
-        let resolved = Host.current().localizedName ?? "This Mac"
+        let resolved = HostMachine.computerName()
         cachedFallbackName = resolved
         return resolved
     }

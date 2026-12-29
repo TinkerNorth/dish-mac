@@ -223,4 +223,21 @@ final class MoonlightManagerPairingTests: MoonlightManagerTestCase {
         XCTAssertNil(gateway.provenPins[hostId])
         XCTAssertEqual(seen.count, 1, "only the initial PIN prompt was emitted before cancellation")
     }
+
+    func testPinGeneratorRejectsBiasedUpperRangeAndAsciiFromHexRejectsSigns() {
+        var draws = [Data([0xFF, 0xFF]), Data([0xEA, 0x60]), Data([0x12, 0x34])]
+        let pin = MoonlightPairingCoordinator.generatePin { _ in
+            draws.isEmpty ? Data([0x00, 0x00]) : draws.removeFirst()
+        }
+        XCTAssertEqual(pin, "4660", "values >= 60_000 (0xEA60, 0xFFFF) must be rejected to avoid modulo bias")
+        var attempts = 0
+        let bounded = MoonlightPairingCoordinator.generatePin { _ in
+            attempts += 1
+            return Data([0xFF, 0xFF])
+        }
+        XCTAssertEqual(bounded, "5535")
+        XCTAssertLessThanOrEqual(attempts, 64, "constant 0xFF test stubs must never infinite-loop")
+        XCTAssertEqual(MoonlightPairingCoordinator.asciiFromHex("4142"), "AB")
+        XCTAssertNil(MoonlightPairingCoordinator.asciiFromHex("+1"), "leading sign must be rejected")
+    }
 }

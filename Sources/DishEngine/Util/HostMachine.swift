@@ -8,6 +8,7 @@
 
 import Darwin
 import Foundation
+import SystemConfiguration
 
 package struct HostMachine: Equatable {
     package let model: String
@@ -39,6 +40,14 @@ package struct HostMachine: Equatable {
     package var osName: String {
         let patch = osPatch == 0 ? "" : ".\(osPatch)"
         return "macOS \(osMajor).\(osMinor)\(patch)"
+    }
+
+    /// Instant local `configd` computer name without synchronous DNS/mDNS lookups
+    /// that stall `@MainActor` under `Host.current().localizedName`.
+    package static func computerName(fallback: String = "This Mac") -> String {
+        let name = (SCDynamicStoreCopyComputerName(nil, nil) as String?)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.flatMap { $0.isEmpty ? nil : $0 } ?? fallback
     }
 }
 

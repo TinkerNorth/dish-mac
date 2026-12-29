@@ -91,24 +91,27 @@ final class MoonlightHttpTransport: Sendable {
     private let queue = DispatchQueue(label: "dish.moonlight.http", qos: .userInitiated)
 
     func get(_ request: MoonlightHttpRequest, tls: MoonlightTls?, timeout: TimeInterval) async -> MoonlightHttpReply {
-        await withCheckedContinuation { continuation in
-            let exchange = MoonlightHttpExchange(request: request, tls: tls, timeout: timeout, queue: queue) { reply in
-                continuation.resume(returning: reply)
+        let exchange = MoonlightHttpExchange(request: request, tls: tls, timeout: timeout, queue: queue)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                exchange.start { continuation.resume(returning: $0) }
             }
-            exchange.start()
+        } onCancel: {
+            exchange.cancel()
         }
     }
 }
 
 /// One request over one connection, finished exactly once: by the reply, the
-/// close, the deadline or a failure.
+/// close, the deadline, cancellation or a failure.
 private final class MoonlightHttpExchange: @unchecked Sendable {
     private let request: MoonlightHttpRequest
     private let timeout: TimeInterval
     private let queue: DispatchQueue
     private let connection: NWConnection
-    private let finish: (MoonlightHttpReply) -> Void
     private let lock = NSLock()
+    private var finish: (@Sendable (MoonlightHttpReply) -> Void)?
+    private var deadlineTimer: (any DispatchSourceTimer)?
     private var finished = false
     private var buffer = Data()
     private var head: MoonlightHttpFraming.Head?
@@ -117,13 +120,11 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
         request: MoonlightHttpRequest,
         tls: MoonlightTls?,
         timeout: TimeInterval,
-        queue: DispatchQueue,
-        finish: @escaping (MoonlightHttpReply) -> Void
+        queue: DispatchQueue
     ) {
         self.request = request
         self.timeout = timeout
         self.queue = queue
-        self.finish = finish
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = Int(timeout.rounded(.up))
         let parameters = tls.map { NWParameters(tls: Self.tlsOptions($0, queue: queue), tcp: tcp) } ?? NWParameters(tls: nil, tcp: tcp)
@@ -134,12 +135,30 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
         )
     }
 
-    /// The deadline closure holds the exchange: nothing else does once `get`
-    /// has handed it off, and it has to live until the reply or the timeout.
-    func start() {
+    deinit {
+        deadlineTimer?.cancel()
+    }
+
+    func start(_ finish: @escaping @Sendable (MoonlightHttpReply) -> Void) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            finish(.unreachable)
+            return
+        }
+        self.finish = finish
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + timeout)
+        timer.setEventHandler { [weak self] in self?.complete(.unreachable) }
+        deadlineTimer = timer
+        timer.resume()
+        lock.unlock()
         connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
         connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + timeout) { self.complete(.unreachable) }
+    }
+
+    func cancel() {
+        complete(.unreachable)
     }
 
     /// No resumption, the client identity when there is one, and the leaf
@@ -237,10 +256,13 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
         lock.lock()
         let first = !finished
         finished = true
+        let (callback, timer) = (finish, deadlineTimer)
+        (finish, deadlineTimer) = (nil, nil)
         lock.unlock()
         guard first else { return }
+        timer?.cancel()
         connection.stateUpdateHandler = nil
         connection.cancel()
-        finish(reply)
+        callback?(reply)
     }
 }

@@ -100,45 +100,59 @@ extension BonjourScan {
         completion: @escaping @Sendable (_ ip: String?, _ refused: Bool) -> Void
     ) {
         let conn = NWConnection(to: endpoint, using: resolveParameters())
-        register(conn)
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        let timer = DispatchSource.makeTimerSource(queue: queue)
         let reported = AtomicBool(false)
         let reportOnce: @Sendable (String?, Bool) -> Void = { ip, refused in
             guard !reported.getAndSet(true) else { return }
+            timer.setEventHandler(handler: nil)
+            timer.cancel()
+            conn.stateUpdateHandler = nil
+            conn.pathUpdateHandler = nil
             conn.cancel()
             completion(ip, refused)
         }
+        timer.schedule(deadline: .now() + .milliseconds(resolveTimeoutMs))
+        timer.setEventHandler { reportOnce(nil, false) }
+        timer.resume()
+        register(conn)
         conn.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                reportOnce(ipv4(from: conn.currentPath?.remoteEndpoint), false)
-            case let .waiting(error):
-                let path = conn.currentPath
-                let errDesc = String(describing: error)
-                let pathDesc = String(describing: path)
-                log.warning("mDNS resolve waiting: \(errDesc, privacy: .public); path \(pathDesc, privacy: .public)")
-                if LocalNetworkProbe.isLocalNetworkDenial(path) {
-                    log.warning("mDNS resolve refused: macOS denies this app the local network")
-                    reportOnce(nil, true)
-                }
-            case let .failed(error):
-                log.warning("mDNS resolve failed: \(String(describing: error), privacy: .public)")
-                reportOnce(nil, false)
-            case .cancelled:
-                reportOnce(nil, false)
-            case .setup, .preparing:
-                break
-            @unknown default:
-                break
-            }
+            handleResolveState(state, connection: conn, reportOnce: reportOnce)
         }
         conn.pathUpdateHandler = { path in
             guard LocalNetworkProbe.isLocalNetworkDenial(path) else { return }
             log.warning("mDNS resolve refused: macOS denies this app the local network")
             reportOnce(nil, true)
         }
-        conn.start(queue: .global(qos: .userInitiated))
-        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(resolveTimeoutMs)) {
+        conn.start(queue: queue)
+    }
+
+    private static func handleResolveState(
+        _ state: NWConnection.State,
+        connection: NWConnection,
+        reportOnce: @Sendable (String?, Bool) -> Void
+    ) {
+        switch state {
+        case .ready:
+            reportOnce(ipv4(from: connection.currentPath?.remoteEndpoint), false)
+        case let .waiting(error):
+            let path = connection.currentPath
+            let errDesc = String(describing: error)
+            let pathDesc = String(describing: path)
+            log.warning("mDNS resolve waiting: \(errDesc, privacy: .public); path \(pathDesc, privacy: .public)")
+            if LocalNetworkProbe.isLocalNetworkDenial(path) {
+                log.warning("mDNS resolve refused: macOS denies this app the local network")
+                reportOnce(nil, true)
+            }
+        case let .failed(error):
+            log.warning("mDNS resolve failed: \(String(describing: error), privacy: .public)")
             reportOnce(nil, false)
+        case .cancelled:
+            reportOnce(nil, false)
+        case .setup, .preparing:
+            break
+        @unknown default:
+            break
         }
     }
 
@@ -258,63 +272,21 @@ extension BonjourScan {
             lock.unlock()
         }
 
-        /// A throwaway `NWConnection` purely to resolve the service endpoint to
-        /// an address, reported exactly once: the state handler, a refusal on
-        /// its path, or the hard deadline, whichever fires first.
         private func resolveEndpoint(_ endpoint: NWEndpoint, completion: @escaping @Sendable (String?) -> Void) {
-            let conn = NWConnection(to: endpoint, using: BonjourScan.resolveParameters())
-            lock.lock()
-            connections.append(conn)
-            lock.unlock()
-            let reported = AtomicBool(false)
-            let reportOnce: @Sendable (String?) -> Void = { ip in
-                guard !reported.getAndSet(true) else { return }
-                conn.cancel()
-                completion(ip)
-            }
-            conn.stateUpdateHandler = { [weak self] state in
-                switch state {
-                case .ready:
-                    reportOnce(BonjourScan.ipv4(from: conn.currentPath?.remoteEndpoint))
-                case let .waiting(error):
-                    self?.resolveWaiting(conn, error: error, reportOnce: reportOnce)
-                case let .failed(error):
-                    BonjourScan.log.warning("mDNS resolve failed: \(String(describing: error), privacy: .public)")
-                    reportOnce(nil)
-                case .cancelled:
-                    reportOnce(nil)
-                case .setup, .preparing:
-                    break
-                @unknown default:
-                    break
+            BonjourScan.resolveServiceEndpoint(
+                endpoint,
+                register: { conn in
+                    lock.lock()
+                    connections.append(conn)
+                    lock.unlock()
+                },
+                completion: { [weak self] ip, refused in
+                    if refused {
+                        self?.noteLocalNetworkDenial()
+                    }
+                    completion(ip)
                 }
-            }
-            conn.pathUpdateHandler = { [weak self] path in
-                guard LocalNetworkProbe.isLocalNetworkDenial(path) else { return }
-                self?.resolveRefused(reportOnce: reportOnce)
-            }
-            conn.start(queue: .global(qos: .userInitiated))
-            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(BonjourScan.resolveTimeoutMs)) {
-                reportOnce(nil)
-            }
-        }
-
-        /// A wait on policy is a refusal, reported at once; any other wait (a
-        /// slow host) is left to the hard deadline.
-        private func resolveWaiting(_ conn: NWConnection, error: NWError, reportOnce: (String?) -> Void) {
-            let path = conn.currentPath
-            BonjourScan.log.warning(
-                "mDNS resolve waiting: \(String(describing: error), privacy: .public); path \(String(describing: path), privacy: .public)"
             )
-            if LocalNetworkProbe.isLocalNetworkDenial(path) {
-                resolveRefused(reportOnce: reportOnce)
-            }
-        }
-
-        private func resolveRefused(reportOnce: (String?) -> Void) {
-            BonjourScan.log.warning("mDNS resolve refused: macOS denies this app the local network")
-            noteLocalNetworkDenial()
-            reportOnce(nil)
         }
 
         func setTimeoutWork(_ work: DispatchWorkItem) {

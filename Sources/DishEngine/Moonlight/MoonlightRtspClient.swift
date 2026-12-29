@@ -26,6 +26,8 @@ struct MoonlightStreamPorts: Equatable {
 
 final class MoonlightRtspClient: @unchecked Sendable {
     static let timeout: TimeInterval = 5
+    /// Hard 64 KiB cap on any single RTSP response (headers + SDP) so a rogue host cannot OOM the client.
+    static let maxResponseBytes = 64 * 1024
 
     private let address: String
     private let port: UInt16
@@ -41,7 +43,8 @@ final class MoonlightRtspClient: @unchecked Sendable {
     }
 
     var target: String {
-        "rtsp://\(address):\(port)"
+        let host = address.contains(":") && !address.hasPrefix("[") ? "[\(address)]" : address
+        return "rtsp://\(host):\(port)"
     }
 
     /// The whole handshake in the steps' order; nil at the first step the host
@@ -106,17 +109,19 @@ final class MoonlightRtspClient: @unchecked Sendable {
     /// One request over one connection: connect, write, read until the host
     /// hangs up or Content-length is satisfied, parse.
     private func exchange(_ request: MoonlightRtspRequest) async -> MoonlightRtspResponse? {
-        await withCheckedContinuation { continuation in
-            let exchange = MoonlightRtspExchange(
-                host: address,
-                port: port,
-                text: request.encode(),
-                timeout: Self.timeout,
-                queue: queue
-            ) { response in
-                continuation.resume(returning: response)
+        let exchange = MoonlightRtspExchange(
+            host: address,
+            port: port,
+            text: request.encode(),
+            timeout: Self.timeout,
+            queue: queue
+        )
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                exchange.start { continuation.resume(returning: $0) }
             }
-            exchange.start()
+        } onCancel: {
+            exchange.cancel()
         }
     }
 }
@@ -127,8 +132,9 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
     private let timeout: TimeInterval
     private let queue: DispatchQueue
     private let connection: NWConnection
-    private let finish: (MoonlightRtspResponse?) -> Void
     private let lock = NSLock()
+    private var finish: (@Sendable (MoonlightRtspResponse?) -> Void)?
+    private var deadlineTimer: (any DispatchSourceTimer)?
     private var finished = false
     private var buffer = Data()
 
@@ -137,13 +143,11 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
         port: UInt16,
         text: String,
         timeout: TimeInterval,
-        queue: DispatchQueue,
-        finish: @escaping (MoonlightRtspResponse?) -> Void
+        queue: DispatchQueue
     ) {
         self.text = text
         self.timeout = timeout
         self.queue = queue
-        self.finish = finish
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = Int(timeout.rounded(.up))
         connection = NWConnection(
@@ -153,11 +157,30 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
         )
     }
 
-    /// The deadline closure holds the exchange until the reply or the timeout.
-    func start() {
+    deinit {
+        deadlineTimer?.cancel()
+    }
+
+    func start(_ finish: @escaping @Sendable (MoonlightRtspResponse?) -> Void) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            finish(nil)
+            return
+        }
+        self.finish = finish
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + timeout)
+        timer.setEventHandler { [weak self] in self?.complete(nil) }
+        deadlineTimer = timer
+        timer.resume()
+        lock.unlock()
         connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
         connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + timeout) { self.complete(nil) }
+    }
+
+    func cancel() {
+        complete(nil)
     }
 
     private func stateChanged(_ state: NWConnection.State) {
@@ -185,6 +208,10 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             if let data {
+                if buffer.count + data.count > MoonlightRtspClient.maxResponseBytes {
+                    complete(nil)
+                    return
+                }
                 buffer.append(data)
             }
             if error != nil {
@@ -209,6 +236,9 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
         guard let text = String(bytes: buffer, encoding: .utf8), let response = MoonlightRtspResponse.parse(text),
               buffer.range(of: Data("\r\n\r\n".utf8)) != nil || buffer.range(of: Data("\n\n".utf8)) != nil else { return nil }
         if let length = response.contentLength() {
+            if length > MoonlightRtspClient.maxResponseBytes {
+                return nil
+            }
             return response.payload.utf8.count >= length || closed ? response : nil
         }
         return closed ? response : nil
@@ -218,10 +248,13 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
         lock.lock()
         let first = !finished
         finished = true
+        let (callback, timer) = (finish, deadlineTimer)
+        (finish, deadlineTimer) = (nil, nil)
         lock.unlock()
         guard first else { return }
+        timer?.cancel()
         connection.stateUpdateHandler = nil
         connection.cancel()
-        finish(response)
+        callback?(response)
     }
 }

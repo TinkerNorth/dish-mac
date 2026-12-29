@@ -34,7 +34,7 @@ package final class WifiConnectionManager {
     let store: ConnectionStore
     let pinMismatches = PinMismatchLog()
     lazy var deviceId = store.getOrCreateDeviceId()
-    var deviceName = Host.current().localizedName ?? "This Mac"
+    var deviceName = HostMachine.computerName()
     lazy var pairing = PairingClient(pinVerifier: makePinVerifier())
     lazy var http = HTTPClient(pinVerifier: makePinVerifier())
 

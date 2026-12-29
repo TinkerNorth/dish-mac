@@ -33,9 +33,13 @@ enum LocalNetworkProbe {
     /// not refused: only a refusal the path names is one.
     static func isDenied(gateway: String? = defaultGateway(), timeoutMs: Int = defaultTimeoutMs) async -> Bool {
         guard let gateway, let port = NWEndpoint.Port(rawValue: probePort) else { return false }
-        return await withCheckedContinuation { continuation in
-            let probe = Probe(continuation: continuation, gateway: gateway, port: port)
-            probe.start(timeoutMs: timeoutMs)
+        let probe = Probe(gateway: gateway, port: port)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                probe.start(timeoutMs: timeoutMs) { continuation.resume(returning: $0) }
+            }
+        } onCancel: {
+            probe.cancel()
         }
     }
 
@@ -59,27 +63,44 @@ enum LocalNetworkProbe {
     private final class Probe: @unchecked Sendable {
         private let lock = NSLock()
         private var settled = false
-        private let continuation: CheckedContinuation<Bool, Never>
+        private var finish: (@Sendable (Bool) -> Void)?
+        private var deadlineTimer: (any DispatchSourceTimer)?
         private let connection: NWConnection
 
-        init(continuation: CheckedContinuation<Bool, Never>, gateway: String, port: NWEndpoint.Port) {
-            self.continuation = continuation
+        init(gateway: String, port: NWEndpoint.Port) {
             connection = NWConnection(host: NWEndpoint.Host(gateway), port: port, using: .udp)
         }
 
-        /// The handlers and the deadline hold the probe until it settles;
-        /// settling releases them.
-        func start(timeoutMs: Int) {
-            connection.stateUpdateHandler = { state in self.handle(state) }
-            connection.pathUpdateHandler = { path in
+        deinit {
+            deadlineTimer?.cancel()
+        }
+
+        func start(timeoutMs: Int, finish: @escaping @Sendable (Bool) -> Void) {
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            lock.lock()
+            if settled {
+                lock.unlock()
+                finish(false)
+                return
+            }
+            self.finish = finish
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + .milliseconds(timeoutMs))
+            timer.setEventHandler { [weak self] in self?.settle(denied: false) }
+            deadlineTimer = timer
+            timer.resume()
+            lock.unlock()
+            connection.stateUpdateHandler = { [weak self] state in self?.handle(state) }
+            connection.pathUpdateHandler = { [weak self] path in
                 if LocalNetworkProbe.isLocalNetworkDenial(path) {
-                    self.settle(denied: true)
+                    self?.settle(denied: true)
                 }
             }
-            connection.start(queue: .global(qos: .userInitiated))
-            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(timeoutMs)) {
-                self.settle(denied: false)
-            }
+            connection.start(queue: queue)
+        }
+
+        func cancel() {
+            settle(denied: false)
         }
 
         private func handle(_ state: NWConnection.State) {
@@ -106,15 +127,18 @@ enum LocalNetworkProbe {
             lock.lock()
             let first = !settled
             settled = true
+            let (callback, timer) = (finish, deadlineTimer)
+            (finish, deadlineTimer) = (nil, nil)
             lock.unlock()
             guard first else { return }
+            timer?.cancel()
             if denied {
                 LocalNetworkProbe.log.warning("local network probe refused: macOS denies this app the local network")
             }
             connection.stateUpdateHandler = nil
             connection.pathUpdateHandler = nil
             connection.cancel()
-            continuation.resume(returning: denied)
+            callback?(denied)
         }
     }
 }

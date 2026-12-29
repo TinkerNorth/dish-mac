@@ -19,8 +19,7 @@ package enum AppArtValidation {
     /// Deterministic 16-hex host prefix so `AppArtworkCache.evictHost(connectionId:)`
     /// can locate and delete every cached image for a forgotten PC cleanly in O(N).
     package static func hostHexPrefix(connectionId: String) -> String {
-        let digest = SHA256.hash(data: Data("host:\(connectionId)".utf8))
-        return digest.prefix(8).map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+        hexEncodeLower(SHA256.hash(data: Data("host:\(connectionId)".utf8)).prefix(8))
     }
 
     /// Deterministic traversal-safe 64-hex filename stem for `(connectionId, appId, variant)`:
@@ -28,8 +27,7 @@ package enum AppArtValidation {
     package static func sha256DiskStem(connectionId: String, appId: String, variant: ScreenAppArtVariant) -> String {
         let hostPrefix = hostHexPrefix(connectionId: connectionId)
         let input = "\(connectionId)\u{0}\(appId)\u{0}\(variant.rawValue)"
-        let digest = SHA256.hash(data: Data(input.utf8))
-        let itemSuffix = digest.prefix(24).map { String(format: "%02x", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined()
+        let itemSuffix = hexEncodeLower(SHA256.hash(data: Data(input.utf8)).prefix(24))
         return hostPrefix + itemSuffix
     }
 

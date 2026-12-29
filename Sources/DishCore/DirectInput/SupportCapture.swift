@@ -254,8 +254,7 @@ private func finishedStep(_ state: SupportCaptureState, reports: [[UInt8]]?) -> 
 
 /// Lowercase hex pairs, space-separated.
 public func hexBytes(_ bytes: [UInt8]) -> String {
-    let posix = Locale(identifier: "en_US_POSIX")
-    return bytes.map { String(format: "%02x", locale: posix, $0) }.joined(separator: " ")
+    bytes.map { hexEncodeLower(CollectionOfOne($0)) }.joined(separator: " ")
 }
 
 public enum SupportReportLayout {

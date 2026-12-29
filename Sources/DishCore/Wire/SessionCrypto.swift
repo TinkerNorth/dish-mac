@@ -234,7 +234,7 @@ public enum SessionCrypto {
     }
 }
 
-// MARK: - Module-internal hex (the app target keeps its own Util/Hex)
+// MARK: - Hex encoding and decoding
 
 /// Lowercase hex encoding of raw bytes.
 public func hexEncodeLower(_ bytes: some Sequence<UInt8>) -> String {
@@ -250,7 +250,7 @@ public func hexEncodeLower(_ bytes: some Sequence<UInt8>) -> String {
 /// Decode a lower- or upper-case hex string; nil on odd length or non-hex
 /// characters. Per-nibble parse — `UInt8(_, radix:)` accepts a leading
 /// sign/whitespace, which would break the "False on malformed hex" contract.
-func hexDecode(_ hex: String) -> Data? {
+public func hexDecode(_ hex: String) -> Data? {
     guard hex.count % 2 == 0 else { return nil }
     var out = Data(capacity: hex.count / 2)
     var high: UInt8?
