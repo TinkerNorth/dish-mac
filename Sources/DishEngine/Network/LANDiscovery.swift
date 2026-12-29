@@ -9,14 +9,8 @@ import Foundation
 /// `satellite_jni.cpp :: discoverServers`.
 enum LANDiscovery {
 
-    private struct BeaconEnvelope: Decodable {
+    private struct ServiceTag: Decodable {
         let service: String?
-        let name: String?
-        let udpPort: Int?
-        let pairPort: Int?
-        let httpPort: Int?
-        let machineId: String?
-        let macAddress: String?
     }
 
     static let defaultPort = 9879
@@ -115,24 +109,19 @@ enum LANDiscovery {
     }
 
     /// The beacon JSON can contain extra fields (server version, etc.) so we
-    /// decode leniently via `BeaconEnvelope`, verify `service == "satellite"`,
-    /// and overlay the IP we observed.
+    /// verify `service == "satellite"`, decode via `DiscoveredServer`, and
+    /// overlay the IP we observed.
     static func parseBeacon(json: String, ip: String) -> DiscoveredServer? {
         parseBeacon(data: Data(json.utf8), ip: ip)
     }
 
     static func parseBeacon(data: Data, ip: String) -> DiscoveredServer? {
-        guard let beacon = try? JSONDecoder().decode(BeaconEnvelope.self, from: data),
-              beacon.service == "satellite",
-              let name = beacon.name, !name.isEmpty else { return nil }
-        return DiscoveredServer(
-            name: name,
-            ip: ip,
-            udpPort: beacon.udpPort ?? 9876,
-            pairPort: beacon.pairPort ?? 9443,
-            httpPort: beacon.httpPort ?? 9443,
-            machineId: beacon.machineId ?? "",
-            macAddress: beacon.macAddress
-        )
+        let decoder = JSONDecoder()
+        guard let tag = try? decoder.decode(ServiceTag.self, from: data),
+              tag.service == "satellite",
+              var server = try? decoder.decode(DiscoveredServer.self, from: data),
+              !server.name.isEmpty else { return nil }
+        server.ip = ip
+        return server
     }
 }

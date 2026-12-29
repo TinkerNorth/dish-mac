@@ -43,8 +43,7 @@ final class MoonlightRtspClient: @unchecked Sendable {
     }
 
     var target: String {
-        let host = address.contains(":") && !address.hasPrefix("[") ? "[\(address)]" : address
-        return "rtsp://\(host):\(port)"
+        "rtsp://\(CustomConnectionAddressParser.uriHost(address)):\(port)"
     }
 
     /// The whole handshake in the steps' order; nil at the first step the host
@@ -169,11 +168,7 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
             return
         }
         self.finish = finish
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + timeout)
-        timer.setEventHandler { [weak self] in self?.complete(nil) }
-        deadlineTimer = timer
-        timer.resume()
+        deadlineTimer = makeOneShotTimer(deadline: .now() + timeout, on: queue) { [weak self] in self?.complete(nil) }
         lock.unlock()
         connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
         connection.start(queue: queue)

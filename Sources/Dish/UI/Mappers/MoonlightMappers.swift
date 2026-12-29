@@ -106,11 +106,7 @@ func pinCard(on hostId: String, _ prompt: MoonlightPinPrompt?, words: L10n = .ap
     } else {
         words.typePinInto(prompt.pin, host)
     }
-    var webComps = URLComponents()
-    webComps.scheme = "https"
-    webComps.host = prompt.host.address
-    webComps.port = 47990
-    let webUrl = prompt.host.address.isEmpty ? nil : webComps.url
+    let webUrl = CustomConnectionAddressParser.endpointURL(host: prompt.host.address, port: 47990)
     return MoonlightPinCardState(
         title: words.pairWith(host),
         cells: prompt.pin.map(String.init),

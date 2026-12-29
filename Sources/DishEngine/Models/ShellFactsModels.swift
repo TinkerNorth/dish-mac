@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
-import Foundation
 
 /// The preferences Settings draws beyond the global switches (which the
 /// controller pages read too, as `ShellFacts.forwarding`): each store's

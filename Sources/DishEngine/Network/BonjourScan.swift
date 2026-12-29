@@ -138,9 +138,9 @@ extension BonjourScan {
             reportOnce(ipv4(from: connection.currentPath?.remoteEndpoint), false)
         case let .waiting(error):
             let path = connection.currentPath
-            let errDesc = String(describing: error)
-            let pathDesc = String(describing: path)
-            log.warning("mDNS resolve waiting: \(errDesc, privacy: .public); path \(pathDesc, privacy: .public)")
+            log.warning(
+                "mDNS resolve waiting: \(String(describing: error), privacy: .public); path \(String(describing: path), privacy: .public)"
+            )
             if LocalNetworkProbe.isLocalNetworkDenial(path) {
                 log.warning("mDNS resolve refused: macOS denies this app the local network")
                 reportOnce(nil, true)

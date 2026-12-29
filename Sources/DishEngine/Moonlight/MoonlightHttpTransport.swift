@@ -147,11 +147,7 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
             return
         }
         self.finish = finish
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + timeout)
-        timer.setEventHandler { [weak self] in self?.complete(.unreachable) }
-        deadlineTimer = timer
-        timer.resume()
+        deadlineTimer = makeOneShotTimer(deadline: .now() + timeout, on: queue) { [weak self] in self?.complete(.unreachable) }
         lock.unlock()
         connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
         connection.start(queue: queue)

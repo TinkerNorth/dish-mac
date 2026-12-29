@@ -233,17 +233,18 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
     private static func encodeRows(_ rows: [some Encodable]) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(rows), let text = String(data: data, encoding: .utf8) else { return "[]" }
-        return text
+        return (try? encoder.encode(rows)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
     private static func read(_ defaults: UserDefaults) -> [String: SlotPreferences] {
         var all: [String: SlotPreferences] = [:]
-        for (slotId, enabled) in parse(defaults.string(forKey: motionKey)) {
-            all[slotId, default: SlotPreferences()].motion = enabled
-        }
-        for (slotId, enabled) in parse(defaults.string(forKey: rumbleKey)) {
-            all[slotId, default: SlotPreferences()].rumble = enabled
+        let toggles: [(String, WritableKeyPath<SlotPreferences, Bool>)] = [
+            (motionKey, \.motion), (rumbleKey, \.rumble), (micKey, \.mic), (speakerKey, \.speaker), (lightbarKey, \.lightbar)
+        ]
+        for (key, path) in toggles {
+            for (slotId, enabled) in parse(defaults.string(forKey: key)) {
+                all[slotId, default: SlotPreferences()][keyPath: path] = enabled
+            }
         }
         for (slotId, enabled) in parse(defaults.string(forKey: touchpadKey)) {
             all[slotId, default: SlotPreferences()].touchpad = enabled ? .pad : .off
@@ -251,15 +252,6 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
         for (slotId, mode) in parseModes(defaults.string(forKey: touchpadModeKey)) {
             all[slotId, default: SlotPreferences()].touchpad = mode
             all[slotId, default: SlotPreferences()].touchpadStored = true
-        }
-        for (slotId, enabled) in parse(defaults.string(forKey: micKey)) {
-            all[slotId, default: SlotPreferences()].mic = enabled
-        }
-        for (slotId, enabled) in parse(defaults.string(forKey: speakerKey)) {
-            all[slotId, default: SlotPreferences()].speaker = enabled
-        }
-        for (slotId, enabled) in parse(defaults.string(forKey: lightbarKey)) {
-            all[slotId, default: SlotPreferences()].lightbar = enabled
         }
         return all
     }

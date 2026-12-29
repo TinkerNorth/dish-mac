@@ -84,11 +84,9 @@ enum LocalNetworkProbe {
                 return
             }
             self.finish = finish
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + .milliseconds(timeoutMs))
-            timer.setEventHandler { [weak self] in self?.settle(denied: false) }
-            deadlineTimer = timer
-            timer.resume()
+            deadlineTimer = makeOneShotTimer(deadline: .now() + .milliseconds(timeoutMs), on: queue) { [weak self] in
+                self?.settle(denied: false)
+            }
             lock.unlock()
             connection.stateUpdateHandler = { [weak self] state in self?.handle(state) }
             connection.pathUpdateHandler = { [weak self] path in
@@ -141,4 +139,16 @@ enum LocalNetworkProbe {
             callback?(denied)
         }
     }
+}
+
+func makeOneShotTimer(
+    deadline: DispatchTime,
+    on queue: DispatchQueue,
+    handler: @escaping @Sendable () -> Void
+) -> any DispatchSourceTimer {
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: deadline)
+    timer.setEventHandler(handler: handler)
+    timer.resume()
+    return timer
 }

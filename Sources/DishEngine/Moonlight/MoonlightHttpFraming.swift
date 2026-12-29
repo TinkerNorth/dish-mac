@@ -45,7 +45,7 @@ enum MoonlightHttpFraming {
     /// `GET`, the host with its port when it is not the scheme default, and
     /// `Connection: close` so the host drops its half once it has answered.
     static func requestHead(_ request: MoonlightHttpRequest) -> Data {
-        let host = request.host.contains(":") && !request.host.hasPrefix("[") ? "[\(request.host)]" : request.host
+        let host = CustomConnectionAddressParser.uriHost(request.host)
         let defaultPort: UInt16 = request.tls ? 443 : 80
         let authority = request.port == defaultPort ? host : "\(host):\(request.port)"
         let lines = [

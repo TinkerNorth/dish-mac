@@ -36,14 +36,9 @@ func licensesPageState(notice: String?, appVersion: String, words: L10n = .app) 
 /// The notice's Markdown as blocks: headings, paragraphs, fenced licence
 /// texts, table rows and rules. Inline links and emphasis stay live.
 func licenseBlocks(_ markdown: String) -> [LicenseBlock] {
-    var blocks: [LicenseBlock] = []
-    for (index, section) in splitOnThematicBreaks(markdown).enumerated() {
-        if index > 0 {
-            blocks.append(.rule)
-        }
-        blocks.append(contentsOf: parseMarkdownSection(section))
+    splitOnThematicBreaks(markdown).enumerated().flatMap { index, section -> [LicenseBlock] in
+        (index > 0 ? [.rule] : []) + parseMarkdownSection(section)
     }
-    return blocks
 }
 
 /// Splits on standalone thematic-break lines (`---`, `***`, `___`) outside fenced
@@ -62,8 +57,8 @@ private func splitOnThematicBreaks(_ markdown: String) -> [String] {
             if trimmed.hasPrefix(active) {
                 fence = nil
             }
-        } else if let opened = fenceMarker(trimmed) {
-            fence = opened
+        } else if ["```", "~~~"].contains(where: { trimmed.hasPrefix($0) }) {
+            fence = String(trimmed.prefix(3))
         } else if isThematicBreak(trimmed, afterBlank: current.last?.trimmingCharacters(in: .whitespaces).isEmpty ?? true) {
             sections.append(current.joined(separator: "\n"))
             current = []
@@ -72,10 +67,6 @@ private func splitOnThematicBreaks(_ markdown: String) -> [String] {
         current.append(line)
     }
     return sections + [current.joined(separator: "\n")]
-}
-
-private func fenceMarker(_ trimmed: String) -> String? {
-    trimmed.hasPrefix("```") ? "```" : (trimmed.hasPrefix("~~~") ? "~~~" : nil)
 }
 
 private func isThematicBreak(_ trimmed: String, afterBlank: Bool) -> Bool {
@@ -137,15 +128,10 @@ private func tableCell(in intent: PresentationIntent) -> (rowId: Int, col: Int, 
 
 private func licenseBlock(for kind: PresentationIntent.Kind?, text: AttributedString) -> LicenseBlock {
     switch kind {
-    case let .header(level):
-        return .heading(level: level, text: text)
-    case .codeBlock:
-        let raw = String(text.characters)
-        return .code(raw.hasSuffix("\n") ? String(raw.dropLast()) : raw)
-    case .thematicBreak:
-        return .rule
-    default:
-        return .paragraph(text)
+    case let .header(level): .heading(level: level, text: text)
+    case .codeBlock: .code(String(text.characters.last == "\n" ? text.characters.dropLast() : text.characters.dropLast(0)))
+    case .thematicBreak: .rule
+    default: .paragraph(text)
     }
 }
 

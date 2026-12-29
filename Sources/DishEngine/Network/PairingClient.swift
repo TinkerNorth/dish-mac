@@ -149,12 +149,7 @@ final class PairingClient: Sendable {
         clientPin: String = "",
         protocolVersion: Int = ProtocolConstants.protocolVersion
     ) async -> PairResponse {
-        var comps = URLComponents()
-        comps.scheme = "https"
-        comps.host = ip.hasPrefix("[") && ip.hasSuffix("]") ? String(ip.dropFirst().dropLast()) : ip
-        comps.port = port
-        comps.path = "/api/pair"
-        guard !ip.isEmpty, let url = comps.url else {
+        guard let url = CustomConnectionAddressParser.endpointURL(host: ip, port: port, path: "/api/pair") else {
             return PairResponse(ok: false, error: "bad url")
         }
         var req = URLRequest(url: url)
@@ -194,13 +189,12 @@ final class PairingClient: Sendable {
     /// (it exists to bootstrap trust); the staged key is handed back exactly
     /// once on approval.
     func pairStatus(ip: String, port: Int, deviceId: String) async -> PairStatusResponse {
-        var comps = URLComponents()
-        comps.scheme = "https"
-        comps.host = ip
-        comps.port = port
-        comps.path = "/api/pair/status"
-        comps.queryItems = [URLQueryItem(name: "deviceId", value: deviceId)]
-        guard let url = comps.url else { return PairStatusResponse() }
+        guard let url = CustomConnectionAddressParser.endpointURL(
+            host: ip,
+            port: port,
+            path: "/api/pair/status",
+            queryItems: [URLQueryItem(name: "deviceId", value: deviceId)]
+        ) else { return PairStatusResponse() }
         do {
             let (data, response) = try await session.data(from: url)
             let http = response as? HTTPURLResponse

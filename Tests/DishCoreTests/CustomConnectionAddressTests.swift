@@ -62,8 +62,23 @@ final class CustomConnectionAddressTests: XCTestCase {
         XCTAssertEqual(CustomConnectionAddressParser.parse("[1::2::3]"), .failure(.invalidHost))
         XCTAssertEqual(CustomConnectionAddressParser.parse("[:]"), .failure(.invalidHost))
         XCTAssertEqual(CustomConnectionAddressParser.parse("[123456789:1]"), .failure(.invalidHost))
+        XCTAssertEqual(CustomConnectionAddressParser.parse("[:::1]"), .failure(.invalidHost))
+        XCTAssertEqual(CustomConnectionAddressParser.parse("[fe80::1%]"), .failure(.invalidHost))
         XCTAssertEqual(CustomConnectionAddressParser.parse("999.999.999.999"), .failure(.invalidHost))
         XCTAssertEqual(CustomConnectionAddressParser.parse("user@192.168.1.20"), .failure(.invalidHost))
+    }
+
+    func testEndpointUrlBracketsIpv6AndRejectsHostSmuggling() {
+        XCTAssertEqual(
+            CustomConnectionAddressParser.endpointURL(host: "fd00::1", port: 47990)?.absoluteString,
+            "https://[fd00::1]:47990"
+        )
+        XCTAssertEqual(
+            CustomConnectionAddressParser.endpointURL(host: "[fd00::1]", port: 9443, path: "/api/pair?a=1")?.absoluteString,
+            "https://[fd00::1]:9443/api/pair?a=1"
+        )
+        XCTAssertNil(CustomConnectionAddressParser.endpointURL(host: "evil.com/pwn", port: 9443))
+        XCTAssertNil(CustomConnectionAddressParser.endpointURL(host: "10.0.0.1", port: 9443, path: "https://other.invalid/x"))
     }
 
     func testNormalizeMacAddressStrictlyValidatesAndRejectsZeroAndBroadcast() {
