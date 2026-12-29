@@ -444,11 +444,10 @@ extension AppContainerObserverBridge {
         paths.buttonCheck.statePublisher.sink { [weak diag] facts in diag?.buttonCheckFacts = facts }.store(in: &cancellables)
         paths.support.statePublisher.sink { [weak diag] facts in diag?.supportCaptureFacts = facts }.store(in: &cancellables)
         rt.input.slotsPublisher.sink { [weak paths] slots in paths?.slotsChanged(slots.map(\.id)) }.store(in: &cancellables)
-        rt.diagnostics.useInputPaths(
-            { [weak paths] slotId in paths?.facts(forSlot: slotId) },
-            tick: { [weak paths] in paths?.sampleRawRatesNow() }
-        )
-        rt.telemetry.useTick { [weak paths] in paths?.sampleRawRatesNow() }
+        let factsProvider: (String) -> SlotInputPath? = { [weak paths] in paths?.facts(forSlot: $0) }
+        let tickPaths: () -> Void = { [weak paths] in paths?.sampleRawRatesNow() }
+        rt.diagnostics.useInputPaths(factsProvider, tick: tickPaths)
+        rt.telemetry.useTick(tickPaths)
     }
 
     func installLifecycle(_ lifecycle: LifecycleSignals, lifecycleCoordinator lc: AppLifecycleCoordinator) {
