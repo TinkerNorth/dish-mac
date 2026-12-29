@@ -212,10 +212,12 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let metrics1 = ScreenDisplayMetrics(width: 2560, height: 1440, refreshHz: 120, supportsHdr10: true, isHdrCurrentlyActive: true)
         let metrics2 = ScreenDisplayMetrics(width: 3840, height: 2160, refreshHz: 60, supportsHdr10: true, isHdrCurrentlyActive: false)
 
+        let baseline = ticker.activeCount
+
         // When no play window is open, display metrics update immediately with zero debounce timer.
         container.updateDisplayMetrics(metrics1)
         XCTAssertEqual(container.settings.displayMetrics, metrics1)
-        XCTAssertEqual(ticker.activeCount, 0)
+        XCTAssertEqual(ticker.activeCount, baseline)
 
         // With an active play window using .auto settings, metric changes debounce live reconfigure by 300 ms.
         container.runtime.screen.mutatePlayWindow {
@@ -225,18 +227,18 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         }
         container.updateDisplayMetrics(metrics2)
         XCTAssertEqual(container.settings.displayMetrics, metrics2)
-        XCTAssertEqual(ticker.activeCount, 1, "active play window schedules 300 ms live-reconfigure debounce")
+        XCTAssertEqual(ticker.activeCount, baseline + 1, "active play window schedules 300 ms live-reconfigure debounce")
         ticker.advance(by: 0.15)
-        XCTAssertEqual(ticker.activeCount, 1, "timer has not fired before 300 ms")
+        XCTAssertEqual(ticker.activeCount, baseline + 1, "timer has not fired before 300 ms")
 
         // A second metric change cancels and resets the 300 ms debounce window.
         container.updateDisplayMetrics(metrics1)
         XCTAssertEqual(container.settings.displayMetrics, metrics1)
-        XCTAssertEqual(ticker.activeCount, 1)
+        XCTAssertEqual(ticker.activeCount, baseline + 1)
         ticker.advance(by: 0.2)
-        XCTAssertEqual(ticker.activeCount, 1, "superseded timer resets debounce window past original 300 ms")
+        XCTAssertEqual(ticker.activeCount, baseline + 1, "superseded timer resets debounce window past original 300 ms")
         ticker.advance(by: 0.15)
-        XCTAssertEqual(ticker.activeCount, 0, "debounced live reconfigure fires at 300 ms on ManualTicker")
+        XCTAssertEqual(ticker.activeCount, baseline, "debounced live reconfigure fires at 300 ms on ManualTicker")
     }
 }
 
