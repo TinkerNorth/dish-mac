@@ -145,9 +145,9 @@ final class HotPathGuardTests: XCTestCase {
             let offenders = try RepoFiles.offendingLines(in: file) { line in
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 guard !trimmed.hasPrefix("//") else { return false }
-                return trimmed.contains("LockedBox")
+                return trimmed.contains("LockedBox") || trimmed.contains("TrackedLock")
             }
-            XCTAssertEqual(offenders, [], "\(file) must coordinate surface mode lock-free via AtomicWord, never LockedBox")
+            XCTAssertEqual(offenders, [], "\(file) must coordinate surface mode lock-free via AtomicWord, never LockedBox or TrackedLock")
         }
     }
 

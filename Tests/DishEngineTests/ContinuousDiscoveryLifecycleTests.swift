@@ -47,8 +47,8 @@ final class ContinuousDiscoveryLifecycleTests: XCTestCase {
         let cancels = AtomicInt(0)
         let broadcasts = AtomicInt(0)
         let denied = AtomicBool(false)
-        private let satEmit = LockedBox<(@Sendable ([DiscoveredServer], Bool) -> Void)?>(nil)
-        private let moonEmit = LockedBox<(@Sendable ([MoonlightHost], Bool) -> Void)?>(nil)
+        private let satEmit = TestLockedBox<(@Sendable ([DiscoveredServer], Bool) -> Void)?>(nil)
+        private let moonEmit = TestLockedBox<(@Sendable ([MoonlightHost], Bool) -> Void)?>(nil)
         let satServer: DiscoveredServer
         let moonHost: MoonlightHost
         let moonPolls = AtomicInt(0)

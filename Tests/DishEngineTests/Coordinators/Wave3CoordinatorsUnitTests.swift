@@ -292,7 +292,7 @@ private struct StubAudioOutputInfo: AudioOutputInfoProviding {
 }
 
 private final class RecordingWakeSender: WakePacketSending, Sendable {
-    private let box = LockedBox<[(mac: String, ip: String)]>([], name: "test.wake.sender")
+    private let box = TestLockedBox<[(mac: String, ip: String)]>([], name: "test.wake.sender")
 
     var packets: [(mac: String, ip: String)] {
         box.get()

@@ -13,7 +13,7 @@ final class RecordingControllerDbGateway: ControllerDbGateway, @unchecked Sendab
         case file(String)
     }
 
-    private let requestsBox = LockedBox<[Request]>([])
+    private let requestsBox = TestLockedBox<[Request]>([])
     var manifest = ManifestReply.unreachable
     var files: [String: Data] = [:]
 

@@ -34,11 +34,11 @@ final class GamepadInputProcessor: Sendable {
     typealias DeviceId = String
     typealias DeviceState = GamepadReport
     /// Each device's route, as the main actor resolved it.
-    typealias RouteResolver = (_ deviceId: DeviceId) -> Route?
+    typealias RouteResolver = @Sendable (_ deviceId: DeviceId) -> Route?
 
     /// Per-axis dead zones: a stick at or below `stickFlat` and a trigger at
     /// or below `triggerFlat` read as zero.
-    struct Deadzones: Equatable {
+    struct Deadzones: Equatable, Sendable {
         var stickFlat: Int16 = 0
         var triggerFlat: UInt8 = 0
     }
@@ -60,9 +60,9 @@ final class GamepadInputProcessor: Sendable {
     /// The feeds by device, each device's stored dead zones and the routes:
     /// written where a pad attaches or the routing changes, read by the main
     /// actor's ticks; never on a report.
-    private let registry = LockedBox(FeedRegistry(), name: "input.feeds")
+    private let registry = TrackedLock(FeedRegistry(), "input.feeds")
 
-    private struct FeedRegistry {
+    private struct FeedRegistry: Sendable {
         var feeds: [DeviceId: PadFeed] = [:]
         var deadzones: [DeviceId: Deadzones] = [:]
         var resolve: RouteResolver = { _ in nil }
@@ -76,7 +76,7 @@ final class GamepadInputProcessor: Sendable {
 
     /// The device's feed, made with its dead zones and its route on first use.
     func feed(for deviceId: DeviceId) -> PadFeed {
-        registry.mutate { registry in
+        registry.withLock { registry in
             if let feed = registry.feeds[deviceId] {
                 return feed
             }
@@ -103,7 +103,7 @@ final class GamepadInputProcessor: Sendable {
         overlayPaused: Bool = false,
         wakeRelay: PlayChordWakeRelay?
     ) -> [PadFeed] {
-        registry.mutate { registry in
+        registry.withLock { registry in
             registry.playChordActiveIds = activeDeviceIds
             registry.playChordDesktopMode = desktopMode
             registry.playChordOverlayPaused = overlayPaused
@@ -127,7 +127,7 @@ final class GamepadInputProcessor: Sendable {
 
     /// Every feed's route from now on, and the route of every feed made later.
     func route(_ resolve: @escaping RouteResolver) {
-        registry.mutate { registry in
+        registry.withLock { registry in
             registry.resolve = resolve
             for (deviceId, feed) in registry.feeds {
                 feed.post(route: resolve(deviceId))
@@ -136,7 +136,7 @@ final class GamepadInputProcessor: Sendable {
     }
 
     func setDeadzones(deviceId: DeviceId, _ zones: Deadzones) {
-        registry.mutate { registry in
+        registry.withLock { registry in
             registry.deadzones[deviceId] = zones
             registry.feeds[deviceId]?.useDeadzones(zones)
         }
@@ -147,7 +147,7 @@ final class GamepadInputProcessor: Sendable {
     /// never emit duplicate zero reports while active disconnects never leave
     /// stuck buttons or sticks.
     func remove(deviceId: DeviceId) {
-        let departingRoute: Route? = registry.mutate { registry in
+        let departingRoute: Route? = registry.withLock { registry in
             registry.deadzones.removeValue(forKey: deviceId)
             guard let departingFeed = registry.feeds.removeValue(forKey: deviceId) else { return nil }
             departingFeed.post(route: nil)
@@ -185,14 +185,14 @@ final class GamepadInputProcessor: Sendable {
     /// The main actor's battery timers: through the route's cold-path entry
     /// so `@MainActor` never mutates a pad lane's single-thread state.
     func publishBattery(deviceId: DeviceId, level: UInt8, statusRaw: UInt8) {
-        guard let route = registry.get().resolve(deviceId) else { return }
+        guard let route = registry.withLock({ $0.resolve(deviceId) }) else { return }
         route.sink.sendBatteryFromMain(level: level, status: BatteryStatus(rawValue: statusRaw) ?? .unknown)
     }
 
     /// Send a released report for every pad, so nothing stays held on the
     /// host when this process stops receiving events.
     func zeroAndSendAll() {
-        let current = registry.get()
+        let current = registry.withLock { $0 }
         for deviceId in current.feeds.keys {
             guard let route = current.resolve(deviceId) else { continue }
             sent.increment()
@@ -204,13 +204,13 @@ final class GamepadInputProcessor: Sendable {
 
     /// What the pad last sent, read off its record; nil for a pad with no feed.
     func latestInput(_ deviceId: DeviceId) -> LatestInput? {
-        registry.get().feeds[deviceId]?.record.read()
+        registry.withLock { $0.feeds[deviceId] }?.record.read()
     }
 
     /// Each pad's published reports and admitted motion samples so far.
     func tallySnapshot() -> PadTally {
         var tally = PadTally()
-        for (deviceId, feed) in registry.get().feeds {
+        for (deviceId, feed) in registry.withLock({ $0.feeds }) {
             let reports = feed.record.reportCount
             let motion = feed.record.motionCount
             if reports > 0 {

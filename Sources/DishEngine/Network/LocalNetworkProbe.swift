@@ -60,11 +60,17 @@ enum LocalNetworkProbe {
 
     /// One UDP flow to the gateway, settled exactly once: ready, a refusal on
     /// its path, any other end, or the deadline.
-    private final class Probe: @unchecked Sendable {
-        private let lock = NSLock()
-        private var settled = false
-        private var finish: (@Sendable (Bool) -> Void)?
-        private var deadlineTimer: (any DispatchSourceTimer)?
+    private final class Probe: Sendable {
+        private typealias Callback = @Sendable (Bool) -> Void
+        private typealias Settled = (callback: Callback?, timer: (any DispatchSourceTimer)?)
+
+        private struct State: Sendable {
+            var settled = false
+            var finish: Callback?
+            var deadlineTimer: (any DispatchSourceTimer)?
+        }
+
+        private let state = TrackedLock(State(), "discovery.localNetworkProbe")
         private let connection: NWConnection
 
         init(gateway: String, port: NWEndpoint.Port) {
@@ -72,22 +78,25 @@ enum LocalNetworkProbe {
         }
 
         deinit {
-            deadlineTimer?.cancel()
+            state.withLock { $0.deadlineTimer?.cancel() }
         }
 
-        func start(timeoutMs: Int, finish: @escaping @Sendable (Bool) -> Void) {
+        func start(timeoutMs: Int, finish: @escaping Callback) {
             let queue = DispatchQueue.global(qos: .userInitiated)
-            lock.lock()
-            if settled {
-                lock.unlock()
+            let alreadySettled = state.withLock { current -> Bool in
+                if current.settled {
+                    return true
+                }
+                current.finish = finish
+                current.deadlineTimer = makeOneShotTimer(deadline: .now() + .milliseconds(timeoutMs), on: queue) { [weak self] in
+                    self?.settle(denied: false)
+                }
+                return false
+            }
+            if alreadySettled {
                 finish(false)
                 return
             }
-            self.finish = finish
-            deadlineTimer = makeOneShotTimer(deadline: .now() + .milliseconds(timeoutMs), on: queue) { [weak self] in
-                self?.settle(denied: false)
-            }
-            lock.unlock()
             connection.stateUpdateHandler = { [weak self] state in self?.handle(state) }
             connection.pathUpdateHandler = { [weak self] path in
                 if LocalNetworkProbe.isLocalNetworkDenial(path) {
@@ -122,21 +131,23 @@ enum LocalNetworkProbe {
         }
 
         private func settle(denied: Bool) {
-            lock.lock()
-            let first = !settled
-            settled = true
-            let (callback, timer) = (finish, deadlineTimer)
-            (finish, deadlineTimer) = (nil, nil)
-            lock.unlock()
-            guard first else { return }
-            timer?.cancel()
+            let settled = state.withLock { current -> Settled? in
+                guard !current.settled else { return nil }
+                current.settled = true
+                let result = (current.finish, current.deadlineTimer)
+                current.finish = nil
+                current.deadlineTimer = nil
+                return result
+            }
+            guard let settled else { return }
+            settled.timer?.cancel()
             if denied {
                 LocalNetworkProbe.log.warning("local network probe refused: macOS denies this app the local network")
             }
             connection.stateUpdateHandler = nil
             connection.pathUpdateHandler = nil
             connection.cancel()
-            callback?(denied)
+            settled.callback?(denied)
         }
     }
 }

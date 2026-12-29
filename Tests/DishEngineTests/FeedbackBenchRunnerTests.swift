@@ -186,9 +186,9 @@ final class FeedbackBenchRunnerTests: XCTestCase {
 /// What the feedback queue was asked to do, as text a test can compare, and
 /// what the pad shows when a test takes its light or its player lights.
 private final class BenchLog: @unchecked Sendable {
-    private let log = LockedBox<[String]>([])
-    private let light = LockedBox<LightbarColor?>(nil)
-    private let player = LockedBox<Int?>(nil)
+    private let log = TestLockedBox<[String]>([])
+    private let light = TestLockedBox<LightbarColor?>(nil)
+    private let player = TestLockedBox<Int?>(nil)
 
     var lines: [String] {
         log.get()

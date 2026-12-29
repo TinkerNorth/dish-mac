@@ -9,26 +9,26 @@ import Foundation
 extension SatelliteClient {
 
     func latencySnapshot() -> (p50OneWayMs: Double?, samples: Int) {
-        latencyLock.lock()
-        defer { latencyLock.unlock() }
-        pairPendingAck()
-        return (latencyWindow.p50OneWayMs(), latencyWindow.sampleCount)
+        latencyLock.withLock { window in
+            pairPendingAck(into: &window)
+            return (window.p50OneWayMs(), window.sampleCount)
+        }
     }
 
     /// The round trips the Diagnostics window shows.
     func latencySummary() -> LatencySummary {
-        latencyLock.lock()
-        defer { latencyLock.unlock() }
-        pairPendingAck()
-        return latencyWindow.summary()
+        latencyLock.withLock { window in
+            pairPendingAck(into: &window)
+            return window.summary()
+        }
     }
 
     /// Stamp the single-in-flight ping clock (heartbeat timer).
     func armLatencyPing(nowMs: Int64) {
-        latencyLock.lock()
-        defer { latencyLock.unlock() }
-        pairPendingAck()
-        latencyWindow.armPing(nowMs: nowMs)
+        latencyLock.withLock { window in
+            pairPendingAck(into: &window)
+            window.armPing(nowMs: nowMs)
+        }
     }
 
     /// An arriving heartbeat ack (receive queue): pairs lazily with the in-flight ping.
@@ -36,10 +36,10 @@ extension SatelliteClient {
         _ = pendingAckMs.compareExchange(expected: 0, desired: max(nowMs, 1))
     }
 
-    private func pairPendingAck() {
+    private func pairPendingAck(into window: inout LatencyWindow) {
         let ackMs = pendingAckMs.exchange(0)
         if ackMs != 0 {
-            latencyWindow.ackReceived(nowMs: ackMs)
+            window.ackReceived(nowMs: ackMs)
         }
     }
 

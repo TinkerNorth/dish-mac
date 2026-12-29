@@ -137,9 +137,9 @@ final class FakeUsbInputPipe: UsbInputPipe, @unchecked Sendable {
 /// Once wedged, as a pad that stays attached but takes no transfer, a write
 /// blocks until the pipe is aborted and then fails as aborted.
 final class FakeUsbOutputPipe: UsbOutputPipe, @unchecked Sendable {
-    private let writesBox = LockedBox<[[UInt8]]>([])
-    private let wedgedBox = LockedBox(false)
-    private let abortsBox = LockedBox(0)
+    private let writesBox = TestLockedBox<[[UInt8]]>([])
+    private let wedgedBox = TestLockedBox(false)
+    private let abortsBox = TestLockedBox(0)
     private let aborted = DispatchSemaphore(value: 0)
 
     var writes: [[UInt8]] {
@@ -176,7 +176,7 @@ final class FakeXusbInterface: XusbOpenInterface, @unchecked Sendable {
     let fakeOutput = FakeUsbOutputPipe()
     /// The Ultimate 2's: IN on 0x81, OUT on 0x02.
     let endpoints = BundleEndpoints(input: 0x81, output: 0x02)
-    private let closedBox = LockedBox(false)
+    private let closedBox = TestLockedBox(false)
 
     init(queue: DispatchQueue, refusingReads: Bool) {
         fakeInput = FakeUsbInputPipe(queue: queue, refusingReads: refusingReads)
@@ -206,8 +206,8 @@ final class FakeXusbInterface: XusbOpenInterface, @unchecked Sendable {
 final class FakeXusbPort: XusbPort, @unchecked Sendable {
     private let refusal: IOReturn?
     private let refusingReads: Bool
-    private let interfaceBox = LockedBox<FakeXusbInterface?>(nil)
-    private let opensBox = LockedBox(0)
+    private let interfaceBox = TestLockedBox<FakeXusbInterface?>(nil)
+    private let opensBox = TestLockedBox(0)
 
     init(refusing refusal: IOReturn? = nil, refusingReads: Bool = false) {
         self.refusal = refusal
@@ -236,7 +236,7 @@ final class FakeXusbPort: XusbPort, @unchecked Sendable {
 /// A bus the test plugs interfaces into and pulls them out of, each event
 /// delivered on the reader's queue before the call returns.
 final class FakeXusbBus: XusbBus, @unchecked Sendable {
-    private let startBox = LockedBox<(queue: DispatchQueue, events: XusbBusEvents)?>(nil)
+    private let startBox = TestLockedBox<(queue: DispatchQueue, events: XusbBusEvents)?>(nil)
 
     func start(queue: DispatchQueue, events: XusbBusEvents) {
         startBox.set((queue, events))

@@ -126,7 +126,7 @@ final class UdpControlTransport: MoonlightControlTransport, Sendable {
     private let handler = ReaderHeld<DatagramHandlerBox>()
     private let fdState = AtomicUdpFdState()
     private let closing = AtomicBool(false)
-    private let lifecycle = LockedBox(LifecycleState(), name: "moonlight.udpLifecycle")
+    private let lifecycle = TrackedLock(LifecycleState(), "moonlight.udpLifecycle")
 
     init(
         address: String,
@@ -161,7 +161,7 @@ final class UdpControlTransport: MoonlightControlTransport, Sendable {
         source.setCancelHandler {
             stateBox.markSourceCancelledAndCloseIfDrained()
         }
-        let installed = lifecycle.mutate { state -> Bool in
+        let installed = lifecycle.withLock { state -> Bool in
             guard !state.closed, !closing.get() else { return false }
             fdState.install(fd: fd)
             state.readSource = source
@@ -194,7 +194,7 @@ final class UdpControlTransport: MoonlightControlTransport, Sendable {
     func close() {
         closing.set(true)
         fdState.markClosing()
-        let source = lifecycle.mutate { state -> (any DispatchSourceRead)? in
+        let source = lifecycle.withLock { state -> (any DispatchSourceRead)? in
             state.closed = true
             let existing = state.readSource
             state.readSource = nil
@@ -311,7 +311,7 @@ final class MoonlightMediaPinger: Sendable {
     private let ports: [UInt16]
     private let payload: String
     private let queue = DispatchQueue(label: "dish.moonlight.media-ping", qos: .utility)
-    private let state = LockedBox(State(), name: "moonlight.mediaPinger")
+    private let state = TrackedLock(State(), "moonlight.mediaPinger")
     private let sequence = AtomicWord.allocatePadded(0)
     private let sent = AtomicCounter()
 
@@ -336,7 +336,7 @@ final class MoonlightMediaPinger: Sendable {
     }
 
     func start() {
-        let shouldStart = state.mutate { current -> Bool in
+        let shouldStart = state.withLock { current -> Bool in
             guard !current.started, !current.stopped else { return false }
             current.started = true
             return true
@@ -348,7 +348,7 @@ final class MoonlightMediaPinger: Sendable {
     }
 
     func stop() {
-        let (timer, lanes) = state.mutate { current -> ((any DispatchSourceTimer)?, [Lane]) in
+        let (timer, lanes) = state.withLock { current -> ((any DispatchSourceTimer)?, [Lane]) in
             current.stopped = true
             let existingTimer = current.timer
             let existingLanes = current.lanes
@@ -363,7 +363,7 @@ final class MoonlightMediaPinger: Sendable {
     }
 
     private func openAndStartOnQueue() {
-        guard !state.get().stopped else { return }
+        guard !state.withLock({ $0.stopped }) else { return }
         var createdLanes: [Lane] = []
         createdLanes.reserveCapacity(ports.count)
         for port in ports {
@@ -384,7 +384,7 @@ final class MoonlightMediaPinger: Sendable {
         let source = DispatchSource.makeTimerSource(queue: queue)
         source.schedule(deadline: .now(), repeating: .milliseconds(Self.intervalMs), leeway: .milliseconds(50))
         source.setEventHandler { [weak self] in self?.pingOnQueue() }
-        let installed = state.mutate { current -> Bool in
+        let installed = state.withLock { current -> Bool in
             guard !current.stopped else { return false }
             current.lanes = createdLanes
             current.timer = source
@@ -406,7 +406,7 @@ final class MoonlightMediaPinger: Sendable {
     }
 
     private func pingOnQueue() {
-        let fds = state.mutate { current -> [Int32]? in
+        let fds = state.withLock { current -> [Int32]? in
             guard !current.stopped else { return nil }
             return current.lanes.map(\.fd)
         }

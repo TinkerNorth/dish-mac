@@ -21,7 +21,7 @@ final class XusbLiveTests: XCTestCase {
 
     func testTheBusHandsOverTheInterfacesAlreadyThereWithWhatTheReaderDecidesOn() throws {
         let queue = ThreadRole.hidReader.queue(label: XusbPadReader.queueLabel, qos: .userInteractive)
-        let found = LockedBox<[XusbInterfaceArrival]>([])
+        let found = TestLockedBox<[XusbInterfaceArrival]>([])
         let events = XusbBusEvents(
             arrived: { arrival in found.mutate { $0.append(arrival) } },
             removed: ignoreInterfaceRemoval,
@@ -46,8 +46,8 @@ final class XusbLiveTests: XCTestCase {
     func testTheReaderOpensAnAttachedUltimate2AndDecodesItsReports() throws {
         try XCTSkipUnless(Self.padAttached, "runs only with an 8BitDo Ultimate 2 in X-input mode on USB and DISH_LIVE_XUSB=1")
         let processor = GamepadInputProcessor()
-        let lanes = LockedBox<[HidPadLane]>([])
-        let refusals = LockedBox<[ClaimRefusal]>([])
+        let lanes = TestLockedBox<[HidPadLane]>([])
+        let refusals = TestLockedBox<[ClaimRefusal]>([])
         let events = HidPadEvents(
             arrived: { arrival in lanes.mutate { $0.append(arrival.lane) } },
             removed: ignoreSlotRemoval,

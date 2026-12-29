@@ -11,9 +11,9 @@ import XCTest
 /// a change, and the battery goes out once per change.
 final class HidPadLaneTests: XCTestCase {
 
-    private let reports = LockedBox<[GamepadReport]>([])
-    private let batteries = LockedBox<[PadBattery]>([])
-    private let posts = LockedBox<[InputSource]>([])
+    private let reports = TestLockedBox<[GamepadReport]>([])
+    private let batteries = TestLockedBox<[PadBattery]>([])
+    private let posts = TestLockedBox<[InputSource]>([])
     private let processor = GamepadInputProcessor()
 
     private func n64Lane() throws -> HidPadLane {
@@ -93,7 +93,7 @@ final class HidPadLaneTests: XCTestCase {
 
     func testOnlyASwitchLaneTakesTheStartSequence() throws {
         let switchLane = try n64Lane()
-        let gamepadLane = try gamepadLane(captures: LockedBox([]))
+        let gamepadLane = try gamepadLane(captures: TestLockedBox([]))
         XCTAssertTrue(switchLane.startsWithSwitchSequence)
         XCTAssertFalse(gamepadLane.startsWithSwitchSequence)
         feedReport([0x80, 0x80, 0x80, 0x80, 0x0F, 0x00, 0x00], to: gamepadLane)
@@ -125,7 +125,7 @@ final class HidPadLaneTests: XCTestCase {
     private static let gamepadRest: [UInt8] = [0x7F, 0x7F, 0x7F, 0x7F, 0x08, 0x00, 0x00]
     private static let gamepadButton9: [UInt8] = [0x7F, 0x7F, 0x7F, 0x7F, 0x08, 0x00, 0x02]
 
-    private func gamepadLane(captures: LockedBox<[RawCapture]>) throws -> HidPadLane {
+    private func gamepadLane(captures: TestLockedBox<[RawCapture]>) throws -> HidPadLane {
         let reports = reports
         processor.send(reports: { _, report in reports.set(reports.get() + [report]) })
         let wiring = HidPadWiring(
@@ -139,7 +139,7 @@ final class HidPadLaneTests: XCTestCase {
     }
 
     func testAStoredRemapIsReadThroughItsTableFromTheNextReport() throws {
-        let lane = try gamepadLane(captures: LockedBox([]))
+        let lane = try gamepadLane(captures: TestLockedBox([]))
         lane.gate.route(.direct)
         feedReport(Self.gamepadButton9, to: lane)
         var remap = defaultRemap(order: .western)
@@ -157,7 +157,7 @@ final class HidPadLaneTests: XCTestCase {
     }
 
     func testAListeningWalkHearsTheNextRawChangeOncePerWish() throws {
-        let captures = LockedBox<[RawCapture]>([])
+        let captures = TestLockedBox<[RawCapture]>([])
         let lane = try gamepadLane(captures: captures)
         feedReport(Self.gamepadButton9, to: lane)
         XCTAssertEqual(captures.get(), [], "nobody listens")

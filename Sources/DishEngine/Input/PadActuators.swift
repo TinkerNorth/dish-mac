@@ -5,10 +5,11 @@ import DishCore
 import Foundation
 import GameController
 
-/// Lock-free ownership transfer carrying an AppKit/GameController handle from
-/// `@MainActor` onto `ThreadRole.feedback` without acquiring a `TrackedLock`.
-private struct UncheckedControllerTransfer: @unchecked Sendable {
-    let controller: GCController?
+/// Lock-free ownership transfer carrying a non-Sendable framework handle
+/// (AppKit, GameController, IOKit, Security) across concurrency domains
+/// without acquiring a `TrackedLock`.
+struct UncheckedControllerTransfer<Value>: @unchecked Sendable {
+    let value: Value
 }
 
 /// The controllers as the feedback queue drives them: each slot's controller
@@ -30,8 +31,8 @@ final class PadActuators: @unchecked Sendable {
 
     /// Files the slot's controller, or none once it goes, on the queue.
     func file(_ controller: GCController?, for slotId: String) {
-        let transfer = UncheckedControllerTransfer(controller: controller)
-        queue.async { self.store(transfer.controller, for: slotId) }
+        let transfer = UncheckedControllerTransfer(value: controller)
+        queue.async { self.store(transfer.value, for: slotId) }
     }
 
     /// Files the output that takes the slot's rumble, or none, on the queue.

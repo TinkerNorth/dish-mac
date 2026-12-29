@@ -82,7 +82,7 @@ final class SatelliteClientSendGateTests: XCTestCase {
     }
 
     func testASendTheSocketRefusesIsDroppedAndTheNextOneGoes() {
-        let attempts = LockedBox(0)
+        let attempts = TestLockedBox(0)
         let client = SatelliteClient { _, _, _, _, _, _ in
             attempts.mutate { $0 += 1 }
             errno = EAGAIN

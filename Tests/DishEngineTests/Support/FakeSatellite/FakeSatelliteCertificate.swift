@@ -294,7 +294,7 @@ enum FakeSatelliteThrowawayKeychain {
         }
     }
 
-    private static let state = LockedBox<(resolved: Bool, keychain: SecKeychain?)>((false, nil))
+    private static let state = TestLockedBox<(resolved: Bool, keychain: SecKeychain?)>((false, nil))
 
     /// A keychain of its own, for a test that needs two identities at once:
     /// a host's beside the dish's, each found under the one label.

@@ -8,7 +8,7 @@ import Foundation
 /// Routes that record instead of sending: `processor.route(recorder.route)`
 /// gives every pad's feed a sink that writes down what the pad sent, on the
 /// thread that sent it, for the test to read.
-final class InputRecorder {
+final class InputRecorder: @unchecked Sendable {
     /// One thing a pad sent, by device.
     enum Sent: Equatable {
         case report(String, GamepadReport)
@@ -19,8 +19,9 @@ final class InputRecorder {
 
     /// The switches every recorded route carries.
     var flags = ForwardingFlags()
-    private let log = LockedBox<[Sent]>([])
+    private let log = TestLockedBox<[Sent]>([])
 
+    @Sendable
     func route(_ deviceId: String) -> Route? {
         Route(sink: RecordingSink(deviceId: deviceId, log: log), flags: flags)
     }
@@ -59,11 +60,11 @@ final class InputRecorder {
 }
 
 /// One device's recording sink.
-private final class RecordingSink: InputSink {
+private final class RecordingSink: InputSink, Sendable {
     let deviceId: String
-    let log: LockedBox<[InputRecorder.Sent]>
+    let log: TestLockedBox<[InputRecorder.Sent]>
 
-    init(deviceId: String, log: LockedBox<[InputRecorder.Sent]>) {
+    init(deviceId: String, log: TestLockedBox<[InputRecorder.Sent]>) {
         self.deviceId = deviceId
         self.log = log
     }
@@ -85,6 +86,13 @@ private final class RecordingSink: InputSink {
     }
 }
 
+private struct SendClosures: @unchecked Sendable {
+    let reports: ((String, GamepadReport) -> Void)?
+    let motion: ((String, MotionSample, UInt32) -> Void)?
+    let touchpad: ((String, TouchpadSample, UInt32, Int16) -> Void)?
+    let batteries: ((String, UInt8, UInt8) -> Void)?
+}
+
 extension GamepadInputProcessor {
     /// Routes every pad to closures that see what it sends, with its id, on
     /// the publishing thread: the shape the processor's senders had.
@@ -94,48 +102,37 @@ extension GamepadInputProcessor {
         touchpad: ((String, TouchpadSample, UInt32, Int16) -> Void)? = nil,
         batteries: ((String, UInt8, UInt8) -> Void)? = nil
     ) {
+        let closures = SendClosures(reports: reports, motion: motion, touchpad: touchpad, batteries: batteries)
         route { deviceId in
-            let sink = ClosureSink(deviceId: deviceId, reports: reports, motion: motion, touchpad: touchpad, batteries: batteries)
+            let sink = ClosureSink(deviceId: deviceId, closures: closures)
             return Route(sink: sink, flags: ForwardingFlags())
         }
     }
 }
 
 /// One device's sink that hands each send to the test's closure.
-private final class ClosureSink: InputSink {
+private final class ClosureSink: InputSink, Sendable {
     let deviceId: String
-    let reports: ((String, GamepadReport) -> Void)?
-    let motion: ((String, MotionSample, UInt32) -> Void)?
-    let touchpad: ((String, TouchpadSample, UInt32, Int16) -> Void)?
-    let batteries: ((String, UInt8, UInt8) -> Void)?
+    let closures: SendClosures
 
-    init(
-        deviceId: String,
-        reports: ((String, GamepadReport) -> Void)?,
-        motion: ((String, MotionSample, UInt32) -> Void)?,
-        touchpad: ((String, TouchpadSample, UInt32, Int16) -> Void)?,
-        batteries: ((String, UInt8, UInt8) -> Void)?
-    ) {
+    init(deviceId: String, closures: SendClosures) {
         self.deviceId = deviceId
-        self.reports = reports
-        self.motion = motion
-        self.touchpad = touchpad
-        self.batteries = batteries
+        self.closures = closures
     }
 
     func sendReport(_ report: GamepadReport) {
-        reports?(deviceId, report)
+        closures.reports?(deviceId, report)
     }
 
     func sendMotion(_ sample: MotionSample, timestampDeltaUs: UInt32) {
-        motion?(deviceId, sample, timestampDeltaUs)
+        closures.motion?(deviceId, sample, timestampDeltaUs)
     }
 
     func sendTouchpad(sample: TouchpadSample, eventTimeMs: UInt32, scrollV: Int16) {
-        touchpad?(deviceId, sample, eventTimeMs, scrollV)
+        closures.touchpad?(deviceId, sample, eventTimeMs, scrollV)
     }
 
     func sendBattery(level: UInt8, status: BatteryStatus) {
-        batteries?(deviceId, level, status.rawValue)
+        closures.batteries?(deviceId, level, status.rawValue)
     }
 }

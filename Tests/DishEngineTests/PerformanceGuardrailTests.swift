@@ -410,7 +410,7 @@ private final class CountingKeyStore: KeyStore, Sendable {
         var simulateTransientPinError = false
     }
 
-    private let box = LockedBox(Storage(), name: "keystore.counting")
+    private let box = TestLockedBox(Storage(), name: "keystore.counting")
 
     var certPinReads: Int {
         box.get().certPinReads

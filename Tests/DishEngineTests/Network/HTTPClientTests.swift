@@ -236,7 +236,7 @@ final class HTTPClientTests: XCTestCase {
 
 private final class StubHTTPTransport: HTTPTransport, Sendable {
     private let handler: @Sendable (URLRequest) throws -> (Data, URLResponse)
-    private let requests = LockedBox<[URLRequest]>([], name: "test.http.requests")
+    private let requests = TestLockedBox<[URLRequest]>([], name: "test.http.requests")
 
     init(handler: @escaping @Sendable (URLRequest) throws -> (Data, URLResponse)) {
         self.handler = handler

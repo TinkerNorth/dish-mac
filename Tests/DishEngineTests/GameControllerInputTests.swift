@@ -88,7 +88,7 @@ final class GameControllerInputTests: XCTestCase {
         let (controller, pad) = try snapshotPad()
         let input = GameControllerInput(connected: [controller])
         let published = expectation(description: "a report left the processor")
-        let seen = LockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
+        let seen = TestLockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
         input.processor.send(reports: { _, report in
             seen.set((report, Thread.isMainThread))
             published.fulfill()

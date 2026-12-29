@@ -7,7 +7,7 @@ import Foundation
 /// The gateway's pin registry in memory, for the suites that run it against a
 /// loopback host.
 final class MemoryPins: MoonlightPinRegistry {
-    private let storage = LockedBox<[String: String]>([:])
+    private let storage = TestLockedBox<[String: String]>([:])
 
     func certPin(host: String) -> String? {
         storage.get()[host]

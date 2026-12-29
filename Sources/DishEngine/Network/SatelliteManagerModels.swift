@@ -15,14 +15,14 @@ package enum ConnectionEvent: Equatable {
 
 /// Hosts whose presented TLS certificate mismatched the stored TOFU pin.
 final class PinMismatchLog: Sendable {
-    private let box = LockedBox<Set<String>>([], name: "wifi.pinMismatch")
+    private let box = TrackedLock<Set<String>>([], "wifi.pinMismatch")
 
     func record(_ host: String) {
-        box.mutate { _ = $0.insert(host) }
+        box.withLock { _ = $0.insert(host) }
     }
 
     func consume(_ host: String) -> Bool {
-        box.mutate { $0.remove(host) != nil }
+        box.withLock { $0.remove(host) != nil }
     }
 }
 

@@ -116,7 +116,7 @@ final class SwitchProLiveTests: XCTestCase {
 
 /// The lanes the reader announced, from its own thread.
 private final class ArrivalLog: Sendable {
-    private let arrivals = LockedBox<[HidPadArrival]>([])
+    private let arrivals = TestLockedBox<[HidPadArrival]>([])
 
     func recorder() -> @Sendable (HidPadArrival) -> Void {
         { [arrivals] arrival in arrivals.mutate { $0.append(arrival) } }

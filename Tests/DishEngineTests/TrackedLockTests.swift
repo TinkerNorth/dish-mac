@@ -5,19 +5,19 @@ import Foundation
 import XCTest
 @testable import DishEngine
 
-/// A tracked lock is the primitive it wraps: it serialises its holders
-/// whichever primitive it holds, and a role's queue is a plain serial queue.
+/// A tracked lock serializes its holders over the value it guards,
+/// and a role's queue is a plain serial queue.
 final class TrackedLockTests: XCTestCase {
 
-    func testATrackedUnfairLockSerialisesItsHolders() {
-        let counter = LockedCounter(TrackedLock(os_unfair_lock_s(), "test.unfairCounter"))
-        hammer(counter)
-        XCTAssertEqual(counter.value, Self.threads * Self.rounds)
+    func testATrackedValueLockSerialisesItsHolders() {
+        let counter = TrackedLock(0, "test.valueCounter")
+        hammer { counter.withLock { $0 += 1 } }
+        XCTAssertEqual(counter.withLock { $0 }, Self.threads * Self.rounds)
     }
 
-    func testATrackedNSLockSerialisesItsHolders() {
-        let counter = LockedCounter(TrackedLock(NSLock(), "test.nsLockCounter"))
-        hammer(counter)
+    func testATrackedVoidLockSerialisesItsHolders() {
+        let counter = VoidLockedCounter(TrackedLock("test.voidCounter"))
+        hammer { counter.increment() }
         XCTAssertEqual(counter.value, Self.threads * Self.rounds)
     }
 
@@ -36,13 +36,13 @@ final class TrackedLockTests: XCTestCase {
     private static let threads = 4
     private static let rounds = 5000
 
-    private func hammer(_ counter: some Incrementing) {
+    private func hammer(_ step: @escaping @Sendable () -> Void) {
         let group = DispatchGroup()
         for _ in 0 ..< Self.threads {
             group.enter()
             Thread {
                 for _ in 0 ..< Self.rounds {
-                    counter.increment()
+                    step()
                 }
                 group.leave()
             }.start()
@@ -51,28 +51,19 @@ final class TrackedLockTests: XCTestCase {
     }
 }
 
-private protocol Incrementing: Sendable {
-    func increment()
-}
-
-/// A count several threads bump through one tracked lock.
-private final class LockedCounter: Incrementing, @unchecked Sendable {
-    private let lock: TrackedLock
+private final class VoidLockedCounter: @unchecked Sendable {
+    private let lock: TrackedLock<Void>
     private var count = 0
 
-    init(_ lock: TrackedLock) {
+    init(_ lock: TrackedLock<Void>) {
         self.lock = lock
     }
 
     func increment() {
-        lock.lock()
-        count += 1
-        lock.unlock()
+        lock.withLock { count += 1 }
     }
 
     var value: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return count
+        lock.withLock { count }
     }
 }

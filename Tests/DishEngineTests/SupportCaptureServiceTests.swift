@@ -10,8 +10,8 @@ import XCTest
 /// Records what the service asked of the capture, and hands it the reports
 /// a test queues.
 final class FakeHidReportCapture: HidReportCapturing, @unchecked Sendable {
-    private let box = LockedBox<(targets: [SupportTarget], stops: Int, queued: [[UInt8]], events: HidCaptureEvents?)>(([], 0, [], nil))
-    private let restBox = LockedBox<[TimedReport]>([])
+    private let box = TestLockedBox<(targets: [SupportTarget], stops: Int, queued: [[UInt8]], events: HidCaptureEvents?)>(([], 0, [], nil))
+    private let restBox = TestLockedBox<[TimedReport]>([])
 
     /// What the capture holds at rest, as its thread stamped it.
     func holdAtRest(_ reports: [TimedReport]) {

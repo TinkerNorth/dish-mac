@@ -16,7 +16,7 @@ final class MoonlightManagerPairingTests: MoonlightManagerTestCase {
 
     private var client: InMemoryMoonlightIdentity!
     private var referenceHost: ReferenceMoonlightHost!
-    private let pins = LockedBox<[String]>([])
+    private let pins = TestLockedBox<[String]>([])
 
     override func setUp() async throws {
         try await super.setUp()

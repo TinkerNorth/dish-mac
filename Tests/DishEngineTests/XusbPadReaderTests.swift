@@ -21,7 +21,7 @@ final class XusbPadReaderTests: XCTestCase {
     private var bus: FakeXusbBus!
     private var reader: XusbPadReader!
     private var scheduler: ManualPathScheduler!
-    private let published = LockedBox<[GamepadReport]>([])
+    private let published = TestLockedBox<[GamepadReport]>([])
 
     override func setUp() async throws {
         try await super.setUp()

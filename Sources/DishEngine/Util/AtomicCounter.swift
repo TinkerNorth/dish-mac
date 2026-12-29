@@ -100,39 +100,3 @@ package final class AtomicBool: @unchecked Sendable {
         word.load() != 0
     }
 }
-
-/// Lock-guarded box for any value crossing threads whole — session crypto
-/// params swapped by a re-key while the send/receive paths read them, the
-/// return-path handlers installed from the main actor and invoked on the
-/// receive queue, the enriched-ack snapshot. Same `os_unfair_lock` bridge
-/// family as the atomics above (PLAN D6: no actor rewrite this initiative).
-final class LockedBox<Value>: @unchecked Sendable {
-    private var value: Value
-    private let lock: TrackedLock
-
-    init(_ initial: Value, name: StaticString = "util.lockedBox") {
-        value = initial
-        lock = TrackedLock(name)
-    }
-
-    func get() -> Value {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-
-    func set(_ newValue: Value) {
-        lock.lock()
-        value = newValue
-        lock.unlock()
-    }
-
-    /// Read-modify-write under one lock hold, returning `body`'s result —
-    /// for values whose fields must never be observed across two holds
-    /// (the session params' key/token/counter draw).
-    func mutate<T>(_ body: (inout Value) -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body(&value)
-    }
-}

@@ -104,17 +104,23 @@ final class MoonlightHttpTransport: Sendable {
 
 /// One request over one connection, finished exactly once: by the reply, the
 /// close, the deadline, cancellation or a failure.
-private final class MoonlightHttpExchange: @unchecked Sendable {
+private final class MoonlightHttpExchange: Sendable {
+    private typealias Callback = @Sendable (MoonlightHttpReply) -> Void
+    private typealias Settled = (callback: Callback?, timer: (any DispatchSourceTimer)?)
+
+    private struct Progress: Sendable {
+        var finish: Callback?
+        var deadlineTimer: (any DispatchSourceTimer)?
+        var finished = false
+        var buffer = Data()
+        var head: MoonlightHttpFraming.Head?
+    }
+
     private let request: MoonlightHttpRequest
     private let timeout: TimeInterval
     private let queue: DispatchQueue
     private let connection: NWConnection
-    private let lock = NSLock()
-    private var finish: (@Sendable (MoonlightHttpReply) -> Void)?
-    private var deadlineTimer: (any DispatchSourceTimer)?
-    private var finished = false
-    private var buffer = Data()
-    private var head: MoonlightHttpFraming.Head?
+    private let progress = TrackedLock(Progress(), "moonlight.httpExchange")
 
     init(
         request: MoonlightHttpRequest,
@@ -136,19 +142,22 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
     }
 
     deinit {
-        deadlineTimer?.cancel()
+        progress.withLock { $0.deadlineTimer?.cancel() }
     }
 
-    func start(_ finish: @escaping @Sendable (MoonlightHttpReply) -> Void) {
-        lock.lock()
-        if finished {
-            lock.unlock()
+    func start(_ finish: @escaping Callback) {
+        let alreadyFinished = progress.withLock { state -> Bool in
+            if state.finished {
+                return true
+            }
+            state.finish = finish
+            state.deadlineTimer = makeOneShotTimer(deadline: .now() + timeout, on: queue) { [weak self] in self?.complete(.unreachable) }
+            return false
+        }
+        if alreadyFinished {
             finish(.unreachable)
             return
         }
-        self.finish = finish
-        deadlineTimer = makeOneShotTimer(deadline: .now() + timeout, on: queue) { [weak self] in self?.complete(.unreachable) }
-        lock.unlock()
         connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
         connection.start(queue: queue)
     }
@@ -203,23 +212,23 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
     private func receive() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            if let data {
-                if buffer.count + data.count > MoonlightHttpFraming.maxTotalBufferBytes {
-                    complete(.payloadTooLarge)
-                    return
+            let outcome = progress.withLock { state -> MoonlightHttpReply? in
+                if let data {
+                    if state.buffer.count + data.count > MoonlightHttpFraming.maxTotalBufferBytes {
+                        return .payloadTooLarge
+                    }
+                    state.buffer.append(data)
                 }
-                buffer.append(data)
+                if error != nil {
+                    return .unreachable
+                }
+                if let reply = Self.reply(from: &state, closed: isComplete) {
+                    return reply
+                }
+                return isComplete ? .unreachable : nil
             }
-            if error != nil {
-                complete(.unreachable)
-                return
-            }
-            if let reply = reply(closed: isComplete) {
-                complete(reply)
-                return
-            }
-            if isComplete {
-                complete(.unreachable)
+            if let outcome {
+                complete(outcome)
                 return
             }
             receive()
@@ -227,16 +236,16 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
     }
 
     /// The reply once the head is in and the body is framed complete; nil while more may come.
-    private func reply(closed: Bool) -> MoonlightHttpReply? {
-        if head == nil {
-            guard let parsed = MoonlightHttpFraming.parseHead(buffer) else {
-                return MoonlightHttpFraming.headOverflowed(buffer) ? .payloadTooLarge : nil
+    private static func reply(from state: inout Progress, closed: Bool) -> MoonlightHttpReply? {
+        if state.head == nil {
+            guard let parsed = MoonlightHttpFraming.parseHead(state.buffer) else {
+                return MoonlightHttpFraming.headOverflowed(state.buffer) ? .payloadTooLarge : nil
             }
-            head = parsed
+            state.head = parsed
         }
-        guard let head else { return nil }
+        guard let head = state.head else { return nil }
         let framing = MoonlightHttpFraming.framing(head)
-        switch MoonlightHttpFraming.bodyResult(framing, from: buffer.dropFirst(head.bodyStart), closed: closed) {
+        switch MoonlightHttpFraming.bodyResult(framing, from: state.buffer.dropFirst(head.bodyStart), closed: closed) {
         case .incomplete:
             return nil
         case let .complete(body):
@@ -249,16 +258,18 @@ private final class MoonlightHttpExchange: @unchecked Sendable {
     }
 
     private func complete(_ reply: MoonlightHttpReply) {
-        lock.lock()
-        let first = !finished
-        finished = true
-        let (callback, timer) = (finish, deadlineTimer)
-        (finish, deadlineTimer) = (nil, nil)
-        lock.unlock()
-        guard first else { return }
-        timer?.cancel()
+        let settled = progress.withLock { state -> Settled? in
+            guard !state.finished else { return nil }
+            state.finished = true
+            let result = (state.finish, state.deadlineTimer)
+            state.finish = nil
+            state.deadlineTimer = nil
+            return result
+        }
+        guard let settled else { return }
+        settled.timer?.cancel()
         connection.stateUpdateHandler = nil
         connection.cancel()
-        callback?(reply)
+        settled.callback?(reply)
     }
 }

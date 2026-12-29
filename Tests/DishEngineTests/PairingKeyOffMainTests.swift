@@ -119,10 +119,10 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
     private static let patienceSeconds: TimeInterval = 3
 
     private let keys = InMemoryKeyStore()
-    private let answered = LockedBox(false)
-    private let waitingBox = LockedBox(0)
-    private let readsBox = LockedBox(0)
-    private let mainThreadReadsBox = LockedBox(0)
+    private let answered = TestLockedBox(false)
+    private let waitingBox = TestLockedBox(0)
+    private let readsBox = TestLockedBox(0)
+    private let mainThreadReadsBox = TestLockedBox(0)
 
     /// Reads waiting on the user right now.
     var waiting: Int {

@@ -37,12 +37,12 @@ enum MoonlightDiscovery {
     static func browseContinuously(
         onUpdate: @escaping @Sendable ([MoonlightHost], Bool) -> Void
     ) -> DiscoveryBrowseHandle {
-        let state = LockedBox(ContinuousState(), name: "moonlight.discoveryMerge")
+        let state = TrackedLock(ContinuousState(), "moonlight.discoveryMerge")
         let nvHandle = BonjourScan.browseContinuously(
             serviceType: serviceType,
             txtKeys: ["mac"],
             onUpdate: { hosts, denied in
-                let merged = state.mutate { current -> ([MoonlightHost], Bool) in
+                let merged = state.withLock { current -> ([MoonlightHost], Bool) in
                     current.nvstream = hosts
                     current.nvDenied = denied
                     return (mergeHosts(nvstream: current.nvstream, punktfunk: current.punktfunk), current.nvDenied || current.pfDenied)
@@ -59,7 +59,7 @@ enum MoonlightDiscovery {
             }
         )
         let pfHandle = PunktfunkDiscovery.browseContinuously { hosts, denied in
-            let merged = state.mutate { current -> ([MoonlightHost], Bool) in
+            let merged = state.withLock { current -> ([MoonlightHost], Bool) in
                 current.punktfunk = hosts
                 current.pfDenied = denied
                 return (mergeHosts(nvstream: current.nvstream, punktfunk: current.punktfunk), current.nvDenied || current.pfDenied)

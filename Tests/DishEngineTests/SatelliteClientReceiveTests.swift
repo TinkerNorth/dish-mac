@@ -21,7 +21,7 @@ final class SatelliteClientReceiveTests: XCTestCase {
         let clientAddress = try XCTUnwrap(DataPlaneTestHelpers.receiveSender(fd: fd), "the client's first send names its port")
 
         let arrived = expectation(description: "the handler set after the loop started")
-        let heard = LockedBox<[RumbleCommand]>([])
+        let heard = TestLockedBox<[RumbleCommand]>([])
         client.onRumble = { command in
             heard.mutate { $0.append(command) }
             arrived.fulfill()

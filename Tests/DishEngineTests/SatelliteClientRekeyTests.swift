@@ -99,8 +99,8 @@ final class SatelliteClientRekeyTests: XCTestCase {
     private static let generations = 200
 
     /// Four threads draw send material as fast as they can.
-    private func drawConcurrently(_ client: SatelliteClient) -> (DispatchGroup, LockedBox<[(UInt32, UInt64)]>) {
-        let collected = LockedBox<[(UInt32, UInt64)]>([])
+    private func drawConcurrently(_ client: SatelliteClient) -> (DispatchGroup, TestLockedBox<[(UInt32, UInt64)]>) {
+        let collected = TestLockedBox<[(UInt32, UInt64)]>([])
         let group = DispatchGroup()
         let start = DispatchSemaphore(value: 0)
         for _ in 0 ..< Self.threads {

@@ -21,7 +21,7 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
     let certificateDER: Data
     let certificate: SecCertificate
     private let keychain: SecKeychain?
-    private let lock = NSLock()
+    private let lock = TrackedLock("moonlight.identity")
     private var resolvedIdentity: SecIdentity?
     private var identityResolved = false
 
@@ -58,16 +58,16 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
 
     /// The identity mutual TLS presents; nil when the key did not come from a keychain.
     func secIdentity() -> SecIdentity? {
-        lock.lock()
-        defer { lock.unlock() }
-        if identityResolved {
-            return resolvedIdentity
+        lock.withLock {
+            if identityResolved {
+                return resolvedIdentity
+            }
+            identityResolved = true
+            var identity: SecIdentity?
+            guard SecIdentityCreateWithCertificate(keychain, certificate, &identity) == errSecSuccess else { return nil }
+            resolvedIdentity = identity
+            return identity
         }
-        identityResolved = true
-        var identity: SecIdentity?
-        guard SecIdentityCreateWithCertificate(keychain, certificate, &identity) == errSecSuccess else { return nil }
-        resolvedIdentity = identity
-        return identity
     }
 
     /// The stored identity, or a fresh one minted into the keychain; nil when

@@ -13,7 +13,7 @@ import XCTest
 final class UpdateCheckerTests: XCTestCase {
 
     final class ScriptedGateway: ManifestGateway {
-        private let state = LockedBox<(results: [Result<Data, UpdateError>], fetches: Int)>(([], 0))
+        private let state = TestLockedBox<(results: [Result<Data, UpdateError>], fetches: Int)>(([], 0))
 
         var results: [Result<Data, UpdateError>] {
             get { state.get().results }

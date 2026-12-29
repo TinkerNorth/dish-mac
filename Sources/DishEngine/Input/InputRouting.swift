@@ -8,14 +8,14 @@ import Foundation
 /// (a satellite session, or a pad on a Moonlight host) and the switches in
 /// force for that controller, global and per-controller folded together on
 /// the main actor.
-struct Route {
+struct Route: Sendable {
     let sink: any InputSink
     let flags: ForwardingFlags
 }
 
 /// One pad on one satellite: the connection and the controller index the
 /// satellite's return paths name it by.
-struct SatellitePadKey: Hashable {
+struct SatellitePadKey: Hashable, Sendable {
     let connectionId: String
     let controllerIndex: Int
 }
@@ -24,14 +24,14 @@ struct SatellitePadKey: Hashable {
 /// controller indices and the switches in force for that controller, for
 /// the return paths. A Moonlight host's feedback finds the slot through the
 /// pad number instead and reads the slot's own route.
-struct BoundSlotRoute {
+struct BoundSlotRoute: Sendable {
     let slotId: String
     let flags: ForwardingFlags
 }
 
 /// The two views of one binding table, rebuilt together so they can never
 /// disagree.
-struct RoutingSnapshot {
+struct RoutingSnapshot: Sendable {
     var bySlot: [String: Route] = [:]
     var bySatellitePad: [SatellitePadKey: BoundSlotRoute] = [:]
 }
@@ -41,24 +41,24 @@ struct RoutingSnapshot {
 /// and release sends, by the Moonlight feedback and by the tests. No report
 /// reads it: each pad's feed holds its own route.
 final class RoutingTable: Sendable {
-    private let box = LockedBox(RoutingSnapshot(), name: "routing.table")
-    private let observers = LockedBox<[UUID: @Sendable () -> Void]>([:], name: "routing.table.observers")
+    private let box = TrackedLock(RoutingSnapshot(), "routing.table")
+    private let observers = TrackedLock<[UUID: @Sendable () -> Void]>([:], "routing.table.observers")
 
     func get(_ slotId: String) -> Route? {
-        box.get().bySlot[slotId]
+        box.withLock { $0.bySlot[slotId] }
     }
 
     func boundSlot(of pad: SatellitePadKey) -> BoundSlotRoute? {
-        box.get().bySatellitePad[pad]
+        box.withLock { $0.bySatellitePad[pad] }
     }
 
     func current() -> RoutingSnapshot {
-        box.get()
+        box.withLock { $0 }
     }
 
     func set(_ next: RoutingSnapshot) {
-        box.set(next)
-        for notify in observers.get().values {
+        box.withLock { $0 = next }
+        for notify in observers.withLock({ Array($0.values) }) {
             notify()
         }
     }
@@ -66,12 +66,12 @@ final class RoutingTable: Sendable {
     @discardableResult
     func addObserver(_ body: @escaping @Sendable () -> Void) -> UUID {
         let id = UUID()
-        observers.mutate { $0[id] = body }
+        observers.withLock { $0[id] = body }
         return id
     }
 
     func removeObserver(_ id: UUID) {
-        observers.mutate { _ = $0.removeValue(forKey: id) }
+        observers.withLock { _ = $0.removeValue(forKey: id) }
     }
 }
 

@@ -44,7 +44,10 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     }
 
     /// The reader thread's run loop, once it runs.
-    private let runLoopBox = LockedBox<CFRunLoop?>(nil, name: "direct.runLoop")
+    private let runLoopBox = TrackedLock<UncheckedControllerTransfer<CFRunLoop?>>(
+        UncheckedControllerTransfer(value: nil),
+        "direct.runLoop"
+    )
     private let started = AtomicBool(false)
 
     // Touched only on the reader's thread.
@@ -59,7 +62,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private var streamWatchTimer: CFRunLoopTimer?
     /// Snapshot of active IORegistry entry IDs polled by `reconcileQueue` at 1 Hz
     /// without invoking `IOHIDManagerCopyDevices` on the HID report thread.
-    private let watchedRegistryIds = LockedBox<Set<UInt64>>([], name: "direct.reconcileIds")
+    private let watchedRegistryIds = TrackedLock<Set<UInt64>>([], "direct.reconcileIds")
     private let reconcileQueue = DispatchQueue(
         label: "com.tinkernorth.dish.hid.reconcile",
         qos: .utility,
@@ -120,7 +123,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         self.events = events
         served = wiring.served
         guard let runLoop = CFRunLoopGetCurrent() else { return }
-        runLoopBox.set(runLoop)
+        runLoopBox.withLock { $0 = UncheckedControllerTransfer(value: runLoop) }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         let context = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerSetDeviceMatchingMultiple(manager, hidPadMatching(served: wiring.served) as CFArray)
@@ -137,7 +140,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private func syncTimers() {
         guard let runLoop = CFRunLoopGetCurrent() else { return }
         let trackedIds = Set(entries.reading.compactMap { $0.hasRegistryEntryId ? $0.registryId : nil })
-        watchedRegistryIds.set(trackedIds)
+        watchedRegistryIds.withLock { $0 = trackedIds }
         syncReconcileTimer(needed: !trackedIds.isEmpty)
         syncStreamWatchTimer(on: runLoop, needed: !watches.isEmpty)
     }
@@ -183,7 +186,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     }
 
     private func perform(_ work: @escaping () -> Void) {
-        guard let runLoop = runLoopBox.get() else { return }
+        guard let runLoop = runLoopBox.withLock({ $0.value }) else { return }
         CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue, work)
         CFRunLoopWakeUp(runLoop)
     }
@@ -309,14 +312,14 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private func send(_ step: SwitchStartStep, to entry: Entry) {
         let packet = switchStartPacket(step)
         let reportId = CFIndex(switchStartReportId(step))
-        let deviceBox = LockedBox(entry.device, name: "hid.writeDevice")
+        let device = UncheckedControllerTransfer(value: entry.device)
         let writes = entry.lane.writes
         let slotId = entry.lane.slotId
         let stepName = String(describing: step)
         writeQueue.async {
             var bytes = packet
             blockingRegion("direct.setReport")
-            let status = IOHIDDeviceSetReport(deviceBox.get(), kIOHIDReportTypeOutput, reportId, &bytes, bytes.count)
+            let status = IOHIDDeviceSetReport(device.value, kIOHIDReportTypeOutput, reportId, &bytes, bytes.count)
             writes.record(route: .setReport, reportId: UInt8(truncatingIfNeeded: reportId), status: status)
             Self.log.info("DIRECT start id=\(slotId, privacy: .public) step=\(stepName, privacy: .public) status=\(status)")
         }
@@ -392,7 +395,7 @@ private extension IOKitHidPadReader {
     /// back to the HID run loop only when a tracked device actually vanished.
     func reconcileOffThread() {
         autoreleasepool {
-            let tracked = watchedRegistryIds.get()
+            let tracked = watchedRegistryIds.withLock { $0 }
             guard !tracked.isEmpty else { return }
             let vanished = tracked.filter { !Self.isRegistryEntryPresent($0) }
             guard !vanished.isEmpty else { return }

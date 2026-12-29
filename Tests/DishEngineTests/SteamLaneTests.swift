@@ -11,12 +11,12 @@ import XCTest
 /// what it held, and every arrival is handed to the output to configure.
 final class SteamLaneTests: XCTestCase {
 
-    private let reports = LockedBox<[GamepadReport]>([])
-    private let motion = LockedBox<[MotionSample]>([])
-    private let touches = LockedBox<[TouchpadSample]>([])
-    private let wheel = LockedBox<[Int16]>([])
-    private let batteries = LockedBox<[PadBattery]>([])
-    private let links = LockedBox<[String]>([])
+    private let reports = TestLockedBox<[GamepadReport]>([])
+    private let motion = TestLockedBox<[MotionSample]>([])
+    private let touches = TestLockedBox<[TouchpadSample]>([])
+    private let wheel = TestLockedBox<[Int16]>([])
+    private let batteries = TestLockedBox<[PadBattery]>([])
+    private let links = TestLockedBox<[String]>([])
     private let output = FakeDirectOutput()
     private let processor = GamepadInputProcessor()
 

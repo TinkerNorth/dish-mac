@@ -13,13 +13,13 @@ import XCTest
 
 /// Holds the wiring the paths handed it and the releases they asked for.
 final class FakeHidPadReader: HidPadReading, @unchecked Sendable {
-    private let wiringBox = LockedBox<HidPadWiring?>(nil)
-    private let eventsBox = LockedBox<HidPadEvents?>(nil)
-    private let releasedBox = LockedBox<[String]>([])
-    private let claimsBox = LockedBox<[Claim]>([])
-    private let servedBox = LockedBox<[ServedDirectModels]>([])
-    private let accessBox = LockedBox<InputMonitoringAccess?>(nil)
-    private let accessChecksBox = LockedBox<Int>(0)
+    private let wiringBox = TestLockedBox<HidPadWiring?>(nil)
+    private let eventsBox = TestLockedBox<HidPadEvents?>(nil)
+    private let releasedBox = TestLockedBox<[String]>([])
+    private let claimsBox = TestLockedBox<[Claim]>([])
+    private let servedBox = TestLockedBox<[ServedDirectModels]>([])
+    private let accessBox = TestLockedBox<InputMonitoringAccess?>(nil)
+    private let accessChecksBox = TestLockedBox<Int>(0)
 
     /// One claim or unclaim the paths asked for, in order.
     enum Claim: Equatable {
@@ -309,8 +309,8 @@ func drainMain() {
 /// A Steam Controller's interface as the output writes it: every report in
 /// order, and the next few refused, as a receiver under load refuses them.
 final class FakeReportWriter: HidReportWriting, @unchecked Sendable {
-    private let writesBox = LockedBox<[SteamWrite]>([])
-    private let refusalsBox = LockedBox(0)
+    private let writesBox = TestLockedBox<[SteamWrite]>([])
+    private let refusalsBox = TestLockedBox(0)
 
     var writes: [SteamWrite] {
         writesBox.get()
@@ -341,8 +341,8 @@ final class ManualQueueTicker: QueueTicker, @unchecked Sendable {
         let tick: @Sendable () -> Void
     }
 
-    private let cadenceBox = LockedBox<Cadence?>(nil)
-    private let startsBox = LockedBox(0)
+    private let cadenceBox = TestLockedBox<Cadence?>(nil)
+    private let startsBox = TestLockedBox(0)
 
     /// The period asked for; nil while stopped.
     var periodMs: Int64? {
@@ -385,7 +385,7 @@ final class FakeDirectOutput: DirectOutput, @unchecked Sendable {
         case releasedNow
     }
 
-    private let callsBox = LockedBox<[Call]>([])
+    private let callsBox = TestLockedBox<[Call]>([])
 
     var calls: [Call] {
         callsBox.get()

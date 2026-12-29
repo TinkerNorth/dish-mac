@@ -338,7 +338,7 @@ enum FakeSatelliteNet {
 
     static func startAndAwaitReady(_ listener: NWListener, queue: DispatchQueue, timeout: TimeInterval = 5) throws -> UInt16 {
         let semaphore = DispatchSemaphore(value: 0)
-        let failure = LockedBox<String?>(nil)
+        let failure = TestLockedBox<String?>(nil)
         listener.stateUpdateHandler = { state in
             switch state {
             case .ready:

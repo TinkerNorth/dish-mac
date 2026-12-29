@@ -126,16 +126,22 @@ final class MoonlightRtspClient: @unchecked Sendable {
 }
 
 /// One message on one connection, finished exactly once.
-private final class MoonlightRtspExchange: @unchecked Sendable {
+private final class MoonlightRtspExchange: Sendable {
+    private typealias Callback = @Sendable (MoonlightRtspResponse?) -> Void
+    private typealias Settled = (callback: Callback?, timer: (any DispatchSourceTimer)?)
+
+    private struct Progress: Sendable {
+        var finish: Callback?
+        var deadlineTimer: (any DispatchSourceTimer)?
+        var finished = false
+        var buffer = Data()
+    }
+
     private let text: String
     private let timeout: TimeInterval
     private let queue: DispatchQueue
     private let connection: NWConnection
-    private let lock = NSLock()
-    private var finish: (@Sendable (MoonlightRtspResponse?) -> Void)?
-    private var deadlineTimer: (any DispatchSourceTimer)?
-    private var finished = false
-    private var buffer = Data()
+    private let progress = TrackedLock(Progress(), "moonlight.rtspExchange")
 
     init(
         host: String,
@@ -157,19 +163,22 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
     }
 
     deinit {
-        deadlineTimer?.cancel()
+        progress.withLock { $0.deadlineTimer?.cancel() }
     }
 
     func start(_ finish: @escaping @Sendable (MoonlightRtspResponse?) -> Void) {
-        lock.lock()
-        if finished {
-            lock.unlock()
+        let alreadyFinished = progress.withLock { state -> Bool in
+            if state.finished {
+                return true
+            }
+            state.finish = finish
+            state.deadlineTimer = makeOneShotTimer(deadline: .now() + timeout, on: queue) { [weak self] in self?.complete(nil) }
+            return false
+        }
+        if alreadyFinished {
             finish(nil)
             return
         }
-        self.finish = finish
-        deadlineTimer = makeOneShotTimer(deadline: .now() + timeout, on: queue) { [weak self] in self?.complete(nil) }
-        lock.unlock()
         connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
         connection.start(queue: queue)
     }
@@ -202,18 +211,23 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
     private func receive() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            if let data {
-                if buffer.count + data.count > MoonlightRtspClient.maxResponseBytes {
-                    complete(nil)
-                    return
+            let outcome = progress.withLock { state -> (overflow: Bool, response: MoonlightRtspResponse?) in
+                if let data {
+                    if state.buffer.count + data.count > MoonlightRtspClient.maxResponseBytes {
+                        return (true, nil)
+                    }
+                    state.buffer.append(data)
                 }
-                buffer.append(data)
+                if error != nil {
+                    return (false, nil)
+                }
+                return (false, Self.framed(buffer: state.buffer, closed: isComplete))
             }
-            if error != nil {
+            if outcome.overflow || error != nil {
                 complete(nil)
                 return
             }
-            if let response = framed(closed: isComplete) {
+            if let response = outcome.response {
                 complete(response)
                 return
             }
@@ -227,7 +241,7 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
 
     /// The reply once its head is in and its body is complete: by the length
     /// the host named, or by the hang-up.
-    private func framed(closed: Bool) -> MoonlightRtspResponse? {
+    private static func framed(buffer: Data, closed: Bool) -> MoonlightRtspResponse? {
         guard let text = String(bytes: buffer, encoding: .utf8), let response = MoonlightRtspResponse.parse(text),
               buffer.range(of: Data("\r\n\r\n".utf8)) != nil || buffer.range(of: Data("\n\n".utf8)) != nil else { return nil }
         if let length = response.contentLength() {
@@ -240,16 +254,18 @@ private final class MoonlightRtspExchange: @unchecked Sendable {
     }
 
     private func complete(_ response: MoonlightRtspResponse?) {
-        lock.lock()
-        let first = !finished
-        finished = true
-        let (callback, timer) = (finish, deadlineTimer)
-        (finish, deadlineTimer) = (nil, nil)
-        lock.unlock()
-        guard first else { return }
-        timer?.cancel()
+        let settled = progress.withLock { state -> Settled? in
+            guard !state.finished else { return nil }
+            state.finished = true
+            let result = (state.finish, state.deadlineTimer)
+            state.finish = nil
+            state.deadlineTimer = nil
+            return result
+        }
+        guard let settled else { return }
+        settled.timer?.cancel()
         connection.stateUpdateHandler = nil
         connection.cancel()
-        callback?(response)
+        settled.callback?(response)
     }
 }

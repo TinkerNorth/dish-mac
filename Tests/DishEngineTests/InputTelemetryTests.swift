@@ -116,7 +116,7 @@ final class InputTelemetryTests: XCTestCase {
 }
 
 /// A sink that takes every stream and keeps nothing.
-private final class DiscardingSink: InputSink {
+private final class DiscardingSink: InputSink, Sendable {
     func sendReport(_: GamepadReport) {}
     func sendMotion(_: MotionSample, timestampDeltaUs _: UInt32) {}
     func sendTouchpad(sample _: TouchpadSample, eventTimeMs _: UInt32, scrollV _: Int16) {}

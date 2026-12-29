@@ -26,7 +26,7 @@ final class InputPathsTests: XCTestCase {
     private var host: FakePathHost!
     private var paths: InputPaths!
     private let processor = GamepadInputProcessor()
-    private let posts = LockedBox<[InputSource]>([])
+    private let posts = TestLockedBox<[InputSource]>([])
     private var records: [InputPathRecord] = []
     private var bag = Set<AnyCancellable>()
 

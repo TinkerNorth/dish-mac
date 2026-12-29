@@ -22,7 +22,7 @@ enum MoonlightHttpFraming {
         case malformed
     }
 
-    struct Head: Equatable {
+    struct Head: Equatable, Sendable {
         var status: Int
         var headers: [String: String]
         /// Where the body starts in the buffer the head was parsed from.

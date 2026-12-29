@@ -14,8 +14,8 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
     let rikey = hex("edf04a215c4fbea20934120c8480d855")
     private let clock = AtomicInt(100_000)
     private var transport: FakeControlTransport!
-    private let events = LockedBox<[MoonlightEvent]>([])
-    private let closedCount = LockedBox(0)
+    private let events = TestLockedBox<[MoonlightEvent]>([])
+    private let closedCount = TestLockedBox(0)
     private var session: MoonlightControlSession!
 
     override func setUp() {

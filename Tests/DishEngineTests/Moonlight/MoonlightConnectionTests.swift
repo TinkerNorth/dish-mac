@@ -99,7 +99,7 @@ final class MoonlightConnectionTests: XCTestCase {
     func testTheHostsGoodbyeEndsTheSessionThroughTheReducer() async {
         let conn = connection()
         stream(conn)
-        let effects = LockedBox<[MoonlightSessionEffect]>([])
+        let effects = TestLockedBox<[MoonlightSessionEffect]>([])
         conn.setEffectsRunner { ran in effects.mutate { $0 += ran } }
         conn.receive(.termination(reason: 0x8003_0023))
         let ended = await waitUntil { conn.phase == .failed(.hostEnded) }
@@ -109,7 +109,7 @@ final class MoonlightConnectionTests: XCTestCase {
 
     func testADeadLinkIsADropUnderALiveSessionAndNothingWhileIdle() async {
         let idle = connection()
-        let ran = LockedBox(0)
+        let ran = TestLockedBox(0)
         idle.setEffectsRunner { _ in ran.mutate { $0 += 1 } }
         idle.linkClosed()
         try? await Task.sleep(nanoseconds: 50_000_000)
@@ -127,7 +127,7 @@ final class MoonlightConnectionTests: XCTestCase {
     func testMotionRequestsAreTheLinksAndTheRestIsFeedback() {
         let conn = connection()
         _ = conn.acquirePad("a", as: playStation)
-        let seen = LockedBox<[MoonlightEvent]>([])
+        let seen = TestLockedBox<[MoonlightEvent]>([])
         conn.setFeedbackHandler { event in seen.mutate { $0.append(event) } }
         conn.receive(.motionRequest(controller: 0, rateHz: 100, type: MoonlightMotionType.gyro))
         XCTAssertTrue(conn.link.motionWanted("a"))

@@ -51,7 +51,7 @@ final class GameControllerInput {
     let padActuators: PadActuators
     let feedback: PadFeedback
     let batteryMonitor: ControllerBatteryMonitor
-    private nonisolated let observers = LockedBox<[NSObjectProtocol]>([], name: "gc.observers")
+    private nonisolated let observers = TrackedLock<[UncheckedControllerTransfer<NSObjectProtocol>]>([], "gc.observers")
     var tracking = GameControllerTrackingState()
 
     var slotsPublisher: AnyPublisher<[Slot], Never> {
@@ -101,25 +101,25 @@ final class GameControllerInput {
     }
 
     deinit {
-        for observer in observers.get() {
-            NotificationCenter.default.removeObserver(observer)
+        for observer in observers.withLock({ $0 }) {
+            NotificationCenter.default.removeObserver(observer.value)
         }
     }
 
     private func installNotifications() {
         let center = NotificationCenter.default
         let connectToken = center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
-            guard let self, let controller = note.object as? GCController else { return }
-            let box = LockedBox(controller, name: "gc.connect")
-            Task { @MainActor in self.attach(box.get()) }
+            guard let controller = note.object as? GCController else { return }
+            MainActor.assumeIsolated { self?.attach(controller) }
         }
 
         let disconnectToken = center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
-            guard let self, let controller = note.object as? GCController else { return }
-            let box = LockedBox(controller, name: "gc.disconnect")
-            Task { @MainActor in self.detach(box.get()) }
+            guard let controller = note.object as? GCController else { return }
+            MainActor.assumeIsolated { self?.detach(controller) }
         }
-        observers.set([connectToken, disconnectToken])
+        observers.withLock {
+            $0 = [UncheckedControllerTransfer(value: connectToken), UncheckedControllerTransfer(value: disconnectToken)]
+        }
     }
 
     // MARK: - Attach / detach

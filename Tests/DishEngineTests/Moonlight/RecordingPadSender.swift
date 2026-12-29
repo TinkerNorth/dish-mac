@@ -16,7 +16,7 @@ class RecordingPadSender: MoonlightPadSending, @unchecked Sendable {
         case battery(UInt8, UInt8, UInt8)
     }
 
-    private let box = LockedBox<[Sent]>([])
+    private let box = TestLockedBox<[Sent]>([])
 
     var sent: [Sent] {
         box.get()

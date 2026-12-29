@@ -328,7 +328,8 @@ final class MicCapture: @unchecked Sendable {
     private let delivering = AtomicBool(false)
     private let metering = AtomicBool(false)
     private let sentCount = AtomicInt(0)
-    private let sinksLock = LockedBox(MicSinks(), name: "audio.micSinks")
+    private let sinksLock = TrackedLock("audio.micSinks")
+    private var sinks = MicSinks()
     private let sinksMail = Mailbox<MicSinksBox>()
 
     /// Owned solely by `queue` (`dish.audio.capture`).
@@ -353,12 +354,12 @@ final class MicCapture: @unchecked Sendable {
     }
 
     var onWindow: ((Data) -> Void)? {
-        get { sinksLock.get().onWindow }
+        get { sinksLock.withLock { sinks.onWindow } }
         set { updateSinks { $0.onWindow = newValue } }
     }
 
     var onLevel: ((MicLevel) -> Void)? {
-        get { sinksLock.get().onLevel }
+        get { sinksLock.withLock { sinks.onLevel } }
         set { updateSinks { $0.onLevel = newValue } }
     }
 
@@ -369,9 +370,9 @@ final class MicCapture: @unchecked Sendable {
     }
 
     private func updateSinks(_ edit: (inout MicSinks) -> Void) {
-        sinksLock.mutate { current in
-            edit(&current)
-            sinksMail.post(MicSinksBox(current))
+        sinksLock.withLock {
+            edit(&sinks)
+            sinksMail.post(MicSinksBox(sinks))
         }
     }
 
