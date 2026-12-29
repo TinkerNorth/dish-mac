@@ -24,14 +24,17 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         store.setPcStreamOverride(StreamSettingsOverride(refresh: .hz144), for: id)
         store.setAppStreamOverride(StreamSettingsOverride(hdr: .on, pacingMode: .lowestLatency), for: id, appId: "hades")
 
+        let bridge = ClosureScreenHostBridge(
+            displayMetricsProvider: { ScreenDisplayMetrics(width: 3456, height: 2234, refreshHz: 120, supportsHdr10: true) },
+            globalStreamSettingsProvider: { StreamQuickSettings(resolution: .native, codec: .av1) }
+        )
         let coordinator = ScreenCoordinator(
             wifi: manager,
-            displayMetricsProvider: { ScreenDisplayMetrics(width: 3456, height: 2234, refreshHz: 120, supportsHdr10: true) },
+            hostBridge: bridge,
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
             }
         )
-        coordinator.globalStreamSettingsProvider = { StreamQuickSettings(resolution: .native, codec: .av1) }
         coordinator.start()
         defer { coordinator.stop() }
 

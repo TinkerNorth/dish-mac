@@ -12,24 +12,11 @@ import XCTest
 /// 5. Strict sub-layer import boundaries for `DishEngine/Coordinators/`, `DishEngine/UIState/`, and `DishKernel/`.
 final class EngineTestabilityGuardTests: XCTestCase {
 
-    /// Wave-0 shrinking ratchets — all burn down to `[]` in Wave 2.
-    private static let allowedLegacyDateFiles: Set = [
-        "Sources/DishEngine/Screen/ScreenCoordinator+Actions.swift",
-        "Sources/DishEngine/Screen/ScreenCoordinator+CloseApp.swift",
-        "Sources/DishEngine/Screen/ScreenCoordinator+Diagnostics.swift",
-        "Sources/DishEngine/Screen/ScreenCoordinator+Lifecycle.swift",
-        "Sources/DishEngine/Screen/ScreenCoordinator+PlayWindow.swift"
-    ]
-
-    private static let allowedLegacyProbeFiles: Set = [
-        "Sources/DishEngine/Screen/ScreenCoordinator+PlayWindow.swift"
-    ]
-
-    private static let allowedLegacySleepFiles: Set = [
-        "Sources/DishEngine/Screen/ScreenCoordinator+Lifecycle.swift",
-        "Sources/DishEngine/Screen/ScreenCoordinator+Maintenance.swift",
-        "Sources/DishEngine/Screen/ScreenCoordinator+Media.swift"
-    ]
+    /// Wave-2 locked at zero debt: every Screen/domain coordinator uses `ClockPort`,
+    /// `MainActorTicker`, and injected hardware probe protocols.
+    private static let allowedLegacyDateFiles: Set<String> = []
+    private static let allowedLegacyProbeFiles: Set<String> = []
+    private static let allowedLegacySleepFiles: Set<String> = []
 
     private static let coordinatorAndStoreImports: Set = [
         "Foundation",

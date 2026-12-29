@@ -191,7 +191,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
 
         // B-06 & APP-EDGE-26..28: Production Play window open/close drives lifecycleState without manual mutation.
         model.windowAppeared()
-        model.screen.onOpenPlayWindow?()
+        model.screen.hostBridge.handleScreenEvent(.openPlayWindow)
         XCTAssertTrue(model.lifecycleState.playWindowOpen, "B-06: production open must set playWindowOpen")
         XCTAssertFalse(model.screen.frameMailbox.isRenderPaused, "B-06: opening Play must unpause Metal rendering")
         XCTAssertTrue(model.lifecycleState.shouldHoldDisplayWake)

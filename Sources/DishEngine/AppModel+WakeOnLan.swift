@@ -264,9 +264,7 @@ package extension AppModel {
 
     func setClipboardSyncEnabled(_ enabled: Bool, for connectionId: String) {
         store.setClipboardSyncEnabled(enabled, for: connectionId)
-        if screen.playWindow.connectionId == connectionId {
-            screen.playWindow.clipboardSyncEnabled = enabled
-        }
+        screen.updateDesktopPreferences(connectionId: connectionId, clipboardSync: enabled)
     }
 
     func swapCommandControl(for connectionId: String) -> Bool {
@@ -277,9 +275,7 @@ package extension AppModel {
         store.setSwapCommandControl(swap, for: connectionId)
         cachedSwapCommandControlByPc[connectionId] = swap
         playInputRouter.setSwapCommandControl(swap)
-        if screen.playWindow.connectionId == connectionId {
-            screen.playWindow.swapCommandControl = swap
-        }
+        screen.updateDesktopPreferences(connectionId: connectionId, swapCommandControl: swap)
     }
 
     // MARK: - Private 35 s Wake Polling

@@ -119,9 +119,7 @@ package extension AppModel {
         if changed {
             displayMetrics = metrics
         }
-        if screen.playWindow.isOpen, screen.playWindow.displayMetrics != metrics {
-            screen.playWindow.displayMetrics = metrics
-        }
+        screen.updateDisplayMetrics(metrics)
         guard changed, screen.playWindow.isOpen, let activeId = screen.playWindow.connectionId else { return }
         let quick = screen.playWindow.quickSettings
         guard quick.resolution == .auto || quick.refresh == .auto || quick.hdr == .auto else { return }

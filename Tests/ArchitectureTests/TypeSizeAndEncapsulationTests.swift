@@ -35,7 +35,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
         "InputPaths",
         "MoonlightConnectionManager",
         "SatelliteClient",
-        "ScreenCoordinator",
         "ScreenMediaSession",
         "WifiConnection",
         "WifiConnectionManager"
@@ -49,7 +48,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
         "InputPaths",
         "MoonlightConnectionManager",
         "SatelliteClient",
-        "ScreenCoordinator",
         "ScreenMediaSession",
         "WifiConnection",
         "WifiConnectionManager"
@@ -64,7 +62,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
         "PlayWindowAnchorView",
         "SatelliteClient",
         "ScreenAudioPlayer",
-        "ScreenCoordinator",
         "ScreenMediaSession",
         "SlotAudio",
         "WifiConnection",
@@ -78,7 +75,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
         "InputPaths",
         "MoonlightConnectionManager",
         "PlayWindowAnchorView",
-        "ScreenCoordinator",
         "ScreenMediaSession",
         "VideoToolboxDecoder",
         "WifiConnection",

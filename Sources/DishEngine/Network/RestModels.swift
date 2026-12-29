@@ -366,35 +366,63 @@ extension ScreenStateReply: RestStamped {}
 extension ScreenTargetsReply: RestStamped {}
 
 /// Stamped reply from `GET /api/screen`, `POST /api/screen`, or `DELETE /api/screen/apps/{id}`.
-struct ScreenStateReply: Equatable, Sendable {
-    var state: ScreenStateResponse?
-    var error: String?
-    var code: String?
-    var httpStatus = 0
-    var reachable = false
+package struct ScreenStateReply: Equatable, Sendable {
+    package var state: ScreenStateResponse?
+    package var error: String?
+    package var code: String?
+    package var httpStatus = 0
+    package var reachable = false
 
-    var unauthorized: Bool {
+    package init(
+        state: ScreenStateResponse? = nil,
+        error: String? = nil,
+        code: String? = nil,
+        httpStatus: Int = 0,
+        reachable: Bool = false
+    ) {
+        self.state = state
+        self.error = error
+        self.code = code
+        self.httpStatus = httpStatus
+        self.reachable = reachable
+    }
+
+    package var unauthorized: Bool {
         isTerminalAuthCode(code)
     }
 
-    var forbidden: Bool {
+    package var forbidden: Bool {
         httpStatus == 403
     }
 }
 
 /// Stamped reply from `GET /api/screen/targets`.
-struct ScreenTargetsReply: Equatable, Sendable {
-    var response: ScreenTargetsResponse?
-    var error: String?
-    var code: String?
-    var httpStatus = 0
-    var reachable = false
+package struct ScreenTargetsReply: Equatable, Sendable {
+    package var response: ScreenTargetsResponse?
+    package var error: String?
+    package var code: String?
+    package var httpStatus = 0
+    package var reachable = false
 
-    var unauthorized: Bool {
+    package init(
+        response: ScreenTargetsResponse? = nil,
+        error: String? = nil,
+        code: String? = nil,
+        httpStatus: Int = 0,
+        reachable: Bool = false
+    ) {
+        self.response = response
+        self.error = error
+        self.code = code
+        self.httpStatus = httpStatus
+        self.reachable = reachable
+    }
+
+    package var unauthorized: Bool {
         isTerminalAuthCode(code)
     }
 
-    var forbidden: Bool {
+    package var forbidden: Bool {
         httpStatus == 403
     }
 }

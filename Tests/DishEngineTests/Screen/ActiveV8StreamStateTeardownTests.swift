@@ -33,13 +33,16 @@ final class ActiveV8StreamStateTeardownTests: XCTestCase {
             isSelf: true,
             inputMode: .interactive
         )
-        coordinator.activeV8Streams[connectionId] = ActiveV8StreamState(
-            streamId: 901,
-            displayId: "disp-2",
-            details: entry,
-            audioRoute: .both,
-            audioChannels: 8,
-            capturedChannels: 6
+        coordinator.seedActiveV8StreamForTesting(
+            ActiveV8StreamState(
+                streamId: 901,
+                displayId: "disp-2",
+                details: entry,
+                audioRoute: .both,
+                audioChannels: 8,
+                capturedChannels: 6
+            ),
+            for: connectionId
         )
         var snap = PcScreenSnapshot(connectionId: connectionId)
         snap.state = ScreenStateResponse(
@@ -95,7 +98,7 @@ final class ActiveV8StreamStateTeardownTests: XCTestCase {
         XCTAssertTrue(coordinator.activeV8Streams.isEmpty)
     }
 
-    func testUnifiedScreenNotGrantedHandlerRevokesOnlyOnExplicitCodeAndTearsDownV8() throws {
+    func testUnifiedScreenNotGrantedHandlerRevokesOnlyOnExplicitCodeAndTearsDownV8() async throws {
         let (coordinator, store, cleanup) = try makeCoordinator()
         defer { cleanup() }
         let pcId = "mid:v8-403"
@@ -103,7 +106,7 @@ final class ActiveV8StreamStateTeardownTests: XCTestCase {
         seedV8Stream(coordinator, connectionId: pcId)
 
         // Role-scoped FORBIDDEN must NOT revoke or tear down active v8 stream.
-        let revokedOnForbidden = coordinator.handleScreenNotGrantedIfNeeded(
+        let revokedOnForbidden = await coordinator.handleScreenNotGrantedIfNeeded(
             operation: .fetchState,
             httpStatus: 403,
             code: ProtocolConstants.forbiddenCode,
@@ -115,7 +118,7 @@ final class ActiveV8StreamStateTeardownTests: XCTestCase {
         XCTAssertNotNil(coordinator.activeV8Streams[pcId])
 
         // Explicit SCREEN_NOT_GRANTED revokes grant AND atomically tears down v8 stream.
-        let revokedOnGrant = coordinator.handleScreenNotGrantedIfNeeded(
+        let revokedOnGrant = await coordinator.handleScreenNotGrantedIfNeeded(
             operation: .createStream,
             httpStatus: 403,
             code: ProtocolConstants.screenNotGrantedCode,

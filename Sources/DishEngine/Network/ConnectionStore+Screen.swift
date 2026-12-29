@@ -6,7 +6,7 @@ import Foundation
 
 /// Persistent per-PC screen grant and last-seen app list (`UserDefaults`),
 /// so Play cards stay visible with live tiles while Not connected / Connecting.
-extension ConnectionStore {
+extension ConnectionStore: ScreenGrantRepository {
 
     private static let screenGrantsKey = "wifi_screen_grants_v1"
 

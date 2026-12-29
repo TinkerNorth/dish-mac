@@ -82,9 +82,9 @@ final class ScreenCoordinatorTests: XCTestCase {
         let nowPlaying = RecordingNowPlaying()
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
             displayWake: ScreenDisplayWakeController(inhibitor: RecordingWakeInhibitor()),
             nowPlaying: nowPlaying,
-            nowPlayingTitleProvider: { "PC sound" },
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: DummyRouteMonitor())
             }

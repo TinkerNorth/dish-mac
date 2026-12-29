@@ -39,43 +39,52 @@ extension AppModel {
                 screen.setTelemetryHudEnabled(enabled)
             }
             .store(in: &cancellables)
-        screen.onOpenPlayWindow = { [weak self] in
-            self?.notePlayWindowOpened()
-        }
-        screen.onClosePlayWindow = { [weak self] in
-            self?.notePlayWindowClosed()
-        }
-        screen.onPlaySessionModeChanged = { [weak self] in
-            self?.syncPlayPadChordMode()
+        screenBridge.onEvent = { [weak self] event in
+            self?.handleScreenUiEvent(event)
         }
         screen.start()
     }
 
+    private func handleScreenUiEvent(_ event: ScreenUiEvent) {
+        switch event {
+        case .openPlayWindow:
+            onPlayWindowOpenHandler?()
+            notePlayWindowOpened()
+        case .closePlayWindow:
+            notePlayWindowClosed()
+            onPlayWindowCloseHandler?()
+        case .playSessionModeChanged:
+            syncPlayPadChordMode()
+        case let .soundEndedToast(message):
+            screenSoundEndedEvents.send(message)
+        case let .castTargetGone(notice):
+            castTargetGoneEvents.send(notice)
+        case let .remoteClipboardReceived(connectionId, text):
+            onRemoteClipboardHandler?(connectionId, text)
+        case .sessionCreated:
+            break
+        }
+    }
+
     private func bindScreenCoordinatorCallbacks() {
-        screen.onSoundEndedToast = { [weak self] message in
-            self?.screenSoundEndedEvents.send(message)
-        }
-        screen.onCastTargetGone = { [weak self] notice in
-            self?.castTargetGoneEvents.send(notice)
-        }
-        screen.onMoonlightStopRequested = { [weak self] hostId in
+        screenBridge.onMoonlightStopRequested = { [weak self] hostId in
             self?.moonlight.stopScreenStream(hostId: hostId)
         }
-        screen.onMoonlightLocalMuteChanged = { [weak self] hostId, muted in
+        screenBridge.onMoonlightLocalMuteChanged = { [weak self] hostId, muted in
             self?.moonlight.connections[hostId]?.mediaSession?.setMuted(muted)
         }
         configureDesktopVirtualMouseCallbacks()
-        screen.globalStreamSettingsProvider = { [weak self] in
+        screenBridge.globalStreamSettingsProvider = { [weak self] in
             self?.globalStreamPreferences.state ?? StreamQuickSettings()
         }
-        screen.hostCapabilityGateProvider = { [weak self] id in
+        screenBridge.hostCapabilityGateProvider = { [weak self] id in
             self?.hostCapabilityGate(for: id) ?? .unrestricted
         }
-        screen.onMoonlightReconfigureRequested = { [weak self] hostId, settings in
+        screenBridge.onMoonlightReconfigureRequested = { [weak self] hostId, settings in
             guard let self else { return false }
             return await reconfigureMoonlightStream(hostId: hostId, settings: settings)
         }
-        screen.moonlightTelemetryProvider = { [weak self] hostId in
+        screenBridge.moonlightTelemetryProvider = { [weak self] hostId in
             guard let self, let conn = moonlight.connections[hostId], let media = conn.mediaSession else { return nil }
             let rttMs = conn.controlRoundTripMs.map(Double.init)
             let summary = media.telemetrySnapshot(rttMs: rttMs)
@@ -252,7 +261,7 @@ package extension AppModel {
     }
 
     private func makeMoonlightStreamConfig(hostId: String, settings: StreamQuickSettings) -> MoonlightStreamConfig {
-        let metrics = screen.displayMetricsProvider()
+        let metrics = screen.hostBridge.displayMetrics()
         return MoonlightStreamConfig.forScreenStream(
             displayWidth: metrics.width,
             displayHeight: metrics.height,
@@ -266,7 +275,7 @@ package extension AppModel {
     }
 
     private func reconfigureMoonlightStream(hostId: String, settings: StreamQuickSettings) async -> Bool {
-        let metrics = screen.displayMetricsProvider()
+        let metrics = screen.hostBridge.displayMetrics()
         let serverInfo = moonlight.hostFacts[hostId]
         let config = MoonlightStreamConfig.forScreenStream(
             displayWidth: metrics.width,
@@ -411,26 +420,20 @@ package extension AppModel {
     }
 
     func setPlayWindowCallbacks(open: @escaping () -> Void, close: @escaping () -> Void) {
-        screen.onOpenPlayWindow = { [weak self] in
-            open()
-            self?.notePlayWindowOpened()
-        }
-        screen.onClosePlayWindow = { [weak self] in
-            self?.notePlayWindowClosed()
-            close()
-        }
+        onPlayWindowOpenHandler = open
+        onPlayWindowCloseHandler = close
     }
 
     func setScreenNowPlayingTitle(_ titleProvider: @escaping () -> String) {
-        screen.nowPlayingTitleProvider = titleProvider
+        screenBridge.nowPlayingTitleProvider = titleProvider
     }
 
     func setScreenDisplayMetricsProvider(_ provider: @escaping () -> ScreenDisplayMetrics) {
-        screen.displayMetricsProvider = provider
+        screenBridge.displayMetricsProvider = provider
     }
 
     func setRemoteClipboardHandler(_ handler: @escaping (String, String) -> Void) {
-        screen.onRemoteClipboardReceived = handler
+        onRemoteClipboardHandler = handler
     }
 
     /// Lock-free per-stage telemetry snapshot for the active Protocol 6 screen stream (D-95).

@@ -137,6 +137,10 @@ package final class AppModel {
     /// Pure multi-window, Spaces occlusion, and sleep lifecycle state (`APP-EDGE-26..29`).
     @ObservationIgnored var lifecycleState = AppLifecycleState()
     /// 300 ms debounce timer for display-move / profile-change Auto stream renegotiation (`APP-EDGE-29`).
+    @ObservationIgnored let screenBridge = ClosureScreenHostBridge()
+    @ObservationIgnored var onPlayWindowOpenHandler: (() -> Void)?
+    @ObservationIgnored var onPlayWindowCloseHandler: (() -> Void)?
+    @ObservationIgnored var onRemoteClipboardHandler: ((String, String) -> Void)?
     @ObservationIgnored var displayMetricsDebounceTask: Task<Void, Never>?
     /// D-109 idle destination override per PC selected from the Home `Play on:` pill (`nil` = This Mac).
     package internal(set) var selectedPlayDestinations: [String: String] = [:]
@@ -294,13 +298,13 @@ package final class AppModel {
         returnPaths = ReturnPathRouter(feedback: input.feedback)
         moonlightFeedback = MoonlightFeedbackRouter(actuators: .live(input), gate: gate, table: routing.table)
         audio = Self.audioPipeline(hub: hub, wifi: wifi, input: input, slots: prefs.slots, dependencies: audioDependencies)
-        screen = ScreenCoordinator(wifi: wifi, nowPlaying: nowPlaying ?? NoopScreenNowPlayingGateway())
+        screen = ScreenCoordinator(wifi: wifi, hostBridge: screenBridge, nowPlaying: nowPlaying ?? NoopScreenNowPlayingGateway())
         (outcomes, bench, inspector) = Self.inspectorTests(input)
-        crashReporting = CrashReportingController(defaults: defaults, uploader: crashUploader)
-        lidWatch = LidWatch(clamshell: clamshell ?? IOKitClamshellState())
-        PerfSignposts.withInterval("Startup.WireObservers") {
-            wireObservers(pipeline: pipeline, lifecycle: lifecycle)
-        }
+        (crashReporting, lidWatch) = (
+            CrashReportingController(defaults: defaults, uploader: crashUploader),
+            LidWatch(clamshell: clamshell ?? IOKitClamshellState())
+        )
+        PerfSignposts.withInterval("Startup.WireObservers") { wireObservers(pipeline: pipeline, lifecycle: lifecycle) }
     }
 }
 
