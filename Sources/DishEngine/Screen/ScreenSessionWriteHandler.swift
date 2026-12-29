@@ -441,6 +441,9 @@ private extension ScreenSessionWriteHandler {
             session.updateAudioTrack(enabled: audioOn, channels: channels)
         }
     }
+}
+
+extension ScreenSessionWriteHandler {
 
     func setAudioRouteV8(connectionId id: String, route: MultiStreamAudioRoute) async {
         guard let driver else { return }
@@ -469,7 +472,7 @@ private extension ScreenSessionWriteHandler {
         case .deviceOnly:
             await setSoundHere(connectionId: id)
         case .pcOnly, .off:
-            await setSoundOff(connectionId: id)
+            await setSoundOff(connectionId: id, keepNowPlayingPaused: false)
         }
     }
 
