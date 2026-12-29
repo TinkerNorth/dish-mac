@@ -135,8 +135,8 @@ private struct SlotAudioProbeState {
     var tone: ToneLane?
     var micMeter: MicLevel?
     var toneWindows = 0
-    var toneTimer: DispatchSourceTimer?
-    var meterTimer: DispatchSourceTimer?
+    var toneTimer: (any TickerHandle)?
+    var meterTimer: (any TickerHandle)?
     var metering = false
     var toneEnded: (() -> Void)?
     var meterEnded: (() -> Void)?
@@ -283,13 +283,12 @@ private final class SlotAudio {
         }
         probe.toneEnded = ended
         let cursor = ToneCursor()
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now(), repeating: .milliseconds(AudioWire.frameMs), leeway: .milliseconds(2))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.toneTick(cursor, lane: lane, onChange: onChange) }
+        probe.toneTimer = TimerTicker.shared.scheduleRepeating(
+            after: 0,
+            every: Double(AudioWire.frameMs) / 1000.0
+        ) { [weak self] in
+            self?.toneTick(cursor, lane: lane, onChange: onChange)
         }
-        source.resume()
-        probe.toneTimer = source
         return true
     }
 
@@ -330,16 +329,10 @@ private final class SlotAudio {
             return false
         }
         probe.meterEnded = ended
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(meterMs), leeway: .milliseconds(50))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated {
-                self?.stopMicMeter()
-                onChange()
-            }
+        probe.meterTimer = TimerTicker.shared.scheduleOnce(after: Double(meterMs) / 1000.0) { [weak self] in
+            self?.stopMicMeter()
+            onChange()
         }
-        source.resume()
-        probe.meterTimer = source
         return true
     }
 

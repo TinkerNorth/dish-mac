@@ -18,7 +18,7 @@ struct InputPathTrackingState {
     var rawHz: [String: Int] = [:]
     var refusals: [String: ClaimRefusal] = [:]
     var lastWrites: [String: DirectWriteVerdict] = [:]
-    var checkTimer: InputPathTimer?
+    var checkTimer: (any TickerHandle)?
 }
 
 @MainActor

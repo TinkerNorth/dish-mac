@@ -6,6 +6,7 @@
 // to the slot list, and the pads' properties and reports as fixtures.
 
 import DishCore
+import DishKernel
 import Foundation
 import IOKit.hid
 import XCTest
@@ -100,7 +101,7 @@ final class ManualPathScheduler: InputPathScheduler {
         pending.append(Pending(dueMs: nowMs + ms, work: work))
     }
 
-    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> InputPathTimer {
+    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> any TickerHandle {
         let timer = ManualPathTimer(work: work)
         timers.append(timer)
         return timer
@@ -124,7 +125,7 @@ final class ManualPathScheduler: InputPathScheduler {
 }
 
 @MainActor
-final class ManualPathTimer: InputPathTimer {
+final class ManualPathTimer: TickerHandle {
     private let work: @MainActor () -> Void
     private(set) var cancelled = false
 

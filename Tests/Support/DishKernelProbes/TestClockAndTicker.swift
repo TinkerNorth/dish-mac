@@ -78,11 +78,12 @@ public final class ManualTicker: MainActorTicker {
     }
 
     public func scheduleRepeating(
+        after initialDelay: TimeInterval,
         every seconds: TimeInterval,
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
         let step = max(0.001, seconds)
-        let entry = Entry(fireAt: clock.uptimeSeconds() + step, interval: step, action: action)
+        let entry = Entry(fireAt: clock.uptimeSeconds() + max(0, initialDelay), interval: step, action: action)
         entries.append(entry)
         return entry
     }

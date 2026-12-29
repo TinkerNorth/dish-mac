@@ -15,18 +15,21 @@ final class ControllerActivitySource: StateSource<Bool> {
     private let timeoutMs: () -> Int64
     private let now: () -> Int64
     private let tickIntervalMs: Int
-    private var timer: DispatchSourceTimer?
+    private let ticker: any MainActorTicker
+    private var timer: (any TickerHandle)?
 
     init(
         lastInputMs: @escaping () -> Int64,
         timeoutMs: @escaping () -> Int64,
         now: @escaping () -> Int64,
-        tickIntervalMs: Int = 1000
+        tickIntervalMs: Int = 1000,
+        ticker: any MainActorTicker = TimerTicker.shared
     ) {
         self.lastInputMs = lastInputMs
         self.timeoutMs = timeoutMs
         self.now = now
         self.tickIntervalMs = tickIntervalMs
+        self.ticker = ticker
         super.init(initial: controllerActive(lastInputMs: lastInputMs(), nowMs: now(), timeoutMs: timeoutMs()))
     }
 
@@ -45,17 +48,9 @@ final class ControllerActivitySource: StateSource<Bool> {
     private func startTicking() {
         tick()
         guard timer == nil else { return }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(
-            deadline: .now() + .milliseconds(tickIntervalMs),
-            repeating: .milliseconds(tickIntervalMs),
-            leeway: .milliseconds(200)
-        )
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.tick() }
+        timer = ticker.scheduleRepeating(every: Double(tickIntervalMs) / 1000.0) { [weak self] in
+            self?.tick()
         }
-        source.resume()
-        timer = source
     }
 
     private func stopTicking() {

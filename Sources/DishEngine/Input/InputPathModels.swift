@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernel
 import Foundation
 
 // MARK: - UI-facing InputPath Models
@@ -96,14 +97,9 @@ extension InputPathHost {
 }
 
 @MainActor
-protocol InputPathTimer: AnyObject {
-    func cancel()
-}
-
-@MainActor
 protocol InputPathScheduler: AnyObject {
     func after(ms: Int, _ work: @escaping @MainActor () -> Void)
-    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> InputPathTimer
+    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> any TickerHandle
 }
 
 struct PathPad {
@@ -232,33 +228,17 @@ func readsDeclaredLayout(_ candidate: HidPadCandidate) -> Bool {
 
 @MainActor
 final class LiveInputPathScheduler: InputPathScheduler {
-    nonisolated init() {}
+    private let ticker: any MainActorTicker
+
+    init(ticker: any MainActorTicker = TimerTicker.shared) {
+        self.ticker = ticker
+    }
 
     func after(ms: Int, _ work: @escaping @MainActor () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) { MainActor.assumeIsolated(work) }
     }
 
-    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> InputPathTimer {
-        LiveInputPathTimer(ms: ms, work: work)
-    }
-}
-
-@MainActor
-final class LiveInputPathTimer: InputPathTimer {
-    private let source: DispatchSourceTimer
-
-    init(ms: Int, work: @escaping @MainActor () -> Void) {
-        source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(
-            deadline: .now() + .milliseconds(ms),
-            repeating: .milliseconds(ms),
-            leeway: .milliseconds(max(5, ms / 10))
-        )
-        source.setEventHandler { MainActor.assumeIsolated(work) }
-        source.resume()
-    }
-
-    func cancel() {
-        source.cancel()
+    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> any TickerHandle {
+        ticker.scheduleRepeating(every: Double(ms) / 1000.0, work)
     }
 }

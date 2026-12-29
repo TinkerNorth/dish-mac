@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernel
 import Foundation
 import GameController
 
@@ -18,33 +19,37 @@ final class ControllerBatteryMonitor {
 
     private let processor: GamepadInputProcessor
     private let hostBattery: @Sendable () -> PadBattery
+    private let ticker: any MainActorTicker
     let batteryWorkQueue = DispatchQueue(label: "dish.battery.iokit", qos: .utility)
 
-    var batteryTimers: [String: DispatchSourceTimer] = [:]
-    var batteryStateTimers: [String: DispatchSourceTimer] = [:]
+    var batteryTimers: [String: any TickerHandle] = [:]
+    var batteryStateTimers: [String: any TickerHandle] = [:]
     var streamingActive = false
     var lastBatteryStatusRaw: [String: UInt8] = [:]
 
     var isSlotPresent: (String) -> Bool = { _ in false }
     var onShowBattery: (BatteryReading, String) -> Void = { _, _ in }
 
-    init(processor: GamepadInputProcessor, hostBattery: @escaping @Sendable () -> PadBattery) {
+    init(
+        processor: GamepadInputProcessor,
+        hostBattery: @escaping @Sendable () -> PadBattery,
+        ticker: any MainActorTicker = TimerTicker.shared
+    ) {
         self.processor = processor
         self.hostBattery = hostBattery
+        self.ticker = ticker
     }
 
     func startBatteryTimer(deviceId: String, controller: GCController, showsSlot: Bool) {
         cancelBatteryTimers(deviceId)
         guard showsSlot else { return }
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        let delay: DispatchTime = .now() + .seconds(kBatteryFirstReportDelaySec)
-        timer.schedule(deadline: delay, repeating: .seconds(kBatteryPollIntervalSec), leeway: .seconds(2))
-        timer.setEventHandler { [weak self, weak controller] in
+        batteryTimers[deviceId] = ticker.scheduleRepeating(
+            after: Double(kBatteryFirstReportDelaySec),
+            every: Double(kBatteryPollIntervalSec)
+        ) { [weak self, weak controller] in
             guard let self, let controller else { return }
             emitBattery(deviceId: deviceId, controller: controller, force: true)
         }
-        timer.resume()
-        batteryTimers[deviceId] = timer
         if streamingActive {
             startBatteryStateWatch(deviceId: deviceId, controller: controller)
         }
@@ -52,17 +57,12 @@ final class ControllerBatteryMonitor {
 
     func startDirectBatteryHeartbeat(_ slotId: String, lane: HidPadLane) {
         cancelBatteryTimers(slotId)
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(
-            deadline: .now() + .seconds(kBatteryFirstReportDelaySec),
-            repeating: .seconds(kBatteryPollIntervalSec),
-            leeway: .seconds(2)
-        )
-        timer.setEventHandler { [weak self, weak lane] in
-            MainActor.assumeIsolated { self?.beatDirectBattery(slotId, lane: lane) }
+        batteryTimers[slotId] = ticker.scheduleRepeating(
+            after: Double(kBatteryFirstReportDelaySec),
+            every: Double(kBatteryPollIntervalSec)
+        ) { [weak self, weak lane] in
+            self?.beatDirectBattery(slotId, lane: lane)
         }
-        timer.resume()
-        batteryTimers[slotId] = timer
     }
 
     func setStreamingActive(_ active: Bool, controllersById: [String: GCController]) {
@@ -117,18 +117,13 @@ final class ControllerBatteryMonitor {
     }
 
     private func startBatteryStateWatch(deviceId: String, controller: GCController) {
-        let watch = DispatchSource.makeTimerSource(queue: .main)
-        watch.schedule(
-            deadline: .now() + .seconds(kBatteryFirstReportDelaySec + kBatteryStateWatchIntervalSec),
-            repeating: .seconds(kBatteryStateWatchIntervalSec),
-            leeway: .milliseconds(500)
-        )
-        watch.setEventHandler { [weak self, weak controller] in
+        batteryStateTimers[deviceId] = ticker.scheduleRepeating(
+            after: Double(kBatteryFirstReportDelaySec + kBatteryStateWatchIntervalSec),
+            every: Double(kBatteryStateWatchIntervalSec)
+        ) { [weak self, weak controller] in
             guard let self, let controller else { return }
             emitBattery(deviceId: deviceId, controller: controller, force: false)
         }
-        watch.resume()
-        batteryStateTimers[deviceId] = watch
     }
 
     private func sendDirectBattery(_ slotId: String, own: PadBattery?) {

@@ -27,12 +27,18 @@ final class UpdateCheckClock: StateSource<UpdateCheckTime> {
 
     private let lastCheckMs: () -> Int64
     private let now: () -> Int64
+    private let ticker: any MainActorTicker
     private var viewers = 0
-    private var timer: DispatchSourceTimer?
+    private var timer: (any TickerHandle)?
 
-    init(lastCheckMs: @escaping () -> Int64, now: @escaping () -> Int64) {
+    init(
+        lastCheckMs: @escaping () -> Int64,
+        now: @escaping () -> Int64,
+        ticker: any MainActorTicker = TimerTicker.shared
+    ) {
         self.lastCheckMs = lastCheckMs
         self.now = now
+        self.ticker = ticker
         super.init(initial: UpdateCheckTime(lastCheckMs: lastCheckMs(), nowMs: now()))
     }
 
@@ -61,16 +67,8 @@ final class UpdateCheckClock: StateSource<UpdateCheckTime> {
 
     private func arm() {
         guard timer == nil else { return }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(
-            deadline: .now() + .seconds(Self.tickSeconds),
-            repeating: .seconds(Self.tickSeconds),
-            leeway: .seconds(5)
-        )
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.refresh() }
+        timer = ticker.scheduleRepeating(every: Double(Self.tickSeconds)) { [weak self] in
+            self?.refresh()
         }
-        source.resume()
-        timer = source
     }
 }

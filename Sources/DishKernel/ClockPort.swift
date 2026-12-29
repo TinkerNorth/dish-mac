@@ -29,8 +29,8 @@ public protocol TickerHandle: AnyObject {
     func cancel()
 }
 
-/// Injectable `@MainActor` timer seam replacing raw `Task.sleep` and `Timer.scheduledTimer`
-/// in control-plane coordinators and overlay controllers.
+/// Injectable `@MainActor` timer seam replacing raw `Task.sleep`, `Timer.scheduledTimer`,
+/// and ad-hoc `DispatchSourceTimer`s across control-plane coordinators and pollers.
 @MainActor
 public protocol MainActorTicker: AnyObject {
     func scheduleOnce(
@@ -39,15 +39,34 @@ public protocol MainActorTicker: AnyObject {
     ) -> any TickerHandle
 
     func scheduleRepeating(
+        after initialDelay: TimeInterval,
         every seconds: TimeInterval,
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle
+
+    func sleep(seconds: TimeInterval) async
+}
+
+@MainActor
+public extension MainActorTicker {
+    func scheduleRepeating(
+        every seconds: TimeInterval,
+        _ action: @escaping @MainActor () -> Void
+    ) -> any TickerHandle {
+        scheduleRepeating(after: seconds, every: seconds, action)
+    }
+
+    /// Suspends the current task until `seconds` elapse on `ContinuousClock` or cancellation.
+    func sleep(seconds: TimeInterval) async {
+        try? await ContinuousClock().sleep(for: .seconds(max(0, seconds)))
+    }
 }
 
 /// Production `@MainActor` ticker backed by `DispatchSourceTimer` on `.main`.
 /// Dropping a returned handle without calling `cancel()` still cancels the timer on `deinit`.
 @MainActor
 public final class TimerTicker: MainActorTicker {
+    public static let shared = TimerTicker()
 
     public init() {}
 
@@ -56,35 +75,42 @@ public final class TimerTicker: MainActorTicker {
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
         let delayMs = max(1, Int((max(0.001, seconds) * 1000.0).rounded()))
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        let handle = DispatchTickerHandle(source: source)
-        source.schedule(deadline: .now() + .milliseconds(delayMs), leeway: .milliseconds(max(1, delayMs / 10)))
-        source.setEventHandler { [weak handle] in
-            MainActor.assumeIsolated {
-                guard let handle, !handle.isCancelled else { return }
-                handle.cancel()
-                action()
-            }
-        }
-        source.resume()
-        return handle
+        return makeTimer(firstMs: delayMs, repeatingMs: nil, leewayMs: max(1, delayMs / 10), action: action)
     }
 
     public func scheduleRepeating(
+        after initialDelay: TimeInterval,
         every seconds: TimeInterval,
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
+        let firstMs = max(0, Int((max(0, initialDelay) * 1000.0).rounded()))
         let intervalMs = max(1, Int((max(0.001, seconds) * 1000.0).rounded()))
+        return makeTimer(firstMs: firstMs, repeatingMs: intervalMs, leewayMs: max(1, intervalMs / 10), action: action)
+    }
+
+    private func makeTimer(
+        firstMs: Int,
+        repeatingMs: Int?,
+        leewayMs: Int,
+        action: @escaping @MainActor () -> Void
+    ) -> any TickerHandle {
         let source = DispatchSource.makeTimerSource(queue: .main)
         let handle = DispatchTickerHandle(source: source)
-        source.schedule(
-            deadline: .now() + .milliseconds(intervalMs),
-            repeating: .milliseconds(intervalMs),
-            leeway: .milliseconds(max(1, intervalMs / 10))
-        )
+        if let repeatingMs {
+            source.schedule(
+                deadline: .now() + .milliseconds(firstMs),
+                repeating: .milliseconds(repeatingMs),
+                leeway: .milliseconds(leewayMs)
+            )
+        } else {
+            source.schedule(deadline: .now() + .milliseconds(firstMs), leeway: .milliseconds(leewayMs))
+        }
         source.setEventHandler { [weak handle] in
             MainActor.assumeIsolated {
                 guard let handle, !handle.isCancelled else { return }
+                if repeatingMs == nil {
+                    handle.cancel()
+                }
                 action()
             }
         }
@@ -94,49 +120,9 @@ public final class TimerTicker: MainActorTicker {
 }
 
 @MainActor
-public extension MainActorTicker {
-    /// Suspends the current `@MainActor` task until `seconds` elapse on this ticker
-    /// or the task is cancelled (deterministic under `ManualTicker`, zero `Task.sleep`).
-    func sleep(seconds: TimeInterval) async {
-        guard !Task.isCancelled else { return }
-        let box = TickerSleepBox()
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                if Task.isCancelled {
-                    continuation.resume()
-                    return
-                }
-                box.continuation = continuation
-                box.handle = scheduleOnce(after: seconds) {
-                    box.resume()
-                }
-            }
-        } onCancel: {
-            Task { @MainActor in
-                box.resume()
-            }
-        }
-    }
-}
-
-@MainActor
-private final class TickerSleepBox {
-    var continuation: CheckedContinuation<Void, Never>?
-    var handle: (any TickerHandle)?
-
-    func resume() {
-        handle?.cancel()
-        handle = nil
-        let pending = continuation
-        continuation = nil
-        pending?.resume()
-    }
-}
-
-/// Non-isolated owner of one `DispatchSourceTimer` that cancels automatically on `deinit`
-/// so dropping a `TickerHandle` without calling `cancel()` never leaks a live timer.
-private final class DispatchTimerBox {
-    let source: DispatchSourceTimer
+private final class DispatchTickerHandle: TickerHandle {
+    private nonisolated let source: DispatchSourceTimer
+    var isCancelled = false
 
     init(source: DispatchSourceTimer) {
         self.source = source
@@ -145,20 +131,10 @@ private final class DispatchTimerBox {
     deinit {
         source.cancel()
     }
-}
-
-@MainActor
-private final class DispatchTickerHandle: TickerHandle {
-    private let box: DispatchTimerBox
-    var isCancelled = false
-
-    init(source: DispatchSourceTimer) {
-        box = DispatchTimerBox(source: source)
-    }
 
     func cancel() {
         guard !isCancelled else { return }
         isCancelled = true
-        box.source.cancel()
+        source.cancel()
     }
 }

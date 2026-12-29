@@ -52,15 +52,21 @@ final class HostTelemetryStore: StateSource<[String: HostLiveTelemetry]> {
 
     private let wifi: WifiConnectionManager
     private let moonlight: MoonlightConnectionManager?
+    private let ticker: any MainActorTicker
     private var cancellables = Set<AnyCancellable>()
     private var perSatelliteTelemetry: [String: TrackedSubscription] = [:]
     private var perMoonlightChanges: [String: TrackedSubscription] = [:]
-    private var pollTimer: DispatchSourceTimer?
+    private var pollTimer: (any TickerHandle)?
     private var paused = false
 
-    init(wifi: WifiConnectionManager, moonlight: MoonlightConnectionManager? = nil) {
+    init(
+        wifi: WifiConnectionManager,
+        moonlight: MoonlightConnectionManager? = nil,
+        ticker: any MainActorTicker = TimerTicker.shared
+    ) {
         self.wifi = wifi
         self.moonlight = moonlight
+        self.ticker = ticker
         super.init(initial: [:])
         observePools()
     }
@@ -186,15 +192,9 @@ final class HostTelemetryStore: StateSource<[String: HostLiveTelemetry]> {
     private func syncPollTimer(needed: Bool) {
         if needed {
             guard pollTimer == nil else { return }
-            let timer = DispatchSource.makeTimerSource(queue: .main)
-            timer.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1), leeway: .milliseconds(200))
-            timer.setEventHandler { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.refresh()
-                }
+            pollTimer = ticker.scheduleRepeating(every: 1.0) { [weak self] in
+                self?.refresh()
             }
-            timer.resume()
-            pollTimer = timer
         } else {
             stopPollTimer()
         }

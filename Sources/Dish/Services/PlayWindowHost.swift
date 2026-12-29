@@ -4,6 +4,7 @@
 import AppKit
 import DishCore
 import DishEngine
+import DishKernel
 import DishTokens
 import SwiftUI
 
@@ -72,7 +73,7 @@ struct PlayWindowInputState {
     var cursorState = PlayCursorVisibilityState()
     var keyboardGate = PlayKeyboardGate()
     var escapeHold = PlayEscapeHoldTracker()
-    var escapeHoldTimer: Timer?
+    var escapeHoldTimer: (any TickerHandle)?
     var lastModifierFlags: NSEvent.ModifierFlags = []
 }
 

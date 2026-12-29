@@ -56,7 +56,7 @@ final class SupportCaptureService: StateSource<SupportCaptureFacts?> {
     private let scheduler: InputPathScheduler
     private let clocks: CaptureClocks
     private let relay = SupportRelay()
-    private var drainTimer: InputPathTimer?
+    private var drainTimer: (any TickerHandle)?
     /// Counts the captures, so a post from one that ended lands nowhere.
     private var generation = 0
     /// Kept after its page closes; the next finished capture replaces it.

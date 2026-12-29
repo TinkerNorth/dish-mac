@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernel
 import Foundation
 import GameController
 import os
@@ -62,11 +63,11 @@ final class GameControllerInput {
         tracking.controllersById
     }
 
-    var batteryTimers: [String: DispatchSourceTimer] {
+    var batteryTimers: [String: any TickerHandle] {
         batteryMonitor.batteryTimers
     }
 
-    var batteryStateTimers: [String: DispatchSourceTimer] {
+    var batteryStateTimers: [String: any TickerHandle] {
         batteryMonitor.batteryStateTimers
     }
 

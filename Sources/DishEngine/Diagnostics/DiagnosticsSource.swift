@@ -127,7 +127,7 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
     private var controllerDb: () -> ControllerDbStatus = { ControllerDbStatus() }
     private let issueHost: IssueHost
     private var onTick: () -> Void = {}
-    private var timer: DispatchSourceTimer?
+    private var timer: (any TickerHandle)?
     /// The pages watching: Diagnostics and the report it opens may overlap
     /// as one replaces the other, so the source stops with the last.
     private var watchers = 0
@@ -227,13 +227,9 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
 
     private func arm() {
         guard timer == nil, !paused else { return }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1), leeway: .milliseconds(100))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.refresh() }
+        timer = TimerTicker.shared.scheduleRepeating(every: 1.0) { [weak self] in
+            self?.refresh()
         }
-        source.resume()
-        timer = source
     }
 
     private func compose() -> DiagnosticsSnapshot {

@@ -130,9 +130,10 @@ package final class InputInspector: StateSource<InputInspection> {
     private let outcomes: PadOutcomesStore
     private let now: () -> Int64
     private let pollMs: Int
+    private let ticker: any MainActorTicker
     private var rate = InputRateTracker()
     private var bench = StickBench()
-    private var timer: DispatchSourceTimer?
+    private var timer: (any TickerHandle)?
     private var armedSlotId: String?
     private var paused = false
 
@@ -141,12 +142,14 @@ package final class InputInspector: StateSource<InputInspection> {
         processor: GamepadInputProcessor,
         outcomes: PadOutcomesStore,
         now: @escaping () -> Int64 = uptimeMs,
-        pollMs: Int = 50
+        pollMs: Int = 50,
+        ticker: any MainActorTicker = TimerTicker.shared
     ) {
         self.processor = processor
         self.outcomes = outcomes
         self.now = now
         self.pollMs = pollMs
+        self.ticker = ticker
         super.init(initial: .disarmed)
     }
 
@@ -226,13 +229,9 @@ package final class InputInspector: StateSource<InputInspection> {
             timer = nil
             return
         }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(pollMs), repeating: .milliseconds(pollMs), leeway: .milliseconds(5))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.tick() }
+        timer = ticker.scheduleRepeating(every: Double(pollMs) / 1000.0) { [weak self] in
+            self?.tick()
         }
-        source.resume()
-        timer = source
     }
 }
 

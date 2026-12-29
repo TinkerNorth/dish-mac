@@ -135,7 +135,7 @@ final class DishNotificationCenter {
 
     private func scheduleAutoDismiss(id: Int64, after durationMs: Int) {
         let task = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(durationMs) * 1_000_000)
+            try? await ContinuousClock().sleep(for: .milliseconds(durationMs))
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let self else { return }

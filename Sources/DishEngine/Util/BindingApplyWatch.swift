@@ -26,7 +26,7 @@ final class BindingApplyWatch {
         end()
         listening = Publishers.MergeMany(sources).sink(receiveValue: onEvent)
         clock = Task { [budgetNs] in
-            try? await Task.sleep(nanoseconds: budgetNs)
+            try? await ContinuousClock().sleep(for: .nanoseconds(budgetNs))
             guard !Task.isCancelled else { return }
             onEvent(.budgetSpent)
         }

@@ -3,6 +3,7 @@
 
 import AppKit
 import DishCore
+import DishKernel
 import Foundation
 
 extension PlayWindowAnchorView {
@@ -123,7 +124,7 @@ extension PlayWindowAnchorView {
 
     private func handleKeyUp(_ event: NSEvent) -> NSEvent? {
         if event.keyCode == 53, input.escapeHold.isHolding {
-            input.escapeHoldTimer?.invalidate()
+            input.escapeHoldTimer?.cancel()
             input.escapeHoldTimer = nil
             switch input.escapeHold.handleEscapeUp() {
             case let .emitSyntheticTap(mods):
@@ -154,11 +155,9 @@ extension PlayWindowAnchorView {
         guard input.escapeHold.handleEscapeDown(isRepeat: event.isARepeat, modifiers: mods) == .armTimer else {
             return
         }
-        input.escapeHoldTimer?.invalidate()
-        input.escapeHoldTimer = Self.makeEscapeHoldTimer(delay: PlayEscapeHoldTracker.holdSeconds) { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.handleEscapeHoldFired()
-            }
+        input.escapeHoldTimer?.cancel()
+        input.escapeHoldTimer = TimerTicker.shared.scheduleOnce(after: PlayEscapeHoldTracker.holdSeconds) { [weak self] in
+            self?.handleEscapeHoldFired()
         }
     }
 
@@ -176,7 +175,7 @@ extension PlayWindowAnchorView {
     }
 
     func cancelEscapeHold() {
-        input.escapeHoldTimer?.invalidate()
+        input.escapeHoldTimer?.cancel()
         input.escapeHoldTimer = nil
         input.escapeHold.reset()
     }
@@ -250,15 +249,6 @@ extension PlayWindowAnchorView {
             input.onPointerLockChanged(false)
         }
         reconcileCursorVisibility()
-    }
-
-    private nonisolated static func makeEscapeHoldTimer(
-        delay: TimeInterval,
-        handler: @escaping @Sendable () -> Void
-    ) -> Timer {
-        Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
-            handler()
-        }
     }
 
     static func hidModifiers(from flags: NSEvent.ModifierFlags) -> HidModifierMask {
