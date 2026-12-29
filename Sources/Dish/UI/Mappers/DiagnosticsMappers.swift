@@ -304,10 +304,15 @@ func eventText(_ event: DiagnosticsEvent, words: L10n = .app) -> String {
     }
 }
 
-/// The wall-clock time of a line in the locale's medium time style.
+/// The wall-clock time of a line in the locale's medium time style, which
+/// `Date.FormatStyle` cannot name: its `.standard` drops the zero of "01:00:00".
 func eventTimeText(_ atMs: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-    let style = Date.FormatStyle(date: .omitted, time: .standard, locale: locale, calendar: locale.calendar, timeZone: timeZone)
-    return Date(timeIntervalSince1970: Double(atMs) / 1000).formatted(style)
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.timeZone = timeZone
+    formatter.dateStyle = .none
+    formatter.timeStyle = .medium
+    return formatter.string(from: Date(timeIntervalSince1970: Double(atMs) / 1000))
 }
 
 func eventLine(_ event: DiagnosticsEvent, locale: Locale = .current, timeZone: TimeZone = .current, words: L10n = .app) -> String {
