@@ -211,7 +211,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         self.frameMailbox = frameMailbox
         self.socket = socket
         // ERR-WIRE-16: always pre-create ONE persistent ScreenAudioPlayer off mediaReceive.
-        audioPlayer = audioPlayerFactory?(initialAudioChannels) ?? ScreenAudioPlayer(channels: initialAudioChannels)
+        audioPlayer = Self.makeAudioPlayer(channels: initialAudioChannels, factory: audioPlayerFactory, localMuted: false)
         config = MediaSessionTransportConfig(
             destination: dest,
             clientToHostKey: keys.up,
@@ -244,8 +244,16 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     }
 
     func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
-        let player = config.audioPlayerFactory?(channels) ?? ScreenAudioPlayer(channels: channels)
-        player.setLocalMuted(localAudioMutedFlag.get())
+        Self.makeAudioPlayer(channels: channels, factory: config.audioPlayerFactory, localMuted: localAudioMutedFlag.get())
+    }
+
+    private static func makeAudioPlayer(
+        channels: Int,
+        factory: (@Sendable (Int) -> ScreenAudioPlayer)?,
+        localMuted: Bool
+    ) -> ScreenAudioPlayer {
+        let player = factory?(channels) ?? ScreenAudioPlayer(channels: channels)
+        player.setLocalMuted(localMuted)
         return player
     }
 
