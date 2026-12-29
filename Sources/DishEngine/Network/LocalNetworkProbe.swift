@@ -61,7 +61,7 @@ enum LocalNetworkProbe {
     /// One UDP flow to the gateway, settled exactly once: ready, a refusal on
     /// its path, any other end, or the deadline.
     private final class Probe: Sendable {
-        private typealias Callback = @Sendable (Bool) -> Void
+        typealias Callback = @Sendable (Bool) -> Void
         private typealias Settled = (callback: Callback?, timer: (any DispatchSourceTimer)?)
 
         private struct State: Sendable {

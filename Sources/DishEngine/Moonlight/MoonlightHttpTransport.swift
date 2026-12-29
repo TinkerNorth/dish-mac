@@ -105,7 +105,7 @@ final class MoonlightHttpTransport: Sendable {
 /// One request over one connection, finished exactly once: by the reply, the
 /// close, the deadline, cancellation or a failure.
 private final class MoonlightHttpExchange: Sendable {
-    private typealias Callback = @Sendable (MoonlightHttpReply) -> Void
+    typealias Callback = @Sendable (MoonlightHttpReply) -> Void
     private typealias Settled = (callback: Callback?, timer: (any DispatchSourceTimer)?)
 
     private struct Progress: Sendable {
