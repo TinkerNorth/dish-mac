@@ -90,7 +90,7 @@ struct HomePlayCard<TileArtwork: View, HeaderAccessory: View>: View {
     let onStop: () -> Void
     let onPcFix: () -> Void
     let tileArtwork: (PlayAppTileVisual) -> TileArtwork
-    let headerAccessory: () -> HeaderAccessory
+    @ViewBuilder let headerAccessory: () -> HeaderAccessory
 
     @Environment(\.dishTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
