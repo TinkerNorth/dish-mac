@@ -44,7 +44,7 @@ extension WifiConnection {
     var hasRoomForAnotherSlot: Bool { slotTable.hasRoom }
     var desiredDescriptors: [ControllerDescriptor] { slotTable.descriptors }
     var wantsMouseControl: Bool { slotTable.wantsMouseControl }
-    var returnPaths: WifiReturnPaths { session.returnPaths }
+    var returnPaths: ReturnPathHandlers { session.returnPaths }
     var hasRumbleHandler: Bool { session.returnPaths.rumble != nil }
     var hasLightbarHandler: Bool { session.returnPaths.lightbar != nil }
     var hasTriggerEffectsHandler: Bool { session.returnPaths.triggerEffects != nil }

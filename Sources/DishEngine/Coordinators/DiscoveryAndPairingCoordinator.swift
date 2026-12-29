@@ -129,7 +129,7 @@ package final class DiscoveryAndPairingCoordinator {
             guard let self else { return }
             let wifiStillDenied = await runtime.wifi.discovery.checkDenied()
             guard !Task.isCancelled else { return }
-            let moonOutcome: BonjourScan.Outcome? = checkMoonlight && !wifiStillDenied
+            let moonOutcome: BonjourScan.Outcome<MoonlightHost>? = checkMoonlight && !wifiStillDenied
                 ? await runtime.moonlight.discoverOutcome()
                 : nil
             guard !Task.isCancelled else { return }
@@ -147,7 +147,7 @@ package final class DiscoveryAndPairingCoordinator {
         checkWifi: Bool,
         checkMoonlight: Bool,
         wifiStillDenied: Bool,
-        moonOutcome: BonjourScan.Outcome?
+        moonOutcome: BonjourScan.Outcome<MoonlightHost>?
     ) {
         var recovered = false
         if checkWifi, !wifiStillDenied {

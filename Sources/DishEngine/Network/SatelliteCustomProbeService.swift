@@ -82,7 +82,7 @@ final class SatelliteCustomProbeService {
         udpPort: Int,
         isIpv6: Bool
     ) async -> (outcome: SatelliteCustomProbeOutcome, migratedId: String?) {
-        guard let manager else { return (.cancelled, nil) }
+        guard manager != nil else { return (.cancelled, nil) }
         if isIpv6 {
             return (.ipv6Unsupported, nil)
         }

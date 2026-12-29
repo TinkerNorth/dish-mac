@@ -11,7 +11,7 @@ package final class HTTPClient: Sendable {
     package let screen: SatelliteScreenHTTPClient
     package let multiStream: SatelliteMultiStreamHTTPClient
 
-    init(pinVerifier: @escaping PinVerifier) {
+    convenience init(pinVerifier: @escaping PinVerifier) {
         self.init(transport: URLSessionHTTPTransport(pinVerifier: pinVerifier))
     }
 

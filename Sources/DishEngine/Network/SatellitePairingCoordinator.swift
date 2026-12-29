@@ -10,7 +10,7 @@ final class SatellitePairingCoordinator {
 
     private static let submitAnsweredPending = true
 
-    private enum PollStep {
+    fileprivate enum PollStep {
         case keepPolling
         case finished
     }

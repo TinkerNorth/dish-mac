@@ -277,7 +277,7 @@ private extension SatelliteSessionCoordinator {
         mouseControl: Bool,
         screen: Bool
     ) async -> SessionResponse {
-        guard let manager else { return SessionResponse(reachable: false) }
+        guard let manager else { return SessionResponse() }
         let proof = SessionCrypto.hmacProofHex(pairingKey: pairingKey, deviceId: manager.deviceId)
         let speaksV7 = ProtocolConstants.settledSpeaksV7(protocolVersion)
         return await manager.http.putSession(

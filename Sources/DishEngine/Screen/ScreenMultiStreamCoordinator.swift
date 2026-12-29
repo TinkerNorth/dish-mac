@@ -154,7 +154,7 @@ package final class ScreenMultiStreamCoordinator {
         }
         if let updated = reply?.stream {
             stream.details = updated
-            stream.displayId = updated.displayId ?? stream.displayId
+            stream.displayId = updated.displayId.isEmpty ? stream.displayId : updated.displayId
         }
         if let audioCh = reply?.audioChannels, audioCh > 0 {
             stream.audioChannels = audioCh
@@ -194,7 +194,7 @@ package final class ScreenMultiStreamCoordinator {
     package func updateDisplayId(_ displayId: String, details: MultiStreamEntryDto, streamId: UInt32, for pcId: String) {
         var stream = activeV8Streams[pcId] ?? ActiveV8StreamState(streamId: streamId)
         stream.details = details
-        stream.displayId = details.displayId ?? displayId
+        stream.displayId = details.displayId.isEmpty ? displayId : details.displayId
         activeV8Streams[pcId] = stream
     }
 
