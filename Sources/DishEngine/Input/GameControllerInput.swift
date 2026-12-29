@@ -111,12 +111,14 @@ final class GameControllerInput {
         let center = NotificationCenter.default
         let connectToken = center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
             guard let controller = note.object as? GCController else { return }
-            MainActor.assumeIsolated { self?.attach(controller) }
+            let transfer = UncheckedControllerTransfer(value: controller)
+            MainActor.assumeIsolated { self?.attach(transfer.value) }
         }
 
         let disconnectToken = center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
             guard let controller = note.object as? GCController else { return }
-            MainActor.assumeIsolated { self?.detach(controller) }
+            let transfer = UncheckedControllerTransfer(value: controller)
+            MainActor.assumeIsolated { self?.detach(transfer.value) }
         }
         observers.withLock {
             $0 = [UncheckedControllerTransfer(value: connectToken), UncheckedControllerTransfer(value: disconnectToken)]
