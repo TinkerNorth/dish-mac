@@ -64,12 +64,14 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         pcOverride.refresh = .hz120
         coordinator.setPcStreamOverride(pcOverride, for: "pc-1")
         XCTAssertEqual(connectionsStore.streamOverridesRevision, 1)
+        XCTAssertEqual(libraryStore.overridesRevision, 1)
         XCTAssertEqual(coordinator.resolvedStreamSettings(for: "pc-1").refresh, .hz120)
 
         var appOverride = StreamSettingsOverride()
         appOverride.codec = .h264
         coordinator.setAppStreamOverride(appOverride, for: "pc-1", appId: "game-1")
-        XCTAssertEqual(libraryStore.overridesRevision, 1)
+        XCTAssertEqual(connectionsStore.streamOverridesRevision, 2)
+        XCTAssertEqual(libraryStore.overridesRevision, 2)
         let resolved = coordinator.resolvedStreamSettings(for: "pc-1", appId: "game-1")
         XCTAssertEqual(resolved.refresh, .hz120)
         XCTAssertEqual(resolved.codec, .h264)
@@ -161,8 +163,8 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         )
 
         coordinator.loadAppLibrary(connectionId: "pc-lib")
-        for _ in 0 ..< 20 where libraryStore.appsByConnection["pc-lib"] == nil {
-            await Task.yield()
+        for _ in 0 ..< 400 where libraryStore.scanningConnectionIds.contains("pc-lib") {
+            try? await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(libraryStore.appsByConnection["pc-lib"]?.map(\.id), ["steam"])
         XCTAssertFalse(libraryStore.scanningConnectionIds.contains("pc-lib"))
@@ -210,14 +212,31 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let metrics1 = ScreenDisplayMetrics(width: 2560, height: 1440, refreshHz: 120, supportsHdr10: true, isHdrCurrentlyActive: true)
         let metrics2 = ScreenDisplayMetrics(width: 3840, height: 2160, refreshHz: 60, supportsHdr10: true, isHdrCurrentlyActive: false)
 
+        // When no play window is open, display metrics update immediately with zero debounce timer.
         container.updateDisplayMetrics(metrics1)
-        XCTAssertNotEqual(container.settings.displayMetrics, metrics1, "first update waits for 300 ms debounce")
-        ticker.advance(by: 0.15)
+        XCTAssertEqual(container.settings.displayMetrics, metrics1)
+        XCTAssertEqual(ticker.activeCount, 0)
+
+        // With an active play window using .auto settings, metric changes debounce live reconfigure by 300 ms.
+        container.runtime.screen.mutatePlayWindow {
+            $0.isOpen = true
+            $0.connectionId = "pc-1"
+            $0.quickSettings = StreamQuickSettings()
+        }
         container.updateDisplayMetrics(metrics2)
-        ticker.advance(by: 0.2)
-        XCTAssertNotEqual(container.settings.displayMetrics, metrics2, "superseded timer resets debounce window")
+        XCTAssertEqual(container.settings.displayMetrics, metrics2)
+        XCTAssertEqual(ticker.activeCount, 1, "active play window schedules 300 ms live-reconfigure debounce")
         ticker.advance(by: 0.15)
-        XCTAssertEqual(container.settings.displayMetrics, metrics2, "debounced metrics flush at 300 ms on ManualTicker")
+        XCTAssertEqual(ticker.activeCount, 1, "timer has not fired before 300 ms")
+
+        // A second metric change cancels and resets the 300 ms debounce window.
+        container.updateDisplayMetrics(metrics1)
+        XCTAssertEqual(container.settings.displayMetrics, metrics1)
+        XCTAssertEqual(ticker.activeCount, 1)
+        ticker.advance(by: 0.2)
+        XCTAssertEqual(ticker.activeCount, 1, "superseded timer resets debounce window past original 300 ms")
+        ticker.advance(by: 0.15)
+        XCTAssertEqual(ticker.activeCount, 0, "debounced live reconfigure fires at 300 ms on ManualTicker")
     }
 }
 
