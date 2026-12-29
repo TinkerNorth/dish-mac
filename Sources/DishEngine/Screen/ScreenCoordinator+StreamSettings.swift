@@ -192,23 +192,16 @@ package extension ScreenCoordinator {
         connectionId id: String,
         changedChroma: ScreenChromaSubsampling?
     ) async {
-        if let updated = reply.stream {
-            activeV8StreamDetails[id] = updated
-        }
-        if let audioCh = reply.audioChannels, audioCh > 0 {
-            activeV8AudioChannels[id] = audioCh
-        }
-        if let capturedCh = reply.capturedChannels, capturedCh > 0 {
-            activeV8CapturedChannels[id] = capturedCh
-        }
+        updateActiveV8StreamFromPatch(reply, connectionId: id)
         if reply.fastPath == 3, let offer = reply.makeStreamOffer() {
             await openDirectMediaSession(offer: offer, for: id)
             return
         }
         guard activeMediaConnectionId == id, let session = activeSession else { return }
-        let route = activeV8AudioRoutes[id] ?? .withStream
-        let audioOn = route == .withStream || route == .both || route == .deviceOnly
-        let channels = reply.audioChannels ?? activeV8AudioChannels[id] ?? ScreenMediaConstants.audioChannels
+        let v8Stream = activeV8Streams[id]
+        let route = v8Stream?.audioRoute ?? .withStream
+        let audioOn = route != .pcOnly && route != .off
+        let channels = reply.audioChannels ?? v8Stream?.audioChannels ?? ScreenMediaConstants.audioChannels
         if let updated = reply.stream {
             session.updateMultiStreamTracks(
                 video: updated,
@@ -219,6 +212,21 @@ package extension ScreenCoordinator {
         } else if reply.audioChannels != nil {
             session.updateAudioTrack(enabled: audioOn, channels: channels)
         }
+    }
+
+    private func updateActiveV8StreamFromPatch(_ reply: MultiStreamReply, connectionId id: String) {
+        guard var stream = activeV8Streams[id] else { return }
+        if let updated = reply.stream {
+            stream.details = updated
+            stream.displayId = updated.displayId ?? stream.displayId
+        }
+        if let audioCh = reply.audioChannels, audioCh > 0 {
+            stream.audioChannels = audioCh
+        }
+        if let capturedCh = reply.capturedChannels, capturedCh > 0 {
+            stream.capturedChannels = capturedCh
+        }
+        activeV8Streams[id] = stream
     }
 
     internal func applyResolvedSessionModeOverride(_ mode: StreamSessionModePreference, for id: String) {

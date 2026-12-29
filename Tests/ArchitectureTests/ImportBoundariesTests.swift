@@ -65,13 +65,15 @@ final class ImportBoundariesTests: XCTestCase {
     func testAKitComponentReadsNoDomain() throws {
         let kit = RepoFiles.swiftFiles(under: "Sources/Dish/UI/Kit")
         XCTAssertFalse(kit.isEmpty, "the kit has components")
+        let modelEnvironment = try NSRegularExpression(pattern: #"@Environment\(\s*\w+\.self"#)
         for file in kit {
             let source = try RepoFiles.read(file)
             let imports = RepoFiles.imports(of: source)
             XCTAssertEqual(imports.filter { !["Foundation", "SwiftUI", "DishTokens"].contains($0) }, [], "\(file) reaches past values")
             XCTAssertFalse(source.contains("@EnvironmentObject"), "\(file) observes a model")
             XCTAssertFalse(source.contains("@ObservedObject"), "\(file) observes a model")
-            XCTAssertFalse(source.contains("@Environment(AppModel.self)"), "\(file) observes AppModel")
+            let environment = modelEnvironment.firstMatch(in: source, range: NSRange(source.startIndex..., in: source))
+            XCTAssertNil(environment, "\(file) observes an environment store or model")
             XCTAssertFalse(source.contains("@Bindable"), "\(file) binds an observable model")
         }
     }

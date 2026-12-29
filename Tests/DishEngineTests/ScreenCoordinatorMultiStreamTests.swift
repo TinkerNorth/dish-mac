@@ -51,7 +51,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         let source = try XCTUnwrap(post["displaySource"] as? [String: Any])
         XCTAssertEqual(source["mode"] as? String, "attach")
         XCTAssertEqual(source["displayId"] as? String, "disp-1")
-        XCTAssertEqual(coordinator.activeV8StreamIds[env.id], 812)
+        XCTAssertEqual(coordinator.activeV8Streams[env.id]?.streamId, 812)
         XCTAssertEqual(coordinator.activeSession?.streamId, 812, "MS-MAC-01/02: v8 stream opens from 201 and survives Guest GET")
         XCTAssertTrue(coordinator.playWindow.isOpen)
         XCTAssertEqual(coordinator.playWindow.audioStream.capturedChannels, 2, "B-11: Guest capturedChannels survives GET stream:null")
@@ -68,7 +68,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         await coordinator.leaveStream(connectionId: env.id, keepSoundAlone: false)
         XCTAssertEqual(env.sat.screenStreamDeletes.last?.streamId, 812)
         XCTAssertEqual(env.sat.screenStreamDeletes.last?.stopApp, "false", "MS-MAC-05: Leave must send stopApp=false")
-        XCTAssertNil(coordinator.activeV8StreamIds[env.id])
+        XCTAssertNil(coordinator.activeV8Streams[env.id])
         XCTAssertFalse(coordinator.playWindow.isOpen)
     }
 

@@ -180,10 +180,8 @@ extension ScreenCoordinator {
         return (video, soundAlone)
     }
 
-    private func tearDownActiveMediaForConnection(_ id: String) {
-        activeV8StreamIds.removeValue(forKey: id)
-        activeV8StreamDetails.removeValue(forKey: id)
-        activeV8AudioRoutes.removeValue(forKey: id)
+    internal func tearDownActiveMediaForConnection(_ id: String) {
+        activeV8Streams.removeValue(forKey: id)
         if activeMediaConnectionId == id {
             stopMediaSession(closeSocket: false)
             if case .satellite(id) = activePlaySession {
@@ -215,10 +213,9 @@ extension ScreenCoordinator {
     func reconcileMediaSession(state: ScreenStateResponse, for id: String) async {
         // MS-MAC-02: Guest `GET /api/screen` returns `video: "other"` and `stream: nil`;
         // keep our active Protocol 8 stream alive unless explicitly absent from a non-empty roster!
-        if let v8Id = activeV8StreamIds[id], activeMediaConnectionId == id, activeSession?.streamId == v8Id {
+        if let v8Id = activeV8Streams[id]?.streamId, activeMediaConnectionId == id, activeSession?.streamId == v8Id {
             if !state.streams.isEmpty, !state.streams.contains(where: { $0.id == v8Id }) {
-                activeV8StreamIds.removeValue(forKey: id)
-                activeV8StreamDetails.removeValue(forKey: id)
+                activeV8Streams.removeValue(forKey: id)
                 tearDownIfActiveMedia(for: id)
                 return
             }
@@ -258,7 +255,7 @@ extension ScreenCoordinator {
             audioPlayerFactory: audioPlayerFactory,
             callbacks: makeMediaCallbacks(connectionId: id, streamId: offer.id)
         ) else {
-            activeV8StreamIds.removeValue(forKey: id)
+            activeV8Streams.removeValue(forKey: id)
             recordLocalEnding(.couldntShowScreen, for: id)
             return
         }
@@ -426,9 +423,8 @@ extension ScreenCoordinator {
 
     private func handleMediaSessionEnded(connectionId id: String, streamId: UInt32, reason: ScreenEndReason) async {
         guard activeSession?.streamId == streamId else { return }
-        if activeV8StreamIds[id] == streamId {
-            activeV8StreamIds.removeValue(forKey: id)
-            activeV8StreamDetails.removeValue(forKey: id)
+        if activeV8Streams[id]?.streamId == streamId {
+            activeV8Streams.removeValue(forKey: id)
         }
         stopMediaSession(closeSocket: false)
         if reason == .adminStopped {

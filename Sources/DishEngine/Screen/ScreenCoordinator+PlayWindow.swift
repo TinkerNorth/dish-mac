@@ -75,7 +75,7 @@ extension ScreenCoordinator {
             ""
         }
 
-        let hasV8SelfStream = activeId.flatMap { activeV8StreamIds[$0] } != nil
+        let hasV8SelfStream = activeId.flatMap { activeV8Streams[$0] } != nil
         let holdingSatelliteVideo = activeId != nil
             && (activeState?.video == .selfDevice || hasV8SelfStream)
             && activeSession?.hasVideo == true
@@ -324,9 +324,10 @@ extension ScreenCoordinator {
         activeId: String?,
         activeState: ScreenStateResponse?
     ) {
-        let v8Id = activeId.flatMap { activeV8StreamIds[$0] }
+        let v8Stream = activeId.flatMap { activeV8Streams[$0] }
+        let v8Id = v8Stream?.streamId
         let selfStream = activeState?.streams.first(where: { $0.isSelf || (v8Id != nil && $0.id == v8Id) })
-            ?? activeId.flatMap { activeV8StreamDetails[$0] }
+            ?? v8Stream?.details
         facts.streamId = v8Id ?? selfStream?.id ?? activeState?.stream?.id
         facts.inputControlMode = selfStream?.inputMode
         facts.playerSlot = selfStream?.playerSlot
@@ -356,7 +357,8 @@ extension ScreenCoordinator {
         let stream = activeState?.stream
         let pipeline = activeSnap?.access.hostPipeline
         let activeId = activeSnap?.connectionId
-        let receiving = (activeState?.audio.on == .selfDevice || (activeId.flatMap { activeV8StreamIds[$0] } != nil))
+        let v8Stream = activeId.flatMap { activeV8Streams[$0] }
+        let receiving = (activeState?.audio.on == .selfDevice || v8Stream != nil)
             && (stream?.audio != nil || telemetry.audioHealth.isPlaying)
         let configured = pipeline?.soundStrategyConfigured
         let lockedByHost = (stream?.audio?.soundStrategyLocked ?? false) || (configured != nil && configured != .auto)
@@ -369,13 +371,13 @@ extension ScreenCoordinator {
             nil
         }
         let outputInfo = ScreenAudioOutputUnit.currentOutputDeviceInfo()
-        let v8Route = activeId.flatMap { activeV8AudioRoutes[$0] }
+        let v8Route = v8Stream?.audioRoute
             ?? (activeState?.audio.route == .off ? .off : .withStream)
         let deliveredChannels = stream?.audio?.channels
-            ?? activeId.flatMap { activeV8AudioChannels[$0] }
+            ?? v8Stream?.audioChannels
             ?? telemetry.audioHealth.channels
         let capturedChannels = stream?.audio?.capturedChannels
-            ?? activeId.flatMap { activeV8CapturedChannels[$0] }
+            ?? v8Stream?.capturedChannels
         let savedAudio = activeId.map {
             hasPersistedAudioOverride(connectionId: $0, appId: activeState?.app?.id)
         } ?? false

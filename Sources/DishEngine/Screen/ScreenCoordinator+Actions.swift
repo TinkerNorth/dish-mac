@@ -14,16 +14,56 @@ package extension ScreenCoordinator {
     /// Refresh `GET /api/screen` for one PC and reconcile media/UI state.
     internal func refresh(connectionId id: String) async {
         guard let reply = await wifi.fetchScreenState(for: id) else { return }
-        if reply.httpStatus == 403, isScreenNotGrantedError(code: reply.code, error: reply.error) {
-            wifi.store.markScreenRevoked(for: id)
-            refreshRememberedGrants()
-            if let conn = wifi.connections[id] {
-                syncAccess(for: id, conn: conn)
-            }
+        if handleScreenNotGrantedIfNeeded(
+            operation: .fetchState,
+            httpStatus: reply.httpStatus,
+            code: reply.code,
+            error: reply.error,
+            for: id
+        ) {
             return
         }
         guard let state = reply.state else { return }
         await applyState(state, for: id)
+    }
+
+    /// Unified 403 `SCREEN_NOT_GRANTED` handler routed through `ScreenSessionReducer`
+    /// (MAC-B2 / ERR-WIRE-08): only explicit `SCREEN_NOT_GRANTED` revokes the grant.
+    @discardableResult
+    internal func handleScreenNotGrantedIfNeeded(
+        operation: ScreenHttpOperation,
+        httpStatus: Int,
+        code: String?,
+        error: String?,
+        for id: String
+    ) -> Bool {
+        guard httpStatus == 403, isScreenNotGrantedError(code: code, error: error) else { return false }
+        let payload = ScreenHttpErrorPayload(
+            operation: operation,
+            status: httpStatus,
+            code: ProtocolConstants.screenNotGrantedCode,
+            error: error ?? ""
+        )
+        let (_, effects) = reduceScreenSession(ScreenPcState(screenGranted: true), .httpError(payload))
+        for effect in effects {
+            switch effect {
+            case .revokeScreenGrant:
+                wifi.store.markScreenRevoked(for: id)
+                refreshRememberedGrants()
+                if let conn = wifi.connections[id] {
+                    syncAccess(for: id, conn: conn)
+                }
+            case .teardownMediaLane:
+                tearDownActiveMediaForConnection(id)
+            case .closePlayWindow:
+                if playWindow.isOpen, playWindow.connectionId == id {
+                    closePlayWindowUI()
+                }
+            default:
+                break
+            }
+        }
+        return true
     }
 
     /// ERR-WIRE-08: `SCREEN_NOT_GRANTED` is the SOLE code that revokes the
@@ -248,9 +288,13 @@ package extension ScreenCoordinator {
         case (422, "nothingPlayable"):
             handleNothingPlayable(for: id, delta: delta)
         case (403, _):
-            if isScreenNotGrantedError(code: reply.code, error: reply.error) {
-                handleScreenForbidden(for: id)
-            }
+            _ = handleScreenNotGrantedIfNeeded(
+                operation: .fetchState,
+                httpStatus: reply.httpStatus,
+                code: reply.code,
+                error: reply.error,
+                for: id
+            )
         default:
             if !reply.reachable {
                 recordLocalEnding(.connectionLost, for: id)
@@ -264,14 +308,6 @@ package extension ScreenCoordinator {
             updateCouldntPlaySound(for: id, failed: true, videoHere: false)
         } else {
             recordLocalEnding(.couldntShowScreen, for: id)
-        }
-    }
-
-    private func handleScreenForbidden(for id: String) {
-        wifi.store.markScreenRevoked(for: id)
-        refreshRememberedGrants()
-        if let conn = wifi.connections[id] {
-            syncAccess(for: id, conn: conn)
         }
     }
 
@@ -370,6 +406,6 @@ package extension ScreenCoordinator {
     }
 
     internal func activeStreamId(for id: String) -> UInt32? {
-        activeV8StreamIds[id] ?? (activeMediaConnectionId == id ? activeSession?.streamId : nil)
+        activeV8Streams[id]?.streamId ?? (activeMediaConnectionId == id ? activeSession?.streamId : nil)
     }
 }

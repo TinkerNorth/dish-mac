@@ -65,21 +65,29 @@ struct EditBindingPage: View {
                 sensoryFeedbackForApply(outcome)
             }
             .onAppear {
-                let seed = activePreselectedConnectionId(preselectedConnectionId, consumed: consumedPreselection)
-                consumedPreselection = true
-                model.pageAppeared(.editBinding(slotId: slotId, preselectedConnectionId: seed))
-                syncTwinSlotId(model.bindingPageFacts.slotAliases)
-                navigation.send(.guardLeave(dirtyFlag(for: state)))
+                handleAppear(state: state)
             }
             .onDisappear {
-                let aliases = model.bindingPageFacts.slotAliases
-                let stillOnStack = isEditBindingStillOnStack(path: navigation.state.path, slotId: slotId, aliases: aliases)
-                if stillOnStack {
-                    model.pauseEditBindingDiscovery()
-                } else {
-                    model.pageDisappeared(.editBinding(slotId: slotId, preselectedConnectionId: nil))
-                }
+                handleDisappear()
             }
+    }
+
+    private func handleAppear(state: EditBindingPageState) {
+        let seed = activePreselectedConnectionId(preselectedConnectionId, consumed: consumedPreselection)
+        consumedPreselection = true
+        model.pageAppeared(.editBinding(slotId: slotId, preselectedConnectionId: seed))
+        syncTwinSlotId(model.bindingPageFacts.slotAliases)
+        navigation.send(.guardLeave(dirtyFlag(for: state)))
+    }
+
+    private func handleDisappear() {
+        let aliases = model.bindingPageFacts.slotAliases
+        let stillOnStack = isEditBindingStillOnStack(path: navigation.state.path, slotId: slotId, aliases: aliases)
+        if stillOnStack {
+            model.pauseEditBindingDiscovery()
+        } else {
+            model.pageDisappeared(.editBinding(slotId: slotId, preselectedConnectionId: nil))
+        }
     }
 
     @ViewBuilder

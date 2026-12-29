@@ -127,13 +127,13 @@ package extension ScreenCoordinator {
                 snap.closingAppId = nil
                 snapshots[id] = snap
             }
-            if reply.httpStatus == 403, isScreenNotGrantedError(code: reply.code, error: reply.error) {
-                wifi.store.markScreenRevoked(for: id)
-                refreshRememberedGrants()
-                if let conn = wifi.connections[id] {
-                    syncAccess(for: id, conn: conn)
-                }
-            }
+            _ = handleScreenNotGrantedIfNeeded(
+                operation: .fetchState,
+                httpStatus: reply.httpStatus,
+                code: reply.code,
+                error: reply.error,
+                for: id
+            )
             updatePlayWindowAndMenuBar()
         }
     }

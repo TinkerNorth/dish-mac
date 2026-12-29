@@ -62,11 +62,11 @@ package extension ScreenCoordinator {
         state: ScreenStateResponse,
         displaysResponse: MultiStreamDisplaysResponse?
     ) -> ScreenPcState {
-        let ownership: ActiveMediaOwnership = if let sid = activeV8StreamIds[id] {
+        let ownership: ActiveMediaOwnership = if let stream = activeV8Streams[id] {
             .v8(
-                streamId: sid,
-                displayId: activeV8StreamDetails[id]?.displayId,
-                audioRoute: activeV8AudioRoutes[id] ?? .withStream
+                streamId: stream.streamId,
+                displayId: stream.displayId ?? stream.details?.displayId,
+                audioRoute: stream.audioRoute
             )
         } else if state.video == .selfDevice {
             .legacy(
@@ -214,35 +214,15 @@ package extension ScreenCoordinator {
     /// uses `DELETE /api/screen/streams/:id?stopApp=false` (or `PATCH displaySource:none audio:device_only`
     /// when retaining PC sound alone).
     func leaveStream(connectionId id: String, keepSoundAlone: Bool = false) async {
-        guard let v8Id = activeV8StreamIds[id] else {
+        guard let v8Id = activeV8Streams[id]?.streamId else {
             await stopPicture(connectionId: id, alsoStopSoundHere: !keepSoundAlone)
             return
         }
         if keepSoundAlone {
-            let reply = await wifi.patchScreenStream(
-                for: id,
-                streamId: v8Id,
-                request: PatchStreamRequest(
-                    displaySource: .none(),
-                    audio: CreateStreamAudioRequest(route: .deviceOnly)
-                )
-            )
-            if let updated = reply?.stream {
-                activeV8StreamDetails[id] = updated
-            }
-            activeV8AudioRoutes[id] = .deviceOnly
-            if case .satellite(id) = activePlaySession {
-                activePlaySession = .none
-            }
-            closePlayWindowUI()
-            await refresh(connectionId: id)
+            await leaveV8StreamKeepingSoundAlone(connectionId: id, streamId: v8Id)
             return
         }
-        activeV8StreamIds.removeValue(forKey: id)
-        activeV8StreamDetails.removeValue(forKey: id)
-        activeV8AudioRoutes.removeValue(forKey: id)
-        activeV8AudioChannels.removeValue(forKey: id)
-        activeV8CapturedChannels.removeValue(forKey: id)
+        activeV8Streams.removeValue(forKey: id)
         if activeMediaConnectionId == id {
             stopMediaSession(closeSocket: false)
         }
@@ -256,9 +236,33 @@ package extension ScreenCoordinator {
         await refresh(connectionId: id)
     }
 
+    private func leaveV8StreamKeepingSoundAlone(connectionId id: String, streamId v8Id: UInt32) async {
+        let reply = await wifi.patchScreenStream(
+            for: id,
+            streamId: v8Id,
+            request: PatchStreamRequest(
+                displaySource: .none(),
+                audio: CreateStreamAudioRequest(route: .deviceOnly)
+            )
+        )
+        if var stream = activeV8Streams[id] {
+            if let updated = reply?.stream {
+                stream.details = updated
+            }
+            stream.displayId = nil
+            stream.audioRoute = .deviceOnly
+            activeV8Streams[id] = stream
+        }
+        if case .satellite(id) = activePlaySession {
+            activePlaySession = .none
+        }
+        closePlayWindowUI()
+        await refresh(connectionId: id)
+    }
+
     /// Applies one of the four D-110 live audio routes (`with_stream`, `both`, `pc_only`, `off`).
     func setAudioRouteV8(connectionId id: String, route: MultiStreamAudioRoute) async {
-        if let v8Id = activeV8StreamIds[id] ?? activeStreamId(for: id),
+        if let v8Id = activeV8Streams[id]?.streamId ?? activeStreamId(for: id),
            snapshots[id]?.state?.multiStream?.enabled == true
         {
             userLocalSoundMuted = false
@@ -269,21 +273,7 @@ package extension ScreenCoordinator {
                 request: PatchStreamRequest(audio: CreateStreamAudioRequest(route: route))
             )
             if reply?.ok == true {
-                activeV8AudioRoutes[id] = route
-                if let updated = reply?.stream {
-                    activeV8StreamDetails[id] = updated
-                }
-                if let audioCh = reply?.audioChannels, audioCh > 0 {
-                    activeV8AudioChannels[id] = audioCh
-                }
-                if let capturedCh = reply?.capturedChannels, capturedCh > 0 {
-                    activeV8CapturedChannels[id] = capturedCh
-                }
-                if activeMediaConnectionId == id, let session = activeSession {
-                    let audioOn = route == .withStream || route == .both || route == .deviceOnly
-                    let channels = reply?.audioChannels ?? activeV8AudioChannels[id] ?? ScreenMediaConstants.audioChannels
-                    session.updateAudioTrack(enabled: audioOn, channels: channels)
-                }
+                applyAudioRouteV8PatchReply(reply, connectionId: id, streamId: v8Id, route: route)
                 await refresh(connectionId: id)
                 updatePlayWindowAndMenuBar()
                 return
@@ -299,16 +289,45 @@ package extension ScreenCoordinator {
         }
     }
 
+    private func applyAudioRouteV8PatchReply(
+        _ reply: MultiStreamReply?,
+        connectionId id: String,
+        streamId v8Id: UInt32,
+        route: MultiStreamAudioRoute
+    ) {
+        var stream = activeV8Streams[id] ?? ActiveV8StreamState(streamId: v8Id, audioRoute: route)
+        stream.audioRoute = route
+        if let updated = reply?.stream {
+            stream.details = updated
+            stream.displayId = updated.displayId ?? stream.displayId
+        }
+        if let audioCh = reply?.audioChannels, audioCh > 0 {
+            stream.audioChannels = audioCh
+        }
+        if let capturedCh = reply?.capturedChannels, capturedCh > 0 {
+            stream.capturedChannels = capturedCh
+        }
+        activeV8Streams[id] = stream
+        if activeMediaConnectionId == id, let session = activeSession {
+            let audioOn = route == .withStream || route == .both || route == .deviceOnly
+            let channels = reply?.audioChannels ?? stream.audioChannels ?? ScreenMediaConstants.audioChannels
+            session.updateAudioTrack(enabled: audioOn, channels: channels)
+        }
+    }
+
     /// Switch the active stream's captured display (`PATCH /api/screen/streams/:id`).
     func switchActiveDisplay(connectionId id: String, displayId: String) async {
-        guard let sid = activeV8StreamIds[id] ?? activeStreamId(for: id) else { return }
+        guard let sid = activeV8Streams[id]?.streamId ?? activeStreamId(for: id) else { return }
         let reply = await wifi.patchScreenStream(
             for: id,
             streamId: sid,
             request: PatchStreamRequest(displaySource: .attach(displayId: displayId))
         )
         if let updated = reply?.stream {
-            activeV8StreamDetails[id] = updated
+            var stream = activeV8Streams[id] ?? ActiveV8StreamState(streamId: sid)
+            stream.details = updated
+            stream.displayId = updated.displayId ?? displayId
+            activeV8Streams[id] = stream
             updatePlayWindowAndMenuBar()
         }
         if reply?.ok == true {
@@ -412,18 +431,15 @@ package extension ScreenCoordinator {
         route: MultiStreamAudioRoute
     ) async {
         if let sid = reply.streamId {
-            activeV8StreamIds[id] = sid
+            activeV8Streams[id] = ActiveV8StreamState(
+                streamId: sid,
+                displayId: reply.stream?.displayId,
+                details: reply.stream,
+                audioRoute: route,
+                audioChannels: (reply.audioChannels ?? 0) > 0 ? reply.audioChannels : nil,
+                capturedChannels: (reply.capturedChannels ?? 0) > 0 ? reply.capturedChannels : nil
+            )
         }
-        if let entry = reply.stream {
-            activeV8StreamDetails[id] = entry
-        }
-        if let audioCh = reply.audioChannels, audioCh > 0 {
-            activeV8AudioChannels[id] = audioCh
-        }
-        if let capturedCh = reply.capturedChannels, capturedCh > 0 {
-            activeV8CapturedChannels[id] = capturedCh
-        }
-        activeV8AudioRoutes[id] = route
         multiStreamInfoBanner = reply.stream?.degradationReason
         if let offer = reply.makeStreamOffer() {
             await openDirectMediaSession(offer: offer, for: id)
@@ -434,12 +450,15 @@ package extension ScreenCoordinator {
 
     private func handleCreateStreamError(_ reply: MultiStreamReply, connectionId id: String) {
         // ERR-WIRE-10: NEVER revoke screen grant on non-SCREEN_NOT_GRANTED 403s!
-        if reply.forbidden, isScreenNotGrantedError(code: reply.code, error: reply.error) {
-            wifi.store.markScreenRevoked(for: id)
-            refreshRememberedGrants()
-            if let conn = wifi.connections[id] {
-                syncAccess(for: id, conn: conn)
-            }
+        if reply.forbidden,
+           handleScreenNotGrantedIfNeeded(
+               operation: .createStream,
+               httpStatus: reply.httpStatus,
+               code: reply.code,
+               error: reply.error,
+               for: id
+           )
+        {
             return
         }
         // MS-MAC-04: surface explicit 409/503 conflict banner — NEVER silently auto-attach!
