@@ -223,19 +223,30 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
 
 private struct StubHardwareCaps: HardwareCapabilitiesProviding {
     let av1: Bool
-    func supportsAv1HardwareDecode() -> Bool { av1 }
+
+    func supportsAv1HardwareDecode() -> Bool {
+        av1
+    }
 }
 
 private struct StubAudioOutputInfo: AudioOutputInfoProviding {
     let channels: Int
-    func currentOutputDeviceInfo() -> ScreenOutputDeviceInfo { ScreenOutputDeviceInfo(maxChannels: channels) }
-    func maxOutputChannels() -> Int { channels }
+
+    func currentOutputDeviceInfo() -> ScreenOutputDeviceInfo {
+        ScreenOutputDeviceInfo(maxChannels: channels)
+    }
+
+    func maxOutputChannels() -> Int {
+        channels
+    }
 }
 
 private final class RecordingWakeSender: WakePacketSending, Sendable {
     private let box = LockedBox<[(mac: String, ip: String)]>([], name: "test.wake.sender")
 
-    var packets: [(mac: String, ip: String)] { box.get() }
+    var packets: [(mac: String, ip: String)] {
+        box.get()
+    }
 
     @discardableResult
     func sendMagicPacket(macAddress: String, ipAddress: String) -> Bool {

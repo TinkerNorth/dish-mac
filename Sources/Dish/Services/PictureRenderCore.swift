@@ -50,8 +50,15 @@ struct PictureRenderCore {
 
     var currentFrame: ScreenDecodedFrame?
     var cursor: PictureCursorCompositor
-    var cursorSdrPipeline: MTLRenderPipelineState? { cursor.sdrPipeline }
-    var cursorHdrPipeline: MTLRenderPipelineState? { cursor.hdrPipeline }
+
+    var cursorSdrPipeline: MTLRenderPipelineState? {
+        cursor.sdrPipeline
+    }
+
+    var cursorHdrPipeline: MTLRenderPipelineState? {
+        cursor.hdrPipeline
+    }
+
     var lastRequestedSize: CGSize = .zero
     var lastRequestedScale: Double = 0
     var lastDrawnDrawableSize: CGSize = .zero
@@ -119,6 +126,7 @@ struct PictureRenderCore {
         if mailbox.consumeRedrawRequest() {
             needsRedraw = true
         }
+
         let metrics = mailbox.desiredDrawableMetrics
         let requestedSize = CGSize(width: metrics.widthPx, height: metrics.heightPx)
         if requestedSize != lastRequestedSize || abs(metrics.backingScale - lastRequestedScale) > 0.001 {
@@ -126,6 +134,7 @@ struct PictureRenderCore {
             lastRequestedScale = metrics.backingScale
             needsRedraw = true
         }
+
         let desiredMode = PictureSurfaceMode.select(
             isHdr10Frame: currentFrame?.isHdr10 ?? false,
             displaySupportsEdr: mailbox.displaySupportsEdr
@@ -205,6 +214,7 @@ struct PictureRenderCore {
             framesSinceCacheFlush = 0
             CVMetalTextureCacheFlush(textureCache, 0)
         }
+
         let elapsedUs = Int(max(0, ((CACurrentMediaTime() - startTime) * 1_000_000).rounded()))
         mailbox.recordRenderDurationUs(elapsedUs)
     }
@@ -222,6 +232,7 @@ struct PictureRenderCore {
         {
             return nil
         }
+
         var uniforms = aspectFitUniforms(
             videoWidth: frame.width,
             videoHeight: frame.height,
@@ -331,6 +342,7 @@ extension PictureRenderCore {
                 uvSizeY: uvSizeY
             )
         }
+
         let videoAspect = Float(videoWidth) / Float(videoHeight)
         let viewAspect = Float(drawableWidth) / Float(drawableHeight)
         if videoAspect > viewAspect {

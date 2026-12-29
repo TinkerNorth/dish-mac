@@ -89,46 +89,153 @@ struct EngineRuntime {
     let routes: RoutingSubsystems
     let env: EnvironmentPorts
 
-    var store: ConnectionStore { core.store }
-    var wifi: WifiConnectionManager { core.wifi }
-    var moonlight: MoonlightConnectionManager { core.moonlight }
-    var hub: ConnectionHub { core.hub }
-    var input: GameControllerInput { core.input }
-    var prefs: AppPreferenceStores { core.prefs }
-    var controllerDb: ControllerDbSource { core.controllerDb }
-    var wakePipeline: WakePipeline { core.wakePipeline }
-    var audio: AudioPipeline { core.audio }
-    var screen: ScreenCoordinator { core.screen }
-    var screenBridge: ClosureScreenHostBridge { core.screenBridge }
+    var store: ConnectionStore {
+        core.store
+    }
 
-    var updates: UpdateChecker { diag.updates }
-    var diagnostics: DiagnosticsSource { diag.diagnostics }
-    var diagnosticsLog: DiagnosticsLogStore { diag.diagnosticsLog }
-    var recorder: DiagnosticsRecorder { diag.recorder }
-    var crashLog: CrashLog { diag.crashLog }
-    var crashReporting: CrashReportingController { diag.crashReporting }
-    var inspector: InputInspector { diag.inspector }
-    var outcomes: PadOutcomesStore { diag.outcomes }
-    var bench: FeedbackBenchRunner { diag.bench }
-    var reportPreparation: ReportPreparationSource { diag.reportPreparation }
+    var wifi: WifiConnectionManager {
+        core.wifi
+    }
 
-    var telemetry: TelemetrySource { routes.telemetry }
-    var bindingWatch: BindingApplyWatch { routes.bindingWatch }
-    var gate: ForwardingGate { routes.gate }
-    var routing: InputRouting { routes.routing }
-    var returnPaths: ReturnPathRouter { routes.returnPaths }
-    var moonlightFeedback: MoonlightFeedbackRouter { routes.moonlightFeedback }
-    var lidWatch: LidWatch { routes.lidWatch }
-    var libraryMetadataStore: LibraryMetadataStore { routes.libraryMetadataStore }
+    var moonlight: MoonlightConnectionManager {
+        core.moonlight
+    }
 
-    var machine: HostMachine { env.machine }
-    var appVersion: String { env.appVersion }
-    var loginItem: any LoginItemGateway { env.loginItem }
-    var hardwareCaps: any HardwareCapabilitiesProviding { env.hardwareCaps }
-    var audioOutputInfo: any AudioOutputInfoProviding { env.audioOutputInfo }
-    var wakeSender: any WakePacketSending { env.wakeSender }
-    var clock: any ClockPort { env.clock }
-    var ticker: any MainActorTicker { env.ticker }
+    var hub: ConnectionHub {
+        core.hub
+    }
+
+    var input: GameControllerInput {
+        core.input
+    }
+
+    var prefs: AppPreferenceStores {
+        core.prefs
+    }
+
+    var controllerDb: ControllerDbSource {
+        core.controllerDb
+    }
+
+    var wakePipeline: WakePipeline {
+        core.wakePipeline
+    }
+
+    var audio: AudioPipeline {
+        core.audio
+    }
+
+    var screen: ScreenCoordinator {
+        core.screen
+    }
+
+    var screenBridge: ClosureScreenHostBridge {
+        core.screenBridge
+    }
+
+    var updates: UpdateChecker {
+        diag.updates
+    }
+
+    var diagnostics: DiagnosticsSource {
+        diag.diagnostics
+    }
+
+    var diagnosticsLog: DiagnosticsLogStore {
+        diag.diagnosticsLog
+    }
+
+    var recorder: DiagnosticsRecorder {
+        diag.recorder
+    }
+
+    var crashLog: CrashLog {
+        diag.crashLog
+    }
+
+    var crashReporting: CrashReportingController {
+        diag.crashReporting
+    }
+
+    var inspector: InputInspector {
+        diag.inspector
+    }
+
+    var outcomes: PadOutcomesStore {
+        diag.outcomes
+    }
+
+    var bench: FeedbackBenchRunner {
+        diag.bench
+    }
+
+    var reportPreparation: ReportPreparationSource {
+        diag.reportPreparation
+    }
+
+    var telemetry: TelemetrySource {
+        routes.telemetry
+    }
+
+    var bindingWatch: BindingApplyWatch {
+        routes.bindingWatch
+    }
+
+    var gate: ForwardingGate {
+        routes.gate
+    }
+
+    var routing: InputRouting {
+        routes.routing
+    }
+
+    var returnPaths: ReturnPathRouter {
+        routes.returnPaths
+    }
+
+    var moonlightFeedback: MoonlightFeedbackRouter {
+        routes.moonlightFeedback
+    }
+
+    var lidWatch: LidWatch {
+        routes.lidWatch
+    }
+
+    var libraryMetadataStore: LibraryMetadataStore {
+        routes.libraryMetadataStore
+    }
+
+    var machine: HostMachine {
+        env.machine
+    }
+
+    var appVersion: String {
+        env.appVersion
+    }
+
+    var loginItem: any LoginItemGateway {
+        env.loginItem
+    }
+
+    var hardwareCaps: any HardwareCapabilitiesProviding {
+        env.hardwareCaps
+    }
+
+    var audioOutputInfo: any AudioOutputInfoProviding {
+        env.audioOutputInfo
+    }
+
+    var wakeSender: any WakePacketSending {
+        env.wakeSender
+    }
+
+    var clock: any ClockPort {
+        env.clock
+    }
+
+    var ticker: any MainActorTicker {
+        env.ticker
+    }
 }
 
 /// Immutable bundle of Layer-3 non-observable domain coordinators owned by `AppContainer`.

@@ -32,23 +32,35 @@ final class FakeScreenRestGateway: ScreenRestGateway {
     private(set) var targetsFetches: [String] = []
     private(set) var overlayCalls: [(String, ScreenCastOverlayMode)] = []
 
-    func screenRestTarget(for id: String) async -> ScreenRestTarget? { restTargets[id] }
-    func speaksProtocol8(for id: String) -> Bool { protocol8Hosts.contains(id) }
-    func fetchScreenState(for _: String) async -> ScreenStateReply? { screenStateReply }
+    func screenRestTarget(for id: String) async -> ScreenRestTarget? {
+        restTargets[id]
+    }
+
+    func speaksProtocol8(for id: String) -> Bool {
+        protocol8Hosts.contains(id)
+    }
+
+    func fetchScreenState(for _: String) async -> ScreenStateReply? {
+        screenStateReply
+    }
 
     func writeScreenDelta(for id: String, delta: ScreenWriteDelta) async -> ScreenStateReply? {
         writtenDeltas.append((id, delta))
         return writeDeltaReply
     }
 
-    func closeScreenApp(for _: String, appId _: String, force _: Bool) async -> ScreenStateReply? { closeAppReply }
+    func closeScreenApp(for _: String, appId _: String, force _: Bool) async -> ScreenStateReply? {
+        closeAppReply
+    }
 
     func fetchScreenTargets(for id: String) async -> ScreenTargetsReply? {
         targetsFetches.append(id)
         return targetsReply
     }
 
-    func fetchScreenLibrary(for _: String, ifNoneMatch _: String?) async -> ScreenLibraryFetchResult? { libraryResult }
+    func fetchScreenLibrary(for _: String, ifNoneMatch _: String?) async -> ScreenLibraryFetchResult? {
+        libraryResult
+    }
 
     func fetchScreenAppArt(
         for _: String,
@@ -64,7 +76,9 @@ final class FakeScreenRestGateway: ScreenRestGateway {
         return overlayResult
     }
 
-    func sleepHost(for _: String) async -> Bool { sleepResult }
+    func sleepHost(for _: String) async -> Bool {
+        sleepResult
+    }
 
     func createScreenStream(for id: String, request: CreateStreamRequest) async -> MultiStreamReply? {
         createdRequests.append((id, request))
@@ -76,20 +90,26 @@ final class FakeScreenRestGateway: ScreenRestGateway {
         return patchStreamReply
     }
 
-    func fetchScreenStreams(for _: String) async -> MultiStreamStreamsReply? { fetchStreamsReply }
+    func fetchScreenStreams(for _: String) async -> MultiStreamStreamsReply? {
+        fetchStreamsReply
+    }
 
     func deleteScreenStream(for id: String, streamId: UInt32, stopApp: Bool) async -> MultiStreamReply? {
         deletedStreams.append((id, streamId, stopApp))
         return deleteStreamReply
     }
 
-    func fetchScreenDisplays(for _: String) async -> MultiStreamDisplaysReply? { displaysReply }
+    func fetchScreenDisplays(for _: String) async -> MultiStreamDisplaysReply? {
+        displaysReply
+    }
 
     func setStreamInputPolicy(for _: String, streamId _: UInt32, mode _: StreamInputControlMode) async -> MultiStreamReply? {
         inputPolicyReply
     }
 
-    func setRosterPanicMute(for _: String, muted _: Bool) async -> MultiStreamReply? { panicMuteReply }
+    func setRosterPanicMute(for _: String, muted _: Bool) async -> MultiStreamReply? {
+        panicMuteReply
+    }
 }
 
 /// Zero-UserDefaults in-memory `ScreenGrantRepository` double for `< 1 ms` collaborator tests.
@@ -100,7 +120,9 @@ final class InMemoryScreenGrantRepository: ScreenGrantRepository {
     var clipboardEnabled: Set<String> = []
     var swapCommandControlHosts: Set<String> = []
 
-    func allScreenGrants() -> [String: RememberedScreenGrant] { grants }
+    func allScreenGrants() -> [String: RememberedScreenGrant] {
+        grants
+    }
 
     func markScreenRevoked(for id: String) {
         var grant = grants[id] ?? RememberedScreenGrant(granted: false)
@@ -126,6 +148,11 @@ final class InMemoryScreenGrantRepository: ScreenGrantRepository {
         appOverrides["\(connectionId):\(appId)"] ?? StreamSettingsOverride()
     }
 
-    func clipboardSyncEnabled(for connectionId: String) -> Bool { clipboardEnabled.contains(connectionId) }
-    func swapCommandControl(for connectionId: String) -> Bool { swapCommandControlHosts.contains(connectionId) }
+    func clipboardSyncEnabled(for connectionId: String) -> Bool {
+        clipboardEnabled.contains(connectionId)
+    }
+
+    func swapCommandControl(for connectionId: String) -> Bool {
+        swapCommandControlHosts.contains(connectionId)
+    }
 }

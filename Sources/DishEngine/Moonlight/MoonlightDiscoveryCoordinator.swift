@@ -112,7 +112,7 @@ final class MoonlightDiscoveryCoordinator {
         let discoverOutcome = discoverOutcome
         let interval = probeIntervalNs
         continuousTask = Task { @MainActor [weak self] in
-            guard let self, let manager = self.manager else { return }
+            guard let self, let manager else { return }
             let initial = await discoverOutcome()
             guard !Task.isCancelled, continuousActive else { return }
             manager.setLocalNetworkDenied(initial.localNetworkDenied)

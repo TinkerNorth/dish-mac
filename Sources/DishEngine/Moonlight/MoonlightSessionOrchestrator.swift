@@ -81,7 +81,7 @@ final class MoonlightSessionOrchestrator {
         state.userDisconnectedHostIds.remove(hostId)
         guard let host = manager?.hostFor(hostId) else { return }
         serialized { [weak self] in
-            guard let self, let manager = self.manager else { return }
+            guard let self, let manager else { return }
             _ = await manager.prober.probe(host)
             manager.publishSessionHosts()
         }
@@ -93,7 +93,7 @@ final class MoonlightSessionOrchestrator {
         let hasPads = !(state.desired[hostId]?.isEmpty ?? true)
         if !hasPads, state.activeScreenHostId != hostId, let host = manager?.hostFor(hostId) {
             serialized { [weak self] in
-                guard let self, let manager = self.manager else { return }
+                guard let self, let manager else { return }
                 _ = await manager.prober.probe(host)
                 manager.publishSessionHosts()
             }

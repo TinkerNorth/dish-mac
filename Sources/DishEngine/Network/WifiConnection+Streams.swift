@@ -11,44 +11,149 @@ extension WifiConnection {
 
     // MARK: - Grouped state projections
 
-    var localSessionId: UUID? { session.proto.localSessionId }
-    var connectionId: String? { session.proto.connectionId }
-    var protocolCompat: ProtocolCompat { session.proto.protocolCompat }
-    var settledProtocolVersion: Int { session.proto.settledProtocolVersion }
-    var offeredProtocolVersion: Int { session.proto.offeredProtocolVersion }
-    var lastHeartbeatAck: HeartbeatAck? { session.proto.lastHeartbeatAck }
-    var lastAppliedEpoch: Int { session.proto.lastAppliedEpoch }
-    var reconcileInFlight: Bool { session.proto.reconcileInFlight }
-    var lastScreenEpoch: UInt32 { session.proto.lastScreenEpoch }
-    var mouseControlGranted: Bool { session.grants.mouseControlGranted }
-    var mouseControlDenyReason: String? { session.grants.mouseControlDenyReason }
-    var keyboardControlGranted: Bool { session.grants.keyboardControlGranted }
-    var clipboardGranted: Bool { session.grants.clipboardGranted }
-    var pointerRefused: Bool { session.grants.pointerRefused }
-    var screenAccess: ScreenAccessFacts { session.grants.screenAccess }
-    var hostAudio: HostAudioVerdict { session.grants.hostAudio }
-    var otherSlots: Int { session.health.otherSlots }
-    var maxControllers: Int { session.health.maxControllers }
-    var lastCloseReason: CloseReason? { session.health.lastCloseReason }
-    var pcBusy: Bool { session.health.pcBusy }
-    var identityChanged: Bool { session.health.identityChanged }
-    var backendUnavailable: Bool { session.health.backendUnavailable }
-    var hasBackendState: Bool { session.health.hasBackendState }
-    var probedBackendAvailable: Bool? { session.health.probedBackendAvailable }
-    var backendApplyUnavailable: Bool { session.health.backendApplyUnavailable }
-    var capabilitiesBackendAvailable: Bool? { session.health.capabilitiesBackendAvailable }
-    var latencyOneWayMs: Double? { session.health.latencyOneWayMs }
-    var latencySamples: Int { session.health.latencySamples }
-    var wantsScreen: Bool { session.grants.screenAccess.hostScreenSupported && ProtocolConstants.settledSpeaksV6(offeredProtocolVersion) }
-    var boundSlotIds: [String] { slotTable.boundSlotIds }
-    var hasRoomForAnotherSlot: Bool { slotTable.hasRoom }
-    var desiredDescriptors: [ControllerDescriptor] { slotTable.descriptors }
-    var wantsMouseControl: Bool { slotTable.wantsMouseControl }
-    var returnPaths: ReturnPathHandlers { session.returnPaths }
-    var hasRumbleHandler: Bool { session.returnPaths.rumble != nil }
-    var hasLightbarHandler: Bool { session.returnPaths.lightbar != nil }
-    var hasTriggerEffectsHandler: Bool { session.returnPaths.triggerEffects != nil }
-    var hasPlayerLedsHandler: Bool { session.returnPaths.playerLeds != nil }
+    var localSessionId: UUID? {
+        session.proto.localSessionId
+    }
+
+    var connectionId: String? {
+        session.proto.connectionId
+    }
+
+    var protocolCompat: ProtocolCompat {
+        session.proto.protocolCompat
+    }
+
+    var settledProtocolVersion: Int {
+        session.proto.settledProtocolVersion
+    }
+
+    var offeredProtocolVersion: Int {
+        session.proto.offeredProtocolVersion
+    }
+
+    var lastHeartbeatAck: HeartbeatAck? {
+        session.proto.lastHeartbeatAck
+    }
+
+    var lastAppliedEpoch: Int {
+        session.proto.lastAppliedEpoch
+    }
+
+    var reconcileInFlight: Bool {
+        session.proto.reconcileInFlight
+    }
+
+    var lastScreenEpoch: UInt32 {
+        session.proto.lastScreenEpoch
+    }
+
+    var mouseControlGranted: Bool {
+        session.grants.mouseControlGranted
+    }
+
+    var mouseControlDenyReason: String? {
+        session.grants.mouseControlDenyReason
+    }
+
+    var keyboardControlGranted: Bool {
+        session.grants.keyboardControlGranted
+    }
+
+    var clipboardGranted: Bool {
+        session.grants.clipboardGranted
+    }
+
+    var pointerRefused: Bool {
+        session.grants.pointerRefused
+    }
+
+    var screenAccess: ScreenAccessFacts {
+        session.grants.screenAccess
+    }
+
+    var hostAudio: HostAudioVerdict {
+        session.grants.hostAudio
+    }
+
+    var otherSlots: Int {
+        session.health.otherSlots
+    }
+
+    var maxControllers: Int {
+        session.health.maxControllers
+    }
+
+    var lastCloseReason: CloseReason? {
+        session.health.lastCloseReason
+    }
+
+    var pcBusy: Bool {
+        session.health.pcBusy
+    }
+
+    var identityChanged: Bool {
+        session.health.identityChanged
+    }
+
+    var backendUnavailable: Bool {
+        session.health.backendUnavailable
+    }
+
+    var hasBackendState: Bool {
+        session.health.hasBackendState
+    }
+
+    var probedBackendAvailable: Bool? {
+        session.health.probedBackendAvailable
+    }
+
+    var backendApplyUnavailable: Bool {
+        session.health.backendApplyUnavailable
+    }
+
+    var capabilitiesBackendAvailable: Bool? {
+        session.health.capabilitiesBackendAvailable
+    }
+
+    var latencyOneWayMs: Double? {
+        session.health.latencyOneWayMs
+    }
+
+    var latencySamples: Int {
+        session.health.latencySamples
+    }
+
+    var wantsScreen: Bool {
+        session.grants.screenAccess.hostScreenSupported && ProtocolConstants.settledSpeaksV6(offeredProtocolVersion)
+    }
+
+    var boundSlotIds: [String] {
+        slotTable.boundSlotIds
+    }
+
+    var hasRoomForAnotherSlot: Bool {
+        slotTable.hasRoom
+    }
+
+    var desiredDescriptors: [ControllerDescriptor] {
+        slotTable.descriptors
+    }
+
+    var wantsMouseControl: Bool {
+        slotTable.wantsMouseControl
+    }
+
+    var returnPaths: ReturnPathHandlers {
+        session.returnPaths
+    }
+
+    var hasRumbleHandler: Bool {
+        session.returnPaths.rumble != nil
+    }
+
+    var hasLightbarHandler: Bool {
+        session.returnPaths.lightbar != nil
+    }
 
     var slotRequests: [Int: SubmittedSlot] {
         get { session.sync.slotRequests }
@@ -58,11 +163,6 @@ extension WifiConnection {
     var onTopologyChanged: (() -> Void)? {
         get { session.callbacks.onTopologyChanged }
         set { session.callbacks.onTopologyChanged = newValue }
-    }
-
-    var onRekeyNeeded: (() -> Void)? {
-        get { session.callbacks.onRekeyNeeded }
-        set { session.callbacks.onRekeyNeeded = newValue }
     }
 
     var onSessionClose: ((CloseReason) -> Void)? {
@@ -75,61 +175,25 @@ extension WifiConnection {
         set { session.callbacks.onClientChanged = newValue }
     }
 
-    var onScreenStateNotice: ((UInt32) -> Void)? {
-        get { session.callbacks.onScreenStateNotice }
-        set { session.callbacks.onScreenStateNotice = newValue }
-    }
-
-    var onScreenGrantChanged: (() -> Void)? {
-        get { session.callbacks.onScreenGrantChanged }
-        set { session.callbacks.onScreenGrantChanged = newValue }
-    }
-
-    var onSessionModeNotice: ((SessionModePacket) -> Void)? {
-        get { session.callbacks.onSessionModeNotice }
-        set { session.callbacks.onSessionModeNotice = newValue }
-    }
-
-    var onClipboardChunk: ((ClipboardChunkPacket) -> Void)? {
-        get { session.callbacks.onClipboardChunk }
-        set { session.callbacks.onClipboardChunk = newValue }
-    }
-
     // MARK: - Protocol, grants & health mutators
 
-    func setLastAppliedEpoch(_ epoch: Int) { session.proto.lastAppliedEpoch = epoch }
-    func setReconcileInFlight(_ inFlight: Bool) { session.proto.reconcileInFlight = inFlight }
-    func setSlotSyncInFlight(_ inFlight: Bool) { isRegisteringController = inFlight }
-
-    func setMouseControlGrant(_ grant: HostFeatureGrant) {
-        session.grants.mouseControlGranted = grant.granted
-        session.grants.mouseControlDenyReason = grant.granted ? nil : grant.reason
-        emitStructuralChange()
+    func setLastAppliedEpoch(_ epoch: Int) {
+        session.proto.lastAppliedEpoch = epoch
     }
 
-    func setMouseControlGranted(_ granted: Bool) {
-        session.grants.mouseControlGranted = granted
-        if granted {
-            session.grants.mouseControlDenyReason = nil
-        }
-        emitStructuralChange()
+    func setReconcileInFlight(_ inFlight: Bool) {
+        session.proto.reconcileInFlight = inFlight
     }
 
-    func setKeyboardControlGrant(_ grant: HostFeatureGrant) {
-        guard session.grants.keyboardControlGranted != grant.granted else { return }
-        session.grants.keyboardControlGranted = grant.granted
-        emitStructuralChange()
+    func setSlotSyncInFlight(_ inFlight: Bool) {
+        isRegisteringController = inFlight
     }
 
-    func setClipboardGrant(_ grant: HostFeatureGrant) {
-        guard session.grants.clipboardGranted != grant.granted else { return }
-        session.grants.clipboardGranted = grant.granted
-        emitStructuralChange()
-    }
-
-    func setPointerRefused(_ refused: Bool) {
-        guard session.grants.pointerRefused != refused else { return }
-        session.grants.pointerRefused = refused
+    func applyFeatureGrants(mouse: HostFeatureGrant, keyboard: HostFeatureGrant, clipboard: HostFeatureGrant) {
+        session.grants.mouseControlGranted = mouse.granted
+        session.grants.mouseControlDenyReason = mouse.granted ? nil : mouse.reason
+        session.grants.keyboardControlGranted = keyboard.granted
+        session.grants.clipboardGranted = clipboard.granted
         emitStructuralChange()
     }
 
@@ -141,30 +205,22 @@ extension WifiConnection {
         hostSoundAvailable: Bool,
         hostPipeline: HostPipelineCapabilities? = nil
     ) {
-        var next = session.grants.screenAccess
-        next.hostScreenPresent = hostScreenPresent
-        next.hostScreenSupported = hostScreenSupported
-        next.hostScreenAvailable = hostScreenAvailable
-        next.hostSoundSupported = hostSoundSupported
-        next.hostSoundAvailable = hostSoundAvailable
-        next.hostPipeline = hostPipeline
-        guard next != session.grants.screenAccess else { return }
-        session.grants.screenAccess = next
-        emitStructuralChange()
+        if session.setScreenCapabilities(
+            hostScreenPresent: hostScreenPresent,
+            hostScreenSupported: hostScreenSupported,
+            hostScreenAvailable: hostScreenAvailable,
+            hostSoundSupported: hostSoundSupported,
+            hostSoundAvailable: hostSoundAvailable,
+            hostPipeline: hostPipeline
+        ) {
+            emitStructuralChange()
+        }
     }
 
     func setScreenGrant(_ grant: HostFeatureGrant, present: Bool) {
         guard present else { return }
-        var next = session.grants.screenAccess
-        next.screenGranted = grant.granted
-        next.screenDenyReason = grant.granted ? nil : grant.reason
-        let didChange = next != session.grants.screenAccess
-        if didChange {
-            session.grants.screenAccess = next
+        if session.setScreenGrant(grant, client: clientRef.get()) {
             emitStructuralChange()
-        }
-        clientRef.get()?.setScreenHeartbeatState(granted: next.screenGranted, epoch: session.proto.lastScreenEpoch)
-        if didChange {
             session.callbacks.onScreenGrantChanged?()
         }
     }
@@ -218,12 +274,9 @@ extension WifiConnection {
     }
 
     func markBackendApplySucceeded() {
-        guard session.health.backendApplyUnavailable || session.health.probedBackendAvailable == false else { return }
-        session.health.backendApplyUnavailable = false
-        if session.health.probedBackendAvailable == false {
-            session.health.probedBackendAvailable = true
+        if session.markBackendApplySucceeded() {
+            emitStructuralChange()
         }
-        refreshBackendUnavailable()
     }
 
     func refreshBackendUnavailable() {
@@ -240,7 +293,13 @@ extension WifiConnection {
             session.callbacks.hooks.onDead()
             return .sessionEnded
         }
-        tickSnapshotsAndRekey(live)
+        let poll = session.pollSnapshotsAndRekey(live: live)
+        if poll.structuralChanged {
+            emitStructuralChange()
+        }
+        if poll.needsRekey {
+            session.callbacks.onRekeyNeeded?()
+        }
         let closeReason = live.sessionCloseReason.get()
         if closeReason >= 0 {
             session.callbacks.hooks.onClose(UInt8(truncatingIfNeeded: closeReason))
@@ -256,66 +315,22 @@ extension WifiConnection {
         }
         let snapshot = live.latencySnapshot()
         publishLatencySample(p50OneWayMs: snapshot.p50OneWayMs, samples: snapshot.samples)
-        if !session.proto.reconcileInFlight, let ack = session.proto.lastHeartbeatAck,
-           reconcileNeeded(
-               serverEpoch: Int(ack.epoch),
-               serverBitmap: Int(ack.bitmap),
-               lastAppliedEpoch: session.proto.lastAppliedEpoch,
-               expectedBitmap: expectedBitmap(slotTable.appliedSlots())
-           )
-        {
+        if session.shouldReconcile(appliedSlots: slotTable.appliedSlots()) {
             session.callbacks.hooks.reconcile()
         }
         return .running
     }
 
     func publishLatencySample(p50OneWayMs: Double?, samples: Int) {
-        let rounded = p50OneWayMs.map { ($0 * 10).rounded() / 10 }
-        session.health.latencySamples = samples
-        if rounded != session.health.latencyOneWayMs {
-            session.health.latencyOneWayMs = rounded
+        if session.recordLatencySample(p50OneWayMs: p50OneWayMs, samples: samples) {
             telemetryChanged.send()
-        }
-    }
-
-    private func tickSnapshotsAndRekey(_ live: SatelliteClient) {
-        let ack = live.heartbeatAckSnapshot()
-        session.proto.lastHeartbeatAck = ack
-        refreshBackendUnavailable()
-        let nextOther = ack?.otherSlots ?? 0
-        if nextOther != session.health.otherSlots {
-            session.health.otherSlots = nextOther
-            emitStructuralChange()
-        }
-        let needsRekey = counterNeedsRepush(live.sendCounter)
-        if needsRekey, !session.proto.rekeyRequested {
-            session.proto.rekeyRequested = true
-            session.callbacks.onRekeyNeeded?()
-        } else if !needsRekey {
-            session.proto.rekeyRequested = false
         }
     }
 
     // MARK: - Return paths & slots
 
     func setFeedbackRoutes(_ routes: FeedbackRoutes) {
-        session.returnPaths.rumble = routes.rumble
-        session.returnPaths.lightbar = routes.lightbar
-        session.returnPaths.triggerEffects = routes.triggerEffects
-        session.returnPaths.playerLeds = routes.playerLeds
-        if let client {
-            session.returnPaths.install(on: client)
-        }
-    }
-
-    func setRumbleHandler(_ handler: @escaping (RumbleCommand) -> Void) {
-        session.returnPaths.rumble = handler
-        client?.onRumble = handler
-    }
-
-    func setLightbarHandler(_ handler: @escaping (LightbarCommand) -> Void) {
-        session.returnPaths.lightbar = handler
-        client?.onLightbar = handler
+        session.setFeedbackRoutes(routes, client: client)
     }
 
     func setTriggerEffectsHandler(_ handler: @escaping (TriggerEffectsCommand) -> Void) {
@@ -336,11 +351,25 @@ extension WifiConnection {
         }
     }
 
-    func controllerIndex(of slotId: String) -> Int? { slotTable.controllerIndex(of: slotId) }
-    func slotId(at index: Int) -> String? { slotTable.slotId(at: index) }
-    func descriptor(for slotId: String) -> ControllerDescriptor? { slotTable.descriptor(for: slotId) }
-    func desiredSlots() -> [DesiredSlot] { slotTable.desiredSlots() }
-    func isSlotApplied(_ slotId: String) -> Bool { slotTable.isApplied(slotId) }
+    func controllerIndex(of slotId: String) -> Int? {
+        slotTable.controllerIndex(of: slotId)
+    }
+
+    func slotId(at index: Int) -> String? {
+        slotTable.slotId(at: index)
+    }
+
+    func descriptor(for slotId: String) -> ControllerDescriptor? {
+        slotTable.descriptor(for: slotId)
+    }
+
+    func desiredSlots() -> [DesiredSlot] {
+        slotTable.desiredSlots()
+    }
+
+    func isSlotApplied(_ slotId: String) -> Bool {
+        slotTable.isApplied(slotId)
+    }
 
     func applyCountPublisher(of slotId: String) -> AnyPublisher<Int, Never> {
         slotTablePublisher.map { $0.applyCount(of: slotId) }.removeDuplicates().eraseToAnyPublisher()
@@ -357,24 +386,45 @@ extension WifiConnection {
         return index
     }
 
-    func detachSlot(_ slotId: String) { editSlots { $0.detach(slotId) } }
+    func detachSlot(_ slotId: String) {
+        editSlots { $0.detach(slotId) }
+    }
 
     func renameSlot(from oldId: String, to newId: String, capabilities: ControllerCapabilities, family: PadFamily) {
         editSlots { $0.renameSlot(from: oldId, to: newId, capabilities: capabilities, family: family) }
     }
 
-    func markSlotApplied(_ slotId: String) { editSlots { $0.markApplied(slotId) } }
-    func setCapabilities(_ capabilities: ControllerCapabilities, for slotId: String) { editSlots { $0.setCapabilities(capabilities, for: slotId) } }
-    func setControllerType(_ type: Int, for slotId: String) { editSlots { $0.setControllerType(type, for: slotId) } }
-    func setTypeOffersDs4(_ offers: Bool, for slotId: String) { editSlots { $0.setTypeOffersDs4(offers, for: slotId) } }
-    func setHostMouseControl(_ available: Bool) { editSlots { $0.hostMouseControl = available } }
+    func markSlotApplied(_ slotId: String) {
+        editSlots { $0.markApplied(slotId) }
+    }
+
+    func setCapabilities(_ capabilities: ControllerCapabilities, for slotId: String) {
+        editSlots { $0.setCapabilities(capabilities, for: slotId) }
+    }
+
+    func setControllerType(_ type: Int, for slotId: String) {
+        editSlots { $0.setControllerType(type, for: slotId) }
+    }
+
+    func setTypeOffersDs4(_ offers: Bool, for slotId: String) {
+        editSlots { $0.setTypeOffersDs4(offers, for: slotId) }
+    }
+
+    func setHostMouseControl(_ available: Bool) {
+        editSlots { $0.hostMouseControl = available }
+    }
 
     func setAudioRefusals(playback: Bool, capture: Bool, for slotId: String) {
         editSlots { $0.setAudioRefusals(playback: playback, capture: capture, for: slotId) }
     }
 
-    func setForwardingFlags(_ flags: ForwardingFlags) { editSlots { $0.connectionFlags = flags } }
-    func setSlotFlags(_ flags: [String: ForwardingFlags]) { editSlots { $0.slotFlags = flags } }
+    func setForwardingFlags(_ flags: ForwardingFlags) {
+        editSlots { $0.connectionFlags = flags }
+    }
+
+    func setSlotFlags(_ flags: [String: ForwardingFlags]) {
+        editSlots { $0.slotFlags = flags }
+    }
 
     // MARK: - Non-isolated streams (controller & Play input threads)
 
@@ -406,12 +456,29 @@ extension WifiConnection {
         )
     }
 
-    nonisolated func sendKeyboard(_ packet: KeyboardPacket) { clientRef.get()?.sendKeyboard(packet) }
-    nonisolated func sendTextInput(seq: UInt16, text: String) { clientRef.get()?.sendTextInput(seq: seq, text: text) }
-    nonisolated func sendPointerAbs(_ packet: PointerAbsPacket) { clientRef.get()?.sendPointerAbs(packet) }
-    nonisolated func sendPointerRel(_ packet: PointerRelPacket) { clientRef.get()?.sendPointerRel(packet) }
-    nonisolated func sendClipboardEncoded(_ payload: Data) { clientRef.get()?.sendClipboardEncoded(payload) }
-    nonisolated func sendSessionMode(_ packet: SessionModePacket) { clientRef.get()?.sendSessionMode(packet) }
+    nonisolated func sendKeyboard(_ packet: KeyboardPacket) {
+        clientRef.get()?.sendKeyboard(packet)
+    }
+
+    nonisolated func sendTextInput(seq: UInt16, text: String) {
+        clientRef.get()?.sendTextInput(seq: seq, text: text)
+    }
+
+    nonisolated func sendPointerAbs(_ packet: PointerAbsPacket) {
+        clientRef.get()?.sendPointerAbs(packet)
+    }
+
+    nonisolated func sendPointerRel(_ packet: PointerRelPacket) {
+        clientRef.get()?.sendPointerRel(packet)
+    }
+
+    nonisolated func sendClipboardEncoded(_ payload: Data) {
+        clientRef.get()?.sendClipboardEncoded(payload)
+    }
+
+    nonisolated func sendSessionMode(_ packet: SessionModePacket) {
+        clientRef.get()?.sendSessionMode(packet)
+    }
 
     nonisolated func sendMicAudio(opus: Data, controllerIndex: Int) {
         guard let live = clientRef.get(), micSeqs.indices.contains(controllerIndex) else { return }

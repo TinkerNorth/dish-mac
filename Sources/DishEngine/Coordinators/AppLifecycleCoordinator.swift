@@ -56,8 +56,13 @@ package final class AppLifecycleCoordinator {
 
     // MARK: - Window & Play Lifecycle
 
-    package func windowAppeared() { setWindowVisible(true) }
-    package func windowDisappeared() { setWindowVisible(false) }
+    package func windowAppeared() {
+        setWindowVisible(true)
+    }
+
+    package func windowDisappeared() {
+        setWindowVisible(false)
+    }
 
     package func setWindowVisible(_ visible: Bool) {
         flags.hasWindowAppearanceEvent = true

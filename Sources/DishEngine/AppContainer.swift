@@ -137,18 +137,53 @@ package final class AppContainer {
 
 package extension AppContainer {
 
-    var background: BackgroundPreferenceStore { runtime.prefs.background }
-    var updates: UpdateChecker { runtime.updates }
-    var moonlight: MoonlightConnectionManager { runtime.moonlight }
-    var failures: PassthroughSubject<ConnectionFailure, Never> { observerBridge.failures }
-    var screenSoundEndedEvents: PassthroughSubject<SoundEndedMessage, Never> { observerBridge.screenSoundEndedEvents }
-    var playAutoBoundEvents: PassthroughSubject<PlayAutoBindNotice, Never> { observerBridge.playAutoBoundEvents }
-    var castTargetGoneEvents: PassthroughSubject<CastTargetGoneNotice, Never> { observerBridge.castTargetGoneEvents }
-    var playOverlayToggleEvents: PassthroughSubject<Void, Never> { observerBridge.playOverlayToggleEvents }
-    var playVirtualKeyboardToggleEvents: PassthroughSubject<Void, Never> { observerBridge.playVirtualKeyboardToggleEvents }
-    var lidPausedStreaming: AnyPublisher<Void, Never> { runtime.lidWatch.lidPausedStreaming.eraseToAnyPublisher() }
-    var slotsPublisher: AnyPublisher<[ControllerSlot], Never> { observerBridge.slotsSubject.eraseToAnyPublisher() }
-    var liveHealthPublisher: AnyPublisher<LiveHealthSnapshot, Never> { observerBridge.liveHealthPublisher(runtime: runtime) }
+    var background: BackgroundPreferenceStore {
+        runtime.prefs.background
+    }
+
+    var updates: UpdateChecker {
+        runtime.updates
+    }
+
+    var moonlight: MoonlightConnectionManager {
+        runtime.moonlight
+    }
+
+    var failures: PassthroughSubject<ConnectionFailure, Never> {
+        observerBridge.failures
+    }
+
+    var screenSoundEndedEvents: PassthroughSubject<SoundEndedMessage, Never> {
+        observerBridge.screenSoundEndedEvents
+    }
+
+    var playAutoBoundEvents: PassthroughSubject<PlayAutoBindNotice, Never> {
+        observerBridge.playAutoBoundEvents
+    }
+
+    var castTargetGoneEvents: PassthroughSubject<CastTargetGoneNotice, Never> {
+        observerBridge.castTargetGoneEvents
+    }
+
+    var playOverlayToggleEvents: PassthroughSubject<Void, Never> {
+        observerBridge.playOverlayToggleEvents
+    }
+
+    var playVirtualKeyboardToggleEvents: PassthroughSubject<Void, Never> {
+        observerBridge.playVirtualKeyboardToggleEvents
+    }
+
+    var lidPausedStreaming: AnyPublisher<Void, Never> {
+        runtime.lidWatch.lidPausedStreaming.eraseToAnyPublisher()
+    }
+
+    var slotsPublisher: AnyPublisher<[ControllerSlot], Never> {
+        observerBridge.slotsSubject.eraseToAnyPublisher()
+    }
+
+    var liveHealthPublisher: AnyPublisher<LiveHealthSnapshot, Never> {
+        observerBridge.liveHealthPublisher(runtime: runtime)
+    }
 
     var padKeepsDisconnecting: AnyPublisher<String, Never> {
         runtime.input.paths.records.filter { $0.note == .keepsDisconnecting }.map(\.subject).eraseToAnyPublisher()

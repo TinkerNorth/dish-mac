@@ -100,25 +100,69 @@ package extension ConnectionsStore {
         container?.performConnectionAction(action)
     }
 
-    func reconnect(_ id: String) { perform(.reconnect(id)) }
-    func disconnect(_ id: String) { perform(.disconnect(id)) }
-    func pairConnection(_ id: String) { perform(.pair(id)) }
-    func beginPairing(_ server: DiscoveredServer) { perform(.beginPairing(server)) }
+    func reconnect(_ id: String) {
+        perform(.reconnect(id))
+    }
+
+    func disconnect(_ id: String) {
+        perform(.disconnect(id))
+    }
+
+    func pairConnection(_ id: String) {
+        perform(.pair(id))
+    }
+
+    func beginPairing(_ server: DiscoveredServer) {
+        perform(.beginPairing(server))
+    }
 
     func beginPairing(serverId: String) {
         container?.coordinators.discovery.beginPairing(serverId: serverId)
     }
-    func cancelConnectionPairing(_ id: String) { perform(.cancelConnectionPairing(id)) }
-    func cancelPairing(_ id: String) { perform(.cancelPairing(id)) }
-    func cancelMoonlightPairing(_ id: String) { perform(.cancelMoonlightPairing(id)) }
-    func submitPin(_ serverId: String, pin: String) { perform(.submitPin(serverId: serverId, pin: pin)) }
-    func newCode(_ serverId: String) { perform(.newCode(serverId)) }
-    func newMoonlightCode(_ hostId: String) { perform(.newMoonlightCode(hostId)) }
-    func requestForget(_ id: String) { perform(.requestForget(id)) }
-    func confirmForget() { perform(.confirmForget) }
-    func cancelForget() { perform(.cancelForget) }
-    func wakePc(connectionId: String) { perform(.wake(connectionId)) }
-    func pickMoonlightApp(_ hostId: String, appId: String) { perform(.pickMoonlightApp(hostId: hostId, appId: appId)) }
+
+    func cancelConnectionPairing(_ id: String) {
+        perform(.cancelConnectionPairing(id))
+    }
+
+    func cancelPairing(_ id: String) {
+        perform(.cancelPairing(id))
+    }
+
+    func cancelMoonlightPairing(_ id: String) {
+        perform(.cancelMoonlightPairing(id))
+    }
+
+    func submitPin(_ serverId: String, pin: String) {
+        perform(.submitPin(serverId: serverId, pin: pin))
+    }
+
+    func newCode(_ serverId: String) {
+        perform(.newCode(serverId))
+    }
+
+    func newMoonlightCode(_ hostId: String) {
+        perform(.newMoonlightCode(hostId))
+    }
+
+    func requestForget(_ id: String) {
+        perform(.requestForget(id))
+    }
+
+    func confirmForget() {
+        perform(.confirmForget)
+    }
+
+    func cancelForget() {
+        perform(.cancelForget)
+    }
+
+    func wakePc(connectionId: String) {
+        perform(.wake(connectionId))
+    }
+
+    func pickMoonlightApp(_ hostId: String, appId: String) {
+        perform(.pickMoonlightApp(hostId: hostId, appId: appId))
+    }
 
     func performMoonlight(_ action: MoonlightRowAction, onHost hostId: String) {
         perform(.performMoonlight(action, hostId: hostId))
@@ -184,12 +228,29 @@ package extension ConnectionsStore {
         container?.coordinators.streamSettings.swapCommandControl(for: connectionId) ?? false
     }
 
-    func pickSetupPad(_ slotId: String) { container?.coordinators.setup.pickSetupPad(slotId) }
-    func pickSetupDestination(_ connectionId: String) { container?.coordinators.setup.pickSetupDestination(connectionId) }
-    func editSetup(_ event: BindingDraftEvent) { container?.coordinators.setup.editSetup(event) }
-    func setupNext() { container?.coordinators.setup.setupNext() }
-    func setupBack() { container?.coordinators.setup.setupBack() }
-    func startSetupOver() { container?.coordinators.setup.startSetupOver() }
+    func pickSetupPad(_ slotId: String) {
+        container?.coordinators.setup.pickSetupPad(slotId)
+    }
+
+    func pickSetupDestination(_ connectionId: String) {
+        container?.coordinators.setup.pickSetupDestination(connectionId)
+    }
+
+    func editSetup(_ event: BindingDraftEvent) {
+        container?.coordinators.setup.editSetup(event)
+    }
+
+    func setupNext() {
+        container?.coordinators.setup.setupNext()
+    }
+
+    func setupBack() {
+        container?.coordinators.setup.setupBack()
+    }
+
+    func startSetupOver() {
+        container?.coordinators.setup.startSetupOver()
+    }
 
     @discardableResult
     func trySetupStepBack() -> Bool {

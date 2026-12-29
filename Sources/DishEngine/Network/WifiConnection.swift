@@ -54,12 +54,29 @@ package final class WifiConnection: Identifiable {
         session = WifiSessionState(audio: padAudio)
     }
 
-    package static func idFor(_ server: DiscoveredServer) -> String { server.id }
-    var client: SatelliteClient? { clientRef.get() }
-    var slotTablePublisher: AnyPublisher<SatelliteSlotTable, Never> { slotTableSubject.eraseToAnyPublisher() }
-    var isRegisteringPublisher: AnyPublisher<Bool, Never> { isRegisteringSubject.eraseToAnyPublisher() }
-    var hasSession: Bool { state == .live || state == .linking || state == .faltering }
-    var hasLiveSession: Bool { state == .live || state == .faltering }
+    package static func idFor(_ server: DiscoveredServer) -> String {
+        server.id
+    }
+
+    var client: SatelliteClient? {
+        clientRef.get()
+    }
+
+    var slotTablePublisher: AnyPublisher<SatelliteSlotTable, Never> {
+        slotTableSubject.eraseToAnyPublisher()
+    }
+
+    var isRegisteringPublisher: AnyPublisher<Bool, Never> {
+        isRegisteringSubject.eraseToAnyPublisher()
+    }
+
+    var hasSession: Bool {
+        state == .live || state == .linking || state == .faltering
+    }
+
+    var hasLiveSession: Bool {
+        state == .live || state == .faltering
+    }
 
     func updateServer(_ server: DiscoveredServer) {
         guard self.server != server else { return }
@@ -156,7 +173,11 @@ package final class WifiConnection: Identifiable {
     private func installClientHandlers(_ client: SatelliteClient) {
         session.returnPaths.install(on: client)
         client.onPointerRefused = { [weak self] command in
-            Task { @MainActor [weak self] in self?.setPointerRefused(command.refused) }
+            Task { @MainActor [weak self] in
+                guard let self, session.grants.pointerRefused != command.refused else { return }
+                session.grants.pointerRefused = command.refused
+                emitStructuralChange()
+            }
         }
         client.onScreenState = { [weak self] notice in
             Task { @MainActor [weak self] in self?.session.callbacks.onScreenStateNotice?(notice.screenEpoch) }
@@ -185,14 +206,20 @@ package final class WifiConnection: Identifiable {
         }
     }
 
-    func markDisconnected() { teardown(parkedOn: .idle) }
-    func parkStaleAwaitingRetry() { teardown(parkedOn: .stale) }
+    func markDisconnected() {
+        teardown(parkedOn: .idle)
+    }
+
+    func parkStaleAwaitingRetry() {
+        teardown(parkedOn: .stale)
+    }
 
     private func teardown(parkedOn endState: SessionState) {
         let existing = clientRef.get()
         if state == .idle, existing == nil, endState == .idle, !session.health.hasBackendState {
             return
         }
+
         let hadLatency = session.health.latencyOneWayMs != nil
         session.aliveTask?.cancel()
         session.aliveTask = nil
@@ -212,7 +239,9 @@ package final class WifiConnection: Identifiable {
         }
     }
 
-    func setOfferedProtocolVersion(_ version: Int) { session.proto.offeredProtocolVersion = version }
+    func setOfferedProtocolVersion(_ version: Int) {
+        session.proto.offeredProtocolVersion = version
+    }
 
     func adoptProtocol(_ outcome: ProtocolOutcome) {
         session.proto.settledProtocolVersion = outcome.settledVersion

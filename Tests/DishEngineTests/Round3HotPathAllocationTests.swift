@@ -70,8 +70,8 @@ final class Round3HotPathAllocationTests: XCTestCase {
         let allocs = try Round3MallocProbe.measureAllocations {
             var iter: UInt64 = 1
             while iter <= 1000 {
-                let nowUs = 1_000_000 + iter * 16_667
-                let sendUs = UInt32(truncatingIfNeeded: iter * 16_667)
+                let nowUs = 1_000_000 + iter * 16667
+                let sendUs = UInt32(truncatingIfNeeded: iter * 16667)
                 _ = acc.recordReceivedBitrate(bytes: 1200, nowUs: nowUs)
                 _ = acc.recordRateAndLoss(
                     datagramBytes: 1200,
@@ -79,11 +79,11 @@ final class Round3HotPathAllocationTests: XCTestCase {
                     highestPacket: iter + 1,
                     receivedPackets: iter + 1
                 )
-                _ = acc.recordVideoJitter(sendTimeUs: sendUs, arrivalUs: iter * 16_667)
+                _ = acc.recordVideoJitter(sendTimeUs: sendUs, arrivalUs: iter * 16667)
                 _ = acc.recordFrameLoss(frameNumber: UInt32(iter + 1), nowUs: nowUs)
                 _ = acc.recordFrameRate(nowUs: nowUs)
                 wire.noteDatagramAccepted(nowUs: nowUs)
-                wire.noteEcho(sendTimeUs: sendUs, nowUs: nowUs, streamNowUs: iter * 16_667)
+                wire.noteEcho(sendTimeUs: sendUs, nowUs: nowUs, streamNowUs: iter * 16667)
                 _ = wire.currentEchoFields(nowUs: nowUs + 50)
                 _ = wire.pollPingSeq(nowUs: nowUs)
                 _ = wire.evaluateLinkStall(nowUs: nowUs)

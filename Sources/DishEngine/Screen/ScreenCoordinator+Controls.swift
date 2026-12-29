@@ -119,44 +119,11 @@ package extension ScreenCoordinator {
     }
 
     func setAudioRouteV8(connectionId id: String, route: MultiStreamAudioRoute) async {
-        if let v8Id = driver.multiStream.activeV8Streams[id]?.streamId ?? driver.activeStreamId(for: id),
-           snapshots[id]?.state?.multiStream?.enabled == true
-        {
-            driver.audioRoute.userLocalSoundMuted = false
-            driver.mediaHost.setLocalAudioMuted(false)
-            let reply = await restGateway.patchScreenStream(
-                for: id, streamId: v8Id, request: PatchStreamRequest(audio: CreateStreamAudioRequest(route: route))
-            )
-            if reply?.ok == true {
-                let updated = driver.multiStream.updateStreamFromPatch(reply, for: id, fallbackStreamId: v8Id, route: route)
-                if activeMediaConnectionId == id, let session = activeSession {
-                    let channels = reply?.audioChannels ?? updated?.audioChannels ?? ScreenMediaConstants.audioChannels
-                    session.updateAudioTrack(enabled: route != .pcOnly && route != .off, channels: channels)
-                }
-                await refresh(connectionId: id)
-                driver.updatePlayWindowAndMenuBar()
-                return
-            }
-        }
-        switch route {
-        case .withStream, .both: await setSoundWithScreen(connectionId: id)
-        case .deviceOnly: await setSoundHere(connectionId: id)
-        case .pcOnly, .off: await setSoundOff(connectionId: id)
-        }
+        await driver.writeHandler.setAudioRouteV8(connectionId: id, route: route)
     }
 
     func switchActiveDisplay(connectionId id: String, displayId: String) async {
-        guard let sid = driver.multiStream.activeV8Streams[id]?.streamId ?? driver.activeStreamId(for: id) else { return }
-        let reply = await restGateway.patchScreenStream(
-            for: id, streamId: sid, request: PatchStreamRequest(displaySource: .attach(displayId: displayId))
-        )
-        if let updated = reply?.stream {
-            driver.multiStream.updateDisplayId(displayId, details: updated, streamId: sid, for: id)
-            driver.updatePlayWindowAndMenuBar()
-        }
-        if reply?.ok == true {
-            await refresh(connectionId: id)
-        }
+        await driver.writeHandler.switchActiveDisplay(connectionId: id, displayId: displayId)
     }
 
     func refreshMultiStreamRoster(connectionId id: String) async {
@@ -169,21 +136,24 @@ package extension ScreenCoordinator {
     }
 
     func setViewerInputPolicy(connectionId id: String, streamId: UInt32, mode: StreamInputControlMode) async {
-        if (await restGateway.setStreamInputPolicy(for: id, streamId: streamId, mode: mode))?.ok == true {
+        let reply = await restGateway.setStreamInputPolicy(for: id, streamId: streamId, mode: mode)
+        if reply?.ok == true {
             await refreshMultiStreamRoster(connectionId: id)
             await refresh(connectionId: id)
         }
     }
 
     func removeViewerStream(connectionId id: String, streamId: UInt32) async {
-        if (await restGateway.deleteScreenStream(for: id, streamId: streamId, stopApp: false))?.ok == true {
+        let reply = await restGateway.deleteScreenStream(for: id, streamId: streamId, stopApp: false)
+        if reply?.ok == true {
             await refreshMultiStreamRoster(connectionId: id)
             await refresh(connectionId: id)
         }
     }
 
     func setRosterPanicMute(connectionId id: String, muted: Bool) async {
-        if (await restGateway.setRosterPanicMute(for: id, muted: muted))?.ok == true {
+        let reply = await restGateway.setRosterPanicMute(for: id, muted: muted)
+        if reply?.ok == true {
             await refreshMultiStreamRoster(connectionId: id)
             await refresh(connectionId: id)
         }

@@ -43,10 +43,21 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
     let relay = PathsRelay()
     private var remapWatch: AnyCancellable?
 
-    var pads: [String: PathPad] { tracking.pads }
-    var refusals: [String: ClaimRefusal] { tracking.refusals }
-    var lastWrites: [String: DirectWriteVerdict] { tracking.lastWrites }
-    var lastVisibleByIdentity: [LogicalPadIdentity: String] { tracking.arbitrator.lastVisibleByIdentity }
+    var pads: [String: PathPad] {
+        tracking.pads
+    }
+
+    var refusals: [String: ClaimRefusal] {
+        tracking.refusals
+    }
+
+    var lastWrites: [String: DirectWriteVerdict] {
+        tracking.lastWrites
+    }
+
+    var lastVisibleByIdentity: [LogicalPadIdentity: String] {
+        tracking.arbitrator.lastVisibleByIdentity
+    }
 
     init(
         choices: UsbPathChoiceStore,
@@ -174,6 +185,7 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
                 carrier.gate.route(forwards ? .standard : nil)
                 self.host?.showCarrierSlot(id, forwards)
             }
+
             let after = self.tracking.arbitrator.visibleSlotIdsByIdentity(
                 pads: self.tracking.pads,
                 showsDirectSlot: { self.showsDirectSlot($0) },
@@ -230,6 +242,7 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
             host?.hideDirectSlot(key)
             return
         }
+
         let output = tracking.arbitrator.carriage(of: key, in: tracking.pads)
         host?.carryOutput(directSlotId: key, via: output.carrierId)
         host?.showDirectSlot(InputPathFactsProjector.directSlot(key, lane.candidate, output), lane: lane)
@@ -283,6 +296,7 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
             gates.forEach { $0.cancelEvents() }
             return
         }
+
         let raise = before.phase != pad.machine.phase
             || (before.check == nil && pad.machine.check != nil)
             || (before.check != nil && pad.machine.check == nil)

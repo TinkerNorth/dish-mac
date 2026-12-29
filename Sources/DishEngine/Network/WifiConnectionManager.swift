@@ -61,23 +61,69 @@ package final class WifiConnectionManager {
 
     // MARK: - Published state projections
 
-    package var connections: [String: WifiConnection] { publishers.connections.value }
-    package var discoveredServers: [DiscoveredServer] { publishers.discoveredServers.value }
-    package var isScanning: Bool { publishers.isScanning.value }
-    package var isDiscoveryActive: Bool { publishers.isDiscoveryActive.value }
-    package var localNetworkDenied: Bool { publishers.localNetworkDenied.value }
-    package var pairingInFlight: Set<String> { publishers.pairingInFlight.value }
-    package var anyControllerRegistering: Bool { publishers.anyControllerRegistering.value }
-    package var staleSatelliteIds: Set<String> { publishers.staleSatelliteIds.value }
+    package var connections: [String: WifiConnection] {
+        publishers.connections.value
+    }
 
-    var connectionsPublisher: AnyPublisher<[String: WifiConnection], Never> { publishers.connections.eraseToAnyPublisher() }
-    var discoveredServersPublisher: AnyPublisher<[DiscoveredServer], Never> { publishers.discoveredServers.eraseToAnyPublisher() }
-    var isScanningPublisher: AnyPublisher<Bool, Never> { publishers.isScanning.eraseToAnyPublisher() }
-    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> { publishers.isDiscoveryActive.eraseToAnyPublisher() }
-    var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> { publishers.localNetworkDenied.eraseToAnyPublisher() }
-    var pairingInFlightPublisher: AnyPublisher<Set<String>, Never> { publishers.pairingInFlight.eraseToAnyPublisher() }
-    var anyControllerRegisteringPublisher: AnyPublisher<Bool, Never> { publishers.anyControllerRegistering.eraseToAnyPublisher() }
-    var staleSatelliteIdsPublisher: AnyPublisher<Set<String>, Never> { publishers.staleSatelliteIds.eraseToAnyPublisher() }
+    package var discoveredServers: [DiscoveredServer] {
+        publishers.discoveredServers.value
+    }
+
+    package var isScanning: Bool {
+        publishers.isScanning.value
+    }
+
+    package var isDiscoveryActive: Bool {
+        publishers.isDiscoveryActive.value
+    }
+
+    package var localNetworkDenied: Bool {
+        publishers.localNetworkDenied.value
+    }
+
+    package var pairingInFlight: Set<String> {
+        publishers.pairingInFlight.value
+    }
+
+    package var anyControllerRegistering: Bool {
+        publishers.anyControllerRegistering.value
+    }
+
+    package var staleSatelliteIds: Set<String> {
+        publishers.staleSatelliteIds.value
+    }
+
+    var connectionsPublisher: AnyPublisher<[String: WifiConnection], Never> {
+        publishers.connections.eraseToAnyPublisher()
+    }
+
+    var discoveredServersPublisher: AnyPublisher<[DiscoveredServer], Never> {
+        publishers.discoveredServers.eraseToAnyPublisher()
+    }
+
+    var isScanningPublisher: AnyPublisher<Bool, Never> {
+        publishers.isScanning.eraseToAnyPublisher()
+    }
+
+    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> {
+        publishers.isDiscoveryActive.eraseToAnyPublisher()
+    }
+
+    var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> {
+        publishers.localNetworkDenied.eraseToAnyPublisher()
+    }
+
+    var pairingInFlightPublisher: AnyPublisher<Set<String>, Never> {
+        publishers.pairingInFlight.eraseToAnyPublisher()
+    }
+
+    var anyControllerRegisteringPublisher: AnyPublisher<Bool, Never> {
+        publishers.anyControllerRegistering.eraseToAnyPublisher()
+    }
+
+    var staleSatelliteIdsPublisher: AnyPublisher<Set<String>, Never> {
+        publishers.staleSatelliteIds.eraseToAnyPublisher()
+    }
 
     // MARK: - Trust, Pool & Lifecycle
 
@@ -99,7 +145,9 @@ package final class WifiConnectionManager {
         }
     }
 
-    func get(_ id: String) -> WifiConnection? { connections[id] }
+    func get(_ id: String) -> WifiConnection? {
+        connections[id]
+    }
 
     func register(_ conn: WifiConnection) {
         var map = publishers.connections.value
@@ -112,7 +160,7 @@ package final class WifiConnectionManager {
             guard let self, let conn else { return }
             Task { await self.sessionCoordinator.syncSlots(conn) }
         }
-        conn.onRekeyNeeded = { [weak self, weak conn] in
+        conn.session.callbacks.onRekeyNeeded = { [weak self, weak conn] in
             guard let self, let conn else { return }
             Task { await self.sessionCoordinator.rekeySession(conn) }
         }
@@ -124,6 +172,7 @@ package final class WifiConnectionManager {
         if let existing = connections[id] {
             return existing
         }
+
         let fresh = WifiConnection(id: id, server: server)
         register(fresh)
         return fresh
@@ -139,6 +188,7 @@ package final class WifiConnectionManager {
             existing.updateServer(server)
             return
         }
+
         let conn = pooledConnection(for: server)
         conn.updateServer(server)
         conn.markConnecting()

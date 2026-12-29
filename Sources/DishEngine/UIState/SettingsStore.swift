@@ -53,9 +53,17 @@ package extension SettingsStore {
         container?.coordinators.lifecycle.applySettingsMutation(mutation)
     }
 
-    func makeTextBigger() { apply(.textSize(.large)) }
-    func makeTextSmaller() { apply(.textSize(.default)) }
-    func setShowInMenuBar(_ on: Bool) { apply(.showInMenuBar(on)) }
+    func makeTextBigger() {
+        apply(.textSize(.large))
+    }
+
+    func makeTextSmaller() {
+        apply(.textSize(.default))
+    }
+
+    func setShowInMenuBar(_ on: Bool) {
+        apply(.showInMenuBar(on))
+    }
 
     func pageAppeared(_ page: ObservedPage) {
         container?.coordinators.lifecycle.pageAppeared(page)

@@ -96,6 +96,30 @@ struct MediaSessionTransportConfig: Sendable {
     let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
     let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
+
+    static func deriveKeyPair(
+        pairingKeyData: Data,
+        streamSalt: Data,
+        viewerSalt: Data,
+        streamId: UInt32
+    ) -> (up: SymmetricKey, down: SymmetricKey) {
+        (
+            MediaCrypto.deriveMediaKey(
+                pairingKey: pairingKeyData,
+                streamSalt: streamSalt,
+                viewerSalt: viewerSalt,
+                streamId: streamId,
+                direction: .up
+            ),
+            MediaCrypto.deriveMediaKey(
+                pairingKey: pairingKeyData,
+                streamSalt: streamSalt,
+                viewerSalt: viewerSalt,
+                streamId: streamId,
+                direction: .down
+            )
+        )
+    }
 }
 
 /// Single-thread media pipeline state owned exclusively by `ThreadRole.mediaReceive`
@@ -136,11 +160,25 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     var metrics = MediaTelemetryAccumulator()
     var pipeline: MediaLoopPipeline
 
-    var hasVideo: Bool { hasVideoFlag.get() }
-    var createdAtUs: UInt64 { wire.createdAtUs }
-    var videoDecoder: VideoToolboxDecoder? { pipeline.videoDecoder }
-    var audioPlayer: ScreenAudioPlayer? { pipeline.audioPlayer }
-    var frameStore: SimdFrameReassembler { pipeline.frameStore }
+    var hasVideo: Bool {
+        hasVideoFlag.get()
+    }
+
+    var createdAtUs: UInt64 {
+        wire.createdAtUs
+    }
+
+    var videoDecoder: VideoToolboxDecoder? {
+        pipeline.videoDecoder
+    }
+
+    var audioPlayer: ScreenAudioPlayer? {
+        pipeline.audioPlayer
+    }
+
+    var frameStore: SimdFrameReassembler {
+        pipeline.frameStore
+    }
 
     private static let lifecycleQueueKey = DispatchSpecificKey<UInt8>()
     private static let lifecycleQueue: DispatchQueue = {
@@ -167,7 +205,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             return nil
         }
 
-        let keys = Self.deriveKeyPair(
+        let keys = MediaSessionTransportConfig.deriveKeyPair(
             pairingKeyData: pairingKeyData,
             streamSalt: streamSalt,
             viewerSalt: viewerSalt,
@@ -354,33 +392,10 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
                 onEventReady: { wakeSocket.wake() }
             )
         }
+
         // ERR-WIRE-16: always pre-create ONE persistent ScreenAudioPlayer off mediaReceive.
         let initialAudioChannels = offer.audio?.channels ?? ScreenMediaConstants.audioChannels
         pipeline.audioPlayer = makeAudioPlayer(channels: initialAudioChannels)
-    }
-
-    private static func deriveKeyPair(
-        pairingKeyData: Data,
-        streamSalt: Data,
-        viewerSalt: Data,
-        streamId: UInt32
-    ) -> (up: SymmetricKey, down: SymmetricKey) {
-        (
-            MediaCrypto.deriveMediaKey(
-                pairingKey: pairingKeyData,
-                streamSalt: streamSalt,
-                viewerSalt: viewerSalt,
-                streamId: streamId,
-                direction: .up
-            ),
-            MediaCrypto.deriveMediaKey(
-                pairingKey: pairingKeyData,
-                streamSalt: streamSalt,
-                viewerSalt: viewerSalt,
-                streamId: streamId,
-                direction: .down
-            )
-        )
     }
 
     private func runOnLifecycleSync(_ body: () -> Void) {

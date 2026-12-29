@@ -14,55 +14,187 @@ extension AppContainer {
 
     // MARK: - Runtime & store readbacks
 
-    var store: ConnectionStore { runtime.store }
-    var streamingCount: Composer<Int> { runtime.wakePipeline.streamingCount }
-    var wifi: WifiConnectionManager { runtime.wifi }
-    var hub: ConnectionHub { runtime.hub }
-    var input: GameControllerInput { runtime.input }
-    var audio: AudioPipeline { runtime.audio }
-    var screen: ScreenCoordinator { runtime.screen }
-    var routing: InputRouting { runtime.routing }
-    var inspector: InputInspector { runtime.inspector }
-    var diagnosticsLog: DiagnosticsLogStore { runtime.diagnosticsLog }
-    var reportPreparation: ReportPreparationSource { runtime.reportPreparation }
-    var crashReporting: CrashReportingController { runtime.crashReporting }
-    var slotPreferences: SlotPreferenceStore { runtime.prefs.slots }
-    var deadzonePreferences: DeadzonePreferenceStore { runtime.prefs.deadzones }
-    var updatePreferences: UpdatePreferenceStore { runtime.prefs.updates }
-    var keepAwake: KeepAwakePreferenceStore { runtime.prefs.keepAwake }
-    var theme: ThemePreferenceStore { runtime.prefs.theme }
+    var store: ConnectionStore {
+        runtime.store
+    }
 
-    var slots: [ControllerSlot] { controllers.slots }
-    var offlineSlots: [ControllerSlot] { controllers.offlineSlots }
-    var bindingPageFacts: BindingPageFacts { controllers.bindingPageFacts }
-    var directOfferFacts: [DirectOffer] { controllers.gridFacts.directOffers }
-    var inputPathGridFacts: [String: SlotInputPath] { controllers.gridFacts.inputPaths }
-    var discoveredConnections: [ConnectionSummary] { connections.discoveredConnections }
-    var connectionsFacts: ConnectionsFacts { connections.facts }
-    var canScanLocalNetwork: Bool { connections.canScanLocalNetwork }
-    var canTriggerBackgroundScan: Bool { connections.canTriggerBackgroundScan }
-    var pairingAttempts: [String: PairingAttempt] { connections.pairing.attempts }
-    var openPairing: OpenPairing? { connections.pairing.openPairing }
-    var pairingTarget: DiscoveredServer? { connections.pairing.pairingTarget }
-    var moonlightPin: MoonlightPinPrompt? { connections.pairing.moonlightPin }
-    var customConnectionSheet: CustomConnectionSheetState { connections.pairing.customConnectionSheet }
-    var wakingConnectionIds: Set<String> { connections.wake.wakingIds }
-    var screenSnapshots: [String: PcScreenSnapshot] { playSession.snapshots }
-    var playWindowFacts: PlayWindowFacts { playSession.window }
-    var playTelemetryHudEnabled: Bool { playSession.telemetryHudEnabled }
-    var uiAnimationsPaused: Bool { settings.uiAnimationsPaused }
+    var streamingCount: Composer<Int> {
+        runtime.wakePipeline.streamingCount
+    }
+
+    var wifi: WifiConnectionManager {
+        runtime.wifi
+    }
+
+    var hub: ConnectionHub {
+        runtime.hub
+    }
+
+    var input: GameControllerInput {
+        runtime.input
+    }
+
+    var audio: AudioPipeline {
+        runtime.audio
+    }
+
+    var screen: ScreenCoordinator {
+        runtime.screen
+    }
+
+    var routing: InputRouting {
+        runtime.routing
+    }
+
+    var inspector: InputInspector {
+        runtime.inspector
+    }
+
+    var diagnosticsLog: DiagnosticsLogStore {
+        runtime.diagnosticsLog
+    }
+
+    var reportPreparation: ReportPreparationSource {
+        runtime.reportPreparation
+    }
+
+    var crashReporting: CrashReportingController {
+        runtime.crashReporting
+    }
+
+    var slotPreferences: SlotPreferenceStore {
+        runtime.prefs.slots
+    }
+
+    var deadzonePreferences: DeadzonePreferenceStore {
+        runtime.prefs.deadzones
+    }
+
+    var updatePreferences: UpdatePreferenceStore {
+        runtime.prefs.updates
+    }
+
+    var keepAwake: KeepAwakePreferenceStore {
+        runtime.prefs.keepAwake
+    }
+
+    var theme: ThemePreferenceStore {
+        runtime.prefs.theme
+    }
+
+    var slots: [ControllerSlot] {
+        controllers.slots
+    }
+
+    var offlineSlots: [ControllerSlot] {
+        controllers.offlineSlots
+    }
+
+    var bindingPageFacts: BindingPageFacts {
+        controllers.bindingPageFacts
+    }
+
+    var directOfferFacts: [DirectOffer] {
+        controllers.gridFacts.directOffers
+    }
+
+    var inputPathGridFacts: [String: SlotInputPath] {
+        controllers.gridFacts.inputPaths
+    }
+
+    var discoveredConnections: [ConnectionSummary] {
+        connections.discoveredConnections
+    }
+
+    var connectionsFacts: ConnectionsFacts {
+        connections.facts
+    }
+
+    var canScanLocalNetwork: Bool {
+        connections.canScanLocalNetwork
+    }
+
+    var canTriggerBackgroundScan: Bool {
+        connections.canTriggerBackgroundScan
+    }
+
+    var pairingAttempts: [String: PairingAttempt] {
+        connections.pairing.attempts
+    }
+
+    var openPairing: OpenPairing? {
+        connections.pairing.openPairing
+    }
+
+    var pairingTarget: DiscoveredServer? {
+        connections.pairing.pairingTarget
+    }
+
+    var moonlightPin: MoonlightPinPrompt? {
+        connections.pairing.moonlightPin
+    }
+
+    var customConnectionSheet: CustomConnectionSheetState {
+        connections.pairing.customConnectionSheet
+    }
+
+    var wakingConnectionIds: Set<String> {
+        connections.wake.wakingIds
+    }
+
+    var screenSnapshots: [String: PcScreenSnapshot] {
+        playSession.snapshots
+    }
+
+    var playWindowFacts: PlayWindowFacts {
+        playSession.window
+    }
+
+    var playTelemetryHudEnabled: Bool {
+        playSession.telemetryHudEnabled
+    }
+
+    var uiAnimationsPaused: Bool {
+        settings.uiAnimationsPaused
+    }
 
     // MARK: - Coordinator state inspection
 
-    var lastFailure: ConnectionFailure? { observerBridge.handlers.lastFailure }
-    var canRunForegroundDiscovery: Bool { coordinators.discovery.canRunForegroundDiscovery }
-    var lifecycleState: AppLifecycleState { coordinators.lifecycle.flags.lifecycleState }
-    var playInputRouter: PlayInputRouter { coordinators.playInput.playInputRouter }
-    var customConnectionTask: Task<CustomConnectionOutcome, Never>? { coordinators.customConnection.customConnectionTask }
-    var applyResendTask: Task<Void, Never>? { coordinators.binding.state.applyResendTask }
-    var lastUsedEmulateTypes: [SlotKey: Int] { coordinators.binding.state.lastUsedEmulateTypes }
-    var wakeTasks: [String: Task<Void, Never>] { coordinators.wakeOnLan.wakeTasks }
-    var pendingWakeAppByConnection: [String: String] { coordinators.wakeOnLan.pendingWakeAppByConnection }
+    var lastFailure: ConnectionFailure? {
+        observerBridge.handlers.lastFailure
+    }
+
+    var canRunForegroundDiscovery: Bool {
+        coordinators.discovery.canRunForegroundDiscovery
+    }
+
+    var lifecycleState: AppLifecycleState {
+        coordinators.lifecycle.flags.lifecycleState
+    }
+
+    var playInputRouter: PlayInputRouter {
+        coordinators.playInput.playInputRouter
+    }
+
+    var customConnectionTask: Task<CustomConnectionOutcome, Never>? {
+        coordinators.customConnection.customConnectionTask
+    }
+
+    var applyResendTask: Task<Void, Never>? {
+        coordinators.binding.state.applyResendTask
+    }
+
+    var lastUsedEmulateTypes: [SlotKey: Int] {
+        coordinators.binding.state.lastUsedEmulateTypes
+    }
+
+    var wakeTasks: [String: Task<Void, Never>] {
+        coordinators.wakeOnLan.wakeTasks
+    }
+
+    var pendingWakeAppByConnection: [String: String] {
+        coordinators.wakeOnLan.pendingWakeAppByConnection
+    }
 
     var cachedPlaySink: (any PlayInputSink)? {
         get { coordinators.playInput.cachedPlaySink }
@@ -101,7 +233,9 @@ extension AppContainer {
 
 @MainActor
 extension ScreenCoordinator {
-    var isAppActive: Bool { driver.audioRoute.isAppActive }
+    var isAppActive: Bool {
+        driver.audioRoute.isAppActive
+    }
 
     var pendingTilePress: (connectionId: String, appId: String)? {
         get { driver.state.pendingTilePress }

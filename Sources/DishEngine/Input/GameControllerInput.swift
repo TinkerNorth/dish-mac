@@ -51,12 +51,29 @@ final class GameControllerInput {
     private nonisolated let observers = LockedBox<[NSObjectProtocol]>([], name: "gc.observers")
     var tracking = GameControllerTrackingState()
 
-    var slotsPublisher: AnyPublisher<[Slot], Never> { slotsSubject.eraseToAnyPublisher() }
-    var controllersById: [String: GCController] { tracking.controllersById }
-    var batteryTimers: [String: DispatchSourceTimer] { batteryMonitor.batteryTimers }
-    var batteryStateTimers: [String: DispatchSourceTimer] { batteryMonitor.batteryStateTimers }
-    var batteryWorkQueue: DispatchQueue { batteryMonitor.batteryWorkQueue }
-    nonisolated var monitorsBackgroundEvents: Bool { GCController.shouldMonitorBackgroundEvents }
+    var slotsPublisher: AnyPublisher<[Slot], Never> {
+        slotsSubject.eraseToAnyPublisher()
+    }
+
+    var controllersById: [String: GCController] {
+        tracking.controllersById
+    }
+
+    var batteryTimers: [String: DispatchSourceTimer] {
+        batteryMonitor.batteryTimers
+    }
+
+    var batteryStateTimers: [String: DispatchSourceTimer] {
+        batteryMonitor.batteryStateTimers
+    }
+
+    var batteryWorkQueue: DispatchQueue {
+        batteryMonitor.batteryWorkQueue
+    }
+
+    nonisolated var monitorsBackgroundEvents: Bool {
+        GCController.shouldMonitorBackgroundEvents
+    }
 
     init(
         connected: [GCController] = GCController.controllers(),
@@ -93,6 +110,7 @@ final class GameControllerInput {
             let box = LockedBox(controller, name: "gc.connect")
             Task { @MainActor in self.attach(box.get()) }
         }
+
         let disconnectToken = center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
             guard let self, let controller = note.object as? GCController else { return }
             let box = LockedBox(controller, name: "gc.disconnect")
@@ -141,6 +159,7 @@ final class GameControllerInput {
             GameControllerProfileMapper.logProfile(subject: name, choice: choice, resolved: resolved, adopted: false, log: Self.log)
             return
         }
+
         let id = slotId(for: controller)
         let gate = admit(controller, id: id)
         let feed = processor.feed(for: id)
@@ -167,6 +186,7 @@ final class GameControllerInput {
         if paths.showsInputSlot(id) {
             upsertSlot(Slot(id: id, name: name, capabilities: capabilities, family: family))
         }
+
         let extended = controller.extendedGamepad == nil ? "no" : "yes"
         let profile = Self.profileCensus(controller.physicalInputProfile)
         Self.log.info("""
@@ -185,6 +205,7 @@ final class GameControllerInput {
         if let queue = tracking.handlerQueues[id] {
             return queue
         }
+
         let queue = ThreadRole.input.queue(label: "com.tinkernorth.dish.input.\(id)", qos: .userInteractive)
         tracking.handlerQueues[id] = queue
         return queue

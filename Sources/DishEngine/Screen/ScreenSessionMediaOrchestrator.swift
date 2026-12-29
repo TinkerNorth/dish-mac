@@ -58,8 +58,7 @@ final class ScreenSessionMediaOrchestrator {
             connectionId: id,
             target: target,
             callbacks: makeMediaCallbacks(connectionId: id, streamId: offer.id)
-        ) != nil else
-        {
+        ) != nil else {
             driver.multiStream.clearStream(for: id)
             driver.recordLocalEnding(.couldntShowScreen, for: id)
             return
@@ -197,8 +196,7 @@ final class ScreenSessionMediaOrchestrator {
             streamKey: streamKey,
             target: target,
             callbacks: makeMediaCallbacks(connectionId: id, streamId: latestOffer.id)
-        ) != nil else
-        {
+        ) != nil else {
             driver.recordLocalEnding(.couldntShowScreen, for: id)
             return
         }

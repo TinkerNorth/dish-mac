@@ -12,7 +12,7 @@ final class MediaTelemetryAccumulatorTests: XCTestCase {
     func testFrameRateWindowEmitsAfterOneSecondAndResets() {
         var acc = MediaTelemetryAccumulator()
         for idx in 0 ..< 59 {
-            XCTAssertNil(acc.recordFrameRate(nowUs: 1_000_000 + UInt64(idx) * 16_667))
+            XCTAssertNil(acc.recordFrameRate(nowUs: 1_000_000 + UInt64(idx) * 16667))
         }
         let fps = acc.recordFrameRate(nowUs: 2_000_000)
         XCTAssertEqual(fps, 60)
@@ -46,16 +46,16 @@ final class MediaTelemetryAccumulatorTests: XCTestCase {
         )
         XCTAssertEqual(sample.bitrateBps, 2_000_000)
         // 5 lost out of 100 packets = 50,000 ppm (5%).
-        XCTAssertEqual(sample.lossPerMillion, 50_000)
+        XCTAssertEqual(sample.lossPerMillion, 50000)
     }
 
     func testVideoJitterEwmaConvergesAndResetClearsVideoState() throws {
         var acc = MediaTelemetryAccumulator()
-        XCTAssertNil(acc.recordVideoJitter(sendTimeUs: 10_000, arrivalUs: 10_000))
+        XCTAssertNil(acc.recordVideoJitter(sendTimeUs: 10000, arrivalUs: 10000))
         // 0 jitter when arrival delta matches send delta.
-        XCTAssertEqual(acc.recordVideoJitter(sendTimeUs: 26_667, arrivalUs: 26_667), 0)
+        XCTAssertEqual(acc.recordVideoJitter(sendTimeUs: 26667, arrivalUs: 26667), 0)
         // +1600 us arrival burst -> ewma16 adds 1600 -> jitter >> 4 = 100 us.
-        let jitter = try XCTUnwrap(acc.recordVideoJitter(sendTimeUs: 43_334, arrivalUs: 44_934))
+        let jitter = try XCTUnwrap(acc.recordVideoJitter(sendTimeUs: 43334, arrivalUs: 44934))
         XCTAssertEqual(jitter, 100)
 
         acc.resetVideoMetrics()
@@ -71,10 +71,10 @@ final class MediaTelemetryAccumulatorTests: XCTestCase {
 
         // Nothing to echo sentinel before first packet.
         XCTAssertEqual(wire.currentEchoFields(nowUs: 1_050_000).holdUs, ScreenMediaConstants.nothingToEchoHoldUs)
-        wire.noteEcho(sendTimeUs: 4200, nowUs: 1_050_000, streamNowUs: 50_000)
+        wire.noteEcho(sendTimeUs: 4200, nowUs: 1_050_000, streamNowUs: 50000)
         let echo = wire.currentEchoFields(nowUs: 1_050_300)
         XCTAssertEqual(echo.sendTimeUs, 4200)
-        XCTAssertEqual(echo.arrivalUs, 50_000)
+        XCTAssertEqual(echo.arrivalUs, 50000)
         XCTAssertEqual(echo.holdUs, 300)
 
         // Opening ping fires immediately, throttled until openingPingIntervalMs.

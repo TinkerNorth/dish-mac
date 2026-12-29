@@ -19,9 +19,17 @@ extension GameControllerInput: InputPathHost {
         )
     }
 
-    var isInSlotBatch: Bool { tracking.batchDepth > 0 }
-    var currentSlots: [Slot] { tracking.batchDepth > 0 ? tracking.stagedSlots : slots }
-    func slot(id: String) -> Slot? { currentSlots.first { $0.id == id } }
+    var isInSlotBatch: Bool {
+        tracking.batchDepth > 0
+    }
+
+    var currentSlots: [Slot] {
+        tracking.batchDepth > 0 ? tracking.stagedSlots : slots
+    }
+
+    func slot(id: String) -> Slot? {
+        currentSlots.first { $0.id == id }
+    }
 
     func mutateSlots(_ change: (inout [Slot]) -> Void) {
         if tracking.batchDepth > 0 {
@@ -150,12 +158,29 @@ extension GameControllerInput: InputPathHost {
 
     // MARK: - Static mapper forwarders
 
-    static func isSystemRemote(_ controller: GCController) -> Bool { GameControllerProfileMapper.isSystemRemote(controller) }
-    static func family(of controller: GCController) -> PadFamily { GameControllerProfileMapper.family(of: controller) }
-    static func paddleInputs(_ pad: GCExtendedGamepad) -> PaddleInputs { GameControllerProfileMapper.paddleInputs(pad) }
-    static func profileCapabilities(_ controller: GCController) -> ControllerCapabilities { GameControllerProfileMapper.profileCapabilities(controller) }
-    static func elementAliases(_ profile: GCPhysicalInputProfile) -> [[String]] { GameControllerProfileMapper.elementAliases(profile) }
-    static func profileCensus(_ profile: GCPhysicalInputProfile) -> String { GameControllerProfileMapper.profileCensus(profile) }
+    static func isSystemRemote(_ controller: GCController) -> Bool {
+        GameControllerProfileMapper.isSystemRemote(controller)
+    }
+
+    static func family(of controller: GCController) -> PadFamily {
+        GameControllerProfileMapper.family(of: controller)
+    }
+
+    static func paddleInputs(_ pad: GCExtendedGamepad) -> PaddleInputs {
+        GameControllerProfileMapper.paddleInputs(pad)
+    }
+
+    static func profileCapabilities(_ controller: GCController) -> ControllerCapabilities {
+        GameControllerProfileMapper.profileCapabilities(controller)
+    }
+
+    static func elementAliases(_ profile: GCPhysicalInputProfile) -> [[String]] {
+        GameControllerProfileMapper.elementAliases(profile)
+    }
+
+    static func profileCensus(_ profile: GCPhysicalInputProfile) -> String {
+        GameControllerProfileMapper.profileCensus(profile)
+    }
 
     static func profileInputs(_ resolved: ResolvedProfile, profile: GCPhysicalInputProfile) -> ProfileInputs {
         GameControllerProfileMapper.profileInputs(resolved, profile: profile)

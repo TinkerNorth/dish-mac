@@ -156,9 +156,17 @@ private final class SlotAudio {
     var micLed: MicLedState?
     private var probe = SlotAudioProbeState()
 
-    var tone: ToneLane? { probe.tone }
-    var micMeter: MicLevel? { probe.micMeter }
-    var toneWindows: Int { probe.toneWindows }
+    var tone: ToneLane? {
+        probe.tone
+    }
+
+    var micMeter: MicLevel? {
+        probe.micMeter
+    }
+
+    var toneWindows: Int {
+        probe.toneWindows
+    }
 
     private let playout: LanePlayout
     private let capture: MicCapture
@@ -358,6 +366,7 @@ private final class SlotAudio {
             capture.setTransportSink(nil)
             return
         }
+
         let playout = playout
         applyWatch = connection.applyCountPublisher(of: slotId).dropFirst().sink { _ in playout.restart() }
         clientWatch = connection.clientChanged.sink { [weak self] in
@@ -382,6 +391,7 @@ private final class SlotAudio {
             capture.setTransportSink(nil)
             return
         }
+
         let sink = MicTransportSink(
             client: liveClient,
             controllerIndex: UInt8(truncatingIfNeeded: controllerIndex),
@@ -405,6 +415,7 @@ private final class SlotAudio {
             playout.clear()
             return
         }
+
         let channels = outputWidth(of: route)
         playout.setLanes(speaker: next.speakerVoice, haptic: next.hapticVoice)
         guard output == nil || channels != outputChannels || deviceId != route.device.id else { return }
@@ -415,6 +426,7 @@ private final class SlotAudio {
         output = ports.makeOutput(device: route.device.id, channels: channels) { buffer, frames in
             playout.render(into: buffer, frames: frames, channels: channels)
         }
+
         let started = output?.start() == true
         if !started {
             output = nil
@@ -440,6 +452,7 @@ private final class SlotAudio {
         input = ports.makeInput(device: route.device.id, channels: AudioWire.micChannels) { buffer, frames in
             capture.push(buffer, frames: frames)
         }
+
         let started = input?.start() == true
         if !started {
             input = nil

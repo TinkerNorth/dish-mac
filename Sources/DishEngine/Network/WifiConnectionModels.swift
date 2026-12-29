@@ -148,4 +148,93 @@ struct WifiSessionState {
         health.latencyOneWayMs = nil
         health.latencySamples = 0
     }
+
+    mutating func setScreenCapabilities(
+        hostScreenPresent: Bool,
+        hostScreenSupported: Bool,
+        hostScreenAvailable: Bool,
+        hostSoundSupported: Bool,
+        hostSoundAvailable: Bool,
+        hostPipeline: HostPipelineCapabilities?
+    ) -> Bool {
+        var next = grants.screenAccess
+        next.hostScreenPresent = hostScreenPresent
+        next.hostScreenSupported = hostScreenSupported
+        next.hostScreenAvailable = hostScreenAvailable
+        next.hostSoundSupported = hostSoundSupported
+        next.hostSoundAvailable = hostSoundAvailable
+        next.hostPipeline = hostPipeline
+        guard next != grants.screenAccess else { return false }
+        grants.screenAccess = next
+        return true
+    }
+
+    mutating func setScreenGrant(_ grant: HostFeatureGrant, client: SatelliteClient?) -> Bool {
+        var next = grants.screenAccess
+        next.screenGranted = grant.granted
+        next.screenDenyReason = grant.granted ? nil : grant.reason
+        let didChange = next != grants.screenAccess
+        if didChange {
+            grants.screenAccess = next
+        }
+        client?.setScreenHeartbeatState(granted: next.screenGranted, epoch: proto.lastScreenEpoch)
+        return didChange
+    }
+
+    mutating func markBackendApplySucceeded() -> Bool {
+        guard health.backendApplyUnavailable || health.probedBackendAvailable == false else { return false }
+        health.backendApplyUnavailable = false
+        if health.probedBackendAvailable == false {
+            health.probedBackendAvailable = true
+        }
+        return health.refreshBackendUnavailable(ack: proto.lastHeartbeatAck)
+    }
+
+    mutating func setFeedbackRoutes(_ routes: FeedbackRoutes, client: SatelliteClient?) {
+        returnPaths.rumble = routes.rumble
+        returnPaths.lightbar = routes.lightbar
+        returnPaths.triggerEffects = routes.triggerEffects
+        returnPaths.playerLeds = routes.playerLeds
+        if let client {
+            returnPaths.install(on: client)
+        }
+    }
+
+    mutating func pollSnapshotsAndRekey(live: SatelliteClient) -> (structuralChanged: Bool, needsRekey: Bool) {
+        let ack = live.heartbeatAckSnapshot()
+        proto.lastHeartbeatAck = ack
+        var structuralChanged = health.refreshBackendUnavailable(ack: ack)
+        let nextOther = ack?.otherSlots ?? 0
+        if nextOther != health.otherSlots {
+            health.otherSlots = nextOther
+            structuralChanged = true
+        }
+        let wantsRekey = counterNeedsRepush(live.sendCounter)
+        var fireRekey = false
+        if wantsRekey, !proto.rekeyRequested {
+            proto.rekeyRequested = true
+            fireRekey = true
+        } else if !wantsRekey {
+            proto.rekeyRequested = false
+        }
+        return (structuralChanged, fireRekey)
+    }
+
+    mutating func recordLatencySample(p50OneWayMs: Double?, samples: Int) -> Bool {
+        let rounded = p50OneWayMs.map { ($0 * 10).rounded() / 10 }
+        health.latencySamples = samples
+        guard rounded != health.latencyOneWayMs else { return false }
+        health.latencyOneWayMs = rounded
+        return true
+    }
+
+    func shouldReconcile(appliedSlots: [DesiredSlot]) -> Bool {
+        guard !proto.reconcileInFlight, let ack = proto.lastHeartbeatAck else { return false }
+        return reconcileNeeded(
+            serverEpoch: Int(ack.epoch),
+            serverBitmap: Int(ack.bitmap),
+            lastAppliedEpoch: proto.lastAppliedEpoch,
+            expectedBitmap: expectedBitmap(appliedSlots)
+        )
+    }
 }

@@ -42,6 +42,7 @@ package final class DiscoveryAndPairingCoordinator {
         {
             return false
         }
+
         let allowWhileStreaming = activeDiscoverySurfaces.contains(.connections)
             || activeDiscoverySurfaces.contains(.editBinding)
             || activeDiscoverySurfaces.contains(.setupDestination)
@@ -122,6 +123,7 @@ package final class DiscoveryAndPairingCoordinator {
         {
             return
         }
+
         let checkWifi = runtime.wifi.localNetworkDenied
         let checkMoonlight = runtime.moonlight.localNetworkDenied
         localNetworkRecheckTask?.cancel()
@@ -283,7 +285,9 @@ package extension DiscoveryAndPairingCoordinator {
         }
     }
 
-    func minimizePairingOverlay() { connectionsStore.pairing.pairingOverlayVisible = false }
+    func minimizePairingOverlay() {
+        connectionsStore.pairing.pairingOverlayVisible = false
+    }
 
     func showPairingOverlay() {
         if connectionsStore.pairing.pairingTarget != nil {
@@ -291,7 +295,9 @@ package extension DiscoveryAndPairingCoordinator {
         }
     }
 
-    func minimizeMoonlightPinOverlay() { connectionsStore.pairing.moonlightPinOverlayVisible = false }
+    func minimizeMoonlightPinOverlay() {
+        connectionsStore.pairing.moonlightPinOverlayVisible = false
+    }
 
     func showMoonlightPinOverlay() {
         if connectionsStore.pairing.moonlightPin != nil {
@@ -381,7 +387,9 @@ package extension DiscoveryAndPairingCoordinator {
         }
     }
 
-    func connect(_ server: DiscoveredServer) { runtime.wifi.connect(to: server) }
+    func connect(_ server: DiscoveredServer) {
+        runtime.wifi.connect(to: server)
+    }
 
     @discardableResult
     func connectManual(_ text: String) -> Bool {
@@ -407,7 +415,9 @@ package extension DiscoveryAndPairingCoordinator {
         return accepted
     }
 
-    func clearAddressError() { connectionsStore.facts.rejectedAddress = nil }
+    func clearAddressError() {
+        connectionsStore.facts.rejectedAddress = nil
+    }
 
     func reconnect(_ id: String) {
         if ConnectionHub.isMoonlight(id) {
@@ -438,7 +448,9 @@ package extension DiscoveryAndPairingCoordinator {
         }
     }
 
-    func requestForget(_ id: String) { connectionsStore.facts.pendingForget = id }
+    func requestForget(_ id: String) {
+        connectionsStore.facts.pendingForget = id
+    }
 
     func confirmForget() {
         guard let id = connectionsStore.facts.pendingForget else { return }
@@ -446,7 +458,9 @@ package extension DiscoveryAndPairingCoordinator {
         forget(id)
     }
 
-    func cancelForget() { connectionsStore.facts.pendingForget = nil }
+    func cancelForget() {
+        connectionsStore.facts.pendingForget = nil
+    }
 
     func forget(_ id: String) {
         runtime.hub.forgetBindings(of: id)

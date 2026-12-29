@@ -35,21 +35,65 @@ final class SatelliteClient: @unchecked Sendable {
     var latencyWindow = LatencyWindow()
     var receiveHandlers = ReceiveHandlers()
 
-    var screenGrantActive: AtomicBool { atomics.screenGrantActive }
-    var lastReadScreenEpochWord: AtomicWord { atomics.lastReadScreenEpochWord }
-    var lastRecvCounter: AtomicCounter { atomics.lastRecvCounter }
-    var heartbeatRunning: AtomicBool { atomics.heartbeatRunning }
-    var ackRunning: AtomicBool { atomics.ackRunning }
-    var missedAcks: AtomicInt { atomics.missedAcks }
-    var connectionAlive: AtomicBool { atomics.connectionAlive }
-    var sessionCloseReason: AtomicInt { atomics.sessionCloseReason }
-    var pendingAckMs: AtomicWord { atomics.pendingAckMs }
-    var heartbeatQueue: DispatchQueue { queues.heartbeatQueue }
-    var ackQueue: DispatchQueue { queues.ackQueue }
-    var ackQueueKey: DispatchSpecificKey<UInt8> { queues.ackQueueKey }
-    var receiveDrained: DispatchGroup { queues.receiveDrained }
-    var wakeReadFd: Int32 { queues.wakeReadFd }
-    var wakeWriteFd: Int32 { queues.wakeWriteFd }
+    var screenGrantActive: AtomicBool {
+        atomics.screenGrantActive
+    }
+
+    var lastReadScreenEpochWord: AtomicWord {
+        atomics.lastReadScreenEpochWord
+    }
+
+    var lastRecvCounter: AtomicCounter {
+        atomics.lastRecvCounter
+    }
+
+    var heartbeatRunning: AtomicBool {
+        atomics.heartbeatRunning
+    }
+
+    var ackRunning: AtomicBool {
+        atomics.ackRunning
+    }
+
+    var missedAcks: AtomicInt {
+        atomics.missedAcks
+    }
+
+    var connectionAlive: AtomicBool {
+        atomics.connectionAlive
+    }
+
+    var sessionCloseReason: AtomicInt {
+        atomics.sessionCloseReason
+    }
+
+    var pendingAckMs: AtomicWord {
+        atomics.pendingAckMs
+    }
+
+    var heartbeatQueue: DispatchQueue {
+        queues.heartbeatQueue
+    }
+
+    var ackQueue: DispatchQueue {
+        queues.ackQueue
+    }
+
+    var ackQueueKey: DispatchSpecificKey<UInt8> {
+        queues.ackQueueKey
+    }
+
+    var receiveDrained: DispatchGroup {
+        queues.receiveDrained
+    }
+
+    var wakeReadFd: Int32 {
+        queues.wakeReadFd
+    }
+
+    var wakeWriteFd: Int32 {
+        queues.wakeWriteFd
+    }
 
     init(
         sendQueueCapacity: Int = SatelliteSendQueue.defaultCapacity,
@@ -88,7 +132,9 @@ final class SatelliteClient: @unchecked Sendable {
         sendQueue.nextSendMaterial()
     }
 
-    func flushSends() { sendQueue.flush() }
+    func flushSends() {
+        sendQueue.flush()
+    }
 
     // MARK: - Return-path callbacks
 
@@ -213,13 +259,33 @@ final class SatelliteClient: @unchecked Sendable {
         }
     }
 
-    var isOpen: Bool { atomics.fdWord.load() >= 0 }
-    var receiveFd: Int32 { Int32(truncatingIfNeeded: atomics.fdWord.load()) }
-    var sendCounter: UInt32 { UInt32(clamping: UInt64(bitPattern: atomics.sendCounterWord.load())) }
-    var settledProtocolVersion: Int { Int(atomics.protocolVersionWord.loadRelaxed()) }
-    func heartbeatAckSnapshot() -> HeartbeatAck? { HeartbeatAck(packed: atomics.heartbeatAckWord.load()) }
-    func storeHeartbeatAck(_ ack: HeartbeatAck) { atomics.heartbeatAckWord.store(ack.packed) }
-    func placeSendCounter(_ value: UInt64) { sendQueue.placeCounter(value) }
+    var isOpen: Bool {
+        atomics.fdWord.load() >= 0
+    }
+
+    var receiveFd: Int32 {
+        Int32(truncatingIfNeeded: atomics.fdWord.load())
+    }
+
+    var sendCounter: UInt32 {
+        UInt32(clamping: UInt64(bitPattern: atomics.sendCounterWord.load()))
+    }
+
+    var settledProtocolVersion: Int {
+        Int(atomics.protocolVersionWord.loadRelaxed())
+    }
+
+    func heartbeatAckSnapshot() -> HeartbeatAck? {
+        HeartbeatAck(packed: atomics.heartbeatAckWord.load())
+    }
+
+    func storeHeartbeatAck(_ ack: HeartbeatAck) {
+        atomics.heartbeatAckWord.store(ack.packed)
+    }
+
+    func placeSendCounter(_ value: UInt64) {
+        sendQueue.placeCounter(value)
+    }
 
     private func runLifecycleSync<T>(_ body: () -> T) -> T {
         if DispatchQueue.getSpecific(key: queues.lifecycleQueueKey) != nil {
@@ -235,6 +301,7 @@ final class SatelliteClient: @unchecked Sendable {
                 _ = sendQueue.configure(fd: nil, dest: nil, generation: fresh, resetCounter: true)
                 return true
             }
+
             var addr = sockaddr_in()
             addr.sin_family = sa_family_t(AF_INET)
             addr.sin_port = udpPort.bigEndian

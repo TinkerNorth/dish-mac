@@ -12,7 +12,11 @@ import Observation
 final class DishNotificationCenter {
 
     private(set) var visible: [DishNotification] = []
-    var state: [DishNotification] { visible }
+
+    var state: [DishNotification] {
+        visible
+    }
+
     @ObservationIgnored private var nextId: Int64 = 1
     @ObservationIgnored private var pendingDismissals: [Int64: Task<Void, Never>] = [:]
     private nonisolated static let maxVisible = 6

@@ -85,9 +85,17 @@ package final class DiagnosticsCoordinator {
         return writeBundle(supportReportData(draft, atMs: atMs), atMs: atMs)
     }
 
-    package func inspect(slotId: String) { runtime.inspector.arm(slotId) }
-    package func stopInspecting() { runtime.inspector.disarm() }
-    package func startStickTest(_ kind: StickTestKind) { runtime.inspector.startStickTest(kind) }
+    package func inspect(slotId: String) {
+        runtime.inspector.arm(slotId)
+    }
+
+    package func stopInspecting() {
+        runtime.inspector.disarm()
+    }
+
+    package func startStickTest(_ kind: StickTestKind) {
+        runtime.inspector.startStickTest(kind)
+    }
 
     package func runFeedbackTest(_ test: FeedbackTest, slotId: String) {
         runtime.bench.run(test, slotId: slotId)
@@ -113,11 +121,25 @@ package final class DiagnosticsCoordinator {
         runtime.audio.engine.stopMicMeter(for: slotId)
     }
 
-    package func skipButtonCheckStep() { runtime.input.paths.buttonCheck.send(.skip) }
-    package func resetButtonCheck() { runtime.input.paths.buttonCheck.send(.reset) }
-    package func restartButtonCheck() { runtime.input.paths.buttonCheck.send(.restart) }
-    package func nextSupportStep() { runtime.input.paths.support.send(.next) }
-    package func skipSupportStep() { runtime.input.paths.support.send(.skip) }
+    package func skipButtonCheckStep() {
+        runtime.input.paths.buttonCheck.send(.skip)
+    }
+
+    package func resetButtonCheck() {
+        runtime.input.paths.buttonCheck.send(.reset)
+    }
+
+    package func restartButtonCheck() {
+        runtime.input.paths.buttonCheck.send(.restart)
+    }
+
+    package func nextSupportStep() {
+        runtime.input.paths.support.send(.next)
+    }
+
+    package func skipSupportStep() {
+        runtime.input.paths.support.send(.skip)
+    }
 
     func recordInputPath(_ record: InputPathRecord) {
         runtime.diagnosticsLog.record([pathEvent(record.subject, record.note, atMs: currentWallClockMs())])

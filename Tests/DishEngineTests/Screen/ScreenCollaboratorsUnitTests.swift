@@ -173,28 +173,76 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
 @MainActor
 private final class RecordingEffectExecutor: ScreenEffectExecuting {
     var events: [String] = []
-    func openMediaLane(offer: ScreenStreamOffer, for _: String) async { events.append("openMediaLane:\(offer.id)") }
-    func openPlaySurface(for _: String) { events.append("openPlaySurface") }
-    func closePlaySurface(for _: String) { events.append("closePlaySurface") }
-    func autoBindControllers(for _: String) { events.append("autoBindControllers") }
-    func teardownMediaLane(for _: String) { events.append("teardownMediaLane") }
-    func deleteV8Stream(streamId: UInt32, stopApp: Bool, for _: String) async { events.append("delete:\(streamId):\(stopApp)") }
-    func patchV8StreamToSoundAlone(streamId: UInt32, for _: String) async { events.append("patchSound:\(streamId)") }
-    func postLegacyStopVideo(keepSoundAlone: Bool, for _: String) async { events.append("legacyStop:\(keepSoundAlone)") }
-    func stopMoonlightStream(for _: String) { events.append("stopMoonlight") }
-    func revokeScreenGrant(for _: String) { events.append("revokeScreenGrant") }
-    func surfaceConflict(_ notice: MultiStreamConflictNotice, for _: String) { events.append("conflict:\(notice.code)") }
-    func surfaceAdminStopped(for _: String) { events.append("adminStopped") }
+
+    func openMediaLane(offer: ScreenStreamOffer, for _: String) async {
+        events.append("openMediaLane:\(offer.id)")
+    }
+
+    func openPlaySurface(for _: String) {
+        events.append("openPlaySurface")
+    }
+
+    func closePlaySurface(for _: String) {
+        events.append("closePlaySurface")
+    }
+
+    func autoBindControllers(for _: String) {
+        events.append("autoBindControllers")
+    }
+
+    func teardownMediaLane(for _: String) {
+        events.append("teardownMediaLane")
+    }
+
+    func deleteV8Stream(streamId: UInt32, stopApp: Bool, for _: String) async {
+        events.append("delete:\(streamId):\(stopApp)")
+    }
+
+    func patchV8StreamToSoundAlone(streamId: UInt32, for _: String) async {
+        events.append("patchSound:\(streamId)")
+    }
+
+    func postLegacyStopVideo(keepSoundAlone: Bool, for _: String) async {
+        events.append("legacyStop:\(keepSoundAlone)")
+    }
+
+    func stopMoonlightStream(for _: String) {
+        events.append("stopMoonlight")
+    }
+
+    func revokeScreenGrant(for _: String) {
+        events.append("revokeScreenGrant")
+    }
+
+    func surfaceConflict(_ notice: MultiStreamConflictNotice, for _: String) {
+        events.append("conflict:\(notice.code)")
+    }
+
+    func surfaceAdminStopped(for _: String) {
+        events.append("adminStopped")
+    }
 }
 
 private struct StubAudioOutputInfo: AudioOutputInfoProviding, Sendable {
     let info: ScreenOutputDeviceInfo
-    func currentOutputDeviceInfo() -> ScreenOutputDeviceInfo { info }
-    func maxOutputChannels() -> Int { info.maxChannels }
+
+    func currentOutputDeviceInfo() -> ScreenOutputDeviceInfo {
+        info
+    }
+
+    func maxOutputChannels() -> Int {
+        info.maxChannels
+    }
 }
 
 private final class StubWakeInhibitor: WakeInhibitor {
     private(set) var held: KeepAwakeReach = .none
-    func hold(_ reach: KeepAwakeReach, reason _: String) { held = reach }
-    func release() { held = .none }
+
+    func hold(_ reach: KeepAwakeReach, reason _: String) {
+        held = reach
+    }
+
+    func release() {
+        held = .none
+    }
 }

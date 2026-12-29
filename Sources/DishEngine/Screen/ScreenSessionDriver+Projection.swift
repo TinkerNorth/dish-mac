@@ -261,7 +261,11 @@ private extension ScreenSessionDriver {
         let satState = satSnap?.state
         let telemetry = currentTelemetrySnapshot(activeSnap: satSnap, activeState: satState)
         sink.publishTelemetry(summary: telemetry, perStage: nil)
-        let keepForDecoder: Bool = if case .decoderFallbackFailed = sink.activeDiagnostic { true } else { false }
+        let keepForDecoder = if case .decoderFallbackFailed = sink.activeDiagnostic {
+            true
+        } else {
+            false
+        }
         let holdingHere = (satId == activeId && holdingSatelliteVideo) || keepForDecoder
         if !holdingHere {
             state.activePlaySession = .none

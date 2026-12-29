@@ -118,6 +118,7 @@ extension InputPaths {
         if let existing = tracking.pads[id]?.gate ?? tracking.arbitrator.carriers[id]?.gate {
             return existing
         }
+
         let gate = makeGate(key: id)
         if let model = directModel(gameControllerCategory: category) {
             tracking.arbitrator.carriers[id] = PathCarrier(productId: model.productId, name: name, gate: gate, hasRumble: hasRumble)
@@ -287,8 +288,13 @@ extension InputPaths {
         records.send(InputPathRecord(subject: name, note: .keepsDisconnecting))
     }
 
-    func facts(forSlot slotId: String) -> SlotInputPath? { state[slotId] }
-    func sampleRawRatesNow() { sampleRawRates(nowUs: uptimeUs()) }
+    func facts(forSlot slotId: String) -> SlotInputPath? {
+        state[slotId]
+    }
+
+    func sampleRawRatesNow() {
+        sampleRawRates(nowUs: uptimeUs())
+    }
 
     func sampleRawRates(nowUs: UInt64) {
         for (key, pad) in tracking.pads {

@@ -260,7 +260,11 @@ final class MoonlightPairingCoordinator {
         return .proven(der)
     }
 
-    private func phaseTwo(_ endpoint: MoonlightEndpoint, pairing: inout MoonlightPairing, uniqueId: String) async -> MoonlightPairingFailure? {
+    private func phaseTwo(
+        _ endpoint: MoonlightEndpoint,
+        pairing: inout MoonlightPairing,
+        uniqueId: String
+    ) async -> MoonlightPairingFailure? {
         guard let params = pairing.phase2Params(uniqueId: uniqueId) else { return refusal(2, .noChallengeResponse, .unreachable) }
         let answer = await ask(endpoint, params)
         guard let challenge = answer.parsed?.challengeResponse, pairing.onPhase2(challengeResponseHex: challenge) else {
@@ -282,7 +286,11 @@ final class MoonlightPairingCoordinator {
         return nil
     }
 
-    private func phaseFour(_ endpoint: MoonlightEndpoint, pairing: inout MoonlightPairing, uniqueId: String) async -> MoonlightPairingFailure? {
+    private func phaseFour(
+        _ endpoint: MoonlightEndpoint,
+        pairing: inout MoonlightPairing,
+        uniqueId: String
+    ) async -> MoonlightPairingFailure? {
         guard let params = pairing.phase4Params(uniqueId: uniqueId) else { return refusal(4, .notConfirmed, .unreachable) }
         let answer = await ask(endpoint, params)
         guard answer.parsed?.paired == true else { return refusal(4, .notConfirmed, answer.reply) }

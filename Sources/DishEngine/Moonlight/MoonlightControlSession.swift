@@ -23,7 +23,9 @@ import Foundation
 /// The datagram plumbing under the session: a connected BSD UDP socket in production.
 protocol MoonlightControlTransport: AnyObject, Sendable {
     func setOnDatagram(_ handle: @escaping @Sendable (Data) -> Void)
+
     func send(_ datagram: Data)
+
     func close()
 }
 
@@ -130,13 +132,33 @@ final class MoonlightControlSession: Sendable {
     let wakeReadFd: Int32
     let wakeWriteFd: Int32
 
-    var stateWord: AtomicWord { atomics.stateWord }
-    var acksSentWord: AtomicWord { atomics.acksSentWord }
-    var retransmitsWord: AtomicWord { atomics.retransmitsWord }
-    var unknownCommandsWord: AtomicWord { atomics.unknownCommandsWord }
-    var loopSleeping: AtomicWord { atomics.loopSleeping }
-    var lastPingMsWord: AtomicWord { atomics.lastPingMsWord }
-    var loopThreadId: AtomicWord { atomics.loopThreadId }
+    var stateWord: AtomicWord {
+        atomics.stateWord
+    }
+
+    var acksSentWord: AtomicWord {
+        atomics.acksSentWord
+    }
+
+    var retransmitsWord: AtomicWord {
+        atomics.retransmitsWord
+    }
+
+    var unknownCommandsWord: AtomicWord {
+        atomics.unknownCommandsWord
+    }
+
+    var loopSleeping: AtomicWord {
+        atomics.loopSleeping
+    }
+
+    var lastPingMsWord: AtomicWord {
+        atomics.lastPingMsWord
+    }
+
+    var loopThreadId: AtomicWord {
+        atomics.loopThreadId
+    }
 
     convenience init(
         rikey: Data,

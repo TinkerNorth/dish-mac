@@ -120,21 +120,21 @@ final class ScreenConnectionBridge {
         grants: any ScreenGrantRepository,
         callbacks: Callbacks
     ) {
-        conn.onScreenStateNotice = { [weak self, weak conn] epoch in
+        conn.session.callbacks.onScreenStateNotice = { [weak self, weak conn] epoch in
             guard let self, let conn else { return }
             let lastRead = lastAppliedScreenEpoch[id] ?? conn.lastScreenEpoch
             if epoch != lastRead || lastAppliedScreenEpoch[id] == nil {
                 Task { @MainActor in await callbacks.onRefreshNeeded(id) }
             }
         }
-        conn.onScreenGrantChanged = { [weak self, weak conn] in
+        conn.session.callbacks.onScreenGrantChanged = { [weak self, weak conn] in
             guard let self, let conn else { return }
             handleConnectionObserved(id: id, conn: conn, callbacks: callbacks)
         }
-        conn.onSessionModeNotice = { packet in
+        conn.session.callbacks.onSessionModeNotice = { packet in
             callbacks.onSessionModeChanged(id, packet)
         }
-        conn.onClipboardChunk = { [weak self] chunk in
+        conn.session.callbacks.onClipboardChunk = { [weak self] chunk in
             guard let self, grants.clipboardSyncEnabled(for: id) else { return }
             var assembler = clipboardAssemblers[id] ?? ClipboardChunkAssembler()
             if let text = assembler.ingest(chunk) {

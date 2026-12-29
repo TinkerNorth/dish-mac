@@ -81,9 +81,17 @@ package final class MoonlightConnectionManager {
         set { publishers.discoveredHosts.send(newValue) }
     }
 
-    package var isScanning: Bool { publishers.isScanning.value }
-    package var isDiscoveryActive: Bool { publishers.isDiscoveryActive.value }
-    package var localNetworkDenied: Bool { publishers.localNetworkDenied.value }
+    package var isScanning: Bool {
+        publishers.isScanning.value
+    }
+
+    package var isDiscoveryActive: Bool {
+        publishers.isDiscoveryActive.value
+    }
+
+    package var localNetworkDenied: Bool {
+        publishers.localNetworkDenied.value
+    }
 
     package var verifiedHostIds: Set<String> {
         get { publishers.verifiedHostIds.value }
@@ -115,28 +123,69 @@ package final class MoonlightConnectionManager {
         set { publishers.hostApps.send(newValue) }
     }
 
-    var connectionsPublisher: AnyPublisher<[String: MoonlightConnection], Never> { publishers.connections.eraseToAnyPublisher() }
-    var discoveredHostsPublisher: AnyPublisher<[MoonlightHost], Never> { publishers.discoveredHosts.eraseToAnyPublisher() }
-    var isScanningPublisher: AnyPublisher<Bool, Never> { publishers.isScanning.eraseToAnyPublisher() }
-    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> { publishers.isDiscoveryActive.eraseToAnyPublisher() }
-    var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> { publishers.localNetworkDenied.eraseToAnyPublisher() }
-    var verifiedHostIdsPublisher: AnyPublisher<Set<String>, Never> { publishers.verifiedHostIds.eraseToAnyPublisher() }
-    var sessionHostIdsPublisher: AnyPublisher<Set<String>, Never> { publishers.sessionHostIds.eraseToAnyPublisher() }
-    var pairingInFlightPublisher: AnyPublisher<Set<String>, Never> { publishers.pairingInFlight.eraseToAnyPublisher() }
-    var rememberedHostsPublisher: AnyPublisher<[RememberedMoonlightHost], Never> { publishers.rememberedHosts.eraseToAnyPublisher() }
-    var hostFactsPublisher: AnyPublisher<[String: MoonlightServerInfo], Never> { publishers.hostFacts.eraseToAnyPublisher() }
-    var hostAppsPublisher: AnyPublisher<[String: [MoonlightApp]], Never> { publishers.hostApps.eraseToAnyPublisher() }
+    var connectionsPublisher: AnyPublisher<[String: MoonlightConnection], Never> {
+        publishers.connections.eraseToAnyPublisher()
+    }
+
+    var discoveredHostsPublisher: AnyPublisher<[MoonlightHost], Never> {
+        publishers.discoveredHosts.eraseToAnyPublisher()
+    }
+
+    var isScanningPublisher: AnyPublisher<Bool, Never> {
+        publishers.isScanning.eraseToAnyPublisher()
+    }
+
+    var isDiscoveryActivePublisher: AnyPublisher<Bool, Never> {
+        publishers.isDiscoveryActive.eraseToAnyPublisher()
+    }
+
+    var localNetworkDeniedPublisher: AnyPublisher<Bool, Never> {
+        publishers.localNetworkDenied.eraseToAnyPublisher()
+    }
+
+    var verifiedHostIdsPublisher: AnyPublisher<Set<String>, Never> {
+        publishers.verifiedHostIds.eraseToAnyPublisher()
+    }
+
+    var sessionHostIdsPublisher: AnyPublisher<Set<String>, Never> {
+        publishers.sessionHostIds.eraseToAnyPublisher()
+    }
+
+    var pairingInFlightPublisher: AnyPublisher<Set<String>, Never> {
+        publishers.pairingInFlight.eraseToAnyPublisher()
+    }
+
+    var rememberedHostsPublisher: AnyPublisher<[RememberedMoonlightHost], Never> {
+        publishers.rememberedHosts.eraseToAnyPublisher()
+    }
+
+    var hostFactsPublisher: AnyPublisher<[String: MoonlightServerInfo], Never> {
+        publishers.hostFacts.eraseToAnyPublisher()
+    }
+
+    var hostAppsPublisher: AnyPublisher<[String: [MoonlightApp]], Never> {
+        publishers.hostApps.eraseToAnyPublisher()
+    }
 
     // MARK: - Pool & epoch coordination
 
-    func get(_ id: String) -> MoonlightConnection? { connections[id] }
-    package func phase(of hostId: String) -> MoonlightSessionPhase? { connections[hostId]?.phase }
-    func adoptIdentity(_ identity: MoonlightPairingIdentity) { self.identity = identity }
+    func get(_ id: String) -> MoonlightConnection? {
+        connections[id]
+    }
+
+    package func phase(of hostId: String) -> MoonlightSessionPhase? {
+        connections[hostId]?.phase
+    }
+
+    func adoptIdentity(_ identity: MoonlightPairingIdentity) {
+        self.identity = identity
+    }
 
     func findOrCreate(_ host: MoonlightHost) -> MoonlightConnection {
         if let existing = connections[host.id] {
             return existing
         }
+
         let fresh = MoonlightConnection(id: host.id, host: host)
         fresh.setEffectsRunner { [weak self, weak fresh] effects in
             guard let self, let fresh else { return }
@@ -154,9 +203,17 @@ package final class MoonlightConnectionManager {
         sessionHostIds = Set(connections.values.filter { $0.padCount > 0 && $0.phase != .idle }.map(\.id))
     }
 
-    func epochOf(_ hostId: String) -> Int { epochs[hostId] ?? 0 }
-    func bumpEpoch(for hostId: String) { epochs[hostId, default: 0] += 1 }
-    func forgottenSince(_ hostId: String, _ epoch: Int) -> Bool { epochOf(hostId) != epoch }
+    func epochOf(_ hostId: String) -> Int {
+        epochs[hostId] ?? 0
+    }
+
+    func bumpEpoch(for hostId: String) {
+        epochs[hostId, default: 0] += 1
+    }
+
+    func forgottenSince(_ hostId: String, _ epoch: Int) -> Bool {
+        epochOf(hostId) != epoch
+    }
 
     func setDiscoveryScanning(_ scanning: Bool) {
         if publishers.isScanning.value != scanning {

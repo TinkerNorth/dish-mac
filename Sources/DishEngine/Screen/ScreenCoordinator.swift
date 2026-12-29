@@ -23,6 +23,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
     package internal(set) var sessionVisiblePlayIds: Set<String> = [] {
         didSet { hostBridge.didUpdateScreenState(self) }
     }
+
     package private(set) var playWindowOpenConnectionId: String?
     package private(set) var playWindow = PlayWindowFacts()
     package private(set) var playTelemetry = ScreenMediaTelemetry()
@@ -70,14 +71,38 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
 
     // MARK: - Encapsulated read accessors
 
-    package var frameMailbox: ScreenFrameMailbox { driver.mediaHost.frameMailbox }
-    package var heldViewerTagHex: String? { driver.mediaHost.heldViewerTagHex }
-    package var hasActiveScreenToFlushOnQuit: Bool { driver.hasActiveScreenToFlushOnQuit }
-    var activeSession: ScreenMediaSession? { driver.mediaHost.activeSession }
-    var activeMediaConnectionId: String? { driver.mediaHost.activeMediaConnectionId }
-    var audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? { driver.mediaHost.audioPlayerFactory }
-    var activeV8Streams: [String: ActiveV8StreamState] { driver.multiStream.activeV8Streams }
-    var sessionModeOverrides: [String: ScreenSessionMode] { driver.reconfigurator.sessionModeOverrides }
+    package var frameMailbox: ScreenFrameMailbox {
+        driver.mediaHost.frameMailbox
+    }
+
+    package var heldViewerTagHex: String? {
+        driver.mediaHost.heldViewerTagHex
+    }
+
+    package var hasActiveScreenToFlushOnQuit: Bool {
+        driver.hasActiveScreenToFlushOnQuit
+    }
+
+    var activeSession: ScreenMediaSession? {
+        driver.mediaHost.activeSession
+    }
+
+    var activeMediaConnectionId: String? {
+        driver.mediaHost.activeMediaConnectionId
+    }
+
+    var audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? {
+        driver.mediaHost.audioPlayerFactory
+    }
+
+    var activeV8Streams: [String: ActiveV8StreamState] {
+        driver.multiStream.activeV8Streams
+    }
+
+    var sessionModeOverrides: [String: ScreenSessionMode] {
+        driver.reconfigurator.sessionModeOverrides
+    }
+
     var activePlaySession: ActivePlaySession {
         get { driver.state.activePlaySession }
         set { driver.state.activePlaySession = newValue }
@@ -89,6 +114,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         if playWindow != nextWindow {
             playWindow = nextWindow
         }
+
         let nextOpenId = nextWindow.isOpen ? nextWindow.connectionId : nil
         if playWindowOpenConnectionId != nextOpenId {
             playWindowOpenConnectionId = nextOpenId
@@ -144,13 +170,33 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
 
     // MARK: - Public facade commands
 
-    func start() { driver.start() }
-    func stop() { driver.stop() }
-    func refresh(connectionId id: String) async { await driver.refresh(connectionId: id) }
-    func applyState(_ state: ScreenStateResponse, for id: String) async { await driver.applyState(state, for: id) }
-    func ensureViewer() -> (socket: MediaUdpSocket, salt: Data, tagHex: String)? { driver.mediaHost.ensureViewer() }
-    func updatePlayWindowAndMenuBar() { driver.updatePlayWindowAndMenuBar() }
-    func maintenanceTick(now: Date? = nil) { driver.maintenanceTick(now: now) }
+    func start() {
+        driver.start()
+    }
+
+    func stop() {
+        driver.stop()
+    }
+
+    func refresh(connectionId id: String) async {
+        await driver.refresh(connectionId: id)
+    }
+
+    func applyState(_ state: ScreenStateResponse, for id: String) async {
+        await driver.applyState(state, for: id)
+    }
+
+    func ensureViewer() -> (socket: MediaUdpSocket, salt: Data, tagHex: String)? {
+        driver.mediaHost.ensureViewer()
+    }
+
+    func updatePlayWindowAndMenuBar() {
+        driver.updatePlayWindowAndMenuBar()
+    }
+
+    func maintenanceTick(now: Date? = nil) {
+        driver.maintenanceTick(now: now)
+    }
 
     func evaluateLiveDiagnostics(telemetry: ScreenMediaTelemetry, now: Date? = nil) {
         driver.evaluateLiveDiagnostics(telemetry: telemetry, now: now)
@@ -215,8 +261,13 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         driver.reconcileTelemetryTicker()
     }
 
-    package func playApp(connectionId id: String, appId: String) async { await driver.playApp(connectionId: id, appId: appId) }
-    package func showHere(connectionId id: String) async { await driver.writeHandler.showHere(connectionId: id) }
+    package func playApp(connectionId id: String, appId: String) async {
+        await driver.playApp(connectionId: id, appId: appId)
+    }
+
+    package func showHere(connectionId id: String) async {
+        await driver.writeHandler.showHere(connectionId: id)
+    }
 
     package func playAppOnCast(connectionId id: String, appId: String, targetId: String) async {
         driver.clearLocalEnding(for: id)
@@ -241,8 +292,13 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         await driver.postLegacyStopVideo(keepSoundAlone: !alsoStopSoundHere, for: id)
     }
 
-    package func setSoundHere(connectionId id: String) async { await driver.setSoundHere(connectionId: id) }
-    package func setSoundWithScreen(connectionId id: String) async { await driver.writeHandler.setSoundWithScreen(connectionId: id) }
+    package func setSoundHere(connectionId id: String) async {
+        await driver.setSoundHere(connectionId: id)
+    }
+
+    package func setSoundWithScreen(connectionId id: String) async {
+        await driver.writeHandler.setSoundWithScreen(connectionId: id)
+    }
 
     package func setSoundOff(connectionId id: String, keepNowPlayingPaused: Bool = false) async {
         await driver.setSoundOff(connectionId: id, keepNowPlayingPaused: keepNowPlayingPaused)

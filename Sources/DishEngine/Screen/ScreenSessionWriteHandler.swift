@@ -441,4 +441,53 @@ private extension ScreenSessionWriteHandler {
             session.updateAudioTrack(enabled: audioOn, channels: channels)
         }
     }
+
+    func setAudioRouteV8(connectionId id: String, route: MultiStreamAudioRoute) async {
+        guard let driver else { return }
+        if let v8Id = driver.multiStream.activeV8Streams[id]?.streamId ?? driver.activeStreamId(for: id),
+           driver.sink?.snapshots[id]?.state?.multiStream?.enabled == true
+        {
+            driver.audioRoute.userLocalSoundMuted = false
+            driver.mediaHost.setLocalAudioMuted(false)
+            let reply = await driver.restGateway.patchScreenStream(
+                for: id, streamId: v8Id, request: PatchStreamRequest(audio: CreateStreamAudioRequest(route: route))
+            )
+            if reply?.ok == true {
+                let updated = driver.multiStream.updateStreamFromPatch(reply, for: id, fallbackStreamId: v8Id, route: route)
+                if driver.mediaHost.activeMediaConnectionId == id, let session = driver.mediaHost.activeSession {
+                    let channels = reply?.audioChannels ?? updated?.audioChannels ?? ScreenMediaConstants.audioChannels
+                    session.updateAudioTrack(enabled: route != .pcOnly && route != .off, channels: channels)
+                }
+                await driver.refresh(connectionId: id)
+                driver.updatePlayWindowAndMenuBar()
+                return
+            }
+        }
+        switch route {
+        case .withStream, .both:
+            await setSoundWithScreen(connectionId: id)
+        case .deviceOnly:
+            await setSoundHere(connectionId: id)
+        case .pcOnly, .off:
+            await setSoundOff(connectionId: id)
+        }
+    }
+
+    func switchActiveDisplay(connectionId id: String, displayId: String) async {
+        guard let driver,
+              let sid = driver.multiStream.activeV8Streams[id]?.streamId ?? driver.activeStreamId(for: id) else
+        {
+            return
+        }
+        let reply = await driver.restGateway.patchScreenStream(
+            for: id, streamId: sid, request: PatchStreamRequest(displaySource: .attach(displayId: displayId))
+        )
+        if let updated = reply?.stream {
+            driver.multiStream.updateDisplayId(displayId, details: updated, streamId: sid, for: id)
+            driver.updatePlayWindowAndMenuBar()
+        }
+        if reply?.ok == true {
+            await driver.refresh(connectionId: id)
+        }
+    }
 }

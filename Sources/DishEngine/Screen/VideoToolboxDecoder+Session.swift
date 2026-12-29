@@ -167,8 +167,7 @@ extension VideoToolboxDecoder {
             frameNumber: metadata.frameNumber,
             presentationTimeUs: ptsUs,
             frameIntervalUs: durationUs
-        ) else
-        {
+        ) else {
             emitFailure(generation: metadata.generation)
             return nil
         }

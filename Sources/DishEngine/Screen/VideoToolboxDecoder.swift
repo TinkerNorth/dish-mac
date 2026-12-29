@@ -191,7 +191,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
     let invalidatedFlag = AtomicBool(false)
     let hardwareWord = AtomicBool(false)
 
-    // Owned EXCLUSIVELY by `decodeQueue` (`ThreadRole.videoDecode`).
+    /// Owned EXCLUSIVELY by `decodeQueue` (`ThreadRole.videoDecode`).
     var vtState: VideoDecoderSessionState
 
     /// Pixel format requested from VideoToolbox for the active codec, dynamic range, and chroma.

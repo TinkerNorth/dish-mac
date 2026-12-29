@@ -382,9 +382,7 @@ private extension SatelliteSessionCoordinator {
         manager?.clearStale(conn.id)
         manager?.reconnectScheduler.clearRetry(conn.id)
         recordSlotOutcomes(response, sent: opened.sent, conn: conn)
-        conn.setMouseControlGrant(response.mouseControl)
-        conn.setKeyboardControlGrant(response.keyboardControl)
-        conn.setClipboardGrant(response.clipboard)
+        conn.applyFeatureGrants(mouse: response.mouseControl, keyboard: response.keyboardControl, clipboard: response.clipboard)
         applyScreenGrantPersistence(response, conn: conn)
     }
 
@@ -411,9 +409,7 @@ private extension SatelliteSessionCoordinator {
         conn.adoptProtocol(negotiated)
         conn.setMaxControllers(resp.maxControllers)
         conn.setLastAppliedEpoch(resp.epoch)
-        conn.setMouseControlGrant(resp.mouseControl)
-        conn.setKeyboardControlGrant(resp.keyboardControl)
-        conn.setClipboardGrant(resp.clipboard)
+        conn.applyFeatureGrants(mouse: resp.mouseControl, keyboard: resp.keyboardControl, clipboard: resp.clipboard)
         applyScreenGrantPersistence(resp, conn: conn)
         recordRenewedSlots(resp.controllers, sent: sent, conn: conn)
     }

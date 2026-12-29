@@ -128,8 +128,7 @@ final class ScreenMediaLifecycleHost {
             frameMailbox: frameMailbox,
             audioPlayerFactory: audioPlayerFactory,
             callbacks: callbacks
-        ) else
-        {
+        ) else {
             return nil
         }
         activate(session, offer: offer, connectionId: id)
@@ -176,8 +175,7 @@ final class ScreenMediaLifecycleHost {
             frameMailbox: frameMailbox,
             audioPlayerFactory: audioPlayerFactory,
             callbacks: callbacks
-        ) else
-        {
+        ) else {
             return nil
         }
         activate(session, offer: offer, connectionId: id)

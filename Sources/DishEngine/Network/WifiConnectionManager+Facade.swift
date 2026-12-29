@@ -12,21 +12,54 @@ extension WifiConnectionManager {
 
     // MARK: - State writers & flags
 
-    var discovery: DiscoveryPaths { discoveryCoordinator.paths }
-    var approvalPolling: ApprovalPolling { pairingCoordinator.approvalPolling }
-    package var pairingAttempts: PairingAttempts { pairingCoordinator.pairingAttempts }
-    var approvalPolls: [String: Task<Void, Never>] { pairingCoordinator.approvalPolls }
-    var pinSubmissions: [String: Task<Void, Never>] { pairingCoordinator.pinSubmissions }
-    var catalogs: [String: CatalogDTO] { sessionCoordinator.catalogs }
-    var capabilities: [String: ServerCapabilitiesDTO] { sessionCoordinator.capabilities }
-    var typeOverrides: ControllerTypeStore { sessionCoordinator.typeOverrides }
-    var motionStatus: MotionBackendStatusStore { sessionCoordinator.motionStatus }
-    var applyAnswers: SlotApplyStore { sessionCoordinator.applyAnswers }
+    var discovery: DiscoveryPaths {
+        discoveryCoordinator.paths
+    }
+
+    var approvalPolling: ApprovalPolling {
+        pairingCoordinator.approvalPolling
+    }
+
+    package var pairingAttempts: PairingAttempts {
+        pairingCoordinator.pairingAttempts
+    }
+
+    var approvalPolls: [String: Task<Void, Never>] {
+        pairingCoordinator.approvalPolls
+    }
+
+    var pinSubmissions: [String: Task<Void, Never>] {
+        pairingCoordinator.pinSubmissions
+    }
+
+    var catalogs: [String: CatalogDTO] {
+        sessionCoordinator.catalogs
+    }
+
+    var capabilities: [String: ServerCapabilitiesDTO] {
+        sessionCoordinator.capabilities
+    }
+
+    var typeOverrides: ControllerTypeStore {
+        sessionCoordinator.typeOverrides
+    }
+
+    var motionStatus: MotionBackendStatusStore {
+        sessionCoordinator.motionStatus
+    }
+
+    var applyAnswers: SlotApplyStore {
+        sessionCoordinator.applyAnswers
+    }
+
     var retry: [String: RetryState] {
         get { reconnectScheduler.retry }
         set { reconnectScheduler.retry = newValue }
     }
-    var retryTasks: [String: Task<Void, Never>] { reconnectScheduler.retryTasks }
+
+    var retryTasks: [String: Task<Void, Never>] {
+        reconnectScheduler.retryTasks
+    }
 
     var userDisconnectedIds: Set<String> {
         get { reconnectScheduler.userDisconnectedIds }
@@ -114,9 +147,17 @@ extension WifiConnectionManager {
 
     // MARK: - Discovery & Pairing
 
-    func clearLocalNetworkDenied() { discoveryCoordinator.clearLocalNetworkDenied() }
-    func startDiscovery(trigger: ScanTrigger = .user) { discoveryCoordinator.startDiscovery(trigger: trigger) }
-    func startContinuousDiscovery() { discoveryCoordinator.startContinuousDiscovery() }
+    func clearLocalNetworkDenied() {
+        discoveryCoordinator.clearLocalNetworkDenied()
+    }
+
+    func startDiscovery(trigger: ScanTrigger = .user) {
+        discoveryCoordinator.startDiscovery(trigger: trigger)
+    }
+
+    func startContinuousDiscovery() {
+        discoveryCoordinator.startContinuousDiscovery()
+    }
 
     func stopContinuousDiscovery(cancelExplicitScan: Bool = false) {
         discoveryCoordinator.stopContinuousDiscovery(cancelExplicitScan: cancelExplicitScan)
@@ -126,8 +167,13 @@ extension WifiConnectionManager {
         pairingCoordinator.pairWithClientPin(server, clientPin: clientPin)
     }
 
-    func pairWithPin(_ server: DiscoveredServer, pin: String) { pairingCoordinator.pairWithPin(server, pin: pin) }
-    func cancelApproval(_ id: String) { pairingCoordinator.cancelApproval(id) }
+    func pairWithPin(_ server: DiscoveredServer, pin: String) {
+        pairingCoordinator.pairWithPin(server, pin: pin)
+    }
+
+    func cancelApproval(_ id: String) {
+        pairingCoordinator.cancelApproval(id)
+    }
 
     // MARK: - Sessions, Slots & Capabilities
 
@@ -147,14 +193,21 @@ extension WifiConnectionManager {
         await sessionCoordinator.openSession(conn: conn, server: server, intent: intent)
     }
 
-    func rekeySession(_ conn: WifiConnection) async { await sessionCoordinator.rekeySession(conn) }
+    func rekeySession(_ conn: WifiConnection) async {
+        await sessionCoordinator.rekeySession(conn)
+    }
 
     func settleOffer(_ conn: WifiConnection, offered: Int, supported: Int, supportedMin: Int) -> OfferStep {
         sessionCoordinator.settleOffer(conn, offered: offered, supported: supported, supportedMin: supportedMin)
     }
 
-    func cacheCatalog(_ catalog: CatalogDTO, for id: String) { sessionCoordinator.cacheCatalog(catalog, for: id) }
-    func defaultControllerType(for id: String, family: PadFamily = .other) -> Int { sessionCoordinator.defaultControllerType(for: id, family: family) }
+    func cacheCatalog(_ catalog: CatalogDTO, for id: String) {
+        sessionCoordinator.cacheCatalog(catalog, for: id)
+    }
+
+    func defaultControllerType(for id: String, family: PadFamily = .other) -> Int {
+        sessionCoordinator.defaultControllerType(for: id, family: family)
+    }
 
     func resolveControllerType(for id: String, slotId: String, family: PadFamily) -> Int {
         sessionCoordinator.resolveControllerType(for: id, slotId: slotId, family: family)
@@ -164,9 +217,17 @@ extension WifiConnectionManager {
         sessionCoordinator.cacheCapabilities(probe, for: id, session: session)
     }
 
-    func submittedSlots(on conn: WifiConnection) -> [SubmittedSlot] { sessionCoordinator.submittedSlots(on: conn) }
-    func syncSlots(_ conn: WifiConnection) async { await sessionCoordinator.syncSlots(conn) }
-    func resendSlot(_ slotId: String, on conn: WifiConnection) async { await sessionCoordinator.resendSlot(slotId, on: conn) }
+    func submittedSlots(on conn: WifiConnection) -> [SubmittedSlot] {
+        sessionCoordinator.submittedSlots(on: conn)
+    }
+
+    func syncSlots(_ conn: WifiConnection) async {
+        await sessionCoordinator.syncSlots(conn)
+    }
+
+    func resendSlot(_ slotId: String, on conn: WifiConnection) async {
+        await sessionCoordinator.resendSlot(slotId, on: conn)
+    }
 
     func recordSessionBackend(_ results: [ControllerApplyDto], sent: [SubmittedSlot], conn: WifiConnection) {
         sessionCoordinator.recordSessionBackend(results, sent: sent, conn: conn)
@@ -182,28 +243,73 @@ extension WifiConnectionManager {
 
     // MARK: - Reconnect, Custom Probe, Auth & Diagnostics
 
-    static func nowMs() -> Int64 { SatelliteReconnectScheduler.nowMs() }
-    func isRetryScheduled(for id: String) -> Bool { reconnectScheduler.isRetryScheduled(for: id) }
-    func handleClose(_ id: String, reasonByte: UInt8) { reconnectScheduler.handleClose(id, reasonByte: reasonByte) }
-    func runReconcile(_ conn: WifiConnection) async { await reconnectScheduler.runReconcile(conn) }
-    func scheduleRetry(_ id: String) { reconnectScheduler.scheduleRetry(id) }
-    func suppressRetry(_ id: String) { reconnectScheduler.suppressRetry(id) }
-    func clearRetry(_ id: String) { reconnectScheduler.clearRetry(id) }
-    func autoReconnectAll() { reconnectScheduler.autoReconnectAll() }
-    func closeSessionsForSleep() { reconnectScheduler.closeSessionsForSleep() }
-    func resumeAfterWake() { reconnectScheduler.resumeAfterWake() }
-    package func remembered() -> [RememberedWifi] { store.remembered() }
+    static func nowMs() -> Int64 {
+        SatelliteReconnectScheduler.nowMs()
+    }
 
-    func pairingKeyData(for id: String) async -> Data? { await authAndDiag.pairingKeyData(for: id) }
-    func proofFor(_ id: String) async -> String { await authAndDiag.proofFor(id) }
-    func handleTerminalAuth(_ id: String, loud: Bool) { authAndDiag.handleTerminalAuth(id, loud: loud) }
+    func isRetryScheduled(for id: String) -> Bool {
+        reconnectScheduler.isRetryScheduled(for: id)
+    }
+
+    func handleClose(_ id: String, reasonByte: UInt8) {
+        reconnectScheduler.handleClose(id, reasonByte: reasonByte)
+    }
+
+    func runReconcile(_ conn: WifiConnection) async {
+        await reconnectScheduler.runReconcile(conn)
+    }
+
+    func scheduleRetry(_ id: String) {
+        reconnectScheduler.scheduleRetry(id)
+    }
+
+    func suppressRetry(_ id: String) {
+        reconnectScheduler.suppressRetry(id)
+    }
+
+    func clearRetry(_ id: String) {
+        reconnectScheduler.clearRetry(id)
+    }
+
+    func autoReconnectAll() {
+        reconnectScheduler.autoReconnectAll()
+    }
+
+    func closeSessionsForSleep() {
+        reconnectScheduler.closeSessionsForSleep()
+    }
+
+    func resumeAfterWake() {
+        reconnectScheduler.resumeAfterWake()
+    }
+
+    package func remembered() -> [RememberedWifi] {
+        store.remembered()
+    }
+
+    func pairingKeyData(for id: String) async -> Data? {
+        await authAndDiag.pairingKeyData(for: id)
+    }
+
+    func proofFor(_ id: String) async -> String {
+        await authAndDiag.proofFor(id)
+    }
+
+    func handleTerminalAuth(_ id: String, loud: Bool) {
+        authAndDiag.handleTerminalAuth(id, loud: loud)
+    }
 
     func connectionSnapshots(timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
         await authAndDiag.connectionSnapshots(timeout: timeout)
     }
 
-    func capabilitiesFacts(_ id: String) -> SatelliteCapabilitiesFacts? { authAndDiag.capabilitiesFacts(id) }
-    func sessionFacts(_ id: String, records: [String: String]) -> BundleSessionFacts? { authAndDiag.sessionFacts(id, records: records) }
+    func capabilitiesFacts(_ id: String) -> SatelliteCapabilitiesFacts? {
+        authAndDiag.capabilitiesFacts(id)
+    }
+
+    func sessionFacts(_ id: String, records: [String: String]) -> BundleSessionFacts? {
+        authAndDiag.sessionFacts(id, records: records)
+    }
 
     func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {
         await customProbeService.isSatelliteReachable(host: host, controlPort: controlPort)

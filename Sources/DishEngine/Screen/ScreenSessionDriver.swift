@@ -16,9 +16,13 @@ protocol ScreenCoordinatorStateSink: AnyObject {
     var activeDiagnostic: StreamActiveDiagnostic? { get }
 
     func applyProjectedPlayWindow(_ nextWindow: PlayWindowFacts)
+
     func mutatePlayWindow(_ mutate: (inout PlayWindowFacts) -> Void)
+
     func publishTelemetry(summary: ScreenMediaTelemetry, perStage: ScreenTelemetrySnapshot?)
+
     func publishActiveDiagnostic(_ diagnostic: StreamActiveDiagnostic?)
+
     func publishAudioAndPrompts(
         menuBarSound: MenuBarSoundFacts,
         pendingSoundEndedToast: SoundEndedMessage?,
@@ -180,6 +184,7 @@ final class ScreenSessionDriver {
         guard httpStatus == 403, ScreenMultiStreamCoordinator.isScreenNotGrantedError(code: code, error: error) else {
             return false
         }
+
         let payload = ScreenHttpErrorPayload(
             operation: operation,
             status: httpStatus,
@@ -230,6 +235,7 @@ final class ScreenSessionDriver {
             }
             return
         }
+
         let activeId = mediaHost.activeMediaConnectionId
         let activeSnap = activeId.flatMap { sink?.snapshots[$0] }
         let next = currentTelemetrySnapshot(activeSnap: activeSnap, activeState: activeSnap?.state)
@@ -249,6 +255,7 @@ final class ScreenSessionDriver {
             isSatelliteOpen = false
             mediaPort = Int(ProtocolConstants.defaultScreenPort)
         }
+
         let next = closeAndWatch.diagnostics.evaluate(
             telemetry: telemetry,
             isSatellitePlayOpen: isSatelliteOpen,
@@ -300,6 +307,7 @@ final class ScreenSessionDriver {
         } else {
             false
         }
+
         let holdingSoundAlone = activeState?.audio.on == .selfDevice && !isSatellitePlayActive
         _ = audioRoute.updateMenuBarSound(holdingSoundAlone: holdingSoundAlone, activeId: activeId, pcName: pcName)
         projectActivePlayWindow(
@@ -325,13 +333,17 @@ final class ScreenSessionDriver {
         await writeHandler.sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: openPlayWindowOnSelfVideo)
     }
 
-    func setSoundHere(connectionId id: String) async { await writeHandler.setSoundHere(connectionId: id) }
+    func setSoundHere(connectionId id: String) async {
+        await writeHandler.setSoundHere(connectionId: id)
+    }
 
     func setSoundOff(connectionId id: String, keepNowPlayingPaused: Bool) async {
         await writeHandler.setSoundOff(connectionId: id, keepNowPlayingPaused: keepNowPlayingPaused)
     }
 
-    func playApp(connectionId id: String, appId: String) async { await writeHandler.playApp(connectionId: id, appId: appId) }
+    func playApp(connectionId id: String, appId: String) async {
+        await writeHandler.playApp(connectionId: id, appId: appId)
+    }
 
     func recordLocalEnding(_ ending: LocalPictureEnding, for id: String) {
         guard let sink else { return }

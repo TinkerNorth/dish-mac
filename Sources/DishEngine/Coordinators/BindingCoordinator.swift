@@ -54,6 +54,7 @@ package final class BindingCoordinator {
         if controllersStore.slots.contains(where: { $0.id == slotId }) || runtime.input.slot(id: slotId) != nil {
             return slotId
         }
+
         var current = slotId
         var seen: Set = [current]
         while let next = state.slotAliases[current], seen.insert(next).inserted {
@@ -148,6 +149,7 @@ package final class BindingCoordinator {
         guard runtime.input.currentSlots.contains(where: { $0.id == resolvedId }) else {
             return advanceApply(.padGone)
         }
+
         let path = applyPath(connectionId)
         let boundHere = runtime.hub.bindings[resolvedId] == connectionId
         let key = SlotKey(connectionId: connectionId, slotId: resolvedId)
@@ -170,7 +172,9 @@ package final class BindingCoordinator {
         advanceApply(.cancelled)
     }
 
-    package func dismissApply() { advanceApply(.dismissed) }
+    package func dismissApply() {
+        advanceApply(.dismissed)
+    }
 
     package func unbindFromDraft() {
         guard let rawSlotId = controllersStore.bindingFacts.draft?.slotId else { return }
@@ -243,7 +247,9 @@ package final class BindingCoordinator {
         runtime.audio.mutes.setMuted(muted, for: resolveCurrentSlotId(slotId))
     }
 
-    package func toggleAllMics() { runtime.audio.toggleAllMics() }
+    package func toggleAllMics() {
+        runtime.audio.toggleAllMics()
+    }
 
     package func setEmulatedType(slotId: String, type: Int?) {
         let resolvedId = resolveCurrentSlotId(slotId)
@@ -270,15 +276,22 @@ package final class BindingCoordinator {
         runtime.prefs.deadzones.setZones(runtime.prefs.deadzones.zones(for: resolvedId).withTriggerPercent(percent), for: resolvedId)
     }
 
-    package func resetDeadzones(slotId: String) { runtime.prefs.deadzones.reset(resolveCurrentSlotId(slotId)) }
-    package func startInputCheck(slotId: String) { runtime.input.paths.startCheck(slotId: resolveCurrentSlotId(slotId)) }
+    package func resetDeadzones(slotId: String) {
+        runtime.prefs.deadzones.reset(resolveCurrentSlotId(slotId))
+    }
+
+    package func startInputCheck(slotId: String) {
+        runtime.input.paths.startCheck(slotId: resolveCurrentSlotId(slotId))
+    }
 
     @discardableResult
     package func pickInputPath(slotId: String, _ source: InputSource) -> Bool {
         runtime.input.paths.pick(slotId: resolveCurrentSlotId(slotId), source)
     }
 
-    package func retryDirectClaim(slotId: String) { runtime.input.paths.retryClaim(slotId: resolveCurrentSlotId(slotId)) }
+    package func retryDirectClaim(slotId: String) {
+        runtime.input.paths.retryClaim(slotId: resolveCurrentSlotId(slotId))
+    }
 
     func syncBindingPageFacts() {
         let grid = controllersStore.gridFacts
