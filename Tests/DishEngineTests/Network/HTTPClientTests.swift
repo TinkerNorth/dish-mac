@@ -234,25 +234,20 @@ final class HTTPClientTests: XCTestCase {
     }
 }
 
-private final class StubHTTPTransport: HTTPTransport, @unchecked Sendable {
-    private let lock = NSLock()
+private final class StubHTTPTransport: HTTPTransport, Sendable {
     private let handler: @Sendable (URLRequest) throws -> (Data, URLResponse)
-    private var requests: [URLRequest] = []
+    private let requests = LockedBox<[URLRequest]>([], name: "test.http.requests")
 
     init(handler: @escaping @Sendable (URLRequest) throws -> (Data, URLResponse)) {
         self.handler = handler
     }
 
     var recorded: [URLRequest] {
-        lock.lock()
-        defer { lock.unlock() }
-        return requests
+        requests.get()
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        lock.lock()
-        requests.append(request)
-        lock.unlock()
+        requests.mutate { $0.append(request) }
         return try handler(request)
     }
 

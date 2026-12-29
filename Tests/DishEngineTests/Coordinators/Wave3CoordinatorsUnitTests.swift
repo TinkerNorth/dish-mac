@@ -17,6 +17,10 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
     private var suite: String!
     private var defaults: UserDefaults!
 
+    private static let inertDiscovery = WifiConnectionManager.DiscoveryPaths(
+        scan: { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }
+    )
+
     override func setUp() async throws {
         try await super.setUp()
         suite = "dish.test.wave3.\(UUID().uuidString)"
@@ -32,7 +36,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
 
     func testStreamSettingsCascadeAndHardwarePorts() {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
         let screen = ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway())
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
@@ -57,17 +61,17 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         )
 
         var pcOverride = StreamSettingsOverride()
-        pcOverride.fps = .fps120
+        pcOverride.refresh = .hz120
         coordinator.setPcStreamOverride(pcOverride, for: "pc-1")
         XCTAssertEqual(connectionsStore.streamOverridesRevision, 1)
-        XCTAssertEqual(coordinator.resolvedStreamSettings(for: "pc-1").fps, .fps120)
+        XCTAssertEqual(coordinator.resolvedStreamSettings(for: "pc-1").refresh, .hz120)
 
         var appOverride = StreamSettingsOverride()
         appOverride.codec = .h264
         coordinator.setAppStreamOverride(appOverride, for: "pc-1", appId: "game-1")
         XCTAssertEqual(libraryStore.overridesRevision, 1)
         let resolved = coordinator.resolvedStreamSettings(for: "pc-1", appId: "game-1")
-        XCTAssertEqual(resolved.fps, .fps120)
+        XCTAssertEqual(resolved.refresh, .hz120)
         XCTAssertEqual(resolved.codec, .h264)
 
         coordinator.setSwapCommandControl(true, for: "pc-1")
@@ -81,7 +85,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
 
     func testWakeOnLanSendsMagicPacketAndQueuesPendingAppWithoutRealTimers() {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
             gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
@@ -135,7 +139,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
 
     func testGameLibraryLoadsFromFakeRestGatewayAndClearsHost() async {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
         let gateway = FakeScreenRestGateway()
         let app = ScreenApp(id: "steam", kind: .steamBigPicture, name: "Steam", running: false)
         gateway.libraryResult = (response: ScreenLibraryResponse(epoch: 1, apps: [app]), etag: "\"v1\"", notModified: false)
@@ -171,7 +175,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
 
     func testSetupWizardProjectsStateIntoConnectionsStore() {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
             gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
@@ -183,7 +187,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let connectionsStore = ConnectionsStore()
         let coordinator = SetupWizardCoordinator(input: input, hub: hub, connectionsStore: connectionsStore)
 
-        coordinator.startSetup(seed: nil)
+        coordinator.startSetup(seed: nil as String?)
         XCTAssertNotNil(connectionsStore.setupPageFacts.setup)
         XCTAssertEqual(connectionsStore.setupPageFacts.setup?.step, .input)
 
@@ -199,7 +203,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let container = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
-            discovery: .inert,
+            discovery: Self.inertDiscovery,
             clock: clock,
             ticker: ticker
         )
@@ -235,7 +239,7 @@ private final class RecordingWakeSender: WakePacketSending, Sendable {
 
     @discardableResult
     func sendMagicPacket(macAddress: String, ipAddress: String) -> Bool {
-        box.withLock { $0.append((macAddress, ipAddress)) }
+        box.mutate { $0.append((macAddress, ipAddress)) }
         return true
     }
 }

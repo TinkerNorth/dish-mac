@@ -40,14 +40,14 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         let entry = MultiStreamEntryDto(id: streamId, displayId: "disp-1", isSelf: true, inputMode: .interactive)
         let compact = MultiStreamCompactReplyDto(
             ok: true,
+            stream: entry,
             streamId: streamId,
             port: 9880,
             salt: salt,
             viewerTag: "1234",
             aead: .aes256gcm,
             audioChannels: 6,
-            capturedChannels: 2,
-            stream: entry
+            capturedChannels: 2
         )
         return MultiStreamReply(
             ok: true,
@@ -145,7 +145,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         let gateway = FakeScreenRestGateway()
         let grants = InMemoryScreenGrantRepository()
         grants.setPcStreamOverride(StreamSettingsOverride(refresh: .hz120), for: "pc-1")
-        grants.appOverrides["pc-1:hades"] = StreamSettingsOverride(codec: .av1, pacingMode: .lowestLatency)
+        grants.appOverrides["pc-1:hades"] = StreamSettingsOverride(pacingMode: .lowestLatency, codec: .av1)
 
         let reconfig = StreamSettingsReconfigurator(restGateway: gateway, grants: grants)
         let resolved = reconfig.resolvedStreamSettings(

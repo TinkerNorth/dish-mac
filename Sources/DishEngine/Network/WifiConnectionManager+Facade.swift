@@ -22,7 +22,10 @@ extension WifiConnectionManager {
     var typeOverrides: ControllerTypeStore { sessionCoordinator.typeOverrides }
     var motionStatus: MotionBackendStatusStore { sessionCoordinator.motionStatus }
     var applyAnswers: SlotApplyStore { sessionCoordinator.applyAnswers }
-    var retry: [String: RetryState] { reconnectScheduler.retry }
+    var retry: [String: RetryState] {
+        get { reconnectScheduler.retry }
+        set { reconnectScheduler.retry = newValue }
+    }
     var retryTasks: [String: Task<Void, Never>] { reconnectScheduler.retryTasks }
 
     var userDisconnectedIds: Set<String> {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishKernel
+import Foundation
 @testable import DishCore
 @testable import DishEngine
 
@@ -13,6 +15,7 @@ extension AppContainer {
     // MARK: - Runtime & store readbacks
 
     var store: ConnectionStore { runtime.store }
+    var streamingCount: Composer<Int> { runtime.wakePipeline.streamingCount }
     var wifi: WifiConnectionManager { runtime.wifi }
     var hub: ConnectionHub { runtime.hub }
     var input: GameControllerInput { runtime.input }
@@ -93,5 +96,27 @@ extension AppContainer {
         facts.benchRuns = diagnostics.inspectorPageFacts.benchRuns
         facts.reportPreparation = diagnostics.supportReportFacts.reportPreparation
         return facts
+    }
+}
+
+@MainActor
+extension ScreenCoordinator {
+    var isAppActive: Bool { driver.audioRoute.isAppActive }
+
+    var pendingTilePress: (connectionId: String, appId: String)? {
+        get { driver.state.pendingTilePress }
+        set { driver.state.pendingTilePress = newValue }
+    }
+
+    func armSoundOffBanner(for id: String, now: Date) {
+        driver.closeAndWatch.armSoundOffBanner(for: id, now: now, snapshots: &snapshots)
+        hostBridge.didUpdateScreenState(self)
+    }
+
+    func deliverSoundEndedToast(_ message: SoundEndedMessage) {
+        driver.audioRoute.deliverSoundEndedToast(message) { [weak self] msg in
+            self?.hostBridge.handleScreenEvent(.soundEndedToast(msg))
+        }
+        driver.syncPublishedOutputs()
     }
 }

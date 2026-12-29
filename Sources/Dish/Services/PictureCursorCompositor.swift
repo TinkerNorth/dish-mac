@@ -7,6 +7,7 @@
 // cursor quad with zero `CAMetalLayer` accesses and zero locks.
 
 import DishCore
+import DishEngine
 import Metal
 
 /// Inline hardware-cursor upload and Metal quad compositor stored by value

@@ -3,6 +3,7 @@
 
 import AppKit
 import DishCore
+import DishEngine
 import DishTokens
 
 /// Default D-94/D-96 Play window size: `1280 × 720`, clamped to 85% of the available
