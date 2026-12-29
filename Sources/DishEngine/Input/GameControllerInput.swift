@@ -137,23 +137,6 @@ final class GameControllerInput {
         }
     }
 
-    /// Rejects real physical Siri Remote / Apple TV media remotes unconditionally (`APP-EDGE-01`),
-    /// while allowing synthetic in-memory `GCController.withMicroGamepad()` snapshots
-    /// (`controller.isSnapshot == true`) to exercise the physical-profile adoption pipeline.
-    static func isSystemRemote(_ controller: GCController) -> Bool {
-        guard !controller.isSnapshot else { return false }
-        if controller.extendedGamepad == nil, controller.microGamepad != nil {
-            return true
-        }
-        if isSystemRemoteProductCategory(controller.productCategory) {
-            return true
-        }
-        if let vendor = controller.vendorName, isSystemRemoteProductCategory(vendor) {
-            return true
-        }
-        return false
-    }
-
     /// A pad with the extended profile is read through its named inputs.
     func attachExtended(_ controller: GCController, pad: GCExtendedGamepad) {
         let id = slotId(for: controller)
