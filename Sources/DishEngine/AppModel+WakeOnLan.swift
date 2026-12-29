@@ -84,7 +84,7 @@ package extension AppModel {
         guard !ConnectionHub.isMoonlight(connectionId) else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await wifi.sleepHost(for: connectionId)
+            _ = await screen.restGateway.sleepHost(for: connectionId)
         }
     }
 

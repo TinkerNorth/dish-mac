@@ -297,10 +297,10 @@ private extension ScreenCoordinator {
 
     func deliverQuitStops(_ snapshot: QuitTeardownSnapshot) async {
         for (cid, stream) in snapshot.v8Streams {
-            _ = await wifi.deleteScreenStream(for: cid, streamId: stream.streamId, stopApp: false)
+            _ = await restGateway.deleteScreenStream(for: cid, streamId: stream.streamId, stopApp: false)
         }
         if let pending = snapshot.pendingDelta, snapshot.v8Streams[pending.connectionId] == nil {
-            _ = await wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
+            _ = await restGateway.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
         }
     }
 
@@ -319,7 +319,7 @@ private extension ScreenCoordinator {
             closePlayWindowUI()
         }
         if let v8Id {
-            _ = await wifi.deleteScreenStream(for: id, streamId: v8Id, stopApp: false)
+            _ = await restGateway.deleteScreenStream(for: id, streamId: v8Id, stopApp: false)
             return
         }
         guard clearVideo else { return }

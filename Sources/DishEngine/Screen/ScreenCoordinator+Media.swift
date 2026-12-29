@@ -239,7 +239,7 @@ extension ScreenCoordinator {
     func openDirectMediaSession(offer: ScreenStreamOffer, for id: String) async {
         let streamKey = OpenedStreamKey(connectionId: id, streamId: offer.id)
         guard !derivedStreamKeys.contains(streamKey),
-              let target = await wifi.screenRestTarget(for: id),
+              let target = await restGateway.screenRestTarget(for: id),
               let viewer = ensureViewer() else { return }
         openedStreamKeys.insert(streamKey)
         derivedStreamKeys.insert(streamKey)
@@ -336,7 +336,7 @@ extension ScreenCoordinator {
     }
 
     private func openNewMediaSession(offer: ScreenStreamOffer, for id: String, streamKey: OpenedStreamKey) async {
-        guard let target = await wifi.screenRestTarget(for: id),
+        guard let target = await restGateway.screenRestTarget(for: id),
               let viewer = ensureViewer(),
               let latestState = snapshots[id]?.state,
               let latestOffer = latestState.stream,

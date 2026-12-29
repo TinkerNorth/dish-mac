@@ -7,67 +7,72 @@ import Foundation
 /// Stamped compact reply from Protocol 8 `/api/screen/streams*` & `/roster/panic-mute`
 /// endpoints, matching live `satellite/src/net/routes_client.cpp` (`201`/`200` compact
 /// JSON + structured v8 error envelope on 4xx/5xx).
-struct MultiStreamReply: Equatable, Sendable {
-    var ok = false
-    /// Protocol 8 fast-path tier (`1|2|3`; `ERR-WIRE-05`).
-    var fastPath: Int?
-    var stream: MultiStreamEntryDto?
-    var streamId: UInt32?
-    var port: UInt16?
-    var salt: String?
-    var viewerTag: String?
-    var aead: MediaAead?
-    var reportEveryFrames: Int?
-    var maxFrameBytes: Int?
-    var audioChannels: Int?
-    var capturedChannels: Int?
-    var displayId: String?
-    var inputPolicy: StreamInputControlMode?
-    var panicMutedGuests: Bool?
-    var compactReply: MultiStreamCompactReplyDto?
-    var errorEnvelope: MultiStreamErrorEnvelope?
-    var httpStatus = 0
-    var reachable = false
+package struct MultiStreamReply: Equatable, Sendable {
+    package var ok = false
+    package var fastPath: Int?
+    package var stream: MultiStreamEntryDto?
+    package var streamId: UInt32?
+    package var port: UInt16?
+    package var salt: String?
+    package var viewerTag: String?
+    package var aead: MediaAead?
+    package var reportEveryFrames: Int?
+    package var maxFrameBytes: Int?
+    package var audioChannels: Int?
+    package var capturedChannels: Int?
+    package var displayId: String?
+    package var inputPolicy: StreamInputControlMode?
+    package var panicMutedGuests: Bool?
+    package var compactReply: MultiStreamCompactReplyDto?
+    package var errorEnvelope: MultiStreamErrorEnvelope?
+    package var httpStatus = 0
+    package var reachable = false
 
-    var error: String? {
+    package var error: String? {
         nonEmpty(errorEnvelope?.error)
     }
 
-    var code: String? {
+    package var code: String? {
         nonEmpty(errorEnvelope?.code)
     }
 
-    var forbidden: Bool {
+    package var forbidden: Bool {
         httpStatus == 403
     }
 
     /// Builds a direct `ScreenStreamOffer` from a `POST /api/screen/streams` HTTP 201 reply
     /// so Dish opens UDP immediately without waiting for `GET /api/screen` (`MS-MAC-01`).
-    func makeStreamOffer() -> ScreenStreamOffer? {
+    package func makeStreamOffer() -> ScreenStreamOffer? {
         compactReply?.makeStreamOffer()
     }
 }
 
 /// Stamped reply from Protocol 8 `GET /api/screen/displays`.
-struct MultiStreamDisplaysReply: Equatable, Sendable {
-    var response: MultiStreamDisplaysResponse?
-    var error: String?
-    var code: String?
-    var httpStatus = 0
-    var reachable = false
+package struct MultiStreamDisplaysReply: Equatable, Sendable {
+    package var response: MultiStreamDisplaysResponse?
+    package var error: String?
+    package var code: String?
+    package var httpStatus = 0
+    package var reachable = false
 }
 
 /// Stamped reply from Protocol 8 `GET /api/screen/streams` (`ERR-WIRE-09`).
-struct MultiStreamStreamsReply: Equatable, Sendable {
-    var response: MultiStreamStreamsResponse?
-    var error: String?
-    var code: String?
-    var httpStatus = 0
-    var reachable = false
+package struct MultiStreamStreamsReply: Equatable, Sendable {
+    package var response: MultiStreamStreamsResponse?
+    package var error: String?
+    package var code: String?
+    package var httpStatus = 0
+    package var reachable = false
 }
 
-/// Protocol 8 Multi-Stream REST routes on `HTTPClient` (D-106).
-extension HTTPClient {
+/// Focused REST client for Protocol 8 Multi-Stream routes (D-106).
+package final class SatelliteMultiStreamHTTPClient: Sendable {
+
+    private let executor: SatelliteHTTPExecutor
+
+    package init(executor: SatelliteHTTPExecutor) {
+        self.executor = executor
+    }
 
     /// `POST /api/screen/streams` — join an existing screen or create a virtual screen.
     func postScreenStream(
@@ -76,10 +81,10 @@ extension HTTPClient {
         request: CreateStreamRequest,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+        acceptLanguage: String = SatelliteHTTPExecutor.preferredAcceptLanguage()
     ) async -> MultiStreamReply {
         let body = try? JSONEncoder().encode(request)
-        let raw = await perform(
+        let raw = await executor.perform(
             path: "/api/screen/streams",
             ip: ip,
             port: port,
@@ -100,10 +105,10 @@ extension HTTPClient {
         request: PatchStreamRequest,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+        acceptLanguage: String = SatelliteHTTPExecutor.preferredAcceptLanguage()
     ) async -> MultiStreamReply {
         let body = try? JSONEncoder().encode(request)
-        let raw = await perform(
+        let raw = await executor.perform(
             path: "/api/screen/streams/\(streamId)",
             ip: ip,
             port: port,
@@ -122,20 +127,19 @@ extension HTTPClient {
         port: Int,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+        acceptLanguage: String = SatelliteHTTPExecutor.preferredAcceptLanguage()
     ) async -> MultiStreamStreamsReply {
-        let raw = await perform(
+        let raw = await executor.perform(
             path: "/api/screen/streams",
             ip: ip,
             port: port,
             method: "GET",
-            body: nil,
             deviceId: deviceId,
             hmacProof: hmacProof,
             acceptLanguage: acceptLanguage
         )
-        let errorBody = decode(RestErrorBody.self, from: raw)
-        let decoded = raw.status == 200 ? decode(MultiStreamStreamsResponse.self, from: raw) : nil
+        let errorBody = executor.decode(RestErrorBody.self, from: raw)
+        let decoded = raw.status == 200 ? executor.decode(MultiStreamStreamsResponse.self, from: raw) : nil
         return MultiStreamStreamsReply(
             response: decoded,
             error: nonEmpty(errorBody?.error),
@@ -145,7 +149,7 @@ extension HTTPClient {
         )
     }
 
-    /// `DELETE /api/screen/streams/:id?stopApp=...` — leave own stream or (Admin) remove a sibling viewer (`ERR-WIRE-12`).
+    /// `DELETE /api/screen/streams/:id?stopApp=...` — leave own stream or (Admin) remove a sibling viewer.
     func deleteScreenStream(
         ip: String,
         port: Int,
@@ -153,15 +157,14 @@ extension HTTPClient {
         stopApp: Bool = false,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+        acceptLanguage: String = SatelliteHTTPExecutor.preferredAcceptLanguage()
     ) async -> MultiStreamReply {
         let query = stopApp ? "true" : "false"
-        let raw = await perform(
+        let raw = await executor.perform(
             path: "/api/screen/streams/\(streamId)?stopApp=\(query)",
             ip: ip,
             port: port,
             method: "DELETE",
-            body: nil,
             deviceId: deviceId,
             hmacProof: hmacProof,
             acceptLanguage: acceptLanguage
@@ -175,20 +178,19 @@ extension HTTPClient {
         port: Int,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+        acceptLanguage: String = SatelliteHTTPExecutor.preferredAcceptLanguage()
     ) async -> MultiStreamDisplaysReply {
-        let raw = await perform(
+        let raw = await executor.perform(
             path: "/api/screen/displays",
             ip: ip,
             port: port,
             method: "GET",
-            body: nil,
             deviceId: deviceId,
             hmacProof: hmacProof,
             acceptLanguage: acceptLanguage
         )
-        let errorBody = decode(RestErrorBody.self, from: raw)
-        let decoded = raw.status == 200 ? decode(MultiStreamDisplaysResponse.self, from: raw) : nil
+        let errorBody = executor.decode(RestErrorBody.self, from: raw)
+        let decoded = raw.status == 200 ? executor.decode(MultiStreamDisplaysResponse.self, from: raw) : nil
         return MultiStreamDisplaysReply(
             response: decoded,
             error: nonEmpty(errorBody?.error),
@@ -206,10 +208,10 @@ extension HTTPClient {
         mode: StreamInputControlMode,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+        acceptLanguage: String = SatelliteHTTPExecutor.preferredAcceptLanguage()
     ) async -> MultiStreamReply {
         let body = try? JSONEncoder().encode(StreamInputPolicyRequest(inputPolicy: mode))
-        let raw = await perform(
+        let raw = await executor.perform(
             path: "/api/screen/streams/\(streamId)/input-policy",
             ip: ip,
             port: port,
@@ -229,10 +231,10 @@ extension HTTPClient {
         muted: Bool,
         deviceId: String,
         hmacProof: String,
-        acceptLanguage: String = HTTPClient.preferredAcceptLanguage()
+        acceptLanguage: String = SatelliteHTTPExecutor.preferredAcceptLanguage()
     ) async -> MultiStreamReply {
         let body = try? JSONEncoder().encode(RosterPanicMuteRequest(muted: muted))
-        let raw = await perform(
+        let raw = await executor.perform(
             path: "/api/screen/roster/panic-mute",
             ip: ip,
             port: port,
@@ -245,10 +247,10 @@ extension HTTPClient {
         return stampMultiStream(raw)
     }
 
-    private func stampMultiStream(_ raw: RawReply) -> MultiStreamReply {
+    private func stampMultiStream(_ raw: SatelliteRawReply) -> MultiStreamReply {
         let is2xx = (200 ... 299).contains(raw.status)
         if is2xx, !raw.body.isEmpty {
-            guard let compact = decode(MultiStreamCompactReplyDto.self, from: raw) else {
+            guard let compact = executor.decode(MultiStreamCompactReplyDto.self, from: raw) else {
                 // ERR-WIRE-05: never swallow a malformed 2xx JSON body as `ok = true`.
                 return MultiStreamReply(
                     ok: false,
@@ -283,7 +285,7 @@ extension HTTPClient {
                 reachable: raw.reachable
             )
         }
-        let envelope = is2xx ? nil : decode(MultiStreamErrorEnvelope.self, from: raw)
+        let envelope = is2xx ? nil : executor.decode(MultiStreamErrorEnvelope.self, from: raw)
         return MultiStreamReply(
             ok: is2xx,
             errorEnvelope: envelope,

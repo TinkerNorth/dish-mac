@@ -40,7 +40,7 @@ package extension AppModel {
         {
             playLibraryApps[connectionId] = offline
         }
-        if let result = await wifi.fetchScreenLibrary(for: connectionId, ifNoneMatch: cachedEtag) {
+        if let result = await screen.restGateway.fetchScreenLibrary(for: connectionId, ifNoneMatch: cachedEtag) {
             await applySatelliteLibraryResult(result, connectionId: connectionId)
         } else if playLibraryApps[connectionId] == nil,
                   let stateApps = screen.snapshots[connectionId]?.state?.apps
@@ -104,7 +104,7 @@ package extension AppModel {
             }
             return await moonlight.fetchAppAsset(host, appId: appId)
         }
-        return await wifi.fetchScreenAppArt(
+        return await screen.restGateway.fetchScreenAppArt(
             for: connectionId,
             appId: appId,
             variant: variant,

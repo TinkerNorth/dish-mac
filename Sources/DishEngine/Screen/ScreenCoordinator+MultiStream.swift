@@ -100,7 +100,7 @@ package extension ScreenCoordinator {
         guard buildMultiStreamJoinPrompt(connectionId: id, appId: appId, hasBoundGamepad: hasBoundGamepad) != nil else {
             return nil
         }
-        let displaysReply = await wifi.fetchScreenDisplays(for: id)
+        let displaysReply = await restGateway.fetchScreenDisplays(for: id)
         return buildMultiStreamJoinPrompt(
             connectionId: id,
             appId: appId,
@@ -232,12 +232,12 @@ package extension ScreenCoordinator {
         if playWindow.isOpen, playWindow.connectionId == id {
             closePlayWindowUI()
         }
-        _ = await wifi.deleteScreenStream(for: id, streamId: v8Id, stopApp: false)
+        _ = await restGateway.deleteScreenStream(for: id, streamId: v8Id, stopApp: false)
         await refresh(connectionId: id)
     }
 
     private func leaveV8StreamKeepingSoundAlone(connectionId id: String, streamId v8Id: UInt32) async {
-        let reply = await wifi.patchScreenStream(
+        let reply = await restGateway.patchScreenStream(
             for: id,
             streamId: v8Id,
             request: PatchStreamRequest(
@@ -267,7 +267,7 @@ package extension ScreenCoordinator {
         {
             userLocalSoundMuted = false
             activeSession?.setLocalAudioMuted(false)
-            let reply = await wifi.patchScreenStream(
+            let reply = await restGateway.patchScreenStream(
                 for: id,
                 streamId: v8Id,
                 request: PatchStreamRequest(audio: CreateStreamAudioRequest(route: route))
@@ -318,7 +318,7 @@ package extension ScreenCoordinator {
     /// Switch the active stream's captured display (`PATCH /api/screen/streams/:id`).
     func switchActiveDisplay(connectionId id: String, displayId: String) async {
         guard let sid = activeV8Streams[id]?.streamId ?? activeStreamId(for: id) else { return }
-        let reply = await wifi.patchScreenStream(
+        let reply = await restGateway.patchScreenStream(
             for: id,
             streamId: sid,
             request: PatchStreamRequest(displaySource: .attach(displayId: displayId))
@@ -337,7 +337,7 @@ package extension ScreenCoordinator {
 
     /// Fetches the canonical `GET /api/screen/streams` Admin roster (`ERR-WIRE-09`).
     func refreshMultiStreamRoster(connectionId id: String) async {
-        guard let reply = await wifi.fetchScreenStreams(for: id), let body = reply.response else { return }
+        guard let reply = await restGateway.fetchScreenStreams(for: id), let body = reply.response else { return }
         if var snap = snapshots[id], var state = snap.state {
             state.streams = body.streams
             if !body.displays.isEmpty {
@@ -357,7 +357,7 @@ package extension ScreenCoordinator {
 
     /// Admin update of one viewer's input policy (`POST /api/screen/streams/:id/input-policy`).
     func setViewerInputPolicy(connectionId id: String, streamId: UInt32, mode: StreamInputControlMode) async {
-        let reply = await wifi.setStreamInputPolicy(for: id, streamId: streamId, mode: mode)
+        let reply = await restGateway.setStreamInputPolicy(for: id, streamId: streamId, mode: mode)
         if reply?.ok == true {
             await refreshMultiStreamRoster(connectionId: id)
             await refresh(connectionId: id)
@@ -366,7 +366,7 @@ package extension ScreenCoordinator {
 
     /// Admin removal of a sibling viewer (`DELETE /api/screen/streams/:id?stopApp=false`).
     func removeViewerStream(connectionId id: String, streamId: UInt32) async {
-        let reply = await wifi.deleteScreenStream(for: id, streamId: streamId, stopApp: false)
+        let reply = await restGateway.deleteScreenStream(for: id, streamId: streamId, stopApp: false)
         if reply?.ok == true {
             await refreshMultiStreamRoster(connectionId: id)
             await refresh(connectionId: id)
@@ -375,7 +375,7 @@ package extension ScreenCoordinator {
 
     /// Admin toggle pausing all guest input (`POST /api/screen/roster/panic-mute`).
     func setRosterPanicMute(connectionId id: String, muted: Bool) async {
-        let reply = await wifi.setRosterPanicMute(for: id, muted: muted)
+        let reply = await restGateway.setRosterPanicMute(for: id, muted: muted)
         if reply?.ok == true {
             await refreshMultiStreamRoster(connectionId: id)
             await refresh(connectionId: id)
@@ -384,7 +384,7 @@ package extension ScreenCoordinator {
 
     /// Controls the Chromecast receiver telemetry HUD (`POST /api/screen/overlay`, D-109).
     func setCastOverlay(connectionId id: String, mode: ScreenCastOverlayMode) async {
-        let ok = await wifi.setScreenOverlay(for: id, mode: mode)
+        let ok = await restGateway.setScreenOverlay(for: id, mode: mode)
         if ok {
             var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
             snap.castOverlayMode = mode
@@ -394,7 +394,7 @@ package extension ScreenCoordinator {
 
     /// Immediately refreshes Cast targets once (used on `404 unknownTarget` recovery).
     func refreshTargetsNow(for id: String) async {
-        guard let reply = await wifi.fetchScreenTargets(for: id), let body = reply.response else { return }
+        guard let reply = await restGateway.fetchScreenTargets(for: id), let body = reply.response else { return }
         var snap = snapshots[id] ?? PcScreenSnapshot(connectionId: id)
         snap.targets = body.targets
         snap.targetsSearching = body.searching
@@ -412,7 +412,7 @@ package extension ScreenCoordinator {
         liveReconfigureHelperNote = nil
         multiStreamInfoBanner = nil
         frameMailbox.pacingMode = resolved.pacingMode
-        guard let reply = await wifi.createScreenStream(for: id, request: request) else {
+        guard let reply = await restGateway.createScreenStream(for: id, request: request) else {
             recordLocalEnding(.connectionLost, for: id)
             return
         }

@@ -13,7 +13,7 @@ package extension ScreenCoordinator {
 
     /// Refresh `GET /api/screen` for one PC and reconcile media/UI state.
     internal func refresh(connectionId id: String) async {
-        guard let reply = await wifi.fetchScreenState(for: id) else { return }
+        guard let reply = await restGateway.fetchScreenState(for: id) else { return }
         if handleScreenNotGrantedIfNeeded(
             operation: .fetchState,
             httpStatus: reply.httpStatus,
@@ -55,7 +55,7 @@ package extension ScreenCoordinator {
                 }
             case .teardownMediaLane:
                 tearDownActiveMediaForConnection(id)
-            case .closePlayWindow:
+            case .closePlaySurface:
                 if playWindow.isOpen, playWindow.connectionId == id {
                     closePlayWindowUI()
                 }
@@ -227,7 +227,7 @@ package extension ScreenCoordinator {
             let remaining = (writeInFlightCount[id] ?? 1) - 1
             writeInFlightCount[id] = remaining > 0 ? remaining : nil
         }
-        guard let reply = await wifi.writeScreenDelta(for: id, delta: delta) else {
+        guard let reply = await restGateway.writeScreenDelta(for: id, delta: delta) else {
             recordLocalEnding(.connectionLost, for: id)
             return
         }

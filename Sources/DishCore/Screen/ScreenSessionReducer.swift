@@ -8,6 +8,24 @@
 
 import Foundation
 
+/// Fleet-converged Protocol 8 audio route alias matching `dish-ios`.
+public typealias ScreenAudioRouteV8 = MultiStreamAudioRoute
+
+/// Protocol 8 audio capture source selector (`ERR-WIRE-08`, `D-110`).
+public enum ScreenAudioSourceV8: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case systemDefault = "system_default"
+    case appProcess = "app_process"
+    case excludeVoice = "exclude_voice"
+
+    public init(wireName: String?) {
+        switch wireName {
+        case "app_process": self = .appProcess
+        case "exclude_voice": self = .excludeVoice
+        default: self = .systemDefault
+        }
+    }
+}
+
 /// Single source of truth for WHO owns the local media lane on one PC.
 public enum ActiveMediaOwnership: Equatable, Hashable, Sendable {
     case none

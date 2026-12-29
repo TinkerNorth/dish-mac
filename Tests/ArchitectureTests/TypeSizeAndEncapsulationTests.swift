@@ -32,7 +32,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
     private static let locRatchet: Set = [
         "AppModel",
         "GameControllerInput",
-        "HTTPClient",
         "InputPaths",
         "MoonlightConnectionManager",
         "SatelliteClient",
@@ -47,7 +46,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
         "ConnectionHub",
         "ConnectionStore",
         "GameControllerInput",
-        "HTTPClient",
         "InputPaths",
         "MoonlightConnectionManager",
         "SatelliteClient",

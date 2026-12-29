@@ -106,7 +106,7 @@ package extension ScreenCoordinator {
             snapshots[id] = snap
         }
         updatePlayWindowAndMenuBar()
-        guard let reply = await wifi.closeScreenApp(for: id, appId: appId, force: force) else {
+        guard let reply = await restGateway.closeScreenApp(for: id, appId: appId, force: force) else {
             closingTrackers.removeValue(forKey: id)
             if var snap = snapshots[id] {
                 snap.closingAppId = nil

@@ -134,7 +134,7 @@ package extension ScreenCoordinator {
             return
         }
         let sparseDelta = ScreenWriteDelta(keep: keepId, sessionMode: modeWire, quickSettings: wire)
-        let reply = await wifi.writeScreenDelta(for: id, delta: sparseDelta)
+        let reply = await restGateway.writeScreenDelta(for: id, delta: sparseDelta)
         if let reply, reply.httpStatus == 200, let state = reply.state {
             liveReconfigureState = .idle
             await applyState(state, for: id)
@@ -171,7 +171,7 @@ package extension ScreenCoordinator {
     ) async -> Bool {
         guard snapshots[id]?.state?.multiStream?.enabled == true,
               let streamId,
-              let patchReply = await wifi.patchScreenStream(
+              let patchReply = await restGateway.patchScreenStream(
                   for: id,
                   streamId: streamId,
                   request: PatchStreamRequest(sessionMode: sessionMode, quickSettings: wire)

@@ -52,6 +52,7 @@ package final class ScreenCoordinator {
     package internal(set) var pendingSoundEndedToast: SoundEndedMessage?
 
     @ObservationIgnored let wifi: WifiConnectionManager
+    @ObservationIgnored package let restGateway: any ScreenRestGateway
     @ObservationIgnored let displayWake: ScreenDisplayWakeController
     @ObservationIgnored let nowPlaying: any ScreenNowPlayingGateway
     @ObservationIgnored var nowPlayingTitleProvider: () -> String
@@ -129,6 +130,7 @@ package final class ScreenCoordinator {
 
     init(
         wifi: WifiConnectionManager,
+        restGateway: (any ScreenRestGateway)? = nil,
         displayWake: ScreenDisplayWakeController = ScreenDisplayWakeController(),
         nowPlaying: any ScreenNowPlayingGateway = NoopScreenNowPlayingGateway(),
         nowPlayingTitleProvider: @escaping () -> String = { "PC sound" },
@@ -136,6 +138,7 @@ package final class ScreenCoordinator {
         audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil
     ) {
         self.wifi = wifi
+        self.restGateway = restGateway ?? WifiScreenRestGateway(wifi: wifi)
         self.displayWake = displayWake
         self.nowPlaying = nowPlaying
         self.nowPlayingTitleProvider = nowPlayingTitleProvider

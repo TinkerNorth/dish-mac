@@ -159,7 +159,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertTrue(coordinator.snapshots[env.id]?.state?.streams.isEmpty == true)
 
         env.sat.screenStreamCreateJSON = "{not valid json"
-        let malformed = await env.manager.createScreenStream(for: env.id, request: CreateStreamRequest())
+        let malformed = await coordinator.restGateway.createScreenStream(for: env.id, request: CreateStreamRequest())
         XCTAssertEqual(malformed?.ok, false)
         XCTAssertEqual(malformed?.code, "DECODE_ERROR", "ERR-WIRE-05: malformed 2xx JSON must fail cleanly")
     }
