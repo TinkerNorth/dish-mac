@@ -324,7 +324,7 @@ private func formatLiveCodecLine(
     guard facts.audioStream.receivingSound || health.isPlaying else {
         return words.audioStreamCaptureInactive
     }
-    let ch = health.channels > 0 ? health.channels : max(2, facts.audioStream.channels)
+    let ch = health.isPlaying && health.channels > 0 ? health.channels : max(2, facts.audioStream.channels)
     let layout = shortChannelLayout(ch)
     if facts.audioStream.isPcm16 || health.isPcm16 {
         return "PCM16 · 48 kHz · 5 ms · \(layout)"

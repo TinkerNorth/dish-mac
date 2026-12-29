@@ -142,15 +142,18 @@ final class GamepadInputProcessor: Sendable {
         }
     }
 
-    /// The pad left: flush a neutral `.released` report on its active route so
-    /// the host never keeps a stuck button or stick (`APP-EDGE-05`), then drop
-    /// its feed cleanly.
+    /// The pad left: flush a neutral `.released` report ONLY when the departing
+    /// pad actually had held non-neutral input (`APP-EDGE-05`), so idle pads
+    /// never emit duplicate zero reports while active disconnects never leave
+    /// stuck buttons or sticks.
     func remove(deviceId: DeviceId) {
         let departingRoute: Route? = registry.mutate { registry in
             registry.deadzones.removeValue(forKey: deviceId)
-            let hadFeed = registry.feeds.removeValue(forKey: deviceId)
-            hadFeed?.post(route: nil)
-            return hadFeed != nil ? registry.resolve(deviceId) : nil
+            guard let departingFeed = registry.feeds.removeValue(forKey: deviceId) else { return nil }
+            departingFeed.post(route: nil)
+            let lastFiltered = departingFeed.record.read()?.filtered
+            let hadHeldInput = lastFiltered != nil && lastFiltered != .released
+            return hadHeldInput ? registry.resolve(deviceId) : nil
         }
         if let departingRoute {
             sent.increment()

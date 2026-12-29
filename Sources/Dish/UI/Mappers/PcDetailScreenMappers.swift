@@ -281,6 +281,7 @@ private func detailStatusSubline(
 private struct DetailAppRowContext {
     let connectionId: String
     let selectedId: String?
+    let activeHostAppId: String?
     let closingAppId: String?
     let stillRunningAppId: String?
     let isConnected: Bool
@@ -310,6 +311,7 @@ private func detailAppRows(
     let context = DetailAppRowContext(
         connectionId: summary.id,
         selectedId: selectedId,
+        activeHostAppId: state?.app?.id,
         closingAppId: snapshot?.closingAppId,
         stillRunningAppId: snapshot?.stillRunningAppId,
         isConnected: isConnected,
@@ -377,6 +379,7 @@ private func detailAppRow(
             app: app,
             name: displayName,
             isSelected: isSelected,
+            isActiveHostApp: context.activeHostAppId == app.id,
             activeViewerCount: context.activeViewerCount,
             words: words
         ),
@@ -406,10 +409,11 @@ private func makeCloseAppConfirm(
     app: ScreenApp,
     name: String,
     isSelected: Bool,
+    isActiveHostApp: Bool,
     activeViewerCount: Int,
     words: L10n
 ) -> PcDetailCloseAppConfirmation {
-    let message: String = if isSelected, activeViewerCount > 1 {
+    let message: String = if isSelected || isActiveHostApp, activeViewerCount > 1 {
         words.closeAppForAllViewersMessage(name, activeViewerCount)
     } else if isSelected {
         paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture)

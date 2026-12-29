@@ -137,12 +137,16 @@ final class GameControllerInput {
         }
     }
 
-    /// Rejects Siri Remote / Apple TV media remotes unconditionally (`APP-EDGE-01`).
+    /// Rejects Siri Remote / Apple TV media remotes unconditionally (`APP-EDGE-01`),
+    /// while still adopting genuine non-extended physical gamepads (`GCController.withMicroGamepad()`).
     static func isSystemRemote(_ controller: GCController) -> Bool {
-        if controller.extendedGamepad == nil, controller.microGamepad != nil {
+        if isSystemRemoteProductCategory(controller.productCategory) {
             return true
         }
-        return isSystemRemoteProductCategory(controller.productCategory)
+        if let vendor = controller.vendorName, isSystemRemoteProductCategory(vendor) {
+            return true
+        }
+        return false
     }
 
     /// A pad with the extended profile is read through its named inputs.

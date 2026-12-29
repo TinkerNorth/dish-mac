@@ -77,7 +77,7 @@ final class PlayAudioStreamMappersTests: XCTestCase {
             gate: .unrestricted
         )
         XCTAssertTrue(guide.explanation.contains("2 to"))
-        XCTAssertEqual(guide.guideLines.count, 5)
+        XCTAssertEqual(guide.guideLines.count, 11)
     }
 
     func testAudioOnOtherDeviceClearsRouteChoiceAndOffersBringSoundHere() {

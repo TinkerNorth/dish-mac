@@ -235,15 +235,15 @@ public struct ResolvedProfile: Equatable, Sendable {
     public let unclaimed: [String]
 
     /// A pad worth adopting steers with a d-pad or stick AND carries either dual
-    /// analog sticks or at least 4 distinct action buttons (`APP-EDGE-01`, `ERR-WIRE-14`:
-    /// rejects Siri/media remotes while keeping retro shoulderless pads, SNES, N64,
-    /// single Joy-Cons, and arcade sticks adoptable!).
+    /// analog sticks or at least 3 distinct action buttons (`APP-EDGE-01`, `ERR-WIRE-14`:
+    /// rejects 1-button Siri/media remotes while keeping micro-gamepads, retro shoulderless
+    /// pads, SNES, N64, single Joy-Cons, and arcade sticks adoptable!).
     public var isAdoptable: Bool {
         guard !directions.isEmpty else { return false }
         let hasLeft = directions.contains { $0.role == .stick(.left) }
         let hasRight = directions.contains { $0.role == .stick(.right) }
         let hasDualSticks = hasLeft && hasRight
-        return hasDualSticks || buttons.count >= 4
+        return hasDualSticks || buttons.count >= 3
     }
 }
 
