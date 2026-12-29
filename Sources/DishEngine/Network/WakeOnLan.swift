@@ -6,26 +6,19 @@
 // both `255.255.255.255` and the target IPv4's `/24` directed broadcast.
 
 import Darwin
+import DishCore
 import Foundation
+import Network
 
 package enum WakeOnLan {
     package static let magicPacketBytes = 102
     static let ports: [UInt16] = [9, 7]
 
-    /// Parses a colon- or hyphen-separated MAC address into 6 raw octets.
+    /// Parses a colon-, hyphen-, or raw-hex MAC address into 6 raw octets.
     package static func parseMacBytes(_ mac: String) -> [UInt8]? {
-        let hex = mac.uppercased().filter(\.isHexDigit)
-        guard hex.count == 12 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(6)
-        var idx = hex.startIndex
-        for _ in 0 ..< 6 {
-            let next = hex.index(idx, offsetBy: 2)
-            guard let byte = UInt8(hex[idx ..< next], radix: 16) else { return nil }
-            bytes.append(byte)
-            idx = next
-        }
-        return bytes
+        guard let normalized = normalizeMacAddress(mac),
+              let data = hexDecode(normalized.replacingOccurrences(of: ":", with: "")) else { return nil }
+        return Array(data)
     }
 
     /// Builds the 102-byte Wake-on-LAN magic packet (`6x 0xFF` + `16x MAC`).
@@ -41,14 +34,9 @@ package enum WakeOnLan {
 
     /// Computes a best-effort `/24` directed broadcast IPv4 for `ipAddress` (e.g. `192.168.1.255`).
     package static func directedBroadcastIpv4(for ipAddress: String?) -> String? {
-        guard let ipAddress else { return nil }
-        let parts = ipAddress.split(separator: ".")
-        guard parts.count == 4,
-              let first = UInt8(parts[0]),
-              let second = UInt8(parts[1]),
-              let third = UInt8(parts[2]),
-              UInt8(parts[3]) != nil else { return nil }
-        return "\(first).\(second).\(third).255"
+        guard let ipAddress, let addr = IPv4Address(ipAddress), addr.rawValue.count == 4 else { return nil }
+        let octets = Array(addr.rawValue)
+        return "\(octets[0]).\(octets[1]).\(octets[2]).255"
     }
 
     /// Sends Wake-on-LAN magic packets to `255.255.255.255` and optional directed broadcast

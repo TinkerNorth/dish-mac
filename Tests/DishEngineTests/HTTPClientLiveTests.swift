@@ -29,7 +29,7 @@ final class HTTPClientLiveTests: XCTestCase {
         // way the manager does (DishCore).
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
-        pairingKey = try XCTUnwrap(hexToBytes(keyHex))
+        pairingKey = try XCTUnwrap(hexDecode(keyHex))
         proof = SessionCrypto.hmacProofHex(pairingKey: pairingKey, deviceId: deviceId)
     }
 

@@ -191,7 +191,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         callbacks: ScreenMediaCallbacks = ScreenMediaCallbacks()
     ) {
         guard let dest = MediaUdpSocket.resolveIPv4(host: hostAddress, port: offer.port),
-              let streamSalt = hexToBytes(offer.salt),
+              let streamSalt = hexDecode(offer.salt),
               streamSalt.count == ScreenMediaConstants.saltBytes,
               viewerSalt.count == ScreenMediaConstants.saltBytes else
         {

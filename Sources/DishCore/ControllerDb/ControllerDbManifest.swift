@@ -9,7 +9,6 @@
 // manifest is the next integrity step
 // (section 11); schema 1 relies on HTTPS and these digests.
 
-import CryptoKit
 import Foundation
 
 public struct ControllerDbFileEntry: Equatable, Sendable {
@@ -84,8 +83,7 @@ public func decodeControllerDbManifest(_ data: Data) -> Result<ControllerDbManif
 }
 
 public func sha256Hex(_ data: Data) -> String {
-    let posix = Locale(identifier: "en_US_POSIX")
-    return SHA256.hash(data: data).map { String(format: "%02x", locale: posix, $0) }.joined()
+    sha256FingerprintHex(data)
 }
 
 /// The exact bytes the manifest names: its size and its digest.

@@ -76,7 +76,11 @@ package final class SatelliteHTTPExecutor: Sendable {
         acceptLanguage: String? = nil,
         ifNoneMatch: String? = nil
     ) async -> SatelliteRawReply {
-        guard let url = URL(string: "https://\(ip):\(port)\(path)") else { return SatelliteRawReply() }
+        guard !ip.isEmpty, var comps = URLComponents(string: path) else { return SatelliteRawReply() }
+        comps.scheme = "https"
+        comps.host = ip.hasPrefix("[") && ip.hasSuffix("]") ? String(ip.dropFirst().dropLast()) : ip
+        comps.port = port
+        guard let url = comps.url else { return SatelliteRawReply() }
         var req = URLRequest(url: url)
         if let timeout {
             req.timeoutInterval = timeout

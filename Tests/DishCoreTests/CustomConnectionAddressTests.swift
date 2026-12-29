@@ -59,6 +59,21 @@ final class CustomConnectionAddressTests: XCTestCase {
         XCTAssertEqual(CustomConnectionAddressParser.parse("https://192.168.1.20"), .failure(.invalidHost))
         XCTAssertEqual(CustomConnectionAddressParser.parse("den pc.local"), .failure(.invalidHost))
         XCTAssertEqual(CustomConnectionAddressParser.parse("[fd00::1"), .failure(.invalidHost))
+        XCTAssertEqual(CustomConnectionAddressParser.parse("[1::2::3]"), .failure(.invalidHost))
+        XCTAssertEqual(CustomConnectionAddressParser.parse("[:]"), .failure(.invalidHost))
+        XCTAssertEqual(CustomConnectionAddressParser.parse("[123456789:1]"), .failure(.invalidHost))
+        XCTAssertEqual(CustomConnectionAddressParser.parse("999.999.999.999"), .failure(.invalidHost))
+        XCTAssertEqual(CustomConnectionAddressParser.parse("user@192.168.1.20"), .failure(.invalidHost))
+    }
+
+    func testNormalizeMacAddressStrictlyValidatesAndRejectsZeroAndBroadcast() {
+        XCTAssertEqual(normalizeMacAddress("aa:bb:cc:dd:ee:ff"), "AA:BB:CC:DD:EE:FF")
+        XCTAssertEqual(normalizeMacAddress(" aa-bb-cc-dd-ee-ff "), "AA:BB:CC:DD:EE:FF")
+        XCTAssertEqual(normalizeMacAddress("aabbccddeeff"), "AA:BB:CC:DD:EE:FF")
+        XCTAssertNil(normalizeMacAddress("hello:AA:BB:CC:DD:EE:FF!"))
+        XCTAssertNil(normalizeMacAddress("AA:BB-CC:DD:EE:FF"))
+        XCTAssertNil(normalizeMacAddress("00:00:00:00:00:00"))
+        XCTAssertNil(normalizeMacAddress("FF:FF:FF:FF:FF:FF"))
     }
 
     func testParsesOptionalUdpPort() {

@@ -78,7 +78,8 @@ enum BonjourScan {
         guard case let .hostPort(host, _) = endpoint else { return nil }
         switch host {
         case let .ipv4(addr):
-            return addr.debugDescription.components(separatedBy: "%").first
+            guard addr.rawValue.count == 4 else { return nil }
+            return addr.rawValue.map(String.init).joined(separator: ".")
         case let .ipv6(addr):
             log.warning("mDNS result dropped — IPv6-only endpoint \(addr.debugDescription, privacy: .public), receiver is IPv4-only")
             return nil

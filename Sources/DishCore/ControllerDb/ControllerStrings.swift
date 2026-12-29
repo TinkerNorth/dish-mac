@@ -79,6 +79,6 @@ private func languageOf(_ locale: String) -> String {
 /// One strings file: a flat object of string to string. A value that is not
 /// a string is left out; anything but an object is refused.
 public func decodeControllerStrings(_ data: Data) -> Result<[String: String], ControllerDbError> {
-    guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .failure(.badJson) }
-    return .success(object.compactMapValues { $0 as? String })
+    guard let object = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return .failure(.badJson) }
+    return .success(object.compactMapValues(\.stringValue))
 }

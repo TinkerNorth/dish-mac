@@ -159,6 +159,11 @@ final class LatencyMultiProtocolAndWolTests: XCTestCase {
     func testWakeOnLanBuildsExact102ByteMagicPacket() throws {
         XCTAssertEqual(normalizeMacAddress("aa-bb-cc-dd-ee-ff"), "AA:BB:CC:DD:EE:FF")
         XCTAssertNil(normalizeMacAddress("not-a-mac"))
+        XCTAssertNil(WakeOnLan.parseMacBytes("hello:AA:BB:CC:DD:EE:FF!"))
+        XCTAssertNil(WakeOnLan.parseMacBytes("00:00:00:00:00:00"))
+        XCTAssertNil(WakeOnLan.parseMacBytes("FF:FF:FF:FF:FF:FF"))
+        XCTAssertEqual(WakeOnLan.directedBroadcastIpv4(for: "192.168.1.42"), "192.168.1.255")
+        XCTAssertNil(WakeOnLan.directedBroadcastIpv4(for: "999.1.1.1"))
         let packet = try XCTUnwrap(WakeOnLan.buildMagicPacket(macAddress: "AA:BB:CC:DD:EE:FF"))
         XCTAssertEqual(packet.count, 102)
         XCTAssertEqual(Array(packet.prefix(6)), [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
@@ -166,6 +171,19 @@ final class LatencyMultiProtocolAndWolTests: XCTestCase {
             let start = 6 + rep * 6
             XCTAssertEqual(Array(packet[start ..< start + 6]), [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF])
         }
+    }
+
+    func testLanHostClassifierAndFullEightBytePngMagic() {
+        XCTAssertTrue(CustomConnectionAutoProbePolicy.isLikelyLanHost("100.64.0.1"))
+        XCTAssertTrue(CustomConnectionAutoProbePolicy.isLikelyLanHost("100.127.255.254"))
+        XCTAssertFalse(CustomConnectionAutoProbePolicy.isLikelyLanHost("100.128.0.1"))
+        XCTAssertFalse(CustomConnectionAutoProbePolicy.isLikelyLanHost("10.evil.com"))
+        XCTAssertFalse(CustomConnectionAutoProbePolicy.isLikelyLanHost("192.168.evil.org"))
+        XCTAssertTrue(CustomConnectionAutoProbePolicy.isLikelyLanHost("fd00::1"))
+        XCTAssertFalse(CustomConnectionAutoProbePolicy.isLikelyLanHost("2001:4860:4860::8888"))
+        XCTAssertFalse(AppArtValidation.hasRecognizedImageMagic(Data([0x89, 0x50, 0x4E, 0x47])))
+        XCTAssertFalse(AppArtValidation.hasRecognizedImageMagic(Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x00, 0x00])))
+        XCTAssertTrue(AppArtValidation.hasRecognizedImageMagic(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])))
     }
 
     func testHoldStartChordAndDesktopVirtualMouseAndClipboardAssembler() {

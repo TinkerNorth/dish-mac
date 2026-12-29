@@ -75,4 +75,11 @@ final class BeaconParserTests: XCTestCase {
         let server = LANDiscovery.parseBeacon(json: json, ip: "10.0.0.5")
         XCTAssertEqual(server?.name, "Extra")
     }
+
+    func testValidatesServiceFieldWithWhitespaceAndRejectsForeignServices() {
+        let spaced = #"{ "service" : "satellite" , "name" : "Den" }"#
+        XCTAssertEqual(LANDiscovery.parseBeacon(json: spaced, ip: "10.0.0.9")?.name, "Den")
+        let foreign = #"{ "service" : "other" , "name" : "Den" }"#
+        XCTAssertNil(LANDiscovery.parseBeacon(json: foreign, ip: "10.0.0.9"))
+    }
 }

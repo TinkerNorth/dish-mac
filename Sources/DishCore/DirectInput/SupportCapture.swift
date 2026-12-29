@@ -69,16 +69,9 @@ public enum SupportTarget: Equatable, Hashable, Sendable {
             self = .named(name)
             return
         }
-        guard let ids = parseUsbKey(deviceKey) else { return nil }
-        self = .usb(vendorId: ids.vendorId, productId: ids.productId)
+        guard let (vendorId, productId) = parseUsbPathKey(deviceKey) else { return nil }
+        self = .usb(vendorId: vendorId, productId: productId)
     }
-}
-
-private func parseUsbKey(_ key: String) -> (vendorId: UInt16, productId: UInt16)? {
-    let parts = key.split(separator: ":", omittingEmptySubsequences: false)
-    let shaped = parts.count == 2 && parts.allSatisfy { $0.count == 4 }
-    guard shaped, let vendorId = UInt16(parts[0], radix: 16), let productId = UInt16(parts[1], radix: 16) else { return nil }
-    return (vendorId, productId)
 }
 
 /// What the capture read off the device as it opened it.

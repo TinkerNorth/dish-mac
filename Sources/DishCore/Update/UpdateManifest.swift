@@ -64,31 +64,31 @@ public struct UpdateManifest: Equatable, Sendable {
     /// Unknown extra fields are ignored: schema 1 is additive only.
     public static func parse(_ body: Data) -> Result<UpdateManifest, ManifestError> {
         guard body.count <= maxBytes else { return .failure(.oversize) }
-        guard let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return .failure(.badJson) }
-        guard let schema = root["schema"] as? Int, schema == 1 else { return .failure(.unsupportedSchema) }
-        let product = root["product"] as? String ?? ""
+        guard let root = try? JSONDecoder().decode([String: JSONValue].self, from: body) else { return .failure(.badJson) }
+        guard case let .integer(schema) = root["schema"], schema == 1 else { return .failure(.unsupportedSchema) }
+        let product = root["product"]?.stringValue ?? ""
         guard product == Self.product else { return .failure(.wrongProduct) }
-        let channel = root["channel"] as? String ?? ""
+        let channel = root["channel"]?.stringValue ?? ""
         guard channel == Self.channel else { return .failure(.wrongChannel) }
-        let version = root["version"] as? String ?? ""
+        let version = root["version"]?.stringValue ?? ""
         guard isValidVersion(version) else { return .failure(.badVersion) }
-        let minimum = root["minimumSupportedVersion"] as? String ?? ""
+        let minimum = root["minimumSupportedVersion"]?.stringValue ?? ""
         guard isValidVersion(minimum), !isStrictlyNewer(minimum, than: version) else { return .failure(.badMinimum) }
         return .success(UpdateManifest(
             product: product,
             version: version,
             channel: channel,
-            publishedAt: root["publishedAt"] as? String ?? "",
+            publishedAt: root["publishedAt"]?.stringValue ?? "",
             minimumSupportedVersion: minimum,
-            releaseNotesUrl: sanitizedNotesUrl(root["releaseNotesUrl"])
+            releaseNotesUrl: sanitizedNotesUrl(root["releaseNotesUrl"]?.stringValue)
         ))
     }
 
     /// The notes link is advisory: a bad value is dropped, never fatal, so
     /// the link can never take the whole check down.
-    static func sanitizedNotesUrl(_ value: Any?) -> String {
-        guard let text = value as? String, let components = URLComponents(string: text),
+    static func sanitizedNotesUrl(_ value: String?) -> String {
+        guard let value, let components = URLComponents(string: value),
               components.scheme == "https", components.host == "github.com" else { return "" }
-        return text
+        return value
     }
 }

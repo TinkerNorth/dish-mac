@@ -172,10 +172,8 @@ public func directModel(vendorId: UInt16, productId: UInt16, served: ServedDirec
 
 /// "057e:2009" as its two ids; nil for anything else.
 public func parseUsbPathKey(_ key: String) -> (UInt16, UInt16)? {
-    let parts = key.split(separator: ":")
-    guard parts.count == 2, parts.allSatisfy({ $0.count == 4 }), let vendorId = UInt16(parts[0], radix: 16), let productId = UInt16(
-        parts[1],
-        radix: 16
-    ) else { return nil }
+    let parts = key.split(separator: ":", omittingEmptySubsequences: false)
+    guard parts.count == 2, parts.allSatisfy({ $0.count == 4 && $0.allSatisfy(\.isHexDigit) }),
+          let vendorId = UInt16(parts[0], radix: 16), let productId = UInt16(parts[1], radix: 16) else { return nil }
     return (vendorId, productId)
 }

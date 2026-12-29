@@ -11,6 +11,7 @@
 
 import DishCore
 import Foundation
+import Network
 
 /// Winner chosen by parallel custom-connection auto-probing.
 enum AutoProbeMatch: Equatable, Sendable {
@@ -24,20 +25,25 @@ enum CustomConnectionAutoProbePolicy {
     static let wanTimeoutNs: UInt64 = 2_500_000_000
 
     /// True for RFC 1918, RFC 6598 CGNAT/Tailscale (`100.64.0.0/10`), link-local,
-    /// loopback, and `.local` hostnames.
+    /// loopback, IPv6 ULA/link-local/loopback, and `.local` hostnames.
     static func isLikelyLanHost(_ host: String) -> Bool {
         let lower = host.lowercased()
-        if lower == "localhost" || lower.hasSuffix(".local") || lower.hasPrefix("127.") {
+        if lower == "localhost" || lower.hasSuffix(".local") {
             return true
         }
-        if lower.hasPrefix("192.168.") || lower.hasPrefix("10.") || lower.hasPrefix("169.254.") {
-            return true
+        if let ipv4 = IPv4Address(lower) {
+            let raw = ipv4.rawValue
+            let first = raw[raw.startIndex]
+            let second = raw[raw.index(after: raw.startIndex)]
+            return first == 127
+                || first == 10
+                || (first == 172 && (16 ... 31).contains(second))
+                || (first == 192 && second == 168)
+                || (first == 169 && second == 254)
+                || (first == 100 && (64 ... 127).contains(second))
         }
-        if lower.hasPrefix("172.") {
-            let parts = lower.split(separator: ".")
-            if parts.count >= 2, let second = Int(parts[1]), (16 ... 31).contains(second) {
-                return true
-            }
+        if let ipv6 = IPv6Address(lower) {
+            return ipv6.isLoopback || ipv6.isLinkLocal || (ipv6.rawValue[ipv6.rawValue.startIndex] & 0xFE) == 0xFC
         }
         return false
     }

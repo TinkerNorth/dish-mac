@@ -43,6 +43,17 @@ final class CodeShapeRulesTests: XCTestCase {
         }
     }
 
+    func testNoJsonSerializationInProductionSources() throws {
+        for file in productionSwiftFiles {
+            let offenders = try RepoFiles.offendingLines(in: file) { line in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.hasPrefix("//") else { return false }
+                return trimmed.contains("JSONSerialization")
+            }
+            XCTAssertEqual(offenders, [], "use typed Codable with JSONDecoder/JSONEncoder instead of JSONSerialization")
+        }
+    }
+
     func testNoSwiftSheetsInDishUi() throws {
         for file in RepoFiles.swiftFiles(under: "Sources/Dish") {
             let offenders = try RepoFiles.offendingLines(in: file) { line in
