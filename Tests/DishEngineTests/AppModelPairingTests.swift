@@ -176,6 +176,23 @@ final class AppModelPairingTests: XCTestCase {
         XCTAssertEqual(satellite.lastClientPin, model.openPairing?.attempt.clientPin)
     }
 
+    func testRetryAfterPairingWindowClosedReopensAndPairsOnceWindowOpens() async {
+        satellite.pairingWindowClosed = true
+        model.beginPairing(server)
+        let closed = await waitUntil { self.model.openPairing?.attempt.phase == .pairingWindowClosed }
+        XCTAssertTrue(closed, "the card stays open with the closed-window guidance")
+        XCTAssertEqual(satellite.pairStatusPolls, 0)
+        XCTAssertEqual(toasted, [], "card-owned pairing failures stay on the card")
+
+        satellite.pairingWindowClosed = false
+        model.newCode(server.id)
+        let filed = await waitUntil { self.satellite.lastClientPin != nil }
+        XCTAssertTrue(filed)
+        satellite.approveClientPin()
+        let live = await waitUntil { self.model.wifi.get(self.server.id)?.state == .live }
+        XCTAssertTrue(live)
+    }
+
     // MARK: - Where a failure is told
 
     func testTheOpenCardsFailuresStayOnTheCard() async {

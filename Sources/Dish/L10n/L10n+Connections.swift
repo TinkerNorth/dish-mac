@@ -295,6 +295,18 @@ extension L10n {
         catalog.text("No approval. The code expired.")
     }
 
+    func pairingWindowClosed(_ name: String) -> String {
+        catalog.format("Open Pair a device on %@ first, or enter its PIN above.", name)
+    }
+
+    func pairingRateLimitedWait(_ name: String, _ seconds: Int) -> String {
+        catalog.format("Too many pairing requests on %@. Wait %lld seconds and try again.", name, seconds)
+    }
+
+    func pairingRateLimitedMoment(_ name: String) -> String {
+        catalog.format("Too many pairing requests on %@. Wait a moment and try again.", name)
+    }
+
     var aboutTwoMinutes: String {
         catalog.text("~2 min")
     }

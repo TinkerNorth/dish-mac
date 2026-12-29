@@ -99,7 +99,15 @@ extension WifiConnectionManager {
                 supported: supported,
                 supportedMin: supportedMin
             )
-        case .authRequired, .pinBurned:
+        case .pairingWindowClosed:
+            endApproval(conn, phase: .pairingWindowClosed, failure: .pairingWindowClosed)
+        case let .rateLimited(retryAfterSec), let .pinBurned(retryAfterSec):
+            endApproval(
+                conn,
+                phase: .rateLimited(retryAfterSec: retryAfterSec),
+                failure: .pairingRateLimited(retryAfterSec: retryAfterSec)
+            )
+        case .authRequired:
             endApproval(conn, phase: .timedOut, failure: .pairingRejected(detail: submitted.error))
         case let .unreachable(detail):
             endUnreachableApproval(conn, server: server, detail: detail)
@@ -165,10 +173,30 @@ extension WifiConnectionManager {
             endApproval(conn, phase: .identityChanged, failure: .identityChanged)
             return .finished
         }
+        if let terminal = terminalStatusTermination(status) {
+            endApproval(conn, phase: terminal.phase, failure: terminal.failure)
+            return .finished
+        }
         let reply = PairingClient.approvalReply(status)
         let verdict = classifyApproval(reply, sawPending: Self.submitAnsweredPending)
         let action = nextReversePairingAction(verdict: verdict, elapsedMs: elapsedMs, deadlineMs: approvalPolling.timeoutMs)
         return await perform(action, conn: conn, server: server)
+    }
+
+    private func terminalStatusTermination(
+        _ status: PairStatusResponse
+    ) -> (phase: ReversePairingPhase, failure: ConnectionFailure)? {
+        if status.httpStatus == 403 || status.error == ProtocolConstants.pairingWindowClosedError {
+            return (.pairingWindowClosed, .pairingWindowClosed)
+        }
+        if status.httpStatus == 429
+            || status.error == ProtocolConstants.rateLimitedError
+            || status.error == ProtocolConstants.pinBurnedError
+        {
+            let wait = max(0, status.retryAfterSec ?? 0)
+            return (.rateLimited(retryAfterSec: wait), .pairingRateLimited(retryAfterSec: wait))
+        }
+        return nil
     }
 
     private func perform(_ action: ReversePairingAction, conn: WifiConnection, server: DiscoveredServer) async -> PollStep {

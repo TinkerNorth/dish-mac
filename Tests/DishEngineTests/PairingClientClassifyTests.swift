@@ -115,6 +115,41 @@ final class PairingClientClassifyTests: XCTestCase {
         XCTAssertEqual(PairingClient.classify(r), .pendingApproval)
     }
 
+    func testForbiddenPairingWindowClosedClassifiesTerminal() {
+        var withBody = PairResponse()
+        withBody.ok = false
+        withBody.reachable = true
+        withBody.httpStatus = 403
+        withBody.error = ProtocolConstants.pairingWindowClosedError
+        XCTAssertEqual(PairingClient.classify(withBody), .pairingWindowClosed)
+
+        var emptyBody = PairResponse()
+        emptyBody.httpStatus = 403
+        XCTAssertEqual(PairingClient.classify(emptyBody), .pairingWindowClosed)
+    }
+
+    func testTooManyRequestsDistinguishesRateLimitedFromPinBurned() {
+        var rateLimited = PairResponse()
+        rateLimited.ok = false
+        rateLimited.reachable = true
+        rateLimited.httpStatus = 429
+        rateLimited.error = ProtocolConstants.rateLimitedError
+        rateLimited.retryAfterSec = 30
+        XCTAssertEqual(PairingClient.classify(rateLimited), .rateLimited(retryAfterSec: 30))
+
+        var pinBurned = PairResponse()
+        pinBurned.ok = false
+        pinBurned.reachable = true
+        pinBurned.httpStatus = 429
+        pinBurned.error = ProtocolConstants.pinBurnedError
+        pinBurned.retryAfterSec = 60
+        XCTAssertEqual(PairingClient.classify(pinBurned), .pinBurned(retryAfterSec: 60))
+
+        var bare429 = PairResponse()
+        bare429.httpStatus = 429
+        XCTAssertEqual(PairingClient.classify(bare429), .rateLimited(retryAfterSec: 0))
+    }
+
     func testSuccessWinsOverPendingFlag() {
         // A key in hand is a key in hand, whatever else the body says.
         var r = PairResponse()

@@ -42,7 +42,11 @@ final class PairingClient: Sendable {
         /// Path B accepted: poll `/api/pair/status` for the operator's decision.
         case pendingApproval
         case authRequired
-        /// 429 PIN burned / backoff window enforced by Satellite.
+        /// 403 Path B rejected because the Satellite pairing window is closed.
+        case pairingWindowClosed
+        /// 429 Path B rate-limited (`error == "rateLimited"`).
+        case rateLimited(retryAfterSec: Int)
+        /// 429 PIN burned / backoff window enforced by Satellite (`error == "pinBurned"`).
         case pinBurned(retryAfterSec: Int)
         /// 409 with the satellite's range; `settleRejected` decides whether
         /// a lower offer can still open a session (contract §Versioning).
@@ -61,8 +65,11 @@ final class PairingClient: Sendable {
         if response.httpStatus == 409 {
             return .versionMismatch(supported: response.supportedProtocol, supportedMin: response.supportedProtocolMin)
         }
-        if response.httpStatus == 429 || response.error == ProtocolConstants.pinBurnedError {
-            return .pinBurned(retryAfterSec: max(0, response.retryAfterSec ?? 0))
+        if response.httpStatus == 403 || response.error == ProtocolConstants.pairingWindowClosedError {
+            return .pairingWindowClosed
+        }
+        if let throttled = classifyThrottle(response) {
+            return throttled
         }
         if response.pending {
             return .pendingApproval
@@ -71,6 +78,17 @@ final class PairingClient: Sendable {
             return .authRequired
         }
         return .unreachable(response.error ?? "Server unreachable")
+    }
+
+    private static func classifyThrottle(_ response: PairResponse) -> Outcome? {
+        let wait = max(0, response.retryAfterSec ?? 0)
+        if response.error == ProtocolConstants.pinBurnedError {
+            return .pinBurned(retryAfterSec: wait)
+        }
+        if response.httpStatus == 429 || response.error == ProtocolConstants.rateLimitedError {
+            return .rateLimited(retryAfterSec: wait)
+        }
+        return nil
     }
 
     /// One `/api/pair/status` answer as the approval reducer reads it.
@@ -151,11 +169,14 @@ final class PairingClient: Sendable {
 
         do {
             let (data, response) = try await session.data(for: req)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let headerRetry = retryAfterSeconds(from: http)
             guard !data.isEmpty, var parsed = try? JSONDecoder().decode(PairResponse.self, from: data) else {
-                return PairResponse(ok: false, error: "malformed response", httpStatus: status)
+                return PairResponse(ok: false, error: "malformed response", retryAfterSec: headerRetry, httpStatus: status)
             }
             parsed.httpStatus = status
+            parsed.retryAfterSec = parsed.retryAfterSec ?? headerRetry
             parsed.reachable = true
             return parsed
         } catch {
@@ -178,19 +199,29 @@ final class PairingClient: Sendable {
         guard let url = comps.url else { return PairStatusResponse() }
         do {
             let (data, response) = try await session.data(from: url)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let headerRetry = retryAfterSeconds(from: http)
             guard !data.isEmpty,
                   var parsed = try? JSONDecoder().decode(PairStatusResponse.self, from: data) else
             {
                 var failed = PairStatusResponse()
                 failed.httpStatus = status
+                failed.retryAfterSec = headerRetry
                 return failed
             }
             parsed.httpStatus = status
+            parsed.retryAfterSec = parsed.retryAfterSec ?? headerRetry
             parsed.reachable = true
             return parsed
         } catch {
             return PairStatusResponse()
         }
+    }
+
+    private func retryAfterSeconds(from response: HTTPURLResponse?) -> Int? {
+        let raw = response?.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let raw, let seconds = Int(raw), seconds >= 0 else { return nil }
+        return seconds
     }
 }

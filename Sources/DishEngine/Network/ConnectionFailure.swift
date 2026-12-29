@@ -20,6 +20,10 @@ package enum ConnectionFailure: Equatable {
     case approvalDeclined
     /// The client-PIN request expired before the operator answered.
     case approvalTimedOut
+    /// Path B was refused because the satellite's pairing window is closed (HTTP 403).
+    case pairingWindowClosed
+    /// Pairing was rate-limited or burned by the satellite (HTTP 429).
+    case pairingRateLimited(retryAfterSec: Int)
     /// The satellite no longer recognizes this device (terminal 401, or a
     /// close-notify with the `unpaired` reason). A fresh pairing is needed.
     case repairNeeded

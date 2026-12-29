@@ -151,6 +151,38 @@ final class PairingMappersTests: XCTestCase {
         XCTAssertFalse(expired.showsProgress)
     }
 
+    func testPairingWindowClosedGuidesUserKeepsPathAUsableAndOffersTryAgain() throws {
+        let state = card(.pairingWindowClosed, typed: "4081")
+        XCTAssertTrue(state.fieldEnabled, "Path A PIN entry stays usable")
+        XCTAssertTrue(state.pairEnabled, "Path A Pair button stays usable")
+        XCTAssertEqual(state.hapticSignal, .error(1))
+        let req = try XCTUnwrap(state.request)
+        XCTAssertEqual(req.status, "Open Pair a device on Desk PC first, or enter its PIN above.")
+        XCTAssertEqual(req.statusColor, DishTheme.error)
+        XCTAssertFalse(req.showsProgress)
+        XCTAssertNil(req.hint)
+        XCTAssertEqual(req.newCodeTitle, "Try again")
+    }
+
+    func testRateLimitedShowsBackoffDelayAndOffersTryAgain() throws {
+        let withDelay = card(.rateLimited(retryAfterSec: 30), typed: "4081")
+        XCTAssertTrue(withDelay.fieldEnabled)
+        XCTAssertTrue(withDelay.pairEnabled)
+        XCTAssertEqual(withDelay.hapticSignal, .error(1))
+        let reqWait = try XCTUnwrap(withDelay.request)
+        XCTAssertEqual(reqWait.status, "Too many pairing requests on Desk PC. Wait 30 seconds and try again.")
+        XCTAssertEqual(reqWait.statusColor, DishTheme.error)
+        XCTAssertFalse(reqWait.showsProgress)
+        XCTAssertNil(reqWait.hint)
+        XCTAssertEqual(reqWait.newCodeTitle, "Try again")
+
+        let noDelay = try request(.rateLimited(retryAfterSec: 0))
+        XCTAssertEqual(noDelay.status, "Too many pairing requests on Desk PC. Wait a moment and try again.")
+        XCTAssertEqual(noDelay.statusColor, DishTheme.error)
+        XCTAssertFalse(noDelay.showsProgress)
+        XCTAssertEqual(noDelay.newCodeTitle, "Try again")
+    }
+
     func testAChangedIdentityIsAnErrorNoNewCodeCanFix() throws {
         let changed = try request(.identityChanged)
         XCTAssertEqual(

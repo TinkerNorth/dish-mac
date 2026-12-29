@@ -363,7 +363,9 @@ public extension ProtocolConstants {
     static let streamLimitReachedCode = "STREAM_LIMIT_REACHED"
     static let castLimitReachedCode = "CAST_LIMIT_REACHED"
     static let virtualDisplayDriverUnavailableCode = "VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE"
-    /// 429 machine-readable PIN burn / PAKE confirmation failure codes.
+    /// 403 / 429 machine-readable pairing policy & rate-limit error codes.
+    static let pairingWindowClosedError = "pairingWindowClosed"
+    static let rateLimitedError = "rateLimited"
     static let pinBurnedError = "pinBurned"
     static let pakeConfirmFailedCode = "pakeConfirmFailed"
 

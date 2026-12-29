@@ -61,17 +61,28 @@ extension FakeSatelliteRest {
             ])
         }
         if !clientPin.isEmpty {
-            store.with { state in
-                state.lastClientPin = clientPin
-                if state.pairedDeviceId == nil {
-                    state.pairedDeviceId = deviceId
-                }
-            }
-            return FakeSatelliteHttp.json(200, ["ok": false, "pending": true, "message": "awaiting approval on the satellite"])
+            return clientPinResponse(clientPin: clientPin, deviceId: deviceId)
         }
         // Wrong AND empty PIN both land on the real route's terminal arm:
         // 200 `{"ok":false,...}` (routes_client.cpp pairRoute), never 400.
         return FakeSatelliteHttp.json(200, ["ok": false, "error": "invalid or expired PIN"])
+    }
+
+    private func clientPinResponse(clientPin: String, deviceId: String) -> FakeSatelliteHttp.Response {
+        let policy = store.with { ($0.pairingWindowClosed, $0.rateLimitRetryAfterSec) }
+        if policy.0 {
+            return FakeSatelliteHttp.json(403, ["ok": false, "error": "pairingWindowClosed"])
+        }
+        if let retryAfter = policy.1 {
+            return FakeSatelliteHttp.json(429, ["ok": false, "error": "rateLimited", "retryAfterSec": retryAfter])
+        }
+        store.with { state in
+            state.lastClientPin = clientPin
+            if state.pairedDeviceId == nil {
+                state.pairedDeviceId = deviceId
+            }
+        }
+        return FakeSatelliteHttp.json(200, ["ok": false, "pending": true, "message": "awaiting approval on the satellite"])
     }
 
     /// Key rotation: a valid hmacProof against the CURRENT key re-mints the
@@ -114,6 +125,13 @@ extension FakeSatelliteRest {
     func pairStatus(_ request: FakeSatelliteHttp.Request) -> FakeSatelliteHttp.Response {
         store.with { state -> FakeSatelliteHttp.Response in
             state.pairStatusPolls += 1
+            if let forced = state.pairStatusForcedError {
+                var body: [String: Any] = ["ok": false, "error": forced.error]
+                if let retryAfter = forced.retryAfterSec {
+                    body["retryAfterSec"] = retryAfter
+                }
+                return FakeSatelliteHttp.json(forced.status, body)
+            }
             if state.pairStatusBlips > 0 {
                 state.pairStatusBlips -= 1
                 return FakeSatelliteHttp.Response(status: 500, headers: [], body: Data())
@@ -158,5 +176,26 @@ extension FakeSatelliteRest {
             }
             return FakeSatelliteHttp.json(200, ["ok": true])
         }
+    }
+}
+
+extension FakeSatellite {
+
+    /// Path B `clientPin` requests answer HTTP 403 `{"ok":false,"error":"pairingWindowClosed"}`.
+    var pairingWindowClosed: Bool {
+        get { store.with { $0.pairingWindowClosed } }
+        set { store.with { $0.pairingWindowClosed = newValue } }
+    }
+
+    /// Path B `clientPin` requests answer HTTP 429 `{"ok":false,"error":"rateLimited","retryAfterSec":...}`.
+    var rateLimitRetryAfterSec: Int? {
+        get { store.with { $0.rateLimitRetryAfterSec } }
+        set { store.with { $0.rateLimitRetryAfterSec = newValue } }
+    }
+
+    /// Optional forced HTTP error on `GET /api/pair/status`.
+    var pairStatusForcedError: (status: Int, error: String, retryAfterSec: Int?)? {
+        get { store.with { $0.pairStatusForcedError } }
+        set { store.with { $0.pairStatusForcedError = newValue } }
     }
 }

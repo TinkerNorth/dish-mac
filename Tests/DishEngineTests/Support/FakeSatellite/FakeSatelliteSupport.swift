@@ -209,6 +209,12 @@ final class FakeSatelliteStore {
         var pairStatusBlips = 0
         /// Every PIN pairing answers "pending" instead of pairing.
         var answerPinWithPending = false
+        /// Path B clientPin requests answer HTTP 403 `pairingWindowClosed`.
+        var pairingWindowClosed = false
+        /// Path B clientPin requests answer HTTP 429 `rateLimited` with this delay.
+        var rateLimitRetryAfterSec: Int?
+        /// Forced HTTP error on `GET /api/pair/status` (status, error, retryAfterSec).
+        var pairStatusForcedError: (status: Int, error: String, retryAfterSec: Int?)?
         // Session.
         var sessions: [UInt32: FakeSatelliteSession] = [:]
         var activeToken: UInt32?

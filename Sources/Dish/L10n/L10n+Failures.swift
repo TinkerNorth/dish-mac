@@ -31,6 +31,18 @@ extension L10n {
         catalog.text("No response from the satellite. The pairing request timed out.")
     }
 
+    var pairingWindowClosedFailure: String {
+        catalog.text("Open Pair a device on the PC first, or pair with its PIN.")
+    }
+
+    func pairingRateLimitedWaitFailure(_ seconds: Int) -> String {
+        catalog.format("Too many pairing requests. Wait %lld seconds and try again.", seconds)
+    }
+
+    var pairingRateLimitedFailure: String {
+        catalog.text("Too many pairing requests. Wait a moment and try again.")
+    }
+
     var repairNeeded: String {
         catalog.text("This satellite no longer recognizes this device. Re-pair needed.")
     }

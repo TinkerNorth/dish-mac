@@ -15,6 +15,8 @@ func failureText(_ failure: ConnectionFailure, words: L10n = .app) -> String {
     case .satelliteUpdateRequired: words.satelliteUpdateRequired
     case .approvalDeclined: words.approvalDeclined
     case .approvalTimedOut: words.approvalTimedOut
+    case .pairingWindowClosed: words.pairingWindowClosedFailure
+    case let .pairingRateLimited(retryAfterSec): pairingRateLimitedText(retryAfterSec, words: words)
     case .repairNeeded: words.repairNeeded
     case let .unreachable(detail): words.unreachable(detail)
     case .noSharedKey: words.noSharedKey
@@ -26,4 +28,8 @@ func failureText(_ failure: ConnectionFailure, words: L10n = .app) -> String {
     case .localNetworkDenied: words.localNetworkDenied
     case let .pairingRejected(detail): detail ?? words.pairingFailed
     }
+}
+
+private func pairingRateLimitedText(_ seconds: Int, words: L10n) -> String {
+    seconds > 0 ? words.pairingRateLimitedWaitFailure(seconds) : words.pairingRateLimitedFailure
 }
