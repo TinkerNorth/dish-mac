@@ -14,7 +14,9 @@ import SwiftUI
 /// - PC › fixed-title card commands (incl. Cancel `⌘.`) enabled when the focused PC offers them
 struct ShellCommands: Commands {
 
-    let model: AppModel
+    let playSession: PlaySessionStore
+    let connections: ConnectionsStore
+    let settings: SettingsStore
     let navigation: NavigationStore
     let notifications: DishNotificationCenter
     let editMenu: EditMenuState
@@ -45,7 +47,7 @@ struct ShellCommands: Commands {
                 if let openCustom {
                     openCustom()
                 } else {
-                    model.openCustomConnection()
+                    connections.openCustomConnection()
                 }
             }
             .disabled(isMainNavBlocked)
@@ -88,16 +90,16 @@ struct ShellCommands: Commands {
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(isMainNavBlocked || navigation.state.path.isEmpty)
             Divider()
-            Button(words.scanAgainMenu) { _ = model.scanIfPermitted() }
+            Button(words.scanAgainMenu) { _ = connections.scanIfPermitted() }
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(!model.canTriggerBackgroundScan)
+                .disabled(!connections.canTriggerBackgroundScan)
             Divider()
-            Button(words.makeTextBiggerMenu) { model.makeTextBigger() }
+            Button(words.makeTextBiggerMenu) { settings.makeTextBigger() }
                 .keyboardShortcut("+", modifiers: .command)
-                .disabled(model.preferenceFacts.textSize == .large)
-            Button(words.makeTextSmallerMenu) { model.makeTextSmaller() }
+                .disabled(settings.preferences.textSize == .large)
+            Button(words.makeTextSmallerMenu) { settings.makeTextSmaller() }
                 .keyboardShortcut("-", modifiers: .command)
-                .disabled(model.preferenceFacts.textSize == .default)
+                .disabled(settings.preferences.textSize == .default)
             Divider()
         }
         CommandMenu(words.playMenu) {
@@ -110,7 +112,7 @@ struct ShellCommands: Commands {
             Button(playMuteMenuTitle, action: runPlayMuteToggle)
                 .disabled(!playMenu.canToggleMute)
             Divider()
-            Button(playTelemetryMenuTitle) { model.togglePlayTelemetryHud() }
+            Button(playTelemetryMenuTitle) { playSession.toggleTelemetryHud() }
                 .disabled(!playMenu.canToggleTelemetry)
             Button(words.showControlsMenu) { playWindow?.toggleOverlay() }
                 .keyboardShortcut("o", modifiers: [.option, .command])
@@ -119,7 +121,7 @@ struct ShellCommands: Commands {
                 .disabled(!playMenu.canLeaveStream)
             Button(words.audioStreamMenu) { playWindow?.summonAndOpenPopover(.audioStream) }
                 .disabled(!playMenu.canLeaveStream)
-            Button(words.toggleInputModeMenu) { model.togglePlaySessionMode() }
+            Button(words.toggleInputModeMenu) { playSession.toggleSessionMode() }
                 .disabled(!playMenu.canLeaveStream)
             Button(playFullScreenMenuTitle) { playWindow?.toggleFullScreen() }
                 .keyboardShortcut("f", modifiers: [.control, .command])
@@ -200,7 +202,7 @@ struct ShellCommands: Commands {
     }
 
     private var isPlayWindowOpen: Bool {
-        model.playWindowFacts.isOpen && model.playWindowFacts.connectionId != nil
+        playSession.window.isOpen && playSession.window.connectionId != nil
     }
 
     private var isPlayWindowActive: Bool {
@@ -213,7 +215,7 @@ struct ShellCommands: Commands {
 
     private var playMenu: PlayMenuState {
         playMenuState(
-            facts: model.playWindowFacts,
+            facts: playSession.window,
             isPlayWindowActive: isPlayWindowActive,
             focusedCard: focusedCard
         )
@@ -224,7 +226,7 @@ struct ShellCommands: Commands {
     }
 
     private var playTelemetryMenuTitle: String {
-        model.playTelemetryHudEnabled ? words.hideTelemetryMenu : words.showTelemetryMenu
+        playSession.telemetryHudEnabled ? words.hideTelemetryMenu : words.showTelemetryMenu
     }
 
     private var playMuteMenuTitle: String {
@@ -232,31 +234,31 @@ struct ShellCommands: Commands {
     }
 
     private func runPlaySoundHere() {
-        if playMenu.soundHereTargetsPlayWindow, let cid = model.playWindowFacts.connectionId {
-            model.setScreenSoundWithScreen(connectionId: cid)
+        if playMenu.soundHereTargetsPlayWindow, let cid = playSession.window.connectionId {
+            playSession.setSoundWithScreen(connectionId: cid)
         } else {
             run(.soundHere)
         }
     }
 
     private func runPlaySoundWithScreen() {
-        if playMenu.soundWithScreenTargetsPlayWindow, let cid = model.playWindowFacts.connectionId {
-            model.setScreenSoundWithScreen(connectionId: cid)
+        if playMenu.soundWithScreenTargetsPlayWindow, let cid = playSession.window.connectionId {
+            playSession.setSoundWithScreen(connectionId: cid)
         } else {
             run(.soundWithScreen)
         }
     }
 
     private func runPlayMuteToggle() {
-        guard let cid = model.playWindowFacts.connectionId else { return }
-        if model.playWindowFacts.isMoonlight {
-            model.setScreenSoundMutedForMoonlight(!playMenu.isMuted, connectionId: cid)
+        guard let cid = playSession.window.connectionId else { return }
+        if playSession.window.isMoonlight {
+            playSession.setSoundMutedForMoonlight(!playMenu.isMuted, connectionId: cid)
             return
         }
         if playMenu.isMuted {
-            model.setScreenSoundWithScreen(connectionId: cid)
+            playSession.setSoundWithScreen(connectionId: cid)
         } else {
-            model.setScreenSoundOff(connectionId: cid)
+            playSession.setSoundOff(connectionId: cid)
         }
     }
 
@@ -277,30 +279,31 @@ struct ShellCommands: Commands {
     }
 
     private var isMainNavBlocked: Bool {
-        isPlayWindowActive
+        let pairing = connections.pairing
+        return isPlayWindowActive
             || navigation.state.showingWelcome
-            || model.customConnectionSheet.isPresented
-            || (model.openPairing != nil && model.pairingOverlayVisible)
-            || (model.moonlightPin != nil && model.moonlightPinOverlayVisible)
-            || model.activeMultiStreamJoinPrompt != nil
+            || pairing.customConnectionSheet.isPresented
+            || (pairing.openPairing != nil && pairing.pairingOverlayVisible)
+            || (pairing.moonlightPin != nil && pairing.moonlightPinOverlayVisible)
+            || playSession.overlay.activeJoinPrompt != nil
             || NSApp?.modalWindow != nil
     }
 
     private func runBackCommand() {
-        if case .setup = navigation.state.path.last, model.trySetupStepBack() {
+        if case .setup = navigation.state.path.last, connections.trySetupStepBack() {
             return
         }
         navigation.send(.pop)
     }
 
     private func runPlayLeaveStream() {
-        guard let cid = model.playWindowFacts.connectionId else { return }
-        model.leavePlayStream(connectionId: cid, keepSoundAlone: false)
+        guard let cid = playSession.window.connectionId else { return }
+        playSession.leaveStream(connectionId: cid, keepSoundAlone: false)
     }
 
     private func runPlayStop() {
-        if playMenu.stopTargetsPlayWindow, let cid = model.playWindowFacts.connectionId {
-            model.stopScreen(connectionId: cid, alsoStopSoundHere: false)
+        if playMenu.stopTargetsPlayWindow, let cid = playSession.window.connectionId {
+            playSession.stopScreen(connectionId: cid, alsoStopSoundHere: false)
         } else {
             run(.stopScreen)
         }

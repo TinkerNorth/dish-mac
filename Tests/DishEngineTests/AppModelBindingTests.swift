@@ -19,7 +19,7 @@ final class AppModelBindingTests: XCTestCase {
     private var suite: String!
     private var store: ConnectionStore!
     private var moonlight: MoonlightConnectionManager!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     private let den = DiscoveredServer(name: "Den", ip: "192.0.2.10", machineId: "den")
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
@@ -37,7 +37,7 @@ final class AppModelBindingTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        model = AppModel(store: store, defaults: defaults, moonlight: moonlight)
+        model = AppContainer(store: store, defaults: defaults, moonlight: moonlight)
         model.input.slots = [pad]
     }
 
@@ -491,7 +491,7 @@ extension AppModelBindingTests {
     }
 
     func testTheGlobalSwitchesReachTheShellFacts() async {
-        model.settings.motionEnabled = false
+        model.runtime.prefs.settings.motionEnabled = false
         let drawn = await waitUntil { self.model.shellFacts.forwarding.motion == false }
         XCTAssertTrue(drawn, "the pages fold the global switches from the facts")
     }

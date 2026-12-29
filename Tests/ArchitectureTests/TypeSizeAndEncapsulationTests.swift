@@ -30,7 +30,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
 
     /// Wave-0 shrinking ratchets — burn strictly down to `[]` by Wave 5.
     private static let locRatchet: Set = [
-        "AppModel",
         "GameControllerInput",
         "InputPaths",
         "MoonlightConnectionManager",
@@ -41,7 +40,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
     ]
 
     private static let fileSpanRatchet: Set = [
-        "AppModel",
         "ConnectionHub",
         "ConnectionStore",
         "GameControllerInput",
@@ -54,7 +52,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
     ]
 
     private static let storedPropRatchet: Set = [
-        "AppModel",
         "HidPadLane",
         "InputPaths",
         "MoonlightConnectionManager",
@@ -69,7 +66,6 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
     ]
 
     private static let crossExtMutableRatchet: Set = [
-        "AppModel",
         "EnetClient",
         "GameControllerInput",
         "InputPaths",

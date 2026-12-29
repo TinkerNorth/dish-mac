@@ -13,13 +13,13 @@ final class AppModelBenchTests: XCTestCase {
 
     private var defaults: UserDefaults!
     private var defaultsName: String!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
-        model = AppModel(
+        model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
             hidCensus: FakeHidCensus(),

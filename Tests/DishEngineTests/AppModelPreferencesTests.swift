@@ -17,7 +17,7 @@ final class AppModelPreferencesTests: XCTestCase {
     private var defaultsName: String!
     private var directory: URL!
     private var crashLog: CrashLog!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -26,7 +26,7 @@ final class AppModelPreferencesTests: XCTestCase {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         crashLog = CrashLog(url: directory.appendingPathComponent("crash.log"))
-        model = AppModel(
+        model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
             appVersion: "1.2.3",
@@ -89,9 +89,10 @@ final class AppModelPreferencesTests: XCTestCase {
         model.setTouchpadForwarded(false)
         model.setMotionForwarded(false)
         model.setLightbarMode(.off)
-        XCTAssertEqual(model.settings.flags, ForwardingFlags(motion: false, touchpad: false, rumble: false, lightbar: false))
+        XCTAssertEqual(model.runtime.prefs.settings.flags, ForwardingFlags(motion: false, touchpad: false, rumble: false, lightbar: false))
         let drawn = await waitUntil {
-            self.model.shellFacts.preferences.lightbar == .off && self.model.shellFacts.forwarding == self.model.settings.flags
+            self.model.shellFacts.preferences.lightbar == .off
+                && self.model.shellFacts.forwarding == self.model.runtime.prefs.settings.flags
         }
         XCTAssertTrue(drawn, "Settings reads the switches back from the facts")
     }
@@ -129,7 +130,7 @@ final class AppModelPreferencesTests: XCTestCase {
         XCTAssertEqual(model.shellFacts.inspection.slotId, "pad")
         model.pageDisappeared(.inspector(slotId: "pad"))
         XCTAssertEqual(model.shellFacts.inspection, .disarmed)
-        model.diagnostics.refresh()
-        XCTAssertEqual(model.shellFacts.diagnostics, model.diagnostics.state)
+        model.runtime.diagnostics.refresh()
+        XCTAssertEqual(model.shellFacts.diagnostics, model.runtime.diagnostics.state)
     }
 }

@@ -85,6 +85,42 @@ final class ScreenSessionWriteHandler {
         await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
     }
 
+    func setSoundWithScreen(connectionId id: String) async {
+        guard let driver else { return }
+        driver.audioRoute.pausedSoundConnectionId = nil
+        driver.audioRoute.userLocalSoundMuted = false
+        driver.mediaHost.setLocalAudioMuted(false)
+        let delta = ScreenDecisions.writeDelta(
+            for: .soundWithScreen, currentState: driver.sink?.snapshots[id]?.state, viewer: nil, keepStreamId: nil
+        )
+        await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
+    }
+
+    func showHere(connectionId id: String) async {
+        guard let driver else { return }
+        driver.clearLocalEnding(for: id)
+        await driver.mediaOrchestrator.stopActivePlaySessionIfNeeded(exceptConnectionId: id)
+        let current = driver.sink?.snapshots[id]?.state
+        let resolved = driver.reconfigurator.resolvedStreamSettings(
+            connectionId: id,
+            appId: current?.app?.id ?? "desktop",
+            global: driver.hostBridge.globalStreamSettings()
+        )
+        driver.reconfigurator.resetLiveState(for: resolved)
+        driver.mediaHost.frameMailbox.pacingMode = resolved.pacingMode
+        let metrics = driver.hostBridge.displayMetrics()
+        driver.reconfigurator.applyResolvedSessionModeOverride(resolved.sessionMode, for: id)
+        let delta = ScreenDecisions.writeDelta(
+            for: .showHere,
+            currentState: current,
+            viewer: driver.mediaHost.viewerDescriptor(metrics: metrics),
+            keepStreamId: driver.activeStreamId(for: id),
+            quickSettings: resolved.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height),
+            sessionMode: resolved.sessionMode.rawValue
+        )
+        await sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: true)
+    }
+
     func playApp(connectionId id: String, appId: String) async {
         guard let driver else { return }
         driver.clearLocalEnding(for: id)

@@ -11,14 +11,21 @@ import SwiftUI
 /// it on the way out, the mic meter with it.
 struct InspectorPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(NavigationStore.self) var navigation
     let slotId: String
 
     private let words = L10n.app
 
     private var state: InspectorPageState {
-        inspectorPageState(slotId: slotId, slots: model.slots, facts: model.inspectorPageFacts, micPermitted: model.micPermitted)
+        inspectorPageState(
+            slotId: slotId,
+            slots: controllers.slots,
+            facts: diagnosticsStore.inspectorPageFacts,
+            micPermitted: controllers.micPermitted
+        )
     }
 
     var body: some View {
@@ -37,8 +44,8 @@ struct InspectorPage: View {
             }
             .dishReadingColumn()
         }
-        .onAppear { model.pageAppeared(.inspector(slotId: slotId)) }
-        .onDisappear { model.pageDisappeared(.inspector(slotId: slotId)) }
+        .onAppear { settingsStore.pageAppeared(.inspector(slotId: slotId)) }
+        .onDisappear { settingsStore.pageDisappeared(.inspector(slotId: slotId)) }
     }
 
     private var header: some View {
@@ -52,15 +59,15 @@ struct InspectorPage: View {
     }
 
     private func checkInput() {
-        model.startInputCheck(slotId: slotId)
+        controllers.startInputCheck(slotId: slotId)
     }
 
     private func pickPath(_ source: InputSource) {
-        model.pickInputPath(slotId: slotId, source)
+        controllers.pickInputPath(slotId: slotId, source)
     }
 
     private func helpSupport() {
-        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: model.slots, paths: model.inputPathFacts)))
+        navigation.send(.push(helpSupportPage(forSlot: slotId, slots: controllers.slots, paths: controllers.detail.inputPaths)))
     }
 
     // MARK: - Live input
@@ -133,10 +140,10 @@ struct InspectorPage: View {
             InspectorCard {
                 note(words.stickTestsReadRaw)
                 HStack(spacing: 8) {
-                    Button(words.driftTestButton) { model.startStickTest(.drift) }
+                    Button(words.driftTestButton) { diagnosticsStore.startStickTest(.drift) }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                    Button(words.rangeTestButton) { model.startStickTest(.range) }
+                    Button(words.rangeTestButton) { diagnosticsStore.startStickTest(.range) }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
@@ -172,7 +179,7 @@ struct InspectorPage: View {
             rowLabel(row.label)
             FlowLayout(spacing: DishSpace.s4) {
                 ForEach(row.tests) { button in
-                    Button(button.title) { model.runFeedbackTest(button.test, slotId: slotId) }
+                    Button(button.title) { diagnosticsStore.runFeedbackTest(button.test, slotId: slotId) }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
@@ -205,11 +212,11 @@ struct InspectorPage: View {
     }
 
     private func playTestTone() {
-        model.playTestTone(slotId: slotId)
+        diagnosticsStore.playTestTone(slotId: slotId)
     }
 
     private func playHapticsTone() {
-        model.playHapticsTone(slotId: slotId)
+        diagnosticsStore.playHapticsTone(slotId: slotId)
     }
 
     private func toneRow(_ row: ToneRowState, play: @escaping () -> Void) -> some View {
@@ -251,11 +258,11 @@ struct InspectorPage: View {
     private func micButton(_ button: MicTestButton) -> some View {
         switch button {
         case .stop:
-            Button(words.stopWord) { model.stopMicMeter(slotId: slotId) }
+            Button(words.stopWord) { diagnosticsStore.stopMicMeter(slotId: slotId) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
         case let .start(enabled):
-            Button(words.testMicrophone) { model.startMicMeter(slotId: slotId) }
+            Button(words.testMicrophone) { diagnosticsStore.startMicMeter(slotId: slotId) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .disabled(!enabled)

@@ -95,6 +95,46 @@ public final class TimerTicker: MainActorTicker {
 }
 
 @MainActor
+public extension MainActorTicker {
+    /// Suspends the current `@MainActor` task until `seconds` elapse on this ticker
+    /// or the task is cancelled (deterministic under `ManualTicker`, zero `Task.sleep`).
+    func sleep(seconds: TimeInterval) async {
+        guard !Task.isCancelled else { return }
+        let box = TickerSleepBox()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                if Task.isCancelled {
+                    continuation.resume()
+                    return
+                }
+                box.continuation = continuation
+                box.handle = scheduleOnce(after: seconds) {
+                    box.resume()
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in
+                box.resume()
+            }
+        }
+    }
+}
+
+@MainActor
+private final class TickerSleepBox {
+    var continuation: CheckedContinuation<Void, Never>?
+    var handle: (any TickerHandle)?
+
+    func resume() {
+        handle?.cancel()
+        handle = nil
+        let pending = continuation
+        continuation = nil
+        pending?.resume()
+    }
+}
+
+@MainActor
 private final class TimerTickerHandle: TickerHandle {
     var timer: Timer?
     var isCancelled = false

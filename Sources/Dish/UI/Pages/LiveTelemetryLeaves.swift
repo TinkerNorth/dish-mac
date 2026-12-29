@@ -6,23 +6,21 @@ import DishEngine
 import SwiftUI
 
 /// Isolated 4 Hz / 1 Hz live telemetry leaf views (D-82): reading
-/// `model.telemetryFacts` strictly inside these leaf bodies prevents
-/// parent `HomePage` and `ControllersPage` card grids from re-evaluating
-/// or recalculating layout while scrolling.
+/// `diagnosticsStore.telemetryFacts`, `connections.hostTelemetry`, and `playSession.telemetry`
+/// strictly inside these leaf bodies prevents parent card grids from invalidating.
 struct LiveTelemetryFooter: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     private let words = L10n.app
 
     var body: some View {
-        let footer = telemetryFooter(model.telemetryFacts, words: words)
+        let footer = telemetryFooter(diagnosticsStore.telemetryFacts, words: words)
         TelemetryFooter(rates: footer.rates, total: footer.total)
     }
 }
 
-/// Isolated 4 Hz / 1 Hz rates leaf for `HomeBindingCard`: renders live mono tabular
-/// `500 Hz · 250 Hz · 4 ms` or muted `Paused` without re-evaluating the Home grid.
 struct BindingRatesLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
+    @Environment(ConnectionsStore.self) var connections
 
     let context: BindingCardLiveRatesContext
 
@@ -31,18 +29,16 @@ struct BindingRatesLeaf: View {
     var body: some View {
         let rate = bindingCardLiveRates(
             context: context,
-            telemetry: model.telemetryFacts,
-            hostTelemetry: model.hostTelemetry,
+            telemetry: diagnosticsStore.telemetryFacts,
+            hostTelemetry: connections.hostTelemetry,
             words: words
         )
         HomeBindingRatesValue(reading: rate)
     }
 }
 
-/// Isolated 1 Hz compact telemetry card for `PcDetailPage`: reads `model.hostTelemetry`
-/// inside this leaf so 1 Hz RTT / counter ticks never re-evaluate `PcDetailPage`.
 struct PcDetailTelemetryLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
 
     let connectionId: String
     let isMoonlight: Bool
@@ -53,7 +49,7 @@ struct PcDetailTelemetryLeaf: View {
         let rows = pcDetailLiveTelemetryRows(
             connectionId: connectionId,
             isMoonlight: isMoonlight,
-            telemetry: model.hostTelemetry,
+            telemetry: connections.hostTelemetry,
             words: words
         )
         if !rows.isEmpty {
@@ -81,20 +77,20 @@ struct PcDetailTelemetryLeaf: View {
 }
 
 struct ControllerCardLinkLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
 
     let slotId: String
     let family: PadFamily
 
     var body: some View {
-        Text(controllerCardLinkText(slotId: slotId, family: family, telemetry: model.telemetryFacts))
+        Text(controllerCardLinkText(slotId: slotId, family: family, telemetry: diagnosticsStore.telemetryFacts))
             .dishFont(.mono)
             .foregroundColor(DishTheme.muted)
     }
 }
 
 struct ControllerCardMotionLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
 
     let slotId: String
     let hasMotion: Bool
@@ -102,7 +98,12 @@ struct ControllerCardMotionLeaf: View {
     private let words = L10n.app
 
     var body: some View {
-        let motion = controllerCardMotionText(slotId: slotId, hasMotion: hasMotion, telemetry: model.telemetryFacts, words: words)
+        let motion = controllerCardMotionText(
+            slotId: slotId,
+            hasMotion: hasMotion,
+            telemetry: diagnosticsStore.telemetryFacts,
+            words: words
+        )
         if let motion {
             Text(motion)
                 .dishFont(.mono, tabular: true)
@@ -112,12 +113,12 @@ struct ControllerCardMotionLeaf: View {
 }
 
 struct ControllerCardReportingBorderLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
 
     let slotId: String
 
     var body: some View {
-        let stroke = controllerCardStrokeColor(slotId: slotId, telemetry: model.telemetryFacts)
+        let stroke = controllerCardStrokeColor(slotId: slotId, telemetry: diagnosticsStore.telemetryFacts)
         RoundedRectangle(cornerRadius: DishSize.cardRadius)
             .stroke(stroke, lineWidth: DishSize.hairline)
             .animation(.easeOut(duration: 0.2), value: stroke)
@@ -125,10 +126,8 @@ struct ControllerCardReportingBorderLeaf: View {
     }
 }
 
-/// Isolated 1 Hz PC-card session/latency/retry leaf: reads `model.hostTelemetry`
-/// so RTT jitter never re-evaluates `HomePage`, `ConnectionsPage`, or card grids.
 struct PcCardSessionValueLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
 
     let connectionId: String
     let context: PcCardLiveSessionContext
@@ -139,7 +138,7 @@ struct PcCardSessionValueLeaf: View {
         let value = pcCardLiveSessionValue(
             connectionId: connectionId,
             context: context,
-            telemetry: model.hostTelemetry,
+            telemetry: connections.hostTelemetry,
             words: words
         )
         Text(value)
@@ -150,10 +149,8 @@ struct PcCardSessionValueLeaf: View {
     }
 }
 
-/// Isolated 1 Hz streaming-pill leaf: injects per-host latency into `StreamingPill`
-/// so `ShellView` never re-evaluates on RTT ticks.
 struct LiveStreamingPillLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
 
     let baseState: StreamingPillState
     let actions: ShellHeader.Actions
@@ -162,14 +159,13 @@ struct LiveStreamingPillLeaf: View {
     private let words = L10n.app
 
     var body: some View {
-        let enriched = streamingPillWithTelemetry(baseState, telemetry: model.hostTelemetry, words: words)
+        let enriched = streamingPillWithTelemetry(baseState, telemetry: connections.hostTelemetry, words: words)
         StreamingPill(state: enriched, actions: actions, mic: mic)
     }
 }
 
-/// Isolated 1 Hz latency/retry suffix for `PcDetailPage`'s overview header.
 struct PcDetailLatencyLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
 
     let connectionId: String
     let live: LinkState
@@ -177,7 +173,7 @@ struct PcDetailLatencyLeaf: View {
     private let words = L10n.app
 
     var body: some View {
-        let suffix = pcDetailLiveStatusSuffix(connectionId: connectionId, live: live, telemetry: model.hostTelemetry, words: words)
+        let suffix = pcDetailLiveStatusSuffix(connectionId: connectionId, live: live, telemetry: connections.hostTelemetry, words: words)
         if let suffix {
             Text(suffix)
                 .dishFont(.monoDetail, tabular: true)
@@ -186,16 +182,15 @@ struct PcDetailLatencyLeaf: View {
     }
 }
 
-/// Isolated 1 Hz picture telemetry row for `PcDetailPage` (`Screen and sound › Picture`).
 struct PcDetailPictureLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(PlaySessionStore.self) var playSession
 
     let label: String
 
     private let words = L10n.app
 
     var body: some View {
-        let figures = screenPictureFiguresText(model.playTelemetryHud, words: words)
+        let figures = screenPictureFiguresText(playSession.telemetry, words: words)
         if let figures {
             HStack {
                 Text(label)
@@ -210,9 +205,8 @@ struct PcDetailPictureLeaf: View {
     }
 }
 
-/// Isolated 1 Hz latency label inside `DestinationRow` (`ControllerPage` / `SetupPage`).
 struct DestinationLatencyLeaf: View {
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
 
     let connectionId: String
     let showsLatency: Bool
@@ -223,7 +217,7 @@ struct DestinationLatencyLeaf: View {
         let latency = destinationLiveLatency(
             connectionId: connectionId,
             showsLatency: showsLatency,
-            telemetry: model.hostTelemetry,
+            telemetry: connections.hostTelemetry,
             words: words
         )
         if let latency {

@@ -11,11 +11,11 @@ import SwiftUI
 /// 8. Setup and help · 9. Diagnostics and support · 10. About and Support Dish (Support Dish last).
 struct SettingsPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(NavigationStore.self) var navigation
 
     private var state: SettingsPageState {
-        settingsPageState(facts: model.settingsPageFacts)
+        settingsPageState(facts: settingsStore.pageFacts)
     }
 
     var body: some View {
@@ -43,8 +43,8 @@ struct SettingsPage: View {
             .padding(.top, DishSpace.page)
             .padding(.bottom, DishSize.floatingClearance)
         }
-        .onAppear { model.pageAppeared(.settings) }
-        .onDisappear { model.pageDisappeared(.settings) }
+        .onAppear { settingsStore.pageAppeared(.settings) }
+        .onDisappear { settingsStore.pageDisappeared(.settings) }
     }
 
     /// Sections 1–5 on the left, 6–10 on the right at wide widths.

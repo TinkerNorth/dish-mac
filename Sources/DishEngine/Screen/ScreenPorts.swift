@@ -49,6 +49,11 @@ package protocol ScreenHostBridge: AnyObject {
     func setMoonlightLocalMute(hostId: String, muted: Bool)
     func reconfigureMoonlightStream(hostId: String, settings: StreamQuickSettings) async -> Bool
     func moonlightTelemetry(hostId: String) -> (ScreenMediaTelemetry, ScreenTelemetrySnapshot)?
+    func didUpdateScreenState(_ coordinator: ScreenCoordinator)
+}
+
+package extension ScreenHostBridge {
+    func didUpdateScreenState(_: ScreenCoordinator) {}
 }
 
 /// Default mutable closure-backed bridge adapter used by tests and incremental migration.
@@ -63,6 +68,7 @@ package final class ClosureScreenHostBridge: ScreenHostBridge {
     package var onMoonlightLocalMuteChanged: ((String, Bool) -> Void)?
     package var onMoonlightReconfigureRequested: ((String, StreamQuickSettings) async -> Bool)?
     package var moonlightTelemetryProvider: ((String) -> (ScreenMediaTelemetry, ScreenTelemetrySnapshot)?)?
+    package var onScreenStateUpdated: (@MainActor (ScreenCoordinator) -> Void)?
 
     package init(
         nowPlayingTitleProvider: @escaping () -> String = { "PC sound" },
@@ -110,6 +116,10 @@ package final class ClosureScreenHostBridge: ScreenHostBridge {
 
     package func moonlightTelemetry(hostId: String) -> (ScreenMediaTelemetry, ScreenTelemetrySnapshot)? {
         moonlightTelemetryProvider?(hostId)
+    }
+
+    package func didUpdateScreenState(_ coordinator: ScreenCoordinator) {
+        onScreenStateUpdated?(coordinator)
     }
 }
 

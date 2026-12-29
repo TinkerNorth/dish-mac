@@ -10,14 +10,15 @@ import SwiftUI
 /// Mac unless the user pastes it.
 struct HelpSupportPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(\.pasteboard) private var pasteboard
     @Environment(\.openURL) private var openURL
     @State private var copied = false
     let deviceKey: String
 
     private var state: HelpSupportPageState {
-        helpSupportPageState(deviceKey: deviceKey, capture: model.supportCaptureFacts)
+        helpSupportPageState(deviceKey: deviceKey, capture: diagnosticsStore.supportCaptureFacts)
     }
 
     var body: some View {
@@ -32,8 +33,8 @@ struct HelpSupportPage: View {
             }
             .dishReadingColumn()
         }
-        .onAppear { model.pageAppeared(.helpSupport(deviceKey: deviceKey)) }
-        .onDisappear { model.pageDisappeared(.helpSupport(deviceKey: deviceKey)) }
+        .onAppear { settingsStore.pageAppeared(.helpSupport(deviceKey: deviceKey)) }
+        .onDisappear { settingsStore.pageDisappeared(.helpSupport(deviceKey: deviceKey)) }
     }
 
     @ViewBuilder
@@ -69,14 +70,14 @@ struct HelpSupportPage: View {
                 .dishFont(.mono)
                 .foregroundColor(DishTheme.muted)
             HStack(spacing: DishSpace.s4) {
-                Button(action: model.nextSupportStep) {
+                Button(action: diagnosticsStore.nextSupportStep) {
                     Text(step.next)
                         .foregroundColor(DishTheme.onPrimary)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(DishTheme.primary)
                 .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                Button(step.skip, action: model.skipSupportStep)
+                Button(step.skip, action: diagnosticsStore.skipSupportStep)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }

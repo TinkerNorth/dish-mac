@@ -24,7 +24,7 @@ final class AppModelLifecycleTests: XCTestCase {
     private var moonlight: MoonlightConnectionManager!
     private var clamshell: FakeClamshell!
     private var lan: CountingLan!
-    private var model: AppModel!
+    private var model: AppContainer!
     private var bag = Set<AnyCancellable>()
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
     private let pad = GameControllerInput.Slot(id: "pad", name: "Xbox", capabilities: .none, battery: nil, family: .xbox)
@@ -40,7 +40,7 @@ final class AppModelLifecycleTests: XCTestCase {
         clamshell = FakeClamshell()
         lan = CountingLan()
         makeMoonlight()
-        model = AppModel(
+        model = AppContainer(
             store: store,
             lifecycle: LifecycleSignals(
                 willSleep: willSleep.eraseToAnyPublisher(),

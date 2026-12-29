@@ -10,7 +10,7 @@ import SwiftUI
 /// the way to Satellite when nothing answered.
 struct SetupDestinationStepView: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
     @Environment(\.openURL) private var openURL
     let step: SetupDestinationStep
 
@@ -18,21 +18,21 @@ struct SetupDestinationStepView: View {
         VStack(alignment: .leading, spacing: DishSpace.s6) {
             SetupHeadingView(heading: step.heading)
             if let priming = step.priming {
-                PrimingCard(state: priming, prime: model.primeLocalNetwork) {
-                    model.openCustomConnection()
+                PrimingCard(state: priming, prime: connections.primeLocalNetwork) {
+                    connections.openCustomConnection()
                 }
             }
             ScanHeader(
                 title: step.foundTitle,
                 scanTitle: step.scan.title,
                 scanEnabled: step.scan.enabled,
-                scan: model.startScan,
+                scan: connections.scanAll,
                 extra: ScanHeader.Extra(title: step.customConnectionTitle) {
-                    model.openCustomConnection()
+                    connections.openCustomConnection()
                 }
             )
             ForEach(step.satellites) { row in
-                DestinationRow(state: row, pick: model.pickSetupDestination)
+                DestinationRow(state: row, pick: connections.pickSetupDestination)
             }
             ForEach(step.found) { row in
                 FoundRow(state: row)
@@ -40,7 +40,7 @@ struct SetupDestinationStepView: View {
             if step.showsMoonlightSection {
                 SectionHeader(title: step.moonlightTitle)
                 ForEach(step.moonlight) { row in
-                    DestinationRow(state: row, pick: model.pickSetupDestination)
+                    DestinationRow(state: row, pick: connections.pickSetupDestination)
                 }
                 ForEach(step.moonlightFound) { row in
                     MoonlightHostRow(state: row)
@@ -48,17 +48,17 @@ struct SetupDestinationStepView: View {
                 if let pin = step.moonlightPin {
                     MoonlightPinCard(
                         state: pin.card,
-                        cancel: { model.cancelMoonlightPairing(pin.hostId) },
-                        newCode: { model.newMoonlightCode(pin.hostId) }
+                        cancel: { connections.cancelMoonlightPairing(pin.hostId) },
+                        newCode: { connections.newMoonlightCode(pin.hostId) }
                     )
                 }
             }
             if let looking = step.looking {
-                LookingCard(state: looking, custom: { model.openCustomConnection() }, scan: model.startScan)
+                LookingCard(state: looking, custom: { connections.openCustomConnection() }, scan: connections.scanAll)
             }
             if let empty = step.empty {
-                NothingFoundCard(state: empty, secondary: model.startScan) {
-                    model.openCustomConnection()
+                NothingFoundCard(state: empty, secondary: connections.scanAll) {
+                    connections.openCustomConnection()
                 }
             }
             HStack(spacing: DishSpace.s4) {

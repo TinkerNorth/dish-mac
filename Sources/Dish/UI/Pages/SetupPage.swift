@@ -13,17 +13,19 @@ import SwiftUI
 /// stops the walk in the page.
 struct SetupPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(NavigationStore.self) var navigation
     let seedSlotId: String?
 
     private var state: SetupPageState {
         setupPageState(SetupInputs(
-            slots: model.slots,
-            connections: model.connections,
-            facts: model.setupPageFacts,
-            openPairing: model.openPairing,
-            moonlightPin: model.moonlightPin
+            slots: controllers.slots,
+            connections: connections.connections,
+            facts: connections.setupPageFacts,
+            openPairing: connections.pairing.openPairing,
+            moonlightPin: connections.pairing.moonlightPin
         ))
     }
 
@@ -40,8 +42,8 @@ struct SetupPage: View {
             .sensoryFeedback(trigger: state.applyFeedback) { _, outcome in
                 sensoryFeedbackForApply(outcome)
             }
-            .onAppear { model.pageAppeared(.setup(seedSlotId: seedSlotId)) }
-            .onDisappear { model.pageDisappeared(.setup(seedSlotId: seedSlotId)) }
+            .onAppear { settingsStore.pageAppeared(.setup(seedSlotId: seedSlotId)) }
+            .onDisappear { settingsStore.pageDisappeared(.setup(seedSlotId: seedSlotId)) }
     }
 
     @ViewBuilder
@@ -69,7 +71,7 @@ struct SetupPage: View {
             }
             .overlay {
                 if let overlay = walk.overlay {
-                    ApplyOverlay(state: overlay, cancel: model.cancelApply, close: closeOverlay)
+                    ApplyOverlay(state: overlay, cancel: controllers.cancelApply, close: closeOverlay)
                 }
             }
         } else {
@@ -81,7 +83,7 @@ struct SetupPage: View {
     @ViewBuilder
     private func stepArea(_ walk: SetupWalkState) -> some View {
         if let blocker = walk.blocker {
-            BlockerCard(state: blocker, startOver: model.startSetupOver, exit: exit)
+            BlockerCard(state: blocker, startOver: connections.startSetupOver, exit: exit)
         } else {
             SetupStepView(content: walk.content) {
                 navigation.send(.select(.connections))
@@ -90,7 +92,7 @@ struct SetupPage: View {
     }
 
     private var footerActions: SetupFooter.Actions {
-        SetupFooter.Actions(back: model.setupBack, cancel: cancel, primary: model.setupNext)
+        SetupFooter.Actions(back: connections.setupBack, cancel: cancel, primary: connections.setupNext)
     }
 
     /// The guard's question is up while a move it holds waits for an answer.
@@ -129,7 +131,7 @@ struct SetupPage: View {
     /// Done ends the walk on Home; a failure stays, the answers intact.
     private func closeOverlay() {
         let landed = state.landed
-        model.dismissApply()
+        controllers.dismissApply()
         if landed {
             navigation.send(.setupEnded(.applied))
         }

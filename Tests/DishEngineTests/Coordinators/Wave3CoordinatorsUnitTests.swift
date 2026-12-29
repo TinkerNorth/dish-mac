@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+
+import DishKernel
+import DishKernelProbes
+import Foundation
+import XCTest
+@testable import DishCore
+@testable import DishEngine
+
+/// Direct `< 2 ms` unit tests for Wave-3 Layer-3 non-`@Observable` coordinators
+/// using injected `ClockPort`, `MainActorTicker`, `HardwareCapabilitiesProviding`,
+/// `AudioOutputInfoProviding`, `WakePacketSending`, and `FakeScreenRestGateway`.
+@MainActor
+final class Wave3CoordinatorsUnitTests: XCTestCase {
+
+    private var suite: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        suite = "dish.test.wave3.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
+        try await super.tearDown()
+    }
+
+    // MARK: - StreamSettingsCoordinator (3-tier cascade + injected hardware probes)
+
+    func testStreamSettingsCascadeAndHardwarePorts() {
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let screen = ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway())
+        let moonlight = MoonlightConnectionManager(
+            store: MoonlightHostStore(defaults: defaults),
+            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            identity: nil,
+            discover: { [] }
+        )
+        let globalPrefs = GlobalStreamSettingsStore(defaults: defaults)
+        let connectionsStore = ConnectionsStore()
+        let libraryStore = LibraryStore()
+        var swapEvents: [(String, Bool)] = []
+        let coordinator = StreamSettingsCoordinator(
+            store: store,
+            screen: screen,
+            moonlight: moonlight,
+            globalPreferences: globalPrefs,
+            hardwareCaps: StubHardwareCaps(av1: false),
+            audioOutputInfo: StubAudioOutputInfo(channels: 6),
+            connectionsStore: connectionsStore,
+            libraryStore: libraryStore,
+            onSwapCommandControlChanged: { swapEvents.append(($0, $1)) }
+        )
+
+        var pcOverride = StreamSettingsOverride()
+        pcOverride.fps = .fps120
+        coordinator.setPcStreamOverride(pcOverride, for: "pc-1")
+        XCTAssertEqual(connectionsStore.streamOverridesRevision, 1)
+        XCTAssertEqual(coordinator.resolvedStreamSettings(for: "pc-1").fps, .fps120)
+
+        var appOverride = StreamSettingsOverride()
+        appOverride.codec = .h264
+        coordinator.setAppStreamOverride(appOverride, for: "pc-1", appId: "game-1")
+        XCTAssertEqual(libraryStore.overridesRevision, 1)
+        let resolved = coordinator.resolvedStreamSettings(for: "pc-1", appId: "game-1")
+        XCTAssertEqual(resolved.fps, .fps120)
+        XCTAssertEqual(resolved.codec, .h264)
+
+        coordinator.setSwapCommandControl(true, for: "pc-1")
+        XCTAssertTrue(coordinator.swapCommandControl(for: "pc-1"))
+        XCTAssertEqual(swapEvents.count, 1)
+        XCTAssertEqual(swapEvents.first?.0, "pc-1")
+        XCTAssertEqual(swapEvents.first?.1, true)
+    }
+
+    // MARK: - WakeOnLanCoordinator (injected WakePacketSending + ManualClock + ManualTicker)
+
+    func testWakeOnLanSendsMagicPacketAndQueuesPendingAppWithoutRealTimers() {
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let moonlight = MoonlightConnectionManager(
+            store: MoonlightHostStore(defaults: defaults),
+            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            identity: nil,
+            discover: { [] }
+        )
+        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
+        let clock = ManualClock()
+        let ticker = ManualTicker(clock: clock)
+        let screen = ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway(), clock: clock, ticker: ticker)
+        let connectionsStore = ConnectionsStore()
+        let sender = RecordingWakeSender()
+        let summary = ConnectionSummary(
+            id: "pc-wol",
+            name: "Living Room",
+            address: "192.168.1.44",
+            live: .saved,
+            boundSlotId: nil,
+            macAddress: "AA:BB:CC:DD:EE:FF"
+        )
+        connectionsStore.connections = [summary]
+
+        let coordinator = WakeOnLanCoordinator(
+            store: store,
+            hub: hub,
+            wifi: wifi,
+            moonlight: moonlight,
+            screen: screen,
+            connectionsStore: connectionsStore,
+            wakeSender: sender,
+            clock: clock,
+            ticker: ticker
+        )
+
+        coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "desktop")
+        XCTAssertEqual(sender.packets.count, 1)
+        XCTAssertEqual(sender.packets.first?.mac, "AA:BB:CC:DD:EE:FF")
+        XCTAssertEqual(sender.packets.first?.ip, "192.168.1.44")
+        XCTAssertTrue(connectionsStore.wake.wakingIds.contains("pc-wol"))
+        XCTAssertEqual(coordinator.pendingWakeAppByConnection["pc-wol"], "desktop")
+
+        // Second Wake-and-Play press coalesces the pending app without duplicating the UDP packet.
+        coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "steam-bp")
+        XCTAssertEqual(sender.packets.count, 1)
+        XCTAssertEqual(coordinator.pendingWakeAppByConnection["pc-wol"], "steam-bp")
+
+        coordinator.wakeTasks["pc-wol"]?.cancel()
+    }
+
+    // MARK: - GameLibraryCoordinator (FakeScreenRestGateway, 0 sockets)
+
+    func testGameLibraryLoadsFromFakeRestGatewayAndClearsHost() async {
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let gateway = FakeScreenRestGateway()
+        let app = ScreenApp(id: "steam", kind: .steamBigPicture, name: "Steam", running: false)
+        gateway.libraryResult = (response: ScreenLibraryResponse(epoch: 1, apps: [app]), etag: "\"v1\"", notModified: false)
+        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway)
+        let moonlight = MoonlightConnectionManager(
+            store: MoonlightHostStore(defaults: defaults),
+            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            identity: nil,
+            discover: { [] }
+        )
+        let metadataFile = FileManager.default.temporaryDirectory.appendingPathComponent("dish-lib-test-\(UUID().uuidString).json")
+        let metadataStore = LibraryMetadataStore(fileURL: metadataFile)
+        let libraryStore = LibraryStore()
+        let coordinator = GameLibraryCoordinator(
+            screen: screen,
+            moonlight: moonlight,
+            metadataStore: metadataStore,
+            libraryStore: libraryStore
+        )
+
+        coordinator.loadAppLibrary(connectionId: "pc-lib")
+        for _ in 0 ..< 20 where libraryStore.appsByConnection["pc-lib"] == nil {
+            await Task.yield()
+        }
+        XCTAssertEqual(libraryStore.appsByConnection["pc-lib"]?.map(\.id), ["steam"])
+        XCTAssertFalse(libraryStore.scanningConnectionIds.contains("pc-lib"))
+
+        coordinator.clearHost("pc-lib")
+        XCTAssertNil(libraryStore.appsByConnection["pc-lib"])
+    }
+
+    // MARK: - SetupWizardCoordinator (direct state machine + store sync)
+
+    func testSetupWizardProjectsStateIntoConnectionsStore() {
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let wifi = WifiConnectionManager(store: store, discovery: .inert)
+        let moonlight = MoonlightConnectionManager(
+            store: MoonlightHostStore(defaults: defaults),
+            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            identity: nil,
+            discover: { [] }
+        )
+        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
+        let input = GameControllerInput()
+        let connectionsStore = ConnectionsStore()
+        let coordinator = SetupWizardCoordinator(input: input, hub: hub, connectionsStore: connectionsStore)
+
+        coordinator.startSetup(seed: nil)
+        XCTAssertNotNil(connectionsStore.setupPageFacts.setup)
+        XCTAssertEqual(connectionsStore.setupPageFacts.setup?.step, .input)
+
+        coordinator.endSetup()
+        XCTAssertNil(connectionsStore.setupPageFacts.setup)
+    }
+
+    // MARK: - AppLifecycleCoordinator (300 ms display metrics debounce via ManualTicker)
+
+    func testLifecycleDebouncesDisplayMetricsViaManualTicker() {
+        let clock = ManualClock()
+        let ticker = ManualTicker(clock: clock)
+        let container = AppContainer(
+            store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
+            defaults: defaults,
+            discovery: .inert,
+            clock: clock,
+            ticker: ticker
+        )
+        let metrics1 = ScreenDisplayMetrics(width: 2560, height: 1440, refreshHz: 120, supportsHdr10: true, isHdrCurrentlyActive: true)
+        let metrics2 = ScreenDisplayMetrics(width: 3840, height: 2160, refreshHz: 60, supportsHdr10: true, isHdrCurrentlyActive: false)
+
+        container.updateDisplayMetrics(metrics1)
+        XCTAssertNotEqual(container.settings.displayMetrics, metrics1, "first update waits for 300 ms debounce")
+        ticker.advance(by: 0.15)
+        container.updateDisplayMetrics(metrics2)
+        ticker.advance(by: 0.2)
+        XCTAssertNotEqual(container.settings.displayMetrics, metrics2, "superseded timer resets debounce window")
+        ticker.advance(by: 0.15)
+        XCTAssertEqual(container.settings.displayMetrics, metrics2, "debounced metrics flush at 300 ms on ManualTicker")
+    }
+}
+
+private struct StubHardwareCaps: HardwareCapabilitiesProviding {
+    let av1: Bool
+    func supportsAv1HardwareDecode() -> Bool { av1 }
+}
+
+private struct StubAudioOutputInfo: AudioOutputInfoProviding {
+    let channels: Int
+    func currentOutputDeviceInfo() -> ScreenOutputDeviceInfo { ScreenOutputDeviceInfo(maxChannels: channels) }
+    func maxOutputChannels() -> Int { channels }
+}
+
+private final class RecordingWakeSender: WakePacketSending, Sendable {
+    private let box = LockedBox<[(mac: String, ip: String)]>([], name: "test.wake.sender")
+
+    var packets: [(mac: String, ip: String)] { box.get() }
+
+    @discardableResult
+    func sendMagicPacket(macAddress: String, ipAddress: String) -> Bool {
+        box.withLock { $0.append((macAddress, ipAddress)) }
+        return true
+    }
+}

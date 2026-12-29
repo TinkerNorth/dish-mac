@@ -32,7 +32,7 @@ package enum LightbarMode: String, CaseIterable, Identifiable, Codable {
 /// feature is `ControllerCapabilities`, surfaced separately in the slot card.
 ///
 /// Persisted to `UserDefaults` so the choice survives relaunch — the same
-/// store `ConnectionStore` uses. `AppModel` owns this store and derives
+/// store `ConnectionStore` uses. `AppContainer` owns this store and derives
 /// `ForwardingFlags` from it for views and callback threads.
 @MainActor
 @Observable
@@ -151,7 +151,7 @@ package struct ForwardingFlags: Equatable {
 /// The hot-path senders run on the GameController callback thread (motion,
 /// touchpad) and the UDP receive thread (rumble, light bar) — they cannot
 /// touch the `@MainActor`-isolated `FeatureSettings` directly. Instead
-/// `AppModel` pushes a fresh `ForwardingFlags` snapshot here whenever the user
+/// `AppContainer` pushes a fresh `ForwardingFlags` snapshot here whenever the user
 /// flips a switch, and the senders read it lock-protected. Same `os_unfair_lock`
 /// pattern as `RoutingTable` / `ClientRef`.
 final class ForwardingGate: Sendable {

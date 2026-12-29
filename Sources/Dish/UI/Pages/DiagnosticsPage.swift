@@ -10,7 +10,7 @@ import SwiftUI
 /// `DiagnosticsPage` nor sibling sections invalidate on unrelated ticks (D-82).
 struct DiagnosticsPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(NavigationStore.self) var navigation
     @State private var searchQuery = ""
 
@@ -34,8 +34,8 @@ struct DiagnosticsPage: View {
             .padding(.bottom, DishSize.floatingClearance)
         }
         .searchable(text: $searchQuery, placement: .toolbar, prompt: words.searchEventsPrompt)
-        .onAppear { model.pageAppeared(.diagnostics) }
-        .onDisappear { model.pageDisappeared(.diagnostics) }
+        .onAppear { settingsStore.pageAppeared(.diagnostics) }
+        .onDisappear { settingsStore.pageDisappeared(.diagnostics) }
     }
 
     private func inspect(_ slotId: String) {
@@ -48,46 +48,46 @@ struct DiagnosticsPage: View {
 }
 
 private struct DiagnosticsControllerDbSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     let inspect: (String) -> Void
     private let words = L10n.app
 
     var body: some View {
-        let card = diagnosticsControllerDbCard(model.controllerDbFacts, words: words)
+        let card = diagnosticsControllerDbCard(diagnosticsStore.controllerDbFacts, words: words)
         DiagnosticsCardsGroup(title: words.controllerDatabase, cards: .cards([card]), inspect: inspect)
     }
 }
 
 private struct DiagnosticsHostsSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     let inspect: (String) -> Void
     private let words = L10n.app
 
     var body: some View {
-        let cards = diagnosticsHostCards(model.diagnosticsSnapshot.hosts, words: words)
+        let cards = diagnosticsHostCards(diagnosticsStore.snapshot.hosts, words: words)
         DiagnosticsCardsGroup(title: words.hosts, cards: cards, inspect: inspect)
     }
 }
 
 private struct DiagnosticsPadsSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     let inspect: (String) -> Void
     private let words = L10n.app
 
     var body: some View {
-        let cards = diagnosticsPadCards(model.diagnosticsSnapshot, words: words)
+        let cards = diagnosticsPadCards(diagnosticsStore.snapshot, words: words)
         DiagnosticsCardsGroup(title: words.controllers, cards: cards, inspect: inspect)
     }
 }
 
 private struct DiagnosticsOtherDevicesSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     let inspect: (String) -> Void
     let helpSupport: (String) -> Void
     private let words = L10n.app
 
     var body: some View {
-        let others = otherInputDevicesState(model.diagnosticsSnapshot.inputDevices, words: words)
+        let others = otherInputDevicesState(diagnosticsStore.snapshot.inputDevices, words: words)
         if let others {
             VStack(alignment: .leading, spacing: DishSpace.s4) {
                 SectionHeader(title: others.title)
@@ -109,14 +109,14 @@ private struct DiagnosticsOtherDevicesSection: View {
 }
 
 private struct DiagnosticsEventsSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     @Environment(\.pasteboard) private var pasteboard
     let searchQuery: String
     @State private var copied = false
     private let words = L10n.app
 
     var body: some View {
-        let viewState = diagnosticsEventsViewState(model.diagnosticsEvents, query: searchQuery, words: words)
+        let viewState = diagnosticsEventsViewState(diagnosticsStore.events, query: searchQuery, words: words)
         LazyVStack(alignment: .leading, spacing: DishSpace.s3) {
             HStack(spacing: DishSpace.s5) {
                 SectionHeader(title: words.events)

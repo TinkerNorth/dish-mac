@@ -10,7 +10,9 @@ import SwiftUI
 /// 1-click Play/Pair even with 0 controllers attached.
 struct WelcomeView: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(ControllersStore.self) var controllers
+    @Environment(PlaySessionStore.self) var playSession
     @Environment(NavigationStore.self) var navigation
     @Environment(\.openURL) private var openURL
     @State private var page = 0
@@ -23,10 +25,10 @@ struct WelcomeView: View {
 
     private var fastTrackVisual: FastTrackOnboardingVisual {
         fastTrackOnboardingVisual(
-            pairedConnections: model.connections,
-            discoveredConnections: model.discoveredConnections,
-            slots: model.slots,
-            isScanning: model.isScanningConnections,
+            pairedConnections: connections.connections,
+            discoveredConnections: connections.discoveredConnections,
+            slots: controllers.slots,
+            isScanning: connections.isScanning,
             words: words
         )
     }
@@ -53,13 +55,13 @@ struct WelcomeView: View {
         }
         .background(DishTheme.background.ignoresSafeArea())
         .onExitCommand {
-            if !model.handleWelcomeExitCommand() {
+            if !connections.handleWelcomeExitCommand() {
                 skip()
             }
         }
         .onChange(of: page) { _, next in
             if next == WelcomePage.findYourPc.rawValue {
-                _ = model.scanIfPermitted()
+                _ = connections.scanIfPermitted()
             }
         }
     }
@@ -85,19 +87,19 @@ struct WelcomeView: View {
                     visual: fastTrackVisual,
                     onPlayPc: { pcId in
                         navigation.send(.welcome(.skip))
-                        model.playApp(connectionId: pcId, appId: "desktop")
+                        playSession.playApp(connectionId: pcId, appId: "desktop")
                     },
                     onPairPc: { pcId in
-                        model.pairConnection(pcId)
+                        connections.pairConnection(pcId)
                     },
                     onOpenSetup: {
                         navigation.send(.welcome(.finish))
                     },
                     onOpenCustomConnection: {
-                        model.openCustomConnection()
+                        connections.openCustomConnection()
                     },
                     onScanAgain: {
-                        model.scanAllConnections()
+                        connections.scanAll()
                     }
                 )
             }

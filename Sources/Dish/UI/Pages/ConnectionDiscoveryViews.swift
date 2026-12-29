@@ -123,7 +123,7 @@ struct PrimingCard: View {
 /// opens under it (used in Setup Destination).
 struct FoundRow: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connectionsStore
     let state: FoundRowState
 
     var body: some View {
@@ -158,6 +158,6 @@ struct FoundRow: View {
     }
 
     private func pair() {
-        model.beginPairing(serverId: state.id)
+        connectionsStore.beginPairing(serverId: state.id)
     }
 }

@@ -14,9 +14,17 @@ import Observation
 @Observable
 package final class ScreenCoordinator: ScreenCoordinatorStateSink {
 
-    package internal(set) var snapshots: [String: PcScreenSnapshot] = [:]
-    package internal(set) var rememberedGrants: [String: RememberedScreenGrant] = [:]
-    package internal(set) var sessionVisiblePlayIds: Set<String> = []
+    package internal(set) var snapshots: [String: PcScreenSnapshot] = [:] {
+        didSet { hostBridge.didUpdateScreenState(self) }
+    }
+
+    package internal(set) var rememberedGrants: [String: RememberedScreenGrant] = [:] {
+        didSet { hostBridge.didUpdateScreenState(self) }
+    }
+
+    package internal(set) var sessionVisiblePlayIds: Set<String> = [] {
+        didSet { hostBridge.didUpdateScreenState(self) }
+    }
     package private(set) var playWindowOpenConnectionId: String?
     package private(set) var playWindow = PlayWindowFacts()
     package private(set) var playTelemetry = ScreenMediaTelemetry()
@@ -87,6 +95,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         if playWindowOpenConnectionId != nextOpenId {
             playWindowOpenConnectionId = nextOpenId
         }
+        hostBridge.didUpdateScreenState(self)
     }
 
     func mutatePlayWindow(_ mutate: (inout PlayWindowFacts) -> Void) {
@@ -102,6 +111,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         if let perStage, playPerStageTelemetry != perStage {
             playPerStageTelemetry = perStage
         }
+        hostBridge.didUpdateScreenState(self)
     }
 
     func publishActiveDiagnostic(_ diagnostic: StreamActiveDiagnostic?) {
@@ -110,6 +120,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         if playWindow.activeDiagnostic != diagnostic {
             mutatePlayWindow { $0.activeDiagnostic = diagnostic }
         }
+        hostBridge.didUpdateScreenState(self)
     }
 
     func publishAudioAndPrompts(
@@ -130,6 +141,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         if multiStreamConflictNotice != nextConflict {
             multiStreamConflictNotice = nextConflict
         }
+        hostBridge.didUpdateScreenState(self)
     }
 
     // MARK: - Public facade commands
@@ -206,26 +218,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
     }
 
     package func playApp(connectionId id: String, appId: String) async { await driver.playApp(connectionId: id, appId: appId) }
-
-    package func showHere(connectionId id: String) async {
-        driver.clearLocalEnding(for: id)
-        await driver.mediaOrchestrator.stopActivePlaySessionIfNeeded(exceptConnectionId: id)
-        let current = snapshots[id]?.state
-        let resolved = resolvedStreamSettings(connectionId: id, appId: current?.app?.id ?? "desktop")
-        driver.reconfigurator.resetLiveState(for: resolved)
-        frameMailbox.pacingMode = resolved.pacingMode
-        let metrics = hostBridge.displayMetrics()
-        driver.reconfigurator.applyResolvedSessionModeOverride(resolved.sessionMode, for: id)
-        let delta = ScreenDecisions.writeDelta(
-            for: .showHere,
-            currentState: current,
-            viewer: driver.mediaHost.viewerDescriptor(metrics: metrics),
-            keepStreamId: driver.activeStreamId(for: id),
-            quickSettings: resolved.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height),
-            sessionMode: resolved.sessionMode.rawValue
-        )
-        await driver.sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: true)
-    }
+    package func showHere(connectionId id: String) async { await driver.writeHandler.showHere(connectionId: id) }
 
     package func playAppOnCast(connectionId id: String, appId: String, targetId: String) async {
         driver.clearLocalEnding(for: id)
@@ -251,16 +244,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
     }
 
     package func setSoundHere(connectionId id: String) async { await driver.setSoundHere(connectionId: id) }
-
-    package func setSoundWithScreen(connectionId id: String) async {
-        driver.audioRoute.pausedSoundConnectionId = nil
-        driver.audioRoute.userLocalSoundMuted = false
-        driver.mediaHost.setLocalAudioMuted(false)
-        let delta = ScreenDecisions.writeDelta(
-            for: .soundWithScreen, currentState: snapshots[id]?.state, viewer: nil, keepStreamId: nil
-        )
-        await driver.sendWrite(connectionId: id, delta: delta, openPlayWindowOnSelfVideo: false)
-    }
+    package func setSoundWithScreen(connectionId id: String) async { await driver.writeHandler.setSoundWithScreen(connectionId: id) }
 
     package func setSoundOff(connectionId id: String, keepNowPlayingPaused: Bool = false) async {
         await driver.setSoundOff(connectionId: id, keepNowPlayingPaused: keepNowPlayingPaused)

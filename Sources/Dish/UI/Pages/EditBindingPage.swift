@@ -10,7 +10,9 @@ import SwiftUI
 /// `Controller settings ›` link, and live `What reaches your game` with inline quick-fixes.
 struct EditBindingPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(NavigationStore.self) var navigation
     @Environment(DishNotificationCenter.self) var notifications
 
@@ -26,12 +28,12 @@ struct EditBindingPage: View {
             EditBindingInputs(
                 slotId: slotId,
                 preselectedConnectionId: activePreselectedConnectionId(preselectedConnectionId, consumed: consumedPreselection),
-                slots: model.slots,
-                offlineSlots: model.offlineSlots,
-                connections: model.connections,
-                facts: model.bindingPageFacts,
-                moonlight: model.connectionsFacts.moonlight,
-                micPermitted: model.micPermitted
+                slots: controllers.slots,
+                offlineSlots: controllers.offlineSlots,
+                connections: connections.connections,
+                facts: controllers.bindingPageFacts,
+                moonlight: connections.facts.moonlight,
+                micPermitted: controllers.micPermitted
             ),
             words: words
         )
@@ -54,13 +56,13 @@ struct EditBindingPage: View {
         content(for: state)
             .overlay {
                 if case let .loaded(detail) = state, let overlay = detail.overlay {
-                    ApplyOverlay(state: overlay, cancel: model.cancelApply) {
+                    ApplyOverlay(state: overlay, cancel: controllers.cancelApply) {
                         closeOverlay(detail)
                     }
                 }
             }
             .onChange(of: dirtyFlag(for: state), initial: true) { _, dirty in navigation.send(.guardLeave(dirty)) }
-            .onChange(of: model.bindingPageFacts.slotAliases) { _, aliases in syncTwinSlotId(aliases) }
+            .onChange(of: controllers.bindingPageFacts.slotAliases) { _, aliases in syncTwinSlotId(aliases) }
             .sensoryFeedback(trigger: applyFeedback(for: state)) { _, outcome in
                 sensoryFeedbackForApply(outcome)
             }
@@ -75,18 +77,18 @@ struct EditBindingPage: View {
     private func handleAppear(state: EditBindingPageState) {
         let seed = activePreselectedConnectionId(preselectedConnectionId, consumed: consumedPreselection)
         consumedPreselection = true
-        model.pageAppeared(.editBinding(slotId: slotId, preselectedConnectionId: seed))
-        syncTwinSlotId(model.bindingPageFacts.slotAliases)
+        settingsStore.pageAppeared(.editBinding(slotId: slotId, preselectedConnectionId: seed))
+        syncTwinSlotId(controllers.bindingPageFacts.slotAliases)
         navigation.send(.guardLeave(dirtyFlag(for: state)))
     }
 
     private func handleDisappear() {
-        let aliases = model.bindingPageFacts.slotAliases
+        let aliases = controllers.bindingPageFacts.slotAliases
         let stillOnStack = isEditBindingStillOnStack(path: navigation.state.path, slotId: slotId, aliases: aliases)
         if stillOnStack {
-            model.pauseEditBindingDiscovery()
+            controllers.pauseEditBindingDiscovery()
         } else {
-            model.pageDisappeared(.editBinding(slotId: slotId, preselectedConnectionId: nil))
+            settingsStore.pageDisappeared(.editBinding(slotId: slotId, preselectedConnectionId: nil))
         }
     }
 
@@ -105,7 +107,7 @@ struct EditBindingPage: View {
     private func loadedBody(_ detail: EditBindingLoadedState) -> some View {
         VStack(spacing: 0) {
             if let banner = detail.errorBanner {
-                ErrorBanner(message: banner, onDismiss: model.dismissApply)
+                ErrorBanner(message: banner, onDismiss: controllers.dismissApply)
                     .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
                     .padding(.horizontal, DishSpace.page)
                     .padding(.top, DishSpace.s4)
@@ -156,14 +158,14 @@ struct EditBindingPage: View {
             VStack(alignment: .leading, spacing: DishSpace.sectionGap) {
                 DestinationSection(
                     state: detail.destination,
-                    pick: { model.editBinding(.chooseDestination($0)) },
+                    pick: { controllers.editBinding(.chooseDestination($0)) },
                     manage: { navigation.send(.select(.connections)) },
-                    custom: { model.openCustomConnection() },
-                    pickApp: { hostId, appId in model.pickMoonlightApp(hostId, appId: appId) }
+                    custom: { connections.openCustomConnection() },
+                    pickApp: { hostId, appId in connections.perform(.pickMoonlightApp(hostId: hostId, appId: appId)) }
                 )
                 if let emulate = detail.emulate {
                     EmulateSelectionSection(state: emulate) {
-                        model.editBinding(.chooseType($0))
+                        controllers.editBinding(.chooseType($0))
                     }
                 }
             }
@@ -179,17 +181,17 @@ struct EditBindingPage: View {
     private func barActions(_ detail: EditBindingLoadedState) -> BindingBar.Actions {
         BindingBar.Actions(
             unbind: { requestUnbind(detail) },
-            cancel: { model.editBinding(.reset) },
-            apply: { model.applyBinding(detail.draft) }
+            cancel: { controllers.editBinding(.reset) },
+            apply: { controllers.applyBinding(detail.draft) }
         )
     }
 
     private func applyQuickFix(_ fix: FeatureQuickFix, slotId: String) {
         switch fix {
         case .switchToDirect:
-            _ = model.pickInputPath(slotId: slotId, .direct)
+            _ = controllers.pickInputPath(slotId: slotId, .direct)
         case .allowMicrophone:
-            model.setSlotSwitch(.mic, on: true, slotId: slotId)
+            controllers.setSlotSwitch(.mic, on: true, slotId: slotId)
         }
     }
 
@@ -218,7 +220,7 @@ struct EditBindingPage: View {
 
     private func closeOverlay(_ detail: EditBindingLoadedState) {
         let landed = detail.popsOnClose
-        model.dismissApply()
+        controllers.dismissApply()
         if landed {
             navigation.send(.pop)
         }
@@ -226,7 +228,7 @@ struct EditBindingPage: View {
 
     private func confirmUnbind() {
         pendingUnbind = nil
-        model.unbindFromDraft()
+        controllers.unbindFromDraft()
     }
 
     private func requestUnbind(_ detail: EditBindingLoadedState) {
@@ -240,10 +242,10 @@ struct EditBindingPage: View {
             return
         }
         let previousConnection = detail.draft.original.connectionId
-        model.unbindFromDraft()
+        controllers.unbindFromDraft()
         if let previousConnection, detail.isConnected {
             let undo = DishNotification.Action(label: words.undo) {
-                model.undoUnbindAndBind(slotId: detail.id, connectionId: previousConnection)
+                controllers.undoUnbindAndBind(slotId: detail.id, connectionId: previousConnection)
             }
             notifications.info(title: words.unboundToast(detail.name), action: undo, key: "unbind.\(detail.id)")
         }
@@ -262,14 +264,14 @@ struct EditBindingPage: View {
             switch command {
             case .pair:
                 if let cid = editBindingTargetConnectionId(detail) {
-                    model.pairConnection(cid)
+                    connections.perform(.pair(cid))
                 }
             case .reconnect:
                 if let cid = editBindingTargetConnectionId(detail) {
-                    model.reconnect(cid)
+                    connections.perform(.reconnect(cid))
                 }
-            case .allow: model.setSlotSwitch(.mic, on: true, slotId: detail.id)
-            case .switchToDirect: _ = model.pickInputPath(slotId: detail.id, .direct)
+            case .allow: controllers.setSlotSwitch(.mic, on: true, slotId: detail.id)
+            case .switchToDirect: _ = controllers.pickInputPath(slotId: detail.id, .direct)
             case .unbind: requestUnbind(detail)
             default: break
             }

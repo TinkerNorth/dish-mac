@@ -6,7 +6,7 @@ import DishEngine
 
 @MainActor
 func submitEditAddressForm(
-    _ model: AppModel,
+    _ connections: ConnectionsStore,
     connectionId: String,
     choice: CustomConnectionProtocolChoice,
     address: String,
@@ -19,7 +19,7 @@ func submitEditAddressForm(
         rawAddress: address,
         rawUdpPort: udpPort
     )
-    let result = await model.editConnectionAddress(connectionId: connectionId, request: req)
+    let result = await connections.editConnectionAddress(connectionId: connectionId, request: req)
     if result.outcome == .connectedOrUpdated, let migratedId = result.migratedConnectionId, migratedId != connectionId {
         onMigrated?(migratedId)
     }
@@ -28,7 +28,7 @@ func submitEditAddressForm(
 
 @MainActor
 func submitEditAddressForm(
-    _ model: AppModel,
+    _ connections: ConnectionsStore,
     connectionId: String,
     isMoonlight: Bool,
     address: String,
@@ -37,7 +37,7 @@ func submitEditAddressForm(
     onMigrated: (@MainActor (String) -> Void)? = nil
 ) async -> CustomConnectionSubmitResult {
     await submitEditAddressForm(
-        model,
+        connections,
         connectionId: connectionId,
         choice: isMoonlight ? .moonlight : .satellite,
         address: address,
@@ -49,7 +49,7 @@ func submitEditAddressForm(
 
 @MainActor
 func submitCustomConnectionForm(
-    _ model: AppModel,
+    _ connections: ConnectionsStore,
     choice: CustomConnectionProtocolChoice,
     address: String,
     udpPort: String,
@@ -60,20 +60,20 @@ func submitCustomConnectionForm(
         rawAddress: address,
         rawUdpPort: udpPort
     )
-    let outcome = await model.connectCustomConnection(req)
+    let outcome = await connections.connectCustomConnection(req)
     return customConnectionSubmitResult(outcome, words: words)
 }
 
 @MainActor
 func submitCustomConnectionForm(
-    _ model: AppModel,
+    _ connections: ConnectionsStore,
     isMoonlight: Bool,
     address: String,
     udpPort: String,
     words: L10n = .app
 ) async -> CustomConnectionSubmitResult {
     await submitCustomConnectionForm(
-        model,
+        connections,
         choice: isMoonlight ? .moonlight : .satellite,
         address: address,
         udpPort: udpPort,

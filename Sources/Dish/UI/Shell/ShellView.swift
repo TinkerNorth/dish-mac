@@ -9,28 +9,31 @@ import SwiftUI
 /// over a navigation stack whose root is the rail's destination.
 struct ShellView: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(ControllersStore.self) var controllers
+    @Environment(PlaySessionStore.self) var playSession
     @Environment(NavigationStore.self) var navigation
     @SceneStorage("dish.rootDestination") private var storedDestination = Destination.home.rawValue
-    /// Deferred loader for the bundled third-party notice, read only when `LicensesPage` opens.
     let loadLicenseNotice: () -> String?
 
     private let words = L10n.app
 
     private var state: ShellState {
-        shellState(
+        let pairing = connections.pairing
+        return shellState(
             navigation.state,
             ShellInputs(
-                chrome: model.shellChromeFacts,
-                connections: model.connections,
-                slots: model.slots,
-                mic: model.micIndicator,
-                customConnection: model.customConnectionSheet,
-                openPairing: model.openPairing,
-                pairingOverlayVisible: model.pairingOverlayVisible,
-                moonlightPin: model.moonlightPin,
-                moonlightPinOverlayVisible: model.moonlightPinOverlayVisible,
-                multiStreamJoinPrompt: model.activeMultiStreamJoinPrompt
+                chrome: settingsStore.chromeFacts,
+                connections: connections.connections,
+                slots: controllers.slots,
+                mic: controllers.micIndicator,
+                customConnection: pairing.customConnectionSheet,
+                openPairing: pairing.openPairing,
+                pairingOverlayVisible: pairing.pairingOverlayVisible,
+                moonlightPin: pairing.moonlightPin,
+                moonlightPinOverlayVisible: pairing.moonlightPinOverlayVisible,
+                multiStreamJoinPrompt: playSession.overlay.activeJoinPrompt
             )
         )
     }
@@ -54,9 +57,9 @@ struct ShellView: View {
                         customConnectionKitVisual(choice: choice, draftAddress: address, isSubmitting: isSubmitting)
                     },
                     submit: { choice, address, udpPort in
-                        await submitCustomConnectionForm(model, choice: choice, address: address, udpPort: udpPort)
+                        await submitCustomConnectionForm(connections, choice: choice, address: address, udpPort: udpPort)
                     },
-                    onCancel: model.dismissCustomConnection
+                    onCancel: connections.dismissCustomConnection
                 )
                 .id(state.customConnection.generation)
             }
@@ -65,7 +68,7 @@ struct ShellView: View {
                     title: pairingOverlay.title,
                     closeHelp: pairingOverlay.closeHelp,
                     openPairing: pairingOverlay.openPairing,
-                    onHide: model.minimizePairingOverlay
+                    onHide: { connections.perform(.minimizePairingOverlay) }
                 )
                 .id(pairingOverlay.openPairing.server.id)
             }
@@ -74,9 +77,9 @@ struct ShellView: View {
                     title: moonlightOverlay.title,
                     closeHelp: moonlightOverlay.closeHelp,
                     state: moonlightOverlay.pin.card,
-                    onHide: model.minimizeMoonlightPinOverlay,
-                    cancel: { model.cancelMoonlightPairing(moonlightOverlay.pin.hostId) },
-                    newCode: { model.newMoonlightCode(moonlightOverlay.pin.hostId) }
+                    onHide: { connections.perform(.minimizeMoonlightPinOverlay) },
+                    cancel: { connections.perform(.cancelMoonlightPairing(moonlightOverlay.pin.hostId)) },
+                    newCode: { connections.perform(.newMoonlightCode(moonlightOverlay.pin.hostId)) }
                 )
                 .id(moonlightOverlay.pin.hostId)
             }
@@ -86,42 +89,42 @@ struct ShellView: View {
                     MultiStreamJoinPopover(
                         prompt: joinPrompt,
                         onWatchTogether: {
-                            model.joinMultiStreamAttach(
+                            playSession.performMultiStream(.joinAttach(
                                 connectionId: joinPrompt.connectionId,
                                 displayId: joinPrompt.activeDisplayId,
                                 appId: joinPrompt.appId
-                            )
+                            ))
                         },
                         onOwnVirtualScreen: {
-                            model.joinMultiStreamVirtual(
+                            playSession.performMultiStream(.joinVirtual(
                                 connectionId: joinPrompt.connectionId,
                                 appId: joinPrompt.appId
-                            )
+                            ))
                         },
                         onStartPhysicalScreen: { displayId in
-                            model.joinMultiStreamPhysical(
+                            playSession.performMultiStream(.joinPhysical(
                                 connectionId: joinPrompt.connectionId,
                                 displayId: displayId,
                                 appId: joinPrompt.appId
-                            )
+                            ))
                         },
                         onTakeOver: {
-                            model.joinMultiStreamTakeOver(
+                            playSession.performMultiStream(.joinTakeOver(
                                 connectionId: joinPrompt.connectionId,
                                 appId: joinPrompt.appId
-                            )
+                            ))
                         },
-                        onCancel: model.dismissMultiStreamJoinPrompt
+                        onCancel: { playSession.performMultiStream(.dismissJoinPrompt) }
                     )
                 }
-                .onExitCommand(perform: model.dismissMultiStreamJoinPrompt)
+                .onExitCommand { playSession.performMultiStream(.dismissJoinPrompt) }
             }
         }
         .onAppear {
-            model.windowAppeared()
+            settingsStore.windowAppeared()
             navigation.restoreRootDestinationIfNeeded(storedRawValue: storedDestination)
         }
-        .onDisappear { model.windowDisappeared() }
+        .onDisappear { settingsStore.windowDisappeared() }
         .onChange(of: navigation.state.destination) { _, next in
             storedDestination = next.rawValue
         }
@@ -163,8 +166,8 @@ struct ShellView: View {
         .overlay(alignment: .bottom) {
             NotificationOverlay()
         }
-        .onChange(of: model.pairingTarget?.id) { _, id in showPairing(id) }
-        .onChange(of: model.moonlightPin?.id) { _, id in showMoonlightPin(id) }
+        .onChange(of: connections.pairing.pairingTarget?.id) { _, id in showPairing(id) }
+        .onChange(of: connections.pairing.moonlightPin?.id) { _, id in showMoonlightPin(id) }
         .onChange(of: state.validSlotIds) { _, ids in pruneControllers(ids) }
         .onChange(of: state.validConnectionIds) { _, ids in pruneConnections(ids) }
     }
@@ -172,10 +175,10 @@ struct ShellView: View {
     private var headerActions: ShellHeader.Actions {
         ShellHeader.Actions(
             configure: configure,
-            toggleMic: model.toggleAllMics,
+            toggleMic: controllers.toggleAllMics,
             openPc: openPc,
-            reconnectPc: model.reconnect,
-            disconnectPc: model.disconnect,
+            reconnectPc: { connections.perform(.reconnect($0)) },
+            disconnectPc: { connections.perform(.disconnect($0)) },
             reconnectAllTrouble: reconnectAllTrouble
         )
     }
@@ -215,7 +218,7 @@ struct ShellView: View {
     }
 
     private var licensesState: LicensesPageState {
-        licensesPageState(notice: loadLicenseNotice(), appVersion: model.shellChromeFacts.update.currentVersion)
+        licensesPageState(notice: loadLicenseNotice(), appVersion: settingsStore.chromeFacts.update.currentVersion)
     }
 
     private func updateWindowWidth(_ width: CGFloat) {
@@ -227,7 +230,7 @@ struct ShellView: View {
     }
 
     private func back() {
-        if case .setup = navigation.state.path.last, model.trySetupStepBack() {
+        if case .setup = navigation.state.path.last, connections.trySetupStepBack() {
             return
         }
         navigation.send(.pop)
@@ -248,7 +251,7 @@ struct ShellView: View {
     private func reconnectAllTrouble() {
         guard let rows = state.pill?.rows else { return }
         for row in rows where row.reconnectLabel != nil {
-            model.reconnect(row.id)
+            connections.perform(.reconnect(row.id))
         }
     }
 

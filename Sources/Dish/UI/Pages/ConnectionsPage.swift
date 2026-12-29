@@ -9,32 +9,35 @@ import SwiftUI
 /// priming/denial, and an unboxed zero-state discovery canvas (D-84).
 struct ConnectionsPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(ControllersStore.self) var controllers
+    @Environment(SettingsStore.self) var settingsStore
     @State private var searchQuery = ""
 
     private let words = L10n.app
 
     private var state: ConnectionsPageState {
+        let pairing = connections.pairing
         let inputs = ConnectionsInputs(
-            connections: model.connections,
-            slots: model.slots,
-            facts: model.connectionsFacts,
-            openPairing: model.openPairing,
-            discoveredConnections: model.discoveredConnections,
-            moonlightPin: model.moonlightPin,
+            connections: connections.connections,
+            slots: controllers.slots,
+            facts: connections.facts,
+            openPairing: pairing.openPairing,
+            discoveredConnections: connections.discoveredConnections,
+            moonlightPin: pairing.moonlightPin,
             searchQuery: searchQuery,
-            pairingOverlayVisible: model.pairingOverlayVisible,
-            shellOwnsMoonlightOverlay: model.moonlightPinOverlayVisible,
-            wakingConnectionIds: model.wakingConnectionIds,
-            wakeFailedConnectionIds: model.wakeFailedConnectionIds
+            pairingOverlayVisible: pairing.pairingOverlayVisible,
+            shellOwnsMoonlightOverlay: pairing.moonlightPinOverlayVisible,
+            wakingConnectionIds: connections.wake.wakingIds,
+            wakeFailedConnectionIds: connections.wake.failedIds
         )
         return connectionsPageState(inputs, words: words)
     }
 
     var body: some View {
         ConnectionsPageContent(state: state, searchQuery: $searchQuery)
-            .onAppear { model.pageAppeared(.connections) }
-            .onDisappear { model.pageDisappeared(.connections) }
+            .onAppear { settingsStore.pageAppeared(.connections) }
+            .onDisappear { settingsStore.pageDisappeared(.connections) }
     }
 }
 
@@ -45,7 +48,7 @@ private struct ConnectionsPageContent: View {
     let state: ConnectionsPageState
     @Binding var searchQuery: String
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -55,8 +58,8 @@ private struct ConnectionsPageContent: View {
                 customHelp: state.customConnectionHelp,
                 scan: state.scan,
                 searching: state.searching,
-                openCustom: { model.openCustomConnection() },
-                scanAgain: model.scanAllConnections
+                openCustom: { connections.openCustomConnection() },
+                scanAgain: connections.scanAll
             )
             .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
             .padding(.horizontal, DishSpace.page)
@@ -65,7 +68,7 @@ private struct ConnectionsPageContent: View {
             inventory
         }
         .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
-        .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
+        .forgetConfirmation(state.forget, confirm: connections.confirmForget, cancel: connections.cancelForget)
     }
 
     private var inventory: some View {
@@ -74,7 +77,7 @@ private struct ConnectionsPageContent: View {
                 if let blocker = state.blocker {
                     ConnectionsBlockerView(
                         blocker: blocker,
-                        prime: model.primeLocalNetwork,
+                        prime: connections.primeLocalNetwork,
                         openSettings: openExternalURL
                     )
                 }
@@ -96,8 +99,8 @@ private struct ConnectionsPageContent: View {
                 if let pin = state.orphanMoonlightPin {
                     MoonlightPinCard(
                         state: pin.card,
-                        cancel: { model.cancelMoonlightPairing(pin.hostId) },
-                        newCode: { model.newMoonlightCode(pin.hostId) }
+                        cancel: { connections.cancelMoonlightPairing(pin.hostId) },
+                        newCode: { connections.newMoonlightCode(pin.hostId) }
                     )
                 }
             }
@@ -116,8 +119,8 @@ private struct ConnectionsPageContent: View {
             if let pin = section.moonlightPin {
                 MoonlightPinCard(
                     state: pin.card,
-                    cancel: { model.cancelMoonlightPairing(pin.hostId) },
-                    newCode: { model.newMoonlightCode(pin.hostId) }
+                    cancel: { connections.cancelMoonlightPairing(pin.hostId) },
+                    newCode: { connections.newMoonlightCode(pin.hostId) }
                 )
             }
         }
@@ -146,8 +149,8 @@ private struct ConnectionsPageContent: View {
             if let pin = section.moonlightPin {
                 MoonlightPinCard(
                     state: pin.card,
-                    cancel: { model.cancelMoonlightPairing(pin.hostId) },
-                    newCode: { model.newMoonlightCode(pin.hostId) }
+                    cancel: { connections.cancelMoonlightPairing(pin.hostId) },
+                    newCode: { connections.newMoonlightCode(pin.hostId) }
                 )
             }
         }
@@ -321,7 +324,7 @@ private struct ConnectionsZeroCanvasView: View {
 struct PcInventoryGrid: View {
     let cards: [HomePcCardModel]
     let rotorTitle: String
-    @Environment(AppModel.self) private var model
+    @Environment(ConnectionsStore.self) private var connections
     @Environment(NavigationStore.self) private var navigation
     @State private var focusedPcId: String?
     private let words = L10n.app
@@ -340,14 +343,14 @@ struct PcInventoryGrid: View {
                     visual: card.visual,
                     buttonsFocusable: isCurrent,
                     onOpen: { openPc(card.id) },
-                    onAction: { runPcPrimaryAction(card, model: model, navigation: navigation) },
+                    onAction: { runPcPrimaryAction(card, connections: connections, navigation: navigation) },
                     sessionValueContent: {
                         PcCardSessionValueLeaf(connectionId: card.id, context: card.sessionLiveContext)
                     }
                 )
                 .cardCommands(groups) {
-                    runPcCommand($0, card: card, model: model, navigation: navigation) {
-                        model.requestForget(card.id)
+                    runPcCommand($0, card: card, connections: connections, navigation: navigation) {
+                        connections.requestForget(card.id)
                     }
                 }
             }
@@ -369,8 +372,8 @@ struct PcInventoryGrid: View {
             canOpen: true,
             copyableText: card.copyableText
         ) { command in
-            runPcCommand(command, card: card, model: model, navigation: navigation) {
-                model.requestForget(card.id)
+            runPcCommand(command, card: card, connections: connections, navigation: navigation) {
+                connections.requestForget(card.id)
             }
         }
     }

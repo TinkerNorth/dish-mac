@@ -30,7 +30,7 @@ final class AppModelActivationRecoveryTests: XCTestCase {
     func testDidBecomeActiveRechecksInputMonitoringAndClaimsGrantedPad() async throws {
         let fakeReader = FakeHidPadReader()
         let activeSubject = PassthroughSubject<Void, Never>()
-        let isolated = AppModel(
+        let isolated = AppContainer(
             store: store,
             lifecycle: LifecycleSignals(
                 willSleep: Empty().eraseToAnyPublisher(),
@@ -77,7 +77,7 @@ final class AppModelActivationRecoveryTests: XCTestCase {
     func testDidBecomeActiveRechecksLocalNetworkDenialAndResumesDiscoveryOnceGranted() async {
         let denied = AtomicBool(true)
         let activeSubject = PassthroughSubject<Void, Never>()
-        let model = AppModel(
+        let model = AppContainer(
             store: store,
             lifecycle: LifecycleSignals(
                 willSleep: Empty().eraseToAnyPublisher(),

@@ -14,7 +14,7 @@ final class AppModelDeadzonesTests: XCTestCase {
 
     private var defaults: UserDefaults!
     private var suite: String!
-    private var model: AppModel!
+    private var model: AppContainer!
     private var sent: [GamepadReport] = []
     private let pad = GameControllerInput.Slot(id: "pad", name: "DualSense", capabilities: .none, battery: nil, family: .dualSense)
 
@@ -32,7 +32,7 @@ final class AppModelDeadzonesTests: XCTestCase {
     }
 
     private func makeModel() {
-        model = AppModel(store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()), defaults: defaults)
+        model = AppContainer(store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()), defaults: defaults)
         model.input.processor.send(reports: { [weak self] _, report in self?.sent.append(report) })
     }
 

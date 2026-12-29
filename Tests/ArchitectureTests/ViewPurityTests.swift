@@ -17,8 +17,9 @@ import XCTest
 /// - V3 no waiting: `Task.sleep`, `Timer.`, `DispatchQueue.`. Every view.
 /// - V4 no subscriptions: `.sink(`. Every view.
 /// - V5 no formatting: `String(format:`, `.formatted(`, any `…Formatter`.
-/// - V6 approved observable environment types only (never Combine wrappers).
-/// - V7 no engine objects (`wifi.`, `moonlight.`, `screen.`, etc.).
+/// - V6 approved observable environment types only (6 scoped UI stores + nav/toasts;
+///   never `AppModel`, `AppContainer`, coordinators, or Combine wrappers).
+/// - V7 no engine objects (`wifi.`, `moonlight.`, `screen.`, `container.`, etc.).
 /// - V8 observed store surface is facts and intents only.
 /// - V9 no decision on store facts.
 /// - V10 no token picked in pages.
@@ -41,22 +42,20 @@ final class ViewPurityTests: XCTestCase {
 
     private static let engineObjects = [
         "wifi", "moonlight", "updates", "crashLog", "diagnostics", "diagnosticsLog", "inspector", "settings", "keepAwake", "theme",
-        "background", "updatePreferences", "crashReporting", "input", "hub", "screen"
+        "background", "updatePreferences", "crashReporting", "input", "hub", "screen", "container", "coordinators", "runtime"
     ]
-    private static let observable: Set = ["AppModel", "NavigationStore", "DishNotificationCenter"]
+    private static let uiStores: Set = [
+        "PlaySessionStore",
+        "ConnectionsStore",
+        "ControllersStore",
+        "LibraryStore",
+        "SettingsStore",
+        "DiagnosticsStore"
+    ]
+    private static let observable: Set = uiStores.union(["NavigationStore", "DishNotificationCenter"])
     private static let lookups = "first|filter|contains|isEmpty|count|map"
     private static let maxStoreMemberFanIn = 20
-
-    /// Wave-0 shrinking fan-in ratchet; burns down to `[:]` in Wave 3 when
-    /// views migrate from monolithic `AppModel` to the 6 scoped UI stores.
-    private static let fanInRatchet: [String: Int] = [
-        "Sources/Dish/UI/Play/PlayWindowView.swift": 51,
-        "Sources/Dish/UI/Pages/PcDetailPage.swift": 47,
-        "Sources/Dish/UI/Pages/HomePage.swift": 35,
-        "Sources/Dish/UI/Shell/ShellView.swift": 27,
-        "Sources/Dish/UI/Pages/SettingsSections.swift": 21,
-        "Sources/Dish/UI/Pages/EditBindingPage.swift": 21
-    ]
+    private static let fanInRatchet: [String: Int] = [:]
 
     private static let rules = [
         Rule(name: "V1 no clock", pattern: #"Date\(\)|TimelineView"#, scope: .everyView),
@@ -65,11 +64,6 @@ final class ViewPurityTests: XCTestCase {
         Rule(name: "V4 no subscriptions", pattern: #"\.sink\("#, scope: .everyView),
         Rule(name: "V5 no formatting", pattern: #"String\(format:|\.formatted\(|\b\w*Formatter\b"#, scope: .everyView),
         Rule(name: "V7 no engine objects", pattern: #"(?<![\w.$])("# + engineObjects.joined(separator: "|") + #")\."#, scope: .everyView),
-        Rule(
-            name: "V9 no decision on the model",
-            pattern: #"\b(if|guard|switch)\b.*\bmodel\.\w+\b(?!\()|\bmodel\.[\w.]+\s+\?\s|\bmodel\.\w+(\.\w+)*\.("# + lookups + #")\b"#,
-            scope: .everyView
-        ),
         Rule(name: "V10 no token picked", pattern: #"\?\s*(DishTheme\.\w+|DishColor\.\w+|DishFont\.\w+|Color\.clear)\s*:"#, scope: .pages),
         Rule(name: "V11 no boolean rules", pattern: #"&&|\|\|"#, scope: .pages),
         Rule(name: "V12 no fallback words", pattern: #"\?\?|\.isEmpty\s*\?"#, scope: .pages)
@@ -82,6 +76,7 @@ final class ViewPurityTests: XCTestCase {
     private static let notViews = [
         "Sources/Dish/DishApp.swift",
         "Sources/Dish/AppKitLifecycle.swift",
+        "Sources/Dish/Scene",
         "Sources/Dish/Services",
         "Sources/Dish/UI/Mappers"
     ]
@@ -101,8 +96,6 @@ final class ViewPurityTests: XCTestCase {
         notViews.contains { file.hasPrefix($0) }
     }
 
-    /// Sweeps every file declaring `: View` PLUS every `extension <KnownView>`
-    /// file (closing the `PlayCommandOverlayButtons.swift` extension blind spot).
     private var viewFiles: [String] {
         get throws {
             let candidates = RepoFiles.swiftFiles(under: "Sources/Dish").filter { !Self.isNotAView($0) }
@@ -177,7 +170,7 @@ final class ViewPurityTests: XCTestCase {
         }
     }
 
-    func testAViewObservesOnlyTheModelTheStoreAndTheToasts() throws {
+    func testAViewObservesOnlyApprovedStoresNavigationAndToasts() throws {
         let legacyRegex = try NSRegularExpression(pattern: #"@(EnvironmentObject|ObservedObject|StateObject|Bindable)\b"#)
         let envRegex = try NSRegularExpression(pattern: #"@Environment\(\s*(\w+)\.self\s*\)"#)
         for file in try viewFiles {
@@ -185,51 +178,78 @@ final class ViewPurityTests: XCTestCase {
             let range = NSRange(source.startIndex..., in: source)
             XCTAssertNil(
                 legacyRegex.firstMatch(in: source, range: range),
-                "V6: \(file) must use @Observable @Environment(Type.self), never legacy Combine wrappers or @Bindable"
+                "V6: \(file) must use @Observable @Environment(Store.self), never legacy Combine wrappers or @Bindable"
             )
             let observed = envRegex.matches(in: source, range: range).compactMap { match in
                 Range(match.range(at: 1), in: source).map { String(source[$0]) }
             }
-            XCTAssertEqual(observed.filter { !Self.observable.contains($0) }, [], "V6: \(file) observes an engine object")
+            XCTAssertEqual(observed.filter { !Self.observable.contains($0) }, [], "V6: \(file) observes an unapproved environment type")
         }
     }
 
-    func testOnlyDiagnosticsReadsTheWholeFacts() throws {
-        let regex = try NSRegularExpression(pattern: #"\bmodel\.shellFacts\b"#)
+    func testNoViewReadsMonolithicShellFacts() throws {
+        let regex = try NSRegularExpression(pattern: #"\bshellFacts\b"#)
         for file in try viewFiles {
             let offenders = try RepoFiles.offendingLines(in: file) { Self.isCode($0) && Self.matches(regex, $0) }
-            XCTAssertEqual(offenders, [], "V14: \(file) must read a narrow *Facts slice instead of model.shellFacts")
+            XCTAssertEqual(offenders, [], "V14: \(file) must read a narrow scoped UI store instead of shellFacts")
         }
     }
 
-    func testAViewReadsOnlyTheModelsFactsAndIntents() throws {
-        let known = try Self.modelFacts().union(Self.modelIntents())
-        XCTAssertTrue(known.isSuperset(of: ["slots", "shellFacts", "pageAppeared", "startScan"]), "the sweep must read AppModel")
-        let regex = try NSRegularExpression(pattern: #"\bmodel\.(\w+)"#)
-        for file in try viewFiles {
-            let source = try RepoFiles.read(file).split(separator: "\n").map(String.init).filter(Self.isCode).joined(separator: "\n")
-            let reads = regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { match in
-                Range(match.range(at: 1), in: source).map { String(source[$0]) }
+    func testAViewReadsOnlyTheStoresFactsAndIntents() throws {
+        let storeSurface = try Self.uiStoreMembers()
+        XCTAssertTrue(storeSurface["PlaySessionStore", default: []].isSuperset(of: ["window", "playApp"]))
+        XCTAssertTrue(storeSurface["ConnectionsStore", default: []].isSuperset(of: ["connections", "scanAll"]))
+        XCTAssertTrue(storeSurface["ControllersStore", default: []].isSuperset(of: ["slots", "bind"]))
+        XCTAssertTrue(storeSurface["SettingsStore", default: []].isSuperset(of: ["preferences", "pageAppeared"]))
+        let files = try viewFiles
+        let envMap = try Self.observedStoreVars(in: files)
+        for file in files {
+            let code = try Self.codeOnly(file)
+            XCTAssertNil(code.range(of: #"(?<![\w.$])model\."#, options: .regularExpression), "V8: \(file) still references model.")
+            for (varName, storeName) in envMap[file, default: [:]] {
+                let members = Self.accessedMembers(of: varName, in: code)
+                let unknown = members.subtracting(storeSurface[storeName, default: []]).sorted()
+                XCTAssertEqual(unknown, [], "V8: \(file) accesses unknown \(storeName) members via \(varName)")
             }
-            XCTAssertEqual(Set(reads).subtracting(known).sorted(), [], "V8: \(file) reaches past the model's facts and intents")
         }
     }
 
-    /// V15: caps distinct store/model member accesses per view file at `<= 20`.
+    func testNoViewMakesDecisionsOnObservedStores() throws {
+        let files = try viewFiles
+        let envMap = try Self.observedStoreVars(in: files)
+        var offenders: [String] = []
+        for file in files {
+            let vars = Array(envMap[file, default: [:]].keys) + ["model"]
+            let joined = vars.joined(separator: "|")
+            let pattern = #"\b(if|guard|switch)\b.*(?<![\w.$])("# + joined + #")\.\w+\b(?!\()|"#
+                + #"(?<![\w.$])("# + joined + #")\.[\w.]+\s+\?\s|"#
+                + #"(?<![\w.$])("# + joined + #")\.\w+(\.\w+)*\.("# + Self.lookups + #")\b"#
+            let regex = try NSRegularExpression(pattern: pattern)
+            let hits = try RepoFiles.offendingLines(in: file) { Self.isCode($0) && Self.matches(regex, $0) }
+            offenders.append(contentsOf: hits)
+        }
+        XCTAssertEqual(offenders, [], "V9: views must not branch or query collections on observed stores")
+    }
+
+    /// V15: caps distinct observed UI store member accesses per view file at `<= 20`.
     func testViewStoreMemberFanInStaysBounded() throws {
-        let regex = try NSRegularExpression(pattern: #"\bmodel\.(\w+)"#)
+        let files = try viewFiles
+        let envMap = try Self.observedStoreVars(in: files)
         var offenders: [String] = []
         var staleRatchet: [String] = []
-        for file in try viewFiles {
-            let source = try RepoFiles.read(file).split(separator: "\n").map(String.init).filter(Self.isCode).joined(separator: "\n")
-            let members = Set(regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { match in
-                Range(match.range(at: 1), in: source).map { String(source[$0]) }
-            })
+        for file in files {
+            let code = try Self.codeOnly(file)
+            var distinct: Set<String> = []
+            for (varName, storeName) in envMap[file, default: [:]] {
+                for member in Self.accessedMembers(of: varName, in: code) {
+                    distinct.insert("\(storeName).\(member)")
+                }
+            }
             let limit = Self.fanInRatchet[file] ?? Self.maxStoreMemberFanIn
-            if members.count > limit {
-                offenders.append("\(file): \(members.count) distinct members (limit \(limit))")
-            } else if let ratcheted = Self.fanInRatchet[file], members.count < ratcheted {
-                staleRatchet.append("\(file): \(members.count) < ratcheted \(ratcheted)")
+            if distinct.count > limit {
+                offenders.append("\(file): \(distinct.count) distinct members (limit \(limit))")
+            } else if let ratcheted = Self.fanInRatchet[file], distinct.count < ratcheted {
+                staleRatchet.append("\(file): \(distinct.count) < ratcheted \(ratcheted)")
             }
         }
         XCTAssertEqual(offenders, [], "V15: view fan-in exceeds \(Self.maxStoreMemberFanIn) store members")
@@ -265,32 +285,87 @@ final class ViewPurityTests: XCTestCase {
             }
         }
     }
+}
 
-    // MARK: - What the model offers
+private extension ViewPurityTests {
 
-    private static var modelFiles: [String] {
-        RepoFiles.swiftFiles(under: "Sources/DishEngine").filter { $0.hasPrefix("Sources/DishEngine/AppModel") }
+    static func codeOnly(_ file: String) throws -> String {
+        try RepoFiles.read(file).split(separator: "\n").map(String.init).filter(isCode).joined(separator: "\n")
     }
 
-    private static func modelFacts() throws -> Set<String> {
-        let model = try RepoFiles.read("Sources/DishEngine/AppModel.swift")
-        let stored = try names(in: model, pattern: #"^\s*package\s+(?:(?:private|internal)\(set\)\s+)?var\s+(\w+)"#)
-        let computed = #"^\s*(package\s+)?var\s+(\w+)\s*:[^=\n]*\{\s*$"#
-        let derived = try modelFiles.reduce(into: Set<String>()) { all, file in
-            try all.formUnion(names(in: RepoFiles.read(file), pattern: computed, group: 2))
+    static func accessedMembers(of varName: String, in code: String) -> Set<String> {
+        guard let regex = try? NSRegularExpression(pattern: #"(?<![\w.$])"# + varName + #"\.(\w+)"#) else { return [] }
+        return Set(regex.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
+            Range(match.range(at: 1), in: code).map { String(code[$0]) }
+        })
+    }
+
+    static func uiStoreMembers() throws -> [String: Set<String>] {
+        var result: [String: Set<String>] = [:]
+        for store in uiStores {
+            let source = try RepoFiles.read("Sources/DishEngine/UIState/\(store).swift")
+            let vars = try names(in: source, pattern: #"^\s*(?:package\s+)?(?:(?:private|internal)\(set\)\s+)?var\s+(\w+)"#)
+            let funcs = try names(in: source, pattern: #"^\s*(?:package\s+)?(?:@discardableResult\s+)?func\s+(\w+)"#)
+            result[store] = vars.union(funcs)
         }
-        return stored.union(derived)
+        return result
     }
 
-    private static func modelIntents() throws -> Set<String> {
-        try modelFiles.reduce(into: Set<String>()) { all, file in
-            try all.formUnion(names(in: RepoFiles.read(file), pattern: #"^\s*(package\s+)?(@discardableResult\s+)?func\s+(\w+)"#, group: 3))
+    static func envBindings(in source: String, regex: NSRegularExpression) -> [String: String] {
+        var found: [String: String] = [:]
+        for match in regex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+            guard let typeRange = Range(match.range(at: 1), in: source),
+                  let varRange = Range(match.range(at: 2), in: source) else
+            {
+                continue
+            }
+            let storeName = String(source[typeRange])
+            if uiStores.contains(storeName) {
+                found[String(source[varRange])] = storeName
+            }
+        }
+        return found
+    }
+
+    static func observedStoreVars(in files: [String]) throws -> [String: [String: String]] {
+        let envVar = try NSRegularExpression(
+            pattern: #"@Environment\(\s*(\w+)\.self\s*\)\s*(?:private\s+|fileprivate\s+|internal\s+)?var\s+(\w+)"#
+        )
+        let viewDecl = try NSRegularExpression(pattern: #"(?:struct|extension)\s+(\w+)(?:<[^>]*>)?\s*:\s*(?:[\w, ]*,\s*)?View\b"#)
+        let extDecl = try NSRegularExpression(
+            pattern: #"^\s*(?:(?:public|package|internal|private|fileprivate)\s+)?extension\s+(\w+)\b"#,
+            options: .anchorsMatchLines
+        )
+        var byFile: [String: [String: String]] = [:]
+        var byView: [String: [String: String]] = [:]
+        for file in files {
+            let source = try RepoFiles.read(file)
+            let found = envBindings(in: source, regex: envVar)
+            byFile[file] = found
+            for name in matchedNames(in: source, regex: viewDecl) {
+                byView[name, default: [:]].merge(found) { _, next in next }
+            }
+        }
+        for file in files where byFile[file, default: [:]].isEmpty {
+            let source = try RepoFiles.read(file)
+            for name in matchedNames(in: source, regex: extDecl) {
+                if let inherited = byView[name] {
+                    byFile[file, default: [:]].merge(inherited) { _, next in next }
+                }
+            }
+        }
+        return byFile
+    }
+
+    static func matchedNames(in source: String, regex: NSRegularExpression) -> [String] {
+        regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { match in
+            Range(match.range(at: 1), in: source).map { String(source[$0]) }
         }
     }
 
-    private static func names(in source: String, pattern: String, group: Int = 1) throws -> Set<String> {
+    static func names(in source: String, pattern: String) throws -> Set<String> {
         let regex = try NSRegularExpression(pattern: pattern, options: .anchorsMatchLines)
         let matches = regex.matches(in: source, range: NSRange(source.startIndex..., in: source))
-        return Set(matches.compactMap { match in Range(match.range(at: group), in: source).map { String(source[$0]) } })
+        return Set(matches.compactMap { match in Range(match.range(at: 1), in: source).map { String(source[$0]) } })
     }
 }

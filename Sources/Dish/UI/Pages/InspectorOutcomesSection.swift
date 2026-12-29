@@ -8,7 +8,7 @@ import SwiftUI
 /// the answers ride the diagnostics file.
 struct InspectorOutcomesSection: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     let slotId: String
     let state: OutcomesState
 
@@ -23,10 +23,10 @@ struct InspectorOutcomesSection: View {
                         .dishFont(.body)
                         .foregroundColor(DishTheme.onSurface)
                     HStack(spacing: 8) {
-                        Button(words.itWorked) { model.answerTestOutcome(slotId: slotId, worked: true) }
+                        Button(words.itWorked) { diagnosticsStore.answerTestOutcome(slotId: slotId, worked: true) }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                        Button(words.itDidNotWork) { model.answerTestOutcome(slotId: slotId, worked: false) }
+                        Button(words.itDidNotWork) { diagnosticsStore.answerTestOutcome(slotId: slotId, worked: false) }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     }

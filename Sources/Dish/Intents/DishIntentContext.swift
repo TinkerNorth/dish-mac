@@ -7,15 +7,15 @@ import DishEngine
 import Foundation
 
 /// `@MainActor`-isolated bridge registered once via `AppDependencyManager.shared`
-/// so `AppIntents` reach `AppModel` and window navigation with zero mutable
+/// so `AppIntents` reach `AppContainer` and window navigation with zero mutable
 /// statics and zero `@unchecked Sendable`.
 @MainActor
 final class DishIntentContext {
-    private weak var model: AppModel?
+    private weak var container: AppContainer?
     private var showRequest: @MainActor (ExternalRequest) -> Void
 
-    init(model: AppModel, show: @escaping @MainActor (ExternalRequest) -> Void) {
-        self.model = model
+    init(container: AppContainer, show: @escaping @MainActor (ExternalRequest) -> Void) {
+        self.container = container
         showRequest = show
     }
 
@@ -24,23 +24,23 @@ final class DishIntentContext {
     }
 
     func statusSummary(words: L10n = .app) -> String {
-        guard let model else { return words.noConnectionsYet }
+        guard let container else { return words.noConnectionsYet }
         return intentStatusSummary(
-            connections: model.connections,
-            slots: model.slots,
+            connections: container.connections.connections,
+            slots: container.controllers.slots,
             words: words
         )
     }
 
     func stopStreaming(words: L10n = .app) -> String {
-        guard let model, model.hasLiveStream else { return words.intentNothingStreaming }
-        model.stopAllStreaming()
+        guard let container, container.hasLiveStream else { return words.intentNothingStreaming }
+        container.stopAllStreaming()
         return words.intentStoppedStreaming
     }
 
     func pairedPcs() -> [PairedPcEntity] {
-        guard let model else { return [] }
-        return model.connections.map { conn in
+        guard let container else { return [] }
+        return container.connections.connections.map { conn in
             PairedPcEntity(
                 id: conn.id,
                 name: connectionTitle(conn),
@@ -51,23 +51,23 @@ final class DishIntentContext {
     }
 
     func connectPc(id: String, fallbackName: String, words: L10n = .app) -> String {
-        guard let model, let match = model.connections.first(where: { $0.id == id }) else {
+        guard let container, let match = container.connections.connections.first(where: { $0.id == id }) else {
             return words.intentPcNotFound(fallbackName)
         }
-        model.reconnect(match.id)
+        container.connections.reconnect(match.id)
         return words.intentConnectingPc(connectionTitle(match))
     }
 
     func toggleMic(words: L10n = .app) -> String {
-        guard let model else { return words.intentNoMicArmed }
-        switch model.micIndicator {
+        guard let container else { return words.intentNoMicArmed }
+        switch container.controllers.micIndicator {
         case .hidden:
             return words.intentNoMicArmed
         case .live:
-            model.toggleAllMics()
+            container.controllers.toggleAllMics()
             return words.intentMicMuted
         case .muted:
-            model.toggleAllMics()
+            container.controllers.toggleAllMics()
             return words.intentMicLive
         }
     }

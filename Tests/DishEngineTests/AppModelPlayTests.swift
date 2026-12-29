@@ -30,7 +30,7 @@ final class AppModelPlayTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func makeModel(server: DiscoveredServer, lifecycle: LifecycleSignals = .none) -> AppModel {
+    private func makeModel(server: DiscoveredServer, lifecycle: LifecycleSignals = .none) -> AppContainer {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         store.remember(server)
         store.markScreenGranted(for: server.id)
@@ -41,7 +41,7 @@ final class AppModelPlayTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        return AppModel(
+        return AppContainer(
             store: store,
             lifecycle: lifecycle,
             defaults: defaults,

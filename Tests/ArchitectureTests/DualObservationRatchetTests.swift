@@ -13,7 +13,7 @@ final class DualObservationRatchetTests: XCTestCase {
 
     /// Strict shrinking ceiling: fails if count exceeds ceiling OR if the
     /// ceiling is looser than the actual count after cleanup.
-    private static let maxAllowedCurrentValueSubjectsOnObservableClasses = 30
+    private static let maxAllowedCurrentValueSubjectsOnObservableClasses = 27
 
     func testCurrentValueSubjectMirrorsOnObservableClassesStayWithinRatchet() throws {
         let files = RepoFiles.swiftFiles(under: "Sources/DishEngine") + RepoFiles.swiftFiles(under: "Sources/DishKernel")

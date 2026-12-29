@@ -282,7 +282,7 @@ final class PerformanceGuardrailTests: XCTestCase {
         let emptyDiscovery = WifiConnectionManager.DiscoveryPaths {
             WifiConnectionManager.ScanResult(broadcast: [], mdns: [], localNetworkDenied: false)
         }
-        let model = AppModel(
+        let model = AppContainer(
             store: store,
             lifecycle: LifecycleSignals(
                 willSleep: Empty().eraseToAnyPublisher(),

@@ -12,7 +12,10 @@ import SwiftUI
 /// `.inspector(isPresented:)` panel for metadata & D-103 per-game settings.
 struct AppLibraryPage: View {
 
-    @Environment(AppModel.self) private var model
+    @Environment(LibraryStore.self) private var library
+    @Environment(ConnectionsStore.self) private var connections
+    @Environment(PlaySessionStore.self) private var playSession
+    @Environment(SettingsStore.self) private var settingsStore
     @Environment(\.locale) private var locale
     let connectionId: String
 
@@ -30,20 +33,20 @@ struct AppLibraryPage: View {
         appLibraryPageState(
             AppLibraryInputs(
                 connectionId: connectionId,
-                connections: model.connections,
-                libraryAppsByPc: model.playLibraryApps,
-                snapshots: model.screenSnapshots,
-                moonlightAppsByPc: model.connectionsFacts.moonlight.apps,
+                connections: connections.connections,
+                libraryAppsByPc: library.appsByConnection,
+                snapshots: playSession.snapshots,
+                moonlightAppsByPc: connections.facts.moonlight.apps,
                 searchQuery: searchQuery,
                 selectedFilter: selectedFilter,
                 selectedSort: selectedSort,
                 inspectedAppId: inspectedAppId,
-                scanningConnectionIds: model.libraryScanningConnectionIds,
-                globalStreamSettings: model.preferenceFacts.globalStreamSettings,
-                pcStreamOverride: model.pcStreamOverride(for: connectionId),
-                appStreamOverrides: model.appStreamOverrides(for: connectionId),
-                hostCapabilities: model.hostCapabilityGate(for: connectionId),
-                displayMetrics: model.displayMetrics,
+                scanningConnectionIds: library.scanningConnectionIds,
+                globalStreamSettings: settingsStore.preferences.globalStreamSettings,
+                pcStreamOverride: connections.pcStreamOverride(for: connectionId),
+                appStreamOverrides: library.appStreamOverrides(for: connectionId),
+                hostCapabilities: connections.hostCapabilityGate(for: connectionId),
+                displayMetrics: settingsStore.displayMetrics,
                 locale: locale
             ),
             words: words
@@ -91,9 +94,9 @@ struct AppLibraryPage: View {
             selectedFilter: $selectedFilter,
             selectedSort: $selectedSort,
             focusedAppId: $focusedAppId,
-            onRefresh: { model.loadAppLibrary(connectionId: connectionId, forceRefresh: true) },
+            onRefresh: { library.loadAppLibrary(connectionId: connectionId, forceRefresh: true) },
             onClearFilters: clearFilters,
-            onPlay: { model.playApp(connectionId: connectionId, appId: $0) },
+            onPlay: { playSession.playApp(connectionId: connectionId, appId: $0) },
             onInspect: { inspectedAppId = $0 },
             onCommand: { command, tile in runTileCommand(command, tile: tile) }
         )
@@ -102,14 +105,14 @@ struct AppLibraryPage: View {
             if let detail = current.inspector {
                 GameInspectorView(
                     state: detail,
-                    onPlay: { model.playApp(connectionId: connectionId, appId: detail.id) },
+                    onPlay: { playSession.playApp(connectionId: connectionId, appId: detail.id) },
                     onRequestCloseApp: { pendingClose = $0 },
                     onRequestForceCloseApp: { pendingForceClose = $0 },
                     onChangeSettings: { override in
-                        model.setAppStreamOverride(override, for: connectionId, appId: detail.id)
+                        library.setAppStreamOverride(override, for: connectionId, appId: detail.id)
                     },
                     onResetSettings: {
-                        model.resetAppStreamOverride(for: connectionId, appId: detail.id)
+                        library.resetAppStreamOverride(for: connectionId, appId: detail.id)
                     },
                     onDismiss: { inspectedAppId = nil }
                 )
@@ -125,7 +128,7 @@ struct AppLibraryPage: View {
                 Button(confirm.cancel, role: .cancel) { pendingClose = nil }
                 Button(confirm.confirm, role: .destructive) {
                     pendingClose = nil
-                    model.closeScreenApp(connectionId: connectionId, appId: confirm.appId, appName: confirm.appName)
+                    playSession.closeApp(connectionId: connectionId, appId: confirm.appId, appName: confirm.appName)
                 }
             }
         } message: {
@@ -142,7 +145,7 @@ struct AppLibraryPage: View {
                 Button(confirm.cancel, role: .cancel) { pendingForceClose = nil }
                 Button(confirm.confirm, role: .destructive) {
                     pendingForceClose = nil
-                    model.forceCloseScreenApp(connectionId: connectionId, appId: confirm.appId, appName: confirm.appName)
+                    playSession.forceCloseApp(connectionId: connectionId, appId: confirm.appId, appName: confirm.appName)
                 }
             }
         } message: {
@@ -151,7 +154,7 @@ struct AppLibraryPage: View {
             }
         }
         .onAppear {
-            model.loadAppLibrary(connectionId: connectionId)
+            library.loadAppLibrary(connectionId: connectionId)
         }
         .onExitCommand {
             if inspectedAppId != nil {
@@ -183,11 +186,11 @@ struct AppLibraryPage: View {
     private func runTileCommand(_ command: CardCommandKind, tile: AppLibraryTileState) {
         switch command {
         case .playApp, .open:
-            model.playApp(connectionId: connectionId, appId: tile.id)
+            playSession.playApp(connectionId: connectionId, appId: tile.id)
         case .gameSettings:
             inspectedAppId = tile.id
         case .resetGameSettings:
-            model.resetAppStreamOverride(for: connectionId, appId: tile.id)
+            library.resetAppStreamOverride(for: connectionId, appId: tile.id)
         case .closeApp:
             if let confirm = tile.closeConfirm {
                 pendingClose = confirm

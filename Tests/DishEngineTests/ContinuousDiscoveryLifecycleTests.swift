@@ -191,7 +191,7 @@ final class ContinuousDiscoveryLifecycleTests: XCTestCase {
         }
         XCTAssertTrue(surfaced, "both unpaired Satellite and Moonlight hosts surface live for Home")
         XCTAssertEqual(model.discoveredConnections.map(\.live), [.found, .found])
-        XCTAssertEqual(model.connections, [], "paired list remains separate until paired")
+        XCTAssertEqual(model.connections.connections, [], "paired list remains separate until paired")
 
         let baselineSat = satEmissions
         let baselineMoon = moonEmissions
@@ -377,7 +377,7 @@ extension ContinuousDiscoveryLifecycleTests {
         withContinuousMdns: Bool = true,
         probeIntervalNs: UInt64 = 30_000_000_000,
         streamInitialMoonHost: Bool = false
-    ) -> AppModel {
+    ) -> AppContainer {
         let moonlight = makeMoonlightManager(
             spy: spy,
             withContinuousMdns: withContinuousMdns,
@@ -389,7 +389,7 @@ extension ContinuousDiscoveryLifecycleTests {
             withContinuousMdns: withContinuousMdns,
             probeIntervalNs: probeIntervalNs
         )
-        return AppModel(
+        return AppContainer(
             store: store,
             lifecycle: LifecycleSignals(
                 willSleep: willSleep.eraseToAnyPublisher(),

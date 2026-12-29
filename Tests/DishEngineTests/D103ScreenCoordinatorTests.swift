@@ -141,7 +141,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let model = AppModel(store: store, defaults: defaults)
+        let model = AppContainer(store: store, defaults: defaults)
         var snap = PcScreenSnapshot(connectionId: "mid:pc1")
         snap.access.hostPipeline = HostPipelineCapabilities(
             codecs: [.av1, .hevc, .h264, .pyrowave],

@@ -8,7 +8,8 @@ import SwiftUI
 /// redacted text, a copy, a prefilled issue in the browser, or the bin.
 struct CrashReportPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(NavigationStore.self) var navigation
     @Environment(\.pasteboard) private var pasteboard
     @Environment(\.openURL) private var openURL
@@ -17,7 +18,7 @@ struct CrashReportPage: View {
     private let words = L10n.app
 
     private var state: CrashReportPageState {
-        crashReportPageState(facts: model.crashReportFacts)
+        crashReportPageState(facts: diagnosticsStore.crashReportFacts)
     }
 
     var body: some View {
@@ -32,7 +33,7 @@ struct CrashReportPage: View {
         .frame(maxWidth: DishSize.contentMaxReading, alignment: .leading)
         .padding(DishSpace.page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear { model.pageAppeared(.crashReport) }
+        .onAppear { settingsStore.pageAppeared(.crashReport) }
     }
 
     private var reportText: some View {
@@ -80,7 +81,7 @@ struct CrashReportPage: View {
     }
 
     private func discard() {
-        model.discardCrashLog()
+        diagnosticsStore.discardCrashLog()
         navigation.send(.pop)
     }
 

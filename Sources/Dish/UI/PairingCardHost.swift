@@ -9,7 +9,7 @@ import SwiftUI
 /// buttons as intents.
 struct PairingCardHost: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
     let server: DiscoveredServer
     let attempt: PairingAttempt
 
@@ -27,7 +27,6 @@ struct PairingCardHost: View {
         .onChange(of: attempt.rejections) { _, _ in typed = "" }
     }
 
-    /// Typing and pasting land in one field; only the digits stay, four at most.
     private func clip(_ raw: String) {
         let clipped = clippedPin(raw)
         if clipped != raw {
@@ -37,14 +36,14 @@ struct PairingCardHost: View {
 
     private func submit() {
         guard isValidPin(typed) else { return }
-        model.submitPin(server.id, pin: typed)
+        connections.submitPin(server.id, pin: typed)
     }
 
     private func cancel() {
-        model.cancelPairing(server.id)
+        connections.cancelPairing(server.id)
     }
 
     private func newCode() {
-        model.newCode(server.id)
+        connections.newCode(server.id)
     }
 }

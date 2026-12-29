@@ -170,7 +170,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let model = AppModel(
+        let model = AppContainer(
             store: store,
             defaults: defaults,
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }

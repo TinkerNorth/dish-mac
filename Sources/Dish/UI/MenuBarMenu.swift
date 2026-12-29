@@ -5,41 +5,37 @@ import DishEngine
 import SwiftUI
 
 /// Dedicated `MenuBarExtra` label leaf observing only the narrow,
-/// latency-stripped `model.liveHealth` slice so `DishApp.body` never
-/// re-evaluates on 1 Hz RTT ticks (D-79, D-82).
+/// latency-stripped `playSession.overlay.liveHealth` slice (D-79, D-82).
 struct MenuBarIconLabel: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(PlaySessionStore.self) var playSession
     private let words = L10n.app
 
     var body: some View {
-        let icon = menuBarIconState(health: model.liveHealth, words: words)
+        let icon = menuBarIconState(health: playSession.overlay.liveHealth, words: words)
         Image(systemName: icon.symbolName)
             .accessibilityLabel(icon.accessibilityLabel)
     }
 }
 
-/// The compact session-scoped status menu behind the menu-bar item (D-50, D-69, D-72, D-79):
-/// live status readout, per-session Reconnect / Disconnect / Show PC controls,
-/// armed microphone toggle, Show Dish, Stop streaming (only while live),
-/// Scan Again (when idle and Local Network is permitted), Diagnostics, and Quit
-/// (confirming while live at `DishAppDelegate`).
-/// Strictly preserves D-50: zero card-editing commands (Bind / Forget / Unbind).
+/// The compact session-scoped status menu behind the menu-bar item (D-50, D-69, D-72, D-79).
 struct MenuBarMenu: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(ControllersStore.self) var controllers
+    @Environment(PlaySessionStore.self) var playSession
     let show: (ExternalRequest) -> Void
 
     private let words = L10n.app
 
     private var state: MenuBarState {
         menuBarState(
-            connections: model.connections,
-            slots: model.slots,
-            mic: model.micIndicator,
-            isScanning: model.isScanningConnections,
-            canScan: model.canScanLocalNetwork,
-            soundAlone: model.menuBarSoundFacts,
+            connections: connections.connections,
+            slots: controllers.slots,
+            mic: controllers.micIndicator,
+            isScanning: connections.isScanning,
+            canScan: connections.canScanLocalNetwork,
+            soundAlone: playSession.menuBarSound,
             words: words
         )
     }
@@ -52,9 +48,9 @@ struct MenuBarMenu: View {
             ForEach(state.sessions) { session in
                 Menu(session.label) {
                     if let reconnect = session.reconnectTitle {
-                        Button(reconnect) { model.reconnect(session.id) }
+                        Button(reconnect) { connections.reconnect(session.id) }
                     }
-                    Button(session.disconnectTitle) { model.disconnect(session.id) }
+                    Button(session.disconnectTitle) { connections.disconnect(session.id) }
                     Button(session.showPcTitle) { show(.showPage(.pcDetail(connectionId: session.id))) }
                 }
             }
@@ -65,19 +61,19 @@ struct MenuBarMenu: View {
         {
             Divider()
             Text(soundStatus)
-            Button(stopSoundTitle) { model.setScreenSoundOff(connectionId: cid) }
+            Button(stopSoundTitle) { playSession.setSoundOff(connectionId: cid) }
         }
         if let micTitle = state.micToggleTitle {
             Divider()
-            Button(micTitle) { model.toggleAllMics() }
+            Button(micTitle) { controllers.toggleAllMics() }
         }
         Divider()
         Button(words.showDish) { show(.showDestination(.home)) }
         if state.showsStopStreaming {
-            Button(words.stopStreaming) { model.stopAllStreaming() }
+            Button(words.stopStreaming) { connections.stopAllStreaming() }
         }
         if state.showsScanAgain {
-            Button(words.scanAgainMenu) { _ = model.scanIfPermitted() }
+            Button(words.scanAgainMenu) { _ = connections.scanIfPermitted() }
                 .disabled(!state.scanEnabled)
         }
         Button(words.diagnostics) { show(.showPage(.diagnostics)) }
