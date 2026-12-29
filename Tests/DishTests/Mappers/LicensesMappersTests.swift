@@ -67,6 +67,17 @@ final class LicensesMappersTests: XCTestCase {
         XCTAssertEqual(licenseBlocks("```\nlast words").map(plain), ["code last words"])
     }
 
+    func testHandlesCrlfLineEndingsEscapedPipesAndTildeFences() {
+        let crlf = "# Notice\r\n\r\n***\r\n\r\n| A | B |\r\n|---|---|\r\n| x \\| y | z |\r\n\r\n~~~\r\n---\r\n~~~"
+        XCTAssertEqual(licenseBlocks(crlf).map(plain), [
+            "h1 Notice",
+            "rule",
+            "th A|B",
+            "td x | y|z",
+            "code ---"
+        ])
+    }
+
     func testALinkStaysLive() {
         let text = inlineMarkdown("see [the site](https://example.com)")
         XCTAssertEqual(text.runs.compactMap(\.link), [URL(string: "https://example.com")])

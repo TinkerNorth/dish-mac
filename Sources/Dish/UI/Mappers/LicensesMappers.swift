@@ -36,122 +36,117 @@ func licensesPageState(notice: String?, appVersion: String, words: L10n = .app) 
 /// The notice's Markdown as blocks: headings, paragraphs, fenced licence
 /// texts, table rows and rules. Inline links and emphasis stay live.
 func licenseBlocks(_ markdown: String) -> [LicenseBlock] {
-    var parser = LicenseParser()
-    for line in markdown.components(separatedBy: "\n") {
-        parser.read(line)
+    var blocks: [LicenseBlock] = []
+    for (index, section) in splitOnThematicBreaks(markdown).enumerated() {
+        if index > 0 {
+            blocks.append(.rule)
+        }
+        blocks.append(contentsOf: parseMarkdownSection(section))
     }
-    return parser.finish()
+    return blocks
 }
 
-private struct LicenseParser {
-    private var blocks: [LicenseBlock] = []
-    private var paragraph: [String] = []
-    private var code: [String]?
-
-    mutating func read(_ line: String) {
-        if code != nil {
-            readFenced(line)
-            return
-        }
+/// Splits on standalone thematic-break lines (`---`, `***`, `___`) outside fenced
+/// code blocks, since `AttributedString(markdown:)` drops zero-width rule nodes.
+private func splitOnThematicBreaks(_ markdown: String) -> [String] {
+    let lines = markdown
+        .replacingOccurrences(of: "\r\n", with: "\n")
+        .replacingOccurrences(of: "\r", with: "\n")
+        .split(separator: "\n", omittingEmptySubsequences: false)
+    var sections: [String] = []
+    var current: [Substring] = []
+    var fence: String?
+    for line in lines {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        switch licenseLineKind(trimmed) {
-        case .fence: openFence()
-        case .blank: flushParagraph()
-        case .rule: emit(.rule)
-        case let .heading(level, text): emit(.heading(level: level, text: inlineMarkdown(text)))
-        case .tableSeparator: markLastRowAsHeader()
-        case let .tableRow(cells): emit(.row(cells: cells.map(inlineMarkdown), header: false))
-        case .text: paragraph.append(trimmed)
+        if let active = fence {
+            if trimmed.hasPrefix(active) {
+                fence = nil
+            }
+        } else if let opened = fenceMarker(trimmed) {
+            fence = opened
+        } else if isThematicBreak(trimmed, afterBlank: current.last?.trimmingCharacters(in: .whitespaces).isEmpty ?? true) {
+            sections.append(current.joined(separator: "\n"))
+            current = []
+            continue
         }
+        current.append(line)
     }
-
-    mutating func finish() -> [LicenseBlock] {
-        flushParagraph()
-        if let code {
-            blocks.append(.code(code.joined(separator: "\n")))
-        }
-        return blocks
-    }
-
-    private mutating func readFenced(_ line: String) {
-        guard line.trimmingCharacters(in: .whitespaces).hasPrefix("```") else {
-            code?.append(line)
-            return
-        }
-        blocks.append(.code(code?.joined(separator: "\n") ?? ""))
-        code = nil
-    }
-
-    private mutating func openFence() {
-        flushParagraph()
-        code = []
-    }
-
-    private mutating func emit(_ block: LicenseBlock) {
-        flushParagraph()
-        blocks.append(block)
-    }
-
-    private mutating func flushParagraph() {
-        guard !paragraph.isEmpty else { return }
-        blocks.append(.paragraph(inlineMarkdown(paragraph.joined(separator: " "))))
-        paragraph = []
-    }
-
-    private mutating func markLastRowAsHeader() {
-        guard case let .row(cells, _) = blocks.last else { return }
-        blocks[blocks.count - 1] = .row(cells: cells, header: true)
-    }
+    return sections + [current.joined(separator: "\n")]
 }
 
-enum LicenseLineKind: Equatable {
-    case fence
-    case blank
-    case rule
-    case heading(level: Int, text: String)
-    case tableSeparator
-    case tableRow([String])
-    case text
+private func fenceMarker(_ trimmed: String) -> String? {
+    trimmed.hasPrefix("```") ? "```" : (trimmed.hasPrefix("~~~") ? "~~~" : nil)
 }
 
-/// What one trimmed line of the notice is.
-func licenseLineKind(_ line: String) -> LicenseLineKind {
-    if line.hasPrefix("```") {
-        return .fence
+private func isThematicBreak(_ trimmed: String, afterBlank: Bool) -> Bool {
+    trimmed.wholeMatch(of: #/^([-*_])(?:\s*\1){2,}$/#) != nil && (trimmed.first != "-" || afterBlank)
+}
+
+private func parseMarkdownSection(_ markdown: String) -> [LicenseBlock] {
+    let trimmed = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return [] }
+    let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full)
+    guard let attributed = try? AttributedString(markdown: markdown, options: options) else {
+        return [.paragraph(AttributedString(trimmed))]
     }
-    if line.isEmpty {
-        return .blank
+    var blocks: [LicenseBlock] = []
+    var rowId: Int?
+    var rowHeader = false
+    var cells: [AttributedString] = []
+    func flush() {
+        guard rowId != nil else { return }
+        blocks.append(.row(cells: cells, header: rowHeader))
+        rowId = nil
+        cells = []
     }
-    if line == "---" {
+    for (intent, range) in attributed.runs[\.presentationIntent] {
+        let slice = AttributedString(attributed[range])
+        guard let intent, let cell = tableCell(in: intent) else {
+            flush()
+            blocks.append(licenseBlock(for: intent?.components.first?.kind, text: slice))
+            continue
+        }
+        if rowId != cell.rowId {
+            flush()
+            rowId = cell.rowId
+            rowHeader = cell.header
+        }
+        while cells.count <= cell.col {
+            cells.append(AttributedString())
+        }
+        cells[cell.col].append(slice)
+    }
+    flush()
+    return blocks
+}
+
+private func tableCell(in intent: PresentationIntent) -> (rowId: Int, col: Int, header: Bool)? {
+    var col: Int?
+    var row: (Int, Bool)?
+    for part in intent.components {
+        switch part.kind {
+        case let .tableCell(index): col = index
+        case .tableHeaderRow: row = (part.identity, true)
+        case .tableRow: row = (part.identity, false)
+        default: break
+        }
+    }
+    guard let col, let row else { return nil }
+    return (row.0, col, row.1)
+}
+
+private func licenseBlock(for kind: PresentationIntent.Kind?, text: AttributedString) -> LicenseBlock {
+    switch kind {
+    case let .header(level):
+        return .heading(level: level, text: text)
+    case .codeBlock:
+        let raw = String(text.characters)
+        return .code(raw.hasSuffix("\n") ? String(raw.dropLast()) : raw)
+    case .thematicBreak:
         return .rule
+    default:
+        return .paragraph(text)
     }
-    if line.hasPrefix("#") {
-        return headingKind(line)
-    }
-    if line.hasPrefix("|") {
-        return tableKind(line)
-    }
-    return .text
-}
-
-private func headingKind(_ line: String) -> LicenseLineKind {
-    let level = line.prefix { $0 == "#" }.count
-    let text = line.dropFirst(level).trimmingCharacters(in: .whitespaces)
-    return .heading(level: level, text: text)
-}
-
-private let tableSeparatorCharacters: Set<Character> = ["|", "-", ":", " "]
-
-private func tableKind(_ line: String) -> LicenseLineKind {
-    let isSeparator = line.allSatisfy { tableSeparatorCharacters.contains($0) }
-    if isSeparator {
-        return .tableSeparator
-    }
-    let cells = line.split(separator: "|", omittingEmptySubsequences: false)
-        .dropFirst()
-        .dropLast()
-        .map { $0.trimmingCharacters(in: .whitespaces) }
-    return .tableRow(cells)
 }
 
 /// Links, code spans and emphasis, the text itself as written when the
