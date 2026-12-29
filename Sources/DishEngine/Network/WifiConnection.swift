@@ -16,8 +16,14 @@ package final class WifiConnection: Identifiable {
     }
 
     package let id: String
-    private(set) var server: DiscoveredServer { didSet { emitStructuralChange() } }
-    var state: SessionState = .idle { didSet { emitStructuralChange() } }
+
+    private(set) var server: DiscoveredServer {
+        didSet { emitStructuralChange() }
+    }
+
+    var state: SessionState = .idle {
+        didSet { emitStructuralChange() }
+    }
 
     private(set) var slotTable = SatelliteSlotTable() {
         didSet {

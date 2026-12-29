@@ -101,7 +101,7 @@ final class ScreenControlPlaneLiveTests: XCTestCase {
         XCTAssertTrue(conn.screenAccess.screenGranted)
 
         var noticedEpochs: [UInt32] = []
-        conn.onScreenStateNotice = { noticedEpochs.append($0) }
+        conn.session.callbacks.onScreenStateNotice = { noticedEpochs.append($0) }
 
         // First v6 heartbeat carries 0 != 41 -> satellite answers with 0x0018 SCREEN_STATE(41).
         let receivedInitial = await waitUntil { noticedEpochs.contains(41) }

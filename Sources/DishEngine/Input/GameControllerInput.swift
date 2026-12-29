@@ -40,7 +40,10 @@ final class GameControllerInput {
         var trackpads: SteamTrackpads = .none
     }
 
-    var slots: [Slot] = [] { didSet { slotsSubject.send(slots) } }
+    var slots: [Slot] = [] {
+        didSet { slotsSubject.send(slots) }
+    }
+
     private let slotsSubject = CurrentValueSubject<[Slot], Never>([])
     nonisolated let processor = GamepadInputProcessor()
     let paths: InputPaths
