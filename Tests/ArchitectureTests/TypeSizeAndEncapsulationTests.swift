@@ -28,31 +28,11 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
         "ScreenMediaSession"
     ]
 
-    /// Wave-0 shrinking ratchets — burn strictly down to `[]` by Wave 5.
-    private static let locRatchet: Set = [
-        "SatelliteClient",
-        "ScreenMediaSession"
-    ]
-
-    private static let fileSpanRatchet: Set = [
-        "SatelliteClient",
-        "ScreenMediaSession"
-    ]
-
-    private static let storedPropRatchet: Set = [
-        "HidPadLane",
-        "MoonlightControlSession",
-        "SatelliteClient",
-        "ScreenAudioPlayer",
-        "ScreenMediaSession",
-        "SlotAudio"
-    ]
-
-    private static let crossExtMutableRatchet: Set = [
-        "EnetClient",
-        "ScreenMediaSession",
-        "VideoToolboxDecoder"
-    ]
+    /// All Round-4 ratchets burned strictly to empty (`[]`) — zero architectural debt.
+    private static let locRatchet: Set<String> = []
+    private static let fileSpanRatchet: Set<String> = []
+    private static let storedPropRatchet: Set<String> = []
+    private static let crossExtMutableRatchet: Set<String> = []
 
     func testAggregateTypeLocAndFileSpanStayWithinBudgets() throws {
         let metrics = try SwiftTypeMetricsScanner.scan(files: RepoFiles.swiftFiles(under: "Sources"))

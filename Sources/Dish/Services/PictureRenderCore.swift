@@ -5,7 +5,7 @@
 // (`ThreadRole.videoRender`): zero-copy NV12 / P010 / YUV 4:4:4 `IOSurface`
 // presentation, `@MainActor`-delegated `CAMetalLayer` mode switching
 // (`ERR-WIRE-16`: zero `CAMetalLayer` reads or mutations off-main), and
-// hardware cursor (`0x07` + standard shapes + 203-nit PQ HDR cursor) overlay.
+// inline `PictureCursorCompositor` overlay.
 
 import CoreVideo
 import DishCore
@@ -44,22 +44,14 @@ struct PictureRenderCore {
     let sdrPipeline: MTLRenderPipelineState
     let hdr10PqPipeline: MTLRenderPipelineState
     let hdr10ToSdrPipeline: MTLRenderPipelineState
-    let cursorSdrPipeline: MTLRenderPipelineState?
-    let cursorHdrPipeline: MTLRenderPipelineState?
     let textureCache: CVMetalTextureCache
     let renderPassDescriptor: MTLRenderPassDescriptor
     let layer: CAMetalLayer
 
     var currentFrame: ScreenDecodedFrame?
-    var currentCursor: ScreenCursorState?
-    var cursorTexture: MTLTexture?
-    var cursorWidth = 0
-    var cursorHeight = 0
-    var cursorHotspotX = 0
-    var cursorHotspotY = 0
-    var uploadedCursorGen: UInt16 = 0
-    var uploadedStandardShape: ScreenStandardCursorShape?
-    var standardCursors = StandardCursorTextureBank()
+    var cursor: PictureCursorCompositor
+    var cursorSdrPipeline: MTLRenderPipelineState? { cursor.sdrPipeline }
+    var cursorHdrPipeline: MTLRenderPipelineState? { cursor.hdrPipeline }
     var lastRequestedSize: CGSize = .zero
     var lastRequestedScale: Double = 0
     var lastDrawnDrawableSize: CGSize = .zero
@@ -95,27 +87,21 @@ struct PictureRenderCore {
         pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
 
+        let cursorCompositor = PictureCursorCompositor(
+            sdrPipeline: makeCursorPipeline(device: device, library: library, pixelFormat: .bgra8Unorm, fragmentName: "cursorFragment"),
+            hdrPipeline: makeCursorPipeline(device: device, library: library, pixelFormat: .bgr10a2Unorm, fragmentName: "cursorPqFragment")
+        )
+
         return PictureRenderCore(
             device: device,
             commandQueue: queue,
             sdrPipeline: sdr,
             hdr10PqPipeline: hdrPq,
             hdr10ToSdrPipeline: hdrSdr,
-            cursorSdrPipeline: makeCursorPipeline(
-                device: device,
-                library: library,
-                pixelFormat: .bgra8Unorm,
-                fragmentName: "cursorFragment"
-            ),
-            cursorHdrPipeline: makeCursorPipeline(
-                device: device,
-                library: library,
-                pixelFormat: .bgr10a2Unorm,
-                fragmentName: "cursorPqFragment"
-            ),
             textureCache: cache,
             renderPassDescriptor: pass,
-            layer: layer
+            layer: layer,
+            cursor: cursorCompositor
         )
     }
 
@@ -126,9 +112,8 @@ struct PictureRenderCore {
             currentFrame = fresh
             needsRedraw = true
         }
-        if let cursor = mailbox.takeLatestCursor() {
-            currentCursor = cursor
-            uploadCursorIfNeeded(cursor)
+        if let freshCursor = mailbox.takeLatestCursor() {
+            cursor.update(freshCursor, device: device)
             needsRedraw = true
         }
         if mailbox.consumeRedrawRequest() {
@@ -157,12 +142,7 @@ struct PictureRenderCore {
 
     mutating func teardown() {
         currentFrame = nil
-        currentCursor = nil
-        cursorTexture = nil
-        cursorWidth = 0
-        cursorHeight = 0
-        uploadedStandardShape = nil
-        standardCursors.clear()
+        cursor.reset()
         framesSinceCacheFlush = 0
         CVMetalTextureCacheFlush(textureCache, 0)
     }
@@ -257,7 +237,13 @@ struct PictureRenderCore {
         encoder.setFragmentTexture(bound.luma, index: 0)
         encoder.setFragmentTexture(bound.chroma, index: 1)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        encodeHardwareCursor(encoder: encoder, frame: frame, fit: uniforms, mode: mode)
+        cursor.encode(
+            encoder: encoder,
+            frameWidth: frame.width,
+            frameHeight: frame.height,
+            fit: uniforms,
+            mode: mode
+        )
         return (frame, bound)
     }
 
@@ -270,86 +256,9 @@ struct PictureRenderCore {
     }
 }
 
-// MARK: - Textures & Cursor Compositing
+// MARK: - Textures & Aspect-Fit Geometry
 
 extension PictureRenderCore {
-
-    func encodeHardwareCursor(
-        encoder: MTLRenderCommandEncoder,
-        frame: ScreenDecodedFrame,
-        fit: PictureQuadUniforms,
-        mode: PictureSurfaceMode
-    ) {
-        guard let cursor = currentCursor,
-              cursor.visible,
-              let cursorTex = cursorTexture,
-              cursorWidth > 0,
-              cursorHeight > 0,
-              frame.width > 0,
-              frame.height > 0,
-              let pipeline = mode == .hdr10Passthrough ? cursorHdrPipeline : cursorSdrPipeline else
-        {
-            return
-        }
-        let normX = Float(cursor.x - cursorHotspotX) / Float(frame.width)
-        let normY = Float(cursor.y - cursorHotspotY) / Float(frame.height)
-        let normW = Float(cursorWidth) / Float(frame.width)
-        let normH = Float(cursorHeight) / Float(frame.height)
-        var uniforms = CursorQuadUniforms(
-            originNdc: SIMD2<Float>((normX * 2.0 - 1.0) * fit.scaleX, (1.0 - normY * 2.0) * fit.scaleY),
-            sizeNdc: SIMD2<Float>(normW * 2.0 * fit.scaleX, normH * 2.0 * fit.scaleY)
-        )
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setVertexBytes(&uniforms, length: MemoryLayout<CursorQuadUniforms>.stride, index: 0)
-        encoder.setFragmentTexture(cursorTex, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-    }
-
-    mutating func uploadCursorIfNeeded(_ cursor: ScreenCursorState) {
-        if let standard = cursor.standardShape, standard != .custom {
-            guard uploadedStandardShape != standard || cursorTexture == nil else { return }
-            if let entry = standardCursors.texture(for: standard, device: device) {
-                cursorTexture = entry.texture
-                cursorWidth = entry.width
-                cursorHeight = entry.height
-                cursorHotspotX = entry.hotspotX
-                cursorHotspotY = entry.hotspotY
-                uploadedStandardShape = standard
-            }
-            return
-        }
-        guard let bytes = cursor.rgbaBytes,
-              cursor.rgbaWidth > 0,
-              cursor.rgbaHeight > 0,
-              bytes.count == cursor.rgbaWidth * cursor.rgbaHeight * 4 else { return }
-        if uploadedStandardShape == nil, cursor.shapeGen == uploadedCursorGen, cursorTexture != nil {
-            return
-        }
-        let desc = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm,
-            width: cursor.rgbaWidth,
-            height: cursor.rgbaHeight,
-            mipmapped: false
-        )
-        desc.usage = .shaderRead
-        guard let texture = device.makeTexture(descriptor: desc) else { return }
-        bytes.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return }
-            texture.replace(
-                region: MTLRegionMake2D(0, 0, cursor.rgbaWidth, cursor.rgbaHeight),
-                mipmapLevel: 0,
-                withBytes: base,
-                bytesPerRow: cursor.rgbaWidth * 4
-            )
-        }
-        cursorTexture = texture
-        cursorWidth = cursor.rgbaWidth
-        cursorHeight = cursor.rgbaHeight
-        cursorHotspotX = cursor.hotspotX
-        cursorHotspotY = cursor.hotspotY
-        uploadedCursorGen = cursor.shapeGen
-        uploadedStandardShape = nil
-    }
 
     func retainTexturesUntilCompletion(
         commandBuffer: MTLCommandBuffer,

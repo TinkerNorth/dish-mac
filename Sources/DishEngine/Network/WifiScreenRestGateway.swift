@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
-import Foundation
 
 /// Production `ScreenRestGateway` backed by `WifiConnectionManager` and the typed
 /// `SatelliteScreenHTTPClient` / `SatelliteMultiStreamHTTPClient` / `SatelliteControlHTTPClient`.

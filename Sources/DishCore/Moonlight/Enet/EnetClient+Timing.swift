@@ -12,17 +12,16 @@ extension EnetClient {
     public func tick() -> [Data] {
         let time = now()
         var out: [Data] = []
-        for index in sentReliable.indices {
-            guard time - sentReliable[index].sentAtMs >= sentReliable[index].roundTripTimeout else { continue }
-            if earliestTimeoutMs == 0 || sentReliable[index]
-                .sentAtMs < earliestTimeoutMs
-            {
-                earliestTimeoutMs = sentReliable[index].sentAtMs
+        for index in peer.sentReliable.indices {
+            guard time - peer.sentReliable[index].sentAtMs >= peer.sentReliable[index].roundTripTimeout else { continue }
+            if peer.earliestTimeoutMs == 0 || peer.sentReliable[index].sentAtMs < peer.earliestTimeoutMs {
+                peer.earliestTimeoutMs = peer.sentReliable[index].sentAtMs
             }
-            if hasTimedOut(sentReliable[index], at: time) {
-                let command = sentReliable[index]
+            if hasTimedOut(peer.sentReliable[index], at: time) {
+                let command = peer.sentReliable[index]
                 let place = "channel \(command.channel) seq \(command.reliableSequence)"
-                giveUp("peer stopped acknowledging: \(place) unacked \(time - earliestTimeoutMs) ms over \(command.sendAttempts) sends")
+                let waited = time - peer.earliestTimeoutMs
+                giveUp("peer stopped acknowledging: \(place) unacked \(waited) ms over \(command.sendAttempts) sends")
                 return out
             }
             out.append(retransmit(at: index, time: time))
@@ -37,7 +36,7 @@ extension EnetClient {
     /// command has been resent enough times that its doubling window has
     /// passed the limit.
     private func hasTimedOut(_ command: Outgoing, at time: Int64) -> Bool {
-        let waited = time - earliestTimeoutMs
+        let waited = time - peer.earliestTimeoutMs
         if waited >= EnetProtocol.timeoutMaximumMs {
             return true
         }
@@ -50,13 +49,13 @@ extension EnetClient {
     /// its estimate. The timeout scales by the attempts before this resend,
     /// as the fork recomputes it before it requeues the command.
     private func retransmit(at index: Int, time: Int64) -> Data {
-        let attempts = sentReliable[index].sendAttempts
+        let attempts = peer.sentReliable[index].sendAttempts
         let scale = attempts < EnetProtocol.timeoutLimit ? max(1, attempts) : EnetProtocol.timeoutLimit
-        sentReliable[index].roundTripTimeout = peerRoundTripTimeout() * Int64(scale)
-        sentReliable[index].sendAttempts = attempts + 1
-        sentReliable[index].sentAtMs = time
+        peer.sentReliable[index].roundTripTimeout = peerRoundTripTimeout() * Int64(scale)
+        peer.sentReliable[index].sendAttempts = attempts + 1
+        peer.sentReliable[index].sentAtMs = time
         stats.retransmits += 1
-        return wrap(sentReliable[index].command, at: time)
+        return wrap(peer.sentReliable[index].command, at: time)
     }
 
     /// Only while connected, with nothing reliable outstanding, once half a
@@ -64,22 +63,22 @@ extension EnetClient {
     /// that is answering needs no keepalive, and one that owes an
     /// acknowledgement is already on the retransmit clock.
     private func pingIsDue(at time: Int64) -> Bool {
-        state == .connected && sentReliable.isEmpty && time - lastReceiveMs >= EnetProtocol.pingIntervalMs
+        state == .connected && peer.sentReliable.isEmpty && time - peer.lastReceiveMs >= EnetProtocol.pingIntervalMs
     }
 
     private func buildPing(at time: Int64) -> Data {
-        systemReliableSequence &+= 1
+        peer.systemReliableSequence &+= 1
         var writer = ByteWriter(capacity: EnetProtocol.pingLength)
         let ping = EnetProtocol.commandPing | EnetProtocol.flagAcknowledge
-        EnetWire.commandHeader(&writer, command: ping, channel: EnetProtocol.systemChannel, reliableSequence: systemReliableSequence)
-        return track(channel: EnetProtocol.systemChannel, sequence: systemReliableSequence, command: writer.data, at: time)
+        EnetWire.commandHeader(&writer, command: ping, channel: EnetProtocol.systemChannel, reliableSequence: peer.systemReliableSequence)
+        return track(channel: EnetProtocol.systemChannel, sequence: peer.systemReliableSequence, command: writer.data, at: time)
     }
 
     /// The peer's retransmission timeout: the estimate plus the lesser of
     /// itself and four times the variance, capped at a fifth of the maximum.
     func peerRoundTripTimeout() -> Int64 {
-        let variance = 4 * max(1, roundTripTimeVariance)
-        let timeout = roundTripTime + min(roundTripTime, variance)
+        let variance = 4 * max(1, peer.roundTripTimeVariance)
+        let timeout = peer.roundTripTime + min(peer.roundTripTime, variance)
         return min(max(timeout, 1), EnetProtocol.timeoutMaximumMs / 5)
     }
 }

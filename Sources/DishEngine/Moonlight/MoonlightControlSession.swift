@@ -71,6 +71,28 @@ final class DisconnectReasonBox: Sendable {
     }
 }
 
+/// Inline value container for `MoonlightControlSession`'s padded atomic state
+/// and link counters (zero extra locks or heap objects).
+struct MoonlightControlAtomics: Sendable {
+    let stateWord = AtomicWord.allocatePadded(Int64(MoonlightControlSession.State.idle.rawValue))
+    let acksSentWord = AtomicWord.allocatePadded(0)
+    let retransmitsWord = AtomicWord.allocatePadded(0)
+    let unknownCommandsWord = AtomicWord.allocatePadded(0)
+    let loopSleeping = AtomicWord.allocatePadded(0)
+    let lastPingMsWord = AtomicWord.allocatePadded(0)
+    let loopThreadId = AtomicWord.allocatePadded(0)
+
+    func deallocate() {
+        stateWord.deallocatePadded()
+        acksSentWord.deallocatePadded()
+        retransmitsWord.deallocatePadded()
+        unknownCommandsWord.deallocatePadded()
+        loopSleeping.deallocatePadded()
+        lastPingMsWord.deallocatePadded()
+        loopThreadId.deallocatePadded()
+    }
+}
+
 final class MoonlightControlSession: Sendable {
     enum State: Int, Equatable {
         case idle = 0
@@ -97,22 +119,24 @@ final class MoonlightControlSession: Sendable {
     let commandRing = LockFreeObjectRing<EnetCommand>(capacity: commandRingCapacity)
     let sequencesClaimed = AtomicCounter()
     let sending = AtomicBool(false)
-    let stateWord = AtomicWord.allocatePadded(Int64(State.idle.rawValue))
+    let atomics = MoonlightControlAtomics()
     let cachedRoundTripMs = AtomicInt(-1)
-    let acksSentWord = AtomicWord.allocatePadded(0)
-    let retransmitsWord = AtomicWord.allocatePadded(0)
-    let unknownCommandsWord = AtomicWord.allocatePadded(0)
     let disconnectReasonBox = WaitFreeBox<DisconnectReasonBox>(nil, name: "moonlight.disconnectReason")
 
     let loopStarted = AtomicBool(false)
     let loopStopped = AtomicBool(false)
-    let loopSleeping = AtomicWord.allocatePadded(0)
     let tickQueued = AtomicBool(false)
-    let lastPingMsWord = AtomicWord.allocatePadded(0)
-    let loopThreadId = AtomicWord.allocatePadded(0)
     let loopDrained = DispatchGroup()
     let wakeReadFd: Int32
     let wakeWriteFd: Int32
+
+    var stateWord: AtomicWord { atomics.stateWord }
+    var acksSentWord: AtomicWord { atomics.acksSentWord }
+    var retransmitsWord: AtomicWord { atomics.retransmitsWord }
+    var unknownCommandsWord: AtomicWord { atomics.unknownCommandsWord }
+    var loopSleeping: AtomicWord { atomics.loopSleeping }
+    var lastPingMsWord: AtomicWord { atomics.lastPingMsWord }
+    var loopThreadId: AtomicWord { atomics.loopThreadId }
 
     convenience init(
         rikey: Data,
@@ -164,13 +188,7 @@ final class MoonlightControlSession: Sendable {
         if wakeReadFd >= 0 {
             Darwin.close(wakeReadFd)
         }
-        stateWord.deallocatePadded()
-        acksSentWord.deallocatePadded()
-        retransmitsWord.deallocatePadded()
-        unknownCommandsWord.deallocatePadded()
-        loopSleeping.deallocatePadded()
-        lastPingMsWord.deallocatePadded()
-        loopThreadId.deallocatePadded()
+        atomics.deallocate()
     }
 
     var state: State {

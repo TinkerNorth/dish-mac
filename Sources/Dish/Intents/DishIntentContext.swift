@@ -4,7 +4,6 @@
 import AppIntents
 import DishCore
 import DishEngine
-import Foundation
 
 /// `@MainActor`-isolated bridge registered once via `AppDependencyManager.shared`
 /// so `AppIntents` reach `AppContainer` and window navigation with zero mutable

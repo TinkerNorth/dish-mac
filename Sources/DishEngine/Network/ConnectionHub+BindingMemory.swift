@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
-import Foundation
 
 /// A binding remembered from an earlier run, due to be bound again: the pad,
 /// its destination and the type the user picked, nil for the pad's own.

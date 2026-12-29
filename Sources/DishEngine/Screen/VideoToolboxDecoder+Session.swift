@@ -11,25 +11,25 @@ import VideoToolbox
 extension VideoToolboxDecoder {
 
     func applyNewFormatDescription(_ format: CMVideoFormatDescription) {
-        if let current = session, VTDecompressionSessionCanAcceptFormatDescription(current, formatDescription: format) {
-            formatDescription = format
+        if let current = vtState.session, VTDecompressionSessionCanAcceptFormatDescription(current, formatDescription: format) {
+            vtState.formatDescription = format
             return
         }
         teardownSession()
-        formatDescription = format
+        vtState.formatDescription = format
     }
 
     func ensureSession(for format: CMVideoFormatDescription) -> VTDecompressionSession? {
-        if let existing = session {
+        if let existing = vtState.session {
             return existing
         }
         if let hwSession = createSession(format: format, enableHardware: true) {
-            session = hwSession
+            vtState.session = hwSession
             hardwareWord.set(readHardwareActive(hwSession))
             return hwSession
         }
         if let swSession = createSession(format: format, enableHardware: false) {
-            session = swSession
+            vtState.session = swSession
             hardwareWord.set(false)
             return swSession
         }
@@ -37,7 +37,7 @@ extension VideoToolboxDecoder {
     }
 
     private func createSession(format: CMVideoFormatDescription, enableHardware: Bool) -> VTDecompressionSession? {
-        let pixelFormat = Self.outputPixelFormat(codec: codec, isHdr10: sessionHdr10, isChroma444: sessionChroma444)
+        let pixelFormat = Self.outputPixelFormat(codec: codec, isHdr10: vtState.sessionHdr10, isChroma444: vtState.sessionChroma444)
         let decoderSpec: [CFString: Any] = [
             kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder: enableHardware,
             kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder: false
@@ -80,16 +80,16 @@ extension VideoToolboxDecoder {
     }
 
     func teardownSession() {
-        if let existing = session {
+        if let existing = vtState.session {
             VTDecompressionSessionWaitForAsynchronousFrames(existing)
             VTDecompressionSessionInvalidate(existing)
-            session = nil
+            vtState.session = nil
         }
         callbackContext.clearInFlightAfterDrain()
-        formatDescription = nil
-        cachedVps.removeAll(keepingCapacity: false)
-        cachedSps.removeAll(keepingCapacity: false)
-        cachedPps.removeAll(keepingCapacity: false)
+        vtState.formatDescription = nil
+        vtState.cachedVps.removeAll(keepingCapacity: false)
+        vtState.cachedSps.removeAll(keepingCapacity: false)
+        vtState.cachedPps.removeAll(keepingCapacity: false)
         hardwareWord.set(false)
     }
 
@@ -101,15 +101,15 @@ extension VideoToolboxDecoder {
     func decodeBuffer(_ raw: UnsafeRawBufferPointer, metadata: VideoMetaSlot) {
         autoreleasepool {
             guard !invalidatedFlag.get(), metadata.generation == callbackContext.generationWord.load() else { return }
-            if metadata.isHdr10 != sessionHdr10 || metadata.isChroma444 != sessionChroma444 {
+            if metadata.isHdr10 != vtState.sessionHdr10 || metadata.isChroma444 != vtState.sessionChroma444 {
                 teardownSession()
-                sessionHdr10 = metadata.isHdr10
-                sessionChroma444 = metadata.isChroma444
+                vtState.sessionHdr10 = metadata.isHdr10
+                vtState.sessionChroma444 = metadata.isChroma444
             }
             guard let sampleBuffer = buildSampleBuffer(from: raw, metadata: metadata) else {
                 return
             }
-            guard let format = formatDescription,
+            guard let format = vtState.formatDescription,
                   let session = ensureSession(for: format),
                   let frameRef = callbackContext.storeMeta(metadata) else
             {
@@ -143,7 +143,7 @@ extension VideoToolboxDecoder {
             if let av1Format = SpsVuiValidator.makeAv1FormatDescription(from: raw) {
                 applyNewFormatDescription(av1Format)
             }
-            guard let format = formatDescription else { return nil }
+            guard let format = vtState.formatDescription else { return nil }
             return AnnexBParser.makeRawSampleBuffer(
                 from: raw,
                 format: format,
@@ -152,22 +152,23 @@ extension VideoToolboxDecoder {
                 frameIntervalUs: durationUs
             )
         }
-        AnnexBParser.parse(raw, codec: codec, into: &parsedAnnexB)
-        updateParameterSets(from: parsedAnnexB)
-        guard let format = formatDescription else {
-            if !parsedAnnexB.vclNals.isEmpty {
+        AnnexBParser.parse(raw, codec: codec, into: &vtState.parsedAnnexB)
+        updateParameterSets(from: vtState.parsedAnnexB)
+        guard let format = vtState.formatDescription else {
+            if !vtState.parsedAnnexB.vclNals.isEmpty {
                 emitFailure(generation: metadata.generation)
             }
             return nil
         }
         guard let sampleBuffer = AnnexBParser.makeSampleBuffer(
             from: raw,
-            vclNals: parsedAnnexB.vclNals,
+            vclNals: vtState.parsedAnnexB.vclNals,
             format: format,
             frameNumber: metadata.frameNumber,
             presentationTimeUs: ptsUs,
             frameIntervalUs: durationUs
-        ) else {
+        ) else
+        {
             emitFailure(generation: metadata.generation)
             return nil
         }
@@ -179,25 +180,28 @@ extension VideoToolboxDecoder {
         case .h264:
             guard parsed.hasH264ParameterSets else { return }
             let patchedSps = parsed.sps.map(SpsVuiValidator.ensureH264ZeroReorder)
-            let changed = patchedSps != cachedSps || parsed.pps != cachedPps
-            guard changed || formatDescription == nil,
+            let changed = patchedSps != vtState.cachedSps || parsed.pps != vtState.cachedPps
+            guard changed || vtState.formatDescription == nil,
                   let format = AnnexBParser.makeH264FormatDescription(sps: patchedSps, pps: parsed.pps) else { return }
-            cachedSps = patchedSps
-            cachedPps = parsed.pps
+            vtState.cachedSps = patchedSps
+            vtState.cachedPps = parsed.pps
             applyNewFormatDescription(format)
         case .hevc:
             guard parsed.hasHevcParameterSets else { return }
             let patchedSps = parsed.sps.map(SpsVuiValidator.ensureHevcZeroReorder)
-            let changed = parsed.vps != cachedVps || patchedSps != cachedSps || parsed.pps != cachedPps
-            guard changed || formatDescription == nil,
+            let changed = parsed.vps != vtState.cachedVps || patchedSps != vtState.cachedSps || parsed.pps != vtState.cachedPps
+            guard changed || vtState.formatDescription == nil,
                   let format = AnnexBParser.makeHevcFormatDescription(
                       vps: parsed.vps,
                       sps: patchedSps,
                       pps: parsed.pps
-                  ) else { return }
-            cachedVps = parsed.vps
-            cachedSps = patchedSps
-            cachedPps = parsed.pps
+                  ) else
+            {
+                return
+            }
+            vtState.cachedVps = parsed.vps
+            vtState.cachedSps = patchedSps
+            vtState.cachedPps = parsed.pps
             applyNewFormatDescription(format)
         case .av1, .pyrowave:
             break

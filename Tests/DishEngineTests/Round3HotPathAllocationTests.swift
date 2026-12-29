@@ -50,6 +50,49 @@ final class Round3HotPathAllocationTests: XCTestCase {
         }
         XCTAssertEqual(allocs, 0, "Surround Vorbis remap and BS.775 fold-down must perform 0 heap allocations")
     }
+
+    func testMediaTelemetryAccumulatorAndWireStatePerformZeroHeapAllocations() throws {
+        var acc = MediaTelemetryAccumulator()
+        var wire = MediaWireState(createdAtUs: 1_000_000, video: nil, audioActive: true, audioChannels: 2)
+
+        // Warm up paths before arming malloc_logger.
+        _ = acc.recordReceivedBitrate(bytes: 1200, nowUs: 1_000_000)
+        _ = acc.recordRateAndLoss(datagramBytes: 1200, nowUs: 1_000_000, highestPacket: 1, receivedPackets: 1)
+        _ = acc.recordVideoJitter(sendTimeUs: 1000, arrivalUs: 1000)
+        _ = acc.recordFrameLoss(frameNumber: 1, nowUs: 1_000_000)
+        _ = acc.recordFrameRate(nowUs: 1_000_000)
+        wire.noteDatagramAccepted(nowUs: 1_000_000)
+        wire.noteEcho(sendTimeUs: 1000, nowUs: 1_000_000, streamNowUs: 0)
+        _ = wire.currentEchoFields(nowUs: 1_000_100)
+        _ = wire.pollPingSeq(nowUs: 1_000_000)
+        _ = wire.evaluateLinkStall(nowUs: 1_000_000)
+
+        let allocs = try Round3MallocProbe.measureAllocations {
+            var iter: UInt64 = 1
+            while iter <= 1000 {
+                let nowUs = 1_000_000 + iter * 16_667
+                let sendUs = UInt32(truncatingIfNeeded: iter * 16_667)
+                _ = acc.recordReceivedBitrate(bytes: 1200, nowUs: nowUs)
+                _ = acc.recordRateAndLoss(
+                    datagramBytes: 1200,
+                    nowUs: nowUs,
+                    highestPacket: iter + 1,
+                    receivedPackets: iter + 1
+                )
+                _ = acc.recordVideoJitter(sendTimeUs: sendUs, arrivalUs: iter * 16_667)
+                _ = acc.recordFrameLoss(frameNumber: UInt32(iter + 1), nowUs: nowUs)
+                _ = acc.recordFrameRate(nowUs: nowUs)
+                wire.noteDatagramAccepted(nowUs: nowUs)
+                wire.noteEcho(sendTimeUs: sendUs, nowUs: nowUs, streamNowUs: iter * 16_667)
+                _ = wire.currentEchoFields(nowUs: nowUs + 50)
+                _ = wire.pollPingSeq(nowUs: nowUs)
+                _ = wire.evaluateLinkStall(nowUs: nowUs)
+                _ = wire.nextPacketNumber()
+                iter += 1
+            }
+        }
+        XCTAssertEqual(allocs, 0, "MediaTelemetryAccumulator and MediaWireState must perform 0 heap allocations in -Onone and -O")
+    }
 }
 
 /// Thread-scoped Darwin `malloc_logger` counter using `DishAtomics` (`AtomicWord`) for macOS 14+ compatibility.

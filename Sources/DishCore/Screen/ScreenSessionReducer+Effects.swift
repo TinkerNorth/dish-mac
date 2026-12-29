@@ -4,8 +4,6 @@
 // Pure transition function and effects for `ScreenPcState` (`arch/03` Phase 0,
 // `MS-MAC-01..05`, `ERR-WIRE-05`, `ERR-WIRE-08`, `ERR-WIRE-13`).
 
-import Foundation
-
 /// Structured HTTP error payload delivered to `reduceScreenSession(_:_:)`.
 public struct ScreenHttpErrorPayload: Equatable, Sendable {
     public let operation: ScreenHttpOperation
