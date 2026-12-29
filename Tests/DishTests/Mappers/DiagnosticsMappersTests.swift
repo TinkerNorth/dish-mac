@@ -292,7 +292,9 @@ final class DiagnosticsMappersTests: XCTestCase {
         let british = Locale(identifier: "en_GB")
         let first = DiagnosticsEvent(sequence: 1, atMs: 3_600_000, kind: .linkRemoved, subject: "Desk")
         let second = DiagnosticsEvent(sequence: 2, atMs: 3_661_000, kind: .padDetached, subject: "Pad")
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         XCTAssertEqual(eventTimeText(first.atMs, locale: british, timeZone: utc), "01:00:00")
+        XCTAssertEqual(eventTimeText(first.atMs, locale: british, timeZone: tokyo), "10:00:00", "the zone asked for, not the machine's")
         XCTAssertEqual(eventLine(first, locale: british, timeZone: utc), "01:00:00  Desk: removed")
         XCTAssertEqual(
             eventsTranscript([first, second], locale: british, timeZone: utc),
