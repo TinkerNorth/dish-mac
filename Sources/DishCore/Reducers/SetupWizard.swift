@@ -55,6 +55,10 @@ public struct SetupWizardState: Equatable, Sendable {
         self.hostKind = seed == nil ? nil : hostKind
     }
 
+    public var canGoBack: Bool {
+        step != .input && blocker == nil
+    }
+
     public func replacingDraftSlotId(_ newSlotId: String) -> SetupWizardState {
         var next = self
         next.draft = draft?.replacingSlotId(newSlotId)

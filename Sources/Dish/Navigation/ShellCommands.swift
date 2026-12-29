@@ -29,14 +29,18 @@ struct ShellCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Button(words.settings) { show(.showDestination(.settings)) }
                 .keyboardShortcut(",", modifiers: .command)
+                .disabled(isMainNavBlocked)
         }
         CommandGroup(replacing: .newItem) {
-            Button(words.addABindingMenu) { navigation.send(.openSetup(seedSlotId: nil)) }
-                .keyboardShortcut("n", modifiers: .command)
             Button(words.addAControllerMenu) { show(.showDestination(.controllers)) }
+                .keyboardShortcut("n", modifiers: .command)
+                .disabled(isMainNavBlocked)
+            Button(words.addABindingMenu) { navigation.send(.openSetup(seedSlotId: nil)) }
+                .disabled(isMainNavBlocked)
             Button(words.manageConnectionsMenu) {
                 show(.showDestination(.connections))
             }
+            .disabled(isMainNavBlocked)
             Button(words.customConnectionMenu) {
                 if let openCustom {
                     openCustom()
@@ -44,10 +48,11 @@ struct ShellCommands: Commands {
                     model.openCustomConnection()
                 }
             }
+            .disabled(isMainNavBlocked)
             Divider()
             Button(words.openMenu) { run(.open) }
                 .keyboardShortcut("o", modifiers: .command)
-                .disabled(!(focusedCard?.offers(.open) ?? false))
+                .disabled(isMainNavBlocked || !(focusedCard?.offers(.open) ?? false))
         }
         CommandGroup(replacing: .pasteboard) {
             Button(words.cutMenu) { Pasteboard.sendEditAction(#selector(NSText.cut(_:))) }
@@ -69,15 +74,19 @@ struct ShellCommands: Commands {
         CommandGroup(before: .sidebar) {
             Button(words.home) { show(.showDestination(.home)) }
                 .keyboardShortcut("1", modifiers: .command)
+                .disabled(isMainNavBlocked)
             Button(words.controllers) { show(.showDestination(.controllers)) }
                 .keyboardShortcut("2", modifiers: .command)
+                .disabled(isMainNavBlocked)
             Button(words.connections) { show(.showDestination(.connections)) }
                 .keyboardShortcut("3", modifiers: .command)
+                .disabled(isMainNavBlocked)
             Button(words.settings) { show(.showDestination(.settings)) }
                 .keyboardShortcut("4", modifiers: .command)
-            Button(words.back) { navigation.send(.pop) }
+                .disabled(isMainNavBlocked)
+            Button(words.back, action: runBackCommand)
                 .keyboardShortcut("[", modifiers: .command)
-                .disabled(navigation.state.path.isEmpty)
+                .disabled(isMainNavBlocked || navigation.state.path.isEmpty)
             Divider()
             Button(words.scanAgainMenu) { _ = model.scanIfPermitted() }
                 .keyboardShortcut("r", modifiers: .command)
@@ -106,6 +115,10 @@ struct ShellCommands: Commands {
             Button(words.showControlsMenu) { playWindow?.toggleOverlay() }
                 .keyboardShortcut("o", modifiers: [.option, .command])
                 .disabled(!playMenu.canLeaveStream)
+            Button(words.videoStreamMenu) { playWindow?.summonAndOpenPopover(.videoStream) }
+                .disabled(!playMenu.canLeaveStream)
+            Button(words.audioStreamMenu) { playWindow?.summonAndOpenPopover(.audioStream) }
+                .disabled(!playMenu.canLeaveStream)
             Button(words.toggleInputModeMenu) { model.togglePlaySessionMode() }
                 .disabled(!playMenu.canLeaveStream)
             Button(playFullScreenMenuTitle) { playWindow?.toggleFullScreen() }
@@ -131,9 +144,6 @@ struct ShellCommands: Commands {
             Divider()
             controllerMenuItem(words.switchMenu, command: .switchToDirect)
             controllerMenuItem(words.checkButtonsMenu, command: .checkButtons)
-            controllerMenuItem(words.allowMenu, command: .allow)
-            controllerMenuItem(words.seeWhyMenu, command: .seeWhy)
-            controllerMenuItem(words.seeAllMenu, command: .seeAll)
             Divider()
             controllerMenuItem(words.unbindMenu, command: .unbind)
         }
@@ -266,9 +276,26 @@ struct ShellCommands: Commands {
         }
     }
 
+    private var isMainNavBlocked: Bool {
+        isPlayWindowActive
+            || navigation.state.showingWelcome
+            || model.customConnectionSheet.isPresented
+            || (model.openPairing != nil && model.pairingOverlayVisible)
+            || (model.moonlightPin != nil && model.moonlightPinOverlayVisible)
+            || model.activeMultiStreamJoinPrompt != nil
+            || NSApp?.modalWindow != nil
+    }
+
+    private func runBackCommand() {
+        if case .setup = navigation.state.path.last, model.trySetupStepBack() {
+            return
+        }
+        navigation.send(.pop)
+    }
+
     private func runPlayLeaveStream() {
         guard let cid = model.playWindowFacts.connectionId else { return }
-        model.stopScreen(connectionId: cid, alsoStopSoundHere: false)
+        model.leavePlayStream(connectionId: cid, keepSoundAlone: false)
     }
 
     private func runPlayStop() {

@@ -138,33 +138,50 @@ final class ScreenAudioPacketRing: @unchecked Sendable {
 package struct ScreenAudioHealthSnapshot: Equatable, Sendable {
     package var isPlaying: Bool
     package var channels: Int
+    package var outputChannels: Int
     package var queuedFrames: Int
     package var targetFrames: Int
     package var underruns: Int
     package var locallyMuted: Bool
+    package var isPcm16: Bool
 
     package init(
         isPlaying: Bool = false,
         channels: Int = ScreenMediaConstants.audioChannels,
+        outputChannels: Int = ScreenMediaConstants.audioChannels,
         queuedFrames: Int = 0,
         targetFrames: Int = ScreenMediaConstants.audioFrameSamples * 2,
         underruns: Int = 0,
-        locallyMuted: Bool = false
+        locallyMuted: Bool = false,
+        isPcm16: Bool = false
     ) {
         self.isPlaying = isPlaying
         self.channels = channels
+        self.outputChannels = outputChannels
         self.queuedFrames = queuedFrames
         self.targetFrames = targetFrames
         self.underruns = underruns
         self.locallyMuted = locallyMuted
+        self.isPcm16 = isPcm16
     }
 }
 
-/// Plays protocol-6 48 kHz stereo 5 ms Opus packets to the Mac's default audio output.
+/// Plays protocol-6/7/8 48 kHz 5 ms Opus/PCM16 packets to the Mac's default audio output.
+/// Uses ONE shared serial CoreAudio HAL lifecycle queue (`AUD-10`), a pre-allocated 3-bank
+/// Opus decoder (`ERR-WIRE-16`), ITU-R BS.775 fold-down (`ERR-WIRE-03`, `APP-EDGE-10`),
+/// and zero-underrun C POD local mute (`APP-EDGE-14`).
 final class ScreenAudioPlayer: @unchecked Sendable {
 
     static let maxQueuedPackets = 32
     static let maxConcealedGapPackets = 4
+
+    /// Single shared serial HAL lifecycle queue across all instances (`AUD-10`).
+    private static let sharedLifecycleQueueKey = DispatchSpecificKey<UInt8>()
+    private static let sharedLifecycleQueue: DispatchQueue = {
+        let queue = DispatchQueue(label: "dish.screen.audioLifecycle", qos: .userInitiated, autoreleaseFrequency: .workItem)
+        queue.setSpecific(key: sharedLifecycleQueueKey, value: 1)
+        return queue
+    }()
 
     struct Counters: Equatable, Sendable {
         var decoded: Int
@@ -173,44 +190,55 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         var underruns: Int
     }
 
-    private let decodeQueue = ThreadRole.screenAudio.queue(label: "dish.screen.audioDecode", qos: .userInteractive)
+    let decodeQueue = ThreadRole.screenAudio.queue(label: "dish.screen.audioDecode", qos: .userInteractive)
     private let decodeQueueKey = DispatchSpecificKey<UInt8>()
-    private let lifecycleQueue = DispatchQueue(label: "dish.screen.audioLifecycle", qos: .userInitiated, autoreleaseFrequency: .workItem)
-    private let lifecycleQueueKey = DispatchSpecificKey<UInt8>()
-    private let packetRing = ScreenAudioPacketRing()
+    let packetRing = ScreenAudioPacketRing()
     private let wakeSource: DispatchSourceUserDataOr
-    private let ring: ScreenAudioRing
+    var ring: ScreenAudioRing
     let channels: Int
+    private var outputChannels: Int
     private let outputFactory: ScreenAudioOutputFactory?
     private let routeMonitor: any ScreenOutputRouteMonitoring
 
-    private let active = AtomicBool(false)
+    let active = AtomicBool(false)
     private let desiredActive = AtomicBool(false)
     private let localMutedFlag = AtomicBool(false)
-    private let resetGen = AtomicInt(0)
-    private let decodedCount = AtomicInt(0)
-    private let redundantCount = AtomicInt(0)
-    private let concealedCount = AtomicInt(0)
+    let activePcm16Flag = AtomicBool(false)
+    let desiredInputChannelsWord: AtomicWord
+    let activeInputChannelsWord: AtomicWord
+    private let activeOutputChannelsWord: AtomicWord
+    let resetGen = AtomicInt(0)
+    let decodedCount = AtomicInt(0)
+    let redundantCount = AtomicInt(0)
+    let concealedCount = AtomicInt(0)
 
-    /// Owned exclusively by `lifecycleQueue`.
+    /// Owned exclusively by `sharedLifecycleQueue`.
     private var outputPort: (any ScreenAudioOutputPort)?
     // Owned exclusively by `decodeQueue`.
-    private var seenResetGen = 0
-    private var decoder: ScreenOpusDecoder?
-    private var lastSeq: UInt32?
+    var seenResetGen = 0
+    var activeDecodeChannels: Int
+    let decoderBank = ScreenOpusDecoderBank()
+    var downmixScratch: [Float]
+    var lastSeq: UInt32?
 
     init(
         channels: Int = ScreenMediaConstants.audioChannels,
         outputFactory: ScreenAudioOutputFactory? = nil,
         routeMonitor: any ScreenOutputRouteMonitoring = ScreenOutputRouteMonitor()
     ) {
-        let validChannels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
+        let validChannels = Self.normalizeChannels(channels)
+        let probedOut = outputFactory != nil ? validChannels : min(validChannels, ScreenAudioOutputUnit.probeMaxOutputChannels())
         self.channels = validChannels
-        ring = ScreenAudioRing(channels: validChannels)
+        outputChannels = probedOut
+        activeDecodeChannels = validChannels
+        desiredInputChannelsWord = AtomicWord.allocate(Int64(validChannels))
+        activeInputChannelsWord = AtomicWord.allocate(Int64(validChannels))
+        activeOutputChannelsWord = AtomicWord.allocate(Int64(probedOut))
+        ring = ScreenAudioRing(channels: probedOut)
+        downmixScratch = [Float](repeating: 0, count: ScreenMediaConstants.audioFrameSamples * ScreenMediaConstants.maxAudioChannels)
         self.outputFactory = outputFactory
         self.routeMonitor = routeMonitor
         decodeQueue.setSpecific(key: decodeQueueKey, value: 1)
-        lifecycleQueue.setSpecific(key: lifecycleQueueKey, value: 1)
         wakeSource = DispatchSource.makeUserDataOrSource(queue: decodeQueue)
         wakeSource.setEventHandler { [weak self] in
             self?.drainOnDecodeQueue()
@@ -221,6 +249,13 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     deinit {
         wakeSource.cancel()
         stop()
+        desiredInputChannelsWord.deallocate()
+        activeInputChannelsWord.deallocate()
+        activeOutputChannelsWord.deallocate()
+    }
+
+    static func normalizeChannels(_ channels: Int) -> Int {
+        (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
     }
 
     var isRunning: Bool {
@@ -231,22 +266,29 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         localMutedFlag.get()
     }
 
+    /// Lock-free, zero-underrun local mute delegated to C POD `DishAudioRing` (`APP-EDGE-14`).
     func setLocalMuted(_ muted: Bool) {
         localMutedFlag.set(muted)
-        if muted {
-            ring.clear()
-        }
+        ring.setLocalMuted(muted)
+    }
+
+    /// Lock-free target input channel count update safe to call from `ThreadRole.mediaReceive` (`ERR-WIRE-16`).
+    func setTargetChannels(_ newChannels: Int) {
+        desiredInputChannelsWord.store(Int64(Self.normalizeChannels(newChannels)))
     }
 
     func healthSnapshot() -> ScreenAudioHealthSnapshot {
-        let ch = max(1, channels)
+        let inCh = max(2, Int(activeInputChannelsWord.loadRelaxed()))
+        let outCh = max(2, Int(activeOutputChannelsWord.loadRelaxed()))
         return ScreenAudioHealthSnapshot(
             isPlaying: active.get(),
-            channels: ch,
-            queuedFrames: ring.queuedSamples / ch,
+            channels: inCh,
+            outputChannels: outCh,
+            queuedFrames: ring.queuedSamples / outCh,
             targetFrames: ScreenMediaConstants.audioFrameSamples * 2,
             underruns: ring.underruns,
-            locallyMuted: localMutedFlag.get()
+            locallyMuted: localMutedFlag.get(),
+            isPcm16: activePcm16Flag.get()
         )
     }
 
@@ -273,7 +315,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     /// Never takes locks or waits on CoreAudio from the media loop.
     func startAsync(onOutputLost: @escaping @Sendable () -> Void) {
         desiredActive.set(true)
-        lifecycleQueue.async { [weak self] in
+        Self.sharedLifecycleQueue.async { [weak self] in
             guard let self, desiredActive.get() else { return }
             _ = startOnLifecycleQueue(onOutputLost: onOutputLost)
         }
@@ -292,14 +334,13 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     }
 
     /// Non-blocking stop for live track switches on `ThreadRole.mediaReceive`.
-    /// Runs full synchronous decode-queue reset on the serial `lifecycleQueue` so
-    /// any subsequent `startAsync()` cannot race with `ring.resetWhileStopped()`.
+    /// Runs full reset serialized on `sharedLifecycleQueue` (`AUD-10`).
     func stopAsync() {
         desiredActive.set(false)
         active.set(false)
         ring.clear()
         _ = resetGen.incrementAndGet()
-        lifecycleQueue.async { [weak self] in
+        Self.sharedLifecycleQueue.async { [weak self] in
             self?.stopOnLifecycleQueue()
         }
     }
@@ -341,10 +382,10 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     // MARK: - Lifecycle queue (`dish.screen.audioLifecycle`)
 
     private func runOnLifecycleSync<T>(_ body: () -> T) -> T {
-        if DispatchQueue.getSpecific(key: lifecycleQueueKey) != nil {
+        if DispatchQueue.getSpecific(key: Self.sharedLifecycleQueueKey) != nil {
             return body()
         }
-        return lifecycleQueue.sync(execute: body)
+        return Self.sharedLifecycleQueue.sync(execute: body)
     }
 
     private func startOnLifecycleQueue(onOutputLost: @escaping @Sendable () -> Void) -> Bool {
@@ -352,16 +393,8 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             active.set(true)
             return true
         }
-        let ring = ring
-        let channelCount = channels
-        let port: (any ScreenAudioOutputPort)? = if let outputFactory {
-            outputFactory { buffer, frames in
-                ring.read(into: buffer, count: frames * channelCount)
-            }
-        } else {
-            ScreenAudioOutputUnit(ring: ring)
-        }
-        guard let port, port.start() else { return false }
+        ring.setLocalMuted(localMutedFlag.get())
+        guard let port = openOutputPortWithStereoFallback() else { return false }
         outputPort = port
         active.set(true)
         routeMonitor.start { [weak self] in
@@ -371,86 +404,44 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         return true
     }
 
+    private func openOutputPortWithStereoFallback() -> (any ScreenAudioOutputPort)? {
+        if let port = makeOutputPort(for: ring), port.start() {
+            return port
+        }
+        // APP-EDGE-10: surround AudioUnit refused -> fall back to stereo 2.0 + BS.775 fold-down!
+        guard outputFactory == nil, outputChannels > ScreenMediaConstants.audioChannels else { return nil }
+        let stereoRing = ScreenAudioRing(channels: ScreenMediaConstants.audioChannels)
+        stereoRing.setLocalMuted(localMutedFlag.get())
+        guard let fallback = ScreenAudioOutputUnit(ring: stereoRing), fallback.start() else { return nil }
+        ring = stereoRing
+        outputChannels = ScreenMediaConstants.audioChannels
+        activeOutputChannelsWord.store(Int64(ScreenMediaConstants.audioChannels))
+        return fallback
+    }
+
+    private func makeOutputPort(for targetRing: ScreenAudioRing) -> (any ScreenAudioOutputPort)? {
+        let channelCount = targetRing.channels
+        if let outputFactory {
+            return outputFactory { buffer, frames in
+                targetRing.read(into: buffer, count: frames * channelCount)
+            }
+        }
+        return ScreenAudioOutputUnit(ring: targetRing)
+    }
+
     private func stopOnLifecycleQueue() {
         routeMonitor.stop()
         outputPort?.stop()
         outputPort = nil
-        // Non-escaping inline closure so `deinit` -> `stop()` NEVER captures `[self]`
-        // into an escaping closure (avoiding Swift object-resurrection abort).
-        if DispatchQueue.getSpecific(key: decodeQueueKey) != nil {
-            resetDecoderStateOnDecodeQueue()
-        } else {
-            decodeQueue.sync {
-                resetDecoderStateOnDecodeQueue()
-            }
+        ring.resetWhileStopped()
+        decodeQueue.async { [weak self] in
+            self?.resetDecoderStateOnDecodeQueue()
         }
     }
 
     private func resetDecoderStateOnDecodeQueue() {
         packetRing.drainOnConsumer()
-        decoder = nil
         lastSeq = nil
         seenResetGen = resetGen.get()
-        ring.resetWhileStopped()
-    }
-
-    // MARK: - Decode queue (`ThreadRole.screenAudio`)
-
-    private func drainOnDecodeQueue() {
-        let currentGen = resetGen.get()
-        if currentGen != seenResetGen {
-            seenResetGen = currentGen
-            decoder = nil
-            lastSeq = nil
-        }
-        while packetRing.popInPlace({ slot, primaryPtr, previousPtr in
-            guard active.get() else { return }
-            decodeRawOnQueue(slot: slot, primaryPtr: primaryPtr, previousPtr: previousPtr)
-        }) {}
-    }
-
-    private func decodeRawOnQueue(
-        slot: ScreenAudioRawSlot,
-        primaryPtr: UnsafeRawPointer,
-        previousPtr: UnsafeRawPointer
-    ) {
-        let codec = decoder ?? ScreenOpusDecoder(channels: channels)
-        decoder = codec
-        guard let codec else { return }
-        let flags = ScreenAudioFlags(rawValue: slot.flagsRaw)
-        let isPcm16 = flags.contains(.pcm16)
-
-        let muted = localMutedFlag.get()
-        if let prev = lastSeq {
-            let delta = Int32(bitPattern: slot.seq &- prev)
-            if delta <= 0 {
-                return
-            }
-            if delta == 2, flags.contains(.redundant), slot.previousCount > 0 {
-                codec.decodeRaw(bytes: previousPtr, count: slot.previousCount, isPcm16: isPcm16) { pcm in
-                    if muted {
-                        codec.emitSilence { ring.write($0) }
-                    } else {
-                        ring.write(pcm)
-                    }
-                }
-                _ = redundantCount.incrementAndGet()
-            } else if delta > 1 {
-                let missing = min(Int(delta - 1), Self.maxConcealedGapPackets)
-                for _ in 0 ..< missing {
-                    codec.emitSilence { ring.write($0) }
-                    _ = concealedCount.incrementAndGet()
-                }
-            }
-        }
-        lastSeq = slot.seq
-        codec.decodeRaw(bytes: primaryPtr, count: slot.primaryCount, isPcm16: isPcm16) { pcm in
-            if muted {
-                codec.emitSilence { ring.write($0) }
-            } else {
-                ring.write(pcm)
-            }
-        }
-        _ = decodedCount.incrementAndGet()
     }
 }

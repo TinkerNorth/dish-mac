@@ -117,6 +117,10 @@ extension L10n {
         catalog.text("Stopped")
     }
 
+    func stoppedOnPc(_ pcName: String) -> String {
+        catalog.format("Stopped on %@.", pcName)
+    }
+
     var appClosed: String {
         catalog.text("App closed")
     }
@@ -285,6 +289,10 @@ extension L10n {
 
     var closeCurrentAppStopsPicture: String {
         catalog.text("The picture stops on every device when it has closed.")
+    }
+
+    func closeAppForAllViewersMessage(_ appName: String, _ count: Int) -> String {
+        catalog.format("Closes %@ for all %lld viewers. Unsaved progress may be lost.", appName, count)
     }
 
     func theScreenStaysOn(_ tvName: String) -> String {

@@ -113,6 +113,7 @@ struct PlayWindowState: Equatable {
     var viewersActionTitle: String?
     var rosterVisual: MultiStreamRosterVisual
     var multiStreamInfoBanner: String?
+    var conflictBanner: PlayConflictBannerVisual?
 }
 
 private struct PlayOverlayDynamicState {
@@ -216,8 +217,11 @@ private func applyPlayOverlayExtras(
     state.inputPolicyBadge = playInputPolicyBadge(facts: facts, words: words)
     state.displayItems = playDisplaySwitchItems(facts: facts, words: words)
     state.moveScreenTitle = facts.isMoonlight ? nil : words.moveScreenToAction
-    state.viewersActionTitle = !facts.isMoonlight && !facts.roster.isEmpty ? words.viewersCountAction(facts.roster.count) : nil
+    let showViewers = !facts.isMoonlight
+        && (facts.callerRole == .admin && facts.isMultiStreamEnabled || !facts.roster.isEmpty)
+    state.viewersActionTitle = showViewers ? words.viewersCountAction(max(facts.roster.count, facts.activeViewerCount)) : nil
     state.multiStreamInfoBanner = facts.multiStreamInfoBanner
+    state.conflictBanner = playConflictBannerVisual(conflict: facts.multiStreamConflict, pcName: facts.pcName, words: words)
     applyPlayOverlayLabels(&state, words: words)
 }
 
@@ -246,8 +250,10 @@ private func livePlayQuickSettingsVisual(_ facts: PlayWindowFacts, words: L10n) 
         facts.quickSettings,
         displayMetrics: facts.displayMetrics,
         gate: facts.hostCapabilities,
+        sectionTitle: words.videoStreamAction,
         liveHelperCode: facts.liveReconfigureHelperNote,
         isLiveSession: true,
+        isVideoOnly: true,
         canSaveForGame: !facts.isDesktop && facts.appId != nil,
         words: words
     )
@@ -271,7 +277,7 @@ private func applyPlayOverlayLabels(_ state: inout PlayWindowState, words: L10n)
     state.clipboardTitle = words.clipboardLabel
     state.sendClipboardTitle = words.sendClipboard
     state.clipboardSyncLabel = words.clipboardSyncLabel
-    state.quickSettingsTitle = words.quickSettings
+    state.quickSettingsTitle = words.videoStreamAction
     state.savedForGameToast = words.savedForThisGameToast
     state.savedForPcToast = words.savedForThisPcToast
     state.displaySwitcherLabel = words.displaySwitcherLabel
@@ -365,11 +371,16 @@ private func playWindowTitle(_ facts: PlayWindowFacts, words: L10n) -> String {
 
 private func playWindowCloseConfirm(_ facts: PlayWindowFacts, words: L10n) -> PcDetailCloseAppConfirmation? {
     guard !facts.isDesktop, let appId = facts.appId, facts.closingAppName == nil else { return nil }
+    let message: String = if facts.activeViewerCount > 1 {
+        words.closeAppForAllViewersMessage(facts.appName, facts.activeViewerCount)
+    } else {
+        paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture)
+    }
     return PcDetailCloseAppConfirmation(
         appId: appId,
         appName: facts.appName,
         title: words.closeAppTitle(facts.appName),
-        message: paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture),
+        message: message,
         confirm: words.closeApp,
         cancel: words.cancel
     )

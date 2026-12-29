@@ -112,13 +112,26 @@ package extension AppModel {
         )
     }
 
-    /// Updates reactive Mac display metrics on launch and monitor hotplug / profile changes (D-103).
+    /// Updates reactive Mac display metrics on launch and monitor hotplug / profile changes
+    /// (D-103, `APP-EDGE-29`), debouncing 300 ms before renegotiating `Auto` stream parameters.
     func updateDisplayMetrics(_ metrics: ScreenDisplayMetrics) {
-        if displayMetrics != metrics {
+        let changed = displayMetrics != metrics
+        if changed {
             displayMetrics = metrics
         }
         if screen.playWindow.isOpen, screen.playWindow.displayMetrics != metrics {
             screen.playWindow.displayMetrics = metrics
+        }
+        guard changed, screen.playWindow.isOpen, let activeId = screen.playWindow.connectionId else { return }
+        let quick = screen.playWindow.quickSettings
+        guard quick.resolution == .auto || quick.fps == .auto || quick.hdr == .auto else { return }
+        displayMetricsDebounceTask?.cancel()
+        displayMetricsDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled, let self, screen.playWindow.isOpen, screen.playWindow.connectionId == activeId else {
+                return
+            }
+            await screen.applyLiveQuickSettings(connectionId: activeId, settings: screen.playWindow.quickSettings)
         }
     }
 

@@ -141,14 +141,19 @@ func hidPadCandidate(_ properties: [String: Any], served: ServedDirectModels = .
     guard !synthetic else { return nil }
     let vendorId = UInt16(clamping: properties[kIOHIDVendorIDKey] as? Int ?? 0)
     let productId = UInt16(clamping: properties[kIOHIDProductIDKey] as? Int ?? 0)
+    let product = properties[kIOHIDProductKey] as? String ?? ""
+    let transport = hidTransport(properties[kIOHIDTransportKey] as? String)
+    guard !isVirtualHidDevice(transport: transport, vendorId: vendorId, productId: productId, product: product) else {
+        return nil
+    }
     let model = directModel(vendorId: vendorId, productId: productId, served: served)
     guard let decoder = laneDecoder(model: model, vendorId: vendorId, productId: productId, properties: properties) else { return nil }
     let declaredCapacity = properties[kIOHIDMaxInputReportSizeKey] as? Int ?? 0
     var candidate = HidPadCandidate(
         vendorId: vendorId,
         productId: productId,
-        product: properties[kIOHIDProductKey] as? String ?? "",
-        transport: hidTransport(properties[kIOHIDTransportKey] as? String),
+        product: product,
+        transport: transport,
         model: model,
         decoder: decoder,
         reportCapacity: max(declaredCapacity, HidPadLimits.minimumReportCapacity)
@@ -157,6 +162,22 @@ func hidPadCandidate(_ properties: [String: Any], served: ServedDirectModels = .
     candidate.observedEndpoints = observedReportPaths(properties)
     candidate.detail = hidHardwareDetail(properties)
     return candidate
+}
+
+/// Rejects virtual/loopback HID drivers (`Transport == "Virtual"`, Karabiner-DriverKit,
+/// Steam virtual gamepad `28DE:11FF`, or VirtualHID synthetic devices, `APP-EDGE-02`).
+func isVirtualHidDevice(transport: HidTransport, vendorId: UInt16, productId: UInt16, product: String) -> Bool {
+    if case let .other(raw) = transport {
+        if raw.caseInsensitiveCompare("Virtual") == .orderedSame {
+            return true
+        }
+        if product.localizedCaseInsensitiveContains("VirtualHID") {
+            return true
+        }
+    }
+    let isKarabinerVirtual = vendorId == 0x16C0 && (productId == 0x27DB || productId == 0x27DC)
+    let isSteamVirtual = vendorId == 0x28DE && productId == 0x11FF
+    return isKarabinerVirtual || isSteamVirtual
 }
 
 /// A Switch model decodes by its table, a Steam Controller by its own
@@ -199,8 +220,12 @@ func observedReportPaths(_ properties: [String: Any]) -> ObservedEndpoints {
     return ObservedEndpoints(input: input, output: output)
 }
 
+/// Direct HID auto-adoption admits ONLY Joystick (`0x04`) and GamePad (`0x05`),
+/// excluding MultiAxisController (`0x08`, e.g. 3Dconnexion SpaceMouse, `APP-EDGE-02`).
+private let directAdoptableGameUsages: Set = [0x04, 0x05]
+
 private func declaresGameUsage(_ properties: [String: Any]) -> Bool {
-    hidUsages(properties).contains { $0.page == hidGenericDesktopPage && hidGameUsages.contains($0.usage) }
+    hidUsages(properties).contains { $0.page == hidGenericDesktopPage && directAdoptableGameUsages.contains($0.usage) }
 }
 
 /// The lane's word in a DEVCAPS line.

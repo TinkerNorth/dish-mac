@@ -268,6 +268,7 @@ private func detailStatusSubline(
     case .couldntShowScreen: return words.couldntShowTheScreen
     case .connectionLost: return words.connectionLost
     case .stopped: return words.stopped
+    case .stoppedByAdmin: return words.stoppedOnPc(connectionTitle(summary))
     case .appClosed: return words.appClosed
     case .screenOffOnPc: return words.screenOffOnThePc
     case .screenNotSupported: return words.screenNotSupported
@@ -360,7 +361,7 @@ private func detailAppRow(
         rowFill: isSelected ? DishTheme.primaryFill : DishTheme.surfaceDim,
         titleTone: isSelected ? DishTheme.onPrimaryFill : DishTheme.onSurface,
         canPlay: canPlay,
-        playLabel: words.play,
+        playLabel: isSelected ? words.multiStreamReturnToStream : words.play,
         canClose: showRunning && !isClosing && forceConfirm == nil,
         closeLabel: words.close,
         closeConfirm: makeCloseAppConfirm(app: app, name: displayName, isSelected: isSelected, words: words),

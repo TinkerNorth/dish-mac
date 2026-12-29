@@ -71,10 +71,16 @@ public struct ScreenViewerDisplay: Encodable, Equatable, Sendable {
 public struct ScreenViewerAudioCap: Encodable, Equatable, Sendable {
     public var codecs: [String]
     public var maxChannels: Int
+    public var preferredChannels: Int?
 
-    public init(codecs: [String] = ["opus"], maxChannels: Int = ScreenMediaConstants.audioChannels) {
+    public init(
+        codecs: [String] = ["opus"],
+        maxChannels: Int = ScreenMediaConstants.maxAudioChannels,
+        preferredChannels: Int? = nil
+    ) {
         self.codecs = codecs
         self.maxChannels = maxChannels
+        self.preferredChannels = preferredChannels
     }
 }
 
@@ -94,6 +100,7 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
     public var link: ScreenLinkKind
     public var cursor: Bool
     public let liveCodecSwitch: Bool
+    public let liveAudioSwitch: Bool
 
     public init(
         port: UInt16,
@@ -104,7 +111,8 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
         aead: [MediaAead],
         link: ScreenLinkKind = .wifi,
         cursor: Bool = false,
-        liveCodecSwitch: Bool = true
+        liveCodecSwitch: Bool = true,
+        liveAudioSwitch: Bool = true
     ) {
         self.port = port
         self.salt = salt
@@ -115,6 +123,7 @@ public struct ScreenViewerDescriptor: Encodable, Equatable, Sendable {
         self.link = link
         self.cursor = cursor
         self.liveCodecSwitch = liveCodecSwitch
+        self.liveAudioSwitch = liveAudioSwitch
     }
 }
 

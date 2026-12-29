@@ -5,7 +5,14 @@ import DishCore
 import DishEngine
 import SwiftUI
 
-/// Visual model for the Protocol 8 multi-stream join prompt popover (D-106).
+/// Unused physical monitor option in the Protocol 8 multi-stream join popover (`MS-MAC-03`).
+struct MultiStreamPhysicalChoiceVisual: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let detail: String
+}
+
+/// Visual model for the Protocol 8 multi-stream join prompt popover (D-106, `ERR-UX-07`).
 struct MultiStreamJoinVisual: Equatable {
     let title: String
     let subtitle: String
@@ -15,10 +22,21 @@ struct MultiStreamJoinVisual: Equatable {
     let canCreateVirtual: Bool
     let ownVirtualTitle: String
     let ownVirtualDetail: String
+    let virtualUnavailableNote: String?
+    let unusedPhysicalOptions: [MultiStreamPhysicalChoiceVisual]
     let windowsFocusNote: String?
     let canTakeOver: Bool
     let takeOverTitle: String
     let cancelTitle: String
+}
+
+/// Visual model for an explicit Protocol 8 409/503 conflict banner (`MS-MAC-04`).
+struct PlayConflictBannerVisual: Equatable {
+    let title: String
+    let message: String
+    let joinLiveTitle: String?
+    let fallbackDisplayId: String?
+    let dismissHelp: String
 }
 
 /// Visual model for one viewer row in the Admin Roster popover (D-106).
@@ -62,19 +80,70 @@ struct PlayDisplaySwitchItem: Equatable, Identifiable {
 
 func multiStreamJoinVisual(prompt: MultiStreamJoinPrompt, words: L10n = .app) -> MultiStreamJoinVisual {
     let displayLabel = prompt.activeDisplayName.isEmpty ? words.physicalMonitor : prompt.activeDisplayName
+    let physicalOptions = prompt.unusedPhysicalDisplays.map { display -> MultiStreamPhysicalChoiceVisual in
+        let name = display.name.isEmpty ? words.physicalMonitor : display.name
+        return MultiStreamPhysicalChoiceVisual(
+            id: display.id,
+            title: words.multiStreamStartOnDisplay(name),
+            detail: words.multiStreamStartOnDisplayDetail
+        )
+    }
+    let unavailable = prompt.canCreateVirtual
+        ? nil
+        : multiStreamUnavailableText(
+            reason: prompt.virtualUnavailableReason ?? prompt.separateScreenReason,
+            words: words
+        )
     return MultiStreamJoinVisual(
         title: words.multiStreamJoinTitle(prompt.pcName),
         subtitle: words.multiStreamJoinSubtitle(prompt.activeStreams, max(1, prompt.maxStreams)),
-        watchTogetherTitle: words.multiStreamWatchTogether,
+        watchTogetherTitle: words.multiStreamJoinStream,
         watchTogetherDetail: words.multiStreamWatchTogetherDetail(displayLabel),
         gamepadNote: prompt.hasBoundGamepad ? words.multiStreamWatchTogetherGamepadNote : nil,
         canCreateVirtual: prompt.canCreateVirtual,
-        ownVirtualTitle: words.multiStreamOwnVirtualScreen,
+        ownVirtualTitle: words.multiStreamStartNewScreen,
         ownVirtualDetail: words.multiStreamOwnVirtualScreenDetail,
+        virtualUnavailableNote: unavailable,
+        unusedPhysicalOptions: physicalOptions,
         windowsFocusNote: prompt.anotherScreenInteractive ? words.multiStreamWindowsFocusNote : nil,
         canTakeOver: prompt.canTakeOver,
         takeOverTitle: words.multiStreamTakeOverScreen,
         cancelTitle: words.cancel
+    )
+}
+
+func multiStreamUnavailableText(reason: String?, words: L10n = .app) -> String? {
+    guard let reason, !reason.isEmpty else { return nil }
+    switch reason {
+    case "driver_not_installed", "VIRTUAL_DISPLAY_DRIVER_MISSING":
+        return words.multiStreamDriverNotInstalled
+    case "driver_outdated", "VIRTUAL_DISPLAY_DRIVER_OUTDATED":
+        return words.multiStreamDriverOutdated
+    case "virtual_display_limit_reached", "VIRTUAL_DISPLAY_LIMIT_REACHED":
+        return words.multiStreamVirtualLimitReached
+    case "encoder_capacity_exhausted", "ENCODER_CAPACITY_EXHAUSTED":
+        return words.multiStreamEncoderCapacityExhausted
+    case "windows_only":
+        return words.multiStreamWindowsOnlyVirtual
+    default:
+        return reason
+    }
+}
+
+func playConflictBannerVisual(
+    conflict: MultiStreamConflictNotice?,
+    pcName: String,
+    words: L10n = .app
+) -> PlayConflictBannerVisual? {
+    guard let conflict else { return nil }
+    let detail = multiStreamUnavailableText(reason: conflict.code, words: words)
+        ?? (conflict.message.isEmpty ? words.multiStreamVirtualLimitReached : conflict.message)
+    return PlayConflictBannerVisual(
+        title: words.multiStreamConflictTitle(pcName.isEmpty ? words.play : pcName),
+        message: detail,
+        joinLiveTitle: conflict.fallbackAttachDisplayId != nil ? words.multiStreamJoinLiveScreen : nil,
+        fallbackDisplayId: conflict.fallbackAttachDisplayId,
+        dismissHelp: words.close
     )
 }
 

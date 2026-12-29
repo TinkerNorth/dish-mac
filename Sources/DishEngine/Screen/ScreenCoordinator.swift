@@ -36,6 +36,8 @@ package final class ScreenCoordinator {
     package internal(set) var playPerStageTelemetry = ScreenTelemetrySnapshot()
     /// Pending Protocol 8 multi-stream join prompt when a PC already has an active viewer.
     package internal(set) var activeMultiStreamJoinPrompt: MultiStreamJoinPrompt?
+    /// Explicit Protocol 8 multi-stream 409/503 conflict banner (`MS-MAC-04`: never silent auto-attach).
+    package internal(set) var multiStreamConflictNotice: MultiStreamConflictNotice?
     /// Active single-fix Play Window diagnostic state (M-06 / D-102).
     package internal(set) var activeDiagnostic: StreamActiveDiagnostic?
     /// Optional external telemetry provider for Moonlight/Sunshine/Apollo/Vibepollo/Wolf/Punktfunk Play sessions.
@@ -98,6 +100,12 @@ package final class ScreenCoordinator {
     // Active media session & single-PC tracking.
     @ObservationIgnored var activeSession: ScreenMediaSession?
     @ObservationIgnored var activeMediaConnectionId: String?
+    /// Active Protocol 8 stream ID per PC, immune to Guest `GET /api/screen` returning `video: "other"` (`MS-MAC-02`).
+    @ObservationIgnored var activeV8StreamIds: [String: UInt32] = [:]
+    /// Latest compact v8 stream metadata received directly from HTTP 201 / PATCH (`MS-MAC-01`).
+    @ObservationIgnored var activeV8StreamDetails: [String: MultiStreamEntryDto] = [:]
+    /// Latest live v8 audio route applied for this Mac per PC (`with_stream | both | pc_only | off`).
+    @ObservationIgnored var activeV8AudioRoutes: [String: MultiStreamAudioRoute] = [:]
     @ObservationIgnored var pausedSoundConnectionId: String?
     @ObservationIgnored var writeInFlightCount: [String: Int] = [:]
     @ObservationIgnored var lastOrphanCleanupEpoch: [String: UInt32] = [:]

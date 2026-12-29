@@ -271,6 +271,15 @@ final class ScreenOpusDecoder {
             let rawVal = UInt16(base[off]) | (UInt16(base[off + 1]) << 8)
             outputBuffer[idx] = Float(Int16(bitPattern: rawVal)) * scale
         }
+        if channelCount > 2 {
+            // ERR-WIRE-02: AUDIO_FLAG_PCM16 wire order is unconditionally RFC 7845 Vorbis.
+            let frames = aligned / channelCount
+            outputBuffer.withUnsafeMutableBufferPointer { dst in
+                if let ptr = dst.baseAddress {
+                    AudioChannelLayoutMath.remapVorbisToCoreAudioInPlace(ptr, frameCount: frames, channels: channelCount)
+                }
+            }
+        }
         return aligned
     }
 
@@ -315,5 +324,28 @@ final class ScreenOpusDecoder {
         guard status == noErr || status == ScreenOpusInputState.drained, producedFrames > 0 else { return 0 }
         let frameCount = min(Int(producedFrames), Self.framesPerPacket)
         return frameCount * channelCount
+    }
+}
+
+/// Pre-allocated 3-bank (`2.0`, `5.1`, `7.1`) Opus/PCM16 decoder pool owned by
+/// `ThreadRole.screenAudio` (`decodeQueue`) so live mid-stream channel switches
+/// take O(1) time with ZERO `AudioConverterNew` and ZERO heap allocations (`ERR-WIRE-16`).
+final class ScreenOpusDecoderBank {
+    private let stereo: ScreenOpusDecoder?
+    private let surround51: ScreenOpusDecoder?
+    private let surround71: ScreenOpusDecoder?
+
+    init() {
+        stereo = ScreenOpusDecoder(channels: ScreenMediaConstants.audioChannels)
+        surround51 = ScreenOpusDecoder(channels: ScreenMediaConstants.audioChannels51)
+        surround71 = ScreenOpusDecoder(channels: ScreenMediaConstants.audioChannels71)
+    }
+
+    func decoder(for channels: Int) -> ScreenOpusDecoder? {
+        switch channels {
+        case ScreenMediaConstants.audioChannels71: surround71 ?? stereo
+        case ScreenMediaConstants.audioChannels51: surround51 ?? stereo
+        default: stereo
+        }
     }
 }

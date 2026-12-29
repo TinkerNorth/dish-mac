@@ -63,6 +63,10 @@ Fills derived from the palette, named so no view multiplies an alpha itself:
 | `DishTheme.micChipLive` | `#FF6B5C` | `#9C271B` | Live microphone mute chip accent |
 | `DishTheme.scrim` | `#060818` @ 80 % | `#060818` @ 56 % | The wash under an in-page overlay |
 | `DishTheme.playOverlayScrim` | `#000000` @ 68 % | `#000000` @ 68 % | Soft edge gradient scrim behind the on-demand Play command overlay (`DishColor.playOverlayScrim`, D-96) |
+| `DishTheme.playPillSurface` | `#0C1027` @ 92 % | `#0C1027` @ 92 % | Theme-invariant dark-cinema Play pill & banner fill (`DishPlayPillColors.surface`, D-110; 98 % under Increase Contrast) |
+| `DishTheme.playPillText` | `#E6ECFF` | `#E6ECFF` | Theme-invariant primary light ink inside dark-cinema Play pills (`DishPlayPillColors.text`, D-110) |
+| `DishTheme.playPillMuted` | `#93A0C8` | `#93A0C8` | Theme-invariant secondary muted ink inside dark-cinema Play pills (`DishPlayPillColors.muted`, D-110; `#E6ECFF` under Increase Contrast) |
+| `DishTheme.playPillBorder` | `#6C7799` | `#6C7799` | Theme-invariant border stroke around dark-cinema Play pills (`DishPlayPillColors.border`, D-110; `#E6ECFF` under Increase Contrast) |
 | `DishTheme.artScrim` | `#060818` @ 80 % | `#060818` @ 80 % | Artwork legibility scrim over box art and hero banners (`DishColor.artScrim`, D-104) |
 | `DishTheme.artOnScrim` | `#E6ECFF` | `#E6ECFF` | Invariant light ink drawn over `artScrim` in dark and light themes (`DishColor.artOnScrim`, D-104) |
 | `DishTheme.telemetryHudFill` | `#060818` @ 92 % | `#060818` @ 92 % | Opt-in live Play telemetry HUD high-contrast dark capsule surface (`DishColor.telemetryHudScrim`, D-96, D-105) |

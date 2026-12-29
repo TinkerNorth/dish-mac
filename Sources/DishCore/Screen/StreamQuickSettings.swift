@@ -59,10 +59,29 @@ public enum StreamRefreshPreset: Int, Codable, Equatable, Hashable, Sendable, Ca
 }
 
 /// D-103 stream HDR override (`Auto`, `On (HDR10)`, `Off (SDR)`).
+/// Canonical wire strings (`ERR-WIRE-05/12`): `"auto" | "hdr10" | "sdr"`;
+/// decodes legacy persisted `"on" | "off"` losslessly.
 public enum StreamHdrPreference: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
     case auto
     case on
     case off
+
+    public var wireValue: String {
+        switch self {
+        case .auto: "auto"
+        case .on: "hdr10"
+        case .off: "sdr"
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw {
+        case "on", "hdr10": self = .on
+        case "off", "sdr": self = .off
+        default: self = .auto
+        }
+    }
 }
 
 /// D-103 stream codec preference (`Auto`, `AV1`, `HEVC`, `H.264`, `PyroWave`).
@@ -86,6 +105,15 @@ public enum StreamSoundFormatPreference: Int, Codable, Equatable, Hashable, Send
     case stereo = 2
     case surround51 = 6
     case surround71 = 8
+
+    public func requestedChannels(outputMaxChannels: Int) -> Int {
+        switch self {
+        case .auto: (outputMaxChannels == 6 || outputMaxChannels == 8) ? outputMaxChannels : 2
+        case .stereo: 2
+        case .surround51: 6
+        case .surround71: 8
+        }
+    }
 }
 
 /// Satellite PC sound capture strategy preference (`Auto`, `Virtual sound`, `Shared speakers`).
@@ -237,7 +265,7 @@ public struct StreamQuickSettings: Codable, Equatable, Hashable, Sendable {
             maxHeight: dims.height,
             maxFps: refresh.rawValue,
             maxBitrateKbps: maxBitrateKbps,
-            hdr: hdr.rawValue,
+            hdr: hdr.wireValue,
             codec: codec.rawValue,
             chroma: color.rawValue,
             audioChannels: soundFormat.rawValue,

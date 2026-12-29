@@ -46,17 +46,23 @@ extension WifiConnectionManager {
     }
 
     /// An authenticated close-notify, mapped through the pure reducer: trust
-    /// revoked drops the key and tells the user; a replaced session stays
-    /// down until the user acts; a shutdown or kick re-enters the backoff.
+    /// revoked drops the key and tells the user; a replaced or kicked session
+    /// stays down until the user acts (`APP-EDGE-04`, `ERR-WIRE-13`); a
+    /// shutdown re-enters the backoff.
     func handleClose(_ id: String, reasonByte: UInt8) {
         guard let conn = connections[id] else { return }
-        conn.setLastCloseReason(CloseReason(rawValue: reasonByte))
+        let reason = CloseReason(rawValue: reasonByte)
+        conn.setLastCloseReason(reason)
         switch closeAction(forReasonByte: reasonByte) {
         case .dropKeyAndStale:
             handleTerminalAuth(id, loud: true)
         case .stayDown:
             conn.markDisconnected()
             suppressRetry(id)
+            if reason == .kicked {
+                let name = conn.server.name.isEmpty ? conn.server.ip : conn.server.name
+                events.send(.failure(.kickedByHost(pcName: name)))
+            }
         case .backoffRetry:
             conn.parkStaleAwaitingRetry()
             scheduleRetry(id)

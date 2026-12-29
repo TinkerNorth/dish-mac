@@ -119,6 +119,66 @@ public struct StreamSettingsOverride: Codable, Equatable, Hashable, Sendable {
             sessionMode: sessionMode ?? parent.sessionMode
         )
     }
+
+    /// True if any of the 9 Video/Session knobs is customized (D-110).
+    public var hasVideoOverrides: Bool {
+        resolution != nil
+            || refresh != nil
+            || maxBitrateKbps != nil
+            || hdr != nil
+            || pacingMode != nil
+            || codec != nil
+            || color != nil
+            || displayStrategy != nil
+            || sessionMode != nil
+    }
+
+    /// True if either Audio knob (`soundFormat` / `soundStrategy`) is customized (D-110).
+    public var hasAudioOverrides: Bool {
+        soundFormat != nil || soundStrategy != nil
+    }
+
+    /// Replaces strictly the 9 Video/Session knobs while preserving Audio overrides untouched (D-110).
+    public func replacingVideo(from other: StreamSettingsOverride) -> StreamSettingsOverride {
+        StreamSettingsOverride(
+            resolution: other.resolution,
+            refresh: other.refresh,
+            maxBitrateKbps: other.maxBitrateKbps,
+            hdr: other.hdr,
+            pacingMode: other.pacingMode,
+            codec: other.codec,
+            color: other.color,
+            soundFormat: soundFormat,
+            soundStrategy: soundStrategy,
+            displayStrategy: other.displayStrategy,
+            sessionMode: other.sessionMode
+        )
+    }
+
+    /// Replaces strictly the 2 Audio knobs while preserving Video/Session overrides untouched (D-110).
+    public func replacingAudio(from other: StreamSettingsOverride) -> StreamSettingsOverride {
+        StreamSettingsOverride(
+            resolution: resolution,
+            refresh: refresh,
+            maxBitrateKbps: maxBitrateKbps,
+            hdr: hdr,
+            pacingMode: pacingMode,
+            codec: codec,
+            color: color,
+            soundFormat: other.soundFormat,
+            soundStrategy: other.soundStrategy,
+            displayStrategy: displayStrategy,
+            sessionMode: sessionMode
+        )
+    }
+
+    public func clearingVideo() -> StreamSettingsOverride {
+        replacingVideo(from: StreamSettingsOverride())
+    }
+
+    public func clearingAudio() -> StreamSettingsOverride {
+        replacingAudio(from: StreamSettingsOverride())
+    }
 }
 
 /// Host capability envelope used to gate unsupported D-103 options calmly (`Not supported on this PC`).

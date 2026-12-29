@@ -234,12 +234,23 @@ public struct ResolvedProfile: Equatable, Sendable {
     /// Each unclaimed element by its aliases, sorted and joined with "/".
     public let unclaimed: [String]
 
-    /// A pad worth adopting steers with something and presses something.
+    /// A pad worth adopting steers with a d-pad or stick AND carries either dual
+    /// analog sticks or at least 4 distinct action buttons (`APP-EDGE-01`, `ERR-WIRE-14`:
+    /// rejects Siri/media remotes while keeping retro shoulderless pads, SNES, N64,
+    /// single Joy-Cons, and arcade sticks adoptable!).
     public var isAdoptable: Bool {
-        let steers = !directions.isEmpty
-        let presses = !buttons.isEmpty
-        return steers && presses
+        guard !directions.isEmpty else { return false }
+        let hasLeft = directions.contains { $0.role == .stick(.left) }
+        let hasRight = directions.contains { $0.role == .stick(.right) }
+        let hasDualSticks = hasLeft && hasRight
+        return hasDualSticks || buttons.count >= 4
     }
+}
+
+/// Rejects Apple TV / Siri / media remotes by `GCController.productCategory` (`APP-EDGE-01`).
+public func isSystemRemoteProductCategory(_ productCategory: String) -> Bool {
+    let lower = productCategory.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return lower.contains("siri remote") || lower.contains("apple tv remote") || lower == "remote"
 }
 
 /// The parts the framework derives from a direction element: its four

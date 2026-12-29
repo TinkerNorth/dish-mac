@@ -24,6 +24,7 @@ struct PlayWindowHost: NSViewRepresentable {
     var cursorInsideSurface = false
     let onUserClosed: @MainActor () -> Void
     let onVisibilityChanged: @MainActor (Bool, Bool) -> Void
+    var onOcclusionChanged: @MainActor (Bool) -> Void = { _ in }
     var onKey: @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void = { _, _, _, _ in }
     var onReleaseKeys: @MainActor () -> Void = {}
     var onPointerLockChanged: @MainActor (Bool) -> Void = { _ in }
@@ -34,6 +35,7 @@ struct PlayWindowHost: NSViewRepresentable {
             mailbox: mailbox,
             onUserClosed: onUserClosed,
             onVisibilityChanged: onVisibilityChanged,
+            onOcclusionChanged: onOcclusionChanged,
             onKey: onKey,
             onReleaseKeys: onReleaseKeys,
             onPointerLockChanged: onPointerLockChanged
@@ -47,6 +49,7 @@ struct PlayWindowHost: NSViewRepresentable {
             pointerLocked: pointerLocked,
             swapCommandControl: swapCommandControl,
             cursorInsideSurface: cursorInsideSurface,
+            onOcclusionChanged: onOcclusionChanged,
             onKey: onKey,
             onReleaseKeys: onReleaseKeys,
             onPointerLockChanged: onPointerLockChanged
@@ -60,6 +63,7 @@ final class PlayWindowAnchorView: NSView {
     let mailbox: ScreenFrameMailbox
     private let onUserClosed: @MainActor () -> Void
     private let onVisibilityChanged: @MainActor (Bool, Bool) -> Void
+    var onOcclusionChanged: @MainActor (Bool) -> Void
     var onKey: @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void
     var onReleaseKeys: @MainActor () -> Void
     var onPointerLockChanged: @MainActor (Bool) -> Void
@@ -82,6 +86,7 @@ final class PlayWindowAnchorView: NSView {
         mailbox: ScreenFrameMailbox,
         onUserClosed: @escaping @MainActor () -> Void,
         onVisibilityChanged: @escaping @MainActor (Bool, Bool) -> Void,
+        onOcclusionChanged: @escaping @MainActor (Bool) -> Void = { _ in },
         onKey: @escaping @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void,
         onReleaseKeys: @escaping @MainActor () -> Void,
         onPointerLockChanged: @escaping @MainActor (Bool) -> Void
@@ -90,6 +95,7 @@ final class PlayWindowAnchorView: NSView {
         self.mailbox = mailbox
         self.onUserClosed = onUserClosed
         self.onVisibilityChanged = onVisibilityChanged
+        self.onOcclusionChanged = onOcclusionChanged
         self.onKey = onKey
         self.onReleaseKeys = onReleaseKeys
         self.onPointerLockChanged = onPointerLockChanged
@@ -106,6 +112,7 @@ final class PlayWindowAnchorView: NSView {
         pointerLocked: Bool,
         swapCommandControl: Bool,
         cursorInsideSurface: Bool,
+        onOcclusionChanged: @escaping @MainActor (Bool) -> Void = { _ in },
         onKey: @escaping @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void,
         onReleaseKeys: @escaping @MainActor () -> Void,
         onPointerLockChanged: @escaping @MainActor (Bool) -> Void
@@ -114,6 +121,7 @@ final class PlayWindowAnchorView: NSView {
         self.pointerLocked = pointerLocked
         self.swapCommandControl = swapCommandControl
         self.cursorInsideSurface = cursorInsideSurface
+        self.onOcclusionChanged = onOcclusionChanged
         self.onKey = onKey
         self.onReleaseKeys = onReleaseKeys
         self.onPointerLockChanged = onPointerLockChanged
@@ -216,6 +224,10 @@ final class PlayWindowAnchorView: NSView {
         }
         observeWindowNotification(NSWindow.didChangeScreenNotification, object: window) {
             $0.syncTopSafeAreaInset(for: $0.configuredWindow)
+        }
+        observeWindowNotification(NSWindow.didChangeOcclusionStateNotification, object: window) { view in
+            guard let win = view.configuredWindow else { return }
+            view.onOcclusionChanged(!win.occlusionState.contains(.visible))
         }
     }
 

@@ -97,7 +97,7 @@ final class MultiStreamAndCastMappersTests: XCTestCase {
         XCTAssertEqual(visual.switchApps.count, 2)
     }
 
-    func testMultiStreamJoinPromptInputPolicyBadgeAndAdminRoster() {
+    func testMultiStreamJoinPromptCopyAndTakeOver() {
         let prompt = MultiStreamJoinPrompt(
             connectionId: "mid:den",
             pcName: "Den PC",
@@ -112,12 +112,44 @@ final class MultiStreamAndCastMappersTests: XCTestCase {
             anotherScreenInteractive: true
         )
         let join = multiStreamJoinVisual(prompt: prompt)
-        XCTAssertEqual(join.watchTogetherTitle, "Watch or play together")
-        XCTAssertEqual(join.ownVirtualTitle, "My own virtual screen")
+        XCTAssertEqual(join.watchTogetherTitle, "Join stream")
+        XCTAssertEqual(join.ownVirtualTitle, "Start new screen")
         XCTAssertNotNil(join.gamepadNote)
         XCTAssertNotNil(join.windowsFocusNote)
         XCTAssertTrue(join.canTakeOver)
+    }
 
+    func testMultiStreamJoinPromptPhysicalMonitorsAndUnavailableReason() {
+        let prompt = MultiStreamJoinPrompt(
+            connectionId: "mid:den",
+            pcName: "Den PC",
+            appId: "hades",
+            activeDisplayId: "disp-1",
+            activeDisplayName: "Display 1",
+            canCreateVirtual: false,
+            canTakeOver: false,
+            activeStreams: 1,
+            maxStreams: 4,
+            hasBoundGamepad: false,
+            anotherScreenInteractive: false,
+            unusedPhysicalDisplays: [
+                MultiStreamDisplayDto(id: "disp-2", name: "Studio Display", isVirtual: false, width: 2560, height: 1440)
+            ],
+            virtualUnavailableReason: "driver_not_installed",
+            callerRole: .guest,
+            activeViewerCount: 1
+        )
+        let guestJoin = multiStreamJoinVisual(prompt: prompt)
+        XCTAssertEqual(guestJoin.unusedPhysicalOptions.map(\.id), ["disp-2"])
+        XCTAssertEqual(guestJoin.unusedPhysicalOptions.first?.title, "Start on Studio Display")
+        XCTAssertEqual(
+            guestJoin.virtualUnavailableNote,
+            "Install the virtual display driver in Satellite to open a new screen."
+        )
+        XCTAssertFalse(guestJoin.canTakeOver)
+    }
+
+    func testMultiStreamInputPolicyBadgeAndAdminRoster() {
         let facts = PlayWindowFacts(
             isOpen: true,
             connectionId: "mid:den",

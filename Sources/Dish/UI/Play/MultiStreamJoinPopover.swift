@@ -12,6 +12,7 @@ struct MultiStreamJoinPopover: View {
     let prompt: MultiStreamJoinPrompt
     let onWatchTogether: () -> Void
     let onOwnVirtualScreen: () -> Void
+    var onStartPhysicalScreen: (String) -> Void = { _ in }
     let onTakeOver: () -> Void
     let onCancel: () -> Void
 
@@ -53,25 +54,44 @@ struct MultiStreamJoinPopover: View {
                 }
             }
 
-            if current.canCreateVirtual {
-                VStack(alignment: .leading, spacing: DishSpace.s2) {
-                    Button(action: onOwnVirtualScreen) {
-                        choiceLabel(
-                            title: current.ownVirtualTitle,
-                            detail: current.ownVirtualDetail,
-                            symbol: "display.2"
-                        )
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-
-                    if let focusNote = current.windowsFocusNote {
-                        Text(focusNote)
-                            .dishFont(.caption)
-                            .foregroundColor(DishTheme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+            VStack(alignment: .leading, spacing: DishSpace.s2) {
+                Button(action: onOwnVirtualScreen) {
+                    choiceLabel(
+                        title: current.ownVirtualTitle,
+                        detail: current.ownVirtualDetail,
+                        symbol: "display.2"
+                    )
                 }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                .disabled(!current.canCreateVirtual)
+
+                if let reason = current.virtualUnavailableNote {
+                    Text(reason)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let focusNote = current.windowsFocusNote {
+                    Text(focusNote)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            ForEach(current.unusedPhysicalOptions) { display in
+                Button {
+                    onStartPhysicalScreen(display.id)
+                } label: {
+                    choiceLabel(
+                        title: display.title,
+                        detail: display.detail,
+                        symbol: "display"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
 
             HStack(spacing: DishSpace.s3) {

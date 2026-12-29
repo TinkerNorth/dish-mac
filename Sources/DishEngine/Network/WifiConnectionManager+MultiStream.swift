@@ -30,12 +30,23 @@ extension WifiConnectionManager {
         )
     }
 
-    func deleteScreenStream(for id: String, streamId: UInt32) async -> MultiStreamReply? {
+    func fetchScreenStreams(for id: String) async -> MultiStreamStreamsReply? {
+        guard let target = await screenRestTarget(for: id) else { return nil }
+        return await http.getScreenStreams(
+            ip: target.ip,
+            port: target.httpPort,
+            deviceId: target.deviceId,
+            hmacProof: target.hmacProof
+        )
+    }
+
+    func deleteScreenStream(for id: String, streamId: UInt32, stopApp: Bool = false) async -> MultiStreamReply? {
         guard let target = await screenRestTarget(for: id) else { return nil }
         return await http.deleteScreenStream(
             ip: target.ip,
             port: target.httpPort,
             streamId: streamId,
+            stopApp: stopApp,
             deviceId: target.deviceId,
             hmacProof: target.hmacProof
         )

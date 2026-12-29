@@ -109,8 +109,22 @@ final class HidPadCandidateTests: XCTestCase {
             Set(products), [0x2009, 0x2019, 0x2017, 0x1102, 0x1142, 0x1106, 0x1302, 0x1304, 0x1305, 0x1303], "Nintendo's and Valve's"
         )
         let usages = matching.compactMap { $0[kIOHIDDeviceUsageKey] as? Int }
-        XCTAssertEqual(Set(usages), [0x04, 0x05, 0x08])
+        XCTAssertEqual(Set(usages), [0x04, 0x05])
         XCTAssertTrue(matching.allSatisfy { $0[kIOHIDGCSyntheticDeviceKey] as? Bool == false })
+    }
+
+    func testVirtualHidAndMultiAxisSpaceMouseDevicesAreRejected() {
+        var virtual = DirectFixtures.gamepadProperties()
+        virtual[kIOHIDTransportKey] = "Virtual"
+        XCTAssertNil(hidPadCandidate(virtual), "virtual HID devices must not be adopted")
+
+        var karabiner = DirectFixtures.gamepadProperties()
+        karabiner[kIOHIDManufacturerKey] = "Karabiner DriverKit VirtualHIDDevice"
+        XCTAssertNil(hidPadCandidate(karabiner), "Karabiner virtual devices must be rejected")
+
+        var spaceMouse = DirectFixtures.gamepadProperties()
+        spaceMouse[kIOHIDPrimaryUsageKey] = 0x08
+        XCTAssertNil(hidPadCandidate(spaceMouse), "Multi-Axis Controller usage 0x08 (SpaceMouse) must be rejected")
     }
 
     // MARK: - Slot ids

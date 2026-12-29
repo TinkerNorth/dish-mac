@@ -25,7 +25,7 @@ import XCTest
 /// - V7 no engine objects: `wifi.`, `moonlight.`, `updates.`, `crashLog.`,
 ///   `diagnostics.`, `diagnosticsLog.`, `inspector.`, `settings.`,
 ///   `keepAwake.`, `theme.`, `background.`, `updatePreferences.`,
-///   `crashReporting.`, `input.`, `hub.`. Every view.
+///   `crashReporting.`, `input.`, `hub.`, `screen.`. Every view.
 /// - V8 the model is facts and intents: `model.<name>` where `<name>` is
 ///   neither a fact (an `@Published` or computed `var` of an `AppModel`
 ///   file) nor an intent (a `func` of one). Every view.
@@ -55,7 +55,7 @@ final class ViewPurityTests: XCTestCase {
 
     private static let engineObjects = [
         "wifi", "moonlight", "updates", "crashLog", "diagnostics", "diagnosticsLog", "inspector", "settings", "keepAwake", "theme",
-        "background", "updatePreferences", "crashReporting", "input", "hub"
+        "background", "updatePreferences", "crashReporting", "input", "hub", "screen"
     ]
     private static let observable: Set = ["AppModel", "NavigationStore", "DishNotificationCenter"]
     private static let lookups = "first|filter|contains|isEmpty|count|map"

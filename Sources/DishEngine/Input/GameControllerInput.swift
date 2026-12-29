@@ -128,12 +128,21 @@ final class GameControllerInput {
     /// gate publishes nothing and its slot stays hidden until its model is
     /// picked Standard, which attaches it again.
     func attach(_ controller: GCController) {
+        guard !Self.isSystemRemote(controller) else { return }
         Self.monitorBackgroundEvents()
         if let pad = controller.extendedGamepad {
             attachExtended(controller, pad: pad)
         } else {
             attachByProfile(controller)
         }
+    }
+
+    /// Rejects Siri Remote / Apple TV media remotes unconditionally (`APP-EDGE-01`).
+    static func isSystemRemote(_ controller: GCController) -> Bool {
+        if controller.extendedGamepad == nil, controller.microGamepad != nil {
+            return true
+        }
+        return isSystemRemoteProductCategory(controller.productCategory)
     }
 
     /// A pad with the extended profile is read through its named inputs.

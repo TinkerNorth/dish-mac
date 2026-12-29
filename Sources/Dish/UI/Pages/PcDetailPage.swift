@@ -181,7 +181,7 @@ struct PcDetailPage: View {
     private func screenSectionView(_ detail: PcDetailLoadedState, screen: PcDetailScreenState) -> some View {
         PcDetailScreenSection(
             connectionId: detail.id,
-            screen: screen,
+            screenState: screen,
             onPlayApp: { model.playApp(connectionId: detail.id, appId: $0) },
             onCloseApp: { appId, appName in
                 model.closeScreenApp(connectionId: detail.id, appId: appId, appName: appName)

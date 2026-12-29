@@ -48,8 +48,7 @@ public struct HidGamepadLayout: Equatable, Sendable {
 
     var isGamepadLike: Bool {
         let steers = lx != nil || ly != nil || hat != nil
-        let presses = buttonCount > 0
-        return steers || presses
+        return steers && buttonCount >= 4
     }
 }
 

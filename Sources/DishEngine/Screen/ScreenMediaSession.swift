@@ -285,9 +285,10 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
                 onEventReady: { wakeSocket.wake() }
             )
         }
-        if let audio = offer.audio {
-            audioPlayer = makeAudioPlayer(channels: audio.channels)
-        }
+        // ERR-WIRE-16: always pre-create ONE persistent ScreenAudioPlayer off mediaReceive
+        // so live channel/audio enable transitions perform zero heap allocations on mediaReceive!
+        let initialAudioChannels = offer.audio?.channels ?? ScreenMediaConstants.audioChannels
+        audioPlayer = makeAudioPlayer(channels: initialAudioChannels)
     }
 
     func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {

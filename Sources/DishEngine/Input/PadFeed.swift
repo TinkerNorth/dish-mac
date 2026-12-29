@@ -13,6 +13,8 @@ import Foundation
 final class PadFeed: @unchecked Sendable {
     static let playModeActiveBit: Int64 = 1
     static let playModeDesktopBit: Int64 = 2
+    static let playModeOverlayPausedBit: Int64 = 4
+    static let playModeSuppressDirectHostBitMask: Int64 = playModeDesktopBit | playModeOverlayPausedBit
     static let chordSignalModeToggle: Int64 = 1
     static let chordSignalOverlayToggle: Int64 = 2
     private static let startHoldFiredSentinel: Int64 = -1
@@ -38,7 +40,7 @@ final class PadFeed: @unchecked Sendable {
     private var holdStart = HoldStartSuppressor()
     private var overlayChord = OverlayChordDetector()
     private var wasPlayActive = false
-    private var wasDesktopMode = false
+    private var wasSuppressedToHost = false
     /// The last report `publishIfChanged` let through.
     private var latch: GamepadReport?
     private var lastMotionNs: UInt64?
@@ -69,10 +71,19 @@ final class PadFeed: @unchecked Sendable {
         routeMail.post(RouteBox(route))
     }
 
-    /// Configures lock-free Play chord suppression & Desktop Mode virtual mouse state.
-    func setPlayChordMode(active: Bool, desktopMode: Bool, wakeRelay: PlayChordWakeRelay?) {
+    /// Configures lock-free Play chord suppression, Desktop Mode, & overlay pause state.
+    func setPlayChordMode(active: Bool, desktopMode: Bool, overlayPaused: Bool = false, wakeRelay: PlayChordWakeRelay?) {
         wakeMail.post(PlayChordWakeBox(wakeRelay))
-        let bits: Int64 = (active ? Self.playModeActiveBit : 0) | (active && desktopMode ? Self.playModeDesktopBit : 0)
+        var bits: Int64 = 0
+        if active {
+            bits |= Self.playModeActiveBit
+            if desktopMode {
+                bits |= Self.playModeDesktopBit
+            }
+            if overlayPaused {
+                bits |= Self.playModeOverlayPausedBit
+            }
+        }
         playModeWord.store(bits)
         if !active {
             startDownNsWord.store(0)
@@ -115,7 +126,7 @@ final class PadFeed: @unchecked Sendable {
                 holdStart.reset()
                 overlayChord.reset()
                 wasPlayActive = false
-                wasDesktopMode = false
+                wasSuppressedToHost = false
             }
             sent.increment()
             route.sink.sendReport(filtered)
@@ -127,6 +138,7 @@ final class PadFeed: @unchecked Sendable {
     private func publishWithPlayMode(_ filtered: GamepadReport, modeBits: Int64, route: Route, nowNs: UInt64) {
         wasPlayActive = true
         let desktopMode = (modeBits & Self.playModeDesktopBit) != 0
+        let overlayPaused = (modeBits & Self.playModeOverlayPausedBit) != 0
         let relay = currentWakeRelay()
         var wakeNeeded = false
 
@@ -139,32 +151,39 @@ final class PadFeed: @unchecked Sendable {
             holdStart.reset()
             startDownNsWord.store(0)
         }
-        let startResult = filterStartHold(report: overlayWire, nowNs: nowNs, wakeNeeded: &wakeNeeded)
-
-        if desktopMode {
-            if !wasDesktopMode {
-                wasDesktopMode = true
-                sent.increment()
-                route.sink.sendReport(.released)
+        if overlayPaused {
+            suppressHostReportIfNeeded(route: route)
+            if wakeNeeded {
+                relay?.signal()
             }
+            return
+        }
+        let startResult = filterStartHold(report: overlayWire, nowNs: nowNs, wakeNeeded: &wakeNeeded)
+        if desktopMode {
+            suppressHostReportIfNeeded(route: route)
             relay?.signal()
             return
         }
-
-        if wasDesktopMode {
-            wasDesktopMode = false
-        }
+        wasSuppressedToHost = false
         if wakeNeeded {
             relay?.signal()
         }
+        emitGameModeReport(startResult, route: route)
+    }
+
+    private func suppressHostReportIfNeeded(route: Route) {
+        guard !wasSuppressedToHost else { return }
+        wasSuppressedToHost = true
+        sent.increment()
+        route.sink.sendReport(.released)
+    }
+
+    private func emitGameModeReport(_ startResult: HoldStartFilterResult, route: Route) {
         if startResult.emitSyntheticTap {
             var tapDown = startResult.wireReport
             tapDown.buttons |= HoldStartSuppressor.startBit
             sent.increment()
             route.sink.sendReport(tapDown)
-            sent.increment()
-            route.sink.sendReport(startResult.wireReport)
-            return
         }
         sent.increment()
         route.sink.sendReport(startResult.wireReport)
@@ -236,6 +255,9 @@ final class PadFeed: @unchecked Sendable {
     func publishMotion(_ sample: MotionSample, nowNs: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         guard let deltaUs = admitMotion(nowNs: nowNs) else { return }
         record.write(motion: sample)
+        if (playModeWord.loadRelaxed() & Self.playModeSuppressDirectHostBitMask) != 0 {
+            return
+        }
         guard let route = currentRoute(), route.flags.motion else { return }
         route.sink.sendMotion(sample, timestampDeltaUs: deltaUs)
     }
@@ -245,6 +267,9 @@ final class PadFeed: @unchecked Sendable {
     /// since the last sample, an event the POINTER frame carries.
     func publishTouchpad(_ sample: TouchpadSample, scrollV: Int16 = 0, nowNs: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         record.write(touch: sample, scrollV: scrollV)
+        if (playModeWord.loadRelaxed() & Self.playModeSuppressDirectHostBitMask) != 0 {
+            return
+        }
         guard let route = currentRoute(), route.flags.touchpad else { return }
         route.sink.sendTouchpad(sample: sample, eventTimeMs: UInt32(truncatingIfNeeded: nowNs / 1_000_000), scrollV: scrollV)
     }

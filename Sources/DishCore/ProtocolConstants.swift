@@ -354,15 +354,19 @@ public extension ProtocolConstants {
     /// 403 machine-readable code on `/api/screen*` when the session lacks the `screen` grant.
     static let screenNotGrantedCode = "SCREEN_NOT_GRANTED"
     /// Protocol 8 structured error codes (`{ "ok": false, "error": "...", "code": "..." }`).
+    static let forbiddenCode = "FORBIDDEN"
     static let takeoverRequiresAdminCode = "TAKEOVER_REQUIRES_ADMIN"
     static let unknownDisplayCode = "UNKNOWN_DISPLAY"
     static let unknownAppCode = "UNKNOWN_APP"
     static let unknownTargetCode = "UNKNOWN_TARGET"
     static let virtualDisplayLimitReachedCode = "VIRTUAL_DISPLAY_LIMIT_REACHED"
+    static let sessionStartedByOtherCode = "SESSION_STARTED_BY_OTHER"
     static let nothingPlayableCode = "NOTHING_PLAYABLE"
     static let streamLimitReachedCode = "STREAM_LIMIT_REACHED"
     static let castLimitReachedCode = "CAST_LIMIT_REACHED"
+    static let virtualDisplayDriverOutdatedCode = "VIRTUAL_DISPLAY_DRIVER_OUTDATED"
     static let virtualDisplayDriverUnavailableCode = "VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE"
+    static let encoderCapacityExhaustedCode = "ENCODER_CAPACITY_EXHAUSTED"
     /// 403 / 429 machine-readable pairing policy & rate-limit error codes.
     static let pairingWindowClosedError = "pairingWindowClosed"
     static let rateLimitedError = "rateLimited"

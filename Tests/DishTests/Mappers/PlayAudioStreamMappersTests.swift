@@ -113,4 +113,44 @@ final class PlayAudioStreamMappersTests: XCTestCase {
         let rows = playAudioStreamLiveFacts(facts: facts, telemetry: ScreenMediaTelemetry())
         XCTAssertFalse(rows.contains { $0.id == "capture" }, "Moonlight omits Satellite-only PC capture row")
     }
+
+    func testD110FourLiveRoutesCapturedChannelsMismatchPcm16AndContrastFallback() {
+        let facts = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            audioRoute: .picture,
+            audioOn: .selfDevice,
+            hostSoundSupported: true,
+            quickSettings: StreamQuickSettings(soundFormat: .surround71),
+            audioStream: PlayAudioStreamFacts(
+                receivingSound: true,
+                locallyMuted: false,
+                channels: 8,
+                capturedChannels: 2,
+                isPcm16: true,
+                outputDeviceName: "USB DAC",
+                outputDeviceMaxChannels: 8,
+                localBufferFrames: 240,
+                supportsDualAudioRoute: true,
+                audioRouteV8: .pcOnly
+            )
+        )
+        let visual = playAudioStreamVisual(facts: facts)
+        XCTAssertEqual(visual.routeOptions.map(\.value), [.withScreen, .hereAndPc, .pcOnly, .off])
+        XCTAssertEqual(visual.routeOptions.map(\.label), ["This Mac only", "Here + PC speakers", "PC speakers only", "Off"])
+        XCTAssertEqual(visual.routeChoice, .pcOnly)
+        XCTAssertEqual(
+            visual.capturedMismatchBanner,
+            "PC is capturing Stereo (2.0) from its current speakers. Switch to Virtual sound for 7.1 surround."
+        )
+        let rows = playAudioStreamLiveFacts(facts: facts, telemetry: ScreenMediaTelemetry())
+        XCTAssertEqual(rows.first { $0.id == "format" }?.value, "PCM16 · 48 kHz · 5 ms · 7.1")
+        XCTAssertEqual(rows.first { $0.id == "outputDevice" }?.value, "USB DAC (7.1)")
+        XCTAssertEqual(rows.first { $0.id == "hwBuffer" }?.value, "5 ms (240 frames)")
+
+        // DRIFT-008: DishFramedArtworkView contrast fix for Light + Increase Contrast.
+        XCTAssertEqual(framedArtworkForegroundColors(increasedContrast: true).symbol, DishTheme.onSurface)
+        XCTAssertEqual(framedArtworkForegroundColors(increasedContrast: false).symbol, DishTheme.artOnScrim)
+    }
 }

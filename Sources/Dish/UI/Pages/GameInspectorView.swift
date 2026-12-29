@@ -29,6 +29,7 @@ struct GameInspectorView: View {
             .padding(DishSpace.s6)
         }
         .background(DishTheme.background)
+        .onExitCommand(perform: onDismiss)
     }
 
     private var heroHeader: some View {

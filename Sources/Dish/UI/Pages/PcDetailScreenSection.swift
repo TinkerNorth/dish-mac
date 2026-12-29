@@ -12,7 +12,7 @@ import SwiftUI
 struct PcDetailScreenSection: View {
 
     let connectionId: String
-    let screen: PcDetailScreenState
+    let screenState: PcDetailScreenState
     let onPlayApp: (String) -> Void
     let onCloseApp: (String, String) -> Void
     var onForceCloseApp: (String, String) -> Void = { _, _ in }
@@ -53,31 +53,31 @@ struct PcDetailScreenSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
-            SectionHeader(title: screen.sectionTitle)
+            SectionHeader(title: screenState.sectionTitle)
             screenRow
-            if !screen.apps.isEmpty {
+            if !screenState.apps.isEmpty {
                 Divider().background(DishTheme.outline)
                 appsSection
             }
-            if !screen.activeStreams.isEmpty {
+            if !screenState.activeStreams.isEmpty {
                 Divider().background(DishTheme.outline)
                 activeStreamsSection
             }
-            if let showOn = screen.showOn {
+            if let showOn = screenState.showOn {
                 Divider().background(DishTheme.outline)
                 showOnRow(showOn)
             }
-            if let sound = screen.sound {
+            if let sound = screenState.sound {
                 Divider().background(DishTheme.outline)
                 soundRow(sound)
             }
-            if let hostPipeline = screen.hostPipeline {
+            if let hostPipeline = screenState.hostPipeline {
                 Divider().background(DishTheme.outline)
                 hostPipelineRow(hostPipeline)
             }
-            if screen.showsPictureRow {
+            if screenState.showsPictureRow {
                 Divider().background(DishTheme.outline)
-                PcDetailPictureLeaf(label: screen.pictureLabel)
+                PcDetailPictureLeaf(label: screenState.pictureLabel)
             }
         }
         .padding(DishSpace.s6)
@@ -135,20 +135,20 @@ struct PcDetailScreenSection: View {
     private var screenRow: some View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             HStack {
-                Text(screen.screenRowLabel)
+                Text(screenState.screenRowLabel)
                     .dishFont(.detail)
                     .foregroundColor(DishTheme.muted)
                 Spacer(minLength: DishSpace.s4)
-                Text(screen.screenRowValue)
+                Text(screenState.screenRowValue)
                     .dishFont(.body)
-                    .foregroundColor(screen.screenRowTone)
+                    .foregroundColor(screenState.screenRowTone)
             }
-            if let subline = screen.screenRowSubline {
+            if let subline = screenState.screenRowSubline {
                 Text(subline)
                     .dishFont(.detail)
                     .foregroundColor(DishTheme.onSurface)
             }
-            if let hint = screen.screenRowHint {
+            if let hint = screenState.screenRowHint {
                 Text(hint)
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
@@ -159,17 +159,17 @@ struct PcDetailScreenSection: View {
     private var appsSection: some View {
         VStack(alignment: .leading, spacing: DishSpace.s3) {
             HStack {
-                Text(screen.appsLabel)
+                Text(screenState.appsLabel)
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
                 Spacer(minLength: DishSpace.s3)
-                Button(screen.allAppsTitle, action: onOpenAppLibrary)
+                Button(screenState.allAppsTitle, action: onOpenAppLibrary)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .controlSize(.small)
             }
             VStack(alignment: .leading, spacing: DishSpace.s2) {
-                ForEach(screen.apps) { app in
+                ForEach(screenState.apps) { app in
                     appRow(app)
                 }
             }
@@ -403,10 +403,10 @@ private extension PcDetailScreenSection {
 
     var activeStreamsSection: some View {
         VStack(alignment: .leading, spacing: DishSpace.s3) {
-            Text(screen.activeStreamsTitle)
+            Text(screenState.activeStreamsTitle)
                 .dishFont(.caption)
                 .foregroundColor(DishTheme.muted)
-            ForEach(screen.activeStreams) { stream in
+            ForEach(screenState.activeStreams) { stream in
                 HStack(spacing: DishSpace.s3) {
                     VStack(alignment: .leading, spacing: DishSpace.s1) {
                         Text(stream.deviceName)

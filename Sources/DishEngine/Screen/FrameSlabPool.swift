@@ -36,6 +36,16 @@ final class FrameSlab {
         capacity = grown
     }
 
+    /// Cold-reset-only shrink (`ERR-WIRE-16`): reclaims oversized burst slabs during
+    /// stream teardown or session reset without EVER allocating/freeing on `mediaReceive`.
+    func shrinkIfOversized(maxSteadyBytes: Int) {
+        guard capacity > maxSteadyBytes, maxSteadyBytes > 0 else { return }
+        pointer.deallocate()
+        pointer = UnsafeMutablePointer<UInt8>.allocate(capacity: maxSteadyBytes)
+        capacity = maxSteadyBytes
+        count = 0
+    }
+
     func bufferPointer(length: Int) -> UnsafeRawBufferPointer {
         UnsafeRawBufferPointer(start: pointer, count: min(length, capacity))
     }
@@ -44,10 +54,12 @@ final class FrameSlab {
 /// Fixed-capacity pool of preallocated `FrameSlab`s owned exclusively by a
 /// single media-receive thread (zero locks, zero steady-state allocations).
 final class FrameSlabPool {
+    static let steadyStateMaxSlabBytes = 512 * 1024
+
     private var available: [FrameSlab]
     private let maxCount: Int
 
-    init(preallocate: Int = 4, maxCount: Int = 16, initialCapacity: Int = 512 * 1024) {
+    init(preallocate: Int = 4, maxCount: Int = 16, initialCapacity: Int = steadyStateMaxSlabBytes) {
         self.maxCount = max(4, maxCount)
         available = (0 ..< preallocate).map { _ in FrameSlab(initialCapacity: initialCapacity) }
     }
@@ -63,6 +75,14 @@ final class FrameSlabPool {
         slab.count = 0
         if available.count < maxCount {
             available.append(slab)
+        }
+    }
+
+    /// Cold-reset-only trim (`ERR-WIRE-16`): shrinks pooled slabs that grew past
+    /// `steadyStateMaxSlabBytes` during a transient IDR spike. NEVER call mid-stream!
+    func trimOversized(maxBytes: Int = steadyStateMaxSlabBytes) {
+        for slab in available {
+            slab.shrinkIfOversized(maxSteadyBytes: maxBytes)
         }
     }
 }

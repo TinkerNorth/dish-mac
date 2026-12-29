@@ -112,7 +112,7 @@ extension PlayWindowAnchorView {
         switch controller.handleEscapeKey() {
         case .passToDialog:
             return event
-        case .dismissedOverlay, .summonedOverlay:
+        case .dismissedPopover, .dismissedOverlay, .summonedOverlay:
             reconcileCursorVisibility()
             return nil
         case .exitFullScreen:

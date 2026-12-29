@@ -137,12 +137,20 @@ extension VideoToolboxDecoder {
     }
 
     private func buildSampleBuffer(from raw: UnsafeRawBufferPointer, metadata: VideoMetaSlot) -> CMSampleBuffer? {
+        let ptsUs = Int64(clamping: metadata.completeAtUs)
+        let durationUs = Int64(clamping: max(1, metadata.frameIntervalUs))
         if codec == .av1 {
             if let av1Format = SpsVuiValidator.makeAv1FormatDescription(from: raw) {
                 applyNewFormatDescription(av1Format)
             }
             guard let format = formatDescription else { return nil }
-            return AnnexBParser.makeRawSampleBuffer(from: raw, format: format, frameNumber: metadata.frameNumber)
+            return AnnexBParser.makeRawSampleBuffer(
+                from: raw,
+                format: format,
+                frameNumber: metadata.frameNumber,
+                presentationTimeUs: ptsUs,
+                frameIntervalUs: durationUs
+            )
         }
         AnnexBParser.parse(raw, codec: codec, into: &parsedAnnexB)
         updateParameterSets(from: parsedAnnexB)
@@ -156,7 +164,9 @@ extension VideoToolboxDecoder {
             from: raw,
             vclNals: parsedAnnexB.vclNals,
             format: format,
-            frameNumber: metadata.frameNumber
+            frameNumber: metadata.frameNumber,
+            presentationTimeUs: ptsUs,
+            frameIntervalUs: durationUs
         ) else {
             emitFailure(generation: metadata.generation)
             return nil
@@ -177,15 +187,16 @@ extension VideoToolboxDecoder {
             applyNewFormatDescription(format)
         case .hevc:
             guard parsed.hasHevcParameterSets else { return }
-            let changed = parsed.vps != cachedVps || parsed.sps != cachedSps || parsed.pps != cachedPps
+            let patchedSps = parsed.sps.map(SpsVuiValidator.ensureHevcZeroReorder)
+            let changed = parsed.vps != cachedVps || patchedSps != cachedSps || parsed.pps != cachedPps
             guard changed || formatDescription == nil,
                   let format = AnnexBParser.makeHevcFormatDescription(
                       vps: parsed.vps,
-                      sps: parsed.sps,
+                      sps: patchedSps,
                       pps: parsed.pps
                   ) else { return }
             cachedVps = parsed.vps
-            cachedSps = parsed.sps
+            cachedSps = patchedSps
             cachedPps = parsed.pps
             applyNewFormatDescription(format)
         case .av1, .pyrowave:

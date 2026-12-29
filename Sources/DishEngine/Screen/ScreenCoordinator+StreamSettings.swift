@@ -168,6 +168,9 @@ package extension ScreenCoordinator {
         {
             return false
         }
+        if let updated = patchReply.stream {
+            activeV8StreamDetails[id] = updated
+        }
         liveReconfigureState = .idle
         await refresh(connectionId: id)
         return true

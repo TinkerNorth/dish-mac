@@ -132,6 +132,12 @@ package final class AppModel {
     /// D-99 Game Mode FPS pointer-lock state & transient 1.5 s mode-switch toast.
     package internal(set) var playPointerLocked = false
     package internal(set) var playModeToastMode: ScreenSessionMode?
+    /// True while Play Command Overlay, any Play popover, OSK, or dialog owns input (`LH-XPLAT-13`).
+    @ObservationIgnored var playOverlayInteractionBlocked = false
+    /// Pure multi-window, Spaces occlusion, and sleep lifecycle state (`APP-EDGE-26..29`).
+    @ObservationIgnored var lifecycleState = AppLifecycleState()
+    /// 300 ms debounce timer for display-move / profile-change Auto stream renegotiation (`APP-EDGE-29`).
+    @ObservationIgnored var displayMetricsDebounceTask: Task<Void, Never>?
     /// D-109 idle destination override per PC selected from the Home `Play on:` pill (`nil` = This Mac).
     package internal(set) var selectedPlayDestinations: [String: String] = [:]
     /// D-99 / D-104 full app library catalog and scanning state per PC.

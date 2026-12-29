@@ -146,14 +146,18 @@ final class AdversarialAuditP1RegressionTests: XCTestCase {
         XCTAssertEqual(dec71.channelCount, 8)
         XCTAssertEqual(dec71.windowSamples, 240 * 8)
 
+        // ERR-WIRE-02: AUDIO_FLAG_PCM16 is RFC 7845 Vorbis order [FL, FC, FR, RL, RR, LFE],
+        // remapped into CoreAudio MPEG_5_1_A [FL, FR, FC, LFE, RL, RR].
         var pcm16 = Data(count: 240 * 6 * 2)
         pcm16.withUnsafeMutableBytes { raw in
             let ptr = raw.bindMemory(to: Int16.self)
-            ptr[2] = 16384 // Front Center sample on frame 0
+            ptr[1] = 16384 // Vorbis index 1 = Front Center -> CoreAudio index 2
+            ptr[2] = 8192 // Vorbis index 2 = Front Right -> CoreAudio index 1
         }
         let decoded = dec51.decode(pcm16, isPcm16: true)
         XCTAssertEqual(decoded.count, 240 * 6)
-        XCTAssertEqual(decoded[2], 0.5, accuracy: 0.001)
+        XCTAssertEqual(decoded[2], 0.5, accuracy: 0.001, "Vorbis FC must map to MPEG_5_1_A index 2")
+        XCTAssertEqual(decoded[1], 0.25, accuracy: 0.001, "Vorbis FR must map to MPEG_5_1_A index 1")
 
         // Real AudioToolbox 5.1 (4 streams: 2 stereo + 2 mono) & 7.1 (5 streams: 3 stereo + 2 mono)
         // RFC 7845 multistream 5 ms CELT FB packets (TOC 0xEC = stereo 5ms, 0xE8 = mono 5ms).

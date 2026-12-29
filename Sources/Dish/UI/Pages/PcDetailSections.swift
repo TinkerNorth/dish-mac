@@ -76,6 +76,7 @@ struct PcDetailOverviewCard: View {
                     onCancel: { editingAddress = false },
                     onSuccess: { editingAddress = false }
                 )
+                .onExitCommand { editingAddress = false }
             }
             Divider().background(DishTheme.outline)
             VStack(alignment: .leading, spacing: DishSpace.s2) {

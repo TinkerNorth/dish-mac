@@ -176,28 +176,47 @@ package extension AppModel {
         ))
     }
 
-    /// Pushes current Play Window active/mode state atomically into bound `PadFeed`s
-    /// and `DesktopVirtualMouseDriver` (0 Hz idle when Play is closed or centered).
+    /// Pushes current Play Window active/mode/overlay state atomically into bound `PadFeed`s
+    /// and `DesktopVirtualMouseDriver` via pure `resolveInputOwnership` (`LH-XPLAT-13`, `APP-EDGE-06`).
+    func setPlayOverlayInteractionBlocked(_ blocked: Bool) {
+        guard playOverlayInteractionBlocked != blocked else { return }
+        playOverlayInteractionBlocked = blocked
+        syncPlayPadChordMode()
+    }
+
     func syncPlayPadChordMode() {
         syncPlayInputSink()
         let isOpen = screen.playWindow.isOpen
-        let desktopMode = screen.playWindow.sessionMode == .desktop
         let activeDeviceIds: Set<String> = if isOpen, let cid = screen.playWindow.connectionId {
             Set(slots.filter { $0.isConnected && $0.boundConnectionId == cid }.map(\.id))
         } else {
             []
         }
+        let plan = resolveInputOwnership(InputOwnershipFacts(
+            isPlaySurfaceActive: isOpen,
+            isPlayKeyWindow: isOpen,
+            displaysAsleep: lifecycleState.displaysAsleep,
+            sessionMode: screen.playWindow.sessionMode,
+            overlayBlockingInput: playOverlayInteractionBlocked,
+            hasPhysicalController: !activeDeviceIds.isEmpty
+        ))
+        let overlayPaused = plan.padFeedMode == .suppressedForUi
+        let desktopMode = plan.padFeedMode == .playDesktopVirtualMouse
         let feeds = input.processor.setPlayChordMode(
             activeDeviceIds: activeDeviceIds,
             desktopMode: desktopMode,
+            overlayPaused: overlayPaused,
             wakeRelay: isOpen ? desktopVirtualMouseDriver.wakeRelay : nil
         )
         desktopVirtualMouseDriver.configure(
             active: isOpen && !feeds.isEmpty,
-            desktopMode: desktopMode,
+            desktopMode: plan.desktopVirtualMouseEnabled,
             sink: cachedPlaySink,
             feeds: feeds
         )
+        if plan.shouldFlushNeutralGamepad {
+            input.processor.zeroAndSendAll()
+        }
     }
 
     /// Surfaces a transient 1.5 s D-99 mode-switch toast (`Desktop mode` / `Game mode`).

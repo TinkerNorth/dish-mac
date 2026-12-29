@@ -162,7 +162,7 @@ final class PlayCardMappersTests: XCTestCase {
         XCTAssertEqual(card.visual.statusText, "On another device")
         XCTAssertEqual(card.visual.soundButton?.isEnabled, false)
         XCTAssertEqual(card.visual.soundButton?.tooltip, "Sound not supported")
-        XCTAssertEqual(card.visual.stopButton?.isEnabled, true)
+        XCTAssertNil(card.visual.stopButton, "Round-3: Home PlayCard hides Stop when video is on another device")
     }
 
     func testA15MoreThanThreeAppsUsesAllAppsCarryingHiddenRunningDotAndSelection() throws {

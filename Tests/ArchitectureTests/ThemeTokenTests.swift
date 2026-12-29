@@ -148,6 +148,9 @@ final class ThemeTokenTests: XCTestCase {
             "0xB83B77",
             "0xFF6B5C",
             "enum Large",
+            "enum DishPlayPillColors",
+            "qrQuietZone",
+            "qrModule",
             "accessibilityHighContrastDarkAqua"
         ]
         for needle in requiredTokens {
@@ -155,6 +158,7 @@ final class ThemeTokenTests: XCTestCase {
         }
         let requiredDesignValues = [
             "#0D748E", "#197B39", "#916019", "#C0392B", "#B83B77", "#FF6B5C",
+            "`DishTheme.playPillSurface`", "`DishTheme.playPillText`", "`DishTheme.playPillMuted`", "`DishTheme.playPillBorder`",
             "| `DishSize.windowDefaultWidth` | 1040 |",
             "| `DishSize.windowDefaultHeight` | 660 |",
             "| `DishSize.windowMinWidth` | 640 |",

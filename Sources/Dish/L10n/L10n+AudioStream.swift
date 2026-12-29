@@ -8,6 +8,18 @@ extension L10n {
 
     // MARK: - Audio stream action & live state
 
+    var videoStreamAction: String {
+        catalog.text("Video stream")
+    }
+
+    var videoStreamMenu: String {
+        catalog.text("Video Stream")
+    }
+
+    var audioStreamMenu: String {
+        catalog.text("Audio Stream")
+    }
+
     var audioStreamAction: String {
         catalog.text("Audio stream")
     }
@@ -58,6 +70,38 @@ extension L10n {
 
     func audioStreamPlayingOnTarget(_ name: String) -> String {
         catalog.format("Playing on %@", name)
+    }
+
+    var audioStreamOutputDeviceLabel: String {
+        catalog.text("Output device")
+    }
+
+    var audioStreamHardwareBufferLabel: String {
+        catalog.text("Hardware buffer")
+    }
+
+    func audioStreamHardwareBufferMs(_ ms: Int, _ frames: Int) -> String {
+        catalog.format("%lld ms (%lld frames)", ms, frames)
+    }
+
+    var audioStreamRouteThisMacOnly: String {
+        catalog.text("This Mac only")
+    }
+
+    var audioStreamRouteHereAndPc: String {
+        catalog.text("Here + PC speakers")
+    }
+
+    var audioStreamRoutePcSpeakersOnly: String {
+        catalog.text("PC speakers only")
+    }
+
+    func audioStreamAutoResolvedFormat(_ format: String) -> String {
+        catalog.format("Auto (%@)", format)
+    }
+
+    func audioStreamCapturedMismatch(_ captured: String, _ requested: String) -> String {
+        catalog.format("PC is capturing %@ from its current speakers. Switch to Virtual sound for %@.", captured, requested)
     }
 
     var audioStreamCaptureInactive: String {
@@ -152,7 +196,7 @@ extension L10n {
     }
 
     func bitrateExplainMoonlightManual(_ mbps: Int) -> String {
-        catalog.format("%lld Mbps fixed target bitrate for this Moonlight host.", mbps)
+        catalog.format("%lld Mbps fixed target bitrate for this Moonlight PC.", mbps)
     }
 
     func bitrateExplainLowCap(_ mbps: Int) -> String {

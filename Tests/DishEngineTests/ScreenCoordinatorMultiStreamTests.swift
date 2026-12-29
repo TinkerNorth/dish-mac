@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Protocol 8 Multi-Stream & Round-3 Lifecycle integration tests against FakeSatellite:
+// MS-MAC-01 (HTTP 201 direct open), MS-MAC-02 (Guest GET /api/screen immunity),
+// MS-MAC-03 (GET /api/screen/displays unused physical displays), MS-MAC-04 (omit app
+// on attach + 409 conflict banner), MS-MAC-05 (DELETE ?stopApp=false + sound-alone PATCH),
+// ERR-WIRE-05 (malformed 2xx JSON DECODE_ERROR), ERR-WIRE-09 (GET /api/screen/streams),
+// ERR-WIRE-10 (SCREEN_NOT_GRANTED-only 403 revocation), D-110 isolated Video/Audio Save,
+// and APP-EDGE-26..28 Spaces occlusion & display sleep.
+
+import DishCore
+import Foundation
+import XCTest
+@testable import DishEngine
+
+@MainActor
+final class ScreenCoordinatorMultiStreamTests: XCTestCase {
+
+    func testHttp201DirectOpenGuestImmunityOmitAppOnAttachAndDeleteStopAppFalse() async throws {
+        let env = try await makeLiveEnvironment()
+        defer { env.cleanup() }
+        let coordinator = makeCoordinator(wifi: env.manager)
+        coordinator.start()
+        defer { coordinator.stop() }
+
+        let viewer = try XCTUnwrap(coordinator.ensureViewer())
+        env.sat.screenStreamCreateJSON = """
+        {"ok":true,"streamId":812,"port":\(env.ports.udp),
+         "salt":"00112233445566778899aabbccddeeff","viewerTag":"\(viewer.tagHex)",
+         "aead":"aes256gcm","fastPath":1,"audioChannels":6,"capturedChannels":2,
+         "stream":{"streamId":812,"displaySourceId":"disp-1","displayKind":"physical",
+           "inputPolicy":"gamepad_only","video":{"codec":"hevc","width":1920,"height":1080,"fps":60}}}
+        """
+        // Guest GET /api/screen returns video:"other" and stream:null — MUST NOT tear down active v8 stream!
+        env.sat.screenStateJSON = """
+        {"epoch":15,
+         "apps":[{"id":"desktop","kind":"desktop","name":"Desktop","running":true}],
+         "app":{"id":"desktop","state":"running"},
+         "video":{"on":"other"},
+         "audio":{"on":"other","route":"picture"},
+         "multiStream":{"supported":true,"callerRole":"guest","maxStreams":4,"maxVirtualDisplays":2,"activeVirtualDisplays":0},
+         "stream":null,"ended":null}
+        """
+
+        await coordinator.joinMultiStreamAttach(connectionId: env.id, displayId: "disp-1", appId: "hades", hasBoundGamepad: true)
+
+        let post = try XCTUnwrap(env.sat.screenStreamPosts.last)
+        XCTAssertNil(post["app"], "MS-MAC-04: attach join must omit app so host active app is never clobbered")
+        let source = try XCTUnwrap(post["displaySource"] as? [String: Any])
+        XCTAssertEqual(source["mode"] as? String, "attach")
+        XCTAssertEqual(source["displayId"] as? String, "disp-1")
+        XCTAssertEqual(coordinator.activeV8StreamIds[env.id], 812)
+        XCTAssertEqual(coordinator.activeSession?.streamId, 812, "MS-MAC-01/02: v8 stream opens from 201 and survives Guest GET")
+        XCTAssertTrue(coordinator.playWindow.isOpen)
+
+        // Live audio route pc_only via PATCH, then leave with keepSoundAlone: false -> DELETE ?stopApp=false.
+        await coordinator.setAudioRouteV8(connectionId: env.id, route: .pcOnly)
+        let audioPatch = try XCTUnwrap(env.sat.screenStreamPatches.last?.body["audio"] as? [String: Any])
+        XCTAssertEqual(audioPatch["route"] as? String, "pc_only")
+
+        await coordinator.leaveStream(connectionId: env.id, keepSoundAlone: false)
+        XCTAssertEqual(env.sat.screenStreamDeletes.last?.streamId, 812)
+        XCTAssertEqual(env.sat.screenStreamDeletes.last?.stopApp, "false", "MS-MAC-05: Leave must send stopApp=false")
+        XCTAssertNil(coordinator.activeV8StreamIds[env.id])
+        XCTAssertFalse(coordinator.playWindow.isOpen)
+    }
+
+    func testPrepareJoinPromptQueriesDisplaysAndSurfaces409ConflictWithoutAutoAttach() async throws {
+        let env = try await makeLiveEnvironment()
+        defer { env.cleanup() }
+        let coordinator = makeCoordinator(wifi: env.manager)
+        coordinator.start()
+        defer { coordinator.stop() }
+
+        env.sat.screenStateJSON = """
+        {"epoch":20,"apps":[{"id":"desktop","kind":"desktop","name":"Desktop","running":true}],
+         "video":{"on":"other"},"audio":{"on":"other","route":"picture"},
+         "multiStream":{"supported":true,"callerRole":"guest","maxStreams":4,"otherActiveVideoStreams":1}}
+        """
+        env.sat.screenDisplaysJSON = """
+        {"displays":[
+           {"id":"disp-1","label":"Display 1","kind":"physical","primary":true,"width":2560,"height":1440,"refreshHz":120,"attachCount":1},
+           {"id":"disp-2","label":"Side Monitor","kind":"physical","primary":false,"width":1920,"height":1080,"refreshHz":60,"attachCount":0}
+         ],
+         "virtualDisplayDriver":{"id":"vdd","installed":false,"versionState":"not_installed","maxDisplays":0},
+         "maxVirtualDisplays":0,"activeVirtualDisplays":0}
+        """
+        await coordinator.refresh(connectionId: env.id)
+        let prompt = try XCTUnwrap(
+            await coordinator.prepareMultiStreamJoinPrompt(connectionId: env.id, appId: nil, hasBoundGamepad: false)
+        )
+        XCTAssertEqual(env.sat.screenDisplaysGets, 1, "MS-MAC-03: prepareMultiStreamJoinPrompt must fetch GET /api/screen/displays")
+        XCTAssertEqual(prompt.unusedPhysicalDisplays.map(\.id), ["disp-2"])
+        XCTAssertFalse(prompt.canCreateVirtual)
+        XCTAssertEqual(prompt.virtualUnavailableReason, "driver_not_installed")
+        XCTAssertFalse(prompt.canTakeOver, "Guest caller cannot take over")
+
+        // 409 conflict surfaces explicit conflict banner with fallbackAttachDisplayId (never silent auto-attach!).
+        env.sat.forcedScreenStreamPostError = (
+            409,
+            #"{"ok":false,"error":"Virtual limit reached","code":"VIRTUAL_DISPLAY_LIMIT_REACHED","fallbackAttachDisplayId":"disp-1"}"#
+        )
+        await coordinator.joinMultiStreamVirtual(connectionId: env.id, appId: nil)
+        XCTAssertEqual(coordinator.multiStreamConflictNotice?.code, ProtocolConstants.virtualDisplayLimitReachedCode)
+        XCTAssertEqual(coordinator.multiStreamConflictNotice?.fallbackAttachDisplayId, "disp-1")
+        XCTAssertNil(coordinator.activeSession)
+    }
+
+    func testForbidden403GranularityRosterEndpointAndMalformed2xxDecodeError() async throws {
+        let env = try await makeLiveEnvironment()
+        defer { env.cleanup() }
+        let coordinator = makeCoordinator(wifi: env.manager)
+        coordinator.start()
+        defer { coordinator.stop() }
+        XCTAssertEqual(env.manager.store.screenGrant(for: env.id)?.granted, true)
+
+        // Role-scoped 403 FORBIDDEN must NEVER revoke persisted screen grant (ERR-WIRE-10).
+        env.sat.forcedScreenGetError = (403, ProtocolConstants.forbiddenCode, "Admin required")
+        await coordinator.refresh(connectionId: env.id)
+        XCTAssertEqual(env.manager.store.screenGrant(for: env.id)?.granted, true)
+
+        // Explicit 403 SCREEN_NOT_GRANTED revokes persisted grant.
+        env.sat.forcedScreenGetError = (403, ProtocolConstants.screenNotGrantedCode, "Screen not granted")
+        await coordinator.refresh(connectionId: env.id)
+        XCTAssertEqual(env.manager.store.screenGrant(for: env.id)?.granted, false)
+
+        // Restore grant and verify GET /api/screen/streams (ERR-WIRE-09) & malformed 2xx DECODE_ERROR (ERR-WIRE-05).
+        env.sat.forcedScreenGetError = nil
+        env.manager.store.markScreenGranted(for: env.id)
+        env.sat.screenStreamsJSON = """
+        {"epoch":25,"callerRole":"admin","panicMutedGuests":true,
+         "streams":[{"streamId":901,"displaySourceId":"disp-1","ownerRole":"admin","deviceName":"MacBook","inputPolicy":"interactive"}]}
+        """
+        await coordinator.refresh(connectionId: env.id)
+        await coordinator.refreshMultiStreamRoster(connectionId: env.id)
+        XCTAssertEqual(env.sat.screenStreamsGets, 1)
+        XCTAssertEqual(coordinator.snapshots[env.id]?.state?.streams.first?.id, 901)
+
+        env.sat.screenStreamCreateJSON = "{not valid json"
+        let malformed = await env.manager.createScreenStream(for: env.id, request: CreateStreamRequest())
+        XCTAssertEqual(malformed?.ok, false)
+        XCTAssertEqual(malformed?.code, "DECODE_ERROR", "ERR-WIRE-05: malformed 2xx JSON must fail cleanly")
+    }
+
+    func testIsolatedVideoAudioSaveAndOcclusionDisplaySleepLifecycle() throws {
+        let suite = "Round3IsolatedSaveAndLifecycle.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let model = AppModel(
+            store: store,
+            defaults: defaults,
+            discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }
+        )
+        let pcId = "mid:den"
+        store.setPcStreamOverride(StreamSettingsOverride(resolution: .r1440p, soundFormat: .surround71), for: pcId)
+
+        var editedVideo = StreamQuickSettings(resolution: .r4k, maxBitrateKbps: 100_000, soundFormat: .stereo)
+        model.saveLiveVideoSettingsForPc(connectionId: pcId, settings: editedVideo)
+        XCTAssertEqual(store.pcStreamOverride(for: pcId).resolution, .r4k)
+        XCTAssertEqual(store.pcStreamOverride(for: pcId).soundFormat, .surround71, "Video Save preserves Audio override")
+
+        editedVideo.resolution = .r720p
+        editedVideo.soundFormat = .surround51
+        model.saveLiveAudioSettingsForPc(connectionId: pcId, settings: editedVideo)
+        XCTAssertEqual(store.pcStreamOverride(for: pcId).resolution, .r4k, "Audio Save preserves Video override")
+        XCTAssertEqual(store.pcStreamOverride(for: pcId).soundFormat, .surround51)
+
+        // APP-EDGE-26..28: Play window Spaces occlusion & display sleep pause Metal render.
+        model.lifecycleState.playWindowOpen = true
+        model.lifecycleState.playWindowVisible = true
+        model.syncPlayLifecycleEffects()
+        XCTAssertFalse(model.screen.frameMailbox.isRenderPaused)
+
+        model.setPlayWindowOcclusion(true)
+        XCTAssertTrue(model.screen.frameMailbox.isRenderPaused)
+        model.setPlayWindowOcclusion(false)
+        XCTAssertFalse(model.screen.frameMailbox.isRenderPaused)
+
+        model.handleDisplaysDidSleep()
+        XCTAssertTrue(model.screen.frameMailbox.isRenderPaused)
+        model.handleDisplaysDidWake()
+        XCTAssertFalse(model.screen.frameMailbox.isRenderPaused)
+    }
+}
+
+private extension ScreenCoordinatorMultiStreamTests {
+
+    func makeCoordinator(wifi: WifiConnectionManager) -> ScreenCoordinator {
+        ScreenCoordinator(
+            wifi: wifi,
+            audioPlayerFactory: { channels in
+                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopMultiStreamRouteMonitor())
+            }
+        )
+    }
+
+    struct MultiStreamTestEnv {
+        let sat: FakeSatellite
+        let ports: FakeSatellite.Ports
+        let manager: WifiConnectionManager
+        let id: String
+        let cleanup: () -> Void
+    }
+
+    func makeLiveEnvironment() async throws -> MultiStreamTestEnv {
+        let sat = try FakeSatellite()
+        let ports = try sat.start()
+        try sat.requireHTTPSTransport()
+        sat.allowScreen = true
+
+        let suite = "ScreenCoordinatorMultiStream.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let manager = WifiConnectionManager(store: store)
+        let server = DiscoveredServer(
+            name: "Den PC",
+            ip: "127.0.0.1",
+            udpPort: Int(ports.udp),
+            pairPort: Int(ports.rest),
+            httpPort: Int(ports.rest),
+            machineId: sat.machineId
+        )
+        let id = WifiConnection.idFor(server)
+        let keyHex = FakeSatelliteRandom.hex(32)
+        sat.pairingKeyHex = keyHex
+        store.setSharedKey(keyHex, for: id)
+        manager.connect(to: server, intent: .userInitiated)
+        let deadline = Date().addingTimeInterval(5.0)
+        while manager.connections[id]?.state != .live, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(manager.connections[id]?.state, .live)
+        return MultiStreamTestEnv(sat: sat, ports: ports, manager: manager, id: id) {
+            sat.stop()
+            defaults.removePersistentDomain(forName: suite)
+        }
+    }
+}
+
+private final class NoopMultiStreamRouteMonitor: ScreenOutputRouteMonitoring {
+    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
+    func stop() {}
+}

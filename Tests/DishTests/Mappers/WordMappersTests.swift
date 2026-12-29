@@ -48,7 +48,7 @@ final class WordMappersTests: XCTestCase {
         XCTAssertEqual(failureText(.approvalTimedOut), "No response from the satellite. The pairing request timed out.")
         XCTAssertEqual(
             failureText(.pairingWindowClosed),
-            "Open Pair a device on the PC first, or pair with its PIN."
+            "Click Open pairing window in Satellite on the PC first, or pair with its PIN."
         )
         XCTAssertEqual(
             failureText(.pairingRateLimited(retryAfterSec: 30)),
@@ -87,5 +87,6 @@ final class WordMappersTests: XCTestCase {
         XCTAssertEqual(failureText(.sessionRefused(detail: nil)), "Error: connection failed")
         XCTAssertEqual(failureText(.pairingRejected(detail: "wrong pin")), "wrong pin")
         XCTAssertEqual(failureText(.pairingRejected(detail: nil)), "Pairing failed")
+        XCTAssertEqual(failureText(.kickedByHost(pcName: "Desk PC")), "Disconnected on Desk PC.")
     }
 }

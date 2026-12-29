@@ -49,6 +49,7 @@ public enum LocalPictureEnding: Equatable, Sendable {
     case couldntStart
     case couldntShowScreen
     case connectionLost
+    case stoppedByAdmin
 }
 
 /// Connection reachability categories fed into the Play card status priority.
@@ -90,6 +91,7 @@ public enum PlayCardStatus: Equatable, Sendable {
     case couldntShowScreen
     case connectionLost
     case stopped
+    case stoppedByAdmin
     case appClosed
     case ready
 }
@@ -261,7 +263,8 @@ public enum ScreenDecisions {
         case .takenOver: .anotherDeviceTookSound
         case .captureFailed, .encoderFailed, .viewerFailed: .couldntPlaySound
         case .viewerLost, .sessionClosed: .soundConnectionLost
-        case .appExited, .launchFailed, .closed, .stopped, .disabledByHost, .shutdown, .restarted: .soundStopped
+        case .appExited, .launchFailed, .closed, .stopped, .disabledByHost, .shutdown, .restarted, .adminStopped:
+            .soundStopped
         }
     }
 

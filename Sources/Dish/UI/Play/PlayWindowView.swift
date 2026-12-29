@@ -24,7 +24,6 @@ struct PlayWindowView: View {
     @State private var pendingClose: PcDetailCloseAppConfirmation?
     @State private var pendingForceClose: PcDetailCloseAppConfirmation?
     @State private var cursorInsideSurface = false
-    @State private var virtualKeyboardToggleTick = 0
     @FocusState private var overlayFocused: Bool
 
     private let words = L10n.app
@@ -103,9 +102,9 @@ struct PlayWindowView: View {
             if controller.overlayVisible {
                 PlayCommandOverlayView(
                     state: current,
+                    controller: controller,
                     actions: overlayActions(current),
-                    topSafeInset: controller.topSafeAreaInset,
-                    toggleVirtualKeyboardTick: virtualKeyboardToggleTick
+                    topSafeInset: controller.topSafeAreaInset
                 )
                 .focused($overlayFocused)
                 .transition(.opacity)
@@ -126,12 +125,6 @@ struct PlayWindowView: View {
             if requested {
                 controller.requestForceCloseAppSheet = false
                 openForceCloseConfirm(current)
-            }
-        }
-        .onChange(of: controller.requestToggleVirtualKeyboard) { _, requested in
-            if requested {
-                controller.requestToggleVirtualKeyboard = false
-                virtualKeyboardToggleTick += 1
             }
         }
         .confirmationDialog(
@@ -197,6 +190,17 @@ private extension PlayWindowView {
                     onDismiss: { model.dismissPlayDiagnostic() }
                 )
             }
+            if let conflict = current.conflictBanner {
+                PlayConflictBannerView(
+                    banner: conflict,
+                    onJoinLive: {
+                        if let cid = current.connectionId, let displayId = conflict.fallbackDisplayId {
+                            model.joinMultiStreamAttach(connectionId: cid, displayId: displayId, appId: nil)
+                        }
+                    },
+                    onDismiss: { model.dismissMultiStreamConflict() }
+                )
+            }
         }
         .padding(.top, DishSize.playPillTopInset + controller.topSafeAreaInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -214,6 +218,9 @@ private extension PlayWindowView {
             onUserClosed: { model.handlePlayWindowClosed() },
             onVisibilityChanged: { visible, miniaturized in
                 model.setPlayWindowVisibility(visible: visible, miniaturized: miniaturized)
+            },
+            onOcclusionChanged: { occluded in
+                model.setPlayWindowOcclusion(occluded)
             },
             onKey: { keyCode, down, mods, isRepeat in
                 model.sendPlayKey(macKeyCode: keyCode, down: down, modifiers: mods, isRepeat: isRepeat)
@@ -266,7 +273,7 @@ private extension PlayWindowView {
 
     func resetLiveSettings(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.resetLiveStreamSettings(for: cid, appId: current.appId)
+        model.resetLiveVideoSettings(for: cid, appId: current.appId)
     }
 
     func switchDisplay(_ displayId: String, current: PlayWindowState) {
@@ -299,11 +306,12 @@ private extension PlayWindowView {
         open: Bool,
         current: PlayWindowState
     ) {
-        controller.setAutoHideHold(.popover(kind), active: open)
         if kind == .audioStream {
             model.setAudioStreamPopoverOpen(open)
         } else if kind == .destination, let cid = current.connectionId {
             model.setScreenTargetsPolling(open, for: cid)
+        } else if kind == .roster, open, let cid = current.connectionId {
+            model.refreshMultiStreamRoster(connectionId: cid)
         }
     }
 
@@ -312,10 +320,7 @@ private extension PlayWindowView {
         return PlayAudioStreamActions(
             onSelectRoute: { choice in
                 guard let cid else { return }
-                switch choice {
-                case .withScreen: model.setScreenSoundWithScreen(connectionId: cid)
-                case .off: model.setScreenSoundOff(connectionId: cid)
-                }
+                model.setScreenAudioRouteV8(choice.multiStreamRoute, for: cid)
             },
             onReclaimSoundHere: {
                 if let cid {
@@ -329,17 +334,14 @@ private extension PlayWindowView {
                 }
             },
             onResetAudioDefaults: { resetAudioDefaults(current) },
-            onSaveForGame: { saveLiveForGame(current) },
-            onSaveForPc: { saveLiveForPc(current) }
+            onSaveForGame: { saveLiveAudioForGame(current) },
+            onSaveForPc: { saveLiveAudioForPc(current) }
         )
     }
 
     func resetAudioDefaults(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        var next = current.quickSettings.settings
-        next.soundFormat = .auto
-        next.soundStrategy = .auto
-        model.applyLiveStreamSettings(next, for: cid)
+        model.resetLiveAudioSettings(for: cid, appId: current.appId)
     }
 
     func handleDiagnosticAction(_ action: StreamDiagnosticAction, current: PlayWindowState) {
@@ -395,14 +397,26 @@ private extension PlayWindowView {
 
     func saveLiveForGame(_ current: PlayWindowState) {
         guard let cid = current.connectionId, let appId = current.appId else { return }
-        model.saveLiveSettingsForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings)
+        model.saveLiveVideoSettingsForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings)
         notifications.info(title: current.savedForGameToast, key: "play.saveGameSettings")
     }
 
     func saveLiveForPc(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.saveLiveSettingsForPc(connectionId: cid, settings: current.quickSettings.settings)
+        model.saveLiveVideoSettingsForPc(connectionId: cid, settings: current.quickSettings.settings)
         notifications.info(title: current.savedForPcToast, key: "play.savePcSettings")
+    }
+
+    func saveLiveAudioForGame(_ current: PlayWindowState) {
+        guard let cid = current.connectionId, let appId = current.appId else { return }
+        model.saveLiveAudioSettingsForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings)
+        notifications.info(title: current.savedForGameToast, key: "play.saveGameAudioSettings")
+    }
+
+    func saveLiveAudioForPc(_ current: PlayWindowState) {
+        guard let cid = current.connectionId else { return }
+        model.saveLiveAudioSettingsForPc(connectionId: cid, settings: current.quickSettings.settings)
+        notifications.info(title: current.savedForPcToast, key: "play.savePcAudioSettings")
     }
 
     func handleSoundAction(_ current: PlayWindowState) {
@@ -441,6 +455,6 @@ private extension PlayWindowView {
 
     func leaveStream(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.stopScreen(connectionId: cid, alsoStopSoundHere: false)
+        model.leavePlayStream(connectionId: cid, keepSoundAlone: false)
     }
 }

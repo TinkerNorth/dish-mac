@@ -72,7 +72,8 @@ struct DishFramedArtworkView: View {
     }
 
     private var fallbackArtwork: some View {
-        ZStack {
+        let ink = framedArtworkForegroundColors(increasedContrast: contrast == .increased)
+        return ZStack {
             if contrast == .increased {
                 DishTheme.surface
                     .overlay(
@@ -85,10 +86,10 @@ struct DishFramedArtworkView: View {
             VStack(spacing: DishSpace.s2) {
                 Image(systemName: symbolName)
                     .dishFont(.title)
-                    .foregroundColor(DishTheme.artOnScrim)
+                    .foregroundColor(ink.symbol)
                 Text(monogram)
                     .dishFont(.eyebrow)
-                    .foregroundColor(DishTheme.mutedStrong)
+                    .foregroundColor(ink.monogram)
             }
         }
     }

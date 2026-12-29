@@ -25,15 +25,13 @@ func streamBitrateGuideVisual(
         gate: gate,
         words: words
     )
-    let lines = gate.isMoonlight
-        ? []
-        : [
-            words.bitrateGuideAutoLine,
-            words.bitrateGuideLowLine,
-            words.bitrateGuideMidLine,
-            words.bitrateGuideHighLine,
-            words.bitrateGuideUltraLine
-        ]
+    let lines = [
+        words.bitrateGuideAutoLine,
+        words.bitrateGuideLowLine,
+        words.bitrateGuideMidLine,
+        words.bitrateGuideHighLine,
+        words.bitrateGuideUltraLine
+    ]
     return StreamBitrateGuideVisual(
         explanation: explanation,
         showGuideLabel: words.bitrateGuideShow,

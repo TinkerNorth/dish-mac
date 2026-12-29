@@ -26,6 +26,8 @@ package struct LifecycleSignals {
     package let didResignActive: AnyPublisher<Void, Never>
     package let didMiniaturize: AnyPublisher<Void, Never>
     package let didDeminiaturize: AnyPublisher<Void, Never>
+    package let screensDidSleep: AnyPublisher<Void, Never>
+    package let screensDidWake: AnyPublisher<Void, Never>
 
     package init(
         willSleep: AnyPublisher<Void, Never>,
@@ -36,7 +38,9 @@ package struct LifecycleSignals {
         didBecomeActive: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didResignActive: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didMiniaturize: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
-        didDeminiaturize: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
+        didDeminiaturize: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        screensDidSleep: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        screensDidWake: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
     ) {
         self.willSleep = willSleep
         self.didWake = didWake
@@ -47,6 +51,8 @@ package struct LifecycleSignals {
         self.didResignActive = didResignActive
         self.didMiniaturize = didMiniaturize
         self.didDeminiaturize = didDeminiaturize
+        self.screensDidSleep = screensDidSleep
+        self.screensDidWake = screensDidWake
     }
 
     /// Signals that never fire, for an engine with no host app.

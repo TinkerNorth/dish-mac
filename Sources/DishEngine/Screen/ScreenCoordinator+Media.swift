@@ -181,6 +181,9 @@ extension ScreenCoordinator {
     }
 
     private func tearDownActiveMediaForConnection(_ id: String) {
+        activeV8StreamIds.removeValue(forKey: id)
+        activeV8StreamDetails.removeValue(forKey: id)
+        activeV8AudioRoutes.removeValue(forKey: id)
         if activeMediaConnectionId == id {
             stopMediaSession(closeSocket: false)
             if case .satellite(id) = activePlaySession {
@@ -210,6 +213,20 @@ extension ScreenCoordinator {
     // MARK: - Media session reconciliation
 
     func reconcileMediaSession(state: ScreenStateResponse, for id: String) async {
+        // MS-MAC-02: Guest `GET /api/screen` returns `video: "other"` and `stream: nil`;
+        // keep our active Protocol 8 stream alive unless explicitly absent from a non-empty roster!
+        if let v8Id = activeV8StreamIds[id], activeMediaConnectionId == id, activeSession?.streamId == v8Id {
+            if !state.streams.isEmpty, !state.streams.contains(where: { $0.id == v8Id }) {
+                activeV8StreamIds.removeValue(forKey: id)
+                activeV8StreamDetails.removeValue(forKey: id)
+                tearDownIfActiveMedia(for: id)
+                return
+            }
+            if let offer = matchingSelfOffer(state: state), offer.id == v8Id, let live = activeSession {
+                updateExistingMediaSession(live, offer: offer, state: state, for: id)
+            }
+            return
+        }
         guard let offer = matchingSelfOffer(state: state) else {
             tearDownIfActiveMedia(for: id)
             return
@@ -219,6 +236,34 @@ extension ScreenCoordinator {
             return
         }
         await ensureOpenedMediaSession(offer: offer, for: id)
+    }
+
+    /// Direct UDP session startup from Protocol 8 `POST /api/screen/streams` HTTP 201 (`MS-MAC-01`).
+    func openDirectMediaSession(offer: ScreenStreamOffer, for id: String) async {
+        let streamKey = OpenedStreamKey(connectionId: id, streamId: offer.id)
+        guard !derivedStreamKeys.contains(streamKey),
+              let target = await wifi.screenRestTarget(for: id),
+              let viewer = ensureViewer() else { return }
+        openedStreamKeys.insert(streamKey)
+        derivedStreamKeys.insert(streamKey)
+        pausedSoundConnectionId = nil
+        stopMediaSession(closeSocket: false)
+        guard let session = ScreenMediaSession(
+            offer: offer,
+            hostAddress: target.ip,
+            pairingKeyData: target.pairingKeyData,
+            viewerSalt: viewer.salt,
+            socket: viewer.socket,
+            frameMailbox: frameMailbox,
+            audioPlayerFactory: audioPlayerFactory,
+            callbacks: makeMediaCallbacks(connectionId: id, streamId: offer.id)
+        ) else {
+            activeV8StreamIds.removeValue(forKey: id)
+            recordLocalEnding(.couldntShowScreen, for: id)
+            return
+        }
+        let state = snapshots[id]?.state ?? ScreenStateResponse()
+        activateOpenedMediaSession(session, offer: offer, state: state, for: id)
     }
 
     private func matchingSelfOffer(state: ScreenStateResponse) -> ScreenStreamOffer? {
@@ -357,12 +402,7 @@ extension ScreenCoordinator {
         ScreenMediaCallbacks(
             onEnded: { [weak self] reason in
                 Task { @MainActor [weak self] in
-                    guard let self, activeSession?.streamId == streamId else { return }
-                    stopMediaSession(closeSocket: false)
-                    if reason != .restarted, playWindow.isOpen, playWindow.connectionId == id {
-                        closePlayWindowUI()
-                    }
-                    await refresh(connectionId: id)
+                    await self?.handleMediaSessionEnded(connectionId: id, streamId: streamId, reason: reason)
                 }
             },
             onNeedsRestRefresh: { [weak self] in
@@ -378,20 +418,41 @@ extension ScreenCoordinator {
             },
             onFatalDecoderError: { [weak self] in
                 Task { @MainActor [weak self] in
-                    guard let self, activeSession?.streamId == streamId else { return }
-                    let activeCodec = snapshots[id]?.state?.stream?.video?.codec
-                    if activeCodec == .av1 || activeCodec == .hevc {
-                        stopMediaSession(closeSocket: false)
-                        activePlaySession = .satellite(connectionId: id)
-                        let codecName = activeCodec == .av1 ? "AV1" : "HEVC"
-                        setActiveDiagnostic(.decoderFallbackFailed(codecName: codecName))
-                        updatePlayWindowAndMenuBar()
-                        return
-                    }
-                    recordLocalEnding(.couldntShowScreen, for: id)
-                    await stopPicture(connectionId: id, alsoStopSoundHere: false)
+                    await self?.handleFatalMediaDecoderError(connectionId: id, streamId: streamId)
                 }
             }
         )
+    }
+
+    private func handleMediaSessionEnded(connectionId id: String, streamId: UInt32, reason: ScreenEndReason) async {
+        guard activeSession?.streamId == streamId else { return }
+        if activeV8StreamIds[id] == streamId {
+            activeV8StreamIds.removeValue(forKey: id)
+            activeV8StreamDetails.removeValue(forKey: id)
+        }
+        stopMediaSession(closeSocket: false)
+        if reason == .adminStopped {
+            activePlaySession = .none
+            recordLocalEnding(.stoppedByAdmin, for: id)
+        }
+        if reason != .restarted, playWindow.isOpen, playWindow.connectionId == id {
+            closePlayWindowUI()
+        }
+        await refresh(connectionId: id)
+    }
+
+    private func handleFatalMediaDecoderError(connectionId id: String, streamId: UInt32) async {
+        guard activeSession?.streamId == streamId else { return }
+        let activeCodec = snapshots[id]?.state?.stream?.video?.codec
+        if activeCodec == .av1 || activeCodec == .hevc {
+            stopMediaSession(closeSocket: false)
+            activePlaySession = .satellite(connectionId: id)
+            let codecName = activeCodec == .av1 ? "AV1" : "HEVC"
+            setActiveDiagnostic(.decoderFallbackFailed(codecName: codecName))
+            updatePlayWindowAndMenuBar()
+            return
+        }
+        recordLocalEnding(.couldntShowScreen, for: id)
+        await stopPicture(connectionId: id, alsoStopSoundHere: false)
     }
 }

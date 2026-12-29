@@ -3,8 +3,9 @@
 //
 // Thread-owned Metal render core running exclusively on `ScreenRenderThread`
 // (`ThreadRole.videoRender`): zero-copy NV12 / P010 / YUV 4:4:4 `IOSurface`
-// presentation, pre-`nextDrawable()` SDR<->HDR surface switching, single-thread
-// `CAMetalLayer` sizing, and hardware cursor (`0x07` + standard shapes) overlay.
+// presentation, `@MainActor`-delegated `CAMetalLayer` mode switching
+// (`ERR-WIRE-16`: zero `CAMetalLayer` reads or mutations off-main), and
+// hardware cursor (`0x07` + standard shapes + 203-nit PQ HDR cursor) overlay.
 
 import CoreVideo
 import DishCore
@@ -59,17 +60,16 @@ struct PictureRenderCore {
     var uploadedCursorGen: UInt16 = 0
     var uploadedStandardShape: ScreenStandardCursorShape?
     var standardCursors = StandardCursorTextureBank()
-    var activeSurfaceMode: PictureSurfaceMode = .sdrNv12
-    var activeDisplaySync = true
-    var appliedHdrMetadataGen: Int64 = -1
+    var lastRequestedSize: CGSize = .zero
+    var lastRequestedScale: Double = 0
     var lastDrawnDrawableSize: CGSize = .zero
     var needsRedraw = true
     var framesSinceCacheFlush = 0
     private static let cacheFlushIntervalFrames = 60
 
-    static func build(layer: CAMetalLayer) -> PictureRenderCore? {
-        guard let device = MTLCreateSystemDefaultDevice(),
-              let queue = device.makeCommandQueue(),
+    /// Builds Metal pipelines on `device` without touching any `CAMetalLayer` property.
+    static func build(device: MTLDevice, layer: CAMetalLayer) -> PictureRenderCore? {
+        guard let queue = device.makeCommandQueue(),
               let library = try? device.makeLibrary(source: PictureMetalShaders.source, options: nil),
               let vertexFn = library.makeFunction(name: "pictureVertex"),
               let sdr = makePipeline(device: device, library: library, vertex: vertexFn, config: PictureSurfaceMode.sdrNv12.config),
@@ -94,10 +94,6 @@ struct PictureRenderCore {
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.device = device
-        CATransaction.commit()
 
         return PictureRenderCore(
             device: device,
@@ -105,15 +101,27 @@ struct PictureRenderCore {
             sdrPipeline: sdr,
             hdr10PqPipeline: hdrPq,
             hdr10ToSdrPipeline: hdrSdr,
-            cursorSdrPipeline: makeCursorPipeline(device: device, library: library, pixelFormat: .bgra8Unorm),
-            cursorHdrPipeline: makeCursorPipeline(device: device, library: library, pixelFormat: .bgr10a2Unorm),
+            cursorSdrPipeline: makeCursorPipeline(
+                device: device,
+                library: library,
+                pixelFormat: .bgra8Unorm,
+                fragmentName: "cursorFragment"
+            ),
+            cursorHdrPipeline: makeCursorPipeline(
+                device: device,
+                library: library,
+                pixelFormat: .bgr10a2Unorm,
+                fragmentName: "cursorPqFragment"
+            ),
             textureCache: cache,
             renderPassDescriptor: pass,
             layer: layer
         )
     }
 
-    mutating func tick(mailbox: ScreenFrameMailbox) {
+    mutating func tick(mailbox: ScreenFrameMailbox, control: PictureRenderControl) {
+        // APP-EDGE-26 / APP-EDGE-28: pause GPU work immediately when occluded or display asleep.
+        guard !mailbox.isRenderPaused else { return }
         if let fresh = mailbox.takeLatest() {
             currentFrame = fresh
             needsRedraw = true
@@ -126,13 +134,25 @@ struct PictureRenderCore {
         if mailbox.consumeRedrawRequest() {
             needsRedraw = true
         }
+        let metrics = mailbox.desiredDrawableMetrics
+        let requestedSize = CGSize(width: metrics.widthPx, height: metrics.heightPx)
+        if requestedSize != lastRequestedSize || abs(metrics.backingScale - lastRequestedScale) > 0.001 {
+            lastRequestedSize = requestedSize
+            lastRequestedScale = metrics.backingScale
+            needsRedraw = true
+        }
         let desiredMode = PictureSurfaceMode.select(
             isHdr10Frame: currentFrame?.isHdr10 ?? false,
             displaySupportsEdr: mailbox.displaySupportsEdr
         )
-        let targetSize = syncLayerBeforeDrawable(desiredMode: desiredMode, mailbox: mailbox)
-        guard needsRedraw, targetSize.width > 0, targetSize.height > 0, let drawable = layer.nextDrawable() else { return }
-        render(drawable: drawable, mode: desiredMode, mailbox: mailbox)
+        let appliedMode = control.appliedMode
+        syncLayerConfigViaMainActorIfNeeded(desiredMode: desiredMode, mailbox: mailbox, control: control)
+        guard !PictureRenderModePolicy.shouldSkipDraw(desired: desiredMode, applied: appliedMode),
+              needsRedraw,
+              requestedSize.width > 0,
+              requestedSize.height > 0,
+              let drawable = layer.nextDrawable() else { return }
+        render(drawable: drawable, mode: appliedMode, mailbox: mailbox)
     }
 
     mutating func teardown() {
@@ -147,41 +167,24 @@ struct PictureRenderCore {
         CVMetalTextureCacheFlush(textureCache, 0)
     }
 
-    private mutating func syncLayerBeforeDrawable(
+    private func syncLayerConfigViaMainActorIfNeeded(
         desiredMode: PictureSurfaceMode,
-        mailbox: ScreenFrameMailbox
-    ) -> CGSize {
+        mailbox: ScreenFrameMailbox,
+        control: PictureRenderControl
+    ) {
         let desiredSync = mailbox.pacingMode != .lowestLatency
-        let desiredMetrics = mailbox.desiredDrawableMetrics
         let (hdrMetadata, hdrMetadataGen) = mailbox.currentHdrMetadata
-        let targetSize = desiredMetrics.widthPx > 0 && desiredMetrics.heightPx > 0
-            ? CGSize(width: desiredMetrics.widthPx, height: desiredMetrics.heightPx)
-            : layer.drawableSize
-        let targetScale = desiredMetrics.backingScale > 0 ? desiredMetrics.backingScale : layer.contentsScale
-        let hdrMetaChanged = desiredMode == .hdr10Passthrough && hdrMetadataGen >= 0 && hdrMetadataGen != appliedHdrMetadataGen
-        let layerChanged = desiredMode != activeSurfaceMode
-            || desiredSync != activeDisplaySync
-            || hdrMetaChanged
-            || targetSize != layer.drawableSize
-            || abs(targetScale - layer.contentsScale) > 0.001
-        if layerChanged {
-            activeSurfaceMode = desiredMode
-            activeDisplaySync = desiredSync
-            appliedHdrMetadataGen = desiredMode == .hdr10Passthrough ? hdrMetadataGen : -1
-            Self.applyLayerConfig(
-                config: desiredMode.config,
-                drawableSize: targetSize,
-                contentsScale: targetScale,
-                displaySyncEnabled: desiredSync,
-                hdrMetadata: desiredMode == .hdr10Passthrough ? hdrMetadata : nil,
-                to: layer
+        let hdrMetaChanged = desiredMode == .hdr10Passthrough
+            && hdrMetadataGen >= 0
+            && hdrMetadataGen != control.appliedHdrMetadataGen
+        if desiredMode != control.appliedMode || desiredSync != control.appliedDisplaySync || hdrMetaChanged {
+            control.requestSyncIfNeeded(
+                desiredMode: desiredMode,
+                desiredDisplaySync: desiredSync,
+                hdrMetadata: hdrMetadata,
+                hdrMetadataGen: hdrMetadataGen
             )
-            needsRedraw = true
         }
-        if targetSize.width > 0, targetSize.height > 0, targetSize != lastDrawnDrawableSize {
-            needsRedraw = true
-        }
-        return targetSize
     }
 
     private mutating func render(

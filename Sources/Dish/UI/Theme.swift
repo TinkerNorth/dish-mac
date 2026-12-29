@@ -56,6 +56,11 @@ enum DishTheme {
     static let scrim = DishColor.scrim
     /// Soft edge gradient scrim under the on-demand Play command overlay (D-96).
     static let playOverlayScrim = DishColor.playOverlayScrim
+    /// Theme-invariant dark-cinema Play pill & live overlay chrome roles (`DishPlayPillColors`, D-110).
+    static let playPillSurface = DishPlayPillColors.surface
+    static let playPillText = DishPlayPillColors.text
+    static let playPillMuted = DishPlayPillColors.muted
+    static let playPillBorder = DishPlayPillColors.border
     /// WCAG-verified artwork legibility scrim over cover/hero art (D-104).
     static let artScrim = DishColor.artScrim
     /// Invariant light ink drawn over `artScrim` in both dark and light themes (D-104).

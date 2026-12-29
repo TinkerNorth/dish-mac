@@ -400,13 +400,23 @@ private extension PictureMetalHostView {
         metalLayer.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
     }
 
-    /// Lock-free atomic drawable metric publication so `ScreenRenderThread`
-    /// exclusively mutates `CAMetalLayer.drawableSize` and `contentsScale`.
+    /// Updates `CAMetalLayer.contentsScale` and `drawableSize` strictly on `@MainActor`
+    /// (`ERR-WIRE-16`) and publishes atomic metrics for `ScreenRenderThread` redraw detection.
     func publishLayerMetrics(screen: NSScreen?) {
-        let scale = Double(screen?.backingScaleFactor ?? window?.backingScaleFactor ?? 2.0)
-        let widthPx = Int(max(1.0, (Double(bounds.width) * scale).rounded()))
-        let heightPx = Int(max(1.0, (Double(bounds.height) * scale).rounded()))
-        mailbox.updateDrawableMetrics(widthPx: widthPx, heightPx: heightPx, backingScale: scale)
+        let scale = screen?.backingScaleFactor ?? window?.backingScaleFactor ?? 2.0
+        let widthPx = max(1.0, (bounds.width * scale).rounded())
+        let heightPx = max(1.0, (bounds.height * scale).rounded())
+        if let metalLayer = layer as? CAMetalLayer {
+            let targetSize = CGSize(width: widthPx, height: heightPx)
+            if abs(metalLayer.contentsScale - scale) > 0.001 || metalLayer.drawableSize != targetSize {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                metalLayer.contentsScale = scale
+                metalLayer.drawableSize = targetSize
+                CATransaction.commit()
+            }
+        }
+        mailbox.updateDrawableMetrics(widthPx: Int(widthPx), heightPx: Int(heightPx), backingScale: Double(scale))
     }
 
     func removeScreenObserver() {

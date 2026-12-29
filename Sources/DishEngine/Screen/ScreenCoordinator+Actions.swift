@@ -14,7 +14,7 @@ package extension ScreenCoordinator {
     /// Refresh `GET /api/screen` for one PC and reconcile media/UI state.
     internal func refresh(connectionId id: String) async {
         guard let reply = await wifi.fetchScreenState(for: id) else { return }
-        if reply.httpStatus == 403 {
+        if reply.httpStatus == 403, isScreenNotGrantedError(code: reply.code, error: reply.error) {
             wifi.store.markScreenRevoked(for: id)
             refreshRememberedGrants()
             if let conn = wifi.connections[id] {
@@ -24,6 +24,17 @@ package extension ScreenCoordinator {
         }
         guard let state = reply.state else { return }
         await applyState(state, for: id)
+    }
+
+    /// ERR-WIRE-10: only `SCREEN_NOT_GRANTED` (or legacy v6/v7 403 without a v8 error code)
+    /// revokes the remembered screen grant; role-scoped `FORBIDDEN` never revokes it.
+    internal func isScreenNotGrantedError(code: String?, error: String?) -> Bool {
+        let token = (code ?? error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if token.isEmpty {
+            return true
+        }
+        return token.caseInsensitiveCompare(ProtocolConstants.screenNotGrantedCode) == .orderedSame
+            || token == "screenNotGranted"
     }
 
     /// Play an app tile on a PC (from Home Play card, PC Detail, or Library).
@@ -239,7 +250,9 @@ package extension ScreenCoordinator {
         case (422, "nothingPlayable"):
             handleNothingPlayable(for: id, delta: delta)
         case (403, _):
-            handleScreenForbidden(for: id)
+            if isScreenNotGrantedError(code: reply.code, error: reply.error) {
+                handleScreenForbidden(for: id)
+            }
         default:
             if !reply.reachable {
                 recordLocalEnding(.connectionLost, for: id)
@@ -359,6 +372,6 @@ package extension ScreenCoordinator {
     }
 
     internal func activeStreamId(for id: String) -> UInt32? {
-        activeMediaConnectionId == id ? activeSession?.streamId : nil
+        activeV8StreamIds[id] ?? (activeMediaConnectionId == id ? activeSession?.streamId : nil)
     }
 }

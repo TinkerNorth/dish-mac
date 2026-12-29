@@ -56,10 +56,13 @@ func homeDestination(of page: Page) -> Destination {
 enum NavigationMove: Equatable {
     case select(Destination)
     case pop
+    case popToDepth(Int)
     case popToRoot
     case external(ExternalRequest)
     /// Home is selected, then the walk is pushed onto it.
     case openSetup(seedSlotId: String?)
+    /// Opens a PC's App Library under Connections with a synthetic `pcDetail` parent (`NAV-MAC-10`).
+    case openAppLibrary(connectionId: String)
 }
 
 /// What the menu-bar item or menu bar asks of the window.
@@ -89,6 +92,8 @@ enum NavigationEvent: Equatable {
     case select(Destination)
     case push(Page)
     case pop
+    /// Multi-pop sync from SwiftUI `NavigationStack` (`NAV-MAC-11`).
+    case popToDepth(Int)
     case popToRoot
     case toggleRail
     /// Window width or active card width changed; drives D-65 reactive rail collapse.
@@ -100,6 +105,8 @@ enum NavigationEvent: Equatable {
     case external(ExternalRequest)
     /// The rail's Set up action, Settings, Help, Home's invitations and a pad's Bind.
     case openSetup(seedSlotId: String?)
+    /// Opens a PC's App Library with synthetic `pcDetail` parent so Back returns to PC detail (`NAV-MAC-10`).
+    case openAppLibrary(connectionId: String)
     case welcome(WelcomeExit)
     case setupEnded(SetupEnding)
     /// A satellite's pairing card opened, on the walk or on Connections.
@@ -110,6 +117,10 @@ enum NavigationEvent: Equatable {
     case rebindSlotId(from: String, to: String)
     /// Address edit migrated a visible PC's stable connection ID on the stack.
     case rebindConnectionId(from: String, to: String)
+    /// Auto-prune pages for controllers that were forgotten or removed (`NAV-MAC-5`).
+    case pruneMissingControllers(validSlotIds: Set<String>)
+    /// Auto-prune pages for PCs that were forgotten (`NAV-MAC-5`).
+    case pruneMissingConnections(validConnectionIds: Set<String>)
 }
 
 enum NavigationEffect: Equatable {
@@ -120,8 +131,6 @@ enum NavigationEffect: Equatable {
 
 /// Monotonic reactive rail auto-collapse formula (D-65, D-80 Law 1):
 /// `windowWidth - railExpanded - 1 - 2 * pagePad - scrollbar < max(2 * cardWidth + cardGap, 640)`.
-/// At 1.0x (`cardWidth = 340`, `cardGap = 12`), this yields `>= 993 pt` so widening the window
-/// never drops card grids backwards from 2 columns to 1.
 func railAutoCollapseNeeded(
     windowWidth: CGFloat,
     cardWidth: CGFloat = DishSize.desktopCardWidth,
@@ -137,17 +146,34 @@ func railAutoCollapseNeeded(
 
 struct NavigationState: Equatable {
     var destination = Destination.home
-    var path: [Page] = []
+    /// Per-destination navigation stacks preserved across sidebar switches (`NAV-MAC-3`).
+    var paths: [Destination: [Page]] = [:]
     /// User's manually persisted collapse preference.
     var railPinnedCollapsed = false
     /// Automatic collapse forced by narrow window width (D-65).
     var railAutoCollapsed = false
     /// The page on screen asks before the stack is replaced or unwound.
     var leaveGuarded = false
+    /// Slot ID whose dirty binding guard survives pushing `.controller(slotId:)` (`NAV-MAC-4`).
+    var dirtySlotId: String?
+    /// Caller destination recorded when opening Setup so Exit returns cleanly (`NAV-MAC-6`).
+    var setupReturnDestination: Destination?
     /// The move the guard is holding until the page answers.
     var pendingLeaveGuard: NavigationMove?
     /// The first-run welcome covers the shell until it is skipped or finished.
     var showingWelcome = false
+
+    /// Active destination's pushed pages.
+    var path: [Page] {
+        get { paths[destination] ?? [] }
+        set {
+            if newValue.isEmpty {
+                paths.removeValue(forKey: destination)
+            } else {
+                paths[destination] = newValue
+            }
+        }
+    }
 
     /// Effective rail collapse state: collapsed if either pinned or auto-collapsed.
     var railCollapsed: Bool {
@@ -158,6 +184,7 @@ struct NavigationState: Equatable {
     init(
         destination: Destination = .home,
         path: [Page] = [],
+        paths: [Destination: [Page]]? = nil,
         railCollapsed: Bool = false,
         railAutoCollapsed: Bool = false,
         leaveGuarded: Bool = false,
@@ -165,7 +192,11 @@ struct NavigationState: Equatable {
         showingWelcome: Bool = false
     ) {
         self.destination = destination
-        self.path = path
+        if let paths {
+            self.paths = paths.filter { !$0.value.isEmpty }
+        } else if !path.isEmpty {
+            self.paths = [destination: path]
+        }
         railPinnedCollapsed = railCollapsed
         self.railAutoCollapsed = railAutoCollapsed
         self.leaveGuarded = leaveGuarded
@@ -179,205 +210,32 @@ struct NavigationStep: Equatable {
     let effects: [NavigationEffect]
 }
 
-/// The shell's one navigation rule: a rail selection replaces the stack, a
-/// page pushes onto it, a guarded page gets first refusal of any move that
-/// would take it off screen, and the welcome covers it all on a first run.
+/// The shell's navigation reducer: preserves per-destination stacks (`NAV-MAC-3`),
+/// deduplicates ping-pong pushes & keeps dirty binding guards (`NAV-MAC-4`),
+/// prunes removed entities (`NAV-MAC-5`), returns Setup to its caller (`NAV-MAC-6`),
+/// builds synthetic `PcDetail -> AppLibrary` parent chains (`NAV-MAC-10`), and
+/// reconciles multi-pops atomically (`NAV-MAC-11`).
 func reduceNavigation(_ state: NavigationState, _ event: NavigationEvent) -> NavigationStep {
     switch event {
-    case let .select(destination): guarded(state, .select(destination))
-    case let .push(page): pushed(state, page)
-    case .pop: guarded(state, .pop)
-    case .popToRoot: guarded(state, .popToRoot)
-    case .toggleRail: toggledRail(state)
+    case let .select(destination): NavigationReducerHelpers.guarded(state, .select(destination))
+    case let .push(page): NavigationReducerHelpers.pushed(state, page)
+    case .pop: NavigationReducerHelpers.guarded(state, .pop)
+    case let .popToDepth(depth): NavigationReducerHelpers.guarded(state, .popToDepth(depth))
+    case .popToRoot: NavigationReducerHelpers.guarded(state, .popToRoot)
+    case .toggleRail: NavigationReducerHelpers.toggledRail(state)
     case let .windowMetricsChanged(windowWidth, cardWidth):
-        windowMetricsUpdated(state, windowWidth: windowWidth, cardWidth: cardWidth)
-    case let .guardLeave(armed): guardChanged(state, armed: armed)
-    case let .leaveGuard(answer): answered(state, answer)
-    case let .external(request): guarded(state, .external(request))
-    case let .openSetup(seed): guarded(state, .openSetup(seedSlotId: seed))
-    case let .welcome(exit): welcomeLeft(state, exit)
-    case let .setupEnded(ending): setupLeft(state, ending)
-    case .pairingCardOpened: pairingShown(state)
-    case .moonlightPinOpened: moonlightPinShown(state)
-    case let .rebindSlotId(from, to): rebindSlotId(state, from: from, to: to)
-    case let .rebindConnectionId(from, to): rebindConnectionId(state, from: from, to: to)
+        NavigationReducerHelpers.windowMetricsUpdated(state, windowWidth: windowWidth, cardWidth: cardWidth)
+    case let .guardLeave(armed): NavigationReducerHelpers.guardChanged(state, armed: armed)
+    case let .leaveGuard(answer): NavigationReducerHelpers.answered(state, answer)
+    case let .external(request): NavigationReducerHelpers.guarded(state, .external(request))
+    case let .openSetup(seed): NavigationReducerHelpers.guarded(state, .openSetup(seedSlotId: seed))
+    case let .openAppLibrary(cid): NavigationReducerHelpers.guarded(state, .openAppLibrary(connectionId: cid))
+    case let .welcome(exit): NavigationReducerHelpers.welcomeLeft(state, exit)
+    case let .setupEnded(ending): NavigationReducerHelpers.setupLeft(state, ending)
+    case .pairingCardOpened, .moonlightPinOpened: NavigationStep(state: state, effects: [])
+    case let .rebindSlotId(from, to): NavigationReducerHelpers.rebindSlotId(state, from: from, to: to)
+    case let .rebindConnectionId(from, to): NavigationReducerHelpers.rebindConnectionId(state, from: from, to: to)
+    case let .pruneMissingControllers(validIds): NavigationReducerHelpers.pruneControllers(state, validSlotIds: validIds)
+    case let .pruneMissingConnections(validIds): NavigationReducerHelpers.pruneConnections(state, validConnectionIds: validIds)
     }
-}
-
-private func rebindSlotId(_ state: NavigationState, from oldId: String, to newId: String) -> NavigationStep {
-    guard oldId != newId else { return NavigationStep(state: state, effects: []) }
-    var changed = false
-    let rebound = state.path.map { page -> Page in
-        switch page {
-        case .controller(oldId):
-            changed = true
-            return .controller(slotId: newId)
-        case let .editBinding(slotId: currentId, preselectedConnectionId: preselected) where currentId == oldId:
-            changed = true
-            return .editBinding(slotId: newId, preselectedConnectionId: preselected)
-        case .deadZones(oldId):
-            changed = true
-            return .deadZones(slotId: newId)
-        case .inspector(oldId):
-            changed = true
-            return .inspector(slotId: newId)
-        case .checkButtons(oldId):
-            changed = true
-            return .checkButtons(slotId: newId)
-        default:
-            return page
-        }
-    }
-    guard changed else { return NavigationStep(state: state, effects: []) }
-    var next = state
-    next.path = rebound
-    return NavigationStep(state: next, effects: [])
-}
-
-private func rebindConnectionId(_ state: NavigationState, from oldId: String, to newId: String) -> NavigationStep {
-    guard oldId != newId else { return NavigationStep(state: state, effects: []) }
-    var changed = false
-    let rebound = state.path.map { page -> Page in
-        switch page {
-        case let .pcDetail(currentId, scrollToScreen) where currentId == oldId:
-            changed = true
-            return .pcDetail(connectionId: newId, scrollToScreen: scrollToScreen)
-        case let .appLibrary(currentId) where currentId == oldId:
-            changed = true
-            return .appLibrary(connectionId: newId)
-        case let .editBinding(slotId: slotId, preselectedConnectionId: currentPcId) where currentPcId == oldId:
-            changed = true
-            return .editBinding(slotId: slotId, preselectedConnectionId: newId)
-        default:
-            return page
-        }
-    }
-    guard changed else { return NavigationStep(state: state, effects: []) }
-    var next = state
-    next.path = rebound
-    return NavigationStep(state: next, effects: [])
-}
-
-private func guarded(_ state: NavigationState, _ move: NavigationMove) -> NavigationStep {
-    guard state.leaveGuarded else { return applied(state, move) }
-    var held = state
-    held.pendingLeaveGuard = move
-    return NavigationStep(state: held, effects: activation(for: move))
-}
-
-/// The move itself, the guard released: the page that armed it is gone.
-private func applied(_ state: NavigationState, _ move: NavigationMove) -> NavigationStep {
-    var next = state
-    next.leaveGuarded = false
-    next.pendingLeaveGuard = nil
-    switch move {
-    case let .select(destination):
-        next.destination = destination
-        next.path = []
-    case .pop:
-        next.path = Array(state.path.dropLast())
-    case .popToRoot:
-        next.path = []
-    case let .external(.showDestination(destination)):
-        next.destination = destination
-        next.path = []
-    case let .external(.showPage(page)):
-        next.destination = homeDestination(of: page)
-        next.path = [page]
-    case let .openSetup(seed):
-        next.destination = .home
-        next.path = [.setup(seedSlotId: seed)]
-    }
-    return NavigationStep(state: next, effects: activation(for: move))
-}
-
-/// A request from outside the window brings the window forward, even while
-/// a guard holds it, so the guard's question is seen.
-private func activation(for move: NavigationMove) -> [NavigationEffect] {
-    switch move {
-    case .external: [.activateWindow]
-    case .select, .pop, .popToRoot, .openSetup: []
-    }
-}
-
-private func pushed(_ state: NavigationState, _ page: Page) -> NavigationStep {
-    var next = state
-    next.path.append(page)
-    next.leaveGuarded = false
-    next.pendingLeaveGuard = nil
-    return NavigationStep(state: next, effects: [])
-}
-
-private func toggledRail(_ state: NavigationState) -> NavigationStep {
-    // When auto-collapsed by narrow width, manual expand cannot overflow (D-65).
-    guard !state.railAutoCollapsed else { return NavigationStep(state: state, effects: []) }
-    var next = state
-    next.railPinnedCollapsed.toggle()
-    return NavigationStep(state: next, effects: [.persistRail(collapsed: next.railPinnedCollapsed)])
-}
-
-private func windowMetricsUpdated(_ state: NavigationState, windowWidth: CGFloat, cardWidth: CGFloat) -> NavigationStep {
-    let shouldAutoCollapse = railAutoCollapseNeeded(windowWidth: windowWidth, cardWidth: cardWidth)
-    guard shouldAutoCollapse != state.railAutoCollapsed else { return NavigationStep(state: state, effects: []) }
-    var next = state
-    next.railAutoCollapsed = shouldAutoCollapse
-    return NavigationStep(state: next, effects: [])
-}
-
-private func guardChanged(_ state: NavigationState, armed: Bool) -> NavigationStep {
-    var next = state
-    next.leaveGuarded = armed
-    if !armed {
-        next.pendingLeaveGuard = nil
-    }
-    return NavigationStep(state: next, effects: [])
-}
-
-private func answered(_ state: NavigationState, _ answer: LeaveAnswer) -> NavigationStep {
-    guard let move = state.pendingLeaveGuard else { return NavigationStep(state: state, effects: []) }
-    switch answer {
-    case .stay:
-        var next = state
-        next.pendingLeaveGuard = nil
-        return NavigationStep(state: next, effects: [])
-    case .leave:
-        return applied(state, move)
-    }
-}
-
-/// Skip and Finish both complete the welcome, or it would show on every
-/// launch; Finish goes on into the walk.
-private func welcomeLeft(_ state: NavigationState, _ exit: WelcomeExit) -> NavigationStep {
-    guard state.showingWelcome else { return NavigationStep(state: state, effects: []) }
-    var next = state
-    next.showingWelcome = false
-    switch exit {
-    case .skip:
-        return NavigationStep(state: next, effects: [.markWelcomeComplete])
-    case .finish:
-        let walk = applied(next, .openSetup(seedSlotId: nil))
-        return NavigationStep(state: walk.state, effects: [.markWelcomeComplete] + walk.effects)
-    }
-}
-
-/// The walk ends on Home's root with its guard released; a landed apply
-/// also completes the welcome.
-private func setupLeft(_ state: NavigationState, _ ending: SetupEnding) -> NavigationStep {
-    let home = applied(state, .select(.home))
-    switch ending {
-    case .applied: return NavigationStep(state: home.state, effects: [.markWelcomeComplete])
-    case .exited: return home
-    }
-}
-
-/// The shell renders one pairing overlay over whichever page the user is on
-/// (and Setup draws it inline), so opening a pairing card never jumps pages.
-private func pairingShown(_ state: NavigationState) -> NavigationStep {
-    NavigationStep(state: state, effects: [])
-}
-
-/// The shell renders one Moonlight PIN overlay over whichever page the user is
-/// on (and Setup draws it inline), so minting a PIN never jumps pages.
-private func moonlightPinShown(_ state: NavigationState) -> NavigationStep {
-    NavigationStep(state: state, effects: [])
 }

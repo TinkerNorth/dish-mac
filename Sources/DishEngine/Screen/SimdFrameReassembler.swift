@@ -212,6 +212,21 @@ final class SimdFrameReassembler {
         lastReportedGapFrame = nil
     }
 
+    /// Cold-reset-only cleanup (`ERR-WIRE-16`): recycles all partials and trims oversized slabs.
+    func resetForColdTeardown() {
+        for partial in frames.values {
+            recyclePartial(partial)
+        }
+        frames.removeAll(keepingCapacity: false)
+        unseenOverdueSinceUs.removeAll(keepingCapacity: false)
+        submittedFrames.removeAll(keepingCapacity: false)
+        readyFrames.removeAll(keepingCapacity: false)
+        recentTiming.removeAll(keepingCapacity: false)
+        slabPool.trimOversized()
+        needsKeyframe = true
+        lastReportedGapFrame = nil
+    }
+
     // MARK: - Helpers
 
     private func validatedPlan(for packet: ScreenVideoPacket) -> ShardPlan? {

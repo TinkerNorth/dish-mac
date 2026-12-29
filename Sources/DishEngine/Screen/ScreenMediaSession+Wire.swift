@@ -31,26 +31,19 @@ extension ScreenMediaSession {
     }
 
     private func reconcileAudioTrackOnLoop(enabled: Bool, channels: Int) {
-        let normalizedChannels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
-        if enabled == audioActiveOnLoop {
-            guard enabled, normalizedChannels != audioChannelsOnLoop else { return }
+        let normalizedChannels = ScreenAudioPlayer.normalizeChannels(channels)
+        // ERR-WIRE-16: NEVER construct or replace ScreenAudioPlayer on ThreadRole.mediaReceive!
+        // Keep the single persistent player and update its pre-allocated 3-bank decoder target atomically.
+        if normalizedChannels != audioChannelsOnLoop {
             audioChannelsOnLoop = normalizedChannels
-            audioPlayer?.stopAsync()
-            let replacement = makeAudioPlayer(channels: normalizedChannels)
-            audioPlayer = replacement
-            replacement.startAsync(onOutputLost: callbacks.onAudioOutputLost)
+            audioPlayer?.setTargetChannels(normalizedChannels)
+        }
+        if enabled == audioActiveOnLoop {
             return
         }
         if enabled {
-            if normalizedChannels != audioChannelsOnLoop {
-                audioChannelsOnLoop = normalizedChannels
-                audioPlayer?.stopAsync()
-                audioPlayer = nil
-            }
-            let player = audioPlayer ?? makeAudioPlayer(channels: audioChannelsOnLoop)
-            audioPlayer = player
             audioActiveOnLoop = true
-            player.startAsync(onOutputLost: callbacks.onAudioOutputLost)
+            audioPlayer?.startAsync(onOutputLost: callbacks.onAudioOutputLost)
         } else {
             audioActiveOnLoop = false
             audioPlayer?.stopAsync()
@@ -59,24 +52,26 @@ extension ScreenMediaSession {
 
     private func reconcileVideoTrackOnLoop(spec: ScreenVideoStreamSpec?) {
         guard spec != currentVideoSpec else { return }
+        if let prev = currentVideoSpec, let next = spec {
+            // APP-EDGE-24 / RES-5: FPS-only and resolution/HDR-only updates keep VTDecompressionSession,
+            // FrameStore, and frameMailbox alive with ZERO black flash!
+            currentVideoSpec = next
+            applyVideoTrackDimensions(next)
+            telemetryStore.updateVideoTrack(next)
+            guard prev.codec != next.codec || prev.chroma != next.chroma else { return }
+            videoDecoder?.retire()
+            storeCodec(next.codec)
+            videoDecoder = makeVideoDecoder(for: next)
+            return
+        }
         resetVideoTrackLoopState(spec: spec)
         currentVideoSpec = spec
         if let video = spec {
             hasVideoOnLoop = true
             hasVideoFlag.set(true)
-            frameIntervalUs = UInt64(1_000_000 / max(1, video.fps))
-            widthWord.store(Int64(video.width))
-            heightWord.store(Int64(video.height))
+            applyVideoTrackDimensions(video)
             storeCodec(video.codec)
-            let wakeSocket = socket
-            videoDecoder = VideoToolboxDecoder(
-                codec: video.codec,
-                initialHdr10: video.isHdr10,
-                initialChroma444: video.chroma == .yuv444,
-                frameMailbox: frameMailbox,
-                completions: completions,
-                onEventReady: { wakeSocket.wake() }
-            )
+            videoDecoder = makeVideoDecoder(for: video)
         } else {
             hasVideoOnLoop = false
             hasVideoFlag.set(false)
@@ -86,11 +81,30 @@ extension ScreenMediaSession {
         }
     }
 
+    private func applyVideoTrackDimensions(_ video: ScreenVideoStreamSpec) {
+        frameIntervalUs = UInt64(1_000_000 / max(1, video.fps))
+        widthWord.store(Int64(video.width))
+        heightWord.store(Int64(video.height))
+    }
+
+    private func makeVideoDecoder(for video: ScreenVideoStreamSpec) -> VideoToolboxDecoder {
+        let wakeSocket = socket
+        return VideoToolboxDecoder(
+            codec: video.codec,
+            initialHdr10: video.isHdr10,
+            initialChroma444: video.chroma == .yuv444,
+            frameMailbox: frameMailbox,
+            completions: completions,
+            onEventReady: { wakeSocket.wake() }
+        )
+    }
+
     private func resetVideoTrackLoopState(spec: ScreenVideoStreamSpec?) {
         videoDecoder?.retire()
         videoDecoder = nil
         frameMailbox.clear()
         while completions.pop() != nil {}
+        frameStore.resetForColdTeardown()
         frameStore = SimdFrameReassembler(maxFrameBytes: maxFrameBytes)
         cursorAssembler.reset()
         decoderLoad.reset()
@@ -177,6 +191,9 @@ extension ScreenMediaSession {
 
     private func handleAudioPacket(_ packet: ScreenAudioPacket, nowUs: UInt64, streamNowUs: UInt64) {
         noteEcho(sendTimeUs: packet.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
+        if let declared = packet.flags.declaredChannels, declared != audioChannelsOnLoop {
+            audioChannelsOnLoop = declared
+        }
         if audioActiveOnLoop {
             audioPlayer?.enqueue(packet)
         }
@@ -223,6 +240,7 @@ extension ScreenMediaSession {
                 frameNumber: frame.frame,
                 buffer: frame.slab.bufferPointer(length: frame.byteCount),
                 completeAtUs: frame.completeArrivalUs,
+                frameIntervalUs: frameIntervalUs,
                 sendTimeUs: frame.sendTimeUs,
                 captureAgeUs: frame.captureAgeUs,
                 isHdr10: frame.isHdr10,

@@ -98,6 +98,13 @@ struct ShellView: View {
                                 appId: joinPrompt.appId
                             )
                         },
+                        onStartPhysicalScreen: { displayId in
+                            model.joinMultiStreamPhysical(
+                                connectionId: joinPrompt.connectionId,
+                                displayId: displayId,
+                                appId: joinPrompt.appId
+                            )
+                        },
                         onTakeOver: {
                             model.joinMultiStreamTakeOver(
                                 connectionId: joinPrompt.connectionId,
@@ -218,6 +225,9 @@ struct ShellView: View {
     }
 
     private func back() {
+        if case .setup = navigation.state.path.last, model.trySetupStepBack() {
+            return
+        }
         navigation.send(.pop)
     }
 

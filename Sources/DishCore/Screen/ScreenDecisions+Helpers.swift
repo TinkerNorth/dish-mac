@@ -100,6 +100,7 @@ extension ScreenDecisions {
         case .couldntStart: .couldntStart
         case .couldntShowScreen: .couldntShowScreen
         case .connectionLost: .connectionLost
+        case .stoppedByAdmin: .stoppedByAdmin
         }
     }
 
@@ -110,6 +111,7 @@ extension ScreenDecisions {
         case .captureFailed, .encoderFailed, .viewerFailed: .couldntShowScreen
         case .viewerLost, .sessionClosed: .connectionLost
         case .stopped, .disabledByHost: .stopped
+        case .adminStopped: .stoppedByAdmin
         case .takenOver, .restarted, .shutdown: .ready
         }
     }
@@ -149,7 +151,16 @@ extension ScreenDecisions {
                 soundHereUnsupported: !soundWithPictureHere && soundUnsupported,
                 showStop: true
             )
-        case .other, .cast:
+        case .other:
+            let soundHereOn = effectiveAudioOn == .selfDevice && audioRoute == .device
+            return DesktopActionFlags(
+                showSoundHere: true,
+                soundHereOn: soundHereOn,
+                soundHereStruckThrough: !soundHereOn && soundIsOff && !soundUnsupported,
+                soundHereUnsupported: !soundHereOn && soundUnsupported,
+                showStop: false
+            )
+        case .cast:
             let soundHereOn = effectiveAudioOn == .selfDevice && audioRoute == .device
             return DesktopActionFlags(
                 showSoundHere: true,

@@ -165,6 +165,62 @@ package extension AppModel {
         applyLiveStreamSettings(saved, for: connectionId)
     }
 
+    /// Reverts ONLY the live Video stream settings back to the saved cascade (`D-110`).
+    func resetLiveVideoSettings(for connectionId: String, appId: String?) {
+        let saved = screen.resolvedStreamSettings(connectionId: connectionId, appId: appId)
+        var next = screen.playWindow.quickSettings
+        next.videoSettings = saved.videoSettings
+        applyLiveStreamSettings(next, for: connectionId)
+    }
+
+    /// Reverts ONLY the live Audio stream settings back to the saved cascade (`D-110`).
+    func resetLiveAudioSettings(for connectionId: String, appId: String?) {
+        let saved = screen.resolvedStreamSettings(connectionId: connectionId, appId: appId)
+        var next = screen.playWindow.quickSettings
+        next.audioSettings = saved.audioSettings
+        applyLiveStreamSettings(next, for: connectionId)
+    }
+
+    /// Promotes ONLY the 9 live Video knobs into the Per-Game override (`D-110`: preserves Audio overrides).
+    func saveLiveVideoSettingsForGame(connectionId: String, appId: String, settings: StreamQuickSettings) {
+        let parent = StreamSettingsCascade.effectiveParent(
+            global: globalStreamPreferences.state,
+            pc: store.pcStreamOverride(for: connectionId)
+        )
+        let full = StreamSettingsOverride.diff(from: parent, to: settings)
+        let existing = store.appStreamOverride(for: connectionId, appId: appId)
+        store.setAppStreamOverride(existing.replacingVideo(from: full), for: connectionId, appId: appId)
+        streamOverridesRevision &+= 1
+    }
+
+    /// Promotes ONLY the 9 live Video knobs into the Per-PC override (`D-110`: preserves Audio overrides).
+    func saveLiveVideoSettingsForPc(connectionId: String, settings: StreamQuickSettings) {
+        let full = StreamSettingsOverride.diff(from: globalStreamPreferences.state, to: settings)
+        let existing = store.pcStreamOverride(for: connectionId)
+        store.setPcStreamOverride(existing.replacingVideo(from: full), for: connectionId)
+        streamOverridesRevision &+= 1
+    }
+
+    /// Promotes ONLY the live Audio knobs into the Per-Game override (`D-110`: preserves Video overrides).
+    func saveLiveAudioSettingsForGame(connectionId: String, appId: String, settings: StreamQuickSettings) {
+        let parent = StreamSettingsCascade.effectiveParent(
+            global: globalStreamPreferences.state,
+            pc: store.pcStreamOverride(for: connectionId)
+        )
+        let full = StreamSettingsOverride.diff(from: parent, to: settings)
+        let existing = store.appStreamOverride(for: connectionId, appId: appId)
+        store.setAppStreamOverride(existing.replacingAudio(from: full), for: connectionId, appId: appId)
+        streamOverridesRevision &+= 1
+    }
+
+    /// Promotes ONLY the live Audio knobs into the Per-PC override (`D-110`: preserves Video overrides).
+    func saveLiveAudioSettingsForPc(connectionId: String, settings: StreamQuickSettings) {
+        let full = StreamSettingsOverride.diff(from: globalStreamPreferences.state, to: settings)
+        let existing = store.pcStreamOverride(for: connectionId)
+        store.setPcStreamOverride(existing.replacingAudio(from: full), for: connectionId)
+        streamOverridesRevision &+= 1
+    }
+
     /// Promotes the active live session's settings into the Per-Game override (`Save for this game`).
     func saveLiveSettingsForGame(connectionId: String, appId: String, settings: StreamQuickSettings) {
         let parent = StreamSettingsCascade.effectiveParent(

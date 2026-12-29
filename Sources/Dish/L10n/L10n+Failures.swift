@@ -32,7 +32,11 @@ extension L10n {
     }
 
     var pairingWindowClosedFailure: String {
-        catalog.text("Open Pair a device on the PC first, or pair with its PIN.")
+        catalog.text("Click Open pairing window in Satellite on the PC first, or pair with its PIN.")
+    }
+
+    func kickedByHostFailure(_ pcName: String) -> String {
+        catalog.format("Disconnected on %@.", pcName)
     }
 
     func pairingRateLimitedWaitFailure(_ seconds: Int) -> String {

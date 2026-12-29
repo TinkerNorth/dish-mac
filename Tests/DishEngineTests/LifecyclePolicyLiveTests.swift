@@ -150,23 +150,25 @@ final class LifecyclePolicyLiveTests: XCTestCase {
         XCTAssertEqual(hub.hostTelemetry.state[server.id]?.latencyMs, conn.latencyOneWayMs)
     }
 
-    func testKickedCloseParksStaleThenHealsThroughBackoff() async throws {
+    func testKickedCloseParksIdleSuppressedAndSurfacesHostKick() async throws {
         let conn = try await connectAndAwaitLive()
         XCTAssertTrue(satellite.awaitHeartbeats(atLeast: 1))
         XCTAssertEqual(satellite.sessionPuts.count, 1)
 
         XCTAssertTrue(satellite.sendSessionClose(.kicked))
 
-        let parked = await waitUntil(timeout: 4) { conn.state == .stale }
-        XCTAssertTrue(parked, "kicked is transient: park Unsteady, then retry")
-        // The satellite is still up: the armed 1 s backoff retry re-PUTs and
-        // the session heals without any user action.
-        let healed = await waitUntil { self.satellite.sessionPuts.count >= 2 && conn.state == .live }
-        XCTAssertTrue(healed, "the backoff retry must re-establish the session")
-        XCTAssertFalse(
-            failures.contains { $0.isSessionRefused },
-            "the kicked→retry cycle is silent"
-        )
+        let parked = await waitUntil(timeout: 4) {
+            conn.state == .idle && self.manager.retry[self.server.id]?.suppressed == true
+        }
+        XCTAssertTrue(parked, "ERR-WIRE-13: kicked must stay down with retry suppressed")
+        let surfaced = await waitUntil(timeout: 2) {
+            self.failures.contains(.kickedByHost(pcName: "Fake"))
+        }
+        XCTAssertTrue(surfaced, "kicked close must surface host-kick failure toast")
+
+        manager.autoReconnectAll()
+        let resurrected = await waitUntil(timeout: 1) { self.satellite.sessionPuts.count >= 2 }
+        XCTAssertFalse(resurrected, "kicked rows must not auto-reconnect without user action")
     }
 
     func testReplacedCloseParksSuppressedUntilUserConnects() async throws {

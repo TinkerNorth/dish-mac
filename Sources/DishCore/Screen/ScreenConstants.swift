@@ -126,7 +126,7 @@ public enum ScreenStandardCursorShape: UInt8, Sendable, Equatable, Hashable {
     case notAllowed = 11
 }
 
-/// Flags on `AUDIO` (`0x02`) packets.
+/// Flags on `AUDIO` (`0x02`) packets (`ERR-WIRE-02`, `ERR-WIRE-20`, `AUD-2`).
 public struct ScreenAudioFlags: OptionSet, Sendable, Equatable, Hashable {
     public let rawValue: UInt8
 
@@ -136,6 +136,30 @@ public struct ScreenAudioFlags: OptionSet, Sendable, Equatable, Hashable {
 
     public static let redundant = ScreenAudioFlags(rawValue: 0x01)
     public static let pcm16 = ScreenAudioFlags(rawValue: 0x02)
+    public static let channelMask = ScreenAudioFlags(rawValue: 0x0C)
+    public static let channelStereo = ScreenAudioFlags(rawValue: 0x04)
+    public static let channel51 = ScreenAudioFlags(rawValue: 0x08)
+    public static let channel71 = ScreenAudioFlags(rawValue: 0x0C)
+
+    /// In-band channel count carried in bits `2..3` (`00` = legacy/unspecified -> `nil`).
+    public var declaredChannels: Int? {
+        switch rawValue & Self.channelMask.rawValue {
+        case Self.channelStereo.rawValue: 2
+        case Self.channel51.rawValue: 6
+        case Self.channel71.rawValue: 8
+        default: nil
+        }
+    }
+
+    /// Encodes a channel count (`2 | 6 | 8`) into bits `2..3` (`0x00` for any other value).
+    public static func channelFlag(for channels: Int) -> ScreenAudioFlags {
+        switch channels {
+        case 2: .channelStereo
+        case 6: .channel51
+        case 8: .channel71
+        default: []
+        }
+    }
 }
 
 /// Flags on `REPORT` (`0x82`) packets.
@@ -173,6 +197,7 @@ public enum ScreenEndReason: UInt8, Sendable, Equatable, Hashable, CaseIterable 
     case shutdown = 11
     case restarted = 12
     case viewerFailed = 13
+    case adminStopped = 14
 
     public var wireName: String {
         switch self {
@@ -189,6 +214,7 @@ public enum ScreenEndReason: UInt8, Sendable, Equatable, Hashable, CaseIterable 
         case .shutdown: "shutdown"
         case .restarted: "restarted"
         case .viewerFailed: "viewerFailed"
+        case .adminStopped: "adminStopped"
         }
     }
 
@@ -211,6 +237,7 @@ public enum ScreenEndReason: UInt8, Sendable, Equatable, Hashable, CaseIterable 
         case "shutdown": self = .shutdown
         case "restarted": self = .restarted
         case "viewerFailed": self = .viewerFailed
+        case "adminStopped": self = .adminStopped
         default: self = .stopped
         }
     }

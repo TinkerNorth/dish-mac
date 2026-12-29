@@ -25,6 +25,11 @@ struct StreamQuickSettingsForm: View {
 
     private var headerSummary: some View {
         VStack(alignment: .leading, spacing: DishSpace.s1) {
+            if visual.isVideoOnly {
+                Text(visual.sectionTitle)
+                    .dishFont(.heading)
+                    .foregroundColor(DishTheme.onSurface)
+            }
             Text(visual.autoSummary)
                 .dishFont(.monoDetail, tabular: true)
                 .foregroundColor(DishTheme.muted)
@@ -53,7 +58,9 @@ struct StreamQuickSettingsForm: View {
         VStack(alignment: .leading, spacing: DishSpace.s3) {
             concretePicker(visual.labels.codec, options: visual.codecOptions, keyPath: \.codec)
             concretePicker(visual.labels.color, options: visual.colorOptions, keyPath: \.color)
-            concretePicker(visual.labels.audio, options: visual.audioOptions, keyPath: \.soundFormat)
+            if !visual.audioOptions.isEmpty {
+                concretePicker(visual.labels.audio, options: visual.audioOptions, keyPath: \.soundFormat)
+            }
             if !visual.soundStrategyOptions.isEmpty {
                 concretePicker(visual.labels.soundStrategy, options: visual.soundStrategyOptions, keyPath: \.soundStrategy)
             }
