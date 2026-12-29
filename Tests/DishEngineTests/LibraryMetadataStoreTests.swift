@@ -25,7 +25,7 @@ final class LibraryMetadataStoreTests: XCTestCase {
                 name: "Game \(idx)",
                 running: idx == 0,
                 closing: idx == 1,
-                closeState: idx == 1 ? .closing : .none,
+                closeState: idx == 1 ? .closing : ScreenCloseState.none,
                 stillRunning: idx == 2
             )
         }

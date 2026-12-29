@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import AppKit
+import DishCore
 import DishEngine
 
 /// The close-to-background, Dock menu/reopen, and live-Quit confirmation rules at the AppKit seam (D-71).

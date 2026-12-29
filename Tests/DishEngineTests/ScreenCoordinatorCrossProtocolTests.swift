@@ -150,7 +150,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store))
         let start = Date(timeIntervalSince1970: 1000)
 
-        let spike = ScreenMediaTelemetry(hasFirstPicture: true, lossPercent: 7.5)
+        let spike = ScreenMediaTelemetry(lossPercent: 7.5, hasFirstPicture: true)
         coordinator.evaluateLiveDiagnostics(telemetry: spike, now: start)
         XCTAssertNil(coordinator.playWindow.activeDiagnostic, "Transient spike must not trigger immediately")
 
@@ -160,11 +160,11 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         coordinator.evaluateLiveDiagnostics(telemetry: spike, now: start.addingTimeInterval(5.1))
         XCTAssertEqual(coordinator.playWindow.activeDiagnostic, .congestion)
 
-        let middle = ScreenMediaTelemetry(hasFirstPicture: true, lossPercent: 4.0)
+        let middle = ScreenMediaTelemetry(lossPercent: 4.0, hasFirstPicture: true)
         coordinator.evaluateLiveDiagnostics(telemetry: middle, now: start.addingTimeInterval(6.0))
         XCTAssertEqual(coordinator.playWindow.activeDiagnostic, .congestion, "Hysteresis holds until <= 3%")
 
-        let recovered = ScreenMediaTelemetry(hasFirstPicture: true, lossPercent: 2.5)
+        let recovered = ScreenMediaTelemetry(lossPercent: 2.5, hasFirstPicture: true)
         coordinator.evaluateLiveDiagnostics(telemetry: recovered, now: start.addingTimeInterval(7.0))
         XCTAssertNil(coordinator.playWindow.activeDiagnostic)
     }
