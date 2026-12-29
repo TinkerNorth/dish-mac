@@ -306,12 +306,10 @@ func eventText(_ event: DiagnosticsEvent, words: L10n = .app) -> String {
 
 /// The wall-clock time of a line in the locale's medium time style.
 func eventTimeText(_ atMs: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-    let formatter = DateFormatter()
-    formatter.locale = locale
-    formatter.timeZone = timeZone
-    formatter.dateStyle = .none
-    formatter.timeStyle = .medium
-    return formatter.string(from: Date(timeIntervalSince1970: Double(atMs) / 1000))
+    var calendar = locale.calendar
+    calendar.timeZone = timeZone
+    let style = Date.FormatStyle(date: .omitted, time: .standard, locale: locale, calendar: calendar)
+    return Date(timeIntervalSince1970: Double(atMs) / 1000).formatted(style)
 }
 
 func eventLine(_ event: DiagnosticsEvent, locale: Locale = .current, timeZone: TimeZone = .current, words: L10n = .app) -> String {

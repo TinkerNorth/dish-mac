@@ -237,7 +237,7 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
             return Int64(doubleVal)
         }
         if let iso = try? container.decodeIfPresent(String.self, forKey: .lastPlayed),
-           let date = ISO8601DateFormatter().date(from: iso)
+           let date = try? Date.ISO8601FormatStyle().parse(iso)
         {
             return Int64(date.timeIntervalSince1970)
         }

@@ -96,14 +96,11 @@ private func buildInspectorMetadataRows(
 ) -> [GameInspectorMetadataRow] {
     var rows: [GameInspectorMetadataRow] = []
     if let lastPlayed = app.lastPlayed, lastPlayed > 0 {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .full
         let playedDate = Date(timeIntervalSince1970: TimeInterval(lastPlayed))
         rows.append(GameInspectorMetadataRow(
             id: "lastPlayed",
             label: words.lastPlayedLabel,
-            value: formatter.localizedString(for: playedDate, relativeTo: now)
+            value: relativeTimeText(playedDate, relativeTo: now, locale: locale)
         ))
     }
     if let minutes = app.playtimeMinutes, minutes > 0 {
@@ -117,7 +114,7 @@ private func buildInspectorMetadataRows(
         rows.append(GameInspectorMetadataRow(id: "genres", label: words.genresLabel, value: app.genres.joined(separator: ", ")))
     }
     if let bytes = app.sizeOnDiskBytes, bytes > 0 {
-        let formatted = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let formatted = bytes.formatted(.byteCount(style: .file))
         rows.append(GameInspectorMetadataRow(id: "size", label: words.installSizeLabel, value: formatted))
     }
     if let source = normalizedSource(app.source) {

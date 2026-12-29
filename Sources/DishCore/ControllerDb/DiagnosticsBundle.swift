@@ -455,19 +455,13 @@ private func bundleHost(_ host: BundleHostFacts, alias: String, aliases: [HostAl
 
 /// "2026-11-19T21:04:11Z".
 public func isoTimestamp(_ ms: Int64) -> String {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime]
-    formatter.timeZone = TimeZone(identifier: "UTC")
-    return formatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    Date(timeIntervalSince1970: Double(ms) / 1000).ISO8601Format()
 }
 
 /// The attachment's name: `dish-diagnostics-<app>-<yyyyMMdd-HHmmss>.json`,
 /// in UTC so two machines name the same moment alike.
 public func diagnosticsBundleFileName(app: String, atMs: Int64) -> String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(identifier: "UTC")
-    formatter.dateFormat = "yyyyMMdd-HHmmss"
-    let stamp = formatter.string(from: Date(timeIntervalSince1970: Double(atMs) / 1000))
+    let style = Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted, timeZone: .gmt)
+    let stamp = style.format(Date(timeIntervalSince1970: Double(atMs) / 1000)).dropLast().replacingOccurrences(of: "T", with: "-")
     return "dish-diagnostics-\(app)-\(stamp).json"
 }
