@@ -30,22 +30,22 @@ package final class PlayOverlayController {
     @ObservationIgnored private let clock: any ClockPort
     @ObservationIgnored private let ticker: any MainActorTicker
     @ObservationIgnored private let autoHideDelay: TimeInterval
-    @ObservationIgnored private let isVoiceOverActive: @MainActor () -> Bool
-    @ObservationIgnored private let isActivePicture: @MainActor () -> Bool
+    @ObservationIgnored private let isVoiceOverActive: () -> Bool
+    @ObservationIgnored private let isActivePicture: () -> Bool
     @ObservationIgnored private var autoHideHandle: (any TickerHandle)?
     @ObservationIgnored private var lastActivityUptime: Double = 0
     @ObservationIgnored private var lastReportedInteractionBlocked = false
 
-    @ObservationIgnored package var onInteractionBlockedChanged: (@MainActor (Bool) -> Void)?
-    @ObservationIgnored package var onAutoHideCursorRequested: (@MainActor () -> Void)?
-    @ObservationIgnored package var onShowCursorRequested: (@MainActor () -> Void)?
+    @ObservationIgnored package var onInteractionBlockedChanged: ((Bool) -> Void)?
+    @ObservationIgnored package var onAutoHideCursorRequested: (() -> Void)?
+    @ObservationIgnored package var onShowCursorRequested: (() -> Void)?
 
     package init(
         clock: any ClockPort = SystemClock(),
         ticker: any MainActorTicker = TimerTicker(),
         autoHideDelay: TimeInterval = PlayOverlayController.defaultAutoHideDelay,
-        isVoiceOverActive: @escaping @MainActor () -> Bool = { false },
-        isActivePicture: @escaping @MainActor () -> Bool = { true }
+        isVoiceOverActive: @escaping () -> Bool = { false },
+        isActivePicture: @escaping () -> Bool = { true }
     ) {
         self.clock = clock
         self.ticker = ticker
