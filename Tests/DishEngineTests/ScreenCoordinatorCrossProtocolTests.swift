@@ -111,12 +111,13 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
-        let coordinator = ScreenCoordinator(wifi: manager)
+        let bridge = ClosureScreenHostBridge()
+        let coordinator = ScreenCoordinator(wifi: manager, hostBridge: bridge)
 
         var stoppedHosts: [String] = []
         var muteEvents: [(String, Bool)] = []
-        coordinator.onMoonlightStopRequested = { stoppedHosts.append($0) }
-        coordinator.onMoonlightLocalMuteChanged = { muteEvents.append(($0, $1)) }
+        bridge.onMoonlightStopRequested = { stoppedHosts.append($0) }
+        bridge.onMoonlightLocalMuteChanged = { muteEvents.append(($0, $1)) }
 
         let mlContext = MoonlightPlayContext(
             hostId: "moonlight:loft",

@@ -22,7 +22,7 @@ struct PlayAudioStreamActions {
 /// `PlayWindowView` never recomposes at 2 Hz.
 struct PlayAudioStreamPopover: View {
 
-    @Environment(AppModel.self) private var model
+    @Environment(PlaySessionStore.self) private var playSession
     let visual: PlayAudioStreamVisual
     let actions: PlayAudioStreamActions
 
@@ -58,7 +58,7 @@ struct PlayAudioStreamPopover: View {
     }
 
     private var liveStateCard: some View {
-        let rows = playAudioStreamLiveFacts(facts: model.playWindowFacts, telemetry: model.playTelemetryHud, words: words)
+        let rows = playAudioStreamLiveFacts(facts: playSession.window, telemetry: playSession.telemetry, words: words)
         return VStack(alignment: .leading, spacing: DishSpace.s2) {
             Text(visual.liveStateHeader)
                 .dishFont(.caption)

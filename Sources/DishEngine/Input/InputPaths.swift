@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
-//
-// Each pad's input source, driven on the main actor: one input-source
-// machine per pad (a Direct pad the HID reader opened, or a pad
-// GameController reads), its effects run against the pad's hot-path gate,
-// the slot list and the stored picks, and the facts the cards and
-// Diagnostics read, keyed by the slot id the UI shows.
 
 import Combine
 import DishCore
@@ -13,197 +7,57 @@ import DishKernel
 import Foundation
 import os
 
-// MARK: - What the UI reads
-
-/// Where a pad's "Not responding?" check stands.
-package enum InputCheckPhase: Equatable {
-    case idle
-    /// Whole seconds left in the window, counted down on the check's tick.
-    case running(secondsLeft: Int)
-    case concluded(CheckVerdict, offer: CheckOffer)
-}
-
-/// Why a pad's rumble works or does not.
-package enum RumbleCarriage: Equatable {
-    /// GameController reads the pad and drives its motors itself.
-    case ownController
-    /// GameController's controller for the pad carries Dish's rumble.
-    case carried
-    /// The one controller GameController shows for the pad has no motors.
-    case carrierHasNoMotors
-    /// GameController shows no controller of the pad's kind.
-    case noCarrier
-    /// More than one controller or more than one pad of the kind is
-    /// connected, so which carries which is unknown.
-    case ambiguous
-    /// Dish sends nothing back to this model.
-    case notCarried
-    /// Dish sends the pad's own rumble report: the 2026 Steam Controller.
-    case ownReport
-}
-
-/// One visible slot's input path.
-package struct SlotInputPath: Equatable {
-    package var source: InputSource
-    package var reason: InputSourceReason
-    /// A real input change has arrived on the forwarded source.
-    package var proven = false
-    package var check = InputCheckPhase.idle
-    /// The paths the user may move the pad onto now.
-    package var picks: [InputSource] = []
-    /// Reports per second off the wire, for a Direct pad.
-    package var rawReportHz: Int?
-    package var layoutGuessed = false
-    /// Dish reads it through its declared layout, so "Check the buttons" can remap it.
-    package var remappable = false
-    /// "Help support this controller" can capture it.
-    package var capturable = true
-    package var rumble = RumbleCarriage.ownController
-    /// The pad dropped three times within a minute.
-    package var keepsDisconnecting = false
-    package var playerNumber: Int?
-    package var transport: HidTransport?
-    package var hardwareId: HidHardwareId?
-    /// What the pad's hardware showed at attach against its record's
-    /// `expect`, one line per expectation it broke.
-    package var expectMismatches: [String] = []
-    /// The last write Dish sent the pad itself, and IOKit's answer.
-    package var lastWrite: DirectWriteVerdict?
-    /// What IOKit said of the hardware of the interface Dish reads.
-    package var hardware: HidHardwareDetail?
-    /// The IORegistry entry of the USB device that interface belongs to.
-    package var usbDeviceId: UInt64?
-    /// Hardware-stable twin identity across Standard <-> Direct slot swaps.
-    package var logicalIdentity: LogicalPadIdentity?
-
-    package init(source: InputSource, reason: InputSourceReason) {
-        self.source = source
-        self.reason = reason
-    }
-}
-
-/// One line for the flight recorder: the pad, and what was decided.
-package struct InputPathRecord: Equatable {
-    package let subject: String
-    package let note: PadPathNote
-
-    package init(subject: String, note: PadPathNote) {
-        self.subject = subject
-        self.note = note
-    }
-}
-
-// MARK: - Seams
-
-/// What the paths do to the slot list and the return paths.
-@MainActor
-protocol InputPathHost: AnyObject {
-    /// A Direct pad's slot, shown or updated.
-    func showDirectSlot(_ slot: GameControllerInput.Slot, lane: HidPadLane)
-    func hideDirectSlot(_ slotId: String)
-    /// A Nintendo-category controller's own input slot, shown only while
-    /// its model is read through GameController.
-    func showCarrierSlot(_ gameControllerId: String, _ shown: Bool)
-    /// The controller a Direct pad's rumble and player lights ride, or none.
-    func carryOutput(directSlotId: String, via gameControllerId: String?)
-    func directBatteryChanged(_ slotId: String, _ battery: PadBattery)
-    /// Batches slot-list mutations during an output refresh so twin swaps never emit an empty frame.
-    func performSlotBatch(_ work: () -> Void)
-}
-
-extension InputPathHost {
-    func performSlotBatch(_ work: () -> Void) {
-        work()
-    }
-}
-
-/// A repeating main-actor timer.
-@MainActor
-protocol InputPathTimer: AnyObject {
-    func cancel()
-}
-
-/// The main actor's clocks, a seam so a test moves time by hand.
-@MainActor
-protocol InputPathScheduler: AnyObject {
-    func after(ms: Int, _ work: @escaping @MainActor () -> Void)
-    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> InputPathTimer
-}
-
-// MARK: - The pads
-
-/// A pad with a machine: a Direct lane, or a controller GameController reads.
-struct PathPad {
-    /// The lane the reader opened; nil for a GameController pad.
-    let arrival: HidPadArrival?
-    let name: String
-    let gate: PadGate
-    var machine = InputSourceState.initial
-    var outcome: CheckOutcome?
-}
-
-struct CheckOutcome: Equatable {
-    let verdict: CheckVerdict
-    let offer: CheckOffer
-}
-
-/// A controller GameController shows for a Direct-by-model pad: no input
-/// slot of its own unless its model is picked Standard or Dish's reader
-/// never opened the pad (`CarrierStanding`), and the carrier of the pad's
-/// rumble and lights when the pairing is unambiguous.
-struct PathCarrier {
-    let productId: UInt16
-    let name: String
-    let gate: PadGate
-    let hasRumble: Bool
-    var standing = CarrierStanding.waiting
+/// Consolidated mutable state owned by `InputPaths` so the state machine keeps
+/// `<= 18` stored properties and `<= 4` cross-extension mutable vars.
+struct InputPathTrackingState {
+    var pads: [String: PathPad] = [:]
+    var arbitrator = NintendoCarrierArbitrator()
+    var players = PlayerNumbers()
+    var bursts = DisconnectBursts()
+    var rawRates: [String: InputRateTracker] = [:]
+    var rawHz: [String: Int] = [:]
+    var refusals: [String: ClaimRefusal] = [:]
+    var lastWrites: [String: DirectWriteVerdict] = [:]
+    var checkTimer: InputPathTimer?
 }
 
 @MainActor
 final class InputPaths: StateSource<[String: SlotInputPath]> {
     static let log = Logger(subsystem: "com.tinkernorth.dish", category: "Direct")
     static let checkTickMs = 1000
-    /// The DEVCAPS DIRECT line waits for the first second's count.
     static let devcapsDelayMs = 1050
 
-    /// Every path decision, check verdict and disconnect burst.
     let records = PassthroughSubject<InputPathRecord, Never>()
     weak var host: InputPathHost?
-
     let choices: UsbPathChoiceStore
-    /// Each generic model's remap; a change swaps the lanes' tables.
     let remaps: JoystickRemapStore
     let buttonCheck: ButtonCheck
     let support: SupportCaptureService
     let reader: HidPadReading
     let scheduler: InputPathScheduler
     let clockMs: () -> Int64
-    var pads: [String: PathPad] = [:]
-    var carriers: [String: PathCarrier] = [:]
-    var players = PlayerNumbers()
-    var bursts = DisconnectBursts()
-    var rawRates: [String: InputRateTracker] = [:]
-    var rawHz: [String: Int] = [:]
-    /// The opt-in lanes macOS would not let Dish open, by slot id.
-    var refusals: [String: ClaimRefusal] = [:]
-    /// The opt-in models the Controllers page offers to read directly.
     let offers = StateSource<[DirectOffer]>(initial: [])
-    /// The controller data in force: read as each pad attaches, and handed
-    /// to the reader as the rows it adds to the table.
     private(set) var controllerIndex: ControllerIndex
-    /// Each Direct lane's last write, taken from its mailbox on the ticks.
-    var lastWrites: [String: DirectWriteVerdict] = [:]
-    /// Invoked inside a slot batch whenever a twin swap moves a controller from one visible slot ID to another.
     var onTwinSlotMigrated: ((_ oldSlotId: String, _ newSlotId: String, _ identity: LogicalPadIdentity) -> Void)?
-    var lastVisibleByIdentity: [LogicalPadIdentity: String] = [:]
-    /// Monotonically assigned logical unit indices per Nintendo pad/carrier so unplugging Pad 0 never renumbers Pad 1.
-    var nintendoPadUnits: [String: Int] = [:]
-    var nintendoCarrierUnits: [String: Int] = [:]
-    var nextNintendoUnit: [UInt16: Int] = [:]
-    var checkTimer: InputPathTimer?
-    /// What the other threads' posts reach the paths through.
+    var tracking = InputPathTrackingState()
     let relay = PathsRelay()
     private var remapWatch: AnyCancellable?
+
+    var pads: [String: PathPad] {
+        tracking.pads
+    }
+
+    var refusals: [String: ClaimRefusal] {
+        tracking.refusals
+    }
+
+    var lastWrites: [String: DirectWriteVerdict] {
+        tracking.lastWrites
+    }
+
+    var lastVisibleByIdentity: [LogicalPadIdentity: String] {
+        tracking.arbitrator.lastVisibleByIdentity
+    }
 
     init(
         choices: UsbPathChoiceStore,
@@ -228,7 +82,6 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
         remapWatch = remaps.statePublisher.dropFirst().sink { [weak self] stored in self?.remapsChanged(stored) }
     }
 
-    /// The reader starts once the processor it publishes into exists.
     func start(processor: GamepadInputProcessor) {
         var wiring = HidPadWiring(processor: processor, notify: makeNotify(), battery: makeBatteryPost(), captured: makeCapturePost())
         wiring.linkChanged = makeLinkPost()
@@ -237,18 +90,27 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
         reader.start(wiring: wiring, events: events)
     }
 
-    /// New controller data: the reader classifies the next arrivals against
-    /// it, and a pad already attached keeps its record until it attaches
-    /// again (section 6.5).
     func useControllerIndex(_ index: ControllerIndex) {
         guard index != controllerIndex else { return }
         controllerIndex = index
         reader.useServedModels(ServedDirectModels(index: index))
     }
 
-    /// A gate for a pad's hot path that posts its events here.
     func makeGate(key: String) -> PadGate {
         PadGate(key: key, notify: makeNotify())
+    }
+
+    func readsOnClaim(_ key: String) -> Bool {
+        tracking.pads[key]?.arrival?.candidate.model?.rule == .optIn
+    }
+
+    func showsDirectSlot(_ key: String) -> Bool {
+        guard let pad = tracking.pads[key], let lane = pad.arrival?.lane else { return false }
+        return pad.machine.phase == .forwarding(.direct) && lane.linked && tracking.refusals[key] == nil
+    }
+
+    func setTrackpadPick(_ pick: TouchpadPick, slotId: String) {
+        tracking.pads[slotId]?.arrival?.lane.useTrackpadPick(pick)
     }
 
     // MARK: - Hops to the main actor
@@ -289,16 +151,20 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
         }
     }
 
-    // MARK: - The machine
+    private func makeCapturePost() -> @Sendable (String, RawCapture) -> Void {
+        { [relay] slotId, capture in
+            DispatchQueue.main.async { MainActor.assumeIsolated { relay.paths?.buttonCheck.captured(slotId: slotId, capture) } }
+        }
+    }
 
-    /// One event through the pad's machine, its effects run, the hot path's
-    /// bits brought in line and the facts republished.
+    // MARK: - Machine & Projection
+
     func reduce(_ key: String, _ event: InputSourceEvent) {
-        guard var pad = pads[key] else { return }
+        guard var pad = tracking.pads[key] else { return }
         let before = pad.machine
         let reduction = reduceInputSource(before, event)
         pad.machine = reduction.next
-        pads[key] = pad
+        tracking.pads[key] = pad
         for effect in reduction.effects {
             run(effect, key: key)
         }
@@ -306,135 +172,141 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
         publishFacts()
     }
 
+    func refreshOutputs() {
+        let before = tracking.arbitrator.lastVisibleByIdentity
+        let work = {
+            for key in self.tracking.pads.keys.sorted() {
+                self.showOrHide(key)
+            }
+            self.standCarriers(windowClosed: false)
+            for id in self.tracking.arbitrator.carriers.keys.sorted() {
+                guard let carrier = self.tracking.arbitrator.carriers[id] else { continue }
+                let forwards = self.tracking.arbitrator.carrierForwards(id, carrier, in: self.tracking.pads)
+                carrier.gate.route(forwards ? .standard : nil)
+                self.host?.showCarrierSlot(id, forwards)
+            }
+
+            let after = self.tracking.arbitrator.visibleSlotIdsByIdentity(
+                pads: self.tracking.pads,
+                showsDirectSlot: { self.showsDirectSlot($0) },
+                showsInputSlot: { self.showsInputSlot($0) }
+            )
+            for (identity, newId) in after {
+                guard let oldId = before[identity], oldId != newId else { continue }
+                self.onTwinSlotMigrated?(oldId, newId, identity)
+            }
+            self.tracking.arbitrator.lastVisibleByIdentity = after
+        }
+        if let host {
+            host.performSlotBatch(work)
+        } else {
+            work()
+        }
+    }
+
+    func publishFacts() {
+        let facts = InputPathFactsProjector.projectFacts(
+            tracking: tracking,
+            controllerIndex: controllerIndex,
+            nowMs: clockMs(),
+            showsDirectSlot: { self.showsDirectSlot($0) },
+            showsInputSlot: { self.showsInputSlot($0) },
+            machineKey: { self.machineKey(forSlot: $0) }
+        )
+        setState(facts)
+        let projectedOffers = InputPathFactsProjector.directOffers(
+            tracking: tracking,
+            readsOnClaim: { self.readsOnClaim($0) },
+            showsDirectSlot: { self.showsDirectSlot($0) }
+        )
+        offers.setState(projectedOffers)
+    }
+
+    func standCarriers(only: String? = nil, windowClosed: Bool) {
+        let fallen = tracking.arbitrator.standCarriers(only: only, windowClosed: windowClosed, pads: tracking.pads)
+        for (id, carrier) in fallen {
+            let model = directModel(vendorId: DirectVendor.nintendo, productId: carrier.productId)
+            let stored = choices.choice(vendorId: DirectVendor.nintendo, productId: carrier.productId)
+            var facts = PadPathFacts(model: model, decodable: false, gameController: .shows, stored: stored)
+            facts.fellBackToStandard = true
+            tracking.pads[id] = PathPad(arrival: nil, name: carrier.name, gate: carrier.gate)
+            Self.log.info("FALLBACK id=\(id, privacy: .public): no Direct lane of its model in time")
+            reduce(id, .connected(facts))
+        }
+    }
+
+    private func showOrHide(_ key: String) {
+        guard let pad = tracking.pads[key], let lane = pad.arrival?.lane else { return }
+        guard showsDirectSlot(key) else {
+            host?.carryOutput(directSlotId: key, via: nil)
+            host?.hideDirectSlot(key)
+            return
+        }
+
+        let output = tracking.arbitrator.carriage(of: key, in: tracking.pads)
+        host?.carryOutput(directSlotId: key, via: output.carrierId)
+        host?.showDirectSlot(InputPathFactsProjector.directSlot(key, lane.candidate, output), lane: lane)
+    }
+
     private func run(_ effect: InputSourceEffect, key: String) {
         switch effect {
         case let .forward(source): forwarded(key, source)
         case .stopForwarding: stopped(key)
-        case let .remember(source): remember(key, source)
-        case let .verdict(verdict, offer): concluded(key, CheckOutcome(verdict: verdict, offer: offer))
+        case let .remember(source):
+            if let candidate = tracking.pads[key]?.arrival?.candidate {
+                choices.setChoice(source, vendorId: candidate.vendorId, productId: candidate.productId)
+            }
+        case let .verdict(verdict, offer):
+            if let pad = tracking.pads[key] {
+                tracking.pads[key]?.outcome = CheckOutcome(verdict: verdict, offer: offer)
+                Self.log.info("CHECK id=\(key, privacy: .public) verdict=\(String(describing: verdict), privacy: .public)")
+                records.send(InputPathRecord(subject: pad.name, note: .verdict(verdict)))
+            }
         }
     }
 
     private func forwarded(_ key: String, _ source: InputSource) {
-        guard let pad = pads[key] else { return }
+        guard let pad = tracking.pads[key] else { return }
         let reason = pad.machine.reason ?? .macOSReads
         pad.gate.route(source)
         let line = "PATH id=\(key) source=\(source.rawValue) reason=\(reason)"
         Self.log.info("\(line, privacy: .public)")
         records.send(InputPathRecord(subject: pad.name, note: .chosen(source, reason)))
         guard pad.arrival != nil else { return }
-        if source == .direct {
-            claimIfOptIn(key)
+        if source == .direct, readsOnClaim(key) {
+            tracking.refusals.removeValue(forKey: key)
+            reader.claim(slotId: key)
         }
         refreshOutputs()
     }
 
-    /// An opt-in pad is opened and configured only now, on the user's pick.
-    private func claimIfOptIn(_ key: String) {
-        guard readsOnClaim(key) else { return }
-        refusals.removeValue(forKey: key)
-        reader.claim(slotId: key)
-    }
-
-    /// An opt-in pad no longer forwarded is given back as it came, and its
-    /// slot goes: no Standard path takes its place.
     private func stopped(_ key: String) {
-        pads[key]?.gate.route(nil)
+        tracking.pads[key]?.gate.route(nil)
         guard readsOnClaim(key) else { return }
-        refusals.removeValue(forKey: key)
+        tracking.refusals.removeValue(forKey: key)
         reader.unclaim(slotId: key)
         refreshOutputs()
     }
 
-    /// The lane waits for a claim before Dish opens or writes to it.
-    func readsOnClaim(_ key: String) -> Bool {
-        pads[key]?.arrival?.candidate.model?.rule == .optIn
-    }
-
-    private func remember(_ key: String, _ source: InputSource) {
-        guard let candidate = pads[key]?.arrival?.candidate else { return }
-        choices.setChoice(source, vendorId: candidate.vendorId, productId: candidate.productId)
-    }
-
-    private func concluded(_ key: String, _ outcome: CheckOutcome) {
-        guard let pad = pads[key] else { return }
-        pads[key]?.outcome = outcome
-        Self.log.info("CHECK id=\(key, privacy: .public) verdict=\(String(describing: outcome.verdict), privacy: .public)")
-        records.send(InputPathRecord(subject: pad.name, note: .verdict(outcome.verdict)))
-    }
-
-    /// The bits go up when the pad starts forwarding, when a check starts or
-    /// ends with the pad still unproven, and come down once the machine
-    /// needs no event. An event alone never raises them again, so a check
-    /// hears each source at most once.
     private func syncAttention(_ key: String, before: InputSourceState) {
-        guard let after = pads[key]?.machine else { return }
-        let gates = attentionGates(key)
-        let wants = wantsInputEvents(after)
-        guard wants else {
+        guard let pad = tracking.pads[key] else { return }
+        let carrier = tracking.arbitrator.soleCarrier(of: key, in: tracking.pads)?.gate
+        let gates = [pad.gate] + [carrier].compactMap(\.self)
+        guard wantsInputEvents(pad.machine) else {
             gates.forEach { $0.cancelEvents() }
             return
         }
-        let movedSource = before.phase != after.phase
-        let checkBegan = before.check == nil && after.check != nil
-        let checkEnded = before.check != nil && after.check == nil
-        let raise = movedSource || checkBegan || checkEnded
-        guard raise else { return }
-        gates.forEach { $0.requestEvents() }
-    }
 
-    /// A Direct lane hears GameController's side through its carriers.
-    func attentionGates(_ key: String) -> [PadGate] {
-        guard let pad = pads[key] else { return [] }
-        let carrier = soleCarrier(of: key)?.gate
-        return [pad.gate] + [carrier].compactMap(\.self)
+        let raise = before.phase != pad.machine.phase
+            || (before.check == nil && pad.machine.check != nil)
+            || (before.check != nil && pad.machine.check == nil)
+        if raise {
+            gates.forEach { $0.requestEvents() }
+        }
     }
 }
 
-/// The paths, weakly, for a closure another thread runs: the reference is
-/// read only once the closure has hopped to the main actor.
+/// Weak relay for off-main posts; read only after hopping onto `@MainActor`.
 final class PathsRelay: @unchecked Sendable {
     weak var paths: InputPaths?
-}
-
-/// A forwarding pad needs events until a real change proves it, and while a
-/// check runs.
-func wantsInputEvents(_ state: InputSourceState) -> Bool {
-    guard case .forwarding = state.phase else { return false }
-    return !state.proven || state.check != nil
-}
-
-// MARK: - The live clocks
-
-@MainActor
-final class LiveInputPathScheduler: InputPathScheduler {
-    nonisolated init() {}
-
-    func after(ms: Int, _ work: @escaping @MainActor () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) { MainActor.assumeIsolated(work) }
-    }
-
-    func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> InputPathTimer {
-        LiveInputPathTimer(ms: ms, work: work)
-    }
-}
-
-@MainActor
-final class LiveInputPathTimer: InputPathTimer {
-    private let source: DispatchSourceTimer
-
-    init(ms: Int, work: @escaping @MainActor () -> Void) {
-        source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(
-            deadline: .now() + .milliseconds(ms),
-            repeating: .milliseconds(ms),
-            leeway: .milliseconds(max(5, ms / 10))
-        )
-        source.setEventHandler { MainActor.assumeIsolated(work) }
-        source.resume()
-    }
-
-    func cancel() {
-        source.cancel()
-    }
 }

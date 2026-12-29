@@ -16,7 +16,7 @@ final class AppModelShellTests: XCTestCase {
     private var defaultsName: String!
     private var directory: URL!
     private var crashLog: CrashLog!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -25,7 +25,7 @@ final class AppModelShellTests: XCTestCase {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         crashLog = CrashLog(url: directory.appendingPathComponent("crash.log"))
-        model = AppModel(
+        model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
             appVersion: "1.2.3",

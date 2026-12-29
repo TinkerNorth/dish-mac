@@ -73,7 +73,7 @@ final class CrashReportingControllerTests: XCTestCase {
 
     func testTheModelHandsItsControllerTheAppsUploader() {
         let uploader = FakeUploader()
-        let model = AppModel(
+        let model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
             audioDependencies: AudioDependencies(

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Combine
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -17,7 +16,7 @@ final class AppModelMoonlightTests: XCTestCase {
     private var gateway: ScriptedMoonlightGateway!
     private var edges: FakeMoonlightEdges!
     private var moonlight: MoonlightConnectionManager!
-    private var model: AppModel!
+    private var model: AppContainer!
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
     private let dualSense = GameControllerInput.Slot(
         id: "ds",
@@ -44,7 +43,11 @@ final class AppModelMoonlightTests: XCTestCase {
         record.uniqueId = "abc"
         moonlight.store.put(record)
         moonlight.publishRemembered()
-        model = AppModel(store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()), defaults: defaults, moonlight: moonlight)
+        model = AppContainer(
+            store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
+            defaults: defaults,
+            moonlight: moonlight
+        )
     }
 
     override func tearDown() async throws {
@@ -60,7 +63,7 @@ final class AppModelMoonlightTests: XCTestCase {
         XCTAssertEqual(moonlight.desired[host.id]?.first?.announced.type, MoonlightControllerType.playStation, "Auto with motion")
         await moonlight.awaitQuiet()
         XCTAssertEqual(moonlight.get(host.id)?.pads.map(\.slotId), ["ds"], "the pad is claimed whatever the host answered")
-        XCTAssertEqual(model.connections.first?.boundSlotIds, ["ds"])
+        XCTAssertEqual(model.connections.connections.first?.boundSlotIds, ["ds"])
         XCTAssertEqual(
             model.slots.first?.emulation?.type,
             Int(MoonlightControllerType.auto),
@@ -99,7 +102,7 @@ final class AppModelMoonlightTests: XCTestCase {
         model.forget(host.id)
         await moonlight.awaitQuiet()
         XCTAssertNil(moonlight.store.host(id: host.id))
-        XCTAssertEqual(model.connections, [])
+        XCTAssertEqual(model.connections.connections, [])
     }
 
     func testForgettingAHostUnbindsItsSlotsFirst() async {

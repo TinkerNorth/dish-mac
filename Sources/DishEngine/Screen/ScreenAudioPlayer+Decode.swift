@@ -7,6 +7,34 @@
 import DishCore
 import Foundation
 
+/// Inline value container for `ScreenAudioPlayer`'s lock-free atomic flags,
+/// channel words, and decode counters (zero extra locks or heap objects).
+struct ScreenAudioAtomics: Sendable {
+    let active = AtomicBool(false)
+    let desiredActive = AtomicBool(false)
+    let localMutedFlag = AtomicBool(false)
+    let activePcm16Flag = AtomicBool(false)
+    let desiredInputChannelsWord: AtomicWord
+    let activeInputChannelsWord: AtomicWord
+    let activeOutputChannelsWord: AtomicWord
+    let resetGen = AtomicInt(0)
+    let decodedCount = AtomicInt(0)
+    let redundantCount = AtomicInt(0)
+    let concealedCount = AtomicInt(0)
+
+    init(initialChannels: Int, outputChannels: Int) {
+        desiredInputChannelsWord = AtomicWord.allocate(Int64(initialChannels))
+        activeInputChannelsWord = AtomicWord.allocate(Int64(initialChannels))
+        activeOutputChannelsWord = AtomicWord.allocate(Int64(outputChannels))
+    }
+
+    func deallocate() {
+        desiredInputChannelsWord.deallocate()
+        activeInputChannelsWord.deallocate()
+        activeOutputChannelsWord.deallocate()
+    }
+}
+
 extension ScreenAudioPlayer {
 
     func drainOnDecodeQueue() {

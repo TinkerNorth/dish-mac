@@ -139,6 +139,13 @@ struct CustomConnectionOverlay: View {
     }
 }
 
+private struct PendingCustomSubmission: Equatable {
+    let nonce: Int
+    let choice: CustomConnectionProtocolChoice
+    let address: String
+    let udpPort: String
+}
+
 private struct CustomConnectionFormSession: View {
     let initialChoice: CustomConnectionProtocolChoice
     let makeVisual: CustomConnectionFormCard.MakeVisual
@@ -152,7 +159,8 @@ private struct CustomConnectionFormSession: View {
     @State private var advancedExpanded: Bool
     @State private var isSubmitting = false
     @State private var errorMessage: String?
-    @State private var submitTask: Task<Void, Never>?
+    @State private var submissionNonce = 0
+    @State private var pendingSubmission: PendingCustomSubmission?
 
     init(
         initialChoice: CustomConnectionProtocolChoice,
@@ -191,39 +199,43 @@ private struct CustomConnectionFormSession: View {
             onCancel: handleCancel,
             onSubmit: handleSubmit
         )
-        .onDisappear {
-            submitTask?.cancel()
-            submitTask = nil
+        .task(id: pendingSubmission) {
+            await runPendingSubmission()
         }
     }
 
     private func handleCancel() {
-        submitTask?.cancel()
-        submitTask = nil
+        pendingSubmission = nil
         isSubmitting = false
         onCancel()
     }
 
     private func handleSubmit() {
-        submitTask?.cancel()
         isSubmitting = true
         errorMessage = nil
-        let pickedChoice = choice
-        let typedAddress = address
-        let typedUdp = udpPort
-        submitTask = Task { @MainActor in
-            let result = await submit(pickedChoice, typedAddress, typedUdp)
-            guard !Task.isCancelled else { return }
-            isSubmitting = false
-            submitTask = nil
-            switch result {
-            case .succeeded:
-                onSuccess?()
-            case .cancelled:
-                break
-            case let .failed(err):
-                errorMessage = err
-            }
+        submissionNonce += 1
+        pendingSubmission = PendingCustomSubmission(
+            nonce: submissionNonce,
+            choice: choice,
+            address: address,
+            udpPort: udpPort
+        )
+    }
+
+    @MainActor
+    private func runPendingSubmission() async {
+        guard let request = pendingSubmission else { return }
+        let result = await submit(request.choice, request.address, request.udpPort)
+        guard !Task.isCancelled, pendingSubmission?.nonce == request.nonce else { return }
+        isSubmitting = false
+        pendingSubmission = nil
+        switch result {
+        case .succeeded:
+            onSuccess?()
+        case .cancelled:
+            break
+        case let .failed(err):
+            errorMessage = err
         }
     }
 }

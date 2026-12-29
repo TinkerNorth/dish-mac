@@ -10,7 +10,7 @@ import SwiftUI
 /// the third saves the file where they pick.
 struct DiagnosticsMailSection: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
     @Environment(NavigationStore.self) var navigation
     @Environment(\.diagnosticsMailer) private var mailer
     @State private var failed = false
@@ -51,7 +51,7 @@ struct DiagnosticsMailSection: View {
     }
 
     private func save() {
-        guard let file = model.writeDiagnosticsBundle() else { return failed = true }
+        guard let file = diagnosticsStore.writeDiagnosticsBundle() else { return failed = true }
         failed = false
         // Where the person saved it is theirs to know; this file goes nowhere else.
         _ = mailer.save(file)

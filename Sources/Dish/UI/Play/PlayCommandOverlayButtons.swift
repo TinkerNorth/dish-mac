@@ -249,13 +249,7 @@ extension PlayCommandOverlayView {
     }
 
     var soundButton: some View {
-        Button {
-            if state.soundAction.intent == .audioStream {
-                togglePopover(.audioStream)
-            } else {
-                actions.onSound()
-            }
-        } label: {
+        Button(action: handleSoundButtonTap) {
             HStack(spacing: DishSpace.s2) {
                 Image(systemName: state.soundAction.symbolName)
                     .dishFont(.detail)
@@ -270,6 +264,14 @@ extension PlayCommandOverlayView {
         .popover(isPresented: popoverBinding(.audioStream), arrowEdge: .top) {
             PlayAudioStreamPopover(visual: state.audioStream, actions: actions.audioStreamActions)
                 .preferredColorScheme(.dark)
+        }
+    }
+
+    private func handleSoundButtonTap() {
+        if state.soundAction.intent == .audioStream {
+            togglePopover(.audioStream)
+        } else {
+            actions.onSound()
         }
     }
 

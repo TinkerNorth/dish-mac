@@ -349,3 +349,30 @@ package struct MoonlightPlayContext: Equatable, Sendable {
         self.quickSettings = quickSettings
     }
 }
+
+/// Atomic per-PC Protocol 8 stream record replacing 5 parallel dictionaries
+/// so every teardown clears stream ID, details, audio route, and channel counts together.
+package struct ActiveV8StreamState: Equatable, Sendable {
+    package var streamId: UInt32
+    package var displayId: String?
+    package var details: MultiStreamEntryDto?
+    package var audioRoute: MultiStreamAudioRoute
+    package var audioChannels: Int?
+    package var capturedChannels: Int?
+
+    package init(
+        streamId: UInt32,
+        displayId: String? = nil,
+        details: MultiStreamEntryDto? = nil,
+        audioRoute: MultiStreamAudioRoute = .withStream,
+        audioChannels: Int? = nil,
+        capturedChannels: Int? = nil
+    ) {
+        self.streamId = streamId
+        self.displayId = displayId
+        self.details = details
+        self.audioRoute = audioRoute
+        self.audioChannels = audioChannels
+        self.capturedChannels = capturedChannels
+    }
+}

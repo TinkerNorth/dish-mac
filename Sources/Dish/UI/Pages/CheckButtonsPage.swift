@@ -10,11 +10,12 @@ import SwiftUI
 /// the whole table under the prompt. The engine listens while the page shows.
 struct CheckButtonsPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
+    @Environment(SettingsStore.self) var settingsStore
     let slotId: String
 
     private var state: CheckButtonsPageState {
-        checkButtonsPageState(slotId: slotId, buttonCheck: model.buttonCheckFacts)
+        checkButtonsPageState(slotId: slotId, buttonCheck: diagnosticsStore.buttonCheckFacts)
     }
 
     var body: some View {
@@ -27,8 +28,8 @@ struct CheckButtonsPage: View {
         .sensoryFeedback(.success, trigger: state.captureStep) { previous, current in
             isButtonCaptureAdvance(from: previous, to: current)
         }
-        .onAppear { model.pageAppeared(.checkButtons(slotId: slotId)) }
-        .onDisappear { model.pageDisappeared(.checkButtons(slotId: slotId)) }
+        .onAppear { settingsStore.pageAppeared(.checkButtons(slotId: slotId)) }
+        .onDisappear { settingsStore.pageDisappeared(.checkButtons(slotId: slotId)) }
     }
 
     @ViewBuilder
@@ -63,16 +64,16 @@ struct CheckButtonsPage: View {
                 .fixedSize(horizontal: false, vertical: true)
             FlowLayout(spacing: DishSpace.s4) {
                 if let skip = walk.skip {
-                    Button(skip, action: model.skipButtonCheckStep)
+                    Button(skip, action: diagnosticsStore.skipButtonCheckStep)
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
                 if let again = walk.checkAgain {
-                    Button(again, action: model.restartButtonCheck)
+                    Button(again, action: diagnosticsStore.restartButtonCheck)
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 }
-                Button(walk.reset, action: model.resetButtonCheck)
+                Button(walk.reset, action: diagnosticsStore.resetButtonCheck)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }

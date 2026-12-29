@@ -144,7 +144,7 @@ final class Round3CoreReducersTests: XCTestCase {
 
         let created = reduceScreenSession(pc, .http201StreamCreated(offer: offer, displayId: "disp-1", audioRoute: .withStream))
         pc = created.state
-        XCTAssertEqual(created.effects, [.openMediaLane(offer), .openPlayWindow])
+        XCTAssertEqual(created.effects, [.openMediaLane(offer), .openPlaySurface, .autoBindControllers])
         XCTAssertTrue(pc.isSelfStreaming)
         XCTAssertEqual(pc.playCta, .returnToStream)
 
@@ -186,19 +186,19 @@ final class Round3CoreReducersTests: XCTestCase {
 
         // Leave sends DELETE ?stopApp=false; sound-alone Leave sends PATCH display:none audio:device_only.
         let keepSound = reduceScreenSession(pc, .leaveRequested(keepSoundAlone: true))
-        XCTAssertEqual(keepSound.effects, [.patchV8StreamToSoundAlone(streamId: 77), .closePlayWindow])
+        XCTAssertEqual(keepSound.effects, [.patchV8StreamToSoundAlone(streamId: 77), .closePlaySurface])
         let leaveAll = reduceScreenSession(pc, .leaveRequested(keepSoundAlone: false))
-        XCTAssertEqual(leaveAll.effects, [.deleteV8Stream(streamId: 77, stopApp: false), .teardownMediaLane, .closePlayWindow])
+        XCTAssertEqual(leaveAll.effects, [.teardownMediaLane, .closePlaySurface, .deleteV8Stream(streamId: 77, stopApp: false)])
 
         let adminEnded = reduceScreenSession(pc, .mediaStreamEnded(streamId: 77, reason: .adminStopped))
-        XCTAssertEqual(adminEnded.effects, [.teardownMediaLane, .closePlayWindow, .surfaceAdminStopped])
+        XCTAssertEqual(adminEnded.effects, [.teardownMediaLane, .closePlaySurface, .surfaceAdminStopped])
 
         let revoked = reduceScreenSession(
             pc,
             .httpError(ScreenHttpErrorPayload(operation: .fetchState, status: 403, code: ProtocolConstants.screenNotGrantedCode))
         )
         XCTAssertFalse(revoked.state.screenGranted)
-        XCTAssertEqual(revoked.effects, [.revokeScreenGrant, .teardownMediaLane, .closePlayWindow])
+        XCTAssertEqual(revoked.effects, [.revokeScreenGrant, .teardownMediaLane, .closePlaySurface])
     }
 
     // MARK: - StreamSettingsDomain & Protocol 8 DTOs

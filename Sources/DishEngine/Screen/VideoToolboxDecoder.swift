@@ -157,6 +157,20 @@ let dishVtStaticOutputCallback: VTDecompressionOutputCallback = { refCon, source
     }
 }
 
+/// Inline value container for `VideoToolboxDecoder`'s `decodeQueue`-owned
+/// decompression session, parameter sets, and Annex-B scratch state.
+struct VideoDecoderSessionState {
+    var formatDescription: CMVideoFormatDescription?
+    var session: VTDecompressionSession?
+    var sessionHdr10: Bool
+    var sessionChroma444: Bool
+    var cachedVps: [[UInt8]] = []
+    var cachedSps: [[UInt8]] = []
+    var cachedPps: [[UInt8]] = []
+    var activeSessionGeneration: Int64 = 0
+    var parsedAnnexB = ParsedAnnexBFrame()
+}
+
 /// Low-latency VideoToolbox H.264 / HEVC / AV1 (8-bit SDR, 10-bit P010 HDR10,
 /// and YUV 4:4:4) decoder delivering `IOSurface`-backed `CVPixelBuffer`s
 /// directly to `ScreenFrameMailbox` via a zero-alloc static C VT callback.
@@ -177,16 +191,8 @@ final class VideoToolboxDecoder: @unchecked Sendable {
     let invalidatedFlag = AtomicBool(false)
     let hardwareWord = AtomicBool(false)
 
-    // Owned EXCLUSIVELY by `decodeQueue` (`ThreadRole.videoDecode`).
-    var formatDescription: CMVideoFormatDescription?
-    var session: VTDecompressionSession?
-    var sessionHdr10: Bool
-    var sessionChroma444: Bool
-    var cachedVps: [[UInt8]] = []
-    var cachedSps: [[UInt8]] = []
-    var cachedPps: [[UInt8]] = []
-    var activeSessionGeneration: Int64 = 0
-    var parsedAnnexB = ParsedAnnexBFrame()
+    /// Owned EXCLUSIVELY by `decodeQueue` (`ThreadRole.videoDecode`).
+    var vtState: VideoDecoderSessionState
 
     /// Pixel format requested from VideoToolbox for the active codec, dynamic range, and chroma.
     static func outputPixelFormat(
@@ -216,8 +222,10 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         onEventReady: @escaping @Sendable () -> Void
     ) {
         self.codec = codec
-        sessionHdr10 = (codec == .hevc || codec == .av1) && initialHdr10
-        sessionChroma444 = initialChroma444
+        vtState = VideoDecoderSessionState(
+            sessionHdr10: (codec == .hevc || codec == .av1) && initialHdr10,
+            sessionChroma444: initialChroma444
+        )
         callbackContext = VideoCallbackContext(
             frameMailbox: frameMailbox,
             completions: completions,
@@ -388,7 +396,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
                 let entry = submissionMeta[slotIndex]
                 let slab = submissionSlabs[slotIndex]
                 syncSessionGeneration()
-                if !invalidatedFlag.get(), entry.meta.generation == activeSessionGeneration {
+                if !invalidatedFlag.get(), entry.meta.generation == vtState.activeSessionGeneration {
                     decodeBuffer(slab.bufferPointer(length: entry.byteCount), metadata: entry.meta)
                 }
                 read &+= 1
@@ -399,9 +407,9 @@ final class VideoToolboxDecoder: @unchecked Sendable {
 
     private func syncSessionGeneration() {
         let currentGen = callbackContext.generationWord.load()
-        if activeSessionGeneration != currentGen {
+        if vtState.activeSessionGeneration != currentGen {
             teardownSession()
-            activeSessionGeneration = currentGen
+            vtState.activeSessionGeneration = currentGen
         }
     }
 }

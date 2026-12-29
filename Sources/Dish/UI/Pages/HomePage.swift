@@ -7,28 +7,31 @@ import SwiftUI
 /// Home reuses both inventories with the applied and waiting routes above them.
 struct HomePage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(PlaySessionStore.self) var playSession
+    @Environment(SettingsStore.self) var settingsStore
 
     private let words = L10n.app
 
     private var state: HomePageState {
         homePageState(
             HomeInputs(
-                slots: model.slots,
-                offlineSlots: model.offlineSlots,
-                connections: model.connections,
-                surface: model.controllerGridFacts,
-                pcFacts: model.connectionsFacts,
-                micPermitted: model.micPermitted,
-                rejected: model.bindingFacts.rejected,
-                screenSnapshots: model.screenSnapshots,
-                rememberedScreenGrants: model.rememberedScreenGrants,
-                sessionVisiblePlayIds: model.sessionVisiblePlayIds,
-                playWindowOpenConnectionId: model.playWindowOpenConnectionId,
-                heldScreenViewerTagHex: model.heldScreenViewerTagHex,
-                wakingConnectionIds: model.wakingConnectionIds,
-                wakeFailedConnectionIds: model.wakeFailedConnectionIds,
-                selectedPlayDestinations: model.selectedPlayDestinations
+                slots: controllers.slots,
+                offlineSlots: controllers.offlineSlots,
+                connections: connections.connections,
+                surface: controllers.gridFacts,
+                pcFacts: connections.facts,
+                micPermitted: controllers.micPermitted,
+                rejected: controllers.bindingFacts.rejected,
+                screenSnapshots: playSession.snapshots,
+                rememberedScreenGrants: playSession.rememberedGrants,
+                sessionVisiblePlayIds: playSession.sessionVisiblePlayIds,
+                playWindowOpenConnectionId: playSession.openConnectionId,
+                heldScreenViewerTagHex: playSession.heldViewerTagHex,
+                wakingConnectionIds: connections.wake.wakingIds,
+                wakeFailedConnectionIds: connections.wake.failedIds,
+                selectedPlayDestinations: playSession.overlay.selectedDestinations
             ),
             words: words
         )
@@ -36,10 +39,10 @@ struct HomePage: View {
 
     var body: some View {
         HomePageContent(state: state)
-            .onAppear { model.pageAppeared(.home) }
+            .onAppear { settingsStore.pageAppeared(.home) }
             .onDisappear {
-                model.cancelPendingPlayTilePress()
-                model.pageDisappeared(.home)
+                playSession.performPlay(.cancelPendingTilePress)
+                settingsStore.pageDisappeared(.home)
             }
     }
 }
@@ -50,7 +53,9 @@ private struct HomePageContent: View {
 
     let state: HomePageState
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(PlaySessionStore.self) var playSession
     @Environment(NavigationStore.self) var navigation
     @Environment(DishNotificationCenter.self) var notifications
 
@@ -121,7 +126,11 @@ private struct HomePageContent: View {
                 }
             }
         }
-        .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
+        .forgetConfirmation(
+            state.forget,
+            confirm: { connections.perform(.confirmForget) },
+            cancel: { connections.perform(.cancelForget) }
+        )
         .confirmationDialog(
             unbindDialogTitle(pendingUnbind),
             isPresented: unbindPresented,
@@ -170,9 +179,15 @@ private struct HomePageContent: View {
                                 HomePlayCardAccessoryView(
                                     accessory: accessory,
                                     buttonsFocusable: isCurrent,
-                                    onTargetsPollingChanged: { model.setScreenTargetsPolling($0, for: card.id) },
-                                    onSelectDestination: { model.selectPlayDestination($0, for: card.id) },
-                                    onRefreshDestinations: { model.setScreenTargetsPolling(true, for: card.id) },
+                                    onTargetsPollingChanged: {
+                                        playSession.performPlay(.setTargetsPolling(connectionId: $0 ? card.id : nil))
+                                    },
+                                    onSelectDestination: {
+                                        playSession.performPlay(.selectDestination(targetId: $0, connectionId: card.id))
+                                    },
+                                    onRefreshDestinations: {
+                                        playSession.performPlay(.setTargetsPolling(connectionId: card.id))
+                                    },
                                     castActions: castCompanionActions(for: card, accessory: accessory)
                                 )
                             }
@@ -209,20 +224,20 @@ private struct HomePageContent: View {
         if tile.isAllApps {
             navigation.send(.push(.appLibrary(connectionId: card.id)))
         } else {
-            model.playApp(connectionId: card.id, appId: tile.id)
+            playSession.performPlay(.playApp(connectionId: card.id, appId: tile.id))
         }
     }
 
     private func togglePlaySoundHere(_ card: HomePlayCardModel) {
         if card.soundHereIsOn {
-            model.setScreenSoundWithScreen(connectionId: card.id)
+            playSession.performPlay(.setSoundWithScreen(connectionId: card.id))
         } else {
-            model.setScreenSoundHere(connectionId: card.id)
+            playSession.performPlay(.setSoundHere(connectionId: card.id))
         }
     }
 
     private func stopPlayCard(_ card: HomePlayCardModel) {
-        model.stopScreen(connectionId: card.id, alsoStopSoundHere: card.stopAlsoStopsSoundAlone)
+        playSession.performPlay(.stop(connectionId: card.id, alsoStopSoundHere: card.stopAlsoStopsSoundAlone))
     }
 
     private func castCompanionActions(
@@ -230,23 +245,23 @@ private struct HomePageContent: View {
         accessory: PlayCardDestinationAccessory
     ) -> CastCompanionActions {
         CastCompanionActions(
-            onPullHere: { model.showScreenHere(connectionId: card.id) },
+            onPullHere: { playSession.performPlay(.showHere(connectionId: card.id)) },
             onSelectAudio: { choice in
                 switch choice {
-                case .thisMac: model.setScreenSoundHere(connectionId: card.id)
-                case .tvSpeakers: model.setScreenSoundWithScreen(connectionId: card.id)
+                case .thisMac: playSession.performPlay(.setSoundHere(connectionId: card.id))
+                case .tvSpeakers: playSession.performPlay(.setSoundWithScreen(connectionId: card.id))
                 }
             },
-            onSelectOverlayMode: { model.setCastOverlay(connectionId: card.id, mode: $0) },
-            onSwitchApp: { model.playApp(connectionId: card.id, appId: $0.id) },
-            onStopTvStream: { model.stopScreen(connectionId: card.id, alsoStopSoundHere: false) },
+            onSelectOverlayMode: { playSession.performPlay(.setCastOverlay(connectionId: card.id, mode: $0)) },
+            onSwitchApp: { playSession.performPlay(.playApp(connectionId: card.id, appId: $0.id)) },
+            onStopTvStream: { playSession.performPlay(.stop(connectionId: card.id, alsoStopSoundHere: false)) },
             onCloseApp: {
                 if let appId = accessory.castCurrentAppId {
-                    model.closeScreenApp(
+                    playSession.performPlay(.closeApp(
                         connectionId: card.id,
                         appId: appId,
                         appName: accessory.castCurrentAppName
-                    )
+                    ))
                 }
             }
         )
@@ -254,12 +269,12 @@ private struct HomePageContent: View {
 
     private func runPlayPcFix(_ card: HomePlayCardModel) {
         switch card.commandSpec.pcFix {
-        case .pair, .pairAgain: model.pairConnection(card.id)
-        case .connect, .reconnect, .reconnectNow, .tryAgain: model.reconnect(card.id)
-        case .wakePc: model.wakePc(connectionId: card.id)
+        case .pair, .pairAgain: connections.perform(.pair(card.id))
+        case .connect, .reconnect, .reconnectNow, .tryAgain: connections.perform(.reconnect(card.id))
+        case .wakePc: connections.perform(.wake(card.id))
         case .cancel:
-            model.cancelConnectionPairing(card.id)
-            model.disconnect(card.id)
+            connections.perform(.cancelConnectionPairing(card.id))
+            connections.perform(.disconnect(card.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case nil: break
         }
@@ -268,16 +283,16 @@ private struct HomePageContent: View {
     private func runPlayCommand(_ command: CardCommandKind, card: HomePlayCardModel) {
         switch command {
         case .open: openPcScreenAndSound(card.id)
-        case .showHere: model.showScreenHere(connectionId: card.id)
-        case .soundHere: model.setScreenSoundHere(connectionId: card.id)
-        case .soundWithScreen: model.setScreenSoundWithScreen(connectionId: card.id)
+        case .showHere: playSession.performPlay(.showHere(connectionId: card.id))
+        case .soundHere: playSession.performPlay(.setSoundHere(connectionId: card.id))
+        case .soundWithScreen: playSession.performPlay(.setSoundWithScreen(connectionId: card.id))
         case .stopScreen: stopPlayCard(card)
-        case .pair, .pairAgain: model.pairConnection(card.id)
-        case .connect, .reconnect, .reconnectNow, .pcTryAgain: model.reconnect(card.id)
-        case .wakePc: model.wakePc(connectionId: card.id)
+        case .pair, .pairAgain: connections.perform(.pair(card.id))
+        case .connect, .reconnect, .reconnectNow, .pcTryAgain: connections.perform(.reconnect(card.id))
+        case .wakePc: connections.perform(.wake(card.id))
         case .cancel:
-            model.cancelConnectionPairing(card.id)
-            model.disconnect(card.id)
+            connections.perform(.cancelConnectionPairing(card.id))
+            connections.perform(.disconnect(card.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         default: break
         }
@@ -304,7 +319,13 @@ private struct HomePageContent: View {
                         }
                     )
                     .cardCommands(groups) {
-                        runBindingCommand($0, card: card, model: model, navigation: navigation) {
+                        runBindingCommand(
+                            $0,
+                            card: card,
+                            controllers: controllers,
+                            connections: connections,
+                            navigation: navigation
+                        ) {
                             requestUnbind(card)
                         }
                     }
@@ -324,7 +345,13 @@ private struct HomePageContent: View {
             canOpen: true,
             copyableText: card.copyableText
         ) { command in
-            runBindingCommand(command, card: card, model: model, navigation: navigation) {
+            runBindingCommand(
+                command,
+                card: card,
+                controllers: controllers,
+                connections: connections,
+                navigation: navigation
+            ) {
                 requestUnbind(card)
             }
         }
@@ -335,11 +362,11 @@ private struct HomePageContent: View {
     }
 
     private func requestUnbind(_ card: HomeBindingCardModel) {
-        pendingUnbind = performBindingUnbind(card, model: model, notifications: notifications, words: words)
+        pendingUnbind = performBindingUnbind(card, controllers: controllers, notifications: notifications, words: words)
     }
 
     private func confirmUnbind(_ slotId: String) {
         pendingUnbind = nil
-        model.unbind(slotId: slotId)
+        controllers.unbind(slotId: slotId)
     }
 }

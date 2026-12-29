@@ -2,17 +2,14 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
-import Foundation
 import GameController
 
-/// The bridge's side of the input paths: the Direct pads' slots beside
-/// GameController's, the carriers' slots hidden and restored, and a Direct
-/// pad's rumble and player lights handed to its carrier under the pad's
-/// own slot id, so the return paths reach it unchanged.
+/// `InputPathHost` conformance, return-path forwarding, battery shims, and
+/// static profile/feedback forwarders on `GameControllerInput`.
 extension GameControllerInput: InputPathHost {
 
-    /// The controller's gate, from the paths: a carrier's publishes nothing
-    /// until its model is picked Standard.
+    // MARK: - InputPathHost & slot batching
+
     func admit(_ controller: GCController, id: String) -> PadGate {
         paths.gameControllerAttached(
             id: id,
@@ -23,11 +20,11 @@ extension GameControllerInput: InputPathHost {
     }
 
     var isInSlotBatch: Bool {
-        batchDepth > 0
+        tracking.batchDepth > 0
     }
 
     var currentSlots: [Slot] {
-        batchDepth > 0 ? stagedSlots : slots
+        tracking.batchDepth > 0 ? tracking.stagedSlots : slots
     }
 
     func slot(id: String) -> Slot? {
@@ -35,32 +32,31 @@ extension GameControllerInput: InputPathHost {
     }
 
     func mutateSlots(_ change: (inout [Slot]) -> Void) {
-        if batchDepth > 0 {
-            change(&stagedSlots)
+        if tracking.batchDepth > 0 {
+            change(&tracking.stagedSlots)
         } else {
             change(&slots)
         }
     }
 
     func performSlotBatch(_ work: () -> Void) {
-        if batchDepth == 0 {
-            stagedSlots = slots
+        if tracking.batchDepth == 0 {
+            tracking.stagedSlots = slots
         }
-        batchDepth += 1
+        tracking.batchDepth += 1
         do {
-            defer { batchDepth -= 1 }
+            defer { tracking.batchDepth -= 1 }
             work()
         }
-        if batchDepth == 0 {
-            let committed = stagedSlots
-            stagedSlots = []
+        if tracking.batchDepth == 0 {
+            let committed = tracking.stagedSlots
+            tracking.stagedSlots = []
             if committed != slots {
                 slots = committed
             }
         }
     }
 
-    /// A slot already listed keeps its name and battery.
     func upsertSlot(_ slot: Slot) {
         mutateSlots { list in
             guard let index = list.firstIndex(where: { $0.id == slot.id }) else {
@@ -72,7 +68,6 @@ extension GameControllerInput: InputPathHost {
         }
     }
 
-    /// A pad that drives its own rumble report takes the slot's rumble.
     func showDirectSlot(_ slot: Slot, lane: HidPadLane) {
         let fresh = !currentSlots.contains { $0.id == slot.id }
         lane.use(feed: processor.feed(for: slot.id))
@@ -80,7 +75,7 @@ extension GameControllerInput: InputPathHost {
         let ownRumble = lane.candidate.model?.drivesItsOwnRumble == true
         padActuators.fileOutput(ownRumble ? lane.output : nil, for: slot.id)
         guard fresh else { return }
-        startDirectBatteryHeartbeat(slot.id, lane: lane)
+        batteryMonitor.startDirectBatteryHeartbeat(slot.id, lane: lane)
     }
 
     func hideDirectSlot(_ slotId: String) {
@@ -88,80 +83,162 @@ extension GameControllerInput: InputPathHost {
         mutateSlots { $0.removeAll { $0.id == slotId } }
         processor.remove(deviceId: slotId)
         padActuators.fileOutput(nil, for: slotId)
-        cancelBatteryTimers(slotId)
+        batteryMonitor.cancelBatteryTimers(slotId)
     }
 
-    /// A carrier shown again is attached again, through the same path a
-    /// fresh controller takes.
     func showCarrierSlot(_ gameControllerId: String, _ shown: Bool) {
         let showing = currentSlots.contains { $0.id == gameControllerId }
-        guard shown != showing, let controller = controllersById[gameControllerId] else { return }
+        guard shown != showing, let controller = tracking.controllersById[gameControllerId] else { return }
         if shown {
             attach(controller)
         } else {
-            hideCarrier(gameControllerId)
+            mutateSlots { $0.removeAll { $0.id == gameControllerId } }
+            processor.remove(deviceId: gameControllerId)
+            batteryMonitor.forgetStatus(gameControllerId)
         }
     }
 
-    private func hideCarrier(_ id: String) {
-        mutateSlots { $0.removeAll { $0.id == id } }
-        processor.remove(deviceId: id)
-        cancelBatteryTimers(id)
-        lastBatteryStatusRaw.removeValue(forKey: id)
-    }
-
-    /// The return paths look a slot's controller up by its id, so the
-    /// carrier is filed under the Direct pad's id as well as its own.
     func carryOutput(directSlotId: String, via gameControllerId: String?) {
-        let carrier = gameControllerId.flatMap { controllersById[$0] }
-        guard controllersById[directSlotId] !== carrier else { return }
+        let carrier = gameControllerId.flatMap { tracking.controllersById[$0] }
+        guard tracking.controllersById[directSlotId] !== carrier else { return }
         fileController(carrier, for: directSlotId)
     }
 
-    /// The pad's own report lands on its card, and the wire hears the lower
-    /// of it and the Mac's at once.
     func directBatteryChanged(_ slotId: String, _ battery: PadBattery) {
-        guard currentSlots.contains(where: { $0.id == slotId }) else { return }
-        showBattery(batteryReading(battery), onSlot: slotId)
-        sendDirectBattery(slotId, own: battery)
+        batteryMonitor.directBatteryChanged(slotId, battery)
     }
 
-    /// MSG_BATTERY is a fixed 30 s heartbeat, first sent a second after the
-    /// pad shows: every Direct pad beats the lower of the battery its lane
-    /// last saw and the Mac's, and a pad that reports none beats the Mac's.
-    private func startDirectBatteryHeartbeat(_ slotId: String, lane: HidPadLane) {
-        cancelBatteryTimers(slotId)
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(
-            deadline: .now() + .seconds(kBatteryFirstReportDelaySec),
-            repeating: .seconds(kBatteryPollIntervalSec),
-            leeway: .seconds(2)
+    // MARK: - Feedback & battery forwarders
+
+    func fileController(_ controller: GCController?, for id: String) {
+        tracking.controllersById[id] = controller
+        padActuators.file(controller, for: id)
+    }
+
+    func applyLightbar(deviceId: String, r: UInt8, g: UInt8, b: UInt8) {
+        feedback.pad(for: deviceId).post(lightbar: LightbarCommand(controllerIndex: 0, r: r, g: g, b: b))
+    }
+
+    func applyRumble(deviceId: String, strongMagnitude: UInt16, weakMagnitude: UInt16, durationMs: UInt16) {
+        let command = RumbleCommand(
+            controllerIndex: 0,
+            strongMagnitude: strongMagnitude,
+            weakMagnitude: weakMagnitude,
+            durationMs: durationMs
         )
-        timer.setEventHandler { [weak self, weak lane] in
-            MainActor.assumeIsolated { self?.beatDirectBattery(slotId, lane: lane) }
-        }
-        timer.resume()
-        batteryTimers[slotId] = timer
+        feedback.pad(for: deviceId).post(rumble: command)
+    }
+
+    func applyTriggerEffects(deviceId: String, command: TriggerEffectsCommand) {
+        feedback.pad(for: deviceId).post(triggerEffects: command)
+    }
+
+    func applyPlayerLeds(deviceId: String, player: Int) {
+        feedback.pad(for: deviceId).post(player: player)
+    }
+
+    func setStreamingActive(_ active: Bool) {
+        batteryMonitor.setStreamingActive(active, controllersById: tracking.controllersById)
+    }
+
+    func emitBattery(deviceId: String, controller: GCController, force: Bool) {
+        batteryMonitor.emitBattery(deviceId: deviceId, controller: controller, force: force)
     }
 
     func beatDirectBattery(_ slotId: String, lane: HidPadLane?) {
-        sendDirectBattery(slotId, own: lane?.latestBattery)
+        batteryMonitor.beatDirectBattery(slotId, lane: lane)
     }
 
-    private func sendDirectBattery(_ slotId: String, own: PadBattery?) {
-        readHostBattery { [weak self] host in self?.publishDirectBattery(slotId, own: own, host: host) }
+    func showBattery(_ reading: BatteryReading, onSlot slotId: String) {
+        mutateSlots { list in
+            guard let index = list.firstIndex(where: { $0.id == slotId }), list[index].battery != reading else { return }
+            list[index].battery = reading
+        }
     }
 
-    /// A pad that left while the Mac's battery was read sends nothing.
-    private func publishDirectBattery(_ slotId: String, own: PadBattery?, host: PadBattery) {
-        guard currentSlots.contains(where: { $0.id == slotId }) else { return }
-        let sent = lowestBattery(pad: own, host: host)
-        processor.publishBattery(deviceId: slotId, level: sent.level, statusRaw: sent.status.rawValue)
+    // MARK: - Static mapper forwarders
+
+    static func isSystemRemote(_ controller: GCController) -> Bool {
+        GameControllerProfileMapper.isSystemRemote(controller)
+    }
+
+    static func family(of controller: GCController) -> PadFamily {
+        GameControllerProfileMapper.family(of: controller)
+    }
+
+    static func paddleInputs(_ pad: GCExtendedGamepad) -> PaddleInputs {
+        GameControllerProfileMapper.paddleInputs(pad)
+    }
+
+    static func profileCapabilities(_ controller: GCController) -> ControllerCapabilities {
+        GameControllerProfileMapper.profileCapabilities(controller)
+    }
+
+    static func elementAliases(_ profile: GCPhysicalInputProfile) -> [[String]] {
+        GameControllerProfileMapper.elementAliases(profile)
+    }
+
+    static func profileCensus(_ profile: GCPhysicalInputProfile) -> String {
+        GameControllerProfileMapper.profileCensus(profile)
+    }
+
+    static func profileInputs(_ resolved: ResolvedProfile, profile: GCPhysicalInputProfile) -> ProfileInputs {
+        GameControllerProfileMapper.profileInputs(resolved, profile: profile)
+    }
+
+    nonisolated static func hasTriggerMotors(_ localities: Set<GCHapticsLocality>) -> Bool {
+        GameControllerProfileMapper.hasTriggerMotors(localities)
+    }
+
+    nonisolated static func touchpadInputs(_ pad: GCExtendedGamepad) -> TouchpadInputs? {
+        GameControllerProfileMapper.touchpadInputs(pad)
+    }
+
+    nonisolated static func padSample(_ pad: GCExtendedGamepad, paddles: PaddleInputs = []) -> PadSample {
+        GameControllerProfileMapper.padSample(pad, paddles: paddles)
+    }
+
+    nonisolated static func heldButtons(_ pad: GCExtendedGamepad) -> WireButtonWord {
+        GameControllerProfileMapper.heldButtons(pad)
+    }
+
+    nonisolated static func heldPaddles(_ paddles: PaddleInputs) -> UInt32 {
+        GameControllerProfileMapper.heldPaddles(paddles)
+    }
+
+    nonisolated static func profileSample(_ inputs: ProfileInputs) -> ProfileSample {
+        GameControllerProfileMapper.profileSample(inputs)
+    }
+
+    nonisolated static func play(_ effect: DualSenseTriggerEffect, on trigger: GCDualSenseAdaptiveTrigger) {
+        GameControllerProfileMapper.play(effect, on: trigger)
+    }
+
+    nonisolated static func positionalStrengths(_ values: [Float]) -> GCDualSenseAdaptiveTrigger.PositionalResistiveStrengths {
+        GameControllerProfileMapper.positionalStrengths(values)
+    }
+
+    nonisolated static func positionalAmplitudes(_ values: [Float]) -> GCDualSenseAdaptiveTrigger.PositionalAmplitudes {
+        GameControllerProfileMapper.positionalAmplitudes(values)
+    }
+
+    nonisolated static func playerIndex(for player: Int) -> GCControllerPlayerIndex {
+        GameControllerProfileMapper.playerIndex(for: player)
+    }
+
+    nonisolated static func player(for index: GCControllerPlayerIndex) -> Int {
+        GameControllerProfileMapper.player(for: index)
+    }
+
+    nonisolated static func controllerBattery(level: Float, state: GCDeviceBattery.State) -> PadBattery? {
+        GameControllerProfileMapper.controllerBattery(level: level, state: state)
+    }
+
+    nonisolated static func batteryStatus(_ state: GCDeviceBattery.State) -> BatteryStatus {
+        GameControllerProfileMapper.batteryStatus(state)
     }
 }
 
-/// The slot card's pill from a pad's own report: a wired pad's state has
-/// no pill of its own.
 func batteryReading(_ battery: PadBattery) -> BatteryReading {
     let known = battery.level != ProtocolConstants.batteryLevelUnknown
     let level = known ? Int(battery.level) : nil

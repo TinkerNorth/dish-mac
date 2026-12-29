@@ -11,7 +11,7 @@ extension PlayWindowAnchorView {
         !controller.overlayVisible
             && !controller.isCloseDialogOpen
             && !controller.isForceCloseDialogOpen
-            && (sessionMode == .desktop || pointerLocked)
+            && (input.sessionMode == .desktop || input.pointerLocked)
     }
 
     func handleLocalEvent(_ event: NSEvent, in targetWindow: NSWindow) -> NSEvent? {
@@ -32,25 +32,25 @@ extension PlayWindowAnchorView {
     }
 
     private func handleFlagsEvent(_ event: NSEvent) -> NSEvent? {
-        if keyboardGate.shouldSuppressFlagsChanged(flags: event.modifierFlags) {
-            lastModifierFlags = event.modifierFlags
+        if input.keyboardGate.shouldSuppressFlagsChanged(flags: event.modifierFlags) {
+            input.lastModifierFlags = event.modifierFlags
             return nil
         }
         if routesKeyboardToPc {
             handleFlagsChanged(event)
             return nil
         }
-        lastModifierFlags = event.modifierFlags
+        input.lastModifierFlags = event.modifierFlags
         return event
     }
 
     private func handleKeyDown(_ event: NSEvent, in targetWindow: NSWindow) -> NSEvent? {
-        let decision = keyboardGate.evaluateKeyDown(
+        let decision = input.keyboardGate.evaluateKeyDown(
             keyCode: event.keyCode,
             flags: event.modifierFlags,
-            sessionMode: sessionMode,
+            sessionMode: input.sessionMode,
             routesKeyboardToPc: routesKeyboardToPc,
-            swapCommandControl: swapCommandControl
+            swapCommandControl: input.swapCommandControl
         )
         return applyKeyDownDecision(decision, event: event, targetWindow: targetWindow)
     }
@@ -74,7 +74,7 @@ extension PlayWindowAnchorView {
             handleEscapeKeyDownWhileCapturing(event)
             return nil
         case .forwardKey:
-            onKey(event.keyCode, true, Self.hidModifiers(from: event.modifierFlags), event.isARepeat)
+            input.onKey(event.keyCode, true, Self.hidModifiers(from: event.modifierFlags), event.isARepeat)
             return nil
         case .consumeSuppressed:
             return nil
@@ -91,21 +91,21 @@ extension PlayWindowAnchorView {
 
     private func toggleOverlayFromShortcut() {
         cancelEscapeHold()
-        if pointerLocked {
+        if input.pointerLocked {
             setPointerLockActive(false)
-            onPointerLockChanged(false)
+            input.onPointerLockChanged(false)
         }
-        onReleaseKeys()
+        input.onReleaseKeys()
         controller.toggleOverlay()
         reconcileCursorVisibility()
     }
 
     private func togglePointerLockFromShortcut() {
         cancelEscapeHold()
-        let next = !pointerLocked
-        pointerLocked = next
+        let next = !input.pointerLocked
+        input.pointerLocked = next
         reconcilePointerLock()
-        onPointerLockChanged(next)
+        input.onPointerLockChanged(next)
     }
 
     private func handleEscapeNoCapture(_ event: NSEvent, targetWindow: NSWindow) -> NSEvent? {
@@ -122,14 +122,14 @@ extension PlayWindowAnchorView {
     }
 
     private func handleKeyUp(_ event: NSEvent) -> NSEvent? {
-        if event.keyCode == 53, escapeHold.isHolding {
-            escapeHoldTimer?.invalidate()
-            escapeHoldTimer = nil
-            switch escapeHold.handleEscapeUp() {
+        if event.keyCode == 53, input.escapeHold.isHolding {
+            input.escapeHoldTimer?.invalidate()
+            input.escapeHoldTimer = nil
+            switch input.escapeHold.handleEscapeUp() {
             case let .emitSyntheticTap(mods):
                 if routesKeyboardToPc {
-                    onKey(53, true, mods, false)
-                    onKey(53, false, mods, false)
+                    input.onKey(53, true, mods, false)
+                    input.onKey(53, false, mods, false)
                 }
                 return nil
             case .consumeAfterHold:
@@ -138,11 +138,11 @@ extension PlayWindowAnchorView {
                 break
             }
         }
-        switch keyboardGate.evaluateKeyUp(keyCode: event.keyCode, routesKeyboardToPc: routesKeyboardToPc) {
+        switch input.keyboardGate.evaluateKeyUp(keyCode: event.keyCode, routesKeyboardToPc: routesKeyboardToPc) {
         case .consumeSuppressed:
             return nil
         case .forwardKey:
-            onKey(event.keyCode, false, Self.hidModifiers(from: event.modifierFlags), false)
+            input.onKey(event.keyCode, false, Self.hidModifiers(from: event.modifierFlags), false)
             return nil
         default:
             return event
@@ -151,11 +151,11 @@ extension PlayWindowAnchorView {
 
     private func handleEscapeKeyDownWhileCapturing(_ event: NSEvent) {
         let mods = Self.hidModifiers(from: event.modifierFlags)
-        guard escapeHold.handleEscapeDown(isRepeat: event.isARepeat, modifiers: mods) == .armTimer else {
+        guard input.escapeHold.handleEscapeDown(isRepeat: event.isARepeat, modifiers: mods) == .armTimer else {
             return
         }
-        escapeHoldTimer?.invalidate()
-        escapeHoldTimer = Self.makeEscapeHoldTimer(delay: PlayEscapeHoldTracker.holdSeconds) { [weak self] in
+        input.escapeHoldTimer?.invalidate()
+        input.escapeHoldTimer = Self.makeEscapeHoldTimer(delay: PlayEscapeHoldTracker.holdSeconds) { [weak self] in
             Task { @MainActor [weak self] in
                 self?.handleEscapeHoldFired()
             }
@@ -163,22 +163,22 @@ extension PlayWindowAnchorView {
     }
 
     private func handleEscapeHoldFired() {
-        escapeHoldTimer = nil
-        guard escapeHold.handleTimerFired() else { return }
-        keyboardGate.suppressKeyUp(for: 53)
-        if pointerLocked {
+        input.escapeHoldTimer = nil
+        guard input.escapeHold.handleTimerFired() else { return }
+        input.keyboardGate.suppressKeyUp(for: 53)
+        if input.pointerLocked {
             setPointerLockActive(false)
-            onPointerLockChanged(false)
+            input.onPointerLockChanged(false)
         }
-        onReleaseKeys()
+        input.onReleaseKeys()
         controller.summonOverlay()
         reconcileCursorVisibility()
     }
 
     func cancelEscapeHold() {
-        escapeHoldTimer?.invalidate()
-        escapeHoldTimer = nil
-        escapeHold.reset()
+        input.escapeHoldTimer?.invalidate()
+        input.escapeHoldTimer = nil
+        input.escapeHold.reset()
     }
 
     private func handleFlagsChanged(_ event: NSEvent) {
@@ -190,33 +190,33 @@ extension PlayWindowAnchorView {
         case 58, 61: current.contains(.option)
         case 55, 54: current.contains(.command)
         case 57: current.contains(.capsLock)
-        default: current.rawValue > lastModifierFlags.rawValue
+        default: current.rawValue > input.lastModifierFlags.rawValue
         }
-        lastModifierFlags = current
-        onKey(event.keyCode, pressed, hidMods, false)
+        input.lastModifierFlags = current
+        input.onKey(event.keyCode, pressed, hidMods, false)
     }
 
     func reconcilePointerLock() {
-        let shouldLock = pointerLocked
-            && sessionMode == .game
+        let shouldLock = input.pointerLocked
+            && input.sessionMode == .game
             && !controller.overlayVisible
             && (configuredWindow?.isKeyWindow == true)
         setPointerLockActive(shouldLock)
     }
 
     func setPointerLockActive(_ active: Bool) {
-        guard mouseDisassociated != active else { return }
-        mouseDisassociated = active
+        guard input.mouseDisassociated != active else { return }
+        input.mouseDisassociated = active
         CGAssociateMouseAndMouseCursorPosition(active ? 0 : 1)
         reconcileCursorVisibility()
     }
 
     /// Single authoritative `NSCursor.hide()`/`unhide()` guard preventing refcount drift (M-05).
     func reconcileCursorVisibility() {
-        let transition = cursorState.reconcile(
-            pointerLockDisassociated: mouseDisassociated,
-            sessionMode: sessionMode,
-            cursorInsideSurface: cursorInsideSurface,
+        let transition = input.cursorState.reconcile(
+            pointerLockDisassociated: input.mouseDisassociated,
+            sessionMode: input.sessionMode,
+            cursorInsideSurface: input.cursorInsideSurface,
             overlayVisible: controller.overlayVisible,
             hasBlockingModalOrPopover: controller.hasBlockingModalOrPopover,
             isKeyWindow: configuredWindow?.isKeyWindow == true,
@@ -240,14 +240,14 @@ extension PlayWindowAnchorView {
 
     func releasePointerLockAndKeys() {
         cancelEscapeHold()
-        keyboardGate.reset()
-        onReleaseKeys()
-        if mouseDisassociated {
+        input.keyboardGate.reset()
+        input.onReleaseKeys()
+        if input.mouseDisassociated {
             setPointerLockActive(false)
         }
-        if pointerLocked {
-            pointerLocked = false
-            onPointerLockChanged(false)
+        if input.pointerLocked {
+            input.pointerLocked = false
+            input.onPointerLockChanged(false)
         }
         reconcileCursorVisibility()
     }

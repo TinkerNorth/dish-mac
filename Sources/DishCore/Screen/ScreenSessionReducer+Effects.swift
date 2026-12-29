@@ -4,8 +4,6 @@
 // Pure transition function and effects for `ScreenPcState` (`arch/03` Phase 0,
 // `MS-MAC-01..05`, `ERR-WIRE-05`, `ERR-WIRE-08`, `ERR-WIRE-13`).
 
-import Foundation
-
 /// Structured HTTP error payload delivered to `reduceScreenSession(_:_:)`.
 public struct ScreenHttpErrorPayload: Equatable, Sendable {
     public let operation: ScreenHttpOperation
@@ -56,8 +54,9 @@ public enum ScreenSessionEvent: Equatable, Sendable {
 /// Side effects emitted by `reduceScreenSession(_:_:)`.
 public enum ScreenSessionEffect: Equatable, Sendable {
     case openMediaLane(ScreenStreamOffer)
-    case openPlayWindow
-    case closePlayWindow
+    case openPlaySurface
+    case closePlaySurface
+    case autoBindControllers
     case teardownMediaLane
     case deleteV8Stream(streamId: UInt32, stopApp: Bool)
     case patchV8StreamToSoundAlone(streamId: UInt32)
@@ -78,7 +77,7 @@ public func reduceScreenSession(
         var next = state
         next.ownership = .v8(streamId: offer.id, displayId: displayId, audioRoute: audioRoute)
         next.joinConflict = nil
-        return (next, [.openMediaLane(offer), .openPlayWindow])
+        return (next, [.openMediaLane(offer), .openPlaySurface, .autoBindControllers])
     case let .httpPatchSucceeded(stream, displayId, audioRoute):
         return reducePatchSucceeded(state, stream: stream, displayId: displayId, audioRoute: audioRoute)
     case let .httpDeleteSucceeded(streamId):
@@ -126,7 +125,7 @@ private func reduceDeleteSucceeded(
     var next = state
     if case let .v8(activeId, _, _) = next.ownership, activeId == streamId {
         next.ownership = .none
-        return (next, [.teardownMediaLane, .closePlayWindow])
+        return (next, [.teardownMediaLane, .closePlaySurface])
     }
     return (next, [])
 }
@@ -148,7 +147,7 @@ private func reduceConnectionDropped(_ state: ScreenPcState) -> (state: ScreenPc
     let hadLane = next.ownership != .none
     next.ownership = .none
     next.joinConflict = nil
-    return (next, hadLane ? [.teardownMediaLane, .closePlayWindow] : [])
+    return (next, hadLane ? [.teardownMediaLane, .closePlaySurface] : [])
 }
 
 private func reduceGrantChanged(
@@ -159,7 +158,7 @@ private func reduceGrantChanged(
     next.screenGranted = granted
     if !granted, next.ownership != .none {
         next.ownership = .none
-        return (next, [.teardownMediaLane, .closePlayWindow])
+        return (next, [.teardownMediaLane, .closePlaySurface])
     }
     return (next, [])
 }
@@ -173,7 +172,7 @@ private func reduceHttpError(
     if payload.status == 403, payload.code == ProtocolConstants.screenNotGrantedCode {
         next.screenGranted = false
         next.ownership = .none
-        return (next, [.revokeScreenGrant, .teardownMediaLane, .closePlayWindow])
+        return (next, [.revokeScreenGrant, .teardownMediaLane, .closePlaySurface])
     }
     if payload.status == 409 || payload.status == 503 || payload.fallbackAttachDisplayId != nil {
         let notice = MultiStreamConflictNotice(
@@ -219,16 +218,16 @@ private func reduceStopOwnership(
     case let .v8(streamId, _, _):
         if keepSoundAlone {
             next.ownership = .v8(streamId: streamId, displayId: nil, audioRoute: .deviceOnly)
-            return (next, [.patchV8StreamToSoundAlone(streamId: streamId), .closePlayWindow])
+            return (next, [.patchV8StreamToSoundAlone(streamId: streamId), .closePlaySurface])
         }
         next.ownership = .none
-        return (next, [.deleteV8Stream(streamId: streamId, stopApp: false), .teardownMediaLane, .closePlayWindow])
+        return (next, [.teardownMediaLane, .closePlaySurface, .deleteV8Stream(streamId: streamId, stopApp: false)])
     case .legacy:
         next.ownership = .none
-        return (next, [.postLegacyStopVideo(keepSoundAlone: keepSoundAlone), .teardownMediaLane, .closePlayWindow])
+        return (next, [.postLegacyStopVideo(keepSoundAlone: keepSoundAlone), .teardownMediaLane, .closePlaySurface])
     case .moonlight:
         next.ownership = .none
-        return (next, [.stopMoonlightStream, .closePlayWindow])
+        return (next, [.stopMoonlightStream, .closePlaySurface])
     }
 }
 
@@ -245,7 +244,7 @@ private func reduceMediaStreamEnded(
     }
     guard matches else { return (next, []) }
     next.ownership = .none
-    var effects: [ScreenSessionEffect] = [.teardownMediaLane, .closePlayWindow]
+    var effects: [ScreenSessionEffect] = [.teardownMediaLane, .closePlaySurface]
     if reason == .adminStopped {
         effects.append(.surfaceAdminStopped)
     }

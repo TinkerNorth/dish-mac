@@ -19,7 +19,7 @@ final class AppModelConnectionsTests: XCTestCase {
     private var store: ConnectionStore!
     private var gateway: ScriptedMoonlightGateway!
     private var moonlight: MoonlightConnectionManager!
-    private var model: AppModel!
+    private var model: AppContainer!
     private var toasted: [ConnectionFailure] = []
     private var hostEvents: [MoonlightConnectionEvent] = []
     private var bag = Set<AnyCancellable>()
@@ -40,7 +40,7 @@ final class AppModelConnectionsTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        model = AppModel(
+        model = AppContainer(
             store: store,
             defaults: defaults,
             moonlight: moonlight,

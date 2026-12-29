@@ -57,16 +57,13 @@ struct PlayWindowHost: NSViewRepresentable {
     }
 }
 
+/// Grouped Play-window keyboard, cursor, and pointer-lock state owned by `PlayWindowAnchorView`.
 @MainActor
-final class PlayWindowAnchorView: NSView {
-    let controller: PlayWindowController
-    let mailbox: ScreenFrameMailbox
-    private let onUserClosed: @MainActor () -> Void
-    private let onVisibilityChanged: @MainActor (Bool, Bool) -> Void
-    var onOcclusionChanged: @MainActor (Bool) -> Void
-    var onKey: @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void
-    var onReleaseKeys: @MainActor () -> Void
-    var onPointerLockChanged: @MainActor (Bool) -> Void
+struct PlayWindowInputState {
+    var onOcclusionChanged: @MainActor (Bool) -> Void = { _ in }
+    var onKey: @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void = { _, _, _, _ in }
+    var onReleaseKeys: @MainActor () -> Void = {}
+    var onPointerLockChanged: @MainActor (Bool) -> Void = { _ in }
     var sessionMode: ScreenSessionMode = .game
     var pointerLocked = false
     var swapCommandControl = false
@@ -77,6 +74,15 @@ final class PlayWindowAnchorView: NSView {
     var escapeHold = PlayEscapeHoldTracker()
     var escapeHoldTimer: Timer?
     var lastModifierFlags: NSEvent.ModifierFlags = []
+}
+
+@MainActor
+final class PlayWindowAnchorView: NSView {
+    let controller: PlayWindowController
+    let mailbox: ScreenFrameMailbox
+    private let onUserClosed: @MainActor () -> Void
+    private let onVisibilityChanged: @MainActor (Bool, Bool) -> Void
+    var input: PlayWindowInputState
     weak var configuredWindow: NSWindow?
     private var windowObservers: [NSObjectProtocol] = []
     private var eventMonitor: Any?
@@ -95,10 +101,12 @@ final class PlayWindowAnchorView: NSView {
         self.mailbox = mailbox
         self.onUserClosed = onUserClosed
         self.onVisibilityChanged = onVisibilityChanged
-        self.onOcclusionChanged = onOcclusionChanged
-        self.onKey = onKey
-        self.onReleaseKeys = onReleaseKeys
-        self.onPointerLockChanged = onPointerLockChanged
+        input = PlayWindowInputState(
+            onOcclusionChanged: onOcclusionChanged,
+            onKey: onKey,
+            onReleaseKeys: onReleaseKeys,
+            onPointerLockChanged: onPointerLockChanged
+        )
         super.init(frame: .zero)
     }
 
@@ -117,14 +125,14 @@ final class PlayWindowAnchorView: NSView {
         onReleaseKeys: @escaping @MainActor () -> Void,
         onPointerLockChanged: @escaping @MainActor (Bool) -> Void
     ) {
-        self.sessionMode = sessionMode
-        self.pointerLocked = pointerLocked
-        self.swapCommandControl = swapCommandControl
-        self.cursorInsideSurface = cursorInsideSurface
-        self.onOcclusionChanged = onOcclusionChanged
-        self.onKey = onKey
-        self.onReleaseKeys = onReleaseKeys
-        self.onPointerLockChanged = onPointerLockChanged
+        input.sessionMode = sessionMode
+        input.pointerLocked = pointerLocked
+        input.swapCommandControl = swapCommandControl
+        input.cursorInsideSurface = cursorInsideSurface
+        input.onOcclusionChanged = onOcclusionChanged
+        input.onKey = onKey
+        input.onReleaseKeys = onReleaseKeys
+        input.onPointerLockChanged = onPointerLockChanged
         reconcilePointerLock()
         reconcileCursorVisibility()
     }
@@ -227,7 +235,7 @@ final class PlayWindowAnchorView: NSView {
         }
         observeWindowNotification(NSWindow.didChangeOcclusionStateNotification, object: window) { view in
             guard let win = view.configuredWindow else { return }
-            view.onOcclusionChanged(!win.occlusionState.contains(.visible))
+            view.input.onOcclusionChanged(!win.occlusionState.contains(.visible))
         }
     }
 

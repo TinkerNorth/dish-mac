@@ -17,7 +17,7 @@ final class AppModelBindingMemoryTests: XCTestCase {
     private var suite: String!
     private var store: ConnectionStore!
     private var moonlight: MoonlightConnectionManager!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     private let den = DiscoveredServer(name: "Den", ip: "192.0.2.10", machineId: "den")
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
@@ -45,7 +45,7 @@ final class AppModelBindingMemoryTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        model = AppModel(store: store, defaults: defaults, moonlight: moonlight)
+        model = AppContainer(store: store, defaults: defaults, moonlight: moonlight)
     }
 
     private func rememberDenBinding(type: Int?) {

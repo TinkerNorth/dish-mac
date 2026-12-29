@@ -130,6 +130,18 @@ private final class ToneCursor {
     var index = 0
 }
 
+/// Inline value container for inspector tone and mic-meter state inside `SlotAudio`.
+private struct SlotAudioProbeState {
+    var tone: ToneLane?
+    var micMeter: MicLevel?
+    var toneWindows = 0
+    var toneTimer: DispatchSourceTimer?
+    var meterTimer: DispatchSourceTimer?
+    var metering = false
+    var toneEnded: (() -> Void)?
+    var meterEnded: (() -> Void)?
+}
+
 /// One controller's voices and microphone.
 @MainActor
 private final class SlotAudio {
@@ -142,15 +154,19 @@ private final class SlotAudio {
     private var route: PadAudioFunction?
     private var facts = AudioFacts()
     var micLed: MicLedState?
-    private(set) var tone: ToneLane?
-    private(set) var micMeter: MicLevel?
-    private(set) var toneWindows = 0
-    private var toneTimer: DispatchSourceTimer?
-    private var meterTimer: DispatchSourceTimer?
-    private var metering = false
-    /// What runs when the tone has played out, and when the meter stops.
-    private var toneEnded: (() -> Void)?
-    private var meterEnded: (() -> Void)?
+    private var probe = SlotAudioProbeState()
+
+    var tone: ToneLane? {
+        probe.tone
+    }
+
+    var micMeter: MicLevel? {
+        probe.micMeter
+    }
+
+    var toneWindows: Int {
+        probe.toneWindows
+    }
 
     private let playout: LanePlayout
     private let capture: MicCapture
@@ -235,11 +251,11 @@ private final class SlotAudio {
         applyWatch = nil
         clientWatch = nil
         capture.setTransportSink(nil)
-        toneTimer?.cancel()
-        toneTimer = nil
-        tone = nil
-        toneEnded = nil
-        meterEnded = nil
+        probe.toneTimer?.cancel()
+        probe.toneTimer = nil
+        probe.tone = nil
+        probe.toneEnded = nil
+        probe.meterEnded = nil
         stopMicMeter()
         output?.stop()
         output = nil
@@ -256,16 +272,16 @@ private final class SlotAudio {
     /// opened at the device's width for it if no voice holds it, and closed
     /// again after the last window has had time to play.
     func playTone(on lane: ToneLane, onChange: @escaping () -> Void, ended: @escaping () -> Void) -> Bool {
-        guard let route, routeCarries(route, lane), tone == nil else { return false }
-        tone = lane
-        toneWindows = 0
+        guard let route, routeCarries(route, lane), probe.tone == nil else { return false }
+        probe.tone = lane
+        probe.toneWindows = 0
         reconcileOutput(plan)
         guard output != nil else {
-            tone = nil
+            probe.tone = nil
             plan = planNow()
             return false
         }
-        toneEnded = ended
+        probe.toneEnded = ended
         let cursor = ToneCursor()
         let source = DispatchSource.makeTimerSource(queue: .main)
         source.schedule(deadline: .now(), repeating: .milliseconds(AudioWire.frameMs), leeway: .milliseconds(2))
@@ -273,7 +289,7 @@ private final class SlotAudio {
             MainActor.assumeIsolated { self?.toneTick(cursor, lane: lane, onChange: onChange) }
         }
         source.resume()
-        toneTimer = source
+        probe.toneTimer = source
         return true
     }
 
@@ -282,28 +298,28 @@ private final class SlotAudio {
     private func toneTick(_ cursor: ToneCursor, lane: ToneLane, onChange: () -> Void) {
         if cursor.index < TestTone.windows {
             playout.enqueueLocal(playoutLane(lane), TestTone.window(at: cursor.index))
-            toneWindows += 1
+            probe.toneWindows += 1
         }
         cursor.index += 1
         guard cursor.index >= TestTone.windows + 3 else { return }
-        toneTimer?.cancel()
-        toneTimer = nil
-        tone = nil
+        probe.toneTimer?.cancel()
+        probe.toneTimer = nil
+        probe.tone = nil
         reconcileOutput(plan)
         onChange()
-        toneEnded?()
-        toneEnded = nil
+        probe.toneEnded?()
+        probe.toneEnded = nil
     }
 
     /// The meter opens the microphone whether or not the host is being sent
     /// anything, and sends nothing itself: the levels stay on this Mac.
     func startMicMeter(meterMs: Int, onChange: @escaping () -> Void, ended: @escaping () -> Void) -> Bool {
-        guard let route, route.hasMic, facts.micPermitted, !metering else { return false }
-        metering = true
+        guard let route, route.hasMic, facts.micPermitted, !probe.metering else { return false }
+        probe.metering = true
         capture.setMetering(true)
         capture.onLevel = { [weak self] level in
             Task { @MainActor [weak self] in
-                self?.micMeter = level
+                self?.probe.micMeter = level
                 onChange()
             }
         }
@@ -313,7 +329,7 @@ private final class SlotAudio {
             plan = planNow()
             return false
         }
-        meterEnded = ended
+        probe.meterEnded = ended
         let source = DispatchSource.makeTimerSource(queue: .main)
         source.schedule(deadline: .now() + .milliseconds(meterMs), leeway: .milliseconds(50))
         source.setEventHandler { [weak self] in
@@ -323,20 +339,20 @@ private final class SlotAudio {
             }
         }
         source.resume()
-        meterTimer = source
+        probe.meterTimer = source
         return true
     }
 
     func stopMicMeter() {
-        meterTimer?.cancel()
-        meterTimer = nil
-        metering = false
+        probe.meterTimer?.cancel()
+        probe.meterTimer = nil
+        probe.metering = false
         capture.setMetering(false)
         capture.onLevel = nil
-        micMeter = nil
+        probe.micMeter = nil
         reconcileInput(connection, plan)
-        meterEnded?()
-        meterEnded = nil
+        probe.meterEnded?()
+        probe.meterEnded = nil
     }
 
     /// The lanes start over each time the satellite confirms the slot plugged
@@ -350,6 +366,7 @@ private final class SlotAudio {
             capture.setTransportSink(nil)
             return
         }
+
         let playout = playout
         applyWatch = connection.applyCountPublisher(of: slotId).dropFirst().sink { _ in playout.restart() }
         clientWatch = connection.clientChanged.sink { [weak self] in
@@ -374,6 +391,7 @@ private final class SlotAudio {
             capture.setTransportSink(nil)
             return
         }
+
         let sink = MicTransportSink(
             client: liveClient,
             controllerIndex: UInt8(truncatingIfNeeded: controllerIndex),
@@ -390,13 +408,14 @@ private final class SlotAudio {
     /// wanted, or the test tone plays, and closes when none is; a lane the
     /// plan refuses stays silent in the ring.
     private func reconcileOutput(_ next: AudioPlan) {
-        let wantsOutput = next.speakerVoice || next.hapticVoice || tone != nil
+        let wantsOutput = next.speakerVoice || next.hapticVoice || probe.tone != nil
         guard let route, wantsOutput else {
             output?.stop()
             output = nil
             playout.clear()
             return
         }
+
         let channels = outputWidth(of: route)
         playout.setLanes(speaker: next.speakerVoice, haptic: next.hapticVoice)
         guard output == nil || channels != outputChannels || deviceId != route.device.id else { return }
@@ -407,6 +426,7 @@ private final class SlotAudio {
         output = ports.makeOutput(device: route.device.id, channels: channels) { buffer, frames in
             playout.render(into: buffer, frames: frames, channels: channels)
         }
+
         let started = output?.start() == true
         if !started {
             output = nil
@@ -419,7 +439,7 @@ private final class SlotAudio {
     /// meter never delivers. A pad no host carries has nowhere to send; the
     /// input sends to the host it opened for, so a move opens it again.
     private func reconcileInput(_ connection: WifiConnection?, _ next: AudioPlan) {
-        guard let route, next.micArmed || metering else {
+        guard let route, next.micArmed || probe.metering else {
             input?.stop()
             input = nil
             capture.setDelivering(false)
@@ -432,6 +452,7 @@ private final class SlotAudio {
         input = ports.makeInput(device: route.device.id, channels: AudioWire.micChannels) { buffer, frames in
             capture.push(buffer, frames: frames)
         }
+
         let started = input?.start() == true
         if !started {
             input = nil

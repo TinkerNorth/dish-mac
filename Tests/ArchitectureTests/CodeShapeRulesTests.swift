@@ -4,10 +4,18 @@
 import Foundation
 import XCTest
 
-/// Static code-shape guardrails (ported from Android's `CodeShapeRulesTests`):
-/// zero `try!`, zero `as!`, zero `fatalError` in production sources, and
-/// `DishTokens.swift` stays cleanly isolated from domain imports.
+/// Static code-shape guardrails (converged across Apple & Android fleets):
+/// zero `try!`, zero `as!`, zero `fatalError`, zero `.sheet(`, bounded inline
+/// View action closures (`<= 4` statements), zero overlay pops inside
+/// `Binding(get:set:)` setters, and zero unstructured `Task {` inside pure Kit.
 final class CodeShapeRulesTests: XCTestCase {
+
+    private static let uiClosureRoots = [
+        "Sources/Dish/UI/Pages",
+        "Sources/Dish/UI/Play"
+    ]
+    private static let maxInlineActionStatements = 4
+    private static let actionTriggers = ["Button {", "RowButton {", ".onAppear {", ".onDisappear {", ".onChange("]
 
     private var productionSwiftFiles: [String] {
         RepoFiles.swiftFiles(under: "Sources")
@@ -44,5 +52,108 @@ final class CodeShapeRulesTests: XCTestCase {
             }
             XCTAssertEqual(offenders, [], "Dish uses inline cards and confirmationDialog, never .sheet (docs/UI_CONTRACT.md)")
         }
+    }
+
+    func testNoSprawlingInlineActionClosuresInViews() throws {
+        var offenders: [String] = []
+        for root in Self.uiClosureRoots {
+            for file in RepoFiles.swiftFiles(under: root) {
+                let lines = try RepoFiles.read(file).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                for index in lines.indices {
+                    let trimmed = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard !trimmed.hasPrefix("//"), Self.actionTriggers.contains(where: { trimmed.contains($0) }) else { continue }
+                    let bodyLines = Self.closureStatementLines(lines: lines, startIndex: index)
+                    if bodyLines > Self.maxInlineActionStatements {
+                        offenders.append("\(file):\(index + 1): \(bodyLines) statements inline; extract a named method")
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(offenders, [], "extract multi-statement inline closures into named helper methods")
+    }
+
+    func testNoOverlayPopInsideBindingSetter() throws {
+        let bannedCalls = ["popTopOverlayLayer", "handlePlayOverlayBack"]
+        var offenders: [String] = []
+        for file in RepoFiles.swiftFiles(under: "Sources/Dish") {
+            let source = try RepoFiles.read(file)
+            for block in Self.bindingSetterBlocks(in: source) where bannedCalls.contains(where: { block.contains($0) }) {
+                offenders.append(file)
+            }
+        }
+        XCTAssertEqual(offenders, [], "Binding(get:set:) setters must call idempotent dismiss helpers, never popTopOverlayLayer")
+    }
+
+    func testNoUnstructuredTaskInKitViews() throws {
+        let taskRegex = try NSRegularExpression(pattern: #"\bTask\s*\{"#)
+        var offenders: [String] = []
+        for file in RepoFiles.swiftFiles(under: "Sources/Dish/UI/Kit") {
+            let lines = try RepoFiles.offendingLines(in: file) { line in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.hasPrefix("//") else { return false }
+                return taskRegex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil
+            }
+            offenders.append(contentsOf: lines)
+        }
+        XCTAssertEqual(offenders, [], "Sources/Dish/UI/Kit must use structured .task(id:) or caller actions, never raw Task {")
+    }
+
+    private static func closureStatementLines(lines: [String], startIndex: Int) -> Int {
+        guard let openBrace = lines[startIndex].firstIndex(of: "{") else { return 0 }
+        let afterBrace = lines[startIndex][lines[startIndex].index(after: openBrace)...]
+        if afterBrace.contains("}") {
+            return 1
+        }
+        var depth = 1
+        var statements = 0
+        var cursor = startIndex + 1
+        while cursor < lines.count, depth > 0 {
+            let trimmed = lines[cursor].trimmingCharacters(in: .whitespaces)
+            var closedHere = false
+            for ch in trimmed {
+                if ch == "{" {
+                    depth += 1
+                } else if ch == "}" {
+                    depth -= 1
+                    if depth == 0 {
+                        closedHere = true
+                        break
+                    }
+                }
+            }
+            if !closedHere, depth > 0, !trimmed.isEmpty, !trimmed.hasPrefix("//"), !trimmed.hasPrefix("}") {
+                statements += 1
+            }
+            cursor += 1
+        }
+        return statements
+    }
+
+    private static func bindingSetterBlocks(in source: String) -> [String] {
+        var blocks: [String] = []
+        var searchStart = source.startIndex
+        while let bindingRange = source.range(of: "Binding(", range: searchStart ..< source.endIndex) {
+            let tail = source[bindingRange.upperBound...]
+            if let setRange = tail.range(of: "set:"),
+               let openBrace = source[setRange.upperBound...].firstIndex(of: "{")
+            {
+                var depth = 0
+                var idx = openBrace
+                while idx < source.endIndex {
+                    if source[idx] == "{" {
+                        depth += 1
+                    } else if source[idx] == "}" {
+                        depth -= 1
+                        if depth == 0 {
+                            blocks.append(String(source[openBrace ... idx]))
+                            break
+                        }
+                    }
+                    idx = source.index(after: idx)
+                }
+            }
+            searchStart = bindingRange.upperBound
+        }
+        return blocks
     }
 }

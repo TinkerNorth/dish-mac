@@ -31,7 +31,7 @@ final class WakeAndPlayTests: XCTestCase {
         store.setSharedKey(FakeSatelliteRandom.hex(32), for: id)
         store.setMacAddress("AA:BB:CC:DD:EE:FF", for: id)
 
-        let model = AppModel(store: store, defaults: defaults)
+        let model = AppContainer(store: store, defaults: defaults)
         model.wakePc(connectionId: id, thenPlayAppId: "desktop")
         XCTAssertTrue(model.wakingConnectionIds.contains(id))
         XCTAssertNotNil(model.wakeTasks[id])

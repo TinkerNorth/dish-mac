@@ -94,6 +94,7 @@ final class ScreenAudioPacketRing: @unchecked Sendable {
         if primaryLen > 0, let src = primary.baseAddress?.assumingMemoryBound(to: UInt8.self) {
             primaryPool.advanced(by: idx * Self.maxPayloadBytes).update(from: src, count: primaryLen)
         }
+
         let prevLen: Int
         if let previous, !previous.isEmpty, let src = previous.baseAddress?.assumingMemoryBound(to: UInt8.self) {
             prevLen = min(previous.count, Self.maxPayloadBytes)
@@ -167,9 +168,6 @@ package struct ScreenAudioHealthSnapshot: Equatable, Sendable {
 }
 
 /// Plays protocol-6/7/8 48 kHz 5 ms Opus/PCM16 packets to the Mac's default audio output.
-/// Uses ONE shared serial CoreAudio HAL lifecycle queue (`AUD-10`), a pre-allocated 3-bank
-/// Opus decoder (`ERR-WIRE-16`), ITU-R BS.775 fold-down (`ERR-WIRE-03`, `APP-EDGE-10`),
-/// and zero-underrun C POD local mute (`APP-EDGE-14`).
 final class ScreenAudioPlayer: @unchecked Sendable {
 
     static let maxQueuedPackets = 32
@@ -201,22 +199,44 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     private let outputFactory: ScreenAudioOutputFactory?
     private let routeMonitor: any ScreenOutputRouteMonitoring
 
-    /// Active immutable output ring selected lock-free (zero Swift reference reassignment races).
+    /// Active immutable output ring selected lock-free.
     var ring: ScreenAudioRing {
         usingFallbackStereoRing.get() ? (fallbackStereoRing ?? primaryRing) : primaryRing
     }
 
-    let active = AtomicBool(false)
-    private let desiredActive = AtomicBool(false)
-    private let localMutedFlag = AtomicBool(false)
-    let activePcm16Flag = AtomicBool(false)
-    let desiredInputChannelsWord: AtomicWord
-    let activeInputChannelsWord: AtomicWord
-    private let activeOutputChannelsWord: AtomicWord
-    let resetGen = AtomicInt(0)
-    let decodedCount = AtomicInt(0)
-    let redundantCount = AtomicInt(0)
-    let concealedCount = AtomicInt(0)
+    let atomics: ScreenAudioAtomics
+
+    var active: AtomicBool {
+        atomics.active
+    }
+
+    var activePcm16Flag: AtomicBool {
+        atomics.activePcm16Flag
+    }
+
+    var desiredInputChannelsWord: AtomicWord {
+        atomics.desiredInputChannelsWord
+    }
+
+    var activeInputChannelsWord: AtomicWord {
+        atomics.activeInputChannelsWord
+    }
+
+    var resetGen: AtomicInt {
+        atomics.resetGen
+    }
+
+    var decodedCount: AtomicInt {
+        atomics.decodedCount
+    }
+
+    var redundantCount: AtomicInt {
+        atomics.redundantCount
+    }
+
+    var concealedCount: AtomicInt {
+        atomics.concealedCount
+    }
 
     /// Owned exclusively by `sharedLifecycleQueue`.
     private var outputPort: (any ScreenAudioOutputPort)?
@@ -241,9 +261,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         )
         self.channels = validChannels
         activeDecodeChannels = validChannels
-        desiredInputChannelsWord = AtomicWord.allocate(Int64(validChannels))
-        activeInputChannelsWord = AtomicWord.allocate(Int64(validChannels))
-        activeOutputChannelsWord = AtomicWord.allocate(Int64(probedOut))
+        atomics = ScreenAudioAtomics(initialChannels: validChannels, outputChannels: probedOut)
         primaryRing = ScreenAudioRing(channels: probedOut)
         fallbackStereoRing = (outputFactory == nil && probedOut > ScreenMediaConstants.audioChannels)
             ? ScreenAudioRing(channels: ScreenMediaConstants.audioChannels)
@@ -276,9 +294,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     deinit {
         wakeSource.cancel()
         stop()
-        desiredInputChannelsWord.deallocate()
-        activeInputChannelsWord.deallocate()
-        activeOutputChannelsWord.deallocate()
+        atomics.deallocate()
     }
 
     static func normalizeChannels(_ channels: Int) -> Int {
@@ -290,33 +306,33 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     }
 
     var isLocallyMuted: Bool {
-        localMutedFlag.get()
+        atomics.localMutedFlag.get()
     }
 
     /// Lock-free, zero-underrun local mute delegated to C POD `DishAudioRing` (`APP-EDGE-14`).
     func setLocalMuted(_ muted: Bool) {
-        localMutedFlag.set(muted)
+        atomics.localMutedFlag.set(muted)
         primaryRing.setLocalMuted(muted)
         fallbackStereoRing?.setLocalMuted(muted)
     }
 
-    /// Lock-free target input channel count update safe to call from `ThreadRole.mediaReceive` (`ERR-WIRE-16`).
+    /// Lock-free target input channel count update safe from `ThreadRole.mediaReceive`.
     func setTargetChannels(_ newChannels: Int) {
-        desiredInputChannelsWord.store(Int64(Self.normalizeChannels(newChannels)))
+        atomics.desiredInputChannelsWord.store(Int64(Self.normalizeChannels(newChannels)))
     }
 
     func healthSnapshot() -> ScreenAudioHealthSnapshot {
-        let inCh = max(2, Int(activeInputChannelsWord.loadRelaxed()))
-        let outCh = max(2, Int(activeOutputChannelsWord.loadRelaxed()))
+        let inCh = max(2, Int(atomics.activeInputChannelsWord.loadRelaxed()))
+        let outCh = max(2, Int(atomics.activeOutputChannelsWord.loadRelaxed()))
         return ScreenAudioHealthSnapshot(
-            isPlaying: active.get(),
+            isPlaying: atomics.active.get(),
             channels: inCh,
             outputChannels: outCh,
             queuedFrames: ring.queuedSamples / outCh,
             targetFrames: ScreenMediaConstants.audioFrameSamples * 2,
             underruns: ring.underruns,
-            locallyMuted: localMutedFlag.get(),
-            isPcm16: activePcm16Flag.get()
+            locallyMuted: atomics.localMutedFlag.get(),
+            isPcm16: atomics.activePcm16Flag.get()
         )
     }
 
@@ -333,7 +349,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     /// (for initial session start on cold callers and tests).
     @discardableResult
     func start(onOutputLost: @escaping @Sendable () -> Void) -> Bool {
-        desiredActive.set(true)
+        atomics.desiredActive.set(true)
         return runOnLifecycleSync {
             startOnLifecycleQueue(onOutputLost: onOutputLost)
         }
@@ -342,9 +358,9 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     /// Non-blocking start for live track switches on `ThreadRole.mediaReceive`.
     /// Never takes locks or waits on CoreAudio from the media loop.
     func startAsync(onOutputLost: @escaping @Sendable () -> Void) {
-        desiredActive.set(true)
+        atomics.desiredActive.set(true)
         Self.sharedLifecycleQueue.async { [weak self] in
-            guard let self, desiredActive.get() else { return }
+            guard let self, atomics.desiredActive.get() else { return }
             _ = startOnLifecycleQueue(onOutputLost: onOutputLost)
         }
     }
@@ -352,11 +368,11 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     /// Stop playback, detach route listeners, and reset decode state synchronously
     /// (for session shutdown on cold callers and `deinit`).
     func stop() {
-        desiredActive.set(false)
-        active.set(false)
+        atomics.desiredActive.set(false)
+        atomics.active.set(false)
         primaryRing.clear()
         fallbackStereoRing?.clear()
-        _ = resetGen.incrementAndGet()
+        _ = atomics.resetGen.incrementAndGet()
         runOnLifecycleSync {
             stopOnLifecycleQueue()
         }
@@ -365,11 +381,11 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     /// Non-blocking stop for live track switches on `ThreadRole.mediaReceive`.
     /// Runs full reset serialized on `sharedLifecycleQueue` (`AUD-10`).
     func stopAsync() {
-        desiredActive.set(false)
-        active.set(false)
+        atomics.desiredActive.set(false)
+        atomics.active.set(false)
         primaryRing.clear()
         fallbackStereoRing?.clear()
-        _ = resetGen.incrementAndGet()
+        _ = atomics.resetGen.incrementAndGet()
         Self.sharedLifecycleQueue.async { [weak self] in
             self?.stopOnLifecycleQueue()
         }
@@ -421,16 +437,16 @@ final class ScreenAudioPlayer: @unchecked Sendable {
 
     private func startOnLifecycleQueue(onOutputLost: @escaping @Sendable () -> Void) -> Bool {
         if outputPort != nil {
-            active.set(true)
+            atomics.active.set(true)
             return true
         }
-        primaryRing.setLocalMuted(localMutedFlag.get())
-        fallbackStereoRing?.setLocalMuted(localMutedFlag.get())
+        primaryRing.setLocalMuted(atomics.localMutedFlag.get())
+        fallbackStereoRing?.setLocalMuted(atomics.localMutedFlag.get())
         guard let port = openOutputPortWithStereoFallback() else { return false }
         outputPort = port
-        active.set(true)
+        atomics.active.set(true)
         routeMonitor.start { [weak self] in
-            guard let self, active.get() else { return }
+            guard let self, atomics.active.get() else { return }
             onOutputLost()
         }
         return true
@@ -439,15 +455,16 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     private func openOutputPortWithStereoFallback() -> (any ScreenAudioOutputPort)? {
         if let port = makeOutputPort(for: primaryRing), port.start() {
             usingFallbackStereoRing.set(false)
-            activeOutputChannelsWord.store(Int64(primaryRing.channels))
+            atomics.activeOutputChannelsWord.store(Int64(primaryRing.channels))
             return port
         }
+
         // APP-EDGE-10: surround AudioUnit refused -> fall back to pre-allocated stereo 2.0 ring + BS.775 fold-down!
         guard let stereoRing = fallbackStereoRing else { return nil }
-        stereoRing.setLocalMuted(localMutedFlag.get())
+        stereoRing.setLocalMuted(atomics.localMutedFlag.get())
         guard let fallback = ScreenAudioOutputUnit(ring: stereoRing), fallback.start() else { return nil }
         usingFallbackStereoRing.set(true)
-        activeOutputChannelsWord.store(Int64(ScreenMediaConstants.audioChannels))
+        atomics.activeOutputChannelsWord.store(Int64(ScreenMediaConstants.audioChannels))
         return fallback
     }
 

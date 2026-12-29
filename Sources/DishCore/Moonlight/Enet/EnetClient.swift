@@ -36,6 +36,26 @@ public final class EnetClient {
         var roundTripTimeout: Int64
     }
 
+    /// Inline value container for ENet peer handshake, sequence, and RTT state.
+    struct PeerState {
+        var outgoingPeerId = EnetProtocol.maximumPeerId
+        var incomingSessionId = EnetProtocol.sessionIdUnset
+        var outgoingSessionId = EnetProtocol.sessionIdUnset
+        var connectId: UInt32 = 0
+        var mtu = EnetProtocol.defaultMtu
+        var windowSize = EnetProtocol.maximumWindowSize
+        var channelReliableSequence: UInt16 = 0
+        var systemReliableSequence: UInt16 = 0
+        var incomingReliableSequence: UInt16 = 0
+        var heldReliable: [UInt16: Data] = [:]
+        var lastReceiveMs: Int64 = 0
+        var roundTripTime = EnetProtocol.defaultRoundTripTimeMs
+        var roundTripTimeVariance: Int64 = 0
+        var sampled = false
+        var earliestTimeoutMs: Int64 = 0
+        var sentReliable: [Outgoing] = []
+    }
+
     public internal(set) var state = State.disconnected
     /// Why the client gave up, for the log; nil while healthy.
     public internal(set) var disconnectReason: String?
@@ -43,7 +63,7 @@ public final class EnetClient {
     public internal(set) var received: [Data] = []
     public internal(set) var stats = Stats()
     public var roundTripMs: Int64? {
-        sampled ? roundTripTime : nil
+        peer.sampled ? peer.roundTripTime : nil
     }
 
     let connectData: UInt32
@@ -53,30 +73,8 @@ public final class EnetClient {
     // Our identity: we are peer 0 to ourselves; the host's id for us and its
     // session ids come with VERIFY_CONNECT.
     let incomingPeerId: UInt16 = 0
-    var outgoingPeerId = EnetProtocol.maximumPeerId
-    var incomingSessionId = EnetProtocol.sessionIdUnset
-    var outgoingSessionId = EnetProtocol.sessionIdUnset
-    var connectId: UInt32 = 0
-    var mtu = EnetProtocol.defaultMtu
-    var windowSize = EnetProtocol.maximumWindowSize
-
-    var channelReliableSequence: UInt16 = 0
-    var systemReliableSequence: UInt16 = 0
-    var incomingReliableSequence: UInt16 = 0
-    /// Reliable commands ahead of their turn, delivered when the gap fills.
-    var heldReliable: [UInt16: Data] = [:]
     static let heldReliableCeiling = 64
-
-    /// Moves on an acknowledgement, as the fork's lastReceiveTime does: an
-    /// acknowledgement is the one thing that proves the peer is still there.
-    var lastReceiveMs: Int64 = 0
-    var roundTripTime = EnetProtocol.defaultRoundTripTimeMs
-    var roundTripTimeVariance: Int64 = 0
-    var sampled = false
-    /// The send time of the oldest overdue reliable command; the clock the
-    /// give-up rule runs on, cleared by any acknowledgement.
-    var earliestTimeoutMs: Int64 = 0
-    var sentReliable: [Outgoing] = []
+    var peer = PeerState()
 
     public init(connectData: UInt32, now: @escaping () -> Int64, random: @escaping () -> UInt32) {
         self.connectData = connectData
@@ -88,11 +86,11 @@ public final class EnetClient {
     public func connect() -> Data {
         state = .connecting
         disconnectReason = nil
-        connectId = random()
-        systemReliableSequence = 1
+        peer.connectId = random()
+        peer.systemReliableSequence = 1
         let time = now()
-        lastReceiveMs = time
-        return track(channel: EnetProtocol.systemChannel, sequence: systemReliableSequence, command: buildConnect(), at: time)
+        peer.lastReceiveMs = time
+        return track(channel: EnetProtocol.systemChannel, sequence: peer.systemReliableSequence, command: buildConnect(), at: time)
     }
 
     /// Queue a reliable payload on channel 0: the datagram to send, or nil
@@ -100,13 +98,18 @@ public final class EnetClient {
     /// framed into the void.
     public func sendReliable(_ payload: Data) -> Data? {
         guard state == .connected else { return nil }
-        channelReliableSequence &+= 1
+        peer.channelReliableSequence &+= 1
         var writer = ByteWriter(capacity: EnetProtocol.sendReliableHeaderLength + payload.count)
         let reliable = EnetProtocol.commandSendReliable | EnetProtocol.flagAcknowledge
-        EnetWire.commandHeader(&writer, command: reliable, channel: EnetProtocol.dataChannel, reliableSequence: channelReliableSequence)
+        EnetWire.commandHeader(
+            &writer,
+            command: reliable,
+            channel: EnetProtocol.dataChannel,
+            reliableSequence: peer.channelReliableSequence
+        )
         writer.u16BE(UInt16(truncatingIfNeeded: payload.count))
         writer.append(payload)
-        return track(channel: EnetProtocol.dataChannel, sequence: channelReliableSequence, command: writer.data, at: now())
+        return track(channel: EnetProtocol.dataChannel, sequence: peer.channelReliableSequence, command: writer.data, at: now())
     }
 
     /// The graceful, unsequenced DISCONNECT; nil when there is nothing to leave.
@@ -139,8 +142,8 @@ public final class EnetClient {
     /// One command in a datagram with the sent-time header.
     func wrap(_ command: Data, at time: Int64) -> Data {
         var writer = EnetWire.header(
-            outgoingPeerId: outgoingPeerId,
-            outgoingSessionId: outgoingSessionId,
+            outgoingPeerId: peer.outgoingPeerId,
+            outgoingSessionId: peer.outgoingSessionId,
             sentTime: UInt16(truncatingIfNeeded: time)
         )
         writer.append(command)
@@ -148,7 +151,7 @@ public final class EnetClient {
     }
 
     func track(channel: UInt8, sequence: UInt16, command: Data, at time: Int64) -> Data {
-        sentReliable.append(
+        peer.sentReliable.append(
             Outgoing(
                 channel: channel,
                 reliableSequence: sequence,
@@ -164,19 +167,24 @@ public final class EnetClient {
     private func buildConnect() -> Data {
         var writer = ByteWriter(capacity: EnetProtocol.connectLength)
         let connect = EnetProtocol.commandConnect | EnetProtocol.flagAcknowledge
-        EnetWire.commandHeader(&writer, command: connect, channel: EnetProtocol.systemChannel, reliableSequence: systemReliableSequence)
+        EnetWire.commandHeader(
+            &writer,
+            command: connect,
+            channel: EnetProtocol.systemChannel,
+            reliableSequence: peer.systemReliableSequence
+        )
         writer.u16BE(incomingPeerId)
         writer.u8(EnetProtocol.sessionIdUnset)
         writer.u8(EnetProtocol.sessionIdUnset)
-        writer.u32BE(mtu)
-        writer.u32BE(windowSize)
+        writer.u32BE(peer.mtu)
+        writer.u32BE(peer.windowSize)
         writer.u32BE(EnetProtocol.channelCount)
         writer.u32BE(0)
         writer.u32BE(0)
         writer.u32BE(EnetProtocol.throttleInterval)
         writer.u32BE(EnetProtocol.throttleAcceleration)
         writer.u32BE(EnetProtocol.throttleDeceleration)
-        writer.u32BE(connectId)
+        writer.u32BE(peer.connectId)
         writer.u32BE(connectData)
         return writer.data
     }

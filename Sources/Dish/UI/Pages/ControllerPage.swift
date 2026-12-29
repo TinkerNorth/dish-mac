@@ -11,7 +11,9 @@ import SwiftUI
 /// per-controller Light bar), capabilities, and hardware tools apply immediately.
 struct ControllerPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(NavigationStore.self) var navigation
     @Environment(DishNotificationCenter.self) var notifications
 
@@ -25,11 +27,11 @@ struct ControllerPage: View {
         controllerPageState(
             ControllerDetailInputs(
                 slotId: slotId,
-                slots: model.slots,
-                offlineSlots: model.offlineSlots,
-                connections: model.connections,
-                facts: model.bindingPageFacts,
-                micPermitted: model.micPermitted
+                slots: controllers.slots,
+                offlineSlots: controllers.offlineSlots,
+                connections: connections.connections,
+                facts: controllers.bindingPageFacts,
+                micPermitted: controllers.micPermitted
             ),
             words: words
         )
@@ -45,12 +47,12 @@ struct ControllerPage: View {
 
     var body: some View {
         content(for: state)
-            .onChange(of: model.bindingPageFacts.slotAliases) { _, aliases in syncTwinSlotId(aliases) }
+            .onChange(of: controllers.bindingPageFacts.slotAliases) { _, aliases in syncTwinSlotId(aliases) }
             .onAppear {
-                model.pageAppeared(.controller(slotId: slotId))
-                syncTwinSlotId(model.bindingPageFacts.slotAliases)
+                settingsStore.pageAppeared(.controller(slotId: slotId))
+                syncTwinSlotId(controllers.bindingPageFacts.slotAliases)
             }
-            .onDisappear { model.pageDisappeared(.controller(slotId: slotId)) }
+            .onDisappear { settingsStore.pageDisappeared(.controller(slotId: slotId)) }
     }
 
     @ViewBuilder
@@ -107,16 +109,16 @@ struct ControllerPage: View {
                 ForEach(detail.directOffers) { offer in
                     DirectOfferCard(
                         state: offer,
-                        pick: { source, offerId in _ = model.pickInputPath(slotId: offerId, source) },
-                        retry: model.retryDirectClaim
+                        pick: { source, offerId in _ = controllers.pickInputPath(slotId: offerId, source) },
+                        retry: controllers.retryDirectClaim
                     )
                 }
                 ThisControllerSection(
                     sectionTitle: detail.thisControllerTitle,
                     detail: detail,
-                    setSwitch: { feature, on in model.setSlotSwitch(feature, on: on, slotId: detail.id) },
-                    setTouchpad: { pick in model.setTouchpadPick(pick, slotId: detail.id) },
-                    setLightbar: { mode in model.setSlotLightbarMode(mode, slotId: detail.id) },
+                    setSwitch: { feature, on in controllers.setSlotSwitch(feature, on: on, slotId: detail.id) },
+                    setTouchpad: { pick in controllers.setTouchpadPick(pick, slotId: detail.id) },
+                    setLightbar: { mode in controllers.setSlotLightbarMode(mode, slotId: detail.id) },
                     goToSettings: { navigation.send(.select(.settings)) },
                     openDeadZones: { navigation.send(.push(.deadZones(slotId: detail.id))) },
                     openInspector: { navigation.send(.push(.inspector(slotId: detail.id))) },
@@ -134,8 +136,8 @@ struct ControllerPage: View {
         PadPathSection(
             state: path,
             actions: PadPathSection.Actions(
-                check: { model.startInputCheck(slotId: slotId) },
-                pick: { _ = model.pickInputPath(slotId: slotId, $0) },
+                check: { controllers.startInputCheck(slotId: slotId) },
+                pick: { _ = controllers.pickInputPath(slotId: slotId, $0) },
                 helpSupport: {
                     if let deviceKey {
                         navigation.send(.push(.helpSupport(deviceKey: deviceKey)))
@@ -160,12 +162,12 @@ struct ControllerPage: View {
 
     private func confirmUnbind(_ slotId: String) {
         pendingUnbind = nil
-        model.unbind(slotId: slotId)
+        controllers.unbind(slotId: slotId)
     }
 
     private func confirmForget(_ slotId: String) {
         forgetPresented = false
-        model.forgetController(slotId: slotId)
+        controllers.forgetController(slotId: slotId)
         navigation.send(.pop)
     }
 
@@ -180,10 +182,10 @@ struct ControllerPage: View {
             return
         }
         let previousConnection = detail.binding.boundConnectionId
-        model.unbind(slotId: detail.id)
+        controllers.unbind(slotId: detail.id)
         if let previousConnection, detail.isConnected {
             let undo = DishNotification.Action(label: words.undo) {
-                model.undoUnbindAndBind(slotId: detail.id, connectionId: previousConnection)
+                controllers.undoUnbindAndBind(slotId: detail.id, connectionId: previousConnection)
             }
             notifications.info(title: words.unboundToast(detail.name), action: undo, key: "unbind.\(detail.id)")
         }
@@ -199,7 +201,7 @@ struct ControllerPage: View {
             copyableText: detail.name
         ) { command in
             switch command {
-            case .switchToDirect: _ = model.pickInputPath(slotId: detail.id, .direct)
+            case .switchToDirect: _ = controllers.pickInputPath(slotId: detail.id, .direct)
             case .bind, .openBinding: navigation.send(.push(.editBinding(slotId: detail.id, preselectedConnectionId: nil)))
             case .unbind: requestUnbind(detail)
             default: break

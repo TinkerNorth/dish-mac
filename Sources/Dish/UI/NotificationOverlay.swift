@@ -14,7 +14,7 @@ struct NotificationOverlay: View {
     var body: some View {
         VStack(spacing: 8) {
             // Newest on top; the queue itself stays in insertion order.
-            ForEach(center.state.reversed()) { notification in
+            ForEach(center.visible.reversed()) { notification in
                 NotificationToast(notification: notification) {
                     center.dismiss(id: notification.id)
                 }
@@ -27,9 +27,9 @@ struct NotificationOverlay: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .center)
-        .animation(.easeInOut(duration: 0.22), value: center.state)
+        .animation(.easeInOut(duration: 0.22), value: center.visible)
         // Only the pills take hits; the strip stays transparent to clicks.
-        .allowsHitTesting(!center.state.isEmpty)
+        .allowsHitTesting(!center.visible.isEmpty)
     }
 }
 

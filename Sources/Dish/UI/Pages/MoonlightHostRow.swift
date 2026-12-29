@@ -10,7 +10,7 @@ import SwiftUI
 /// card while it pairs.
 struct MoonlightHostRow: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connectionsStore
     let state: MoonlightHostRowState
 
     var body: some View {
@@ -27,7 +27,7 @@ struct MoonlightHostRow: View {
             HStack(spacing: DishSpace.s4) {
                 Spacer()
                 ForEach(state.actions) { action in
-                    Button(action.title) { model.perform(action.kind, onHost: state.id) }
+                    Button(action.title) { connectionsStore.performMoonlight(action.kind, onHost: state.id) }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                         .disabled(!action.enabled)
@@ -68,19 +68,19 @@ struct MoonlightHostRow: View {
     }
 
     private func pickApp(_ appId: String) {
-        model.pickMoonlightApp(state.id, appId: appId)
+        connectionsStore.pickMoonlightApp(state.id, appId: appId)
     }
 
     private func requestForget() {
-        model.requestForget(state.id)
+        connectionsStore.requestForget(state.id)
     }
 
     private func cancelPairing() {
-        model.cancelMoonlightPairing(state.id)
+        connectionsStore.cancelMoonlightPairing(state.id)
     }
 
     private func newCode() {
-        model.newMoonlightCode(state.id)
+        connectionsStore.newMoonlightCode(state.id)
     }
 }
 

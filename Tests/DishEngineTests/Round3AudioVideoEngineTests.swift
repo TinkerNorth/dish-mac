@@ -176,13 +176,14 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         let pad1 = PadFeed(deviceId: "pad-1", lastInputMs: AtomicInt(), sent: AtomicCounter())
         pad0.setPlayChordMode(active: true, desktopMode: true, wakeRelay: driver.wakeRelay)
         pad1.setPlayChordMode(active: true, desktopMode: true, wakeRelay: driver.wakeRelay)
-        driver.configure(active: true, desktopMode: true, sink: sink, feeds: [pad0, pad1])
 
         // Pad 0 is neutral; Pad 1 deflects right stick -> DesktopVirtualMouseDriver must move pointer.
         pad0.publishIfChanged(.released)
         var deflected = GamepadReport.released
         deflected.rx = 24000
         pad1.publishIfChanged(deflected)
+        driver.configure(active: true, desktopMode: true, sink: sink, feeds: [pad0, pad1])
+        driver.wakeRelay.signal()
 
         let deadline = Date().addingTimeInterval(2.0)
         while sink.relCount.current() == 0, Date() < deadline {

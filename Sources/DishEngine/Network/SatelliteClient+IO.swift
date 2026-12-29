@@ -5,28 +5,14 @@ import Darwin
 import DishCore
 import Foundation
 
-/// Encrypt + sendto, the heartbeat timer and the receive loop. Factored out
-/// of the main `SatelliteClient` class for readability only — all state lives
-/// in the single session instance. Framing/AEAD are pure DishCore
-/// (`PacketCodec` / `SessionCrypto`); this file is the socket shell.
+/// Lock-free outbound enqueue, 2 s heartbeat timer, and dedicated UDP receive loop.
 extension SatelliteClient {
 
-    // MARK: - Lock-free enqueue to dedicated sender thread
-
-    /// Enqueue one inner frame directly into the lock-free MPSC send ring.
-    /// The dedicated `.userInteractive` sender thread seals in place and
-    /// issues the non-blocking `sendto` in strict monotonic counter order,
-    /// with zero locks and zero heap allocations on the producer thread.
     func sendEncrypted(msgType: UInt16, payloadCount: Int, encode: (UnsafeMutableRawBufferPointer) -> Void) {
         guard isOpen, payloadCount >= 0 else { return }
         _ = sendQueue.enqueue(msgType: msgType, payloadCount: payloadCount, encode: encode)
     }
 
-    // MARK: - Heartbeat (timer, no busy-wait — gap G19)
-
-    /// Start the 2 s heartbeat timer (contract §Liveness). First beat fires
-    /// immediately so a fresh session proves the data path without waiting a
-    /// full interval.
     func startHeartbeat() {
         if heartbeatRunning.get() {
             return
@@ -62,17 +48,11 @@ extension SatelliteClient {
         } else {
             sendEncrypted(msgType: ProtocolConstants.msgHeartbeat, payloadCount: 0) { _ in }
         }
-        // The RTT clock starts on this session's own stamp. armPing keeps an
-        // in-flight ping's clock (overwriting would pair a late ack with the
-        // newer stamp and read artificially low) and reclaims past the 5 s
-        // loss cap — the rule lives in DishCore.LatencyWindow (gap G13).
         armLatencyPing(nowMs: Self.monotonicNowMs())
         if missedAcks.incrementAndGet() >= Self.heartbeatMissMax {
             connectionAlive.set(false)
         }
     }
-
-    // MARK: - Receive loop
 
     func startReceiveLoop() {
         if ackRunning.getAndSet(true) {
@@ -92,12 +72,6 @@ extension SatelliteClient {
         }
     }
 
-    /// Stop the loop, wake `poll()` immediately via the self-pipe, and join it
-    /// so the fd closes cleanly in sub-millisecond time without blocking
-    /// `@MainActor` for 500 ms. Skips the group wait when invoked from inside
-    /// `ackQueue` itself (e.g. `deinit` as the last reference drops on `ackQueue`),
-    /// while always joining from external callers so concurrent `closeSocket()`
-    /// calls never close `fd` while `poll()` is still active.
     func stopReceiveLoop() {
         if ackRunning.getAndSet(false) {
             signalWakePipe()
@@ -127,16 +101,9 @@ extension SatelliteClient {
         case stop
     }
 
-    /// One datagram into the loop's own buffer, at the contract's ceiling:
-    /// `recvfrom` truncates to the buffer, and a truncated audio ciphertext
-    /// fails the AEAD, so a shorter buffer drops every full-size speaker
-    /// frame in silence. Uses `poll()` with the wake pipe so `stopReceiveLoop`
-    /// wakes immediately. Returns false when the loop should exit.
     private func receiveOne() -> Bool {
         let fd = receiveFd
-        if fd < 0 {
-            return false
-        }
+        guard fd >= 0 else { return false }
         blockingRegion("satellite.recvfrom")
         if wakeReadFd >= 0 {
             switch waitForDatagramOrWake(socketFd: fd) {
@@ -194,15 +161,10 @@ extension SatelliteClient {
         return pfds.0.revents & Int16(POLLIN) != 0 ? .datagram : .idle
     }
 
-    /// One whole datagram handed in as `Data`, as the tests hand them.
     func processIncoming(_ datagram: Data) {
         datagram.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in processIncoming(raw) }
     }
 
-    /// One datagram where it lies: header read in place → token filter →
-    /// replay guard (G3) → AEAD open of the box in place, bound to
-    /// direction/counter/token (G1/G2) → inner dispatch on a slice of the
-    /// plaintext. Every failure is a silent drop, like the sibling clients.
     func processIncoming(_ datagram: UnsafeRawBufferPointer) {
         guard let header = PacketCodec.parseHeader(datagram) else { return }
         if let fresh = generationMail.take() {
@@ -211,16 +173,10 @@ extension SatelliteClient {
         }
         let session = receiveGeneration
         guard header.token == session.token else { return }
-
-        // Replay guard (server→client): drop counter <= last DECRYPTED
-        // counter; first packet exempt while the guard is 0. The guard only
-        // advances after a successful open, so a forged header can't wedge
-        // the stream (mirrors satellite_jni receiveAck).
         let lastRecv = UInt32(truncatingIfNeeded: lastRecvCounter.current())
         if lastRecv != 0, header.counter <= lastRecv {
             return
         }
-
         guard let plain = try? SessionCrypto.open(
             boxBytes: UnsafeRawBufferPointer(rebasing: datagram[ProtocolConstants.headerSize...]),
             key: session.key,
@@ -229,26 +185,18 @@ extension SatelliteClient {
             token: session.token
         ) else { return }
         lastRecvCounter.set(UInt64(header.counter))
-
         guard let inner = PacketCodec.parseInnerInPlace(plain) else { return }
         dispatch(inner)
     }
 
-    /// Route one decrypted inner message. Runs on the receive queue; handlers
-    /// hop threads themselves if they need to.
     private func dispatch(_ inner: PacketCodec.InnerMessage) {
         refreshReceiveHandlers()
         tally.received(inner.msgType)
         switch inner.msgType {
         case ProtocolConstants.msgHeartbeatAck:
-            // Pair the ack with the in-flight ping BEFORE the liveness flags
-            // flip, so the RTT window and the alive tick agree on ordering.
             recordLatencyAck(nowMs: Self.monotonicNowMs())
             missedAcks.set(0)
             connectionAlive.set(true)
-            // Enriched ack (backend/count/epoch/bitmap) → snapshot for the
-            // reconcile poll. A short (pre-protocol-1) ack still counts for
-            // liveness above, just not for reconcile (gap G9 parse side).
             if let ack = HeartbeatAck.parse(inner.payload) {
                 storeHeartbeatAck(ack)
             }
@@ -294,10 +242,6 @@ extension SatelliteClient {
             receiveHandlers.sessionMode?(mode)
         case ProtocolConstants.msgSessionClose:
             guard let byte = inner.payload.first else { return }
-            // Latch the reason and mark dead NOW: the session is already gone
-            // server-side, so the alive tick doesn't wait out the full
-            // heartbeat death window (gap G10 parse side). Unknown FUTURE
-            // reason bytes degrade to the transient default arm.
             sessionCloseReason.set(Int(byte))
             connectionAlive.set(false)
             receiveHandlers.sessionClose?(CloseReason(rawValue: byte) ?? .shutdown)

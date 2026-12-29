@@ -9,17 +9,17 @@ import SwiftUI
 /// in the walk's draft; nothing here writes.
 struct SetupStepView: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
     let content: SetupStepContent
     var onSkipController: () -> Void = {}
 
     var body: some View {
         switch content {
-        case let .input(step): SetupInputStepView(step: step, pick: model.pickSetupPad, onSkipController: onSkipController)
+        case let .input(step): SetupInputStepView(step: step, pick: connections.pickSetupPad, onSkipController: onSkipController)
         case let .destination(step): SetupDestinationStepView(step: step)
-        case let .type(step): SetupTypeStepView(step: step, edit: model.editSetup)
+        case let .type(step): SetupTypeStepView(step: step, edit: connections.editSetup)
         case let .session(step): SetupSessionStepView(step: step)
-        case let .feel(step): SetupFeelStepView(step: step, edit: model.editSetup)
+        case let .feel(step): SetupFeelStepView(step: step, edit: connections.editSetup)
         case let .review(step): SetupReviewStepView(step: step)
         }
     }
@@ -137,7 +137,7 @@ private struct SetupTypeStepView: View {
 
 private struct SetupSessionStepView: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ConnectionsStore.self) var connections
     let step: SetupSessionStep
 
     var body: some View {
@@ -150,7 +150,7 @@ private struct SetupSessionStepView: View {
     }
 
     private func pickApp(_ appId: String) {
-        model.pickMoonlightApp(step.hostId, appId: appId)
+        connections.pickMoonlightApp(step.hostId, appId: appId)
     }
 }
 

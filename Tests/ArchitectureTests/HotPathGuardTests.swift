@@ -20,6 +20,8 @@ final class HotPathGuardTests: XCTestCase {
         "Sources/DishEngine/Input/PadRecord.swift",
         "Sources/DishEngine/Input/PadFeedback.swift",
         "Sources/DishEngine/Input/GamepadInputProcessor.swift",
+        "Sources/DishEngine/Screen/MediaTelemetryAccumulator.swift",
+        "Sources/DishEngine/Screen/MediaWireState.swift",
         "Sources/DishEngine/Screen/ScreenMediaSession+Wire.swift",
         "Sources/DishEngine/Screen/ScreenAudioPlayer+Decode.swift",
         "Sources/DishEngine/Screen/ScreenAudioRing.swift",
@@ -36,6 +38,7 @@ final class HotPathGuardTests: XCTestCase {
         "Sources/DishEngine/Moonlight/MoonlightUdp.swift",
         "Sources/DishEngine/Moonlight/MoonlightControlSession+Loop.swift",
         "Sources/DishEngine/Network/SatelliteClient+IO.swift",
+        "Sources/Dish/Services/PictureCursorCompositor.swift",
         "Sources/Dish/Services/PictureRenderCore.swift",
         "Sources/Dish/Services/PictureRenderControl.swift"
     ]
@@ -116,21 +119,26 @@ final class HotPathGuardTests: XCTestCase {
     }
 
     func testPictureRenderCoreNeverTouchesCAMetalLayerPropertiesOffMain() throws {
-        let file = "Sources/Dish/Services/PictureRenderCore.swift"
-        let offenders = try RepoFiles.offendingLines(in: file) { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.hasPrefix("//") else { return false }
-            return Self.bannedOffMainMetalLayerAccesses.contains { trimmed.contains($0) }
+        for file in [
+            "Sources/Dish/Services/PictureRenderCore.swift",
+            "Sources/Dish/Services/PictureCursorCompositor.swift"
+        ] {
+            let offenders = try RepoFiles.offendingLines(in: file) { line in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.hasPrefix("//") else { return false }
+                return Self.bannedOffMainMetalLayerAccesses.contains { trimmed.contains($0) }
+            }
+            XCTAssertEqual(
+                offenders,
+                [],
+                "ERR-WIRE-16: \(file) (ScreenRenderThread) must NEVER read or mutate CAMetalLayer properties off @MainActor"
+            )
         }
-        XCTAssertEqual(
-            offenders,
-            [],
-            "ERR-WIRE-16: PictureRenderCore (ScreenRenderThread) must NEVER read or mutate CAMetalLayer properties off @MainActor"
-        )
     }
 
     func testNoLockedBoxOnVideoRenderHotPath() throws {
         for file in [
+            "Sources/Dish/Services/PictureCursorCompositor.swift",
             "Sources/Dish/Services/PictureRenderCore.swift",
             "Sources/Dish/Services/PictureRenderControl.swift"
         ] {

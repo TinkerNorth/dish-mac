@@ -11,25 +11,27 @@ import SwiftUI
 /// menu-bar `@FocusedValue` targeting (D-50), and Direct offers below.
 struct ControllersPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
+    @Environment(ConnectionsStore.self) var connections
+    @Environment(SettingsStore.self) var settingsStore
 
     private let words = L10n.app
 
     private var state: ControllersPageState {
         controllersPageState(
-            slots: model.slots,
-            offlineSlots: model.offlineSlots,
-            surface: model.controllerGridFacts,
-            connections: model.connections,
-            micPermitted: model.micPermitted,
+            slots: controllers.slots,
+            offlineSlots: controllers.offlineSlots,
+            surface: controllers.gridFacts,
+            connections: connections.connections,
+            micPermitted: controllers.micPermitted,
             words: words
         )
     }
 
     var body: some View {
         ControllersPageContent(state: state)
-            .onAppear { model.pageAppeared(.controllers) }
-            .onDisappear { model.pageDisappeared(.controllers) }
+            .onAppear { settingsStore.pageAppeared(.controllers) }
+            .onDisappear { settingsStore.pageDisappeared(.controllers) }
     }
 }
 
@@ -39,7 +41,7 @@ private struct ControllersPageContent: View {
 
     let state: ControllersPageState
 
-    @Environment(AppModel.self) private var model
+    @Environment(ControllersStore.self) private var controllers
     @Environment(NavigationStore.self) private var navigation
 
     var body: some View {
@@ -60,7 +62,7 @@ private struct ControllersPageContent: View {
                 LazyVStack(alignment: .leading, spacing: DishSpace.s5) {
                     content
                     ForEach(state.offers) { offer in
-                        DirectOfferCard(state: offer, pick: pickPath, retry: model.retryDirectClaim)
+                        DirectOfferCard(state: offer, pick: pickPath, retry: controllers.retryDirectClaim)
                     }
                 }
                 .dishGridColumn()
@@ -89,7 +91,7 @@ private struct ControllersPageContent: View {
     }
 
     private func pickPath(_ source: InputSource, _ slotId: String) {
-        _ = model.pickInputPath(slotId: slotId, source)
+        _ = controllers.pickInputPath(slotId: slotId, source)
     }
 }
 
@@ -98,7 +100,7 @@ struct ControllerInventoryGrid: View {
     let tiles: [HomeControllerCardModel]
     let rotorTitle: String
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllers
     @Environment(NavigationStore.self) var navigation
     @Environment(DishNotificationCenter.self) var notifications
 
@@ -129,11 +131,11 @@ struct ControllerInventoryGrid: View {
                     visual: card.visual,
                     buttonsFocusable: isCurrent,
                     onOpen: { openController(card.id) },
-                    onFix: { runControllerFix(card, model: model) },
+                    onFix: { runControllerFix(card, controllers: controllers) },
                     onAction: { runControllerAction(card, navigation: navigation) }
                 )
                 .cardCommands(groups) {
-                    runControllerCommand($0, card: card, model: model, navigation: navigation) {
+                    runControllerCommand($0, card: card, controllers: controllers, navigation: navigation) {
                         requestUnbind(card)
                     }
                 }
@@ -170,7 +172,7 @@ struct ControllerInventoryGrid: View {
             canOpen: true,
             copyableText: card.copyableText
         ) { command in
-            runControllerCommand(command, card: card, model: model, navigation: navigation) {
+            runControllerCommand(command, card: card, controllers: controllers, navigation: navigation) {
                 requestUnbind(card)
             }
         }
@@ -181,11 +183,11 @@ struct ControllerInventoryGrid: View {
     }
 
     private func requestUnbind(_ card: HomeControllerCardModel) {
-        pendingUnbind = performControllerUnbind(card, model: model, notifications: notifications, words: words)
+        pendingUnbind = performControllerUnbind(card, controllers: controllers, notifications: notifications, words: words)
     }
 
     private func confirmUnbind(_ slotId: String) {
         pendingUnbind = nil
-        model.unbind(slotId: slotId)
+        controllers.unbind(slotId: slotId)
     }
 }

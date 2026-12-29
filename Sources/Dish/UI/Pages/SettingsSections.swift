@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Section 1: This device (D-72).
 struct ThisDeviceSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     let state: SettingsPageState
     private let words = L10n.app
 
@@ -19,7 +19,7 @@ struct ThisDeviceSection: View {
                     .foregroundColor(DishTheme.onSurface)
                 TextField(
                     words.deviceNameLabel,
-                    text: Binding(get: { state.deviceName }, set: { model.setDeviceName($0) })
+                    text: Binding(get: { state.deviceName }, set: { settingsStore.apply(.deviceName($0)) })
                 )
                 .textFieldStyle(.roundedBorder)
                 .dishFont(.detail)
@@ -34,21 +34,21 @@ struct ThisDeviceSection: View {
 
 /// Section 2: Appearance — Theme + Mac Text size (D-25, D-72).
 struct AppearanceSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     let state: SettingsPageState
     private let words = L10n.app
 
     var body: some View {
         SettingsSection(title: words.appearanceSection) {
             PickerRow(title: words.theme, detail: words.themeDetail) {
-                Picker("", selection: Binding(get: { state.theme }, set: { model.setThemeMode($0) })) {
+                Picker("", selection: Binding(get: { state.theme }, set: { settingsStore.apply(.themeMode($0)) })) {
                     ForEach(ThemeMode.allCases, id: \.self) { mode in
                         Text(themeModeText(mode)).tag(mode)
                     }
                 }
             }
             PickerRow(title: words.textSizeLabel, detail: words.shortcutTextSize) {
-                Picker("", selection: Binding(get: { state.textSize }, set: { model.setTextSize($0) })) {
+                Picker("", selection: Binding(get: { state.textSize }, set: { settingsStore.apply(.textSize($0)) })) {
                     ForEach(TextSizeMode.allCases, id: \.self) { size in
                         Text(textSizeModeText(size)).tag(size)
                     }
@@ -60,7 +60,7 @@ struct AppearanceSection: View {
 
 /// Global Streaming defaults section (D-103): Auto (Max display) by default.
 struct StreamingSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     let state: SettingsPageState
     private let words = L10n.app
 
@@ -72,8 +72,8 @@ struct StreamingSection: View {
                     .foregroundColor(DishTheme.onSurface)
                 StreamQuickSettingsForm(
                     visual: state.streaming,
-                    onChange: { model.setGlobalStreamSettings($0) },
-                    onReset: { model.resetGlobalStreamSettings() }
+                    onChange: { settingsStore.apply(.globalStreamSettings($0)) },
+                    onReset: { settingsStore.apply(.resetGlobalStreamSettings) }
                 )
             }
             .settingsCard()
@@ -83,7 +83,7 @@ struct StreamingSection: View {
 
 /// Section 3: Forwarded features — all 4 canonical D-4 switches (Motion, Rumble, Touchpad, Light bar).
 struct ForwardedFeaturesSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     let state: SettingsPageState
     private let words = L10n.app
 
@@ -92,20 +92,20 @@ struct ForwardedFeaturesSection: View {
             ToggleRow(
                 title: words.motionGyro,
                 detail: words.motionDetail,
-                isOn: Binding(get: { state.motion }, set: { model.setMotionForwarded($0) })
+                isOn: Binding(get: { state.motion }, set: { settingsStore.apply(.motionForwarded($0)) })
             )
             ToggleRow(
                 title: words.rumble,
                 detail: words.rumbleDetail,
-                isOn: Binding(get: { state.rumble }, set: { model.setRumbleForwarded($0) })
+                isOn: Binding(get: { state.rumble }, set: { settingsStore.apply(.rumbleForwarded($0)) })
             )
             ToggleRow(
                 title: words.touchpad,
                 detail: words.touchpadDetail,
-                isOn: Binding(get: { state.touchpad }, set: { model.setTouchpadForwarded($0) })
+                isOn: Binding(get: { state.touchpad }, set: { settingsStore.apply(.touchpadForwarded($0)) })
             )
             PickerRow(title: words.lightBar, detail: words.lightbarDetail) {
-                Picker("", selection: Binding(get: { state.lightbar }, set: { model.setLightbarMode($0) })) {
+                Picker("", selection: Binding(get: { state.lightbar }, set: { settingsStore.apply(.lightbarMode($0)) })) {
                     ForEach(LightbarMode.allCases) { mode in
                         Text(lightbarModeText(mode)).tag(mode)
                     }
@@ -118,7 +118,7 @@ struct ForwardedFeaturesSection: View {
 
 /// Section 4: Power and screen — keep-awake, close-to-background, Launch at Login, clamshell honesty callout (D-69, D-72).
 struct PowerAndScreenSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(\.openLoginItems) private var openLoginItems
     let state: SettingsPageState
     private let words = L10n.app
@@ -126,7 +126,7 @@ struct PowerAndScreenSection: View {
     var body: some View {
         SettingsSection(title: words.powerAndScreenSection) {
             PickerRow(title: words.keepComputerAwake, detail: words.keepAwakeDetail) {
-                Picker("", selection: Binding(get: { state.keepAwake.mode }, set: { model.setKeepAwakeMode($0) })) {
+                Picker("", selection: Binding(get: { state.keepAwake.mode }, set: { settingsStore.apply(.keepAwakeMode($0)) })) {
                     ForEach(KeepAwakeMode.allCases, id: \.self) { mode in
                         Text(keepAwakeModeText(mode)).tag(mode)
                     }
@@ -135,7 +135,10 @@ struct PowerAndScreenSection: View {
             if state.showsIdleTimeout {
                 StepperRow(
                     title: words.letGoAfterStillness,
-                    value: Binding(get: { state.keepAwake.idleTimeoutMinutes }, set: { model.setIdleTimeoutMinutes($0) }),
+                    value: Binding(
+                        get: { state.keepAwake.idleTimeoutMinutes },
+                        set: { settingsStore.apply(.idleTimeoutMinutes($0)) }
+                    ),
                     range: KeepAwakeLimits.minTimeoutMinutes ... KeepAwakeLimits.maxTimeoutMinutes,
                     label: { idleTimeoutText($0) }
                 )
@@ -144,18 +147,18 @@ struct PowerAndScreenSection: View {
                 ToggleRow(
                     title: words.keepDisplayAwake,
                     detail: words.keepDisplayAwakeDetail,
-                    isOn: Binding(get: { state.keepAwake.keepDisplayAwake }, set: { model.setKeepDisplayAwake($0) })
+                    isOn: Binding(get: { state.keepAwake.keepDisplayAwake }, set: { settingsStore.apply(.keepDisplayAwake($0)) })
                 )
             }
             ToggleRow(
                 title: words.keepRunningInBackground,
                 detail: words.keepRunningDetail,
-                isOn: Binding(get: { state.runInBackground }, set: { model.setRunInBackground($0) })
+                isOn: Binding(get: { state.runInBackground }, set: { settingsStore.apply(.runInBackground($0)) })
             )
             ToggleRow(
                 title: words.startDishAtLogin,
                 detail: words.startDishAtLoginDetail,
-                isOn: Binding(get: { state.launchAtLogin }, set: { model.setLaunchAtLogin($0) })
+                isOn: Binding(get: { state.launchAtLogin }, set: { settingsStore.apply(.launchAtLogin($0)) })
             )
             if state.launchAtLoginNeedsApproval {
                 VStack(alignment: .leading, spacing: DishSpace.s3) {
@@ -176,7 +179,7 @@ struct PowerAndScreenSection: View {
 
 /// Section 5: Platform and input (D-72).
 struct PlatformAndInputSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     let state: SettingsPageState
     private let words = L10n.app
 
@@ -185,7 +188,7 @@ struct PlatformAndInputSection: View {
             ToggleRow(
                 title: words.showInMenuBar,
                 detail: words.showInMenuBarDetail,
-                isOn: Binding(get: { state.showInMenuBar }, set: { model.setShowInMenuBar($0) })
+                isOn: Binding(get: { state.showInMenuBar }, set: { settingsStore.apply(.showInMenuBar($0)) })
             )
             if state.showsHiddenMenuBarBackgroundNote {
                 SettingsFootnote(text: words.menuBarHiddenWhileBackgroundNote)
@@ -198,17 +201,21 @@ struct PlatformAndInputSection: View {
 
 /// Section 6: Updates and controller database (D-72, D-79).
 struct UpdatesAndControllerDbSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     let state: SettingsPageState
     private let words = L10n.app
 
     var body: some View {
         SettingsSection(title: words.updatesAndControllerDbSection) {
-            UpdateStatusRow(state: state.update, check: model.checkForUpdatesNow, skip: model.skipAvailableUpdate)
+            UpdateStatusRow(
+                state: state.update,
+                check: { settingsStore.apply(.checkForUpdatesNow) },
+                skip: { settingsStore.apply(.skipAvailableUpdate) }
+            )
             ToggleRow(
                 title: words.checkForUpdatesAutomatically,
                 detail: words.checkForUpdatesDetail,
-                isOn: Binding(get: { state.updateChecksEnabled }, set: { model.setUpdateChecksEnabled($0) })
+                isOn: Binding(get: { state.updateChecksEnabled }, set: { settingsStore.apply(.updateChecksEnabled($0)) })
             )
             SettingsFootnote(text: words.updatePrivacyFootnote)
             VStack(alignment: .leading, spacing: DishSpace.s4) {
@@ -218,7 +225,7 @@ struct UpdatesAndControllerDbSection: View {
                 Text(state.controllerDb.lastCheck)
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
-                Button(words.checkNow, action: model.checkControllerUpdatesNow)
+                Button(words.checkNow) { settingsStore.apply(.checkControllerUpdatesNow) }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                     .disabled(!state.controllerDb.canCheck)
@@ -227,7 +234,7 @@ struct UpdatesAndControllerDbSection: View {
             ToggleRow(
                 title: words.checkForControllerUpdatesAutomatically,
                 detail: words.controllerUpdatesDetail,
-                isOn: Binding(get: { state.controllerDb.checksEnabled }, set: { model.setControllerUpdatesEnabled($0) })
+                isOn: Binding(get: { state.controllerDb.checksEnabled }, set: { settingsStore.apply(.controllerUpdatesEnabled($0)) })
             )
         }
     }
@@ -269,7 +276,7 @@ struct SetupAndHelpSection: View {
 
 /// Section 8: Diagnostics and support — opt-in crash reporting defaulting OFF + CrashReportPage (D-72, D-79).
 struct DiagnosticsAndSupportSection: View {
-    @Environment(AppModel.self) var model
+    @Environment(SettingsStore.self) var settingsStore
     let state: SettingsPageState
     let push: (Page) -> Void
     private let words = L10n.app
@@ -282,7 +289,7 @@ struct DiagnosticsAndSupportSection: View {
             ToggleRow(
                 title: words.shareCrashReports,
                 detail: words.crashReportingOptInDisclosure,
-                isOn: Binding(get: { state.crashReportsShared }, set: { model.setCrashReportsShared($0) })
+                isOn: Binding(get: { state.crashReportsShared }, set: { settingsStore.apply(.crashReportsShared($0)) })
             )
             if state.showsUploadImpossible {
                 SettingsFootnote(text: words.crashUploadImpossible)

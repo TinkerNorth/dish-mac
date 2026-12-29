@@ -30,8 +30,8 @@ extension EnetClient {
     /// datagram from an earlier session on this port.
     private func headerIsOurs(_ header: EnetDatagramHeader) -> Bool {
         guard header.peerId == incomingPeerId || header.peerId == EnetProtocol.maximumPeerId else { return false }
-        guard outgoingPeerId < EnetProtocol.maximumPeerId else { return true }
-        return header.sessionId == incomingSessionId
+        guard peer.outgoingPeerId < EnetProtocol.maximumPeerId else { return true }
+        return header.sessionId == peer.incomingSessionId
     }
 
     /// One command: measure it, read its payload, act on the ones that
@@ -92,19 +92,19 @@ extension EnetClient {
               reader.skip(8), let interval = reader.u32BE(), let acceleration = reader.u32BE(), let deceleration = reader.u32BE(),
               let theirConnectId = reader.u32BE() else { return false }
         guard (1 ... 255).contains(channels), interval == EnetProtocol.throttleInterval, acceleration == EnetProtocol.throttleAcceleration,
-              deceleration == EnetProtocol.throttleDeceleration, theirConnectId == connectId else
+              deceleration == EnetProtocol.throttleDeceleration, theirConnectId == peer.connectId else
         {
             giveUp("VERIFY_CONNECT names another connection")
             return false
         }
-        outgoingPeerId = peerId
-        incomingSessionId = incoming
-        outgoingSessionId = outgoing
-        mtu = min(mtu, max(EnetProtocol.minimumMtu, min(EnetProtocol.maximumMtu, theirMtu)))
-        windowSize = min(windowSize, max(EnetProtocol.minimumWindowSize, min(EnetProtocol.maximumWindowSize, theirWindow)))
-        sentReliable.removeAll { $0.channel == EnetProtocol.systemChannel && $0.reliableSequence == 1 }
-        earliestTimeoutMs = 0
-        lastReceiveMs = time
+        peer.outgoingPeerId = peerId
+        peer.incomingSessionId = incoming
+        peer.outgoingSessionId = outgoing
+        peer.mtu = min(peer.mtu, max(EnetProtocol.minimumMtu, min(EnetProtocol.maximumMtu, theirMtu)))
+        peer.windowSize = min(peer.windowSize, max(EnetProtocol.minimumWindowSize, min(EnetProtocol.maximumWindowSize, theirWindow)))
+        peer.sentReliable.removeAll { $0.channel == EnetProtocol.systemChannel && $0.reliableSequence == 1 }
+        peer.earliestTimeoutMs = 0
+        peer.lastReceiveMs = time
         state = .connected
         return true
     }
@@ -119,28 +119,28 @@ extension EnetClient {
         let elapsed = ((time & 0xFFFF) &- Int64(receivedSentTime)) & 0xFFFF
         guard elapsed <= 0x7FFF else { return true }
         sampleRoundTrip(max(elapsed, 1))
-        lastReceiveMs = max(time, 1)
-        earliestTimeoutMs = 0
-        sentReliable.removeAll { $0.channel == command.channel && $0.reliableSequence == receivedSequence }
+        peer.lastReceiveMs = max(time, 1)
+        peer.earliestTimeoutMs = 0
+        peer.sentReliable.removeAll { $0.channel == command.channel && $0.reliableSequence == receivedSequence }
         return true
     }
 
     private func sampleRoundTrip(_ sample: Int64) {
-        guard sampled else {
-            roundTripTime = sample
-            roundTripTimeVariance = (sample + 1) / 2
-            sampled = true
+        guard peer.sampled else {
+            peer.roundTripTime = sample
+            peer.roundTripTimeVariance = (sample + 1) / 2
+            peer.sampled = true
             return
         }
-        roundTripTimeVariance -= (roundTripTimeVariance + 3) / 4
-        if sample >= roundTripTime {
-            let difference = sample - roundTripTime
-            roundTripTimeVariance += (difference + 3) / 4
-            roundTripTime += (difference + 7) / 8
+        peer.roundTripTimeVariance -= (peer.roundTripTimeVariance + 3) / 4
+        if sample >= peer.roundTripTime {
+            let difference = sample - peer.roundTripTime
+            peer.roundTripTimeVariance += (difference + 3) / 4
+            peer.roundTripTime += (difference + 7) / 8
         } else {
-            let difference = roundTripTime - sample
-            roundTripTimeVariance += (difference + 3) / 4
-            roundTripTime -= (difference + 7) / 8
+            let difference = peer.roundTripTime - sample
+            peer.roundTripTimeVariance += (difference + 3) / 4
+            peer.roundTripTime -= (difference + 7) / 8
         }
     }
 
@@ -149,19 +149,20 @@ extension EnetClient {
     /// not delivered twice; one ahead of its turn waits for the gap to fill;
     /// one too far ahead is discarded.
     private func receiveReliable(sequence: UInt16, payload: Data) {
-        let window = sequence / EnetProtocol.reliableWindowSize + (sequence < incomingReliableSequence ? EnetProtocol.reliableWindows : 0)
-        let currentWindow = incomingReliableSequence / EnetProtocol.reliableWindowSize
-        guard window >= currentWindow, window < currentWindow + EnetProtocol.freeReliableWindows - 1, sequence != incomingReliableSequence,
-              heldReliable[sequence] == nil else { return }
-        let distance = sequence &- incomingReliableSequence
+        let wrappedOffset = sequence < peer.incomingReliableSequence ? EnetProtocol.reliableWindows : 0
+        let window = sequence / EnetProtocol.reliableWindowSize + wrappedOffset
+        let currentWindow = peer.incomingReliableSequence / EnetProtocol.reliableWindowSize
+        let inWindow = window >= currentWindow && window < currentWindow + EnetProtocol.freeReliableWindows - 1
+        guard inWindow, sequence != peer.incomingReliableSequence, peer.heldReliable[sequence] == nil else { return }
+        let distance = sequence &- peer.incomingReliableSequence
         guard distance <= 0x7FFF else { return }
         if distance > 1 {
-            guard heldReliable.count < Self.heldReliableCeiling else { return }
+            guard peer.heldReliable.count < Self.heldReliableCeiling else { return }
             stats.heldOutOfOrder += 1
         }
-        heldReliable[sequence] = payload
-        while let next = heldReliable.removeValue(forKey: incomingReliableSequence &+ 1) {
-            incomingReliableSequence &+= 1
+        peer.heldReliable[sequence] = payload
+        while let next = peer.heldReliable.removeValue(forKey: peer.incomingReliableSequence &+ 1) {
+            peer.incomingReliableSequence &+= 1
             deliver(next)
         }
     }

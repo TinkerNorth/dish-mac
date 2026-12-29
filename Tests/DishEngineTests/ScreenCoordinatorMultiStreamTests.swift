@@ -51,7 +51,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         let source = try XCTUnwrap(post["displaySource"] as? [String: Any])
         XCTAssertEqual(source["mode"] as? String, "attach")
         XCTAssertEqual(source["displayId"] as? String, "disp-1")
-        XCTAssertEqual(coordinator.activeV8StreamIds[env.id], 812)
+        XCTAssertEqual(coordinator.activeV8Streams[env.id]?.streamId, 812)
         XCTAssertEqual(coordinator.activeSession?.streamId, 812, "MS-MAC-01/02: v8 stream opens from 201 and survives Guest GET")
         XCTAssertTrue(coordinator.playWindow.isOpen)
         XCTAssertEqual(coordinator.playWindow.audioStream.capturedChannels, 2, "B-11: Guest capturedChannels survives GET stream:null")
@@ -68,7 +68,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         await coordinator.leaveStream(connectionId: env.id, keepSoundAlone: false)
         XCTAssertEqual(env.sat.screenStreamDeletes.last?.streamId, 812)
         XCTAssertEqual(env.sat.screenStreamDeletes.last?.stopApp, "false", "MS-MAC-05: Leave must send stopApp=false")
-        XCTAssertNil(coordinator.activeV8StreamIds[env.id])
+        XCTAssertNil(coordinator.activeV8Streams[env.id])
         XCTAssertFalse(coordinator.playWindow.isOpen)
     }
 
@@ -159,7 +159,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertTrue(coordinator.snapshots[env.id]?.state?.streams.isEmpty == true)
 
         env.sat.screenStreamCreateJSON = "{not valid json"
-        let malformed = await env.manager.createScreenStream(for: env.id, request: CreateStreamRequest())
+        let malformed = await coordinator.restGateway.createScreenStream(for: env.id, request: CreateStreamRequest())
         XCTAssertEqual(malformed?.ok, false)
         XCTAssertEqual(malformed?.code, "DECODE_ERROR", "ERR-WIRE-05: malformed 2xx JSON must fail cleanly")
     }
@@ -170,7 +170,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let model = AppModel(
+        let model = AppContainer(
             store: store,
             defaults: defaults,
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }
@@ -191,7 +191,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
 
         // B-06 & APP-EDGE-26..28: Production Play window open/close drives lifecycleState without manual mutation.
         model.windowAppeared()
-        model.screen.onOpenPlayWindow?()
+        model.screen.hostBridge.handleScreenEvent(.openPlayWindow)
         XCTAssertTrue(model.lifecycleState.playWindowOpen, "B-06: production open must set playWindowOpen")
         XCTAssertFalse(model.screen.frameMailbox.isRenderPaused, "B-06: opening Play must unpause Metal rendering")
         XCTAssertTrue(model.lifecycleState.shouldHoldDisplayWake)

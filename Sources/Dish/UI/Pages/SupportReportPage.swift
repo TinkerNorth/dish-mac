@@ -12,7 +12,8 @@ import SwiftUI
 /// person presses Send in their mail app.
 struct SupportReportPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(DiagnosticsStore.self) var diagnosticsStore
+    @Environment(SettingsStore.self) var settingsStore
     @Environment(\.diagnosticsMailer) private var mailer
     @Environment(\.pasteboard) private var pasteboard
     @State private var form: SupportReportForm
@@ -27,7 +28,7 @@ struct SupportReportPage: View {
     }
 
     private var state: SupportReportPageState {
-        supportReportPageState(form: form, facts: model.supportReportFacts, mail: model.diagnosticsMailFacts)
+        supportReportPageState(form: form, facts: diagnosticsStore.supportReportFacts, mail: diagnosticsStore.mailFacts)
     }
 
     var body: some View {
@@ -47,8 +48,8 @@ struct SupportReportPage: View {
             }
             .dishReadingColumn()
         }
-        .onAppear { model.pageAppeared(.supportReport) }
-        .onDisappear { model.pageDisappeared(.supportReport) }
+        .onAppear { settingsStore.pageAppeared(.supportReport) }
+        .onDisappear { settingsStore.pageDisappeared(.supportReport) }
     }
 
     private func fields(_ state: SupportReportPageState) -> some View {
@@ -162,11 +163,11 @@ struct SupportReportPage: View {
 
     private func togglePreview(_ state: SupportReportPageState) {
         guard preview == nil else { return preview = nil }
-        preview = model.supportReportPreview(state.draft)
+        preview = diagnosticsStore.supportReportPreview(state.draft)
     }
 
     private func continueInMail(_ state: SupportReportPageState) {
-        guard let file = model.writeSupportReport(state.draft) else { return failed = true }
+        guard let file = diagnosticsStore.writeSupportReport(state.draft) else { return failed = true }
         failed = false
         guard !mailer.compose(state.mail, file) else { return noMail = nil }
         pasteboard.copy(supportReportMailText(state.mail))

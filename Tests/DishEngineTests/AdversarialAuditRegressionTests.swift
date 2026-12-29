@@ -103,12 +103,14 @@ final class AdversarialAuditRegressionTests: XCTestCase {
     @MainActor
     func testAppModelCachedPlayInputSinkPreservesHeldKeysAcrossMouseMoves() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dish.test.p02.\(UUID().uuidString)"))
-        let model = AppModel(defaults: defaults)
+        let model = AppContainer(defaults: defaults)
         let host = MoonlightHost(name: "Rig", address: "10.0.0.42")
         let conn = MoonlightConnection(id: host.id, host: host)
         model.moonlight.connections[host.id] = conn
-        model.screen.playWindow.connectionId = host.id
-        model.screen.playWindow.isOpen = true
+        model.screen.mutatePlayWindow {
+            $0.connectionId = host.id
+            $0.isOpen = true
+        }
 
         model.syncPlayInputSink()
         let firstSink = try XCTUnwrap(model.cachedPlaySink)

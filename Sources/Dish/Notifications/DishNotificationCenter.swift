@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Combine
-import DishKernel
-import Foundation
+import Observation
 
 /// The queue of banners the `NotificationOverlay` renders, newest last.
 /// Two posts with the same non-nil `key` replace each other; a banner with a
 /// positive duration dismisses itself; the queue never holds more than
 /// `maxVisible`, evicting the oldest.
 @MainActor
-final class DishNotificationCenter: StateSource<[DishNotification]> {
+@Observable
+final class DishNotificationCenter {
 
-    private var nextId: Int64 = 1
-    private var pendingDismissals: [Int64: Task<Void, Never>] = [:]
+    private(set) var visible: [DishNotification] = []
+
+    var state: [DishNotification] {
+        visible
+    }
+
+    @ObservationIgnored private var nextId: Int64 = 1
+    @ObservationIgnored private var pendingDismissals: [Int64: Task<Void, Never>] = [:]
     private nonisolated static let maxVisible = 6
 
-    init() {
-        super.init(initial: [])
-    }
-
-    var visible: [DishNotification] {
-        state
-    }
+    init() {}
 
     // MARK: - Publish
 
@@ -53,7 +52,7 @@ final class DishNotificationCenter: StateSource<[DishNotification]> {
             dismissible: dismissible,
             durationMs: resolvedDuration
         )
-        updateState { Array(($0 + [notification]).suffix(Self.maxVisible)) }
+        setVisible(Array((visible + [notification]).suffix(Self.maxVisible)))
         cancelDismissTasksForEvicted()
         if resolvedDuration > 0 {
             scheduleAutoDismiss(id: id, after: resolvedDuration)
@@ -85,7 +84,7 @@ final class DishNotificationCenter: StateSource<[DishNotification]> {
 
     func dismiss(id: Int64) {
         cancelDismissTask(id: id)
-        updateState { $0.filter { $0.id != id } }
+        setVisible(visible.filter { $0.id != id })
     }
 
     func dismissAll() {
@@ -93,20 +92,25 @@ final class DishNotificationCenter: StateSource<[DishNotification]> {
             task.cancel()
         }
         pendingDismissals.removeAll()
-        setState([])
+        setVisible([])
     }
 
     // MARK: - Internals
 
+    private func setVisible(_ next: [DishNotification]) {
+        guard next != visible else { return }
+        visible = next
+    }
+
     private func replacePriorPost(withKey key: String?) {
-        guard let key, !key.isEmpty, let priorId = state.first(where: { $0.key == key })?.id else { return }
+        guard let key, !key.isEmpty, let priorId = visible.first(where: { $0.key == key })?.id else { return }
         cancelDismissTask(id: priorId)
-        updateState { $0.filter { $0.key != key } }
+        setVisible(visible.filter { $0.key != key })
     }
 
     /// An eviction drops the oldest banner from the queue; its timer goes too.
     private func cancelDismissTasksForEvicted() {
-        let live = Set(state.map(\.id))
+        let live = Set(visible.map(\.id))
         for id in pendingDismissals.keys where !live.contains(id) {
             cancelDismissTask(id: id)
         }
@@ -136,7 +140,7 @@ final class DishNotificationCenter: StateSource<[DishNotification]> {
             await MainActor.run {
                 guard let self else { return }
                 self.pendingDismissals.removeValue(forKey: id)
-                self.updateState { $0.filter { $0.id != id } }
+                self.setVisible(self.visible.filter { $0.id != id })
             }
         }
         pendingDismissals[id] = task

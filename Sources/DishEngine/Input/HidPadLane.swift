@@ -16,7 +16,6 @@
 import DishCore
 import Foundation
 import IOKit.hid
-import os
 
 /// One decoded report, whatever the decoder: the XUSB state, and the motion
 /// and battery when the pad's reports carry them.
@@ -106,6 +105,23 @@ func ignoreCapture(_: String, _: RawCapture) {}
 @Sendable
 func ignoreLink(_: String) {}
 
+/// Inline reader-thread decode carry and publishing state stored by value
+/// inside `HidPadLane` (zero extra locks, zero extra heap allocations).
+private struct HidDecodeCarry {
+    var remap: HidRemapTable?
+    var calibration = SwitchStickCalibration()
+    var steamHold = SteamStickHold()
+    var steamBle = SteamBleCarry()
+    var steamScroll = SteamPadScroll()
+    var tritonCarry = TritonCarry()
+    var lastSeen: GamepadReport?
+    var lastPublished: GamepadReport?
+    var lastSurface = SteamSurface.lifted
+    var lastBattery: PadBattery?
+    var captureRest: HidRawState?
+    var capturePrevious = HidRawState()
+}
+
 final class HidPadLane: @unchecked Sendable {
     let slotId: String
     let candidate: HidPadCandidate
@@ -138,27 +154,12 @@ final class HidPadLane: @unchecked Sendable {
 
     // Touched only on the reader's thread.
 
-    /// The stored remap the reader took last; nil reads the model's own order.
-    private var remap: HidRemapTable?
     /// Where the lane publishes: made with the lane, replaced through `feedMail`.
     private var feed: PadFeed
     /// When the pad last sent a full Switch report, for the start sequence's
     /// watch; never set on a lane that does not read Switch reports.
     private(set) var lastFullReportNs: UInt64?
-    private var calibration = SwitchStickCalibration()
-    private var steamHold = SteamStickHold()
-    private var steamBle = SteamBleCarry()
-    private var steamScroll = SteamPadScroll()
-    private var tritonCarry = TritonCarry()
-    private var lastSeen: GamepadReport?
-    private var lastPublished: GamepadReport?
-    /// The last surface published; lifted while the lane is not forwarded,
-    /// so the first live surface once forwarded goes out whole.
-    private var lastSurface = SteamSurface.lifted
-    private var lastBattery: PadBattery?
-    /// The declared sources when the walk opened, and in the last report.
-    private var captureRest: HidRawState?
-    private var capturePrevious = HidRawState()
+    private var carry = HidDecodeCarry()
 
     init(
         slotId: String,
@@ -257,7 +258,7 @@ final class HidPadLane: @unchecked Sendable {
     private func decode(_ report: UnsafeBufferPointer<UInt8>) -> LaneReading? {
         switch candidate.decoder {
         case let .switchReport(kind):
-            guard let reading = decodeSwitchReport(report, kind: kind, calibration: &calibration) else { return nil }
+            guard let reading = decodeSwitchReport(report, kind: kind, calibration: &carry.calibration) else { return nil }
             return LaneReading(report: reading.report, motion: reading.motion, battery: reading.battery)
         case let .hidGamepad(layout):
             return decodeGamepad(layout, report)
@@ -285,7 +286,7 @@ final class HidPadLane: @unchecked Sendable {
     private func steamState(_ state: GamepadReport, motion: MotionSample?, pads: SteamPads) {
         let pick = TouchpadPick(code: trackpadPickWord.loadRelaxed())
         let trackpads = candidate.model?.trackpads ?? .none
-        let routed = routeSteamTrackpads(pick: pick, trackpads: trackpads, pads: pads, report: state, scroll: &steamScroll)
+        let routed = routeSteamTrackpads(pick: pick, trackpads: trackpads, pads: pads, report: state, scroll: &carry.steamScroll)
         steamState(LaneReading(report: routed.report, motion: motion, battery: nil))
         publishSurface(routed.surface)
     }
@@ -294,13 +295,13 @@ final class HidPadLane: @unchecked Sendable {
     /// the frame carries once).
     private func publishSurface(_ surface: SteamSurface) {
         guard gate.forwards(.direct) else {
-            lastSurface = .lifted
+            carry.lastSurface = .lifted
             return
         }
-        let changed = lastSurface != surface
+        let changed = carry.lastSurface != surface
         let wheelTurned = surface.scrollV != 0
         guard changed || wheelTurned else { return }
-        lastSurface = surface
+        carry.lastSurface = surface
         let feed = currentFeed()
         let ids = feed.advanceTouchIds(finger0Active: surface.finger0.active, finger1Active: surface.finger1.active)
         let sample = TouchpadSample(
@@ -314,9 +315,9 @@ final class HidPadLane: @unchecked Sendable {
 
     private func decodeSteam(_ report: UnsafeBufferPointer<UInt8>) -> SteamReading? {
         switch candidate.decoder {
-        case .steamController: decodeSteamControllerPacket(report, hold: &steamHold)
-        case .steamControllerBle: decodeSteamControllerBle(report, carry: &steamBle)
-        case .steamTriton: decodeTritonReport(report, carry: &tritonCarry)
+        case .steamController: decodeSteamControllerPacket(report, hold: &carry.steamHold)
+        case .steamControllerBle: decodeSteamControllerBle(report, carry: &carry.steamBle)
+        case .steamTriton: decodeTritonReport(report, carry: &carry.tritonCarry)
         case .switchReport, .hidGamepad, .xusb: nil
         }
     }
@@ -355,9 +356,9 @@ final class HidPadLane: @unchecked Sendable {
     /// The controller's last input, and its last touch, must not stay held
     /// on the host.
     private func releaseHeld() {
-        lastSeen = nil
-        steamHold = SteamStickHold()
-        steamScroll = SteamPadScroll()
+        carry.lastSeen = nil
+        carry.steamHold = SteamStickHold()
+        carry.steamScroll = SteamPadScroll()
         guard gate.forwards(.direct) else { return }
         publishIfChanged(.released)
         publishSurface(.lifted)
@@ -368,11 +369,11 @@ final class HidPadLane: @unchecked Sendable {
     private func decodeGamepad(_ layout: HidGamepadLayout, _ report: UnsafeBufferPointer<UInt8>) -> LaneReading? {
         let capturing = gate.capturing
         if let fresh = remapMail.take() {
-            remap = fresh.table
+            carry.remap = fresh.table
         }
-        let table = remap
+        let table = carry.remap
         if !capturing {
-            captureRest = nil
+            carry.captureRest = nil
         }
         guard capturing || table != nil else { return gamepadReading(layout.decode(report)) }
         guard let raw = layout.decodeRaw(report) else { return nil }
@@ -391,12 +392,12 @@ final class HidPadLane: @unchecked Sendable {
     /// The first report after the walk opens is its rest; a change posts
     /// only while the walk wishes for one.
     private func watchCapture(_ raw: HidRawState) {
-        defer { capturePrevious = raw }
-        guard let rest = captureRest else {
-            captureRest = raw
+        defer { carry.capturePrevious = raw }
+        guard let rest = carry.captureRest else {
+            carry.captureRest = raw
             return
         }
-        guard let capture = rawCapture(rest: rest, previous: capturePrevious, now: raw), gate.takeCaptureWish() else { return }
+        guard let capture = rawCapture(rest: rest, previous: carry.capturePrevious, now: raw), gate.takeCaptureWish() else { return }
         wiring.captured(slotId, capture)
     }
 
@@ -404,12 +405,12 @@ final class HidPadLane: @unchecked Sendable {
     /// forwarded forgets what it published, so its first report once
     /// forwarded goes out whole.
     private func deliver(_ reading: LaneReading) {
-        let changed = lastSeen.map { $0 != reading.report } ?? false
-        lastSeen = reading.report
+        let changed = carry.lastSeen.map { $0 != reading.report } ?? false
+        carry.lastSeen = reading.report
         let forwards = gate.pass(.direct, changed: changed)
         guard forwards else {
-            lastPublished = nil
-            lastBattery = nil
+            carry.lastPublished = nil
+            carry.lastBattery = nil
             return
         }
         publishIfChanged(reading.report)
@@ -422,8 +423,8 @@ final class HidPadLane: @unchecked Sendable {
     }
 
     private func publishIfChanged(_ report: GamepadReport) {
-        guard lastPublished != report else { return }
-        lastPublished = report
+        guard carry.lastPublished != report else { return }
+        carry.lastPublished = report
         currentFeed().publish(report)
     }
 
@@ -437,8 +438,8 @@ final class HidPadLane: @unchecked Sendable {
     /// The wire hears the battery from the main actor, which must read the
     /// Mac's first: a blocking call this thread never makes.
     private func postBatteryIfChanged(_ battery: PadBattery) {
-        guard lastBattery != battery else { return }
-        lastBattery = battery
+        guard carry.lastBattery != battery else { return }
+        carry.lastBattery = battery
         batteryWord.store(battery.packed)
         wiring.battery(slotId, battery)
     }

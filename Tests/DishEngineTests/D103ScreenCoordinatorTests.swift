@@ -24,14 +24,17 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         store.setPcStreamOverride(StreamSettingsOverride(refresh: .hz144), for: id)
         store.setAppStreamOverride(StreamSettingsOverride(hdr: .on, pacingMode: .lowestLatency), for: id, appId: "hades")
 
+        let bridge = ClosureScreenHostBridge(
+            displayMetricsProvider: { ScreenDisplayMetrics(width: 3456, height: 2234, refreshHz: 120, supportsHdr10: true) },
+            globalStreamSettingsProvider: { StreamQuickSettings(resolution: .native, codec: .av1) }
+        )
         let coordinator = ScreenCoordinator(
             wifi: manager,
-            displayMetricsProvider: { ScreenDisplayMetrics(width: 3456, height: 2234, refreshHz: 120, supportsHdr10: true) },
+            hostBridge: bridge,
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
             }
         )
-        coordinator.globalStreamSettingsProvider = { StreamQuickSettings(resolution: .native, codec: .av1) }
         coordinator.start()
         defer { coordinator.stop() }
 
@@ -110,7 +113,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
             socket: socket,
             audioPlayerFactory: nil
         ))
-        XCTAssertEqual(session51.audioPlayer?.channels, 6)
+        XCTAssertEqual(session51.audioPlayer.channels, 6)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 6).channels, 6)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 8).channels, 8)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 2).channels, 2)
@@ -128,7 +131,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
                 return ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
             }
         ))
-        XCTAssertEqual(session71.audioPlayer?.channels, 8)
+        XCTAssertEqual(session71.audioPlayer.channels, 8)
         XCTAssertEqual(receivedChannels.get(), [8])
     }
 
@@ -138,7 +141,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let model = AppModel(store: store, defaults: defaults)
+        let model = AppContainer(store: store, defaults: defaults)
         var snap = PcScreenSnapshot(connectionId: "mid:pc1")
         snap.access.hostPipeline = HostPipelineCapabilities(
             codecs: [.av1, .hevc, .h264, .pyrowave],

@@ -19,7 +19,7 @@ final class AppModelCriticalFlowTests: XCTestCase {
     private var defaults: UserDefaults!
     private var defaultsName: String!
     private var store: ConnectionStore!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -29,7 +29,7 @@ final class AppModelCriticalFlowTests: XCTestCase {
         defaultsName = "dish.critical.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        model = AppModel(
+        model = AppContainer(
             store: store,
             defaults: defaults,
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) },
@@ -74,7 +74,7 @@ final class AppModelCriticalFlowTests: XCTestCase {
 
     func testPairingStaysInFoundPreservesCodeAcrossNavigationIsolatesPathAErrorsAndMintsFreshPin() async throws {
         model.wifi.publishScan([server])
-        XCTAssertEqual(model.connections, [], "unpaired PC starts out of Paired")
+        XCTAssertEqual(model.connections.connections, [], "unpaired PC starts out of Paired")
         XCTAssertEqual(model.discoveredConnections.map(\.id), [server.id], "PC starts in Found on network")
 
         // Click Pair: must NOT promote into Paired, must show 4-digit Path B code.
@@ -83,7 +83,7 @@ final class AppModelCriticalFlowTests: XCTestCase {
         XCTAssertTrue(polled)
         let initialPin = try XCTUnwrap(model.openPairing?.attempt.clientPin)
         XCTAssertEqual(initialPin.count, 4)
-        XCTAssertEqual(model.connections, [], "unpaired PC must NEVER be promoted into Paired mid-pairing")
+        XCTAssertEqual(model.connections.connections, [], "unpaired PC must NEVER be promoted into Paired mid-pairing")
         XCTAssertEqual(model.discoveredConnections.map(\.id), [server.id], "PC remains in Found on network while pairing")
 
         // Navigating away from Connections (e.g. pushing PcDetailPage) must NOT cancel pairing or clear PIN.
@@ -116,7 +116,7 @@ final class AppModelCriticalFlowTests: XCTestCase {
         // Operator approval moves PC cleanly from Found on network into Paired.
         satellite.approveClientPin()
         let paired = await waitUntil {
-            self.model.connections.contains(where: { $0.id == self.server.id })
+            self.model.connections.connections.contains(where: { $0.id == self.server.id })
                 && self.model.openPairing == nil
         }
         XCTAssertTrue(paired, "approved PC transitions cleanly into Paired and closes pairing")

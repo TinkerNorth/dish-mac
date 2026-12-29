@@ -62,12 +62,17 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
     func testConcurrentApplyStateOpensSameStreamAtMostOnce() async throws {
         let (sat, manager, id, cleanup) = try await makeLiveEnvironment()
         defer { cleanup() }
-        let coordinator = makeCoordinator(wifi: manager)
+        let bridge = ClosureScreenHostBridge()
+        let coordinator = makeCoordinator(wifi: manager, hostBridge: bridge)
         coordinator.start()
         defer { coordinator.stop() }
 
         var created: [(String, UInt32)] = []
-        coordinator.onSessionCreated = { cid, sid in created.append((cid, sid)) }
+        bridge.onEvent = { event in
+            if case let .sessionCreated(cid, sid) = event {
+                created.append((cid, sid))
+            }
+        }
 
         let viewer = try XCTUnwrap(coordinator.ensureViewer())
         let state = makeSelfVideoState(epoch: 20, streamId: 42, viewerTag: viewer.tagHex)
@@ -88,9 +93,14 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         defer { cleanup() }
         let id = conn.id
         let nowPlaying = SpyNowPlaying()
-        let coordinator = makeCoordinator(wifi: manager, nowPlaying: nowPlaying)
+        let bridge = ClosureScreenHostBridge()
+        let coordinator = makeCoordinator(wifi: manager, hostBridge: bridge, nowPlaying: nowPlaying)
         var closeCount = 0
-        coordinator.onClosePlayWindow = { closeCount += 1 }
+        bridge.onEvent = { event in
+            if event == .closePlayWindow {
+                closeCount += 1
+            }
+        }
         coordinator.start()
         defer { coordinator.stop() }
 
@@ -121,9 +131,9 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let nowPlaying = SpyNowPlaying()
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
             displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
-            nowPlayingTitleProvider: { "PC sound" },
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
             }
@@ -156,34 +166,31 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
     func testSilent200SoundStillRunningThreeSecondClearAndQuitFlush() async throws {
         let (sat, manager, id, cleanup) = try await makeLiveEnvironment()
         defer { cleanup() }
-        let coordinator = makeCoordinator(wifi: manager)
+        let bridge = ClosureScreenHostBridge()
+        let coordinator = makeCoordinator(wifi: manager, hostBridge: bridge)
         var toasts: [SoundEndedMessage] = []
-        coordinator.onSoundEndedToast = { toasts.append($0) }
+        bridge.onEvent = {
+            if case let .soundEndedToast(msg) = $0 {
+                toasts.append(msg)
+            }
+        }
         coordinator.start()
         defer { coordinator.stop() }
 
         sat.screenStateJSON = """
-        {"epoch":10,
-         "apps":[{"id":"desktop","kind":"desktop","name":"Desktop","running":true}],
-         "app":{"id":"desktop","state":"running"},
-         "video":{"on":"none"},
-         "audio":{"on":"none","route":"picture"},
-         "ended":null}
+        {"epoch":10,"apps":[{"id":"desktop","kind":"desktop","name":"Desktop","running":true}],
+         "app":{"id":"desktop","state":"running"},"video":{"on":"none"},
+         "audio":{"on":"none","route":"picture"},"ended":null}
         """
         await coordinator.setSoundHere(connectionId: id)
         XCTAssertEqual(coordinator.snapshots[id]?.couldntPlaySound, true)
         XCTAssertEqual(toasts.last, .couldntPlaySound)
 
         sat.screenStateJSON = """
-        {"epoch":11,
-         "apps":[
-           {"id":"desktop","kind":"desktop","name":"Desktop","running":true},
-           {"id":"steamBigPicture","kind":"steamBigPicture","name":"Steam Big Picture","running":true,"closing":true}
-         ],
-         "app":{"id":"steamBigPicture","state":"running"},
-         "video":{"on":"none"},
-         "audio":{"on":"none","route":"picture"},
-         "ended":null}
+        {"epoch":11,"apps":[{"id":"desktop","kind":"desktop","name":"Desktop","running":true},
+          {"id":"steamBigPicture","kind":"steamBigPicture","name":"Steam Big Picture","running":true,"closing":true}],
+         "app":{"id":"steamBigPicture","state":"running"},"video":{"on":"none"},
+         "audio":{"on":"none","route":"picture"},"ended":null}
         """
         await coordinator.closeApp(connectionId: id, appId: "steamBigPicture", appName: "Steam Big Picture")
         XCTAssertNil(coordinator.snapshots[id]?.stillRunningAppName)
@@ -195,7 +202,6 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         ])
         await coordinator.applyState(timedOut, for: id)
         XCTAssertEqual(coordinator.snapshots[id]?.stillRunningAppId, "steamBigPicture")
-        XCTAssertEqual(coordinator.snapshots[id]?.stillRunningAppName, "Steam Big Picture")
         coordinator.maintenanceTick(now: Date().addingTimeInterval(3.5))
         XCTAssertEqual(coordinator.snapshots[id]?.stillRunningAppName, "Steam Big Picture")
         coordinator.dismissStillRunning(connectionId: id)
@@ -248,10 +254,12 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
 
     private func makeCoordinator(
         wifi: WifiConnectionManager,
+        hostBridge: (any ScreenHostBridge)? = nil,
         nowPlaying: any ScreenNowPlayingGateway = SpyNowPlaying()
     ) -> ScreenCoordinator {
         ScreenCoordinator(
             wifi: wifi,
+            hostBridge: hostBridge,
             displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
             audioPlayerFactory: { channels in

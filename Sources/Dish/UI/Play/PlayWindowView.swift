@@ -6,15 +6,11 @@ import DishEngine
 import DishTokens
 import SwiftUI
 
-/// Dedicated D-96/D-99/D-101/D-106/D-109 video-player-style macOS Play window:
-/// zero-copy Metal `PictureSurfaceView` over pure black `DishTheme.pictureGround`,
-/// ZERO chrome at rest over clean live video, Game Mode vs. Desktop Mode full input
-/// & FPS pointer lock, wrapping on-demand Command Overlay with universal popover
-/// auto-hide holds (MAC-P0-3), `Off | Compact | Full` 2 Hz Telemetry HUD leaf,
-/// single-fix D-102 diagnostics, and two-stage Close / Force close.
+/// Dedicated D-96/D-99/D-101/D-106/D-109 video-player-style macOS Play window.
 struct PlayWindowView: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(PlaySessionStore.self) var playSession
+    @Environment(ConnectionsStore.self) var connections
     @Environment(DishNotificationCenter.self) var notifications
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let controller: PlayWindowController
@@ -30,11 +26,11 @@ struct PlayWindowView: View {
 
     private var state: PlayWindowState {
         playWindowState(
-            facts: model.playWindowFacts,
+            facts: playSession.window,
             isFullScreen: controller.isFullScreen,
-            pointerLocked: model.playPointerLocked,
-            snapshots: model.screenSnapshots,
-            modeToast: model.playModeToastMode,
+            pointerLocked: playSession.overlay.pointerLocked,
+            snapshots: playSession.snapshots,
+            modeToast: playSession.overlay.modeToastMode,
             words: words
         )
     }
@@ -68,19 +64,19 @@ struct PlayWindowView: View {
         ZStack {
             DishTheme.pictureGround.ignoresSafeArea()
             PictureSurfaceView(
-                mailbox: model.playFrameMailbox,
+                mailbox: playSession.frameMailbox,
                 sessionMode: current.sessionMode,
-                pointerLocked: model.playPointerLocked,
+                pointerLocked: playSession.overlay.pointerLocked,
                 overlayVisible: controller.overlayVisible,
                 onSingleClick: { controller.toggleOverlay() },
                 onDoubleClick: { controller.toggleFullScreen() },
-                onPointerAbs: { x, y in model.sendPlayPointerAbs(x: x, y: y) },
-                onPointerRel: { dx, dy in model.sendPlayPointerRel(dx: dx, dy: dy) },
-                onMouseButton: { btn, down in model.sendPlayMouseButton(button: btn, down: down) },
-                onScroll: { vertical, horizontal in model.sendPlayScroll(vertical: vertical, horizontal: horizontal) },
+                onPointerAbs: { playSession.sendInput(.pointerAbs(x: $0, y: $1)) },
+                onPointerRel: { playSession.sendInput(.pointerRel(dx: $0, dy: $1)) },
+                onMouseButton: { playSession.sendInput(.mouseButton(button: $0, down: $1)) },
+                onScroll: { playSession.sendInput(.scroll(vertical: $0, horizontal: $1)) },
                 onTopEdgeSummon: { controller.summonOverlay() },
                 onCursorInsideChanged: { cursorInsideSurface = $0 },
-                onDisplayMetricsChanged: { model.updateDisplayMetrics($0) }
+                onDisplayMetricsChanged: { playSession.performPlay(.updateDisplayMetrics($0)) }
             )
             .ignoresSafeArea()
 
@@ -140,7 +136,7 @@ struct PlayWindowView: View {
                 Button(confirm.confirm, role: .destructive) {
                     pendingClose = nil
                     controller.isCloseDialogOpen = false
-                    model.closeScreenApp(connectionId: cid, appId: confirm.appId, appName: confirm.appName)
+                    playSession.performPlay(.closeApp(connectionId: cid, appId: confirm.appId, appName: confirm.appName))
                 }
             }
         } message: {
@@ -161,7 +157,7 @@ struct PlayWindowView: View {
                 Button(confirm.confirm, role: .destructive) {
                     pendingForceClose = nil
                     controller.isForceCloseDialogOpen = false
-                    model.forceCloseScreenApp(connectionId: cid, appId: confirm.appId, appName: confirm.appName)
+                    playSession.performPlay(.forceCloseApp(connectionId: cid, appId: confirm.appId, appName: confirm.appName))
                 }
             }
         } message: {
@@ -187,7 +183,7 @@ private extension PlayWindowView {
                     hint: hint,
                     dismissHelp: current.dismissHelp,
                     onAction: { handleDiagnosticAction($0, current: current) },
-                    onDismiss: { model.dismissPlayDiagnostic() }
+                    onDismiss: { playSession.performPlay(.dismissDiagnostic) }
                 )
             }
             if let conflict = current.conflictBanner {
@@ -195,10 +191,10 @@ private extension PlayWindowView {
                     banner: conflict,
                     onJoinLive: {
                         if let cid = current.connectionId, let displayId = conflict.fallbackDisplayId {
-                            model.joinMultiStreamAttach(connectionId: cid, displayId: displayId, appId: nil)
+                            playSession.performMultiStream(.joinAttach(connectionId: cid, displayId: displayId, appId: nil))
                         }
                     },
-                    onDismiss: { model.dismissMultiStreamConflict() }
+                    onDismiss: { playSession.performMultiStream(.dismissConflict) }
                 )
             }
         }
@@ -209,24 +205,22 @@ private extension PlayWindowView {
     func playWindowHost(_ current: PlayWindowState) -> some View {
         PlayWindowHost(
             controller: controller,
-            mailbox: model.playFrameMailbox,
+            mailbox: playSession.frameMailbox,
             windowTitle: current.windowTitle,
             sessionMode: current.sessionMode,
-            pointerLocked: model.playPointerLocked,
+            pointerLocked: playSession.overlay.pointerLocked,
             swapCommandControl: current.swapCommandControl,
             cursorInsideSurface: cursorInsideSurface,
-            onUserClosed: { model.handlePlayWindowClosed() },
+            onUserClosed: { playSession.performPlay(.windowClosed) },
             onVisibilityChanged: { visible, miniaturized in
-                model.setPlayWindowVisibility(visible: visible, miniaturized: miniaturized)
+                playSession.performPlay(.setWindowVisibility(visible: visible, miniaturized: miniaturized))
             },
-            onOcclusionChanged: { occluded in
-                model.setPlayWindowOcclusion(occluded)
-            },
+            onOcclusionChanged: { playSession.performPlay(.setWindowOcclusion($0)) },
             onKey: { keyCode, down, mods, isRepeat in
-                model.sendPlayKey(macKeyCode: keyCode, down: down, modifiers: mods, isRepeat: isRepeat)
+                playSession.sendInput(.key(macKeyCode: keyCode, down: down, modifiers: mods, isRepeat: isRepeat))
             },
-            onReleaseKeys: { model.releasePlayKeys() },
-            onPointerLockChanged: { locked in model.setPlayPointerLocked(locked) }
+            onReleaseKeys: { playSession.sendInput(.releaseKeys) },
+            onPointerLockChanged: { playSession.sendInput(.setPointerLocked($0)) }
         )
     }
 
@@ -238,10 +232,10 @@ private extension PlayWindowView {
             onForceClose: { openForceCloseConfirm(current) },
             onSound: { handleSoundAction(current) },
             onToggleFullScreen: { controller.toggleFullScreen() },
-            onToggleInputMode: { model.togglePlaySessionMode() },
+            onToggleInputMode: { playSession.performPlay(.toggleSessionMode) },
             onTogglePointerLock: { togglePointerLock(current) },
-            onSendSpecialKey: { model.sendPlaySpecialKey($0) },
-            onSendVirtualKey: { model.sendPlayVirtualKey(hidUsage: $0, modifiers: $1) },
+            onSendSpecialKey: { playSession.sendInput(.specialKey($0)) },
+            onSendVirtualKey: { playSession.sendInput(.virtualKey(hidUsage: $0, modifiers: $1)) },
             onSendClipboard: sendLocalClipboard,
             onToggleClipboardSync: { toggleClipboardSync($0, current: current) },
             onChangeQuickSettings: { applyLiveSettings($0, current: current) },
@@ -263,42 +257,42 @@ private extension PlayWindowView {
 
     func toggleClipboardSync(_ enabled: Bool, current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.setClipboardSyncEnabled(enabled, for: cid)
+        connections.perform(.setClipboardSync(enabled, connectionId: cid))
     }
 
     func applyLiveSettings(_ settings: StreamQuickSettings, current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.applyLiveStreamSettings(settings, for: cid)
+        playSession.performSettings(.applyLive(settings, connectionId: cid))
     }
 
     func resetLiveSettings(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.resetLiveVideoSettings(for: cid, appId: current.appId)
+        playSession.performSettings(.resetLiveVideo(connectionId: cid, appId: current.appId))
     }
 
     func switchDisplay(_ displayId: String, current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.switchPlayDisplay(connectionId: cid, displayId: displayId)
+        playSession.performMultiStream(.switchDisplay(connectionId: cid, displayId: displayId))
     }
 
     func refreshDestinations(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.setScreenTargetsPolling(true, for: cid)
+        playSession.performPlay(.setTargetsPolling(connectionId: cid))
     }
 
     func setViewerPolicy(streamId: UInt32, mode: StreamInputControlMode, current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.setViewerInputPolicy(connectionId: cid, streamId: streamId, mode: mode)
+        playSession.performMultiStream(.setViewerInputPolicy(connectionId: cid, streamId: streamId, mode: mode))
     }
 
     func removeViewer(streamId: UInt32, current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.removeViewerStream(connectionId: cid, streamId: streamId)
+        playSession.performMultiStream(.removeViewerStream(connectionId: cid, streamId: streamId))
     }
 
     func togglePanicMute(_ muted: Bool, current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.setRosterPanicMute(connectionId: cid, muted: muted)
+        playSession.performMultiStream(.setRosterPanicMute(connectionId: cid, muted: muted))
     }
 
     func handlePopoverOpenChange(
@@ -307,11 +301,11 @@ private extension PlayWindowView {
         current: PlayWindowState
     ) {
         if kind == .audioStream {
-            model.setAudioStreamPopoverOpen(open)
+            playSession.performPlay(.setAudioPopoverOpen(open))
         } else if kind == .destination, let cid = current.connectionId {
-            model.setScreenTargetsPolling(open, for: cid)
+            playSession.performPlay(.setTargetsPolling(connectionId: open ? cid : nil))
         } else if kind == .roster, open, let cid = current.connectionId {
-            model.refreshMultiStreamRoster(connectionId: cid)
+            playSession.performMultiStream(.refreshRoster(connectionId: cid))
         }
     }
 
@@ -320,17 +314,17 @@ private extension PlayWindowView {
         return PlayAudioStreamActions(
             onSelectRoute: { choice in
                 guard let cid else { return }
-                model.setScreenAudioRouteV8(choice.multiStreamRoute, for: cid)
+                playSession.performMultiStream(.setAudioRouteV8(choice.multiStreamRoute, connectionId: cid))
             },
             onReclaimSoundHere: {
                 if let cid {
-                    model.setScreenSoundWithScreen(connectionId: cid)
+                    playSession.performPlay(.setSoundWithScreen(connectionId: cid))
                 }
             },
-            onSelectLocalMute: { model.setScreenSoundLocalMuted($0 == .mutedLocally) },
+            onSelectLocalMute: { playSession.performPlay(.setLocalMuted($0 == .mutedLocally)) },
             onChangeQuickSettings: {
                 if let cid {
-                    model.applyLiveStreamSettings($0, for: cid)
+                    playSession.performSettings(.applyLive($0, connectionId: cid))
                 }
             },
             onResetAudioDefaults: { resetAudioDefaults(current) },
@@ -341,7 +335,7 @@ private extension PlayWindowView {
 
     func resetAudioDefaults(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.resetLiveAudioSettings(for: cid, appId: current.appId)
+        playSession.performSettings(.resetLiveAudio(connectionId: cid, appId: current.appId))
     }
 
     func handleDiagnosticAction(_ action: StreamDiagnosticAction, current: PlayWindowState) {
@@ -350,10 +344,10 @@ private extension PlayWindowView {
             guard let cid = current.connectionId else { return }
             var next = current.quickSettings.settings
             next.maxBitrateKbps = kbps
-            model.applyLiveStreamSettings(next, for: cid)
-            model.dismissPlayDiagnostic()
+            playSession.performSettings(.applyLive(next, connectionId: cid))
+            playSession.performPlay(.dismissDiagnostic)
         case .switchToH264:
-            model.switchPlayToH264()
+            playSession.performPlay(.switchToH264)
         case .checkConnection, .howToFix:
             if let cid = current.connectionId {
                 onShowConnectionCheck(cid)
@@ -365,14 +359,14 @@ private extension PlayWindowView {
         guard let cid = current.connectionId else { return }
         if let targetId, !targetId.isEmpty {
             controller.dismissOverlay()
-            model.selectPlayDestination(targetId, for: cid)
+            playSession.performPlay(.selectDestination(targetId: targetId, connectionId: cid))
         } else {
-            model.selectPlayDestination(nil, for: cid)
+            playSession.performPlay(.selectDestination(targetId: nil, connectionId: cid))
         }
     }
 
     func togglePointerLock(_ current: PlayWindowState) {
-        let locked = model.togglePlayPointerLock()
+        let locked = playSession.togglePointerLock()
         if locked, current.sessionMode == .game {
             controller.dismissOverlay()
         }
@@ -380,42 +374,41 @@ private extension PlayWindowView {
 
     func sendLocalClipboard() {
         if let text = PlayClipboardBridge.readSafeLocalText() {
-            model.sendPlayClipboardText(text)
+            playSession.sendInput(.clipboardText(text))
         }
     }
 
     func handleSwitchApp(_ item: PlaySwitchAppItem, current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
+        controller.dismissOverlay()
         if item.isAllApps {
-            controller.dismissOverlay()
             onOpenAppLibrary(cid)
         } else {
-            controller.dismissOverlay()
-            model.playApp(connectionId: cid, appId: item.id)
+            playSession.performPlay(.playApp(connectionId: cid, appId: item.id))
         }
     }
 
     func saveLiveForGame(_ current: PlayWindowState) {
         guard let cid = current.connectionId, let appId = current.appId else { return }
-        model.saveLiveVideoSettingsForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings)
+        playSession.performSettings(.saveLiveVideoForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings))
         notifications.info(title: current.savedForGameToast, key: "play.saveGameSettings")
     }
 
     func saveLiveForPc(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.saveLiveVideoSettingsForPc(connectionId: cid, settings: current.quickSettings.settings)
+        playSession.performSettings(.saveLiveVideoForPc(connectionId: cid, settings: current.quickSettings.settings))
         notifications.info(title: current.savedForPcToast, key: "play.savePcSettings")
     }
 
     func saveLiveAudioForGame(_ current: PlayWindowState) {
         guard let cid = current.connectionId, let appId = current.appId else { return }
-        model.saveLiveAudioSettingsForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings)
+        playSession.performSettings(.saveLiveAudioForGame(connectionId: cid, appId: appId, settings: current.quickSettings.settings))
         notifications.info(title: current.savedForGameToast, key: "play.saveGameAudioSettings")
     }
 
     func saveLiveAudioForPc(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.saveLiveAudioSettingsForPc(connectionId: cid, settings: current.quickSettings.settings)
+        playSession.performSettings(.saveLiveAudioForPc(connectionId: cid, settings: current.quickSettings.settings))
         notifications.info(title: current.savedForPcToast, key: "play.savePcAudioSettings")
     }
 
@@ -423,16 +416,16 @@ private extension PlayWindowView {
         guard let cid = current.connectionId else { return }
         if current.isMoonlight {
             let shouldMute = current.soundAction.intent == .mute
-            model.setScreenSoundMutedForMoonlight(shouldMute, connectionId: cid)
+            playSession.performPlay(.setMoonlightMuted(shouldMute, connectionId: cid))
             return
         }
         switch current.soundAction.intent {
         case .audioStream, .unsupported:
             break
         case .mute:
-            model.setScreenSoundOff(connectionId: cid)
+            playSession.performPlay(.setSoundOff(connectionId: cid))
         case .unmute, .soundWithScreen, .soundHere:
-            model.setScreenSoundWithScreen(connectionId: cid)
+            playSession.performPlay(.setSoundWithScreen(connectionId: cid))
         }
     }
 
@@ -450,11 +443,11 @@ private extension PlayWindowView {
 
     func dismissStillRunningBanner(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.dismissStillRunning(connectionId: cid)
+        playSession.performPlay(.dismissStillRunning(connectionId: cid))
     }
 
     func leaveStream(_ current: PlayWindowState) {
         guard let cid = current.connectionId else { return }
-        model.leavePlayStream(connectionId: cid, keepSoundAlone: false)
+        playSession.performMultiStream(.leave(connectionId: cid, keepSoundAlone: false))
     }
 }

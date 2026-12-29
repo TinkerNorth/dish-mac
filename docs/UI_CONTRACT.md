@@ -174,23 +174,26 @@ Settings' are in `AppModel+Preferences.swift` (`setThemeMode`,
 value, a link through `openURL`.
 
 [`ViewPurityTests`](../Tests/ArchitectureTests/ViewPurityTests.swift) holds
-every file under `Sources/Dish` that declares a `View` to these rules, line
-by line (a whole-line comment is not code):
+every file under `Sources/Dish` that declares a `View` (or extends a known
+`View`) to rules V1 to V15, line by line (a whole-line comment is not code):
 
 | # | Rule | Caught by | Where |
 |---|---|---|---|
 | V1 | No clock | `Date()`, `TimelineView` | every view |
-| V2 | No IO | `NSPasteboard`, `NSWorkspace`, `UserDefaults`, `URLSession` | every view |
+| V2 | No IO | `NSPasteboard`, `NSWorkspace`, `UserDefaults`, `URLSession`, `ProcessInfo.processInfo` | every view |
 | V3 | No waiting | `Task.sleep`, `Timer.`, `DispatchQueue.` | every view |
 | V4 | No subscriptions | `.sink(` | every view |
 | V5 | No formatting | `String(format:`, `.formatted(`, any `…Formatter` | every view |
-| V6 | Three objects observed | an `@EnvironmentObject`, `@ObservedObject` or `@StateObject` of any type but `AppModel`, `NavigationStore`, `DishNotificationCenter` | every view |
-| V7 | No engine objects | `wifi.`, `moonlight.`, `updates.`, `crashLog.`, `diagnostics.`, `diagnosticsLog.`, `inspector.`, `settings.`, `keepAwake.`, `theme.`, `background.`, `updatePreferences.`, `crashReporting.`, `input.`, `hub.` | every view |
-| V8 | The model is facts and intents | `model.<name>` where `<name>` is neither a fact (an `@Published` or computed `var` of an `AppModel` file) nor an intent (a `func` of one) | every view |
-| V9 | No decision on the model | `if` / `guard` / `switch` over a fact, a ternary on `model.…`, a lookup (`.first`, `.filter`, `.contains`, `.isEmpty`, `.count`, `.map`) on a fact; an intent's answer (`if model.addByAddress(…)`) is the model's decision and passes | every view |
+| V6 | Approved observable types only | `@Environment(Type.self)` allowlist; zero legacy Combine wrappers or `@Bindable` | every view |
+| V7 | No engine objects | `wifi.`, `moonlight.`, `updates.`, `crashLog.`, `diagnostics.`, `diagnosticsLog.`, `inspector.`, `settings.`, `keepAwake.`, `theme.`, `background.`, `updatePreferences.`, `crashReporting.`, `input.`, `hub.`, `screen.` | every view |
+| V8 | Stores expose facts and intents only | `<store>.<name>` resolves to a declared fact `var` or intent `func` | every view |
+| V9 | No decision on store facts | `if` / `guard` / `switch` over a fact, a ternary on a store fact, or a lookup (`.first`, `.filter`, `.contains`, `.isEmpty`, `.count`, `.map`) on a fact | every view |
 | V10 | No token picked | a ternary between `DishTheme` / `DishFont` tokens or `Color.clear` | pages |
 | V11 | No boolean rules | `&&`, `\|\|` | pages |
 | V12 | No fallback words | `??`, `.isEmpty ?` | pages |
+| V13 | Window traits owned by scene | Reserved for iOS/tvOS size-class traits (fleet-aligned numbering) | scene |
+| V14 | Narrow observable slices only | Zero reads of monolithic `shellFacts` | every view |
+| V15 | Bounded view store fan-in | At most 20 distinct store member accesses per view file | every view |
 
 "Pages" are every view but the components, which own their states (K2):
 the kit, the brand glyphs (`BrandIcon*.swift`), the loaders

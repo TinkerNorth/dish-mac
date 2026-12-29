@@ -42,48 +42,6 @@ final class MediaTrackConfig: Sendable {
         self.audioChannels = (audioChannels == 6 || audioChannels == 8) ? audioChannels : ScreenMediaConstants.audioChannels
         self.captureStrategy = captureStrategy
     }
-}
-
-extension ScreenMediaSession {
-
-    /// Audio-only live reconfiguration (`PATCH` with `stream: nil` or live `setAudioRouteV8`):
-    /// updates audio enablement and channel target without ever touching `videoDecoder` (`B-09b`).
-    func updateAudioTrack(enabled: Bool, channels: Int) {
-        trackConfigMailbox.post(MediaTrackConfig(
-            videoUpdate: .unchanged,
-            audioEnabled: enabled,
-            audioChannels: channels
-        ))
-        socket.wake()
-    }
-
-    /// Protocol 8 `PATCH /api/screen/streams/:id` live reconfiguration: preserves live
-    /// `videoDecoder` when `video == nil` and preserves existing `chroma`/HDR10 fields when
-    /// merging partial `MultiStreamEntryDto` updates (`B-09b`).
-    func updateMultiStreamTracks(
-        video: MultiStreamEntryDto?,
-        requestedChroma: ScreenChromaSubsampling? = nil,
-        audioEnabled: Bool,
-        audioChannels: Int
-    ) {
-        let videoUpdate: MediaVideoTrackUpdate = if let video, video.width > 0 || video.height > 0 || video.fps > 0 {
-            .merge(
-                codec: video.codec.flatMap(ScreenVideoCodec.init(rawValue:)),
-                width: video.width,
-                height: video.height,
-                fps: max(30, video.fps),
-                chroma: requestedChroma
-            )
-        } else {
-            .unchanged
-        }
-        trackConfigMailbox.post(MediaTrackConfig(
-            videoUpdate: videoUpdate,
-            audioEnabled: audioEnabled,
-            audioChannels: audioChannels
-        ))
-        socket.wake()
-    }
 
     /// Merges partial v8 `PATCH` video fields onto `existing` without clobbering
     /// `chroma` (4:4:4), `hdr`, `bitDepth`, `colorSpace`, or `displayMode` (`B-09b`).

@@ -19,14 +19,14 @@ final class AppModelInputPathTests: XCTestCase {
     private var defaults: UserDefaults!
     private var defaultsName: String!
     private var reader: FakeHidPadReader!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         reader = FakeHidPadReader()
-        model = AppModel(
+        model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
             hidPads: reader,
@@ -84,8 +84,8 @@ final class AppModelInputPathTests: XCTestCase {
         for _ in 0 ..< 40 {
             feedReport(DirectFixtures.n64Idle, to: lane)
         }
-        model.diagnostics.refresh()
-        let pad = try XCTUnwrap(model.diagnostics.state.pads.first { $0.id == Self.n64 })
+        model.runtime.diagnostics.refresh()
+        let pad = try XCTUnwrap(model.runtime.diagnostics.state.pads.first { $0.id == Self.n64 })
         XCTAssertEqual(pad.inputPath?.source, .direct)
         XCTAssertEqual(pad.hardwareId, HidHardwareId(vendorId: 0x057E, productId: 0x2019), "a Direct pad names its own USB ID")
         XCTAssertNotNil(pad.inputPath?.rawReportHz, "sampled on the Diagnostics tick")

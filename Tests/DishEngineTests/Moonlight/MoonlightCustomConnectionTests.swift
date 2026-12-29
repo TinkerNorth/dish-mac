@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Combine
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -18,7 +17,7 @@ final class MoonlightCustomConnectionTests: XCTestCase {
     private var store: ConnectionStore!
     private var gateway: ScriptedMoonlightGateway!
     private var moonlight: MoonlightConnectionManager!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
@@ -33,7 +32,7 @@ final class MoonlightCustomConnectionTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        model = AppModel(store: store, defaults: defaults, moonlight: moonlight)
+        model = AppContainer(store: store, defaults: defaults, moonlight: moonlight)
     }
 
     override func tearDown() async throws {

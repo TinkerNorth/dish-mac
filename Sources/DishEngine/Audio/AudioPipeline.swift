@@ -22,7 +22,7 @@ struct AudioDependencies {
     }
 }
 
-/// Controller audio wired to the app, built once by `AppModel`: the pads'
+/// Controller audio wired to the app, built once by `AppContainer`: the pads'
 /// USB audio functions become a route per slot, every bound slot's facts
 /// fold into the bindings the engine applies, a bound pad's descriptor
 /// claims follow its route, and the app-wide microphone word is derived
@@ -70,6 +70,12 @@ final class AudioPipeline {
     func start() {
         functions.start()
         permission.refresh()
+    }
+
+    func stop() {
+        cancellables.removeAll()
+        functions.stop()
+        engine.apply([])
     }
 
     /// A controller's mic switched on asks the system once while it has not

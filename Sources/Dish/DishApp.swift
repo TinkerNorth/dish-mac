@@ -12,7 +12,7 @@ import SwiftUI
 @main
 struct DishApp: App {
 
-    @State private var model: AppModel
+    private let container: AppContainer
     @State private var notifications = DishNotificationCenter()
     @State private var editMenu = EditMenuState()
     @State private var playWindow = PlayWindowController()
@@ -35,14 +35,10 @@ struct DishApp: App {
     private let licenseNotice = LazyThirdPartyNotice(bundle: L10n.app.catalog.bundle)
 
     init() {
-        // First, so a fault anywhere after this leaves a backtrace the user
-        // can review and choose to send; nothing is transmitted.
         CrashHandler.install(log: CrashLog.standard())
-        // `swift run` launches a bare binary with no .app bundle, so the
-        // activation policy is set here for the window and the Dock icon.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
-        let appModel = AppModel(
+        let appContainer = AppContainer(
             lifecycle: appKitLifecycleSignals(workspace: NSWorkspace.shared.notificationCenter),
             appVersion: bundleVersion(Bundle.main),
             crashLog: CrashLog.standard(),
@@ -55,23 +51,23 @@ struct DishApp: App {
             onboarding: OnboardingPreferenceStore(defaults: .standard),
             activateWindow: activateDish
         )
-        let context = DishIntentContext(model: appModel) { request in
+        let context = DishIntentContext(container: appContainer) { request in
             navStore.send(.external(request))
         }
-        _model = State(initialValue: appModel)
+        container = appContainer
         _navigation = State(initialValue: navStore)
         intentContext = context
         AppDependencyManager.shared.add(dependency: context)
     }
 
     private var dishTextSize: DishTextSize {
-        model.preferenceFacts.textSize == .large ? .large : .default
+        container.settings.preferences.textSize == .large ? .large : .default
     }
 
     private var menuBarInserted: Binding<Bool> {
         Binding(
-            get: { model.preferenceFacts.showInMenuBar },
-            set: { model.setShowInMenuBar($0) }
+            get: { container.settings.preferences.showInMenuBar },
+            set: { container.settings.setShowInMenuBar($0) }
         )
     }
 
@@ -80,10 +76,10 @@ struct DishApp: App {
         let playSize = playWindowDefaultSize(availableFrame: availableScreenVisibleFrame())
         Window(L10n.app.appName, id: DishWindow.main) {
             ShellView(loadLicenseNotice: licenseNotice.read)
-                .preferredColorScheme(colorScheme(for: model.preferenceFacts.theme))
+                .preferredColorScheme(colorScheme(for: container.settings.preferences.theme))
                 .environment(\.dishTextSize, dishTextSize)
-                .environment(\.dishAnimationsPaused, model.uiAnimationsPaused)
-                .environment(model)
+                .environment(\.dishAnimationsPaused, container.settings.uiAnimationsPaused)
+                .dishStores(container)
                 .environment(navigation)
                 .environment(notifications)
                 .environment(\.pasteboard, .system)
@@ -100,7 +96,9 @@ struct DishApp: App {
         .defaultSize(width: initialSize.width, height: initialSize.height)
         .commands {
             ShellCommands(
-                model: model,
+                playSession: container.playSession,
+                connections: container.connections,
+                settings: container.settings,
                 navigation: navigation,
                 notifications: notifications,
                 editMenu: editMenu,
@@ -122,8 +120,8 @@ struct DishApp: App {
             )
             .preferredColorScheme(.dark)
             .environment(\.dishTextSize, dishTextSize)
-            .environment(\.dishAnimationsPaused, model.uiAnimationsPaused)
-            .environment(model)
+            .environment(\.dishAnimationsPaused, container.settings.uiAnimationsPaused)
+            .dishStores(container)
             .environment(notifications)
             .frame(minWidth: DishSize.playWindowMinWidth, minHeight: DishSize.playWindowMinHeight)
         }
@@ -132,21 +130,21 @@ struct DishApp: App {
 
         MenuBarExtra(isInserted: menuBarInserted) {
             MenuBarMenu(show: show)
-                .environment(model)
+                .dishStores(container)
         } label: {
             MenuBarIconLabel()
-                .environment(model)
+                .dishStores(container)
         }
     }
 
     private func bindNotifiers() {
-        failureNotifier.bind(failures: model.failures.eraseToAnyPublisher(), center: notifications, open: openInWorkspace)
-        moonlightNotifier.bind(events: model.moonlight.events.eraseToAnyPublisher(), center: notifications, quitApp: quitMoonlightApp)
-        updateNotifier.bind(checker: model.updates, center: notifications)
-        lidNotifier.bind(lidPausedStreaming: model.lidPausedStreaming, center: notifications)
-        padNotifier.bind(keepsDisconnecting: model.padKeepsDisconnecting, center: notifications)
+        failureNotifier.bind(failures: container.failures.eraseToAnyPublisher(), center: notifications, open: openInWorkspace)
+        moonlightNotifier.bind(events: container.moonlight.events.eraseToAnyPublisher(), center: notifications, quitApp: quitMoonlightApp)
+        updateNotifier.bind(checker: container.updates, center: notifications)
+        lidNotifier.bind(lidPausedStreaming: container.lidPausedStreaming, center: notifications)
+        padNotifier.bind(keepsDisconnecting: container.padKeepsDisconnecting, center: notifications)
         bindPlayNotifiersAndCallbacks()
-        dockBadge.bind(health: model.liveHealthPublisher)
+        dockBadge.bind(health: container.liveHealthPublisher)
         bindSystemNotifications()
         bindSwipeBack()
         editMenu.install()
@@ -156,38 +154,36 @@ struct DishApp: App {
 
     private func bindPlayNotifiersAndCallbacks() {
         playNotifier.bind(
-            soundEnded: model.screenSoundEndedEvents.eraseToAnyPublisher(),
-            autoBound: model.playAutoBoundEvents.eraseToAnyPublisher(),
-            undoAutoBind: { [weak model] slotIds in model?.undoAutoBind(slotIds: slotIds) },
+            soundEnded: container.screenSoundEndedEvents.eraseToAnyPublisher(),
+            autoBound: container.playAutoBoundEvents.eraseToAnyPublisher(),
+            undoAutoBind: { [weak container] slotIds in container?.undoAutoBind(slotIds: slotIds) },
             center: notifications
         )
         playNotifier.bindPlayEvents(
-            castTargetGone: model.castTargetGoneEvents.eraseToAnyPublisher(),
-            overlayToggle: model.playOverlayToggleEvents.eraseToAnyPublisher(),
+            castTargetGone: container.castTargetGoneEvents.eraseToAnyPublisher(),
+            overlayToggle: container.playOverlayToggleEvents.eraseToAnyPublisher(),
             onToggleOverlay: { [weak playWindow] in playWindow?.toggleOverlay() },
-            virtualKeyboardToggle: model.playVirtualKeyboardToggleEvents.eraseToAnyPublisher(),
+            virtualKeyboardToggle: container.playVirtualKeyboardToggleEvents.eraseToAnyPublisher(),
             onToggleVirtualKeyboard: { [weak playWindow] in playWindow?.requestToggleVirtualKeyboardPopover() },
             center: notifications
         )
-        model.onHostForgotten = { [artworkCache] id in
-            Task {
-                await artworkCache.evictHost(connectionId: id)
-            }
+        container.onHostForgotten = { [artworkCache] id in
+            Task { await artworkCache.evictHost(connectionId: id) }
         }
-        model.setScreenNowPlayingTitle { L10n.app.pcSound }
-        model.setScreenDisplayMetricsProvider { [weak playWindow] in
+        container.setScreenNowPlayingTitle { L10n.app.pcSound }
+        container.setScreenDisplayMetricsProvider { [weak playWindow] in
             currentDisplayMetrics(for: playWindow?.window)
         }
-        displayMetricsMonitor.install { [weak model, weak playWindow] in
-            model?.updateDisplayMetrics(currentDisplayMetrics(for: playWindow?.window))
+        displayMetricsMonitor.install { [weak container, weak playWindow] in
+            container?.updateDisplayMetrics(currentDisplayMetrics(for: playWindow?.window))
         }
-        model.setRemoteClipboardHandler { _, text in
+        container.setRemoteClipboardHandler { _, text in
             PlayClipboardBridge.writeRemoteText(text)
         }
-        playWindow.onInteractionBlockedChanged = { [weak model] blocked in
-            model?.setPlayOverlayInteractionBlocked(blocked)
+        playWindow.onInteractionBlockedChanged = { [weak container] blocked in
+            container?.setPlayOverlayInteractionBlocked(blocked)
         }
-        model.setPlayWindowCallbacks(
+        container.setPlayWindowCallbacks(
             open: {
                 openWindow(id: DishWindow.play)
                 playWindow.raiseWindow()
@@ -203,12 +199,12 @@ private extension DishApp {
 
     func bindSystemNotifications() {
         systemNotifications.bind(
-            health: model.liveHealthPublisher,
+            health: container.liveHealthPublisher,
             handlers: SystemNotificationService.Handlers(
                 showHome: { show(.showDestination(.home)) },
                 showPc: { id in show(.showPage(.pcDetail(connectionId: id))) },
-                reconnectPc: { [weak model] id in model?.reconnect(id) },
-                stopStreaming: { [weak model] in model?.stopAllStreaming() },
+                reconnectPc: { [weak container] id in container?.connections.reconnect(id) },
+                stopStreaming: { [weak container] in container?.stopAllStreaming() },
                 showSettings: { show(.showDestination(.settings)) }
             )
         )
@@ -216,21 +212,22 @@ private extension DishApp {
 
     func bindSwipeBack() {
         swipeBack.install(
-            canGoBack: { [weak model, weak navigation] in
-                guard let model, let navigation else { return false }
-                let hasOverlay = (model.openPairing != nil && model.pairingOverlayVisible)
-                    || (model.moonlightPin != nil && model.moonlightPinOverlayVisible)
-                    || model.activeMultiStreamJoinPrompt != nil
+            canGoBack: { [weak container, weak navigation] in
+                guard let container, let navigation else { return false }
+                let pairing = container.connections.pairing
+                let hasOverlay = (pairing.openPairing != nil && pairing.pairingOverlayVisible)
+                    || (pairing.moonlightPin != nil && pairing.moonlightPinOverlayVisible)
+                    || container.playSession.overlay.activeJoinPrompt != nil
                 return canSwipeBack(
                     navigation: navigation.state,
-                    customConnectionPresented: model.customConnectionSheet.isPresented,
-                    applyProgress: model.bindingFacts.progress,
+                    customConnectionPresented: pairing.customConnectionSheet.isPresented,
+                    applyProgress: container.controllers.bindingFacts.progress,
                     hasBlockingOverlay: hasOverlay
                 )
             },
-            onBack: { [weak model, weak navigation] in
+            onBack: { [weak container, weak navigation] in
                 guard let navigation else { return }
-                if case .setup = navigation.state.path.last, model?.trySetupStepBack() == true {
+                if case .setup = navigation.state.path.last, container?.connections.trySetupStepBack() == true {
                     return
                 }
                 navigation.send(.pop)
@@ -240,37 +237,37 @@ private extension DishApp {
 
     func bindDelegate() {
         delegate.bind(
-            background: model.background,
+            background: container.background,
             announcer: systemNotifications,
             lifecycle: DishAppDelegate.LifecycleHooks(
-                liveStreamNames: { [weak model] in liveStreamingPcNames(model) },
-                holdsActivePlayOrSound: { [weak model] in model?.holdsActivePlayOrSound ?? false },
-                needsScreenQuitFlush: { [weak model] in model?.hasActiveScreenToFlushOnQuit ?? false },
-                flushScreenOnQuit: { [weak model] in await model?.flushScreenStopForQuit() },
-                stopStreaming: { [weak model] in model?.stopAllStreaming() },
+                liveStreamNames: { [weak container] in liveStreamingPcNames(container) },
+                holdsActivePlayOrSound: { [weak container] in container?.holdsActivePlayOrSound ?? false },
+                needsScreenQuitFlush: { [weak container] in container?.hasActiveScreenToFlushOnQuit ?? false },
+                flushScreenOnQuit: { [weak container] in await container?.flushScreenStopForQuit() },
+                stopStreaming: { [weak container] in container?.stopAllStreaming() },
                 reopenMainWindow: {
                     openWindow(id: DishWindow.main)
                     activateDish()
                 }
             ),
-            dockState: { [weak model] in
-                guard let model else { return dockMenuState(connections: [], slots: [], canScan: false) }
+            dockState: { [weak container] in
+                guard let container else { return dockMenuState(connections: [], slots: [], canScan: false) }
                 return dockMenuState(
-                    connections: model.connections,
-                    slots: model.slots,
-                    mic: model.micIndicator,
-                    isScanning: model.isScanningConnections,
-                    canScan: model.canScanLocalNetwork,
-                    soundAlone: model.menuBarSoundFacts
+                    connections: container.connections.connections,
+                    slots: container.controllers.slots,
+                    mic: container.controllers.micIndicator,
+                    isScanning: container.connections.isScanning,
+                    canScan: container.connections.canScanLocalNetwork,
+                    soundAlone: container.playSession.menuBarSound
                 )
             },
             dockActions: DockMenuController.Actions(
-                reconnectPc: { [weak model] id in model?.reconnect(id) },
-                stopStreaming: { [weak model] in model?.stopAllStreaming() },
-                stopSoundAlone: { [weak model] id in model?.setScreenSoundOff(connectionId: id) },
-                toggleMic: { [weak model] in model?.toggleAllMics() },
+                reconnectPc: { [weak container] id in container?.connections.reconnect(id) },
+                stopStreaming: { [weak container] in container?.stopAllStreaming() },
+                stopSoundAlone: { [weak container] id in container?.playSession.setSoundOff(connectionId: id) },
+                toggleMic: { [weak container] in container?.controllers.toggleAllMics() },
                 showDish: { show(.showDestination(.home)) },
-                scanAgain: { [weak model] in _ = model?.scanIfPermitted() }
+                scanAgain: { [weak container] in _ = container?.connections.scanIfPermitted() }
             )
         )
     }
@@ -280,13 +277,13 @@ private extension DishApp {
         deepLinkHydration.cancel()
         switch action {
         case let .navigate(request):
-            if let targetSlotId = deepLinkTargetSlotId(request), model.slots.isEmpty {
-                let model = model
+            if let targetSlotId = deepLinkTargetSlotId(request), container.controllers.slots.isEmpty {
+                let appContainer = container
                 let task = Task { @MainActor in
                     await awaitSlotHydrationIfNeeded(
                         targetSlotId: targetSlotId,
-                        currentSlots: { model.slots },
-                        slotsPublisher: model.slotsPublisher
+                        currentSlots: { appContainer.controllers.slots },
+                        slotsPublisher: appContainer.slotsPublisher
                     )
                     guard !Task.isCancelled else { return }
                     finishDeepLinkNavigation(request)
@@ -297,17 +294,17 @@ private extension DishApp {
             }
         case .scan:
             show(.showDestination(.connections))
-            _ = model.scanIfPermitted()
+            _ = container.connections.scanIfPermitted()
         case let .customConnection(proto, address, udpPort):
             openWindow(id: DishWindow.main)
             activateDish()
-            model.openCustomConnection(proto: proto, initialAddress: address, initialUdpPort: udpPort)
+            container.connections.openCustomConnection(proto: proto, initialAddress: address, initialUdpPort: udpPort)
         }
     }
 
     func finishDeepLinkNavigation(_ request: ExternalRequest) {
-        let slotIds = Set((model.slots + model.offlineSlots).map(\.id))
-        let connectionIds = Set((model.connections + model.discoveredConnections).map(\.id))
+        let slotIds = Set((container.controllers.slots + container.controllers.offlineSlots).map(\.id))
+        let connectionIds = Set((container.connections.connections + container.connections.discoveredConnections).map(\.id))
         let resolved = resolveDeepLinkRequest(request, knownSlotIds: slotIds, knownConnectionIds: connectionIds)
         show(resolved.request)
         if let notice = resolved.notice {
@@ -321,10 +318,9 @@ private extension DishApp {
     }
 
     func quitMoonlightApp(_ host: MoonlightHost) {
-        model.quitMoonlightApp(host.id)
+        container.quitMoonlightApp(host.id)
     }
 
-    /// The window comes up, closed or not, on what was asked for.
     func show(_ request: ExternalRequest) {
         openWindow(id: DishWindow.main)
         navigation.send(.external(request))
@@ -332,10 +328,10 @@ private extension DishApp {
 
     func makeArtworkLoader() -> AppArtworkLoader {
         let cache = artworkCache
-        let appModel = model
+        let appContainer = container
         return AppArtworkLoader { request in
             await cache.image(for: request) { ifNoneMatch in
-                await appModel.fetchAppArt(
+                await appContainer.fetchAppArt(
                     connectionId: request.connectionId,
                     appId: request.appId,
                     variant: request.variant,
@@ -348,39 +344,34 @@ private extension DishApp {
     func openCustomConnection() {
         openWindow(id: DishWindow.main)
         activateDish()
-        model.openCustomConnection()
+        container.connections.openCustomConnection()
     }
 }
 
 @MainActor
-private func liveStreamingPcNames(_ model: AppModel?) -> [String] {
-    guard let model else { return [] }
-    let liveIds = Set(model.slots.compactMap(\.boundConnectionId))
-    return model.connections
+private func liveStreamingPcNames(_ container: AppContainer?) -> [String] {
+    guard let container else { return [] }
+    let liveIds = Set(container.controllers.slots.compactMap(\.boundConnectionId))
+    return container.connections.connections
         .filter { liveIds.contains($0.id) && ($0.live == .connected || $0.live == .unstable) }
         .map { connectionTitle($0) }
 }
 
-/// Opens a link or a System Settings pane, for a toast's button.
 @MainActor
 func openInWorkspace(_ url: URL) {
     NSWorkspace.shared.open(url)
 }
 
-/// Brings Dish forward, for a request from outside the window.
 @MainActor
 func activateDish() {
     NSApplication.shared.activate(ignoringOtherApps: true)
 }
 
-/// The scene ids Dish opens.
 enum DishWindow {
     static let main = "main"
     static let play = "play"
 }
 
-/// Default launch window height (D-80 Law 5): `min(660, availableScreenHeight - 24)`,
-/// floored at `windowMinHeight` (`560`) so the launch frame never goes below the minimum floor.
 func launchWindowHeight(availableScreenHeight: CGFloat?) -> CGFloat {
     guard let availableScreenHeight, availableScreenHeight > 0 else {
         return DishSize.windowDefaultHeight
@@ -388,7 +379,6 @@ func launchWindowHeight(availableScreenHeight: CGFloat?) -> CGFloat {
     return max(DishSize.windowMinHeight, min(DishSize.windowDefaultHeight, availableScreenHeight - DishSpace.page))
 }
 
-/// Default launch window size (D-80 Law 5): `1040 × launchWindowHeight(availableScreenHeight:)`.
 func launchWindowSize(availableScreenHeight: CGFloat?) -> CGSize {
     CGSize(width: DishSize.windowDefaultWidth, height: launchWindowHeight(availableScreenHeight: availableScreenHeight))
 }
@@ -403,15 +393,10 @@ private func availableScreenVisibleFrame() -> CGRect? {
     (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
 }
 
-/// The crash-reporting address `bundle.sh` wrote into the plist from the
-/// release secret; nil for a bare `swift run` binary, a pull request or a
-/// fork, which can then send nothing.
 func crashReportingAddress(_ bundle: Bundle) -> String? {
     bundle.object(forInfoDictionaryKey: "DishSentryDSN") as? String
 }
 
-/// The running build as the bundle reports it; a bare `swift run` binary has
-/// no plist and reads as the zero version, which no manifest can be older than.
 func bundleVersion(_ bundle: Bundle) -> String {
     let short = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     return isValidVersion(short) ? short : "0.0.0"

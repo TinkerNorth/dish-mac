@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Wire message handling, REPORT construction, PING/PROBE_ACK sending, and
-// decoder completion processing on `ScreenMediaSession`'s single
-// `ThreadRole.mediaReceive` thread.
+// `MediaSocketDelegate` entry points, wire message handling, REPORT construction,
+// PING/PROBE_ACK sending, and decoder completion processing on `ScreenMediaSession`'s
+// single `ThreadRole.mediaReceive` thread.
 
 import DishCore
 import Foundation
@@ -19,22 +19,139 @@ private struct DecodedFrameSummary {
     let height: Int
 }
 
+// MARK: - MediaSocketDelegate & Wire Dispatch
+
 extension ScreenMediaSession {
 
-    func processPendingTrackConfig() {
-        guard let config = trackConfigMailbox.take() else { return }
-        if let strategy = config.captureStrategy {
-            storeCaptureStrategy(strategy)
+    func mediaSocketPollTimeoutMs() -> Int32 {
+        (wire.hasVideoOnLoop && pipeline.frameStore.hasUnreportedOverdueFrame) ? 1 : MediaUdpSocket.defaultPollIntervalMs
+    }
+
+    func mediaSocketDidReceive(_ datagram: UnsafeRawBufferPointer, nowUs: UInt64) {
+        guard activeFlag.get() else { return }
+        processPendingTrackConfig()
+        guard let header = MediaCrypto.parseHeader(datagram), header.streamId == streamId,
+              pipeline.replay.shouldAccept(header.packetNumber),
+              let (_, inner) = try? MediaCrypto.openDatagram(
+                  datagram, aead: config.aead, key: config.hostToClientKey, expectedStreamId: streamId
+              ) else { return }
+        let streamNowUs = nowUs &- createdAtUs
+        pipeline.replay.commit(header.packetNumber, nowUs: streamNowUs)
+        wire.noteDatagramAccepted(nowUs: nowUs)
+        telemetryStore.setStalled(false)
+        telemetryStore.incrementAcceptedDatagrams()
+        if let bps = metrics.recordReceivedBitrate(bytes: datagram.count, nowUs: nowUs) {
+            telemetryStore.recordHudBitrateBps(bps)
         }
-        reconcileAudioTrackOnLoop(enabled: config.audioEnabled, channels: config.audioChannels)
-        switch config.videoUpdate {
+        if let rate = metrics.recordRateAndLoss(
+            datagramBytes: datagram.count,
+            nowUs: nowUs,
+            highestPacket: pipeline.replay.highestPacket,
+            receivedPackets: pipeline.replay.receivedPackets
+        ) {
+            telemetryStore.recordBitrateBps(rate.bitrateBps)
+            if let ppm = rate.lossPerMillion {
+                telemetryStore.recordLossPerMillion(ppm)
+            }
+        }
+        handlePlaintext(inner, datagramBytes: datagram.count, nowUs: nowUs, streamNowUs: streamNowUs)
+    }
+
+    func mediaSocketDidTick(nowUs: UInt64) {
+        guard activeFlag.get() else { return }
+        processPendingTrackConfig()
+        let streamNowUs = nowUs &- createdAtUs
+        drainDecodeCompletions(nowUs: nowUs, streamNowUs: streamNowUs)
+        checkDecoderStall(streamNowUs: streamNowUs)
+        checkPingCadence(nowUs: nowUs, streamNowUs: streamNowUs)
+        checkPeriodicReport(nowUs: nowUs, streamNowUs: streamNowUs)
+        checkLinkStall(nowUs: nowUs)
+    }
+
+    func drainDecodeCompletions(nowUs: UInt64, streamNowUs: UInt64) {
+        var shouldReport = false
+        while let event = completions.pop() {
+            switch event {
+            case let .decoded(generation, frame, completeAtUs, outputAtUs, decodeUs, sendTimeUs, captureAgeUs, width, height):
+                guard wire.hasVideoOnLoop, let decoder = pipeline.videoDecoder, generation == decoder.currentGeneration else { continue }
+                let summary = DecodedFrameSummary(
+                    frame: frame,
+                    completeAtUs: completeAtUs,
+                    outputAtUs: outputAtUs,
+                    decodeUs: decodeUs,
+                    sendTimeUs: sendTimeUs,
+                    captureAgeUs: captureAgeUs,
+                    width: width,
+                    height: height
+                )
+                if applyDecodedFrame(summary, nowUs: nowUs, streamNowUs: streamNowUs) {
+                    shouldReport = true
+                }
+            case let .failed(generation):
+                guard let decoder = pipeline.videoDecoder, generation == decoder.currentGeneration else { continue }
+                wire.consecutiveDecodeFailures += 1
+                telemetryStore.recordFrameDropped()
+                decoder.reset()
+                pipeline.frameStore.resetDecoderState()
+                pipeline.decoderLoad.reset()
+                shouldReport = true
+                if wire.consecutiveDecodeFailures >= 8 {
+                    config.callbacks.onFatalDecoderError()
+                }
+            }
+        }
+        if shouldReport {
+            sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
+        }
+    }
+
+    func sendReport(nowUs: UInt64, streamNowUs: UInt64) {
+        wire.lastReportSentUs = nowUs
+        wire.completedSinceReport = 0
+        pipeline.pathBehind.noteReportSent(atUs: streamNowUs)
+        let (flags, gapFrame, needed) = currentReportGapAndFlags(streamNowUs: streamNowUs)
+        let echo = wire.currentEchoFields(nowUs: nowUs)
+        let report = ScreenReportPacket(
+            flags: flags,
+            ackFrame: wire.hasVideoOnLoop ? pipeline.frameStore.ackFrame : 0,
+            ackMask: wire.hasVideoOnLoop ? pipeline.frameStore.ackMask : 0,
+            highestFrame: wire.hasVideoOnLoop ? pipeline.frameStore.highestFrame : 0,
+            highestPacket: UInt32(truncatingIfNeeded: pipeline.replay.highestPacket),
+            receivedPackets: UInt32(truncatingIfNeeded: pipeline.replay.receivedPackets),
+            echoSendTimeUs: echo.sendTimeUs,
+            echoArrivalUs: echo.arrivalUs,
+            holdUs: echo.holdUs,
+            maxLossRun: pipeline.replay.maxLossRun(nowUs: streamNowUs),
+            pipelineUs: wire.hasVideoOnLoop ? wire.lastPipelineUs : 0,
+            decode10us: wire.hasVideoOnLoop ? pipeline.decoderLoad.decode10us(nowUs: streamNowUs) : 0,
+            timing: wire.hasVideoOnLoop ? pipeline.frameStore.recentTiming : [],
+            gapFrame: gapFrame,
+            needed: needed
+        )
+        if sendPlaintext(ScreenWire.encodeReport(report)) {
+            telemetryStore.incrementReportsSent()
+        }
+    }
+}
+
+// MARK: - Private Track Reconfiguration, Inbound Handlers & Cadence
+
+private extension ScreenMediaSession {
+
+    func processPendingTrackConfig() {
+        guard let trackConfig = trackConfigMailbox.take() else { return }
+        if let strategy = trackConfig.captureStrategy {
+            telemetryStore.recordCaptureStrategy(strategy)
+        }
+        reconcileAudioTrackOnLoop(enabled: trackConfig.audioEnabled, channels: trackConfig.audioChannels)
+        switch trackConfig.videoUpdate {
         case .unchanged:
             break
         case let .replace(spec):
             reconcileVideoTrackOnLoop(spec: spec)
         case let .merge(codec, width, height, fps, chroma):
-            let merged = Self.mergeVideoSpec(
-                existing: currentVideoSpec,
+            let merged = MediaTrackConfig.mergeVideoSpec(
+                existing: wire.currentVideoSpec,
                 codec: codec,
                 width: width,
                 height: height,
@@ -45,64 +162,54 @@ extension ScreenMediaSession {
         }
     }
 
-    private func reconcileAudioTrackOnLoop(enabled: Bool, channels: Int) {
+    func reconcileAudioTrackOnLoop(enabled: Bool, channels: Int) {
         let normalizedChannels = ScreenAudioPlayer.normalizeChannels(channels)
-        // ERR-WIRE-16: NEVER construct or replace ScreenAudioPlayer on ThreadRole.mediaReceive!
-        // Keep the single persistent player and update its pre-allocated 3-bank decoder target atomically.
-        if normalizedChannels != audioChannelsOnLoop {
-            audioChannelsOnLoop = normalizedChannels
-            audioPlayer?.setTargetChannels(normalizedChannels)
+        // ERR-WIRE-16: keep the single persistent audio player and swap target channels atomically.
+        if normalizedChannels != wire.audioChannelsOnLoop {
+            wire.audioChannelsOnLoop = normalizedChannels
+            audioPlayer.setTargetChannels(normalizedChannels)
         }
-        if enabled == audioActiveOnLoop {
-            return
-        }
+        guard enabled != wire.audioActiveOnLoop else { return }
+        wire.audioActiveOnLoop = enabled
         if enabled {
-            audioActiveOnLoop = true
-            audioPlayer?.startAsync(onOutputLost: callbacks.onAudioOutputLost)
+            audioPlayer.startAsync(onOutputLost: config.callbacks.onAudioOutputLost)
         } else {
-            audioActiveOnLoop = false
-            audioPlayer?.stopAsync()
+            audioPlayer.stopAsync()
         }
     }
 
-    private func reconcileVideoTrackOnLoop(spec: ScreenVideoStreamSpec?) {
-        guard spec != currentVideoSpec else { return }
-        if let prev = currentVideoSpec, let next = spec {
-            // APP-EDGE-24 / RES-5: FPS-only and resolution/HDR-only updates keep VTDecompressionSession,
-            // FrameStore, and frameMailbox alive with ZERO black flash!
-            currentVideoSpec = next
+    func reconcileVideoTrackOnLoop(spec: ScreenVideoStreamSpec?) {
+        guard spec != wire.currentVideoSpec else { return }
+        if let prev = wire.currentVideoSpec, let next = spec {
+            wire.currentVideoSpec = next
             applyVideoTrackDimensions(next)
             telemetryStore.updateVideoTrack(next)
             guard prev.codec != next.codec || prev.chroma != next.chroma else { return }
-            videoDecoder?.retire()
-            storeCodec(next.codec)
-            videoDecoder = makeVideoDecoder(for: next)
+            pipeline.videoDecoder?.retire()
+            pipeline.videoDecoder = makeVideoDecoder(for: next)
             return
         }
         resetVideoTrackLoopState(spec: spec)
-        currentVideoSpec = spec
+        wire.currentVideoSpec = spec
         if let video = spec {
-            hasVideoOnLoop = true
+            wire.hasVideoOnLoop = true
             hasVideoFlag.set(true)
             applyVideoTrackDimensions(video)
-            storeCodec(video.codec)
-            videoDecoder = makeVideoDecoder(for: video)
+            pipeline.videoDecoder = makeVideoDecoder(for: video)
         } else {
-            hasVideoOnLoop = false
+            wire.hasVideoOnLoop = false
             hasVideoFlag.set(false)
-            widthWord.store(0)
-            heightWord.store(0)
-            storeCodec(nil)
+            telemetryStore.recordDimensions(width: 0, height: 0)
+            telemetryStore.recordCodec(nil)
         }
     }
 
-    private func applyVideoTrackDimensions(_ video: ScreenVideoStreamSpec) {
-        frameIntervalUs = UInt64(1_000_000 / max(1, video.fps))
-        widthWord.store(Int64(video.width))
-        heightWord.store(Int64(video.height))
+    func applyVideoTrackDimensions(_ video: ScreenVideoStreamSpec) {
+        wire.frameIntervalUs = UInt64(1_000_000 / max(1, video.fps))
+        telemetryStore.recordDimensions(width: video.width, height: video.height)
     }
 
-    private func makeVideoDecoder(for video: ScreenVideoStreamSpec) -> VideoToolboxDecoder {
+    func makeVideoDecoder(for video: ScreenVideoStreamSpec) -> VideoToolboxDecoder {
         let wakeSocket = socket
         return VideoToolboxDecoder(
             codec: video.codec,
@@ -114,35 +221,20 @@ extension ScreenMediaSession {
         )
     }
 
-    private func resetVideoTrackLoopState(spec: ScreenVideoStreamSpec?) {
-        videoDecoder?.retire()
-        videoDecoder = nil
+    func resetVideoTrackLoopState(spec: ScreenVideoStreamSpec?) {
+        pipeline.videoDecoder?.retire()
+        pipeline.videoDecoder = nil
         frameMailbox.clear()
         while completions.pop() != nil {}
-        frameStore.resetForColdTeardown()
-        frameStore = SimdFrameReassembler(maxFrameBytes: maxFrameBytes)
-        cursorAssembler.reset()
-        decoderLoad.reset()
-        pathBehind.reset()
+        pipeline.frameStore.resetForColdTeardown()
+        pipeline.frameStore = SimdFrameReassembler(maxFrameBytes: config.maxFrameBytes)
+        pipeline.cursorAssembler.reset()
+        pipeline.decoderLoad.reset()
+        pipeline.pathBehind.reset()
+        wire.resetVideoCounters()
+        metrics.resetVideoMetrics()
         telemetryStore.resetVideoStats()
         telemetryStore.updateVideoTrack(spec)
-        completedSinceReport = 0
-        lastPipelineUs = 0
-        fpsWindowStartUs = 0
-        fpsWindowFrames = 0
-        lossWindowStartUs = 0
-        lossWindowShownFrames = 0
-        lossWindowLostFrames = 0
-        lastDecodedFrameNumber = 0
-        hasLastVideoJitterSample = false
-        jitterEwma16 = 0
-        consecutiveDecodeFailures = 0
-        captureBlockedFlag.set(false)
-        firstPictureFlag.set(false)
-        fpsWord.store(0)
-        latencyMsWord.store(-1)
-        decodeTenthsMsWord.store(-1)
-        lossTenthsPercentWord.store(0)
     }
 
     func handlePlaintext(_ plaintext: Data, datagramBytes: Int, nowUs: UInt64, streamNowUs: UInt64) {
@@ -161,83 +253,78 @@ extension ScreenMediaSession {
         case let .end(endPacket):
             handleEnd(endPacket.reason)
         case let .cursor(cursorPacket):
-            handleCursorPacket(cursorPacket)
+            frameMailbox.publishCursor(pipeline.cursorAssembler.ingest(cursorPacket))
         }
     }
 
-    // MARK: - Inbound message handlers
-
-    private func handlePong(_ pong: ScreenPongPacket, streamNowUs: UInt64) {
-        streamClock.recordPong(pong, receivedAtUs: streamNowUs)
-        if let bestRtt = streamClock.bestRttUs {
-            let tenthsMs = Int64((bestRtt &+ 50) / 100)
-            rttTenthsMsWord.store(tenthsMs)
+    func handlePong(_ pong: ScreenPongPacket, streamNowUs: UInt64) {
+        pipeline.streamClock.recordPong(pong, receivedAtUs: streamNowUs)
+        if let bestRtt = pipeline.streamClock.bestRttUs {
+            telemetryStore.recordRttTenthsMs(Int64((bestRtt &+ 50) / 100))
         }
-        if let rttUs = streamClock.lastRttUs {
+        if let rttUs = pipeline.streamClock.lastRttUs {
             telemetryStore.recordNetworkRttUs(rttUs)
         }
     }
 
-    private func handleVideoPacket(_ packet: ScreenVideoPacket, nowUs: UInt64, streamNowUs: UInt64) {
-        guard hasVideoOnLoop else { return }
-        captureBlockedFlag.set(false)
-        noteEcho(sendTimeUs: packet.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
-        recordVideoJitter(sendTimeUs: packet.sendTimeUs, arrivalUs: streamNowUs)
-        var shouldReport = false
-        if pathBehind.observeDatagram(arrivalUs: streamNowUs, sendTimeUs: packet.sendTimeUs, frameIntervalUs: frameIntervalUs) {
-            shouldReport = true
+    func handleVideoPacket(_ packet: ScreenVideoPacket, nowUs: UInt64, streamNowUs: UInt64) {
+        guard wire.hasVideoOnLoop else { return }
+        telemetryStore.setCaptureBlocked(false)
+        wire.noteEcho(sendTimeUs: packet.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
+        if let jitterUs = metrics.recordVideoJitter(sendTimeUs: packet.sendTimeUs, arrivalUs: streamNowUs) {
+            telemetryStore.recordJitterUs(jitterUs)
         }
-        let step = frameStore.ingestVideo(packet, arrivalUs: streamNowUs)
+        var shouldReport = pipeline.pathBehind.observeDatagram(
+            arrivalUs: streamNowUs,
+            sendTimeUs: packet.sendTimeUs,
+            frameIntervalUs: wire.frameIntervalUs
+        )
+        let step = pipeline.frameStore.ingestVideo(packet, arrivalUs: streamNowUs)
         if step.completedCount > 0 {
-            completedSinceReport += step.completedCount
-            if pathBehind.isPathBehind || completedSinceReport >= reportEveryFrames {
+            wire.completedSinceReport += step.completedCount
+            if pipeline.pathBehind.isPathBehind || wire.completedSinceReport >= config.reportEveryFrames {
                 shouldReport = true
             }
         }
         if step.newlyLateGap != nil {
             shouldReport = true
         }
-        dispatchReadyFrames(frameStore.readyFrames, nowUs: nowUs, streamNowUs: streamNowUs)
-        frameStore.clearReadyFrames()
+        dispatchReadyFrames(pipeline.frameStore.readyFrames, nowUs: nowUs, streamNowUs: streamNowUs)
+        pipeline.frameStore.clearReadyFrames()
         if shouldReport {
             sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
         }
     }
 
-    private func handleAudioPacket(_ packet: ScreenAudioPacket, nowUs: UInt64, streamNowUs: UInt64) {
-        noteEcho(sendTimeUs: packet.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
-        if let declared = packet.flags.declaredChannels, declared != audioChannelsOnLoop {
-            audioChannelsOnLoop = declared
-            audioPlayer?.setTargetChannels(declared)
+    func handleAudioPacket(_ packet: ScreenAudioPacket, nowUs: UInt64, streamNowUs: UInt64) {
+        wire.noteEcho(sendTimeUs: packet.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
+        if let declared = packet.flags.declaredChannels, declared != wire.audioChannelsOnLoop {
+            wire.audioChannelsOnLoop = declared
+            audioPlayer.setTargetChannels(declared)
         }
-        if audioActiveOnLoop {
-            audioPlayer?.enqueue(packet)
+        if wire.audioActiveOnLoop {
+            audioPlayer.enqueue(packet)
         }
     }
 
-    private func handleIdle(_ idle: ScreenIdlePacket, nowUs: UInt64, streamNowUs: UInt64) {
-        noteEcho(sendTimeUs: idle.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
-        captureBlockedFlag.set(hasVideoOnLoop && idle.state == .captureBlocked)
-        guard hasVideoOnLoop else { return }
-        let step = frameStore.ingestIdle(idle, arrivalUs: streamNowUs)
-        if step.newlyLateGap != nil {
+    func handleIdle(_ idle: ScreenIdlePacket, nowUs: UInt64, streamNowUs: UInt64) {
+        wire.noteEcho(sendTimeUs: idle.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
+        telemetryStore.setCaptureBlocked(wire.hasVideoOnLoop && idle.state == .captureBlocked)
+        guard wire.hasVideoOnLoop else { return }
+        if pipeline.frameStore.ingestIdle(idle, arrivalUs: streamNowUs).newlyLateGap != nil {
             sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
         }
     }
 
-    private func handleEnd(_ reason: ScreenEndReason) {
+    func handleEnd(_ reason: ScreenEndReason) {
         guard !endedNotified.getAndSet(true) else { return }
-        callbacks.onEnded(reason)
+        config.callbacks.onEnded(reason)
     }
 
-    private func handleCursorPacket(_ packet: ScreenCursorPacket) {
-        frameMailbox.publishCursor(cursorAssembler.ingest(packet))
-    }
-
-    private func dispatchReadyFrames(_ ready: [SlabReadyVideoFrame], nowUs: UInt64, streamNowUs: UInt64) {
-        guard let videoDecoder else {
+    func dispatchReadyFrames(_ ready: [SlabReadyVideoFrame], nowUs: UInt64, streamNowUs: UInt64) {
+        guard let videoDecoder = pipeline.videoDecoder else {
             for frame in ready {
-                frameStore.recycleSlab(frame.slab)
+                pipeline.frameStore.recycleSlab(frame.slab)
             }
             return
         }
@@ -249,230 +336,138 @@ extension ScreenMediaSession {
                 captureAgeUs: frame.captureAgeUs,
                 isHdr10: frame.isHdr10
             )
-            if case .behindChanged = decoderLoad.onSubmit(nowUs: streamNowUs) {
+            if case .behindChanged = pipeline.decoderLoad.onSubmit(nowUs: streamNowUs) {
                 reportNow = true
             }
             videoDecoder.submitDirect(
                 frameNumber: frame.frame,
                 buffer: frame.slab.bufferPointer(length: frame.byteCount),
                 completeAtUs: frame.completeArrivalUs,
-                frameIntervalUs: frameIntervalUs,
+                frameIntervalUs: wire.frameIntervalUs,
                 sendTimeUs: frame.sendTimeUs,
                 captureAgeUs: frame.captureAgeUs,
                 isHdr10: frame.isHdr10,
                 isChroma444: frame.isChroma444
             )
-            frameStore.recycleSlab(frame.slab)
+            pipeline.frameStore.recycleSlab(frame.slab)
         }
         if reportNow {
             sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
         }
     }
 
-    // MARK: - Tick tasks
-
-    func drainDecodeCompletions(nowUs: UInt64, streamNowUs: UInt64) {
-        var shouldReport = false
-        while let event = completions.pop() {
-            switch event {
-            case let .decoded(generation, frame, completeAtUs, outputAtUs, decodeUs, sendTimeUs, captureAgeUs, width, height):
-                guard hasVideoOnLoop, let decoder = videoDecoder, generation == decoder.currentGeneration else { continue }
-                let summary = DecodedFrameSummary(
-                    frame: frame,
-                    completeAtUs: completeAtUs,
-                    outputAtUs: outputAtUs,
-                    decodeUs: decodeUs,
-                    sendTimeUs: sendTimeUs,
-                    captureAgeUs: captureAgeUs,
-                    width: width,
-                    height: height
-                )
-                if applyDecodedFrame(summary, nowUs: nowUs, streamNowUs: streamNowUs) {
-                    shouldReport = true
-                }
-            case let .failed(generation):
-                guard let decoder = videoDecoder, generation == decoder.currentGeneration else { continue }
-                consecutiveDecodeFailures += 1
-                telemetryStore.recordFrameDropped()
-                decoder.reset()
-                frameStore.resetDecoderState()
-                decoderLoad.reset()
-                shouldReport = true
-                if consecutiveDecodeFailures >= 8 {
-                    callbacks.onFatalDecoderError()
-                }
-            }
-        }
-        if shouldReport {
-            sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
-        }
-    }
-
-    private func applyDecodedFrame(_ summary: DecodedFrameSummary, nowUs: UInt64, streamNowUs: UInt64) -> Bool {
-        consecutiveDecodeFailures = 0
-        widthWord.store(Int64(summary.width))
-        heightWord.store(Int64(summary.height))
-        frameStore.markDecoded(frame: summary.frame)
+    func applyDecodedFrame(_ summary: DecodedFrameSummary, nowUs: UInt64, streamNowUs: UInt64) -> Bool {
+        wire.consecutiveDecodeFailures = 0
+        telemetryStore.recordDimensions(width: summary.width, height: summary.height)
+        pipeline.frameStore.markDecoded(frame: summary.frame)
         let outputStreamUs = summary.outputAtUs >= createdAtUs ? (summary.outputAtUs &- createdAtUs) : streamNowUs
         let pipelineDelta = outputStreamUs >= summary.completeAtUs ? (outputStreamUs &- summary.completeAtUs) : 0
-        lastPipelineUs = UInt16(min(pipelineDelta, UInt64(UInt16.max)))
-        let decode10 = decoderLoad.decode10us(nowUs: outputStreamUs)
+        wire.lastPipelineUs = UInt16(min(pipelineDelta, UInt64(UInt16.max)))
+        let decode10 = pipeline.decoderLoad.decode10us(nowUs: outputStreamUs)
         let effectiveDecodeUs = decode10 > 0 ? UInt64(decode10) * 10 : pipelineDelta
-        decodeTenthsMsWord.store(Int64((effectiveDecodeUs &+ 50) / 100))
+        telemetryStore.recordDecodeTenthsMs(Int64((effectiveDecodeUs &+ 50) / 100))
         telemetryStore.recordDecodeCompleted(
             decodeUs: summary.decodeUs,
             pipelineUs: Int(min(pipelineDelta, UInt64(Int.max))) + frameMailbox.lastRenderUs
         )
-        if let latencyMs = streamClock.estimatedLatencyMs(
+        if let latencyMs = pipeline.streamClock.estimatedLatencyMs(
             sendTimeUs: summary.sendTimeUs,
             captureAgeUs: summary.captureAgeUs,
             displayedAtUs: outputStreamUs
         ) {
-            latencyMsWord.store(Int64(latencyMs))
+            telemetryStore.recordLatencyMs(latencyMs)
         }
-        let loadEvent = decoderLoad.onOutput(nowUs: outputStreamUs)
-        recordFrameLoss(frameNumber: summary.frame, nowUs: nowUs)
-        recordFrameRate(nowUs: nowUs)
-        // Publish `firstPictureFlag` last so readers observing `hasFirstPicture == true`
-        // are guaranteed to see the first frame's dimensions, decode time, and latency.
-        firstPictureFlag.set(true)
+        let loadEvent = pipeline.decoderLoad.onOutput(nowUs: outputStreamUs)
+        if let lossTenths = metrics.recordFrameLoss(frameNumber: summary.frame, nowUs: nowUs) {
+            telemetryStore.recordLossTenthsPercent(lossTenths)
+        }
+        if let fps = metrics.recordFrameRate(nowUs: nowUs) {
+            telemetryStore.recordFps(fps)
+        }
+        telemetryStore.markFirstPicture()
         if case .behindChanged = loadEvent {
             return true
         }
-        return decoderLoad.isBehind
+        return pipeline.decoderLoad.isBehind
     }
 
     func checkDecoderStall(streamNowUs: UInt64) {
-        guard hasVideoOnLoop else { return }
-        switch decoderLoad.tick(nowUs: streamNowUs) {
+        guard wire.hasVideoOnLoop else { return }
+        switch pipeline.decoderLoad.tick(nowUs: streamNowUs) {
         case .none:
             break
         case .behindChanged:
             sendReport(nowUs: MediaUdpSocket.monotonicNowUs(), streamNowUs: streamNowUs)
         case .stalled:
-            videoDecoder?.reset()
-            frameStore.resetDecoderState()
-            decoderLoad.reset()
+            pipeline.videoDecoder?.reset()
+            pipeline.frameStore.resetDecoderState()
+            pipeline.decoderLoad.reset()
             sendReport(nowUs: MediaUdpSocket.monotonicNowUs(), streamNowUs: streamNowUs)
         }
     }
 
     func checkPingCadence(nowUs: UInt64, streamNowUs: UInt64) {
-        let intervalMs = acceptedAnyDatagram
-            ? ScreenMediaConstants.steadyPingIntervalMs
-            : ScreenMediaConstants.openingPingIntervalMs
-        let intervalUs = UInt64(intervalMs) * 1000
-        guard lastPingSentUs == 0 || (nowUs &- lastPingSentUs) >= intervalUs else { return }
-        lastPingSentUs = nowUs
-        pingSeq &+= 1
-        let payload = ScreenWire.encodePing(ScreenPingPacket(seq: pingSeq, clientTimeUs: streamNowUs))
-        sendPlaintext(payload)
+        guard let seq = wire.pollPingSeq(nowUs: nowUs) else { return }
+        sendPlaintext(ScreenWire.encodePing(ScreenPingPacket(seq: seq, clientTimeUs: streamNowUs)))
     }
 
     func checkPeriodicReport(nowUs: UInt64, streamNowUs: UInt64) {
-        let elapsed = lastReportSentUs == 0 ? ScreenMediaConstants.reportPeriodicIntervalUs : (nowUs &- lastReportSentUs)
-        let newlyLate = hasVideoOnLoop && frameStore.pollLateGap(nowUs: streamNowUs) != nil
+        let elapsed = wire.lastReportSentUs == 0
+            ? ScreenMediaConstants.reportPeriodicIntervalUs
+            : (nowUs &- wire.lastReportSentUs)
+        let newlyLate = wire.hasVideoOnLoop && pipeline.frameStore.pollLateGap(nowUs: streamNowUs) != nil
         if newlyLate || elapsed >= ScreenMediaConstants.reportPeriodicIntervalUs {
             sendReport(nowUs: nowUs, streamNowUs: streamNowUs)
         }
     }
 
     func checkLinkStall(nowUs: UInt64) {
-        let reference = acceptedAnyDatagram ? lastAcceptedDatagramUs : createdAtUs
-        let silentUs = nowUs &- reference
-        if silentUs >= ScreenMediaConstants.streamStallNoticeUs {
-            stalledFlag.set(true)
+        let stall = wire.evaluateLinkStall(nowUs: nowUs)
+        if stall.isStalled {
+            telemetryStore.setStalled(true)
         }
-        if silentUs >= ScreenMediaConstants.streamStallRefreshUs,
-           lastRestRefreshUs == 0 || (nowUs &- lastRestRefreshUs) >= ScreenMediaConstants.streamStallRefreshUs
-        {
-            lastRestRefreshUs = nowUs
-            callbacks.onNeedsRestRefresh()
+        if stall.needsRestRefresh {
+            config.callbacks.onNeedsRestRefresh()
         }
     }
 
-    // MARK: - Outbound framing
-
-    private func sendProbeAck(probeId: UInt16, datagramBytes: UInt16, token: Data) {
-        let payload = ScreenWire.encodeProbeAck(
+    func sendProbeAck(probeId: UInt16, datagramBytes: UInt16, token: Data) {
+        sendPlaintext(ScreenWire.encodeProbeAck(
             ScreenProbeAckPacket(probeId: probeId, datagramBytes: datagramBytes, token: token)
-        )
-        sendPlaintext(payload)
+        ))
     }
 
-    func sendReport(nowUs: UInt64, streamNowUs: UInt64) {
-        lastReportSentUs = nowUs
-        completedSinceReport = 0
-        pathBehind.noteReportSent(atUs: streamNowUs)
-        let (flags, gapFrame, needed) = currentReportGapAndFlags(streamNowUs: streamNowUs)
-        let echo = currentEchoFields(nowUs: nowUs)
-        let report = ScreenReportPacket(
-            flags: flags,
-            ackFrame: hasVideoOnLoop ? frameStore.ackFrame : 0,
-            ackMask: hasVideoOnLoop ? frameStore.ackMask : 0,
-            highestFrame: hasVideoOnLoop ? frameStore.highestFrame : 0,
-            highestPacket: UInt32(truncatingIfNeeded: replay.highestPacket),
-            receivedPackets: UInt32(truncatingIfNeeded: replay.receivedPackets),
-            echoSendTimeUs: echo.sendTimeUs,
-            echoArrivalUs: echo.arrivalUs,
-            holdUs: echo.holdUs,
-            maxLossRun: replay.maxLossRun(nowUs: streamNowUs),
-            pipelineUs: hasVideoOnLoop ? lastPipelineUs : 0,
-            decode10us: hasVideoOnLoop ? decoderLoad.decode10us(nowUs: streamNowUs) : 0,
-            timing: hasVideoOnLoop ? frameStore.recentTiming : [],
-            gapFrame: gapFrame,
-            needed: needed
-        )
-        if sendPlaintext(ScreenWire.encodeReport(report)) {
-            reportsSentWord.fetchAddRelaxed(1)
-        }
-    }
-
-    private func currentReportGapAndFlags(streamNowUs: UInt64) -> (flags: ScreenReportFlags, gapFrame: UInt32, needed: [UInt8]) {
-        guard hasVideoOnLoop else { return ([], 0, []) }
+    func currentReportGapAndFlags(streamNowUs: UInt64) -> (flags: ScreenReportFlags, gapFrame: UInt32, needed: [UInt8]) {
+        guard wire.hasVideoOnLoop else { return ([], 0, []) }
         var flags: ScreenReportFlags = []
         var gapFrame: UInt32 = 0
         var needed: [UInt8] = []
-        if let late = frameStore.currentLateGap(nowUs: streamNowUs) {
+        if let late = pipeline.frameStore.currentLateGap(nowUs: streamNowUs) {
             flags.insert(.gap)
             gapFrame = late.gapFrame
             needed = late.needed
         }
-        if frameStore.needsKeyframe {
+        if pipeline.frameStore.needsKeyframe {
             flags.insert(.needKeyframe)
         }
-        if decoderLoad.isBehind {
+        if pipeline.decoderLoad.isBehind {
             flags.insert(.behind)
         }
         return (flags, gapFrame, needed)
     }
 
-    private func currentEchoFields(nowUs: UInt64) -> (sendTimeUs: UInt32, arrivalUs: UInt32, holdUs: UInt16) {
-        guard hasEcho else { return (0, 0, ScreenMediaConstants.nothingToEchoHoldUs) }
-        let delta = nowUs >= lastEchoAtUs ? (nowUs &- lastEchoAtUs) : 0
-        return (lastEchoSendTimeUs, lastEchoArrivalUs, UInt16(min(delta, UInt64(UInt16.max))))
-    }
-
     @discardableResult
-    private func sendPlaintext(_ plaintext: Data) -> Bool {
-        let packetNumber = sendPacketNumber
-        sendPacketNumber &+= 1
+    func sendPlaintext(_ plaintext: Data) -> Bool {
+        let packetNumber = wire.nextPacketNumber()
         guard let sealed = try? MediaCrypto.sealDatagram(
-            aead: aead,
-            key: clientToHostKey,
+            aead: config.aead,
+            key: config.clientToHostKey,
             streamId: streamId,
             packetNumber: packetNumber,
             inner: plaintext
         ) else { return false }
         return sealed.withUnsafeBytes { raw in
-            socket.send(raw, to: destination)
+            socket.send(raw, to: config.destination)
         }
-    }
-
-    private func noteEcho(sendTimeUs: UInt32, nowUs: UInt64, streamNowUs: UInt64) {
-        hasEcho = true
-        lastEchoSendTimeUs = sendTimeUs
-        lastEchoArrivalUs = UInt32(truncatingIfNeeded: streamNowUs)
-        lastEchoAtUs = nowUs
     }
 }

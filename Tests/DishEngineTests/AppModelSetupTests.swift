@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Combine
 import DishCore
 import XCTest
 @testable import DishEngine
@@ -19,7 +18,7 @@ final class AppModelSetupTests: XCTestCase {
     private var suite: String!
     private var store: ConnectionStore!
     private var moonlight: MoonlightConnectionManager!
-    private var model: AppModel!
+    private var model: AppContainer!
 
     private let host = MoonlightHost(name: "PC", address: "10.0.0.5", uniqueId: "abc")
     private let pad = GameControllerInput.Slot(id: "pad", name: "DualSense", capabilities: .none, battery: nil, family: .dualSense)
@@ -45,7 +44,7 @@ final class AppModelSetupTests: XCTestCase {
         return WifiConnectionManager.ScanResult(broadcast: [], mdns: [])
     }
 
-    private func makeModel() -> AppModel {
+    private func makeModel() -> AppContainer {
         moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
             gateway: ScriptedMoonlightGateway(),
@@ -53,7 +52,7 @@ final class AppModelSetupTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        return AppModel(
+        return AppContainer(
             store: store,
             defaults: defaults,
             moonlight: moonlight,
@@ -245,7 +244,7 @@ final class AppModelSetupTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        model = AppModel(
+        model = AppContainer(
             store: store,
             defaults: defaults,
             moonlight: moonlight,

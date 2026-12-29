@@ -84,7 +84,7 @@ final class AutoReconnectParityTests: XCTestCase {
         store.remember(Self.server)
         store.remember(other)
 
-        let model = AppModel(
+        let model = AppContainer(
             store: store,
             lifecycle: LifecycleSignals(
                 willSleep: Empty().eraseToAnyPublisher(),

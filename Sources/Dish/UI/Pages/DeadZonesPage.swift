@@ -10,11 +10,11 @@ import SwiftUI
 /// defaults, and the pad's own motion switch.
 struct DeadZonesPage: View {
 
-    @Environment(AppModel.self) var model
+    @Environment(ControllersStore.self) var controllersStore
     let slotId: String
 
     private var state: DeadzonePageState {
-        deadzonePageState(slotId: slotId, slots: model.slots, deadzones: model.deadzoneFacts)
+        deadzonePageState(slotId: slotId, slots: controllersStore.slots, deadzones: controllersStore.detail.deadzones)
     }
 
     var body: some View {
@@ -45,19 +45,19 @@ struct DeadZonesPage: View {
     }
 
     private func setStick(_ percent: Int) {
-        model.setStickDeadzone(percent: percent, slotId: slotId)
+        controllersStore.setStickDeadzone(percent: percent, slotId: slotId)
     }
 
     private func setTrigger(_ percent: Int) {
-        model.setTriggerDeadzone(percent: percent, slotId: slotId)
+        controllersStore.setTriggerDeadzone(percent: percent, slotId: slotId)
     }
 
     private func reset() {
-        model.resetDeadzones(slotId: slotId)
+        controllersStore.resetDeadzones(slotId: slotId)
     }
 
     private func setMotion(_ on: Bool) {
-        model.setSlotSwitch(.motion, on: on, slotId: slotId)
+        controllersStore.setSlotSwitch(.motion, on: on, slotId: slotId)
     }
 }
 

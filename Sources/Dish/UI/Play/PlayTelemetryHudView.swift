@@ -6,12 +6,12 @@ import DishTokens
 import SwiftUI
 
 /// Isolated 2 Hz leaf view rendering the opt-in non-interactive D-96 / D-101 Telemetry HUD
-/// (`Off | Compact | Full`). Observing `model.playTelemetryHud` and
-/// `model.playPerStageTelemetryHud` exclusively inside this leaf guarantees
+/// (`Off | Compact | Full`). Observing `playSession.telemetry` and
+/// `playSession.perStageTelemetry` exclusively inside this leaf guarantees
 /// `PlayWindowView` never recomposes at 2 Hz or 60 Hz during live streaming.
 struct PlayTelemetryHudLeaf: View {
 
-    @Environment(AppModel.self) private var model
+    @Environment(PlaySessionStore.self) private var playSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let overlayVisible: Bool
     var topSafeInset: CGFloat = 0
@@ -20,9 +20,9 @@ struct PlayTelemetryHudLeaf: View {
 
     private var state: PlayTelemetryHudState? {
         playTelemetryHudLeafState(
-            mode: model.playTelemetryHudMode,
-            telemetry: model.playTelemetryHud,
-            perStage: model.playPerStageTelemetryHud,
+            mode: playSession.telemetryHudMode,
+            telemetry: playSession.telemetry,
+            perStage: playSession.perStageTelemetry,
             words: words
         )
     }
@@ -59,16 +59,16 @@ struct PlayTelemetryHudLeaf: View {
 /// Isolated `Off | Compact | Full` cycle button leaf inside the bottom command bar.
 struct PlayTelemetryToggleLeaf: View {
 
-    @Environment(AppModel.self) private var model
+    @Environment(PlaySessionStore.self) private var playSession
     private let words = L10n.app
 
     private var state: PlayTelemetryToggleState {
-        playTelemetryToggleState(mode: model.playTelemetryHudMode, words: words)
+        playTelemetryToggleState(mode: playSession.telemetryHudMode, words: words)
     }
 
     var body: some View {
         let current = state
-        Button(action: model.togglePlayTelemetryHud) {
+        Button(action: playSession.toggleTelemetryHud) {
             HStack(spacing: DishSpace.s2) {
                 Image(systemName: "waveform.path.ecg")
                     .dishFont(.detail)

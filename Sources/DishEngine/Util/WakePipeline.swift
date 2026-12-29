@@ -6,7 +6,7 @@ import DishCore
 import DishKernel
 import Foundation
 
-/// The keep-awake chain, built once by `AppModel`: the streaming count and
+/// The keep-awake chain, built once by `AppContainer`: the streaming count and
 /// the pad activity composed with the preference into the `WakeState` the
 /// inhibitor follows. Nothing here is started; the owner starts it.
 @MainActor
@@ -64,5 +64,12 @@ final class WakePipeline {
                 }
             }
         wake.start()
+    }
+
+    func stop() {
+        activityGate?.cancel()
+        activityGate = nil
+        activity.stop()
+        wake.stop()
     }
 }

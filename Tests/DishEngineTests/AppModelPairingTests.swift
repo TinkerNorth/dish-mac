@@ -20,7 +20,7 @@ final class AppModelPairingTests: XCTestCase {
     private var defaults: UserDefaults!
     private var defaultsName: String!
     private var store: ConnectionStore!
-    private var model: AppModel!
+    private var model: AppContainer!
     private var toasted: [ConnectionFailure] = []
     private var bag = Set<AnyCancellable>()
 
@@ -32,7 +32,7 @@ final class AppModelPairingTests: XCTestCase {
         defaultsName = "dish.test.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        model = AppModel(
+        model = AppContainer(
             store: store,
             defaults: defaults,
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) },
