@@ -104,9 +104,9 @@ swift build -c release --product DishBench -Xswiftc -DLOCK_STATS
 
 ## Lock laws
 
-Every lock the frame and receive paths take is a `TrackedLock` with an `area.thing` name, holding the
-primitive the call site took before (the same inline `os_unfair_lock`, or the same `NSLock`) and, in the
-plain build, nothing else. Each queue and thread on those paths takes its `ThreadRole` (Input, HidReader,
+Every lock the frame and receive paths take is a `TrackedLock` with an `area.thing` name over the value
+it guards, holding one `OSAllocatedUnfairLock` and, in the plain build, nothing else. Each queue and
+thread on those paths takes its `ThreadRole` (Input, HidReader,
 Receive, Heartbeat, Main, AudioDecode, AudioCapture, MoonlightUdp, Other) where it is made. `LockLawTests`
 runs the production objects in their roles for about two and a half seconds and compares, per role, the
 locks taken with a list: Input, HidReader and Receive, the locks held across a blocking call, and the
