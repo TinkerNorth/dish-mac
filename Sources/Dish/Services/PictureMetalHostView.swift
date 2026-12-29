@@ -12,8 +12,7 @@ struct PlayTopEdgeHotspot: Equatable, Sendable {
     static let triggerBandHeight: CGFloat = 6.0
 
     static func contains(point: CGPoint, bounds: CGRect, notchRect: CGRect?) -> Bool {
-        guard bounds.height > 40, bounds.width > 120 else { return false }
-        guard bounds.height - point.y <= triggerBandHeight else { return false }
+        guard bounds.height > 40, bounds.width > 120, bounds.height - point.y <= triggerBandHeight else { return false }
         if let notch = notchRect, point.x >= notch.minX - 8, point.x <= notch.maxX + 8 {
             return false
         }

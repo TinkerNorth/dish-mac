@@ -32,7 +32,8 @@ final class LibraryMetadataStoreTests: XCTestCase {
         await writer.save(input, for: "mid:den")
 
         let reader = LibraryMetadataStore(fileURL: fileURL)
-        let loaded = try XCTUnwrap(await reader.apps(for: "mid:den"))
+        let loadedApps = await reader.apps(for: "mid:den")
+        let loaded = try XCTUnwrap(loadedApps)
         XCTAssertEqual(loaded.count, LibraryMetadataStore.maxAppsPerPc)
         XCTAssertFalse(loaded[0].running, "Transient running flag must be stripped offline")
         XCTAssertFalse(loaded[1].closing, "Transient closing flag must be stripped offline")

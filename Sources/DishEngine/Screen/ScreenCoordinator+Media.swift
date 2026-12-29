@@ -134,7 +134,7 @@ extension ScreenCoordinator {
             handleLeftLiveSession(connectionId: id)
         } else if !current.screenGranted, previous?.screenGranted == true {
             handleGrantRevoked(connectionId: id)
-        } else if (current.state == .idle || current.state == .stale), previous?.state == .linking {
+        } else if current.state == .idle || current.state == .stale, previous?.state == .linking {
             clearPendingTilePress(for: id)
         }
     }

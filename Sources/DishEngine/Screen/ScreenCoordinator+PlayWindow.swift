@@ -102,7 +102,7 @@ extension ScreenCoordinator {
             if playTelemetry != telemetry {
                 playTelemetry = telemetry
             }
-            let keepForDecoderRecovery: Bool = if case .decoderFallbackFailed = activeDiagnostic {
+            let keepForDecoderRecovery = if case .decoderFallbackFailed = activeDiagnostic {
                 true
             } else {
                 false

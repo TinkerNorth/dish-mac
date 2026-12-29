@@ -321,8 +321,7 @@ private func selectedDetailAppId(
 ) -> String? {
     guard let state else { return nil }
     let isOrphan = ScreenDecisions.isOrphanedSelfViewing(state: state, heldViewerTagHex: heldViewerTagHex)
-    guard !isOrphan, state.video != ScreenVideoPlace.none else { return nil }
-    guard state.video != .selfDevice || isPlayWindowOpen else { return nil }
+    guard !isOrphan, state.video != ScreenVideoPlace.none, state.video != .selfDevice || isPlayWindowOpen else { return nil }
     return state.app?.id
 }
 
@@ -376,7 +375,9 @@ private func detailAppDisplayName(_ app: ScreenApp, words: L10n) -> String {
 }
 
 private func detailAppStatusText(isClosing: Bool, showRunning: Bool, words: L10n) -> String? {
-    if isClosing { return words.closingEllipsis }
+    if isClosing {
+        return words.closingEllipsis
+    }
     return showRunning ? words.running : nil
 }
 

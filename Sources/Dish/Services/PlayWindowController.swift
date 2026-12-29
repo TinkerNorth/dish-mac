@@ -176,11 +176,10 @@ final class PlayWindowController {
     }
 
     func setAutoHideHold(_ hold: PlayOverlayAutoHideHold, active: Bool) {
-        let changed: Bool
-        if active {
-            changed = autoHideHolds.insert(hold).inserted
+        let changed = if active {
+            autoHideHolds.insert(hold).inserted
         } else {
-            changed = autoHideHolds.remove(hold) != nil
+            autoHideHolds.remove(hold) != nil
         }
         guard changed else { return }
         lastActivityTime = CACurrentMediaTime()

@@ -106,7 +106,9 @@ private func supportedAudioFormats(
 }
 
 private func isAudioReceiving(_ facts: PlayWindowFacts) -> Bool {
-    if facts.audioStream.receivingSound { return true }
+    if facts.audioStream.receivingSound {
+        return true
+    }
     return facts.isMoonlight && facts.hostSoundSupported && facts.audioRoute != .off
 }
 

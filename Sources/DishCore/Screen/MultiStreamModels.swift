@@ -383,9 +383,9 @@ public struct MultiStreamEntryDto: Codable, Equatable, Hashable, Sendable, Ident
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let wireId = try container.decodeIfPresent(UInt32.self, forKey: .streamId)
-        id = wireId ?? (try container.decodeIfPresent(UInt32.self, forKey: .id) ?? 0)
+        id = try wireId ?? container.decodeIfPresent(UInt32.self, forKey: .id) ?? 0
         let wireDisplay = try container.decodeIfPresent(String.self, forKey: .displaySourceId)
-        displayId = wireDisplay ?? (try container.decodeIfPresent(String.self, forKey: .displayId) ?? "")
+        displayId = try wireDisplay ?? container.decodeIfPresent(String.self, forKey: .displayId) ?? ""
         displayName = try container.decodeIfPresent(String.self, forKey: .displayName) ?? ""
         let kind = try container.decodeIfPresent(String.self, forKey: .displayKind)
         let explicitVirtual = try container.decodeIfPresent(Bool.self, forKey: .isVirtualDisplay)
@@ -398,14 +398,14 @@ public struct MultiStreamEntryDto: Codable, Equatable, Hashable, Sendable, Ident
         deviceName = try container.decodeIfPresent(String.self, forKey: .deviceName) ?? ""
         clientPlatform = try container.decodeIfPresent(String.self, forKey: .clientPlatform)
         let rawPolicy = try container.decodeIfPresent(String.self, forKey: .inputPolicy)
-        let rawMode = rawPolicy ?? (try container.decodeIfPresent(String.self, forKey: .inputMode))
+        let rawMode = try rawPolicy ?? container.decodeIfPresent(String.self, forKey: .inputMode)
         inputMode = rawMode.flatMap(StreamInputControlMode.init(rawValue:)) ?? .viewOnly
         playerSlot = try container.decodeIfPresent(Int.self, forKey: .playerSlot)
         let nestedVideo = try? container.decodeIfPresent(MultiStreamEntryVideoDto.self, forKey: .video)
-        width = nestedVideo?.width ?? (try container.decodeIfPresent(Int.self, forKey: .width) ?? 0)
-        height = nestedVideo?.height ?? (try container.decodeIfPresent(Int.self, forKey: .height) ?? 0)
-        fps = nestedVideo?.fps ?? (try container.decodeIfPresent(Int.self, forKey: .fps) ?? 0)
-        codec = nestedVideo?.codec ?? (try container.decodeIfPresent(String.self, forKey: .codec))
+        width = try nestedVideo?.width ?? container.decodeIfPresent(Int.self, forKey: .width) ?? 0
+        height = try nestedVideo?.height ?? container.decodeIfPresent(Int.self, forKey: .height) ?? 0
+        fps = try nestedVideo?.fps ?? container.decodeIfPresent(Int.self, forKey: .fps) ?? 0
+        codec = try nestedVideo?.codec ?? container.decodeIfPresent(String.self, forKey: .codec)
         degradationReason = try container.decodeIfPresent(String.self, forKey: .degradationReason)
     }
 

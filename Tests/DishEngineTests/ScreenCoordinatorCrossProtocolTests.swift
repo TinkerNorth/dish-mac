@@ -148,7 +148,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store))
-        let start = Date(timeIntervalSince1970: 1_000)
+        let start = Date(timeIntervalSince1970: 1000)
 
         let spike = ScreenMediaTelemetry(hasFirstPicture: true, lossPercent: 7.5)
         coordinator.evaluateLiveDiagnostics(telemetry: spike, now: start)

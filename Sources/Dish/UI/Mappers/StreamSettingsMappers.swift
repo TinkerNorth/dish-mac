@@ -101,8 +101,8 @@ struct StreamSettingsOverrideVisual: Equatable {
 
 /// Canonical D-105 11-stop bitrate ladder (`0` = Auto, `5` to `250 Mbps`).
 let canonicalBitratePresetsKbps: [Int] = [
-    0, 5_000, 10_000, 20_000, 35_000, 50_000,
-    80_000, 100_000, 150_000, 200_000, 250_000
+    0, 5000, 10000, 20000, 35000, 50000,
+    80000, 100_000, 150_000, 200_000, 250_000
 ]
 
 func autoDisplaySummaryText(_ metrics: ScreenDisplayMetrics, words: L10n = .app) -> String {

@@ -317,9 +317,17 @@ private extension PlayWindowView {
                 case .off: model.setScreenSoundOff(connectionId: cid)
                 }
             },
-            onReclaimSoundHere: { if let cid { model.setScreenSoundWithScreen(connectionId: cid) } },
+            onReclaimSoundHere: {
+                if let cid {
+                    model.setScreenSoundWithScreen(connectionId: cid)
+                }
+            },
             onSelectLocalMute: { model.setScreenSoundLocalMuted($0 == .mutedLocally) },
-            onChangeQuickSettings: { if let cid { model.applyLiveStreamSettings($0, for: cid) } },
+            onChangeQuickSettings: {
+                if let cid {
+                    model.applyLiveStreamSettings($0, for: cid)
+                }
+            },
             onResetAudioDefaults: { resetAudioDefaults(current) },
             onSaveForGame: { saveLiveForGame(current) },
             onSaveForPc: { saveLiveForPc(current) }

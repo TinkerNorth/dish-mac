@@ -15,7 +15,7 @@ final class MultiStreamAndCastMappersTests: XCTestCase {
     func testCanonicalElevenStopBitrateLadderAndLosslessLegacyPreservation() {
         XCTAssertEqual(
             canonicalBitratePresetsKbps,
-            [0, 5000, 10000, 20000, 35000, 50000, 80000, 100000, 150000, 200000, 250000]
+            [0, 5000, 10000, 20000, 35000, 50000, 80000, 100_000, 150_000, 200_000, 250_000]
         )
         let legacyOptions = streamQuickSettingsVisual(
             StreamQuickSettings(maxBitrateKbps: 120_000),
