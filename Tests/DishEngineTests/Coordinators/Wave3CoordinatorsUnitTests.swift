@@ -239,6 +239,35 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         XCTAssertEqual(ticker.activeCount, baseline + 1, "superseded timer resets debounce window past original 300 ms")
         ticker.advance(by: 0.15)
         XCTAssertEqual(ticker.activeCount, baseline, "debounced live reconfigure fires at 300 ms on ManualTicker")
+        container.shutdown()
+    }
+
+    // MARK: - AppContainer Retain-Cycle & Deallocation Proof
+
+    func testAppContainerDeallocatesCleanlyAfterShutdown() async {
+        weak var weakContainer: AppContainer?
+        weak var weakScreen: ScreenCoordinator?
+        weak var weakPlayInput: PlayInputCoordinator?
+        weak var weakStreamSettings: StreamSettingsCoordinator?
+        do {
+            let container = AppContainer(
+                store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
+                defaults: defaults,
+                discovery: Self.inertDiscovery
+            )
+            weakContainer = container
+            weakScreen = container.runtime.screen
+            weakPlayInput = container.coordinators.playInput
+            weakStreamSettings = container.coordinators.streamSettings
+            container.shutdown()
+        }
+        for _ in 0 ..< 50 where weakContainer != nil {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertNil(weakContainer, "AppContainer must deallocate without retain cycles after shutdown()")
+        XCTAssertNil(weakScreen, "ScreenCoordinator must deallocate with AppContainer")
+        XCTAssertNil(weakPlayInput, "PlayInputCoordinator must deallocate without StreamSettings cycle")
+        XCTAssertNil(weakStreamSettings, "StreamSettingsCoordinator must deallocate with AppContainer")
     }
 }
 

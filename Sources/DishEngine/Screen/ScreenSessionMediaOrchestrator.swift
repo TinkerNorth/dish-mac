@@ -50,7 +50,12 @@ final class ScreenSessionMediaOrchestrator {
     }
 
     func openDirectMediaSession(offer: ScreenStreamOffer, for id: String) async {
-        guard let driver, let target = await driver.restGateway.screenRestTarget(for: id) else { return }
+        guard let driver else { return }
+        guard let target = await driver.restGateway.screenRestTarget(for: id) else {
+            driver.multiStream.clearStream(for: id)
+            driver.recordLocalEnding(.couldntShowScreen, for: id)
+            return
+        }
         driver.audioRoute.pausedSoundConnectionId = nil
         driver.audioRoute.userLocalSoundMuted = false
         guard driver.mediaHost.openDirectSession(
@@ -64,9 +69,6 @@ final class ScreenSessionMediaOrchestrator {
             return
         }
         driver.hostBridge.handleScreenEvent(.sessionCreated(connectionId: id, streamId: offer.id))
-        if offer.video != nil {
-            driver.openPlaySurface(for: id)
-        }
         driver.reconcileTelemetryTicker()
     }
 

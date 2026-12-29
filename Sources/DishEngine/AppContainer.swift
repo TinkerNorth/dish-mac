@@ -215,6 +215,24 @@ package extension AppContainer {
         await runtime.screen.flushStopForQuit()
     }
 
+    /// Stops subsystem timers and reactive pipelines so the container graph can deallocate cleanly.
+    func shutdown() {
+        observerBridge.cancellables.removeAll()
+        observerBridge.handlers = ObserverBridgeHandlers()
+        coordinators.lifecycle.stop()
+        coordinators.playInput.stop()
+        coordinators.wakeOnLan.cancelAll()
+        runtime.screen.stop()
+        runtime.wakePipeline.stop()
+        runtime.updates.stop()
+        runtime.controllerDb.stop()
+        runtime.audio.stop()
+        runtime.diagnostics.stop()
+        runtime.telemetry.stop()
+        runtime.inspector.stop()
+        runtime.bindingWatch.end()
+    }
+
     func stopAllStreaming() {
         for conn in connections.connections where conn.live == .connected || conn.live == .unstable || conn.live == .connecting {
             coordinators.discovery.disconnect(conn.id)

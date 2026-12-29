@@ -163,8 +163,7 @@ extension MoonlightConnectionManager {
     }
 
     var userDisconnectedHostIds: Set<String> {
-        get { sessions.state.userDisconnectedHostIds }
-        set { sessions.state.userDisconnectedHostIds = newValue }
+        sessions.state.userDisconnectedHostIds
     }
 
     func awaitQuiet() async {

@@ -35,7 +35,7 @@ extension ScreenMediaSession {
               let (_, inner) = try? MediaCrypto.openDatagram(
                   datagram, aead: config.aead, key: config.hostToClientKey, expectedStreamId: streamId
               ) else { return }
-        let streamNowUs = nowUs &- wire.createdAtUs
+        let streamNowUs = nowUs &- createdAtUs
         pipeline.replay.commit(header.packetNumber, nowUs: streamNowUs)
         wire.noteDatagramAccepted(nowUs: nowUs)
         telemetryStore.setStalled(false)
@@ -60,7 +60,7 @@ extension ScreenMediaSession {
     func mediaSocketDidTick(nowUs: UInt64) {
         guard activeFlag.get() else { return }
         processPendingTrackConfig()
-        let streamNowUs = nowUs &- wire.createdAtUs
+        let streamNowUs = nowUs &- createdAtUs
         drainDecodeCompletions(nowUs: nowUs, streamNowUs: streamNowUs)
         checkDecoderStall(streamNowUs: streamNowUs)
         checkPingCadence(nowUs: nowUs, streamNowUs: streamNowUs)
@@ -167,14 +167,14 @@ private extension ScreenMediaSession {
         // ERR-WIRE-16: keep the single persistent audio player and swap target channels atomically.
         if normalizedChannels != wire.audioChannelsOnLoop {
             wire.audioChannelsOnLoop = normalizedChannels
-            pipeline.audioPlayer?.setTargetChannels(normalizedChannels)
+            audioPlayer.setTargetChannels(normalizedChannels)
         }
         guard enabled != wire.audioActiveOnLoop else { return }
         wire.audioActiveOnLoop = enabled
         if enabled {
-            pipeline.audioPlayer?.startAsync(onOutputLost: config.callbacks.onAudioOutputLost)
+            audioPlayer.startAsync(onOutputLost: config.callbacks.onAudioOutputLost)
         } else {
-            pipeline.audioPlayer?.stopAsync()
+            audioPlayer.stopAsync()
         }
     }
 
@@ -300,10 +300,10 @@ private extension ScreenMediaSession {
         wire.noteEcho(sendTimeUs: packet.sendTimeUs, nowUs: nowUs, streamNowUs: streamNowUs)
         if let declared = packet.flags.declaredChannels, declared != wire.audioChannelsOnLoop {
             wire.audioChannelsOnLoop = declared
-            pipeline.audioPlayer?.setTargetChannels(declared)
+            audioPlayer.setTargetChannels(declared)
         }
         if wire.audioActiveOnLoop {
-            pipeline.audioPlayer?.enqueue(packet)
+            audioPlayer.enqueue(packet)
         }
     }
 
@@ -360,7 +360,7 @@ private extension ScreenMediaSession {
         wire.consecutiveDecodeFailures = 0
         telemetryStore.recordDimensions(width: summary.width, height: summary.height)
         pipeline.frameStore.markDecoded(frame: summary.frame)
-        let outputStreamUs = summary.outputAtUs >= wire.createdAtUs ? (summary.outputAtUs &- wire.createdAtUs) : streamNowUs
+        let outputStreamUs = summary.outputAtUs >= createdAtUs ? (summary.outputAtUs &- createdAtUs) : streamNowUs
         let pipelineDelta = outputStreamUs >= summary.completeAtUs ? (outputStreamUs &- summary.completeAtUs) : 0
         wire.lastPipelineUs = UInt16(min(pipelineDelta, UInt64(UInt16.max)))
         let decode10 = pipeline.decoderLoad.decode10us(nowUs: outputStreamUs)

@@ -201,6 +201,11 @@ package final class AppLifecycleCoordinator {
         runtime.input.paths.releaseClaimsNow()
     }
 
+    func stop() {
+        displayMetricsDebounceHandle?.cancel()
+        displayMetricsDebounceHandle = nil
+    }
+
     func prepareForSleep() {
         flags.systemAsleep = true
         flags.lifecycleState.systemAsleep = true

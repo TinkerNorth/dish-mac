@@ -72,6 +72,12 @@ final class AudioPipeline {
         permission.refresh()
     }
 
+    func stop() {
+        cancellables.removeAll()
+        functions.stop()
+        engine.apply([])
+    }
+
     /// A controller's mic switched on asks the system once while it has not
     /// answered; a refusal reads back through the permission chip.
     func requestMicrophoneLeave() {

@@ -6,7 +6,7 @@ import DishKernel
 import Foundation
 
 /// Internal state sink updated by `ScreenSessionDriver` so `ScreenCoordinator`
-/// remains a thin `@Observable` facade with strictly `private(set)` UI slices.
+/// remains a thin non-`@Observable` facade with strictly `private(set)` UI slices.
 @MainActor
 protocol ScreenCoordinatorStateSink: AnyObject {
     var snapshots: [String: PcScreenSnapshot] { get set }

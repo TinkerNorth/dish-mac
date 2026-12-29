@@ -95,7 +95,6 @@ struct MediaSessionTransportConfig: Sendable {
     let reportEveryFrames: Int
     let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
-    let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
 
     static func deriveKeyPair(
         pairingKeyData: Data,
@@ -126,7 +125,6 @@ struct MediaSessionTransportConfig: Sendable {
 /// while active (and by the caller before `start()` / after `socket.stopLoop()`).
 struct MediaLoopPipeline {
     var videoDecoder: VideoToolboxDecoder?
-    var audioPlayer: ScreenAudioPlayer?
     var replay = ReplayWindow()
     var frameStore: SimdFrameReassembler
     var cursorAssembler = ScreenCursorAssembler()
@@ -143,8 +141,10 @@ struct MediaLoopPipeline {
 final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     let streamId: UInt32
+    let createdAtUs: UInt64
     let frameMailbox: ScreenFrameMailbox
     let socket: MediaUdpSocket
+    let audioPlayer: ScreenAudioPlayer
     let config: MediaSessionTransportConfig
     let completions = DecodeCompletionRing()
     let trackConfigMailbox = Mailbox<MediaTrackConfig>()
@@ -164,16 +164,8 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         hasVideoFlag.get()
     }
 
-    var createdAtUs: UInt64 {
-        wire.createdAtUs
-    }
-
     var videoDecoder: VideoToolboxDecoder? {
         pipeline.videoDecoder
-    }
-
-    var audioPlayer: ScreenAudioPlayer? {
-        pipeline.audioPlayer
     }
 
     var frameStore: SimdFrameReassembler {
@@ -211,9 +203,14 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             viewerSalt: viewerSalt,
             streamId: offer.id
         )
+        let nowUs = MediaUdpSocket.monotonicNowUs()
+        let initialAudioChannels = offer.audio?.channels ?? ScreenMediaConstants.audioChannels
         streamId = offer.id
+        createdAtUs = nowUs
         self.frameMailbox = frameMailbox
         self.socket = socket
+        // ERR-WIRE-16: always pre-create ONE persistent ScreenAudioPlayer off mediaReceive.
+        audioPlayer = audioPlayerFactory?(initialAudioChannels) ?? ScreenAudioPlayer(channels: initialAudioChannels)
         config = MediaSessionTransportConfig(
             destination: dest,
             clientToHostKey: keys.up,
@@ -221,15 +218,14 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             aead: offer.aead,
             reportEveryFrames: max(1, offer.reportEveryFrames),
             maxFrameBytes: offer.maxFrameBytes,
-            callbacks: callbacks,
-            audioPlayerFactory: audioPlayerFactory
+            callbacks: callbacks
         )
         hasVideoFlag = AtomicBool(offer.video != nil)
         wire = MediaWireState(
-            createdAtUs: MediaUdpSocket.monotonicNowUs(),
+            createdAtUs: nowUs,
             video: offer.video,
             audioActive: offer.audio != nil,
-            audioChannels: offer.audio?.channels ?? 2
+            audioChannels: initialAudioChannels
         )
         pipeline = MediaLoopPipeline(maxFrameBytes: offer.maxFrameBytes)
         telemetryStore.configureFromOffer(
@@ -238,31 +234,20 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
             telemetry: offer.telemetry,
             captureStrategy: offer.captureStrategy
         )
-        configureCodecs(offer: offer, socket: socket)
+        configureVideoDecoder(offer: offer, socket: socket)
     }
 
     deinit {
         stop()
     }
 
-    func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
-        let player = config.audioPlayerFactory?(channels) ?? ScreenAudioPlayer(channels: channels)
-        player.setLocalMuted(localAudioMutedFlag.get())
-        return player
-    }
-
     func setLocalAudioMuted(_ muted: Bool) {
         localAudioMutedFlag.set(muted)
-        pipeline.audioPlayer?.setLocalMuted(muted)
+        audioPlayer.setLocalMuted(muted)
     }
 
     func audioHealthSnapshot() -> ScreenAudioHealthSnapshot {
-        pipeline.audioPlayer?.healthSnapshot()
-            ?? ScreenAudioHealthSnapshot(
-                isPlaying: false,
-                channels: wire.audioChannelsOnLoop,
-                locallyMuted: localAudioMutedFlag.get()
-            )
+        audioPlayer.healthSnapshot()
     }
 
     func telemetrySnapshot(audioState: ScreenTelemetryAudioState = .noSound) -> ScreenMediaTelemetry {
@@ -380,7 +365,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         lifecycleQueue.async { socket.close() }
     }
 
-    private func configureCodecs(offer: ScreenStreamOffer, socket: MediaUdpSocket) {
+    private func configureVideoDecoder(offer: ScreenStreamOffer, socket: MediaUdpSocket) {
         if let video = offer.video {
             let wakeSocket = socket
             pipeline.videoDecoder = VideoToolboxDecoder(
@@ -392,10 +377,6 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
                 onEventReady: { wakeSocket.wake() }
             )
         }
-
-        // ERR-WIRE-16: always pre-create ONE persistent ScreenAudioPlayer off mediaReceive.
-        let initialAudioChannels = offer.audio?.channels ?? ScreenMediaConstants.audioChannels
-        pipeline.audioPlayer = makeAudioPlayer(channels: initialAudioChannels)
     }
 
     private func runOnLifecycleSync(_ body: () -> Void) {
@@ -408,7 +389,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     private func startOnLifecycleQueue() {
         if wire.audioActiveOnLoop {
-            wire.audioActiveOnLoop = pipeline.audioPlayer?.start(onOutputLost: config.callbacks.onAudioOutputLost) ?? false
+            wire.audioActiveOnLoop = audioPlayer.start(onOutputLost: config.callbacks.onAudioOutputLost)
         }
         socket.start(delegate: self)
         socket.wake()
@@ -417,7 +398,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     private func finishStopOnLifecycleQueue() {
         socket.stopLoop()
         wire.audioActiveOnLoop = false
-        pipeline.audioPlayer?.stop()
+        audioPlayer.stop()
         pipeline.videoDecoder?.invalidate()
         pipeline.videoDecoder = nil
         frameMailbox.clear()

@@ -188,7 +188,7 @@ final class Round3CoreReducersTests: XCTestCase {
         let keepSound = reduceScreenSession(pc, .leaveRequested(keepSoundAlone: true))
         XCTAssertEqual(keepSound.effects, [.patchV8StreamToSoundAlone(streamId: 77), .closePlaySurface])
         let leaveAll = reduceScreenSession(pc, .leaveRequested(keepSoundAlone: false))
-        XCTAssertEqual(leaveAll.effects, [.deleteV8Stream(streamId: 77, stopApp: false), .teardownMediaLane, .closePlaySurface])
+        XCTAssertEqual(leaveAll.effects, [.teardownMediaLane, .closePlaySurface, .deleteV8Stream(streamId: 77, stopApp: false)])
 
         let adminEnded = reduceScreenSession(pc, .mediaStreamEnded(streamId: 77, reason: .adminStopped))
         XCTAssertEqual(adminEnded.effects, [.teardownMediaLane, .closePlaySurface, .surfaceAdminStopped])

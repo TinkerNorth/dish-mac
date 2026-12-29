@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import Foundation
 import XCTest
 @testable import DishEngine
 
@@ -33,6 +34,79 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         _ = await coord.handleCreateReply(denied, for: "pc-1", route: .withStream, executor: spy)
         XCTAssertNil(coord.activeV8Streams["pc-1"])
         XCTAssertEqual(spy.events, ["revokeScreenGrant", "teardownMediaLane", "closePlaySurface"])
+    }
+
+    func testLeaveStreamTearsDownLocalMediaBeforeAwaitingDeleteHttp() async {
+        let gateway = FakeScreenRestGateway()
+        gateway.protocol8Hosts.insert("pc-1")
+        let coord = ScreenMultiStreamCoordinator(restGateway: gateway)
+        let spy = RecordingEffectExecutor()
+
+        _ = await coord.handleCreateReply(makeCreatedReply(streamId: 77), for: "pc-1", route: .withStream, executor: spy)
+        spy.events.removeAll()
+        await coord.dispatch(.leaveRequested(keepSoundAlone: false), for: "pc-1", executor: spy)
+        XCTAssertNil(coord.activeV8Streams["pc-1"])
+        XCTAssertEqual(spy.events, ["teardownMediaLane", "closePlaySurface", "delete:77:false"])
+    }
+
+    func testHttp201FailedDirectMediaOpenDoesNotOpenPlayWindow() async {
+        let suite = "dish.test.screen.http201fail.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let wifi = WifiConnectionManager(
+            store: store,
+            discovery: WifiConnectionManager.DiscoveryPaths(scan: { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) })
+        )
+        let gateway = FakeScreenRestGateway()
+        gateway.protocol8Hosts.insert("pc-1")
+        gateway.restTargets["pc-1"] = ScreenRestTarget(
+            connectionId: "pc-1",
+            ip: "127.0.0.1",
+            httpPort: 9876,
+            deviceId: "dev",
+            hmacProof: "proof",
+            pairingKeyData: Data(repeating: 1, count: 32),
+            connection: nil
+        )
+        var openedEvents = 0
+        let bridge = ClosureScreenHostBridge()
+        bridge.onEvent = { event in
+            if case .openPlayWindow = event {
+                openedEvents += 1
+            }
+        }
+        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway, hostBridge: bridge)
+        let badReply = makeBadSaltCreatedReply(streamId: 91)
+
+        _ = await screen.driver.multiStream.handleCreateReply(badReply, for: "pc-1", route: .withStream, executor: screen.driver)
+        XCTAssertFalse(screen.playWindow.isOpen)
+        XCTAssertEqual(screen.activePlaySession, .none)
+        XCTAssertNil(screen.activeV8Streams["pc-1"])
+        XCTAssertEqual(screen.snapshots["pc-1"]?.localEnding, .couldntShowScreen)
+        XCTAssertEqual(openedEvents, 0)
+    }
+
+    private func makeBadSaltCreatedReply(streamId: UInt32) -> MultiStreamReply {
+        let entry = MultiStreamEntryDto(
+            id: streamId,
+            displayId: "disp-1",
+            isSelf: true,
+            inputMode: .interactive,
+            width: 1920,
+            height: 1080,
+            fps: 60
+        )
+        let compact = MultiStreamCompactReplyDto(
+            ok: true,
+            stream: entry,
+            streamId: streamId,
+            port: 9880,
+            salt: "not-valid-hex",
+            viewerTag: "1234",
+            aead: .aes256gcm
+        )
+        return MultiStreamReply(ok: true, stream: entry, streamId: streamId, compactReply: compact, httpStatus: 201, reachable: true)
     }
 
     private func makeCreatedReply(streamId: UInt32) -> MultiStreamReply {

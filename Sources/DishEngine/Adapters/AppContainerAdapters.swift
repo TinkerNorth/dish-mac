@@ -155,7 +155,7 @@ enum AppContainerFactory {
             outcomes: inspectorSet.0,
             bench: inspectorSet.1,
             reportPreparation: ReportPreparationSource(
-                snapshots: { await core.wifi.connectionSnapshots() },
+                snapshots: { [weak wifi = core.wifi] in await wifi?.connectionSnapshots() ?? [:] },
                 conditions: opt.deviceConditions
             )
         )
@@ -166,7 +166,7 @@ extension AppContainerFactory {
 
     @MainActor
     static func makeCoordinators(runtime rt: EngineRuntime, stores: DishStoreSet) -> DomainCoordinators {
-        var playInputRef: PlayInputCoordinator?
+        weak var playInputRef: PlayInputCoordinator?
         let streamSettings = makeStreamSettings(runtime: rt, stores: stores) { _, swap in
             playInputRef?.playInputRouter.setSwapCommandControl(swap)
         }

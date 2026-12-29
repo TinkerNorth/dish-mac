@@ -33,6 +33,10 @@ final class EngineTestabilityGuardTests: XCTestCase {
                 || name.contains("Controller")
                 || name.contains("Reconfigurator")
                 || name.contains("Host")
+                || name.contains("Driver")
+                || name.contains("Orchestrator")
+                || name.contains("Handler")
+                || name.contains("Bridge")
         }
         return (coordDir + screenCoords).sorted()
     }

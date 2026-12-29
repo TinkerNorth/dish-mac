@@ -314,7 +314,7 @@ extension ConnectionHub {
         bindings = current
         rebuild()
         if toHost {
-            moonlight?.userDisconnectedHostIds.remove(connectionId)
+            moonlight?.clearUserDisconnected(connectionId)
             moonlight?.rememberInterest(hostId: connectionId)
         }
         remember(slotId: slotId, connectionId: connectionId)

@@ -243,6 +243,12 @@ package final class PlayInputCoordinator {
         }
     }
 
+    func stop() {
+        modeToastHandle?.cancel()
+        modeToastHandle = nil
+        desktopVirtualMouseDriver.stop()
+    }
+
     private func attachCachedSink(
         connectionId: String,
         targetId: ObjectIdentifier,

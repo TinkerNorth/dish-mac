@@ -65,4 +65,11 @@ final class WakePipeline {
             }
         wake.start()
     }
+
+    func stop() {
+        activityGate?.cancel()
+        activityGate = nil
+        activity.stop()
+        wake.stop()
+    }
 }

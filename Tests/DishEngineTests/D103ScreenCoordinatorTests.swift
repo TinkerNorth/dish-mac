@@ -113,7 +113,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
             socket: socket,
             audioPlayerFactory: nil
         ))
-        XCTAssertEqual(session51.audioPlayer?.channels, 6)
+        XCTAssertEqual(session51.audioPlayer.channels, 6)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 6).channels, 6)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 8).channels, 8)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 2).channels, 2)
@@ -131,7 +131,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
                 return ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
             }
         ))
-        XCTAssertEqual(session71.audioPlayer?.channels, 8)
+        XCTAssertEqual(session71.audioPlayer.channels, 8)
         XCTAssertEqual(receivedChannels.get(), [8])
     }
 

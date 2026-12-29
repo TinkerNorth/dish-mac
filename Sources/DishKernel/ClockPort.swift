@@ -44,7 +44,8 @@ public protocol MainActorTicker: AnyObject {
     ) -> any TickerHandle
 }
 
-/// Production `@MainActor` ticker backed by Foundation `Timer`.
+/// Production `@MainActor` ticker backed by `DispatchSourceTimer` on `.main`.
+/// Dropping a returned handle without calling `cancel()` still cancels the timer on `deinit`.
 @MainActor
 public final class TimerTicker: MainActorTicker {
 
@@ -54,16 +55,18 @@ public final class TimerTicker: MainActorTicker {
         after seconds: TimeInterval,
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
-        let handle = TimerTickerHandle()
-        let delay = max(0.001, seconds)
-        handle.timer = Self.makeTimer(interval: delay, repeats: false) { [weak handle] in
-            Task { @MainActor [weak handle] in
+        let delayMs = max(1, Int((max(0.001, seconds) * 1000.0).rounded()))
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        let handle = DispatchTickerHandle(source: source)
+        source.schedule(deadline: .now() + .milliseconds(delayMs), leeway: .milliseconds(max(1, delayMs / 10)))
+        source.setEventHandler { [weak handle] in
+            MainActor.assumeIsolated {
                 guard let handle, !handle.isCancelled else { return }
-                handle.isCancelled = true
-                handle.timer = nil
+                handle.cancel()
                 action()
             }
         }
+        source.resume()
         return handle
     }
 
@@ -71,26 +74,22 @@ public final class TimerTicker: MainActorTicker {
         every seconds: TimeInterval,
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
-        let handle = TimerTickerHandle()
-        let interval = max(0.001, seconds)
-        handle.timer = Self.makeTimer(interval: interval, repeats: true) { [weak handle] in
-            Task { @MainActor [weak handle] in
+        let intervalMs = max(1, Int((max(0.001, seconds) * 1000.0).rounded()))
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        let handle = DispatchTickerHandle(source: source)
+        source.schedule(
+            deadline: .now() + .milliseconds(intervalMs),
+            repeating: .milliseconds(intervalMs),
+            leeway: .milliseconds(max(1, intervalMs / 10))
+        )
+        source.setEventHandler { [weak handle] in
+            MainActor.assumeIsolated {
                 guard let handle, !handle.isCancelled else { return }
                 action()
             }
         }
+        source.resume()
         return handle
-    }
-
-    /// Swift 6 `nonisolated` factory avoiding `@MainActor` capture on `Timer`'s `@Sendable` block.
-    private nonisolated static func makeTimer(
-        interval: TimeInterval,
-        repeats: Bool,
-        handler: @escaping @Sendable () -> Void
-    ) -> Timer {
-        Timer.scheduledTimer(withTimeInterval: interval, repeats: repeats) { _ in
-            handler()
-        }
     }
 }
 
@@ -134,14 +133,32 @@ private final class TickerSleepBox {
     }
 }
 
+/// Non-isolated owner of one `DispatchSourceTimer` that cancels automatically on `deinit`
+/// so dropping a `TickerHandle` without calling `cancel()` never leaks a live timer.
+private final class DispatchTimerBox {
+    let source: DispatchSourceTimer
+
+    init(source: DispatchSourceTimer) {
+        self.source = source
+    }
+
+    deinit {
+        source.cancel()
+    }
+}
+
 @MainActor
-private final class TimerTickerHandle: TickerHandle {
-    var timer: Timer?
+private final class DispatchTickerHandle: TickerHandle {
+    private let box: DispatchTimerBox
     var isCancelled = false
 
+    init(source: DispatchSourceTimer) {
+        box = DispatchTimerBox(source: source)
+    }
+
     func cancel() {
+        guard !isCancelled else { return }
         isCancelled = true
-        timer?.invalidate()
-        timer = nil
+        box.source.cancel()
     }
 }

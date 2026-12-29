@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Thin 1-file `@MainActor` `@Observable` facade composing `ScreenSessionDriver`
-// and its 7 focused collaborators (0 mutable post-init closures, `private(set)` UI facts).
+// Thin 2-file `@MainActor` non-`@Observable` facade (`ERR-R4-17`) composing
+// `ScreenSessionDriver` and its 7 focused collaborators (`private(set)` UI facts).
 
 import DishCore
 import DishKernel

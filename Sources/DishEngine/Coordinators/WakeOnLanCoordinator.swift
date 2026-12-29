@@ -54,6 +54,14 @@ package final class WakeOnLanCoordinator {
         self.ticker = ticker
     }
 
+    func cancelAll() {
+        for task in wakeTasks.values {
+            task.cancel()
+        }
+        wakeTasks.removeAll()
+        pendingWakeAppByConnection.removeAll()
+    }
+
     package func wakePc(connectionId: String, thenPlayAppId pendingAppId: String? = nil) {
         guard let summary = connectionsStore.connections.first(where: { $0.id == connectionId }),
               let mac = normalizeMacAddress(summary.macAddress ?? store.macAddress(for: connectionId)) else

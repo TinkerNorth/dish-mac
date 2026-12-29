@@ -13,6 +13,9 @@ extension ScreenSessionDriver: ScreenEffectExecuting {
     }
 
     func openPlaySurface(for pcId: String) {
+        guard mediaHost.activeMediaConnectionId == pcId, mediaHost.activeSession?.hasVideo == true else {
+            return
+        }
         if case let .moonlight(moon) = state.activePlaySession {
             hostBridge.stopMoonlightStream(hostId: moon.hostId)
         }
@@ -38,6 +41,7 @@ extension ScreenSessionDriver: ScreenEffectExecuting {
         }
     }
 
+    /// macOS auto-binds controllers upfront in `PlaySessionCoordinator` before calling `ScreenCoordinator`.
     func autoBindControllers(for _: String) {}
 
     func teardownMediaLane(for pcId: String) {

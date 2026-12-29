@@ -143,32 +143,36 @@ final class AppContainerObserverBridge {
         coords.binding.hooks.onSetupApplied = { [weak s = coords.setup] in s?.markSetupApplied() }
         coords.binding.hooks.onSetupRestartSeed = { [weak s = coords.setup] sid in s?.startSetup(seed: sid) }
         coords.binding.hooks.onSetupMigrateDraft = { [weak s = coords.setup] old, new in s?.migrateOpenDraft(from: old, to: new) }
-        coords.binding.hooks.onStopApplyWatch = { rt.bindingWatch.end() }
+        coords.binding.hooks.onStopApplyWatch = { [weak watch = rt.bindingWatch] in watch?.end() }
         coords.binding.hooks.onStartApplyWatch = { [weak self, weak container] slotId, connectionId, onEvent in
             guard let self, let container else { return }
             let sources = applySources(slotId: slotId, connectionId: connectionId, container: container)
-            rt.bindingWatch.begin(sources: sources, onEvent: onEvent)
+            container.runtime.bindingWatch.begin(sources: sources, onEvent: onEvent)
         }
         wireScreenBridge(container: container, runtime: rt)
     }
 
     private func wireScreenBridge(container: AppContainer, runtime rt: EngineRuntime) {
         let coords = container.coordinators
-        rt.screenBridge.onMoonlightStopRequested = { hostId in rt.moonlight.stopScreenStream(hostId: hostId) }
-        rt.screenBridge.onMoonlightLocalMuteChanged = { hostId, muted in
-            rt.moonlight.connections[hostId]?.mediaSession?.setMuted(muted)
+        rt.screenBridge.onMoonlightStopRequested = { [weak moon = rt.moonlight] hostId in
+            moon?.stopScreenStream(hostId: hostId)
         }
-        rt.screenBridge.globalStreamSettingsProvider = { rt.prefs.globalStream.state }
+        rt.screenBridge.onMoonlightLocalMuteChanged = { [weak moon = rt.moonlight] hostId, muted in
+            moon?.connections[hostId]?.mediaSession?.setMuted(muted)
+        }
+        rt.screenBridge.globalStreamSettingsProvider = { [weak global = rt.prefs.globalStream] in
+            global?.state ?? StreamQuickSettings()
+        }
         rt.screenBridge.hostCapabilityGateProvider = { [weak s = coords.streamSettings] id in
             s?.hostCapabilityGate(for: id) ?? .unrestricted
         }
         rt.screenBridge.onMoonlightReconfigureRequested = { [weak p = coords.playSession] hostId, settings in
             await p?.reconfigureMoonlightStream(hostId: hostId, settings: settings) ?? false
         }
-        rt.screenBridge.moonlightTelemetryProvider = { hostId in
-            guard let conn = rt.moonlight.connections[hostId], let media = conn.mediaSession else { return nil }
+        rt.screenBridge.moonlightTelemetryProvider = { [weak moon = rt.moonlight, weak mailbox = rt.screen.frameMailbox] hostId in
+            guard let conn = moon?.connections[hostId], let media = conn.mediaSession else { return nil }
             let summary = media.telemetrySnapshot(rttMs: conn.controlRoundTripMs.map(Double.init))
-            let perStage = media.perStageTelemetrySnapshot(renderUs: rt.screen.frameMailbox.lastRenderUs)
+            let perStage = media.perStageTelemetrySnapshot(renderUs: mailbox?.lastRenderUs ?? 0)
             return (summary, perStage)
         }
         rt.screenBridge.onScreenStateUpdated = { [weak store = container.playSession] screen in store?.sync(from: screen) }

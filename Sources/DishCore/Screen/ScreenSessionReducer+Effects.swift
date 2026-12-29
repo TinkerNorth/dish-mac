@@ -221,7 +221,7 @@ private func reduceStopOwnership(
             return (next, [.patchV8StreamToSoundAlone(streamId: streamId), .closePlaySurface])
         }
         next.ownership = .none
-        return (next, [.deleteV8Stream(streamId: streamId, stopApp: false), .teardownMediaLane, .closePlaySurface])
+        return (next, [.teardownMediaLane, .closePlaySurface, .deleteV8Stream(streamId: streamId, stopApp: false)])
     case .legacy:
         next.ownership = .none
         return (next, [.postLegacyStopVideo(keepSoundAlone: keepSoundAlone), .teardownMediaLane, .closePlaySurface])
