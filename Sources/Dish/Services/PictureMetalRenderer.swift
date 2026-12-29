@@ -45,9 +45,9 @@ final class PictureMetalRenderer {
         let frameMailbox = mailbox
         thread.start(
             setup: {
-                guard let targetDevice = MTLCreateSystemDefaultDevice(),
-                      let targetLayer = layerBox.take() else { return nil }
-                return PictureRenderCore.build(device: targetDevice, layer: targetLayer)
+                layerBox.take().flatMap { targetLayer in
+                    MTLCreateSystemDefaultDevice().flatMap { PictureRenderCore.build(device: $0, layer: targetLayer) }
+                }
             },
             tick: { $0?.tick(mailbox: frameMailbox, control: renderControl) },
             teardown: { core in

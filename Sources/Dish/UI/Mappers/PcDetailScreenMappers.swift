@@ -410,7 +410,7 @@ private func makeCloseAppConfirm(
     words: L10n
 ) -> PcDetailCloseAppConfirmation {
     let message: String = if isSelected, activeViewerCount > 1 {
-        words.closeAppMultiViewerMessage(name, activeViewerCount)
+        words.closeAppForAllViewersMessage(name, activeViewerCount)
     } else if isSelected {
         paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture)
     } else {
