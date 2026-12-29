@@ -52,7 +52,11 @@ struct WelcomeView: View {
             .frame(maxWidth: .infinity)
         }
         .background(DishTheme.background.ignoresSafeArea())
-        .onExitCommand(perform: skip)
+        .onExitCommand {
+            if !model.handleWelcomeExitCommand() {
+                skip()
+            }
+        }
         .onChange(of: page) { _, next in
             if next == WelcomePage.findYourPc.rawValue {
                 _ = model.scanIfPermitted()

@@ -14,10 +14,18 @@ package extension AppModel {
         screen.activeMultiStreamJoinPrompt
     }
 
+    var multiStreamConflictNotice: MultiStreamConflictNotice? {
+        screen.multiStreamConflictNotice
+    }
+
     // MARK: - Protocol 8 Multi-Stream intents (D-106)
 
     func dismissMultiStreamJoinPrompt() {
         screen.dismissMultiStreamJoinPrompt()
+    }
+
+    func dismissMultiStreamConflict() {
+        screen.dismissMultiStreamConflict()
     }
 
     func joinMultiStreamAttach(connectionId: String, displayId: String, appId: String?) {
@@ -30,6 +38,35 @@ package extension AppModel {
                 appId: appId,
                 hasBoundGamepad: hasBoundPad
             )
+        }
+    }
+
+    func joinMultiStreamPhysical(connectionId: String, displayId: String, appId: String?) {
+        _ = autoBindUnboundControllers(to: connectionId)
+        Task { @MainActor [weak self] in
+            await self?.screen.joinMultiStreamPhysical(connectionId: connectionId, displayId: displayId, appId: appId)
+        }
+    }
+
+    func leavePlayStream(connectionId: String, keepSoundAlone: Bool = false) {
+        if ConnectionHub.isMoonlight(connectionId) {
+            screen.handlePlayWindowClosed()
+            return
+        }
+        Task { @MainActor [weak self] in
+            await self?.screen.leaveStream(connectionId: connectionId, keepSoundAlone: keepSoundAlone)
+        }
+    }
+
+    func setScreenAudioRouteV8(_ route: MultiStreamAudioRoute, for connectionId: String) {
+        Task { @MainActor [weak self] in
+            await self?.screen.setAudioRouteV8(connectionId: connectionId, route: route)
+        }
+    }
+
+    func refreshMultiStreamRoster(connectionId: String) {
+        Task { @MainActor [weak self] in
+            await self?.screen.refreshMultiStreamRoster(connectionId: connectionId)
         }
     }
 

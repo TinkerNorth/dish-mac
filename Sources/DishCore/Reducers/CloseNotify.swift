@@ -22,9 +22,9 @@ public enum CloseReason: UInt8, Sendable {
 
 /// What the session layer does after an authenticated close-notify.
 public enum CloseAction: Equatable, Sendable {
-    /// shutdown / kicked: transient — reconnect on the exponential backoff curve.
+    /// shutdown: transient — reconnect on the exponential backoff curve.
     case backoffRetry
-    /// replaced: a newer PUT already owns the session — do nothing further.
+    /// replaced / kicked: stay disconnected without auto-reconnecting (`APP-EDGE-04`, `ERR-WIRE-13`).
     case stayDown
     /// unpaired: trust revoked — drop the stored key, surface the stale
     /// "needs pairing" state, STOP retrying.
@@ -35,8 +35,8 @@ public enum CloseAction: Equatable, Sendable {
 public func closeActionForReason(_ r: CloseReason) -> CloseAction {
     switch r {
     case .unpaired: .dropKeyAndStale
-    case .replaced: .stayDown
-    case .shutdown, .kicked: .backoffRetry
+    case .replaced, .kicked: .stayDown
+    case .shutdown: .backoffRetry
     }
 }
 

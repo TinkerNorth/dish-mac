@@ -37,8 +37,11 @@ struct RtpSequenceUnwrapper: Sendable {
 }
 
 /// RS(6,4) systematic Vandermonde FEC block state for 4 RTP audio packets + 2 parity shards.
+/// Uses an 8-slot modular recent-data ring so non-zero `baseSequence % 4` alignments
+/// and `UInt16` wraparound recover losslessly (`APP-EDGE-13`, zero steady-state heap allocs).
 final class AudioFecBlock {
     static let dataCount = MoonlightAudioFecHeader.dataShards
+    static let recentRingCount = 8
     static let maxPayloadBytes = 1024
 
     var baseSeq: UInt16 = 0
@@ -49,12 +52,19 @@ final class AudioFecBlock {
     var dataLengths: [Int] = Array(repeating: 0, count: dataCount)
     var parityRows: [UInt32] = []
     var parityBuffers: [UnsafeMutablePointer<UInt8>]
+    private var recentSeqs: [UInt16] = Array(repeating: 0, count: recentRingCount)
+    private var recentValid: [Bool] = Array(repeating: false, count: recentRingCount)
+    private var recentLengths: [Int] = Array(repeating: 0, count: recentRingCount)
+    private var recentBuffers: [UnsafeMutablePointer<UInt8>]
     private var parityPtrsScratch: [UnsafePointer<UInt8>]
     private var missingScratch: [Int] = []
 
     init() {
         dataBuffers = (0 ..< Self.dataCount).map { _ in UnsafeMutablePointer<UInt8>.allocate(capacity: Self.maxPayloadBytes) }
         parityBuffers = (0 ..< MoonlightAudioFecHeader.parityShards).map { _ in
+            UnsafeMutablePointer<UInt8>.allocate(capacity: Self.maxPayloadBytes)
+        }
+        recentBuffers = (0 ..< Self.recentRingCount).map { _ in
             UnsafeMutablePointer<UInt8>.allocate(capacity: Self.maxPayloadBytes)
         }
         parityPtrsScratch = parityBuffers.map { UnsafePointer<UInt8>($0) }
@@ -68,6 +78,9 @@ final class AudioFecBlock {
         for ptr in parityBuffers {
             ptr.deallocate()
         }
+        for ptr in recentBuffers {
+            ptr.deallocate()
+        }
     }
 
     func reset(baseSeq: UInt16) {
@@ -79,6 +92,38 @@ final class AudioFecBlock {
             dataLengths[idx] = 0
         }
         parityRows.removeAll(keepingCapacity: true)
+    }
+
+    /// Records an incoming audio data RTP packet into the 8-slot recent ring and,
+    /// when an active FEC block covers `seq`, into its matching block slot.
+    func recordDataPacket(seq: UInt16, bytes: UnsafeRawBufferPointer) {
+        guard let src = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+        let len = min(bytes.count, Self.maxPayloadBytes)
+        let ringIdx = Int(seq) & (Self.recentRingCount - 1)
+        recentBuffers[ringIdx].update(from: src, count: len)
+        recentSeqs[ringIdx] = seq
+        recentValid[ringIdx] = true
+        recentLengths[ringIdx] = len
+        if active {
+            let delta = Int(Int16(bitPattern: seq &- baseSeq))
+            if delta >= 0, delta < Self.dataCount {
+                storeData(offset: delta, bytes: bytes)
+            }
+        }
+    }
+
+    /// Anchors (or switches) the active FEC block to `newBaseSeq` and hydrates any
+    /// already-received data shards in `[newBaseSeq, newBaseSeq + 4)` from the recent ring.
+    func anchorToParityBase(_ newBaseSeq: UInt16) {
+        guard !active || baseSeq != newBaseSeq else { return }
+        reset(baseSeq: newBaseSeq)
+        for offset in 0 ..< Self.dataCount {
+            let expectedSeq = newBaseSeq &+ UInt16(offset)
+            let ringIdx = Int(expectedSeq) & (Self.recentRingCount - 1)
+            guard recentValid[ringIdx], recentSeqs[ringIdx] == expectedSeq else { continue }
+            let buf = UnsafeRawBufferPointer(start: recentBuffers[ringIdx], count: recentLengths[ringIdx])
+            storeData(offset: offset, bytes: buf)
+        }
     }
 
     func storeData(offset: Int, bytes: UnsafeRawBufferPointer) {
@@ -203,6 +248,7 @@ final class MoonlightAudioReceiver: Sendable {
 
     func setMuted(_ muted: Bool) {
         mutedFlag.set(muted)
+        audioPlayer.setLocalMuted(muted)
     }
 
     var isMuted: Bool {
@@ -336,9 +382,7 @@ final class MoonlightAudioReceiver: Sendable {
         if rtp.payloadType == MoonlightRtpHeader.audioFecPayloadType {
             guard let fecHdr = MoonlightAudioFecHeader.parse(raw, offset: rtp.headerBytes),
                   fecHdr.payloadOffset < raw.count else { return }
-            if !fec.active || fec.baseSeq != fecHdr.baseSequenceNumber {
-                fec.reset(baseSeq: fecHdr.baseSequenceNumber)
-            }
+            fec.anchorToParityBase(fecHdr.baseSequenceNumber)
             let payload = UnsafeRawBufferPointer(
                 start: base.advanced(by: fecHdr.payloadOffset),
                 count: raw.count - fecHdr.payloadOffset
@@ -351,11 +395,7 @@ final class MoonlightAudioReceiver: Sendable {
         }
         guard rtp.payloadType == MoonlightRtpHeader.audioPayloadType, rtp.headerBytes < raw.count else { return }
         let payload = UnsafeRawBufferPointer(start: base.advanced(by: rtp.headerBytes), count: raw.count - rtp.headerBytes)
-        let blockBase = rtp.sequenceNumber & ~UInt16(AudioFecBlock.dataCount - 1)
-        if !fec.active || fec.baseSeq != blockBase {
-            fec.reset(baseSeq: blockBase)
-        }
-        fec.storeData(offset: Int(rtp.sequenceNumber &- blockBase), bytes: payload)
+        fec.recordDataPacket(seq: rtp.sequenceNumber, bytes: payload)
         deliverAudioPayload(payload, seq: rtp.sequenceNumber, seqUnwrapper: &seqUnwrapper, decryptScratch: decryptScratch)
     }
 
@@ -365,7 +405,9 @@ final class MoonlightAudioReceiver: Sendable {
         seqUnwrapper: inout RtpSequenceUnwrapper,
         decryptScratch: UnsafeMutableRawBufferPointer
     ) {
-        guard !mutedFlag.get(), !payload.isEmpty else { return }
+        // APP-EDGE-14: keep feeding ScreenAudioPlayer / DishAudioRing while locally muted so
+        // CoreAudio ring advances with zero underruns and instant click-free unmute!
+        guard !payload.isEmpty else { return }
         let unwrappedSeq = seqUnwrapper.unwrap(seq)
         let nowUs = UInt32(truncatingIfNeeded: MediaUdpSocket.monotonicNowUs())
         if config.encrypted {

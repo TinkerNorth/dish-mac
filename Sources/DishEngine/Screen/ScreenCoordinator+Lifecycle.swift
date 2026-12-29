@@ -28,14 +28,14 @@ package extension ScreenCoordinator {
             playWindow.isOpen = false
             playWindowOpenConnectionId = nil
             Task { @MainActor [weak self] in
-                await self?.stopPicture(connectionId: id, alsoStopSoundHere: false)
+                await self?.leaveStream(connectionId: id, keepSoundAlone: false)
             }
         case .none:
             guard let id = playWindow.connectionId else { return }
             playWindow.isOpen = false
             playWindowOpenConnectionId = nil
             Task { @MainActor [weak self] in
-                await self?.stopPicture(connectionId: id, alsoStopSoundHere: false)
+                await self?.leaveStream(connectionId: id, keepSoundAlone: false)
             }
         }
     }
@@ -126,6 +126,11 @@ package extension ScreenCoordinator {
         displayWake.setWindowState(visible: visible, miniaturized: miniaturized)
     }
 
+    /// Applies the resolved `AppLifecycleState.shouldHoldDisplayWake` state (`APP-EDGE-26..28`).
+    func setPlayWindowDisplayWakeActive(_ active: Bool) {
+        displayWake.setWindowState(visible: active, miniaturized: false)
+    }
+
     /// Track Dish foreground activation so background sound-ended toasts surface once.
     func setAppActive(_ active: Bool) {
         isAppActive = active
@@ -162,19 +167,25 @@ package extension ScreenCoordinator {
         }
     }
 
-    /// True when quitting Dish requires flushing a `POST /api/screen` stop delta or stopping Moonlight.
+    /// True when quitting Dish requires flushing a `POST /api/screen` or v8 `DELETE` stop before exiting.
     var hasActiveScreenToFlushOnQuit: Bool {
-        quitStopDelta() != nil || activeMoonlightContext != nil
+        quitStopDelta() != nil || !activeV8StreamIds.isEmpty || activeMoonlightContext != nil
     }
 
     /// Quitting Dish stops any active picture or sound held by this Mac and awaits
-    /// the `POST /api/screen` write so Satellite learns before the process exits.
+    /// the v8 `DELETE ?stopApp=false` or v6/v7 `POST /api/screen` write before exiting.
     func flushStopForQuit() async {
         if case let .moonlight(context) = activePlaySession {
             activePlaySession = .none
             userLocalSoundMuted = false
             onMoonlightStopRequested?(context.hostId)
         }
+        let v8Streams = activeV8StreamIds
+        activeV8StreamIds.removeAll()
+        activeV8StreamDetails.removeAll()
+        activeV8AudioRoutes.removeAll()
+        activeV8AudioChannels.removeAll()
+        activeV8CapturedChannels.removeAll()
         let pending = quitStopDelta()
         if case .satellite = activePlaySession {
             activePlaySession = .none
@@ -182,8 +193,12 @@ package extension ScreenCoordinator {
         stopMediaSession(closeSocket: true)
         displayWake.release()
         nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
-        guard let pending else { return }
-        _ = await wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
+        for (cid, sid) in v8Streams {
+            _ = await wifi.deleteScreenStream(for: cid, streamId: sid, stopApp: false)
+        }
+        if let pending, v8Streams[pending.connectionId] == nil {
+            _ = await wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
+        }
     }
 
     /// Synchronous fallback for `willTerminate` when `flushStopForQuit()` did not run.
@@ -193,6 +208,12 @@ package extension ScreenCoordinator {
             userLocalSoundMuted = false
             onMoonlightStopRequested?(context.hostId)
         }
+        let v8Streams = activeV8StreamIds
+        activeV8StreamIds.removeAll()
+        activeV8StreamDetails.removeAll()
+        activeV8AudioRoutes.removeAll()
+        activeV8AudioChannels.removeAll()
+        activeV8CapturedChannels.removeAll()
         let pending = quitStopDelta()
         if case .satellite = activePlaySession {
             activePlaySession = .none
@@ -200,9 +221,15 @@ package extension ScreenCoordinator {
         stopMediaSession(closeSocket: true)
         displayWake.release()
         nowPlaying.update(state: .inactive, onPlay: {}, onPause: {})
-        guard let pending else { return }
+        guard !v8Streams.isEmpty || pending != nil else { return }
         Task { @MainActor [weak self] in
-            _ = await self?.wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
+            guard let self else { return }
+            for (cid, sid) in v8Streams {
+                _ = await wifi.deleteScreenStream(for: cid, streamId: sid, stopApp: false)
+            }
+            if let pending, v8Streams[pending.connectionId] == nil {
+                _ = await wifi.writeScreenDelta(for: pending.connectionId, delta: pending.delta)
+            }
         }
     }
 
@@ -294,6 +321,8 @@ private extension ScreenCoordinator {
         let otherState = snapshots[id]?.state
         let clearVideo = otherState?.video == .selfDevice
         let keepSoundAlone = otherState?.audio.on == .selfDevice && otherState?.audio.route == .device
+        let v8Id = activeV8StreamIds.removeValue(forKey: id)
+        activeV8StreamDetails.removeValue(forKey: id)
         activePlaySession = .none
         setActiveDiagnostic(nil)
         if !keepSoundAlone, activeMediaConnectionId == id {
@@ -302,6 +331,10 @@ private extension ScreenCoordinator {
         frameMailbox.clear()
         if playWindow.isOpen, playWindow.connectionId == id {
             closePlayWindowUI()
+        }
+        if let v8Id {
+            _ = await wifi.deleteScreenStream(for: id, streamId: v8Id, stopApp: false)
+            return
         }
         guard clearVideo else { return }
         await sendWrite(connectionId: id, delta: ScreenWriteDelta(video: "none"), openPlayWindowOnSelfVideo: false)

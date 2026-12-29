@@ -21,6 +21,20 @@ the repos share a version number.
 
 ### Added
 
+- **Protocol 8 multi-stream, pure `DishCore` reducers, D-110 Video/Audio split, and `HotPathGuardTests` `[wire-coordinated]`.**
+  Adds pure `DishCore` reducers (`ScreenSessionReducer`, `PlayOverlayStack`,
+  `InputOwnershipReducer`, `StreamSettingsDomain`, `AudioChannelLayoutMath`,
+  `AppLifecycleState`), Protocol 8 multi-stream REST alignment (direct HTTP 201
+  media open, Guest `GET /api/screen` immunity, `GET /api/screen/displays`,
+  `GET /api/screen/streams`, `DELETE ?stopApp=false`, explicit 409 conflict
+  banner, `SCREEN_NOT_GRANTED`-only 403 revocation), sibling `Video stream`
+  and `Audio stream` dark-cinema popovers with all four live audio routes and
+  isolated Video/Audio Save & Reset, RFC 7845 Vorbis PCM16 remapping,
+  `MPEG_7_1_C` Side-before-Rear + ITU-R BS.775 fold-down, persistent 3-bank
+  Opus decode, zero-underrun C POD local mute, CoreAudio HAL buffer
+  save/restore, `@MainActor`-only `CAMetalLayer` coordination (`PictureRenderControl`)
+  with 203-nit PQ HDR cursor, HEVC SPS zero-reorder patching preserving HDR10
+  VUI bits, `NAV-MAC-1..12` navigation/Escape refinements, and `HotPathGuardTests`.
 - **Host pipeline status, 10-bit HDR10, and per-stage telemetry (D-95) `[wire-coordinated]`.**
   PC detail `Screen and sound` shows a read-only `Host pipeline` row
   summarizing the PC's active display strategy, dynamic range, and sound

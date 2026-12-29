@@ -68,6 +68,7 @@ final class GamepadInputProcessor: Sendable {
         var resolve: RouteResolver = { _ in nil }
         var playChordActiveIds: Set<DeviceId> = []
         var playChordDesktopMode = false
+        var playChordOverlayPaused = false
         var playChordWakeRelay: PlayChordWakeRelay?
     }
 
@@ -86,6 +87,7 @@ final class GamepadInputProcessor: Sendable {
             feed.setPlayChordMode(
                 active: isPlayActive,
                 desktopMode: registry.playChordDesktopMode,
+                overlayPaused: registry.playChordOverlayPaused,
                 wakeRelay: isPlayActive ? registry.playChordWakeRelay : nil
             )
             registry.feeds[deviceId] = feed
@@ -93,16 +95,18 @@ final class GamepadInputProcessor: Sendable {
         }
     }
 
-    /// Configures lock-free Play chord suppression & Desktop Mode state across pads bound to the active Play PC.
+    /// Configures lock-free Play chord suppression, Desktop Mode, & overlay pause across pads bound to the active Play PC.
     @discardableResult
     func setPlayChordMode(
         activeDeviceIds: Set<DeviceId>,
         desktopMode: Bool,
+        overlayPaused: Bool = false,
         wakeRelay: PlayChordWakeRelay?
     ) -> [PadFeed] {
         registry.mutate { registry in
             registry.playChordActiveIds = activeDeviceIds
             registry.playChordDesktopMode = desktopMode
+            registry.playChordOverlayPaused = overlayPaused
             registry.playChordWakeRelay = wakeRelay
             var activeFeeds: [PadFeed] = []
             for (deviceId, feed) in registry.feeds {
@@ -110,6 +114,7 @@ final class GamepadInputProcessor: Sendable {
                 feed.setPlayChordMode(
                     active: isActive,
                     desktopMode: desktopMode,
+                    overlayPaused: overlayPaused,
                     wakeRelay: isActive ? wakeRelay : nil
                 )
                 if isActive {
@@ -137,12 +142,22 @@ final class GamepadInputProcessor: Sendable {
         }
     }
 
-    /// The pad left: its feed routes nowhere, and a pad that comes back gets
-    /// a fresh one whose counts start over.
+    /// The pad left: flush a neutral `.released` report ONLY when the departing
+    /// pad actually had held non-neutral input (`APP-EDGE-05`), so idle pads
+    /// never emit duplicate zero reports while active disconnects never leave
+    /// stuck buttons or sticks.
     func remove(deviceId: DeviceId) {
-        registry.mutate { registry in
+        let departingRoute: Route? = registry.mutate { registry in
             registry.deadzones.removeValue(forKey: deviceId)
-            registry.feeds.removeValue(forKey: deviceId)?.post(route: nil)
+            guard let departingFeed = registry.feeds.removeValue(forKey: deviceId) else { return nil }
+            departingFeed.post(route: nil)
+            let lastFiltered = departingFeed.record.read()?.filtered
+            let hadHeldInput = lastFiltered != nil && lastFiltered != .released
+            return hadHeldInput ? registry.resolve(deviceId) : nil
+        }
+        if let departingRoute {
+            sent.increment()
+            departingRoute.sink.sendReleasedFromMain()
         }
     }
 

@@ -128,6 +128,7 @@ final class GameControllerInput {
     /// gate publishes nothing and its slot stays hidden until its model is
     /// picked Standard, which attaches it again.
     func attach(_ controller: GCController) {
+        guard !Self.isSystemRemote(controller) else { return }
         Self.monitorBackgroundEvents()
         if let pad = controller.extendedGamepad {
             attachExtended(controller, pad: pad)

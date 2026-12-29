@@ -6,65 +6,65 @@ import DishAtomics
 /// A 64-bit word several threads read and write without a lock. It is a
 /// view: the owner allocates the storage, keeps its address for the word's
 /// whole life and frees it in its own `deinit`.
-struct AtomicWord: @unchecked Sendable {
+package struct AtomicWord: @unchecked Sendable {
     let address: UnsafeMutablePointer<Int64>
 
     /// One word of fresh storage, holding `initial`.
-    static func allocate(_ initial: Int64 = 0) -> AtomicWord {
+    package static func allocate(_ initial: Int64 = 0) -> AtomicWord {
         let address = UnsafeMutablePointer<Int64>.allocate(capacity: 1)
         address.initialize(to: initial)
         return AtomicWord(address: address)
     }
 
     /// One 128-byte cache-line-aligned word (prevents Apple Silicon false sharing).
-    static func allocatePadded(_ initial: Int64 = 0) -> AtomicWord {
+    package static func allocatePadded(_ initial: Int64 = 0) -> AtomicWord {
         AtomicWord(address: dish_atomic_alloc_padded(initial))
     }
 
-    func deallocate() {
+    package func deallocate() {
         address.deallocate()
     }
 
-    func deallocatePadded() {
+    package func deallocatePadded() {
         dish_atomic_free_padded(address)
     }
 
     /// Acquire: what the storing thread wrote before its store is visible.
-    func load() -> Int64 {
+    package func load() -> Int64 {
         dish_atomic_load(address)
     }
 
-    func loadRelaxed() -> Int64 {
+    package func loadRelaxed() -> Int64 {
         dish_atomic_load_relaxed(address)
     }
 
     /// Release: everything written before it is visible to an acquiring load.
-    func store(_ value: Int64) {
+    package func store(_ value: Int64) {
         dish_atomic_store(address, value)
     }
 
-    func storeRelaxed(_ value: Int64) {
+    package func storeRelaxed(_ value: Int64) {
         dish_atomic_store_relaxed(address, value)
     }
 
     /// The value before the add.
     @discardableResult
-    func fetchAdd(_ delta: Int64) -> Int64 {
+    package func fetchAdd(_ delta: Int64) -> Int64 {
         dish_atomic_fetch_add(address, delta)
     }
 
     @discardableResult
-    func fetchAddRelaxed(_ delta: Int64) -> Int64 {
+    package func fetchAddRelaxed(_ delta: Int64) -> Int64 {
         dish_atomic_fetch_add_relaxed(address, delta)
     }
 
     /// The value before the store.
-    func exchange(_ value: Int64) -> Int64 {
+    package func exchange(_ value: Int64) -> Int64 {
         dish_atomic_exchange(address, value)
     }
 
     /// Stores `desired` only while the word holds `expected`.
-    func compareExchange(expected: Int64, desired: Int64) -> Bool {
+    package func compareExchange(expected: Int64, desired: Int64) -> Bool {
         dish_atomic_compare_exchange(address, expected, desired)
     }
 }

@@ -66,6 +66,7 @@ struct StreamQuickSettingsVisual: Equatable {
     let saveForPcLabel: String?
     let resetLabel: String
     let canReset: Bool
+    let isVideoOnly: Bool
     let bitrateGuide: StreamBitrateGuideVisual
     let settings: StreamQuickSettings
 }
@@ -142,12 +143,13 @@ func streamQuickSettingsVisual(
     subtitle: String? = nil,
     liveHelperCode: String? = nil,
     isLiveSession: Bool = false,
+    isVideoOnly: Bool = false,
     canSaveForGame: Bool = false,
     words: L10n = .app
 ) -> StreamQuickSettingsVisual {
     let options = buildConcreteOptions(settings: quickSettings, gate: gate, words: words)
     return StreamQuickSettingsVisual(
-        sectionTitle: sectionTitle ?? words.streamQualitySection,
+        sectionTitle: sectionTitle ?? (isVideoOnly ? words.videoStreamAction : words.streamQualitySection),
         subtitle: subtitle,
         autoSummary: autoDisplaySummaryText(displayMetrics, words: words),
         labels: streamSettingsLabels(words: words),
@@ -158,17 +160,22 @@ func streamQuickSettingsVisual(
         pacingOptions: options.pacing,
         codecOptions: options.codec,
         colorOptions: options.color,
-        audioOptions: options.audio,
-        soundStrategyOptions: options.soundStrategy,
+        audioOptions: isVideoOnly ? [] : options.audio,
+        soundStrategyOptions: isVideoOnly ? [] : options.soundStrategy,
         displayStrategyOptions: options.displayStrategy,
         sessionModeOptions: options.sessionMode,
         unsupportedNote: capabilityRestrictionNote(gate: gate, words: words),
         liveHelperNote: mappedLiveHelperNote(liveHelperCode, words: words),
         scopeLabel: isLiveSession ? words.thisSessionScope : nil,
-        saveForGameLabel: isLiveSession && canSaveForGame ? words.saveForThisGame : nil,
-        saveForPcLabel: isLiveSession ? words.saveForThisPc : nil,
-        resetLabel: words.resetToDefault,
+        saveForGameLabel: isLiveSession && canSaveForGame
+            ? (isVideoOnly ? words.saveVideoForThisGame : words.saveForThisGame)
+            : nil,
+        saveForPcLabel: isLiveSession
+            ? (isVideoOnly ? words.saveVideoForThisPc : words.saveForThisPc)
+            : nil,
+        resetLabel: isVideoOnly ? words.resetVideoToDefault : words.resetToDefault,
         canReset: isLiveSession || !quickSettings.isAllAuto,
+        isVideoOnly: isVideoOnly,
         bitrateGuide: streamBitrateGuideVisual(
             effectiveSettings: quickSettings,
             displayMetrics: displayMetrics,

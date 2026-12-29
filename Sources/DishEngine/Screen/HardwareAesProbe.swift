@@ -68,6 +68,14 @@ package enum ScreenViewerProbe {
         MediaCrypto.preferredAeads(hardwareAesAvailable: hasHardwareAes())
     }
 
+    /// True when VideoToolbox hardware HEVC Main 4:4:4 RExt decode succeeds (`APP-EDGE-22`).
+    private static let hevc444HardwareSupported: Bool = probeHevc444HardwareDecode()
+
+    /// True when VideoToolbox hardware HEVC 4:4:4 RExt decode is supported on this Mac.
+    package static func supportsHevc444HardwareDecode() -> Bool {
+        hevc444HardwareSupported
+    }
+
     /// Video codecs this Mac can decode in preference order (`AV1 > HEVC > H.264`
     /// when hardware decode is available), advertising true native display resolution
     /// (5K Studio Display / 6K Pro Display XDR / ultrawide) and native refresh rates
@@ -84,7 +92,7 @@ package enum ScreenViewerProbe {
         let av1Hw = supportsAv1HardwareDecode()
         let hevcHw = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
         let h264Hw = VTIsHardwareDecodeSupported(kCMVideoCodecType_H264)
-        let chromaSupport: [ScreenChromaSubsampling] = [.yuv420, .yuv444]
+        let hevcChroma: [ScreenChromaSubsampling] = hevcHw && hevc444HardwareSupported ? [.yuv420, .yuv444] : [.yuv420]
         var caps: [ScreenViewerVideoCap] = []
         if av1Hw {
             caps.append(ScreenViewerVideoCap(
@@ -93,7 +101,7 @@ package enum ScreenViewerProbe {
                 maxHeight: maxH,
                 maxFps: clampedRefresh,
                 hdr10: displaySupportsHdr10,
-                chroma: chromaSupport
+                chroma: [.yuv420]
             ))
         }
         let hevcCap = ScreenViewerVideoCap(
@@ -102,7 +110,7 @@ package enum ScreenViewerProbe {
             maxHeight: maxH,
             maxFps: hevcHw ? clampedRefresh : 60,
             hdr10: hevcHw && displaySupportsHdr10,
-            chroma: hevcHw ? chromaSupport : [.yuv420]
+            chroma: hevcChroma
         )
         let h264Cap = ScreenViewerVideoCap(
             codec: .h264,
@@ -134,12 +142,14 @@ package enum ScreenViewerProbe {
         link: ScreenLinkKind = .wifi,
         cursor: Bool = true,
         liveCodecSwitch: Bool = true,
+        liveAudioSwitch: Bool = true,
         maxAudioChannels: Int = ScreenAudioOutputUnit.probeMaxOutputChannels()
     ) -> ScreenViewerDescriptor {
         let clampedWidth = max(640, displayWidth)
         let clampedHeight = max(360, displayHeight)
         let clampedRefresh = max(30, min(480, refreshHz))
         let hdr10Ready = supportsHdr10HardwareDecode() && displaySupportsHdr10
+        let preferredCh = max(2, min(8, maxAudioChannels))
         return ScreenViewerDescriptor(
             port: port,
             salt: viewerSaltHex,
@@ -156,12 +166,76 @@ package enum ScreenViewerProbe {
                 hdr10: hdr10Ready,
                 maxLuminanceNits: hdr10Ready ? maxLuminanceNits : nil
             ),
-            audio: ScreenViewerAudioCap(codecs: ["opus"], maxChannels: max(2, min(8, maxAudioChannels))),
+            // ERR-WIRE-01: always advertise maxChannels: 8 (decoder supports BS.775 fold-down),
+            // preferredChannels: probed device default, and top-level liveAudioSwitch: true!
+            audio: ScreenViewerAudioCap(
+                codecs: ["opus"],
+                maxChannels: ScreenMediaConstants.maxAudioChannels,
+                preferredChannels: preferredCh
+            ),
             aead: supportedAeads(),
             link: link,
             cursor: cursor,
-            liveCodecSwitch: liveCodecSwitch
+            liveCodecSwitch: liveCodecSwitch,
+            liveAudioSwitch: liveAudioSwitch
         )
+    }
+
+    /// Probes real VideoToolbox hardware HEVC Main 4:4:4 RExt decode support using a
+    /// minimal 16×16 RExt parameter set (`profile_idc = 4`, `chroma_format_idc = 3`).
+    private static func probeHevc444HardwareDecode() -> Bool {
+        guard VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC),
+              let formatDesc = makeHevc444ProbeFormatDescription() else { return false }
+        let spec: [CFString: Any] = [
+            kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder: kCFBooleanTrue as Any
+        ]
+        var session: VTDecompressionSession?
+        let created = VTDecompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            formatDescription: formatDesc,
+            decoderSpecification: spec as CFDictionary,
+            imageBufferAttributes: nil,
+            outputCallback: nil,
+            decompressionSessionOut: &session
+        )
+        if let session {
+            VTDecompressionSessionInvalidate(session)
+        }
+        return created == noErr
+    }
+
+    private static func makeHevc444ProbeFormatDescription() -> CMVideoFormatDescription? {
+        let vps: [UInt8] = [
+            0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x04, 0x08, 0x00, 0x00, 0x03, 0x00,
+            0x90, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x3C, 0x95, 0x98, 0x09
+        ]
+        let sps: [UInt8] = [
+            0x42, 0x01, 0x01, 0x04, 0x08, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00,
+            0x03, 0x00, 0x00, 0x03, 0x00, 0x3C, 0xA0, 0x10, 0x80, 0x40, 0x41, 0xFE, 0x4D, 0x90
+        ]
+        let pps: [UInt8] = [0x44, 0x01, 0xC1, 0x73, 0xD1, 0x89]
+        var formatDesc: CMVideoFormatDescription?
+        let status: OSStatus = vps.withUnsafeBufferPointer { vBuf in
+            sps.withUnsafeBufferPointer { sBuf in
+                pps.withUnsafeBufferPointer { pBuf in
+                    guard let vBase = vBuf.baseAddress, let sBase = sBuf.baseAddress, let pBase = pBuf.baseAddress else {
+                        return OSStatus(paramErr)
+                    }
+                    let ptrs: [UnsafePointer<UInt8>] = [vBase, sBase, pBase]
+                    let sizes: [Int] = [vBuf.count, sBuf.count, pBuf.count]
+                    return CMVideoFormatDescriptionCreateFromHEVCParameterSets(
+                        allocator: kCFAllocatorDefault,
+                        parameterSetCount: 3,
+                        parameterSetPointers: ptrs,
+                        parameterSetSizes: sizes,
+                        nalUnitHeaderLength: 4,
+                        extensions: nil,
+                        formatDescriptionOut: &formatDesc
+                    )
+                }
+            }
+        }
+        return status == noErr ? formatDesc : nil
     }
 
     private static func sysctlInt32(_ name: String) -> Int32 {

@@ -274,8 +274,9 @@ final class PlayWindowMappersTests: XCTestCase {
         XCTAssertEqual(applyingState.banner?.text, "Applying…")
         XCTAssertEqual(applyingState.banner?.mark, .spinner)
         XCTAssertEqual(applyingState.quickSettings.scopeLabel, "This session")
-        XCTAssertEqual(applyingState.quickSettings.saveForGameLabel, "Save for this game")
-        XCTAssertEqual(applyingState.quickSettings.saveForPcLabel, "Save for this PC")
+        XCTAssertEqual(applyingState.quickSettings.saveForGameLabel, "Save video for this game")
+        XCTAssertEqual(applyingState.quickSettings.saveForPcLabel, "Save video for this PC")
+        XCTAssertEqual(applyingState.quickSettings.resetLabel, "Reset video to default")
         XCTAssertEqual(applyingState.quickSettings.liveHelperNote, "Restart stream to apply.")
         XCTAssertEqual(applyingState.quickSettings.unsupportedNote, "Not supported on this PC")
         XCTAssertFalse(applyingState.quickSettings.codecOptions.contains { $0.value == .av1 })
@@ -284,7 +285,7 @@ final class PlayWindowMappersTests: XCTestCase {
         facts.isDesktop = true
         let switchingState = playWindowState(facts: facts, isFullScreen: false)
         XCTAssertEqual(switchingState.banner?.text, "Switching…")
-        XCTAssertNil(switchingState.quickSettings.saveForGameLabel, "Desktop sessions offer Save for this PC only")
-        XCTAssertEqual(switchingState.quickSettings.saveForPcLabel, "Save for this PC")
+        XCTAssertNil(switchingState.quickSettings.saveForGameLabel, "Desktop sessions offer Save video for this PC only")
+        XCTAssertEqual(switchingState.quickSettings.saveForPcLabel, "Save video for this PC")
     }
 }

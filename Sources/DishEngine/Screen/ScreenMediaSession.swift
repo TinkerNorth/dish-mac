@@ -88,26 +88,6 @@ struct ScreenMediaCallbacks: Sendable {
     var onFatalDecoderError: @Sendable () -> Void = {}
 }
 
-/// Desired live track configuration posted from `@MainActor` to `ThreadRole.mediaReceive`.
-final class MediaTrackConfig: Sendable {
-    let video: ScreenVideoStreamSpec?
-    let audioEnabled: Bool
-    let audioChannels: Int
-    let captureStrategy: ScreenCaptureStrategy?
-
-    init(
-        video: ScreenVideoStreamSpec?,
-        audioEnabled: Bool,
-        audioChannels: Int = ScreenMediaConstants.audioChannels,
-        captureStrategy: ScreenCaptureStrategy? = nil
-    ) {
-        self.video = video
-        self.audioEnabled = audioEnabled
-        self.audioChannels = (audioChannels == 6 || audioChannels == 8) ? audioChannels : ScreenMediaConstants.audioChannels
-        self.captureStrategy = captureStrategy
-    }
-}
-
 /// One active protocol-6 media-lane stream over an existing bound `MediaUdpSocket`.
 final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
@@ -285,9 +265,10 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
                 onEventReady: { wakeSocket.wake() }
             )
         }
-        if let audio = offer.audio {
-            audioPlayer = makeAudioPlayer(channels: audio.channels)
-        }
+        // ERR-WIRE-16: always pre-create ONE persistent ScreenAudioPlayer off mediaReceive
+        // so live channel/audio enable transitions perform zero heap allocations on mediaReceive!
+        let initialAudioChannels = offer.audio?.channels ?? ScreenMediaConstants.audioChannels
+        audioPlayer = makeAudioPlayer(channels: initialAudioChannels)
     }
 
     func makeAudioPlayer(channels: Int) -> ScreenAudioPlayer {
@@ -358,7 +339,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
     ) {
         hasVideoFlag.set(video != nil)
         trackConfigMailbox.post(MediaTrackConfig(
-            video: video,
+            videoUpdate: .replace(video),
             audioEnabled: audioEnabled,
             audioChannels: audioChannels,
             captureStrategy: captureStrategy

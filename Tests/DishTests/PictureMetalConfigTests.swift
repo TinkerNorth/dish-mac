@@ -81,6 +81,7 @@ final class PictureMetalConfigTests: XCTestCase {
         XCTAssertNil(bank.texture(for: .custom, device: device))
     }
 
+    @MainActor
     func testHdr10EdrMetadataConstructionAndZeroLatchSdrRevert() {
         let meta = MoonlightHdrMetadata(
             redX: 34000,
@@ -155,5 +156,35 @@ final class PictureMetalConfigTests: XCTestCase {
         XCTAssertEqual(invalid.visibleHeight, 1080)
         XCTAssertEqual(invalid.uvSizeX, 1, accuracy: 0.0001)
         XCTAssertEqual(invalid.uvSizeY, 1, accuracy: 0.0001)
+    }
+
+    func testMetalShadersIncludePqCursorAndLockFreeSurfaceMaskRoundTrip() {
+        XCTAssertTrue(
+            PictureMetalShaders.source.contains("fragment float4 cursorPqFragment("),
+            "ERR-WIRE-16 / RES-2: HDR10 PQ pipeline must render cursor via 203-nit PQ fragment shader"
+        )
+        for mode in [PictureSurfaceMode.sdrNv12, .hdr10Passthrough, .hdr10ToneMappedToSdr] {
+            for sync in [false, true] {
+                let bits = PictureSurfaceMask.encode(mode: mode, displaySync: sync)
+                XCTAssertEqual(PictureSurfaceMask.decodeMode(bits), mode)
+                XCTAssertEqual(PictureSurfaceMask.decodeDisplaySync(bits), sync)
+            }
+        }
+        XCTAssertTrue(PictureRenderModePolicy.shouldSkipDraw(desired: .hdr10Passthrough, applied: .sdrNv12))
+        XCTAssertFalse(PictureRenderModePolicy.shouldSkipDraw(desired: .hdr10ToneMappedToSdr, applied: .sdrNv12))
+        XCTAssertFalse(PictureRenderModePolicy.shouldSkipDraw(desired: .hdr10Passthrough, applied: .hdr10Passthrough))
+    }
+
+    @MainActor
+    func testPictureRenderControlTracksAppliedStateWithoutLockedBox() {
+        let control = PictureRenderControl(initialMode: .sdrNv12, initialDisplaySync: true) { _, _, _, _ in }
+        XCTAssertEqual(control.appliedMode, .sdrNv12)
+        XCTAssertTrue(control.appliedDisplaySync)
+        XCTAssertEqual(control.appliedHdrMetadataGen, -1)
+
+        control.noteApplied(mode: .hdr10Passthrough, displaySync: false, hdrMetadataGen: 7)
+        XCTAssertEqual(control.appliedMode, .hdr10Passthrough)
+        XCTAssertFalse(control.appliedDisplaySync)
+        XCTAssertEqual(control.appliedHdrMetadataGen, 7)
     }
 }

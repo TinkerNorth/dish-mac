@@ -6,6 +6,7 @@
 
 import AppKit
 import DishEngine
+import DishTokens
 import Foundation
 import MediaPlayer
 
@@ -143,14 +144,14 @@ func renderDishGlyphImage(size: CGSize) -> NSImage {
     let side = max(32, min(size.width, size.height))
     let canvasSize = CGSize(width: side, height: side)
     return NSImage(size: canvasSize, flipped: true) { rect in
-        NSColor(srgbRed: 0.06, green: 0.09, blue: 0.16, alpha: 1.0).setFill()
+        NSColor(DishColor.surface).setFill()
         NSBezierPath(roundedRect: rect, xRadius: side * 0.2, yRadius: side * 0.2).fill()
 
         let inset = side * 0.16
         let glyphSize = side - inset * 2
         let scale = glyphSize / 64.0
-        let glyphColor = NSColor(srgbRed: 0.22, green: 0.74, blue: 0.97, alpha: 1.0)
-        let highlightColor = NSColor(srgbRed: 0.95, green: 0.98, blue: 1.0, alpha: 1.0)
+        let glyphColor = NSColor(DishColor.brandGlyph)
+        let highlightColor = NSColor(DishColor.artOnScrim)
 
         guard let ctx = NSGraphicsContext.current?.cgContext else { return true }
         ctx.saveGState()

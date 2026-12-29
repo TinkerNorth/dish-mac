@@ -51,37 +51,65 @@ public enum MultiStreamAudioSource: String, Codable, Equatable, Hashable, Sendab
 /// Protocol 8 nested `"multiStream"` summary object inside `GET /api/screen`.
 public struct MultiStreamMetaDto: Codable, Equatable, Hashable, Sendable {
     public var enabled: Bool
+    public var callerRole: MultiStreamCallerRole
     public var maxStreams: Int
     public var maxCastLanes: Int
     public var maxVirtualDisplays: Int
     public var activeVirtualDisplays: Int
+    public var activeStreamCount: Int
+    public var activeViewerCount: Int
+    public var activeVideoStreams: Int
+    public var otherActiveVideoStreams: Int
+    public var canJoinActiveStream: Bool?
+    public var canStartSeparateScreen: Bool?
+    public var canCreateVirtualDisplay: Bool?
+    public var hasUnusedPhysicalDisplay: Bool?
+    public var separateScreenReason: String?
+    public var virtualDisplayUnavailableReason: String?
     public var panicMuteActive: Bool
     public var streams: [MultiStreamEntryDto]
+    public var sessions: [MultiStreamSessionSummaryDto]
     public var displays: [MultiStreamDisplayDto]
 
     public init(
         enabled: Bool = false,
+        callerRole: MultiStreamCallerRole = .guest,
         maxStreams: Int = 1,
         maxCastLanes: Int = 1,
         maxVirtualDisplays: Int = 0,
         activeVirtualDisplays: Int = 0,
+        activeStreamCount: Int = 0,
+        activeViewerCount: Int = 0,
+        activeVideoStreams: Int = 0,
+        otherActiveVideoStreams: Int = 0,
+        canJoinActiveStream: Bool? = nil,
+        canStartSeparateScreen: Bool? = nil,
+        canCreateVirtualDisplay: Bool? = nil,
+        hasUnusedPhysicalDisplay: Bool? = nil,
+        separateScreenReason: String? = nil,
+        virtualDisplayUnavailableReason: String? = nil,
         panicMuteActive: Bool = false,
         streams: [MultiStreamEntryDto] = [],
+        sessions: [MultiStreamSessionSummaryDto] = [],
         displays: [MultiStreamDisplayDto] = []
     ) {
-        self.enabled = enabled
-        self.maxStreams = maxStreams
-        self.maxCastLanes = maxCastLanes
-        self.maxVirtualDisplays = maxVirtualDisplays
-        self.activeVirtualDisplays = activeVirtualDisplays
-        self.panicMuteActive = panicMuteActive
-        self.streams = streams
-        self.displays = displays
+        (self.enabled, self.callerRole) = (enabled, callerRole)
+        (self.maxStreams, self.maxCastLanes) = (maxStreams, maxCastLanes)
+        (self.maxVirtualDisplays, self.activeVirtualDisplays) = (maxVirtualDisplays, activeVirtualDisplays)
+        (self.activeStreamCount, self.activeViewerCount) = (activeStreamCount, activeViewerCount)
+        (self.activeVideoStreams, self.otherActiveVideoStreams) = (activeVideoStreams, otherActiveVideoStreams)
+        (self.canJoinActiveStream, self.canStartSeparateScreen) = (canJoinActiveStream, canStartSeparateScreen)
+        (self.canCreateVirtualDisplay, self.hasUnusedPhysicalDisplay) = (canCreateVirtualDisplay, hasUnusedPhysicalDisplay)
+        (self.separateScreenReason, self.virtualDisplayUnavailableReason) = (separateScreenReason, virtualDisplayUnavailableReason)
+        (self.panicMuteActive, self.streams, self.sessions, self.displays) = (panicMuteActive, streams, sessions, displays)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case enabled, maxStreams, maxCastLanes, maxVirtualDisplays, activeVirtualDisplays
-        case panicMutedGuests, panicMuteActive, streams, displays
+        case supported, enabled, callerRole, maxStreams, maxCastLanes, maxVirtualDisplays, activeVirtualDisplays
+        case activeStreamCount, activeViewerCount, activeVideoStreams, otherActiveVideoStreams
+        case canJoinActiveStream, canStartSeparateScreen, canCreateVirtualDisplay, hasUnusedPhysicalDisplay
+        case separateScreenReason, virtualDisplayUnavailableReason
+        case panicMutedGuests, panicMuteActive, streams, sessions, displays
     }
 
     public init(from decoder: Decoder) throws {
@@ -90,23 +118,40 @@ public struct MultiStreamMetaDto: Codable, Equatable, Hashable, Sendable {
         maxCastLanes = try container.decodeIfPresent(Int.self, forKey: .maxCastLanes) ?? 1
         maxVirtualDisplays = try container.decodeIfPresent(Int.self, forKey: .maxVirtualDisplays) ?? 0
         activeVirtualDisplays = try container.decodeIfPresent(Int.self, forKey: .activeVirtualDisplays) ?? 0
+        let supportedVal = try container.decodeIfPresent(Bool.self, forKey: .supported)
         let explicitEnabled = try container.decodeIfPresent(Bool.self, forKey: .enabled)
-        enabled = explicitEnabled ?? (maxStreams > 1)
+        enabled = supportedVal ?? explicitEnabled ?? (maxStreams > 1)
+        let rawRole = try container.decodeIfPresent(String.self, forKey: .callerRole)
+        callerRole = MultiStreamCallerRole(wireName: rawRole)
+        activeStreamCount = try container.decodeIfPresent(Int.self, forKey: .activeStreamCount) ?? 0
+        activeViewerCount = try container.decodeIfPresent(Int.self, forKey: .activeViewerCount) ?? 0
+        activeVideoStreams = try container.decodeIfPresent(Int.self, forKey: .activeVideoStreams) ?? 0
+        otherActiveVideoStreams = try container.decodeIfPresent(Int.self, forKey: .otherActiveVideoStreams) ?? 0
+        canJoinActiveStream = try container.decodeIfPresent(Bool.self, forKey: .canJoinActiveStream)
+        canStartSeparateScreen = try container.decodeIfPresent(Bool.self, forKey: .canStartSeparateScreen)
+        canCreateVirtualDisplay = try container.decodeIfPresent(Bool.self, forKey: .canCreateVirtualDisplay)
+        hasUnusedPhysicalDisplay = try container.decodeIfPresent(Bool.self, forKey: .hasUnusedPhysicalDisplay)
+        separateScreenReason = try container.decodeIfPresent(String.self, forKey: .separateScreenReason)
+        virtualDisplayUnavailableReason = try container.decodeIfPresent(String.self, forKey: .virtualDisplayUnavailableReason)
         let mutedGuests = try container.decodeIfPresent(Bool.self, forKey: .panicMutedGuests)
         let legacyMuted = try container.decodeIfPresent(Bool.self, forKey: .panicMuteActive)
         panicMuteActive = mutedGuests ?? legacyMuted ?? false
         streams = (try? container.decodeIfPresent([MultiStreamEntryDto].self, forKey: .streams)) ?? []
+        sessions = (try? container.decodeIfPresent([MultiStreamSessionSummaryDto].self, forKey: .sessions)) ?? []
         displays = (try? container.decodeIfPresent([MultiStreamDisplayDto].self, forKey: .displays)) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(enabled, forKey: .supported)
+        try container.encode(callerRole.rawValue, forKey: .callerRole)
         try container.encode(maxStreams, forKey: .maxStreams)
         try container.encode(maxCastLanes, forKey: .maxCastLanes)
         try container.encode(maxVirtualDisplays, forKey: .maxVirtualDisplays)
         try container.encode(activeVirtualDisplays, forKey: .activeVirtualDisplays)
         try container.encode(panicMuteActive, forKey: .panicMutedGuests)
         try container.encode(streams, forKey: .streams)
+        try container.encode(sessions, forKey: .sessions)
         try container.encode(displays, forKey: .displays)
     }
 }
@@ -213,7 +258,7 @@ public struct MultiStreamDisplayDto: Codable, Equatable, Hashable, Sendable, Ide
     }
 }
 
-/// Truthful cross-OS virtual display driver status (`vdisplayDriverJson`).
+/// Truthful cross-OS virtual display driver status (`vdisplayDriverJson`, `ERR-WIRE-10`).
 public struct MultiStreamVirtualDisplayDriverDto: Codable, Equatable, Hashable, Sendable {
     public var driverId: String
     public var available: Bool
@@ -222,6 +267,7 @@ public struct MultiStreamVirtualDisplayDriverDto: Codable, Equatable, Hashable, 
     public var versionState: String?
     public var inDriverEncode: Bool
     public var maxRefreshHz: Int
+    public var maxDisplays: Int
 
     public init(
         driverId: String = "none",
@@ -230,7 +276,8 @@ public struct MultiStreamVirtualDisplayDriverDto: Codable, Equatable, Hashable, 
         bundledVersion: String? = nil,
         versionState: String? = nil,
         inDriverEncode: Bool = false,
-        maxRefreshHz: Int = 0
+        maxRefreshHz: Int = 0,
+        maxDisplays: Int = 0
     ) {
         self.driverId = driverId
         self.available = available
@@ -239,10 +286,11 @@ public struct MultiStreamVirtualDisplayDriverDto: Codable, Equatable, Hashable, 
         self.versionState = versionState
         self.inDriverEncode = inDriverEncode
         self.maxRefreshHz = maxRefreshHz
+        self.maxDisplays = maxDisplays
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, driverId, installed, available, version, bundledVersion, versionState, inDriverEncode, maxRefreshHz
+        case id, driverId, installed, available, version, bundledVersion, versionState, inDriverEncode, maxRefreshHz, maxDisplays
     }
 
     public init(from decoder: Decoder) throws {
@@ -258,6 +306,7 @@ public struct MultiStreamVirtualDisplayDriverDto: Codable, Equatable, Hashable, 
         versionState = try container.decodeIfPresent(String.self, forKey: .versionState)
         inDriverEncode = try container.decodeIfPresent(Bool.self, forKey: .inDriverEncode) ?? false
         maxRefreshHz = try container.decodeIfPresent(Int.self, forKey: .maxRefreshHz) ?? 0
+        maxDisplays = try container.decodeIfPresent(Int.self, forKey: .maxDisplays) ?? 0
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -269,6 +318,7 @@ public struct MultiStreamVirtualDisplayDriverDto: Codable, Equatable, Hashable, 
         try container.encodeIfPresent(versionState, forKey: .versionState)
         try container.encode(inDriverEncode, forKey: .inDriverEncode)
         try container.encode(maxRefreshHz, forKey: .maxRefreshHz)
+        try container.encode(maxDisplays, forKey: .maxDisplays)
     }
 }
 
@@ -277,6 +327,8 @@ public struct MultiStreamDisplaysResponse: Decodable, Equatable, Sendable {
     public var epoch: UInt32
     public var maxVirtualDisplays: Int
     public var activeVirtualDisplays: Int
+    public var separateScreenReason: String?
+    public var virtualDisplayUnavailableReason: String?
     public var displays: [MultiStreamDisplayDto]
     public var virtualDisplayDriver: MultiStreamVirtualDisplayDriverDto
 
@@ -284,18 +336,24 @@ public struct MultiStreamDisplaysResponse: Decodable, Equatable, Sendable {
         epoch: UInt32 = 0,
         maxVirtualDisplays: Int = 0,
         activeVirtualDisplays: Int = 0,
+        separateScreenReason: String? = nil,
+        virtualDisplayUnavailableReason: String? = nil,
         displays: [MultiStreamDisplayDto] = [],
         virtualDisplayDriver: MultiStreamVirtualDisplayDriverDto = MultiStreamVirtualDisplayDriverDto()
     ) {
         self.epoch = epoch
         self.maxVirtualDisplays = maxVirtualDisplays
         self.activeVirtualDisplays = activeVirtualDisplays
+        self.separateScreenReason = separateScreenReason
+        self.virtualDisplayUnavailableReason = virtualDisplayUnavailableReason
         self.displays = displays
         self.virtualDisplayDriver = virtualDisplayDriver
     }
 
     private enum CodingKeys: String, CodingKey {
-        case epoch, maxVirtualDisplays, activeVirtualDisplays, displays, virtualDisplayDriver
+        case epoch, maxVirtualDisplays, activeVirtualDisplays
+        case separateScreenReason, virtualDisplayUnavailableReason
+        case displays, virtualDisplayDriver
     }
 
     public init(from decoder: Decoder) throws {
@@ -303,6 +361,8 @@ public struct MultiStreamDisplaysResponse: Decodable, Equatable, Sendable {
         epoch = try container.decodeIfPresent(UInt32.self, forKey: .epoch) ?? 0
         maxVirtualDisplays = try container.decodeIfPresent(Int.self, forKey: .maxVirtualDisplays) ?? 0
         activeVirtualDisplays = try container.decodeIfPresent(Int.self, forKey: .activeVirtualDisplays) ?? 0
+        separateScreenReason = try container.decodeIfPresent(String.self, forKey: .separateScreenReason)
+        virtualDisplayUnavailableReason = try container.decodeIfPresent(String.self, forKey: .virtualDisplayUnavailableReason)
         displays = (try? container.decodeIfPresent([MultiStreamDisplayDto].self, forKey: .displays)) ?? []
         virtualDisplayDriver = (try? container.decodeIfPresent(
             MultiStreamVirtualDisplayDriverDto.self,

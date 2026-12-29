@@ -154,6 +154,38 @@ enum PictureMetalShaders {
         return cursorTex.sample(s, in.texCoord);
     }
 
+    // 203-nit ITU-R BT.2020 SMPTE ST 2084 PQ cursor shader for HDR10 passthrough (`APP-EDGE-20`):
+    // converts sRGB cursor RGBA -> linear -> BT.2020 -> 203-nit PQ so cursor never clips to 10,000 nits.
+    fragment float4 cursorPqFragment(
+        VertexOut in [[stage_in]],
+        texture2d<float, access::sample> cursorTex [[texture(0)]]
+    ) {
+        constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
+        float4 c = cursorTex.sample(s, in.texCoord);
+        float3 srgb = saturate(c.rgb);
+        float3 lin709 = select(
+            srgb / 12.92,
+            pow((srgb + 0.055) / 1.055, float3(2.4)),
+            srgb > float3(0.04045)
+        );
+        float3 lin2020 = max(
+            float3(
+                0.6274040 * lin709.r + 0.3292820 * lin709.g + 0.0433136 * lin709.b,
+                0.0690970 * lin709.r + 0.9195400 * lin709.g + 0.0113612 * lin709.b,
+                0.0163916 * lin709.r + 0.0880132 * lin709.g + 0.8955950 * lin709.b
+            ),
+            float3(0.0)
+        );
+        constexpr float m1 = 0.1593017578125;
+        constexpr float m2 = 78.84375;
+        constexpr float c1 = 0.8359375;
+        constexpr float c2 = 18.8515625;
+        constexpr float c3 = 18.6875;
+        float3 y = pow(lin2020 * (203.0 / 10000.0), float3(m1));
+        float3 pq = pow((float3(c1) + float3(c2) * y) / (float3(1.0) + float3(c3) * y), float3(m2));
+        return float4(saturate(pq), c.a);
+    }
+
     // ITU-R BT.709 limited-range NV12 / 4:4:4 (Y in [16..235], Cb/Cr in [16..240] centered at 128).
     fragment float4 pictureFragmentSdr(
         VertexOut in [[stage_in]],

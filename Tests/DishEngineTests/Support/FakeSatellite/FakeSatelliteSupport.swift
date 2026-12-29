@@ -228,12 +228,26 @@ final class FakeSatelliteStore {
         var screenEpoch: UInt32 = 1
         var screenStateJSON: String?
         var screenTargetsJSON: String?
+        var screenStreamsJSON: String?
+        var screenDisplaysJSON: String?
+        var screenStreamCreateJSON: String?
+        var screenStreamPatchJSON: String?
+        var forcedScreenGetError: (status: Int, code: String, error: String)?
         var forcedScreenPostError: (status: Int, error: String)?
+        var forcedScreenStreamPostError: (status: Int, bodyJSON: String)?
         var screenPosts: [[String: Any]] = []
+        var screenStreamPosts: [[String: Any]] = []
+        var screenStreamPatches: [(streamId: UInt32, body: [String: Any])] = []
+        var screenStreamDeletes: [(streamId: UInt32, stopApp: String?)] = []
+        var screenInputPolicyPosts: [(streamId: UInt32, body: [String: Any])] = []
+        var screenPanicMutePosts: [[String: Any]] = []
+        var screenOverlayPosts: [[String: Any]] = []
         var screenDeletes: [String] = []
         var screenForceDeletes: [String] = []
         var screenGets = 0
         var screenTargetsGets = 0
+        var screenDisplaysGets = 0
+        var screenStreamsGets = 0
         var lastSessionSaltHex: String?
         /// Knobs.
         var forced401Code: String?

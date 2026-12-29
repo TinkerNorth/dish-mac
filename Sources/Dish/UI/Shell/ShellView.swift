@@ -98,6 +98,13 @@ struct ShellView: View {
                                 appId: joinPrompt.appId
                             )
                         },
+                        onStartPhysicalScreen: { displayId in
+                            model.joinMultiStreamPhysical(
+                                connectionId: joinPrompt.connectionId,
+                                displayId: displayId,
+                                appId: joinPrompt.appId
+                            )
+                        },
                         onTakeOver: {
                             model.joinMultiStreamTakeOver(
                                 connectionId: joinPrompt.connectionId,
@@ -158,6 +165,8 @@ struct ShellView: View {
         }
         .onChange(of: model.pairingTarget?.id) { _, id in showPairing(id) }
         .onChange(of: model.moonlightPin?.id) { _, id in showMoonlightPin(id) }
+        .onChange(of: state.validSlotIds) { _, ids in pruneControllers(ids) }
+        .onChange(of: state.validConnectionIds) { _, ids in pruneConnections(ids) }
     }
 
     private var headerActions: ShellHeader.Actions {
@@ -218,6 +227,9 @@ struct ShellView: View {
     }
 
     private func back() {
+        if case .setup = navigation.state.path.last, model.trySetupStepBack() {
+            return
+        }
         navigation.send(.pop)
     }
 
@@ -250,6 +262,14 @@ struct ShellView: View {
         if hostId != nil {
             navigation.send(.moonlightPinOpened)
         }
+    }
+
+    private func pruneControllers(_ ids: [String]) {
+        navigation.send(.pruneMissingControllers(validSlotIds: Set(ids)))
+    }
+
+    private func pruneConnections(_ ids: [String]) {
+        navigation.send(.pruneMissingConnections(validConnectionIds: Set(ids)))
     }
 }
 

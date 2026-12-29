@@ -2096,37 +2096,43 @@
         }
       }
     },
-    "%lld Mbps fixed target bitrate for this Moonlight host.": {
-      "comment": "Manual bitrate explanation on Moonlight hosts.",
+    "%lld Mbps fixed target bitrate for this Moonlight PC.": {
+      "comment": "Contextual bitrate explanation for manual Moonlight target bitrate.",
       "localizations": {
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fiksna ciljna brzina prijenosa od %lld Mbps za ovaj Moonlight računar."
+            "value": "%lld Mbps fiksna ciljna brzina prijenosa za ovaj Moonlight računar."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Feste Zielbitrate von %lld Mbit/s für diesen Moonlight-Host."
+            "value": "%lld Mbit/s feste Zielbitrate für diesen Moonlight-PC."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Mbps fixed target bitrate for this Moonlight PC."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tasa de bits fija de %lld Mbps para este equipo Moonlight."
+            "value": "Tasa de bits fija objetivo de %lld Mbps para este PC con Moonlight."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Débit cible fixe de %lld Mbit/s pour cet hôte Moonlight."
+            "value": "Débit cible fixe de %lld Mbit/s pour ce PC Moonlight."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taxa de bits fixa de %lld Mbps para este host Moonlight."
+            "value": "Taxa de bits fixa alvo de %lld Mbps para este PC Moonlight."
           }
         }
       }
@@ -3376,6 +3382,47 @@
         }
       }
     },
+    "%lld ms (%lld frames)": {
+      "comment": "CoreAudio hardware IO buffer duration and frame count in the Audio stream popover (D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (%lld okvira)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (%lld Frames)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (%lld frames)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (%lld fotogramas)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (%lld trames)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms (%lld quadros)"
+          }
+        }
+      }
+    },
     "%lld ms (target %lld ms)": {
       "comment": "Audio output buffer depth in milliseconds alongside its target.",
       "localizations": {
@@ -4250,6 +4297,129 @@
         }
       }
     },
+    "10 Mbps: Light 720p at 60 fps or low-bandwidth 1080p at 30 fps.": {
+      "comment": "Bitrate guide 10 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: Light 720p at 60 fps or low-bandwidth 1080p at 30 fps."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: Lagani 720p pri 60 fps ili 1080p pri 30 fps s malom potrošnjom protoka."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbit/s: Leichtes 720p mit 60 fps oder bandbreitensparendes 1080p mit 30 fps."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: 720p ligero a 60 fps o 1080p a 30 fps con bajo ancho de banda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbit/s : 720p léger à 60 ips ou 1080p à 30 ips à faible bande passante."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 Mbps: 720p leve a 60 fps ou 1080p a 30 fps com baixa largura de banda."
+          }
+        }
+      }
+    },
+    "100 Mbps: Fast-motion 4K at 60 to 120 fps HDR10 on Wi-Fi 6E/7 or Ethernet.": {
+      "comment": "Bitrate guide 100 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: Fast-motion 4K at 60 to 120 fps HDR10 on Wi-Fi 6E/7 or Ethernet."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: Brze scene u 4K pri 60 do 120 fps HDR10 preko Wi-Fi 6E/7 ili Etherneta."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbit/s: Schnelle Bewegungen in 4K mit 60 bis 120 fps HDR10 über WLAN 6E/7 oder Ethernet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: 4K con movimiento rápido de 60 a 120 fps HDR10 por Wi-Fi 6E/7 o Ethernet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbit/s : 4K rapide de 60 à 120 ips HDR10 en Wi-Fi 6E/7 ou Ethernet."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 Mbps: 4K de ação rápida de 60 a 120 fps HDR10 em Wi-Fi 6E/7 ou Ethernet."
+          }
+        }
+      }
+    },
+    "150 Mbps: Matches Satellite Auto ceiling. Reference 4K at 120 fps on wired gigabit Ethernet.": {
+      "comment": "Bitrate guide 150 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Matches Satellite Auto ceiling. Reference 4K at 120 fps on wired gigabit Ethernet."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Odgovara gornjoj granici Satellite Automatski režima. Referentni 4K pri 120 fps preko žičnog gigabitnog Etherneta."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbit/s: Entspricht der Auto-Obergrenze von Satellite. Referenz-4K mit 120 fps über Gigabit-Ethernet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Iguala el tope Automático de Satellite. 4K de referencia a 120 fps en Ethernet gigabit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbit/s : Correspond au plafond Auto de Satellite. 4K de référence à 120 ips sur Ethernet gigabit."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150 Mbps: Equivale ao teto Automático do Satellite. 4K de referência a 120 fps em Ethernet gigabit."
+          }
+        }
+      }
+    },
     "192.168.1.20 or den-pc.local": {
       "localizations": {
         "bs": {
@@ -4284,72 +4454,166 @@
         }
       }
     },
-    "20 to 50 Mbps: Busy to strong Wi-Fi cap for 1080p to 1440p.": {
-      "comment": "Bitrate guide tier for 20 to 50 Mbps.",
+    "20 Mbps: Everyday 1080p at 60 fps on crowded 5 GHz Wi-Fi.": {
+      "comment": "Bitrate guide 20 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 Mbps: Everyday 1080p at 60 fps on crowded 5 GHz Wi-Fi."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 do 50 Mbps: Granica za opterećen do jak Wi-Fi kod 1080p do 1440p."
+            "value": "20 Mbps: Svakodnevni 1080p pri 60 fps na opterećenoj 5 GHz Wi-Fi mreži."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 bis 50 Mbit/s: Obergrenze für ausgelastetes bis starkes WLAN bei 1080p bis 1440p."
+            "value": "20 Mbit/s: Alltägliches 1080p mit 60 fps in vollem 5-GHz-WLAN."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 a 50 Mbps: Tope para Wi-Fi saturado a rápido en 1080p a 1440p."
+            "value": "20 Mbps: 1080p diario a 60 fps en Wi-Fi de 5 GHz congestionado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 à 50 Mbit/s : Plafond pour Wi-Fi chargé à rapide en 1080p à 1440p."
+            "value": "20 Mbit/s : 1080p quotidien à 60 ips sur Wi-Fi 5 GHz chargé."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "20 a 50 Mbps: Limite para Wi-Fi ocupado a forte em 1080p a 1440p."
+            "value": "20 Mbps: 1080p diário a 60 fps em Wi-Fi 5 GHz congestionado."
           }
         }
       }
     },
-    "200 to 250 Mbps: Raises the cap above Auto's 150 Mbps ceiling for 4K, HDR, or 4:4:4 over LAN.": {
-      "comment": "Bitrate guide tier for 200 to 250 Mbps.",
+    "200 Mbps: Lifts cap above Auto for 4K high-refresh HDR10 on wired Ethernet.": {
+      "comment": "Bitrate guide 200 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 Mbps: Lifts cap above Auto for 4K high-refresh HDR10 on wired Ethernet."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 do 250 Mbps: Podiže granicu iznad Automatskih 150 Mbps za 4K, HDR ili 4:4:4 preko LAN-a."
+            "value": "200 Mbps: Podiže ograničenje iznad Automatskog za 4K visokog osvježavanja i HDR10 preko žičnog Etherneta."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 bis 250 Mbit/s: Hebt das Limit über 150 Mbit/s der Automatik für 4K, HDR oder 4:4:4 im LAN."
+            "value": "200 Mbit/s: Hebt das Limit über Auto für 4K mit hoher Bildrate und HDR10 über Ethernet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 a 250 Mbps: Eleva el tope sobre los 150 Mbps de Automático para 4K, HDR o 4:4:4 en LAN."
+            "value": "200 Mbps: Eleva el tope sobre Automático para 4K de alta frecuencia y HDR10 por Ethernet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 à 250 Mbit/s : Relève le plafond au-dessus des 150 Mbit/s d'Auto pour 4K, HDR ou 4:4:4 en LAN."
+            "value": "200 Mbit/s : Relève le plafond au-dessus d’Auto pour la 4K haute fréquence HDR10 sur Ethernet."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "200 a 250 Mbps: Eleva o limite acima dos 150 Mbps do Automático para 4K, HDR ou 4:4:4 via LAN."
+            "value": "200 Mbps: Eleva o teto acima do Automático para 4K de alta taxa e HDR10 em Ethernet cabeada."
+          }
+        }
+      }
+    },
+    "250 Mbps: Maximum wired LAN ceiling for 4K or 5K at 120 Hz and 4:4:4 desktop text.": {
+      "comment": "Bitrate guide 250 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Maximum wired LAN ceiling for 4K or 5K at 120 Hz and 4:4:4 desktop text."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Maksimalni limit za žičnu LAN mrežu za 4K ili 5K pri 120 Hz i 4:4:4 tekst na radnoj površini."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbit/s: Maximale LAN-Obergrenze für 4K oder 5K mit 120 Hz und 4:4:4-Desktoptext."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Tope máximo de LAN cableada para 4K o 5K a 120 Hz y texto de escritorio 4:4:4."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbit/s : Plafond LAN filaire maximal pour 4K ou 5K à 120 Hz et texte de bureau 4:4:4."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "250 Mbps: Teto máximo de LAN cabeada para 4K ou 5K a 120 Hz e texto de área de trabalho 4:4:4."
+          }
+        }
+      }
+    },
+    "35 Mbps: Sharp 1080p at 60 to 120 fps or balanced 1440p at 60 fps.": {
+      "comment": "Bitrate guide 35 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: Sharp 1080p at 60 to 120 fps or balanced 1440p at 60 fps."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: Oštar 1080p pri 60 do 120 fps ili uravnotežen 1440p pri 60 fps."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbit/s: Scharfes 1080p mit 60 bis 120 fps oder ausgewogenes 1440p mit 60 fps."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: 1080p nítido de 60 a 120 fps o 1440p equilibrado a 60 fps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbit/s : 1080p net de 60 à 120 ips ou 1440p équilibré à 60 ips."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "35 Mbps: 1080p nítido de 60 a 120 fps ou 1440p equilibrado a 60 fps."
           }
         }
       }
@@ -4424,37 +4688,43 @@
         }
       }
     },
-    "5 to 15 Mbps: Weak Wi-Fi or cellular cap.": {
-      "comment": "Bitrate guide tier for 5 to 15 Mbps.",
+    "5 Mbps: Very tight links or 720p at 30 fps over distant Wi-Fi or mobile hotspots.": {
+      "comment": "Bitrate guide 5 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 Mbps: Very tight links or 720p at 30 fps over distant Wi-Fi or mobile hotspots."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 do 15 Mbps: Granica za slab Wi-Fi ili mobilnu mrežu."
+            "value": "5 Mbps: Vrlo slabe veze ili 720p pri 30 fps preko udaljenog Wi-Fi signala ili mobilne pristupne tačke."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 bis 15 Mbit/s: Obergrenze für schwaches WLAN oder Mobilfunk."
+            "value": "5 Mbit/s: Sehr knappe Verbindungen oder 720p mit 30 fps über schwaches WLAN oder Mobil-Hotspots."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 a 15 Mbps: Tope para Wi-Fi débil o datos móviles."
+            "value": "5 Mbps: Conexiones muy ajustadas o 720p a 30 fps por Wi-Fi lejano o puntos de acceso móviles."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 à 15 Mbit/s : Plafond pour Wi-Fi faible ou réseau mobile."
+            "value": "5 Mbit/s : Liaisons très limitées ou 720p à 30 ips sur Wi-Fi éloigné ou partage de connexion mobile."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "5 a 15 Mbps: Limite para Wi-Fi fraco ou rede móvel."
+            "value": "5 Mbps: Conexões muito limitadas ou 720p a 30 fps em Wi-Fi distante ou roteador móvel."
           }
         }
       }
@@ -4493,37 +4763,43 @@
         }
       }
     },
-    "65 to 150 Mbps: Fast Wi-Fi or Gigabit Ethernet cap for high-refresh 1440p or 4K.": {
-      "comment": "Bitrate guide tier for 65 to 150 Mbps.",
+    "50 Mbps: Crisp 1440p at 120 fps or everyday 4K at 60 fps SDR.": {
+      "comment": "Bitrate guide 50 Mbps tier (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "50 Mbps: Crisp 1440p at 120 fps or everyday 4K at 60 fps SDR."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 do 150 Mbps: Granica za brz Wi-Fi ili Gigabit Ethernet kod 1440p visokog osvježavanja ili 4K."
+            "value": "50 Mbps: Oštar 1440p pri 120 fps ili svakodnevni 4K pri 60 fps SDR."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 bis 150 Mbit/s: Obergrenze für schnelles WLAN oder Gigabit-Ethernet bei 1440p mit hoher Bildrate oder 4K."
+            "value": "50 Mbit/s: Klares 1440p mit 120 fps oder alltägliches 4K mit 60 fps SDR."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 a 150 Mbps: Tope para Wi-Fi rápido o Gigabit Ethernet en 1440p de alta frecuencia o 4K."
+            "value": "50 Mbps: 1440p definido a 120 fps o 4K diario a 60 fps SDR."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 à 150 Mbit/s : Plafond pour Wi-Fi rapide ou Ethernet Gigabit en 1440p haute fréquence ou 4K."
+            "value": "50 Mbit/s : 1440p précis à 120 ips ou 4K quotidien à 60 ips SDR."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "65 a 150 Mbps: Limite para Wi-Fi rápido ou Ethernet Gigabit em 1440p de alta taxa ou 4K."
+            "value": "50 Mbps: 1440p definido a 120 fps ou 4K diário a 60 fps SDR."
           }
         }
       }
@@ -4558,6 +4834,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Surround 7.1"
+          }
+        }
+      }
+    },
+    "80 Mbps: High-detail 4K at 60 fps HDR10 on strong 5 or 6 GHz Wi-Fi.": {
+      "comment": "Bitrate guide 80 Mbps tier (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: High-detail 4K at 60 fps HDR10 on strong 5 or 6 GHz Wi-Fi."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: Detaljan 4K pri 60 fps HDR10 na jakoj 5 ili 6 GHz Wi-Fi mreži."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbit/s: Detailreiches 4K mit 60 fps HDR10 über starkes 5- oder 6-GHz-WLAN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: 4K muy detallado a 60 fps HDR10 en Wi-Fi fuerte de 5 o 6 GHz."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbit/s : 4K très détaillé à 60 ips HDR10 sur Wi-Fi 5 ou 6 GHz puissant."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 Mbps: 4K rico em detalhes a 60 fps HDR10 em Wi-Fi forte de 5 ou 6 GHz."
           }
         }
       }
@@ -4733,6 +5050,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uma pergunta"
+          }
+        }
+      }
+    },
+    "A separate screen isn’t available on this PC right now.": {
+      "comment": "Multi-stream generic fallback when a separate screen is unavailable (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A separate screen isn’t available on this PC right now."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaseban ekran trenutno nije dostupan na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein separater Bildschirm ist auf diesem PC derzeit nicht verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay una pantalla separada disponible en este PC en este momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un écran séparé n’est pas disponible sur ce PC pour le moment."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma tela separada não está disponível neste PC agora."
           }
         }
       }
@@ -6125,6 +6483,47 @@
         }
       }
     },
+    "Another viewer already started a screen on this PC.": {
+      "comment": "Multi-stream conflict: session started by another viewer (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another viewer already started a screen on this PC."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drugi gledalac je već pokrenuo ekran na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderer Zuschauer hat bereits einen Bildschirm auf diesem PC gestartet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro espectador ya inició una pantalla en este PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un autre spectateur a déjà lancé un écran sur ce PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outro espectador já iniciou uma tela neste PC."
+          }
+        }
+      }
+    },
     "Any active stream on %@ will disconnect.": {
       "localizations": {
         "bs": {
@@ -6786,6 +7185,47 @@
         }
       }
     },
+    "Audio Stream": {
+      "comment": "macOS Play menu item opening the Audio stream popover (Title Case, D-61, D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvučni tok"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiostream"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Stream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flujo de audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flux audio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fluxo de áudio"
+          }
+        }
+      }
+    },
     "Audio from the PC plays on the pad’s speaker or headset.": {
       "comment": "Speaker chip tooltip while on.",
       "localizations": {
@@ -6827,7 +7267,7 @@
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio stream"
+            "value": "Zvučni tok"
           }
         },
         "de": {
@@ -7136,37 +7576,43 @@
         }
       }
     },
-    "Auto: Adapts live from 2 to 150 Mbps by mode and network headroom (Moonlight picks a fixed target).": {
-      "comment": "Bitrate guide summary for Auto.",
+    "Auto: Adapts smoothly between 2 and 150 Mbps on Satellite based on display mode and Wi-Fi quality.": {
+      "comment": "Bitrate guide Auto tier part 1 (D-105 / D-110).",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto: Adapts smoothly between 2 and 150 Mbps on Satellite based on display mode and Wi-Fi quality."
+          }
+        },
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatski: Prilagođava se uživo od 2 do 150 Mbps prema režimu i mreži (Moonlight bira fiksni cilj)."
+            "value": "Automatski: Glatko prilagođava između 2 i 150 Mbps na Satelliteu prema režimu ekrana i kvalitetu Wi-Fi mreže."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch: Passt sich live von 2 bis 150 Mbit/s an Modus und Netzwerkreserve an (Moonlight wählt festen Zielwert)."
+            "value": "Auto: Passt sich auf Satellite nahtlos zwischen 2 und 150 Mbit/s an Anzeigemodus und WLAN-Qualität an."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático: Se adapta en vivo de 2 a 150 Mbps según modo y red (Moonlight elige un objetivo fijo)."
+            "value": "Automático: Se adapta entre 2 y 150 Mbps en Satellite según el modo de pantalla y la calidad del Wi-Fi."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto : S'adapte en direct de 2 à 150 Mbit/s selon le mode et la marge réseau (Moonlight choisit une cible fixe)."
+            "value": "Auto : S’adapte entre 2 et 150 Mbit/s sur Satellite selon le mode d’affichage et la qualité du Wi-Fi."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático: Adapta-se ao vivo de 2 a 150 Mbps pelo modo e rede (Moonlight usa alvo fixo)."
+            "value": "Automático: Adapta-se suavemente entre 2 e 150 Mbps no Satellite conforme o modo de tela e a qualidade do Wi-Fi."
           }
         }
       }
@@ -9677,6 +10123,88 @@
         }
       }
     },
+    "Click Open pairing window in Satellite on %@ first, or enter its PIN above.": {
+      "comment": "Path B HTTP 403 pairingWindowClosed guidance naming the PC.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prvo kliknite Otvori prozor za uparivanje u Satelliteu na %@ ili unesite njegov PIN iznad."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicke zuerst in Satellite auf %@ auf Kopplungsfenster öffnen oder gib oben den PIN ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Open pairing window in Satellite on %@ first, or enter its PIN above."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz clic primero en Abrir ventana de emparejamiento en Satellite en %@ o introduce su PIN arriba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cliquez d'abord sur Ouvrir la fenêtre d'association dans Satellite sur %@ ou saisissez son code PIN ci-dessus."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clique primeiro em Abrir janela de pareamento no Satellite em %@ ou digite o PIN acima."
+          }
+        }
+      }
+    },
+    "Click Open pairing window in Satellite on the PC first, or pair with its PIN.": {
+      "comment": "Path B HTTP 403 pairingWindowClosed failure toast.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prvo kliknite Otvori prozor za uparivanje u Satelliteu na računaru ili uparite pomoću njegovog PIN-a."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicke zuerst in Satellite auf dem PC auf Kopplungsfenster öffnen oder kopple mit dem PIN."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Open pairing window in Satellite on the PC first, or pair with its PIN."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz clic primero en Abrir ventana de emparejamiento en Satellite en el PC o empareja con su PIN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cliquez d'abord sur Ouvrir la fenêtre d'association dans Satellite sur le PC ou associez-le avec son code PIN."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clique primeiro em Abrir janela de pareamento no Satellite no PC ou pareie com o PIN."
+          }
+        }
+      }
+    },
     "Click Scan in Connections to retry.": {
       "comment": "Help & FAQ: cant find satellites answer (one sentence of a paragraph).",
       "localizations": {
@@ -10027,6 +10555,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fechar o app em %@"
+          }
+        }
+      }
+    },
+    "Closes %@ for all %lld viewers. Unsaved progress may be lost.": {
+      "comment": "Multi-viewer Close app confirmation message (D-106, ERR-UX-07).",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Closes %@ for %lld viewer. Unsaved progress may be lost."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Closes %@ for all %lld viewers. Unsaved progress may be lost."
+                }
+              }
+            }
+          }
+        },
+        "bs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zatvara %@ za %lld gledaoca. Nesačuvani napredak može biti izgubljen."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zatvara %@ za sva %lld gledaoca. Nesačuvani napredak može biti izgubljen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zatvara %@ za svih %lld gledalaca. Nesačuvani napredak može biti izgubljen."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Schließt %@ für %lld Zuschauer. Nicht gespeicherter Fortschritt kann verloren gehen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Schließt %@ für alle %lld Zuschauer. Nicht gespeicherter Fortschritt kann verloren gehen."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cierra %@ para %lld espectador. El progreso sin guardar puede perderse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cierra %@ para todos los %lld espectadores. El progreso sin guardar puede perderse."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ferme %@ pour %lld spectateur. La progression non enregistrée peut être perdue."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ferme %@ pour les %lld spectateurs. La progression non enregistrée peut être perdue."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Fecha %@ para %lld espectador. O progresso não salvo pode ser perdido."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Fecha %@ para todos os %lld espectadores. O progresso não salvo pode ser perdido."
+                }
+              }
+            }
           }
         }
       }
@@ -12256,6 +12903,47 @@
         }
       }
     },
+    "Couldn’t start a separate screen on %@": {
+      "comment": "Multi-stream 409/503 conflict banner title (MS-MAC-04).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t start a separate screen on %@"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nije moguće pokrenuti zaseban ekran na %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separater Bildschirm konnte auf %@ nicht gestartet werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar una pantalla separada en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de démarrer un écran séparé sur %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível iniciar uma tela separada em %@"
+          }
+        }
+      }
+    },
     "Crash report": {
       "comment": "Settings row title and page title.",
       "localizations": {
@@ -13499,6 +14187,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desconectar"
+          }
+        }
+      }
+    },
+    "Disconnected on %@.": {
+      "comment": "Control-plane notice when an administrator disconnects this Mac on the PC (ERR-WIRE-13).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veza prekinuta na %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ getrennt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected on %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desconectado en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déconnecté sur %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desconectado em %@."
           }
         }
       }
@@ -18551,6 +19280,47 @@
         }
       }
     },
+    "Hardware buffer": {
+      "comment": "Live CoreAudio HAL IO buffer size row label in the Audio stream popover (D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardverski bafer"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardware-Puffer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardware buffer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Búfer de hardware"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tampon matériel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buffer de hardware"
+          }
+        }
+      }
+    },
     "Hardware check": {
       "comment": "Diagnostics: the pad's hardware at attach against its record.",
       "localizations": {
@@ -18687,6 +19457,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajude a dar suporte a este controle"
+          }
+        }
+      }
+    },
+    "Here + PC speakers": {
+      "comment": "Dual audio route option streaming to this Mac and PC speakers simultaneously (D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ovdje + zvučnici računara"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier + PC-Lautsprecher"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here + PC speakers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí + altavoces del PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ici + haut-parleurs du PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aqui + alto-falantes do PC"
           }
         }
       }
@@ -19456,6 +20267,47 @@
         }
       }
     },
+    "Install the virtual display driver in Satellite to open a new screen.": {
+      "comment": "Disabled virtual display reason when driver_not_installed (MS-MAC-03).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalirajte upravljački program za virtuelni ekran u Satelliteu da otvorite novi ekran."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installiere den virtuellen Anzeigetreiber in Satellite, um einen neuen Bildschirm zu öffnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install the virtual display driver in Satellite to open a new screen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instala el controlador de pantalla virtual en Satellite para abrir una nueva pantalla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installez le pilote d'écran virtuel dans Satellite pour ouvrir un nouvel écran."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instale o driver de tela virtual no Satellite para abrir uma nova tela."
+          }
+        }
+      }
+    },
     "Installed": {
       "comment": "Library filter chip showing installed games (D-104).",
       "localizations": {
@@ -20116,6 +20968,88 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entre em %@ com vídeo compartilhado de baixa latência."
+          }
+        }
+      }
+    },
+    "Join live screen": {
+      "comment": "Explicit fallback button on Protocol 8 409/503 conflict banner (MS-MAC-04).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pridruži se aktivnom ekranu"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live-Bildschirm beitreten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join live screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unirse a la pantalla activa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejoindre l'écran en direct"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrar na tela ao vivo"
+          }
+        }
+      }
+    },
+    "Join stream": {
+      "comment": "Canonical Protocol 8 multi-stream action attaching to an active screen (ERR-UX-07).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pridruži se toku"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream beitreten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join stream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unirse a la transmisión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejoindre le flux"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrar na transmissão"
           }
         }
       }
@@ -22455,6 +23389,47 @@
         }
       }
     },
+    "Maximum virtual displays are already in use on this PC.": {
+      "comment": "Disabled virtual display reason when virtual_display_limit_reached.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maksimalan broj virtuelnih ekrana je već u upotrebi na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die maximale Anzahl virtueller Bildschirme ist auf diesem PC bereits in Verwendung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum virtual displays are already in use on this PC."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya está en uso el número máximo de pantallas virtuales en este PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le nombre maximal d'écrans virtuels est déjà utilisé sur ce PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O número máximo de telas virtuais já está em uso neste PC."
+          }
+        }
+      }
+    },
     "Mic": {
       "comment": "Chip label: the controller's microphone switch.",
       "localizations": {
@@ -24370,41 +25345,6 @@
         }
       }
     },
-    "My own virtual screen": {
-      "comment": "Protocol 8 join prompt option creating a dedicated virtual display.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Moj vlastiti virtuelni ekran"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mein eigener virtueller Bildschirm"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mi propia pantalla virtual"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mon propre écran virtuel"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minha própria tela virtual"
-          }
-        }
-      }
-    },
     "Name (A to Z)": {
       "comment": "Library sort option ordering alphabetically by sort title (D-104).",
       "localizations": {
@@ -25726,6 +26666,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nenhum novo PC encontrado"
+          }
+        }
+      }
+    },
+    "No other display is available on this PC right now.": {
+      "comment": "Multi-stream unavailable reason: single display only (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other display is available on this PC right now."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ovom računaru trenutno nije dostupan nijedan drugi ekran."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem PC ist derzeit kein weiterer Bildschirm verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay otra pantalla disponible en este PC en este momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun autre écran n’est disponible sur ce PC pour le moment."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma outra tela está disponível neste PC agora."
           }
         }
       }
@@ -27439,6 +28420,47 @@
         }
       }
     },
+    "On Moonlight hosts, picks a fixed target for the chosen mode.": {
+      "comment": "Bitrate guide Auto tier part 2 (D-105 / D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On Moonlight hosts, picks a fixed target for the chosen mode."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na Moonlight računarima bira fiksnu ciljnu brzinu za odabrani režim."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Moonlight-PCs wird ein festes Ziel für den gewählten Modus gewählt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En PCs Moonlight elige un objetivo fijo para el modo seleccionado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur les PC Moonlight, choisit une cible fixe pour le mode sélectionné."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em PCs Moonlight, escolhe um alvo fixo para o modo selecionado."
+          }
+        }
+      }
+    },
     "On another device": {
       "comment": "Play card and PC detail status when another paired device holds the screen or sound.",
       "localizations": {
@@ -27713,76 +28735,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir Itens de Início"
-          }
-        }
-      }
-    },
-    "Open Pair a device on %@ first, or enter its PIN above.": {
-      "comment": "Pairing card status when Satellite rejects Path B with HTTP 403 pairingWindowClosed.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prvo otvori Upari uređaj na %@ ili unesi njegov PIN iznad."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne zuerst Gerät koppeln auf %@ oder gib die PIN oben ein."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre Vincular un dispositivo en %@ primero o introduce su PIN arriba."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvrez Associer un appareil sur %@ d’abord ou saisissez son code PIN ci-dessus."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abra Parear um dispositivo em %@ primeiro ou digite o PIN dele acima."
-          }
-        }
-      }
-    },
-    "Open Pair a device on the PC first, or pair with its PIN.": {
-      "comment": "Connection failure toast when Path B is refused because the PC pairing window is closed.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prvo otvori Upari uređaj na računaru ili upari pomoću njegovog PIN-a."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne zuerst Gerät koppeln auf dem PC oder kopple mit der PIN."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre Vincular un dispositivo en el PC primero o vincula con su PIN."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvrez Associer un appareil sur le PC d’abord ou associez avec son code PIN."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abra Parear um dispositivo no PC primeiro ou pareie com o PIN dele."
           }
         }
       }
@@ -28238,6 +29190,47 @@
         }
       }
     },
+    "Opens an independent interactive stream on this unused monitor.": {
+      "comment": "Subtitle for starting a separate interactive stream on an unused physical monitor.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otvara nezavisan interaktivni tok na ovom nekorištenom monitoru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet einen unabhängigen interaktiven Stream auf diesem ungenutzten Monitor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens an independent interactive stream on this unused monitor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre una transmisión interactiva independiente en este monitor sin usar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre un flux interactif indépendant sur ce moniteur inutilisé."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre uma transmissão interativa independente neste monitor não utilizado."
+          }
+        }
+      }
+    },
     "Other input devices": {
       "comment": "Diagnostics: the section of game devices GameController does not claim. From Android `diagnostics_ignored_inputs_header`.",
       "localizations": {
@@ -28304,6 +29297,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Buffer de saída"
+          }
+        }
+      }
+    },
+    "Output device": {
+      "comment": "Live macOS default audio output device row label in the Audio stream popover (D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izlazni uređaj"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabegerät"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output device"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivo de salida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Périphérique de sortie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivo de saída"
           }
         }
       }
@@ -28584,6 +29618,47 @@
         }
       }
     },
+    "PC is capturing %@ from its current speakers. Switch to Virtual sound for %@.": {
+      "comment": "OS-neutral captured-channel mismatch banner in the Audio stream popover (ERR-UX-06).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Računar snima %@ sa trenutnih zvučnika. Prebacite na Virtuelni zvuk za %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der PC erfasst %@ von seinen aktuellen Lautsprechern. Wechsle zu Virtueller Ton für %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC is capturing %@ from its current speakers. Switch to Virtual sound for %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El PC está capturando %@ desde sus altavoces actuales. Cambia a Sonido virtual para %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le PC capture %@ depuis ses haut-parleurs actuels. Passez à Son virtuel pour %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O PC está capturando %@ dos alto-falantes atuais. Mude para Som virtual para %@."
+          }
+        }
+      }
+    },
     "PC name": {
       "comment": "A Moonlight host card line key.",
       "localizations": {
@@ -28720,6 +29795,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Captura de som do PC"
+          }
+        }
+      }
+    },
+    "PC speakers only": {
+      "comment": "Audio route option keeping sound on PC speakers only (D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samo zvučnici računara"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur PC-Lautsprecher"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC speakers only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo altavoces del PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haut-parleurs du PC uniquement"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somente alto-falantes do PC"
           }
         }
       }
@@ -31820,40 +32936,6 @@
         }
       }
     },
-    "Quality": {
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kvalitet"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualität"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calidad"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualité"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualidade"
-          }
-        }
-      }
-    },
     "Quick one-time gift or a monthly membership. Great if you don’t have a GitHub account.": {
       "comment": "Support Dish: what Buy Me a Coffee is.",
       "localizations": {
@@ -33536,6 +34618,47 @@
         }
       }
     },
+    "Reset audio to default": {
+      "comment": "Audio stream popover Reset action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset audio to default"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrati zvuk na zadano"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio auf Standard zurücksetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer audio a predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser l’audio par défaut"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir áudio para o padrão"
+          }
+        }
+      }
+    },
     "Reset dead zones for %@": {
       "comment": "Dead zones: the reset's accessibility label; the argument is the pad.",
       "localizations": {
@@ -33706,6 +34829,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restaurar padrões"
+          }
+        }
+      }
+    },
+    "Reset video to default": {
+      "comment": "Video stream popover Reset action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset video to default"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrati video na zadano"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video auf Standard zurücksetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer video a predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser la vidéo par défaut"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir vídeo para o padrão"
           }
         }
       }
@@ -33984,6 +35148,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter"
+          }
+        }
+      }
+    },
+    "Return to stream": {
+      "comment": "Canonical action raising this Mac's already-active Play stream (ERR-UX-07).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrati se na tok"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Stream zurückkehren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to stream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a la transmisión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revenir au flux"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltar à transmissão"
           }
         }
       }
@@ -34967,6 +36172,88 @@
         }
       }
     },
+    "Save audio for this PC": {
+      "comment": "Audio stream popover Save-for-PC action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save audio for this PC"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj zvuk za ovaj računar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio für diesen PC speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar audio para este PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer l’audio pour ce PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar áudio para este PC"
+          }
+        }
+      }
+    },
+    "Save audio for this game": {
+      "comment": "Audio stream popover Save-for-game action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save audio for this game"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj zvuk za ovu igru"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio für dieses Spiel speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar audio para este juego"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer l’audio pour ce jeu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar áudio para este jogo"
+          }
+        }
+      }
+    },
     "Save diagnostics": {
       "comment": "Diagnostics button: saves the diagnostics file where the person picks.",
       "localizations": {
@@ -35068,6 +36355,88 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salvar para este jogo"
+          }
+        }
+      }
+    },
+    "Save video for this PC": {
+      "comment": "Video stream popover Save-for-PC action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save video for this PC"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj video za ovaj računar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video für diesen PC speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar video para este PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer la vidéo pour ce PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar vídeo para este PC"
+          }
+        }
+      }
+    },
+    "Save video for this game": {
+      "comment": "Video stream popover Save-for-game action (D-110).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save video for this game"
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sačuvaj video za ovu igru"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video für dieses Spiel speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar video para este juego"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer la vidéo pour ce jeu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar vídeo para este jogo"
           }
         }
       }
@@ -38416,6 +39785,88 @@
         }
       }
     },
+    "Start new screen": {
+      "comment": "Canonical Protocol 8 multi-stream action creating a separate screen (ERR-UX-07).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokreni novi ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Bildschirm starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start new screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar nueva pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer un nouvel écran"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar nova tela"
+          }
+        }
+      }
+    },
+    "Start on %@": {
+      "comment": "Action opening a separate interactive stream on an unused physical display.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokreni na %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start on %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer sur %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar em %@"
+          }
+        }
+      }
+    },
     "Start over": {
       "comment": "The setup walk: start over.",
       "localizations": {
@@ -39177,6 +40628,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parado"
+          }
+        }
+      }
+    },
+    "Stopped on %@.": {
+      "comment": "Play status line when an administrator stops this Mac's stream from the PC (ERR-WIRE-13).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaustavljeno na %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ gestoppt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped on %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detenido en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêté sur %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parado em %@."
           }
         }
       }
@@ -41999,6 +43491,47 @@
         }
       }
     },
+    "The virtual display driver on this PC needs attention in Satellite.": {
+      "comment": "Multi-stream unavailable reason: virtual display driver unhealthy (ERR-WIRE-06).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The virtual display driver on this PC needs attention in Satellite."
+          }
+        },
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drajver virtuelnog ekrana na ovom računaru zahtijeva pažnju u Satelliteu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der virtuelle Anzeigetreiber auf diesem PC benötigt Aufmerksamkeit in Satellite."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El controlador de pantalla virtual de este PC requiere atención en Satellite."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le pilote d’affichage virtuel de ce PC nécessite une attention dans Satellite."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O driver de tela virtual neste PC precisa de atenção no Satellite."
+          }
+        }
+      }
+    },
     "Theme": {
       "comment": "Settings row title.",
       "localizations": {
@@ -42065,6 +43598,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este Mac"
+          }
+        }
+      }
+    },
+    "This Mac only": {
+      "comment": "Audio route option streaming sound exclusively to this Mac (D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samo ovaj Mac"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur dieser Mac"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo este Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce Mac uniquement"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somente este Mac"
           }
         }
       }
@@ -42169,6 +43743,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este host tem uma identidade nova, então o pareamento antigo não vale mais. Pareie de novo para iniciar uma sessão."
+          }
+        }
+      }
+    },
+    "This PC has reached its concurrent encoder limit.": {
+      "comment": "Disabled virtual display reason when encoder_capacity_exhausted.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ovaj računar je dostigao ograničenje istovremenih kodera."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser PC hat sein Limit gleichzeitiger Encoder erreicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This PC has reached its concurrent encoder limit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este PC alcanzó su límite de codificadores simultáneos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce PC a atteint sa limite d'encodeurs simultanés."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este PC atingiu o limite de codificadores simultâneos."
           }
         }
       }
@@ -44536,6 +46151,47 @@
         }
       }
     },
+    "Update the virtual display driver in Satellite to open a new screen.": {
+      "comment": "Disabled virtual display reason when driver_outdated (MS-MAC-03).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ažurirajte upravljački program za virtuelni ekran u Satelliteu da otvorite novi ekran."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiere den virtuellen Anzeigetreiber in Satellite, um einen neuen Bildschirm zu öffnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update the virtual display driver in Satellite to open a new screen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza el controlador de pantalla virtual en Satellite para abrir una nueva pantalla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettez à jour le pilote d'écran virtuel dans Satellite pour ouvrir un nouvel écran."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualize o driver de tela virtual no Satellite para abrir uma nova tela."
+          }
+        }
+      }
+    },
     "Updated": {
       "comment": "A controller database check: a newer version was installed.",
       "localizations": {
@@ -44850,6 +46506,88 @@
         }
       }
     },
+    "Video Stream": {
+      "comment": "macOS Play menu item opening the Video stream popover (Title Case, D-61, D-110).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video tok"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videostream"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video Stream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flujo de vídeo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flux vidéo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fluxo de vídeo"
+          }
+        }
+      }
+    },
+    "Video stream": {
+      "comment": "Play Command Overlay live video settings button & popover heading (D-110; retires Quality).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video tok"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videostream"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video stream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flujo de vídeo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flux vidéo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fluxo de vídeo"
+          }
+        }
+      }
+    },
     "View and manage live sessions": {
       "comment": "Tooltip for the live StreamingPill in the toolbar.",
       "localizations": {
@@ -45126,6 +46864,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Teclado virtual"
+          }
+        }
+      }
+    },
+    "Virtual screens require a Windows PC running Satellite.": {
+      "comment": "Disabled virtual display reason when windows_only.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelni ekrani zahtijevaju Windows računar sa pokrenutim Satelliteom."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelle Bildschirme erfordern einen Windows-PC mit laufendem Satellite."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual screens require a Windows PC running Satellite."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pantallas virtuales requieren un PC con Windows que ejecute Satellite."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les écrans virtuels nécessitent un PC Windows exécutant Satellite."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telas virtuais exigem um PC Windows executando o Satellite."
           }
         }
       }
@@ -45680,41 +47459,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Percorra entrada, destino e vínculo. Refaça quando quiser."
-          }
-        }
-      }
-    },
-    "Watch or play together": {
-      "comment": "Primary choice in the Protocol 8 multi-stream join prompt.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gledajte ili igrajte zajedno"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zusammen ansehen oder spielen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver o jugar juntos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regarder ou jouer ensemble"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Assistir ou jogar juntos"
           }
         }
       }

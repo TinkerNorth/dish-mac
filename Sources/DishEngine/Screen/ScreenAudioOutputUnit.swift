@@ -3,8 +3,9 @@
 //
 // macOS `kAudioUnitSubType_DefaultOutput` AudioUnit at 48 kHz Float32 PCM
 // (2.0 stereo, 5.1, or 7.1 surround): explicitly configures HAL
-// `kAudioDevicePropertyBufferFrameSize = 240` (5 ms) and pulls directly from
-// POD C `DishAudioRing` with ZERO Swift ARC, ZERO closures, and ZERO
+// `kAudioDevicePropertyBufferFrameSize = 240` (5 ms), saves/restores the
+// original HAL buffer on stop (`APP-EDGE-16`), and pulls directly from POD C
+// `DishAudioRing` with ZERO Swift ARC, ZERO closures, and ZERO
 // `swift_beginAccess` inside the CoreAudio RT callback.
 
 import AudioToolbox
@@ -57,6 +58,9 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
     private let ringRefCon: UnsafeMutableRawPointer?
     private let channels: Int
     private let started = AtomicBool(false)
+    var savedBufferDeviceId = AudioDeviceID(kAudioObjectUnknown)
+    var savedOriginalBufferFrames: UInt32?
+    var appliedBufferFrames: UInt32?
 
     /// Production zero-Swift-exclusivity initializer pulling directly from POD C `ScreenAudioRing`.
     init?(ring: ScreenAudioRing) {
@@ -67,7 +71,6 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
         retainedRing = ring
         ringRefCon = ringPtr
         channels = ring.channels
-        Self.configureLowLatencyHardwareBuffer()
         guard configureStreamFormat(created),
               configureChannelLayout(created),
               installPodRenderCallback(created, refCon: ringPtr) else
@@ -85,7 +88,6 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
         retainedRing = nil
         ringRefCon = nil
         self.channels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
-        Self.configureLowLatencyHardwareBuffer()
         guard configureStreamFormat(created),
               configureChannelLayout(created),
               installClosureRenderCallback(created) else
@@ -102,8 +104,9 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
 
     func start() -> Bool {
         guard !started.getAndSet(true) else { return true }
-        Self.configureLowLatencyHardwareBuffer()
+        captureAndApplyLowLatencyBuffer()
         guard AudioUnitInitialize(unit) == noErr, AudioOutputUnitStart(unit) == noErr else {
+            restoreHardwareBufferIfNeeded()
             started.set(false)
             return false
         }
@@ -114,6 +117,7 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
         guard started.getAndSet(false) else { return }
         AudioOutputUnitStop(unit)
         AudioUnitUninitialize(unit)
+        restoreHardwareBufferIfNeeded()
     }
 
     static func clampedFrameCount(requested: UInt32, dataByteSize: UInt32, channels: Int) -> Int {
@@ -121,98 +125,6 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
         guard bytesPerFrame > 0 else { return 0 }
         let capacityFrames = Int(dataByteSize) / bytesPerFrame
         return min(Int(requested), capacityFrames)
-    }
-
-    /// Probes the default CoreAudio output device's channel count (snapped to 2, 6, or 8)
-    /// so `Auto` audio format negotiates surround when an HDMI / multi-channel DAC is active.
-    package static func probeMaxOutputChannels() -> Int {
-        var deviceId = AudioDeviceID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var defaultAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &defaultAddr, 0, nil, &size, &deviceId) == noErr,
-              deviceId != AudioDeviceID(kAudioObjectUnknown) else
-        {
-            return ScreenMediaConstants.audioChannels
-        }
-        var streamAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyStreamConfiguration,
-            mScope: kAudioObjectPropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var dataSize: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(deviceId, &streamAddr, 0, nil, &dataSize) == noErr,
-              dataSize >= UInt32(MemoryLayout<AudioBufferList>.size) else
-        {
-            return ScreenMediaConstants.audioChannels
-        }
-        let raw = UnsafeMutableRawPointer.allocate(
-            byteCount: Int(dataSize),
-            alignment: MemoryLayout<AudioBufferList>.alignment
-        )
-        defer { raw.deallocate() }
-        guard AudioObjectGetPropertyData(deviceId, &streamAddr, 0, nil, &dataSize, raw) == noErr else {
-            return ScreenMediaConstants.audioChannels
-        }
-        let listPtr = raw.assumingMemoryBound(to: AudioBufferList.self)
-        let buffers = UnsafeMutableAudioBufferListPointer(listPtr)
-        let totalChannels = buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
-        if totalChannels >= 8 {
-            return 8
-        }
-        if totalChannels >= 6 {
-            return 6
-        }
-        return ScreenMediaConstants.audioChannels
-    }
-
-    /// Requests a 5 ms (240 frames @ 48 kHz) HAL IO buffer size on the default
-    /// output device, clamped to the device's advertised safe frame-size range.
-    @discardableResult
-    static func configureLowLatencyHardwareBuffer(targetFrames: UInt32 = targetBufferFrames) -> UInt32? {
-        var deviceId = AudioDeviceID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var addr = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &deviceId) == noErr,
-              deviceId != AudioDeviceID(kAudioObjectUnknown) else
-        {
-            return nil
-        }
-        var range = AudioValueRange(mMinimum: Double(targetFrames), mMaximum: Double(targetFrames))
-        var rangeSize = UInt32(MemoryLayout<AudioValueRange>.size)
-        var rangeAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyBufferFrameSizeRange,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var clamped = targetFrames
-        if AudioObjectGetPropertyData(deviceId, &rangeAddr, 0, nil, &rangeSize, &range) == noErr,
-           range.mMinimum > 0, range.mMaximum >= range.mMinimum
-        {
-            let bounded = min(max(Double(targetFrames), range.mMinimum), range.mMaximum)
-            clamped = UInt32(bounded.rounded())
-        }
-        var bufAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyBufferFrameSize,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectSetPropertyData(
-            deviceId,
-            &bufAddr,
-            0,
-            nil,
-            UInt32(MemoryLayout<UInt32>.size),
-            &clamped
-        )
-        return status == noErr ? clamped : nil
     }
 
     // MARK: - AudioUnit setup

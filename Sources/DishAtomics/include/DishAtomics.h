@@ -196,6 +196,11 @@ void dish_audio_ring_reset_stopped(DishAudioRing *ring);
 /// Enables or disables PI drift resampling (enabled by default).
 void dish_audio_ring_set_resampling_enabled(DishAudioRing *ring, bool enabled);
 
+/// Wait-free local mute toggle: ring keeps advancing and tracking PI drift with
+/// zero underruns while zeroing the CoreAudio output buffer (`APP-EDGE-14`).
+void dish_audio_ring_set_local_muted(DishAudioRing *ring, bool muted);
+bool dish_audio_ring_is_local_muted(const DishAudioRing *ring);
+
 uint32_t dish_audio_ring_channels(const DishAudioRing *ring);
 uint32_t dish_audio_ring_queued_frames(const DishAudioRing *ring);
 int64_t dish_audio_ring_underruns(const DishAudioRing *ring);

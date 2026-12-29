@@ -211,9 +211,10 @@ final class DesktopVirtualMouseDriver: Sendable {
         var combined = GamepadReport.released
         var found = false
         for feed in cfg.feeds {
-            if let report = feed.record.read()?.filtered {
+            guard let report = feed.record.read()?.filtered else { continue }
+            found = true
+            if report != .released {
                 combined = report
-                found = true
                 break
             }
         }

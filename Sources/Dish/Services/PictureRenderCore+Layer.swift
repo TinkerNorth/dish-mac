@@ -27,10 +27,11 @@ extension PictureRenderCore {
     static func makeCursorPipeline(
         device: MTLDevice,
         library: MTLLibrary,
-        pixelFormat: MTLPixelFormat
+        pixelFormat: MTLPixelFormat,
+        fragmentName: String = "cursorFragment"
     ) -> MTLRenderPipelineState? {
         guard let vertexFn = library.makeFunction(name: "cursorVertex"),
-              let fragmentFn = library.makeFunction(name: "cursorFragment") else { return nil }
+              let fragmentFn = library.makeFunction(name: fragmentName) else { return nil }
         let desc = MTLRenderPipelineDescriptor()
         desc.vertexFunction = vertexFn
         desc.fragmentFunction = fragmentFn
@@ -46,6 +47,7 @@ extension PictureRenderCore {
         return try? device.makeRenderPipelineState(descriptor: desc)
     }
 
+    @MainActor
     static func applyLayerConfig(
         config: PictureSurfaceConfig,
         drawableSize: CGSize,
@@ -79,12 +81,12 @@ extension PictureRenderCore {
     }
 
     /// Builds `CAEDRMetadata` from Moonlight/Satellite ST 2086 + CTA-861.3 mastering metadata
-    /// (falling back to 1000-nit HDR10 metadata when the stream omits explicit SEI values).
+    /// with `opticalOutputScale: 10000.0` (PQ normalized full-scale `1.0 == 10,000 nits`, `APP-EDGE-19`).
     static func makeEdrMetadata(from metadata: MoonlightHdrMetadata?) -> CAEDRMetadata {
         guard let meta = metadata,
               meta.maxDisplayLuminance > 0 || meta.maxContentLightLevel > 0 || meta.redX > 0 else
         {
-            return CAEDRMetadata.hdr10(minLuminance: 0.005, maxLuminance: 1000.0, opticalOutputScale: 100.0)
+            return CAEDRMetadata.hdr10(minLuminance: 0.005, maxLuminance: 1000.0, opticalOutputScale: 10000.0)
         }
         var displayBytes = Data(capacity: 24)
         let primaries: [UInt16] = [
@@ -108,9 +110,10 @@ extension PictureRenderCore {
         withUnsafeBytes(of: &maxCll) { contentBytes.append(contentsOf: $0) }
         withUnsafeBytes(of: &maxFall) { contentBytes.append(contentsOf: $0) }
 
-        return CAEDRMetadata.hdr10(displayInfo: displayBytes, contentInfo: contentBytes, opticalOutputScale: 100.0)
+        return CAEDRMetadata.hdr10(displayInfo: displayBytes, contentInfo: contentBytes, opticalOutputScale: 10000.0)
     }
 
+    @MainActor
     static func applySurfaceConfig(
         _ config: PictureSurfaceConfig,
         hdrMetadata: MoonlightHdrMetadata? = nil,

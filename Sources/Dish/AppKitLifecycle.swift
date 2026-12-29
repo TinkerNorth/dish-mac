@@ -23,7 +23,9 @@ func appKitLifecycleSignals(
         didBecomeActive: voidPublisher(application, NSApplication.didBecomeActiveNotification),
         didResignActive: voidPublisher(application, NSApplication.didResignActiveNotification),
         didMiniaturize: miniaturizePublisher(application, hasVisibleMainWindow: hasVisibleMainWindow),
-        didDeminiaturize: deminiaturizePublisher(application)
+        didDeminiaturize: deminiaturizePublisher(application),
+        screensDidSleep: voidPublisher(workspace, NSWorkspace.screensDidSleepNotification),
+        screensDidWake: voidPublisher(workspace, NSWorkspace.screensDidWakeNotification)
     )
 }
 

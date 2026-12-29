@@ -45,11 +45,9 @@ struct PlayCommandOverlayActions {
 struct PlayCommandOverlayView: View {
 
     let state: PlayWindowState
+    let controller: PlayWindowController
     let actions: PlayCommandOverlayActions
     var topSafeInset: CGFloat = 0
-    var toggleVirtualKeyboardTick = 0
-
-    @State var activePopover: PlayOverlayPopoverKind?
 
     var body: some View {
         ZStack {
@@ -69,7 +67,7 @@ struct PlayCommandOverlayView: View {
             .padding(.horizontal, DishSize.playPillTopInset)
             .padding(.bottom, DishSize.playPillTopInset)
         }
-        .onChange(of: activePopover) { previous, next in
+        .onChange(of: controller.activePopover) { previous, next in
             if let previous, previous != next {
                 actions.onPopoverOpenChange(previous, false)
             }
@@ -77,35 +75,25 @@ struct PlayCommandOverlayView: View {
                 actions.onPopoverOpenChange(next, true)
             }
         }
-        .onChange(of: toggleVirtualKeyboardTick) { _, _ in
-            togglePopover(.virtualKeyboard)
-        }
         .onDisappear {
-            if let current = activePopover {
-                activePopover = nil
+            if let current = controller.activePopover {
+                controller.setPopoverOpen(current, open: false)
                 actions.onPopoverOpenChange(current, false)
             }
         }
     }
 
     func popoverBinding(_ kind: PlayOverlayPopoverKind) -> Binding<Bool> {
-        Binding(
-            get: { activePopover == kind },
-            set: { presented in
-                if presented {
-                    activePopover = kind
-                } else if activePopover == kind {
-                    activePopover = nil
-                }
-            }
-        )
+        controller.popoverBinding(for: kind)
     }
 
     func togglePopover(_ kind: PlayOverlayPopoverKind) {
-        if activePopover == kind {
-            activePopover = nil
-        } else {
-            activePopover = kind
+        controller.togglePopover(kind)
+    }
+
+    func closeActivePopover() {
+        if let current = controller.activePopover {
+            controller.setPopoverOpen(current, open: false)
         }
     }
 
@@ -263,7 +251,7 @@ struct PlayCommandOverlayView: View {
             specialKeysButton
             virtualKeyboardButton
             clipboardButton
-            qualityButton
+            videoStreamButton
             if let moveTitle = state.moveScreenTitle {
                 moveScreenButton(moveTitle)
             }

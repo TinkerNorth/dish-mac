@@ -40,10 +40,10 @@ extension AppModel {
             }
             .store(in: &cancellables)
         screen.onOpenPlayWindow = { [weak self] in
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowOpened()
         }
         screen.onClosePlayWindow = { [weak self] in
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowClosed()
         }
         screen.onPlaySessionModeChanged = { [weak self] in
             self?.syncPlayPadChordMode()
@@ -194,12 +194,21 @@ package extension AppModel {
             return
         }
         let hasBoundPad = slots.contains { $0.isConnected && $0.boundConnectionId == connectionId }
-        if let prompt = screen.buildMultiStreamJoinPrompt(
+        if screen.buildMultiStreamJoinPrompt(
             connectionId: connectionId,
             appId: appId,
             hasBoundGamepad: hasBoundPad
-        ) {
-            screen.presentMultiStreamJoinPrompt(prompt)
+        ) != nil {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let prompt = await screen.prepareMultiStreamJoinPrompt(
+                    connectionId: connectionId,
+                    appId: appId,
+                    hasBoundGamepad: hasBoundPad
+                ) {
+                    screen.presentMultiStreamJoinPrompt(prompt)
+                }
+            }
             return
         }
         let currentVideo = screen.snapshots[connectionId]?.state?.video ?? ScreenVideoPlace.none
@@ -287,12 +296,21 @@ package extension AppModel {
         selectedPlayDestinations.removeValue(forKey: connectionId)
         _ = autoBindUnboundControllers(to: connectionId)
         let hasBoundPad = slots.contains { $0.isConnected && $0.boundConnectionId == connectionId }
-        if let prompt = screen.buildMultiStreamJoinPrompt(
+        if screen.buildMultiStreamJoinPrompt(
             connectionId: connectionId,
             appId: nil,
             hasBoundGamepad: hasBoundPad
-        ) {
-            screen.presentMultiStreamJoinPrompt(prompt)
+        ) != nil {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let prompt = await screen.prepareMultiStreamJoinPrompt(
+                    connectionId: connectionId,
+                    appId: nil,
+                    hasBoundGamepad: hasBoundPad
+                ) {
+                    screen.presentMultiStreamJoinPrompt(prompt)
+                }
+            }
             return
         }
         Task { @MainActor [weak self] in
@@ -392,21 +410,13 @@ package extension AppModel {
         screen.cancelPendingTilePress()
     }
 
-    func handlePlayWindowClosed() {
-        screen.handlePlayWindowClosed()
-    }
-
-    func setPlayWindowVisibility(visible: Bool, miniaturized: Bool) {
-        screen.setPlayWindowVisibility(visible: visible, miniaturized: miniaturized)
-    }
-
     func setPlayWindowCallbacks(open: @escaping () -> Void, close: @escaping () -> Void) {
         screen.onOpenPlayWindow = { [weak self] in
             open()
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowOpened()
         }
         screen.onClosePlayWindow = { [weak self] in
-            self?.syncPlayPadChordMode()
+            self?.notePlayWindowClosed()
             close()
         }
     }

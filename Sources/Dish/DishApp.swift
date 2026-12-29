@@ -113,7 +113,11 @@ struct DishApp: App {
         Window(L10n.app.play, id: DishWindow.play) {
             PlayWindowView(
                 controller: playWindow,
-                onOpenAppLibrary: { cid in show(.showPage(.appLibrary(connectionId: cid))) },
+                onOpenAppLibrary: { cid in
+                    openWindow(id: DishWindow.main)
+                    navigation.send(.openAppLibrary(connectionId: cid))
+                    activateDish()
+                },
                 onShowConnectionCheck: { cid in show(.showPage(.pcDetail(connectionId: cid))) }
             )
             .preferredColorScheme(.dark)
@@ -180,6 +184,9 @@ struct DishApp: App {
         model.setRemoteClipboardHandler { _, text in
             PlayClipboardBridge.writeRemoteText(text)
         }
+        playWindow.onInteractionBlockedChanged = { [weak model] blocked in
+            model?.setPlayOverlayInteractionBlocked(blocked)
+        }
         model.setPlayWindowCallbacks(
             open: {
                 openWindow(id: DishWindow.play)
@@ -211,14 +218,22 @@ private extension DishApp {
         swipeBack.install(
             canGoBack: { [weak model, weak navigation] in
                 guard let model, let navigation else { return false }
+                let hasOverlay = (model.openPairing != nil && model.pairingOverlayVisible)
+                    || (model.moonlightPin != nil && model.moonlightPinOverlayVisible)
+                    || model.activeMultiStreamJoinPrompt != nil
                 return canSwipeBack(
                     navigation: navigation.state,
                     customConnectionPresented: model.customConnectionSheet.isPresented,
-                    applyProgress: model.bindingFacts.progress
+                    applyProgress: model.bindingFacts.progress,
+                    hasBlockingOverlay: hasOverlay
                 )
             },
-            onBack: { [weak navigation] in
-                navigation?.send(.pop)
+            onBack: { [weak model, weak navigation] in
+                guard let navigation else { return }
+                if case .setup = navigation.state.path.last, model?.trySetupStepBack() == true {
+                    return
+                }
+                navigation.send(.pop)
             }
         )
     }

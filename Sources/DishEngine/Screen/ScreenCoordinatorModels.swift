@@ -40,6 +40,11 @@ package struct MultiStreamJoinPrompt: Equatable, Sendable {
     package let maxStreams: Int
     package let hasBoundGamepad: Bool
     package let anotherScreenInteractive: Bool
+    package let unusedPhysicalDisplays: [MultiStreamDisplayDto]
+    package let virtualUnavailableReason: String?
+    package let separateScreenReason: String?
+    package let callerRole: MultiStreamCallerRole
+    package let activeViewerCount: Int
 
     package init(
         connectionId: String,
@@ -52,7 +57,12 @@ package struct MultiStreamJoinPrompt: Equatable, Sendable {
         activeStreams: Int,
         maxStreams: Int,
         hasBoundGamepad: Bool,
-        anotherScreenInteractive: Bool
+        anotherScreenInteractive: Bool,
+        unusedPhysicalDisplays: [MultiStreamDisplayDto] = [],
+        virtualUnavailableReason: String? = nil,
+        separateScreenReason: String? = nil,
+        callerRole: MultiStreamCallerRole = .guest,
+        activeViewerCount: Int = 1
     ) {
         self.connectionId = connectionId
         self.pcName = pcName
@@ -65,6 +75,11 @@ package struct MultiStreamJoinPrompt: Equatable, Sendable {
         self.maxStreams = maxStreams
         self.hasBoundGamepad = hasBoundGamepad
         self.anotherScreenInteractive = anotherScreenInteractive
+        self.unusedPhysicalDisplays = unusedPhysicalDisplays
+        self.virtualUnavailableReason = virtualUnavailableReason
+        self.separateScreenReason = separateScreenReason
+        self.callerRole = callerRole
+        self.activeViewerCount = max(1, activeViewerCount)
     }
 }
 
@@ -173,6 +188,10 @@ package struct PlayWindowFacts: Equatable, Sendable {
     package var roster: [MultiStreamRosterEntryDto]
     package var panicMuteActive: Bool
     package var multiStreamInfoBanner: String?
+    package var callerRole: MultiStreamCallerRole
+    package var activeViewerCount: Int
+    package var isMultiStreamEnabled: Bool
+    package var multiStreamConflict: MultiStreamConflictNotice?
 
     package init(
         isOpen: Bool = false,
@@ -214,7 +233,11 @@ package struct PlayWindowFacts: Equatable, Sendable {
         streams: [MultiStreamEntryDto] = [],
         roster: [MultiStreamRosterEntryDto] = [],
         panicMuteActive: Bool = false,
-        multiStreamInfoBanner: String? = nil
+        multiStreamInfoBanner: String? = nil,
+        callerRole: MultiStreamCallerRole = .guest,
+        activeViewerCount: Int = 1,
+        isMultiStreamEnabled: Bool = false,
+        multiStreamConflict: MultiStreamConflictNotice? = nil
     ) {
         self.isOpen = isOpen
         self.connectionId = connectionId
@@ -256,6 +279,10 @@ package struct PlayWindowFacts: Equatable, Sendable {
         self.roster = roster
         self.panicMuteActive = panicMuteActive
         self.multiStreamInfoBanner = multiStreamInfoBanner
+        self.callerRole = callerRole
+        self.activeViewerCount = max(1, activeViewerCount)
+        self.isMultiStreamEnabled = isMultiStreamEnabled
+        self.multiStreamConflict = multiStreamConflict
     }
 }
 

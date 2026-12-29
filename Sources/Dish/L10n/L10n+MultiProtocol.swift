@@ -175,7 +175,7 @@ extension L10n {
     }
 
     var quickSettings: String {
-        catalog.text("Quality")
+        videoStreamAction
     }
 
     var streamQualitySection: String {

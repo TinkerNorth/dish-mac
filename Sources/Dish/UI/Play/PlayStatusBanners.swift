@@ -29,7 +29,7 @@ struct PlayStatusBannerView: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
                         .dishFont(.caption)
-                        .foregroundColor(DishTheme.muted)
+                        .foregroundColor(DishTheme.playPillMuted)
                         .padding(DishSpace.s1)
                 }
                 .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.controlRadius))
@@ -41,11 +41,11 @@ struct PlayStatusBannerView: View {
         .frame(height: DishSize.playPillHeight)
         .background(
             RoundedRectangle(cornerRadius: DishSize.playPillRadius, style: .continuous)
-                .fill(DishTheme.surfaceFloating)
+                .fill(DishTheme.playPillSurface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: DishSize.playPillRadius, style: .continuous)
-                .strokeBorder(DishTheme.outlineStrong, lineWidth: DishSize.hairline)
+                .strokeBorder(DishTheme.playPillBorder, lineWidth: DishSize.hairline)
         )
         .shadow(
             color: DishShadow.floating.color,
@@ -147,17 +147,17 @@ struct PlayModeToastView: View {
                 .foregroundColor(DishTheme.primary)
             Text(label)
                 .dishFont(.detail)
-                .foregroundColor(DishTheme.onSurface)
+                .foregroundColor(DishTheme.playPillText)
         }
         .padding(.horizontal, DishSpace.s5)
         .frame(height: DishSize.playPillHeight)
         .background(
             RoundedRectangle(cornerRadius: DishSize.playPillRadius, style: .continuous)
-                .fill(DishTheme.surfaceFloating)
+                .fill(DishTheme.playPillSurface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: DishSize.playPillRadius, style: .continuous)
-                .strokeBorder(DishTheme.outlineStrong, lineWidth: DishSize.hairline)
+                .strokeBorder(DishTheme.playPillBorder, lineWidth: DishSize.hairline)
         )
         .shadow(
             color: DishShadow.floating.color,
@@ -166,5 +166,61 @@ struct PlayModeToastView: View {
             y: DishShadow.floating.y
         )
         .allowsHitTesting(false)
+    }
+}
+
+/// Explicit Protocol 8 multi-stream 409/503 conflict banner (`MS-MAC-04`: never silent auto-attach).
+struct PlayConflictBannerView: View {
+
+    let banner: PlayConflictBannerVisual
+    let onJoinLive: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: DishSpace.s3) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .dishFont(.caption)
+                .foregroundColor(DishTheme.warning)
+            VStack(alignment: .leading, spacing: DishSpace.s1) {
+                Text(banner.title)
+                    .dishFont(.detail)
+                    .foregroundColor(DishTheme.onSurface)
+                Text(banner.message)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+            }
+            if let joinTitle = banner.joinLiveTitle {
+                Button(joinTitle, action: onJoinLive)
+                    .buttonStyle(.borderedProminent)
+                    .tint(DishTheme.primary)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                    .controlSize(.small)
+            }
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+                    .padding(DishSpace.s1)
+            }
+            .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.controlRadius))
+            .help(banner.dismissHelp)
+            .accessibilityLabel(banner.dismissHelp)
+        }
+        .padding(.horizontal, DishSpace.s5)
+        .padding(.vertical, DishSpace.s2)
+        .background(
+            RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
+                .fill(DishTheme.surfaceFloating)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DishSize.tileRadius, style: .continuous)
+                .strokeBorder(DishTheme.warning, lineWidth: DishSize.hairline)
+        )
+        .shadow(
+            color: DishShadow.floating.color,
+            radius: DishShadow.floating.radius,
+            x: DishShadow.floating.x,
+            y: DishShadow.floating.y
+        )
     }
 }

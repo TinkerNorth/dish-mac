@@ -159,6 +159,19 @@ final class GamepadInputProcessorTests: XCTestCase {
         XCTAssertFalse(recorder.reports.contains { $0.report.buttons == 7 }, "a removed pad's feed routes nowhere")
     }
 
+    func testRemoveFlushesReleasedWhenPadDisconnectedWithHeldInput() {
+        let proc = GamepadInputProcessor()
+        let recorder = InputRecorder()
+        proc.route(recorder.route)
+        proc.publish(deviceId: "a", state: .init(buttons: 1, lt: 0, rt: 0, lx: 12000, ly: 0, rx: 0, ry: 0))
+        let countBeforeRemove = recorder.reports.count
+
+        proc.remove(deviceId: "a")
+        let flushed = recorder.reports.dropFirst(countBeforeRemove)
+        XCTAssertEqual(flushed.map(\.id), ["a"])
+        XCTAssertEqual(flushed.map(\.report), [.released])
+    }
+
     // MARK: - Per-device deadzones
 
     func testApplyDeadzonesZerosSticksBelowThreshold() {

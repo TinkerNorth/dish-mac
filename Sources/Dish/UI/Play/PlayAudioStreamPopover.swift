@@ -29,24 +29,32 @@ struct PlayAudioStreamPopover: View {
     private let words = L10n.app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DishSpace.s4) {
-            Text(visual.title)
-                .dishFont(.heading)
-                .foregroundColor(DishTheme.onSurface)
-            liveStateCard
-            if !visual.isMoonlight {
-                routeControl
-            }
-            localMuteControl
-            if !visual.isMoonlight {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DishSpace.s4) {
+                Text(visual.title)
+                    .dishFont(.heading)
+                    .foregroundColor(DishTheme.onSurface)
+                liveStateCard
+                if let mismatch = visual.capturedMismatchBanner {
+                    Text(mismatch)
+                        .dishFont(.caption)
+                        .foregroundColor(DishTheme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !visual.isMoonlight {
+                    routeControl
+                }
+                localMuteControl
                 formatControl
-                captureControl
+                if !visual.isMoonlight {
+                    captureControl
+                }
                 Divider().background(DishTheme.outline)
                 scopeFooter
             }
+            .padding(DishSpace.s5)
         }
-        .padding(DishSpace.s5)
-        .frame(minWidth: DishSize.overlayWidth)
+        .frame(minWidth: DishSize.overlayWidth, maxHeight: DishSize.sheetMaxWidth)
     }
 
     private var liveStateCard: some View {

@@ -24,6 +24,8 @@ package enum ConnectionFailure: Equatable {
     case pairingWindowClosed
     /// Pairing was rate-limited or burned by the satellite (HTTP 429).
     case pairingRateLimited(retryAfterSec: Int)
+    /// The satellite operator disconnected this client (`CLOSE_REASON_KICKED`).
+    case kickedByHost(pcName: String)
     /// The satellite no longer recognizes this device (terminal 401, or a
     /// close-notify with the `unpaired` reason). A fresh pairing is needed.
     case repairNeeded

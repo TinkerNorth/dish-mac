@@ -103,6 +103,8 @@ struct ShellState: Equatable {
     let pairingOverlay: ShellPairingOverlayState?
     let moonlightPinOverlay: ShellMoonlightPinOverlayState?
     let multiStreamJoinPrompt: MultiStreamJoinPrompt?
+    let validSlotIds: [String]
+    let validConnectionIds: [String]
 }
 
 /// What the shell reads beyond the navigation state (narrow slice — V14).
@@ -166,7 +168,9 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
         customConnection: inputs.customConnection,
         pairingOverlay: shellPairingOverlay(inSetup: inSetup, inputs: inputs, words: words),
         moonlightPinOverlay: shellMoonlightPinOverlay(inSetup: inSetup, inputs: inputs, words: words),
-        multiStreamJoinPrompt: inputs.multiStreamJoinPrompt
+        multiStreamJoinPrompt: inputs.multiStreamJoinPrompt,
+        validSlotIds: inputs.slots.map(\.id),
+        validConnectionIds: inputs.connections.map(\.id)
     )
 }
 

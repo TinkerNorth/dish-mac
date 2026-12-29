@@ -283,43 +283,56 @@ extension ScreenVideoStreamSpec: Decodable {
 public struct ScreenAudioStreamSpec: Decodable, Equatable, Hashable, Sendable {
     public var codec: String
     public var channels: Int
+    public var capturedChannels: Int?
     public var channelLayout: String?
     public var sampleRate: Int
     public var frameUs: Int
     public var bitrateKbps: Int?
     public var soundStrategy: ScreenSoundStrategy?
+    public var recovering: Bool
+    public var soundStrategyLocked: Bool
 
     public init(
         codec: String = "opus",
         channels: Int = ScreenMediaConstants.audioChannels,
+        capturedChannels: Int? = nil,
         channelLayout: String? = nil,
         sampleRate: Int = ScreenMediaConstants.audioSampleRate,
         frameUs: Int = ScreenMediaConstants.audioFrameUs,
         bitrateKbps: Int? = nil,
-        soundStrategy: ScreenSoundStrategy? = nil
+        soundStrategy: ScreenSoundStrategy? = nil,
+        recovering: Bool = false,
+        soundStrategyLocked: Bool = false
     ) {
         self.codec = codec
         self.channels = channels
+        self.capturedChannels = capturedChannels
         self.channelLayout = channelLayout
         self.sampleRate = sampleRate
         self.frameUs = frameUs
         self.bitrateKbps = bitrateKbps
         self.soundStrategy = soundStrategy
+        self.recovering = recovering
+        self.soundStrategyLocked = soundStrategyLocked
     }
 
     private enum CodingKeys: String, CodingKey {
-        case codec, channels, channelLayout, sampleRate, frameUs, bitrateKbps, soundStrategy
+        case codec, channels, capturedChannels, channelLayout, sampleRate, frameUs, bitrateKbps, soundStrategy
+        case recovering, soundStrategyLocked
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         codec = try container.decodeIfPresent(String.self, forKey: .codec) ?? "opus"
         channels = try container.decodeIfPresent(Int.self, forKey: .channels) ?? ScreenMediaConstants.audioChannels
+        capturedChannels = try container.decodeIfPresent(Int.self, forKey: .capturedChannels)
         channelLayout = try container.decodeIfPresent(String.self, forKey: .channelLayout)
         sampleRate = try container.decodeIfPresent(Int.self, forKey: .sampleRate) ?? ScreenMediaConstants.audioSampleRate
         frameUs = try container.decodeIfPresent(Int.self, forKey: .frameUs) ?? ScreenMediaConstants.audioFrameUs
         bitrateKbps = try container.decodeIfPresent(Int.self, forKey: .bitrateKbps)
         soundStrategy = try container.decodeIfPresent(ScreenSoundStrategy.self, forKey: .soundStrategy)
+        recovering = try container.decodeIfPresent(Bool.self, forKey: .recovering) ?? false
+        soundStrategyLocked = try container.decodeIfPresent(Bool.self, forKey: .soundStrategyLocked) ?? false
     }
 }
 

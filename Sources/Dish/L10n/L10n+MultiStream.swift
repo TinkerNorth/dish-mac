@@ -17,8 +17,72 @@ extension L10n {
         catalog.format("%lld of %lld streams active on this PC.", active, max)
     }
 
+    var multiStreamJoinStream: String {
+        catalog.text("Join stream")
+    }
+
+    var multiStreamStartNewScreen: String {
+        catalog.text("Start new screen")
+    }
+
+    var multiStreamReturnToStream: String {
+        catalog.text("Return to stream")
+    }
+
+    var multiStreamJoinLiveScreen: String {
+        catalog.text("Join live screen")
+    }
+
+    func multiStreamStartOnDisplay(_ displayName: String) -> String {
+        catalog.format("Start on %@", displayName)
+    }
+
+    var multiStreamStartOnDisplayDetail: String {
+        catalog.text("Opens an independent interactive stream on this unused monitor.")
+    }
+
+    var multiStreamDriverNotInstalled: String {
+        catalog.text("Install the virtual display driver in Satellite to open a new screen.")
+    }
+
+    var multiStreamDriverOutdated: String {
+        catalog.text("Update the virtual display driver in Satellite to open a new screen.")
+    }
+
+    var multiStreamDriverUnhealthy: String {
+        catalog.text("The virtual display driver on this PC needs attention in Satellite.")
+    }
+
+    var multiStreamVirtualLimitReached: String {
+        catalog.text("Maximum virtual displays are already in use on this PC.")
+    }
+
+    var multiStreamEncoderCapacityExhausted: String {
+        catalog.text("This PC has reached its concurrent encoder limit.")
+    }
+
+    var multiStreamWindowsOnlyVirtual: String {
+        catalog.text("Virtual screens require a Windows PC running Satellite.")
+    }
+
+    var multiStreamSingleDisplayOnly: String {
+        catalog.text("No other display is available on this PC right now.")
+    }
+
+    var multiStreamSessionStartedByOther: String {
+        catalog.text("Another viewer already started a screen on this PC.")
+    }
+
+    var multiStreamSeparateScreenUnavailable: String {
+        catalog.text("A separate screen isn’t available on this PC right now.")
+    }
+
+    func multiStreamConflictTitle(_ pcName: String) -> String {
+        catalog.format("Couldn’t start a separate screen on %@", pcName)
+    }
+
     var multiStreamWatchTogether: String {
-        catalog.text("Watch or play together")
+        multiStreamJoinStream
     }
 
     func multiStreamWatchTogetherDetail(_ displayName: String) -> String {
@@ -30,7 +94,7 @@ extension L10n {
     }
 
     var multiStreamOwnVirtualScreen: String {
-        catalog.text("My own virtual screen")
+        multiStreamStartNewScreen
     }
 
     var multiStreamOwnVirtualScreenDetail: String {

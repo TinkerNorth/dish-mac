@@ -98,12 +98,25 @@ final class ProfileLayoutTests: XCTestCase {
     }
 
     func testAPadThatSteersWithNothingOrPressesNothingIsNotAdopted() {
-        let steersAndPresses = resolveProfile(.of(.generic), elements: [["Direction Pad"], ["Button A"]])
-        XCTAssertTrue(steersAndPresses.isAdoptable)
-        let pressesOnly = resolveProfile(.of(.generic), elements: [["Button A"]])
+        // Retro shoulderless pad (D-pad + 4 buttons) passes adoptability (ERR-WIRE-14).
+        let retroPad = resolveProfile(
+            .of(.generic),
+            elements: [["Direction Pad"], ["Button A"], ["Button B"], ["Button Menu"], ["Button Options"]]
+        )
+        XCTAssertTrue(retroPad.isAdoptable)
+        // Dual-stick pad passes adoptability even with fewer face buttons.
+        let dualStick = resolveProfile(.of(.generic), elements: [["Left Thumbstick"], ["Right Thumbstick"]])
+        XCTAssertTrue(dualStick.isAdoptable)
+        // 1-button D-pad remote (Siri Remote / keyboard) is rejected (LH-XPLAT-13).
+        let oneButtonRemote = resolveProfile(.of(.generic), elements: [["Direction Pad"], ["Button A"]])
+        XCTAssertFalse(oneButtonRemote.isAdoptable)
+        let pressesOnly = resolveProfile(.of(.generic), elements: [["Button A"], ["Button B"], ["Button X"], ["Button Y"]])
         XCTAssertFalse(pressesOnly.isAdoptable)
         let steersOnly = resolveProfile(.of(.generic), elements: [["Left Thumbstick"]])
         XCTAssertFalse(steersOnly.isAdoptable)
+        XCTAssertTrue(isSystemRemoteProductCategory("Siri Remote"))
+        XCTAssertTrue(isSystemRemoteProductCategory("Apple TV Remote"))
+        XCTAssertFalse(isSystemRemoteProductCategory("DualSense Wireless Controller"))
     }
 
     // MARK: - The C buttons and the right stick

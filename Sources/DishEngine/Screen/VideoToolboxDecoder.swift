@@ -17,6 +17,7 @@ struct VideoMetaSlot {
     var generation: Int64 = 0
     var frameNumber: UInt32 = 0
     var completeAtUs: UInt64 = 0
+    var frameIntervalUs: UInt64 = 16667
     var submittedAtUs: UInt64 = 0
     var sendTimeUs: UInt32 = 0
     var captureAgeUs: UInt32 = 0
@@ -161,7 +162,7 @@ let dishVtStaticOutputCallback: VTDecompressionOutputCallback = { refCon, source
 /// directly to `ScreenFrameMailbox` via a zero-alloc static C VT callback.
 final class VideoToolboxDecoder: @unchecked Sendable {
 
-    private static let submissionRingCapacity = 64
+    static let submissionRingCapacity = 16
     private static let submissionRingMask = submissionRingCapacity - 1
 
     let codec: ScreenVideoCodec
@@ -257,6 +258,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         frameNumber: UInt32,
         buffer: UnsafeRawBufferPointer,
         completeAtUs: UInt64,
+        frameIntervalUs: UInt64 = 16667,
         sendTimeUs: UInt32 = 0,
         captureAgeUs: UInt32 = 0,
         isHdr10: Bool = false,
@@ -280,6 +282,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
                 generation: generation,
                 frameNumber: frameNumber,
                 completeAtUs: completeAtUs,
+                frameIntervalUs: frameIntervalUs,
                 submittedAtUs: MediaUdpSocket.monotonicNowUs(),
                 sendTimeUs: sendTimeUs,
                 captureAgeUs: captureAgeUs,
@@ -296,6 +299,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         frameNumber: UInt32,
         data: Data,
         completeAtUs: UInt64,
+        frameIntervalUs: UInt64 = 16667,
         sendTimeUs: UInt32 = 0,
         captureAgeUs: UInt32 = 0,
         isHdr10: Bool = false,
@@ -306,6 +310,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
                 frameNumber: frameNumber,
                 buffer: raw,
                 completeAtUs: completeAtUs,
+                frameIntervalUs: frameIntervalUs,
                 sendTimeUs: sendTimeUs,
                 captureAgeUs: captureAgeUs,
                 isHdr10: isHdr10,
@@ -319,6 +324,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
         frameNumber: UInt32,
         bytes: [UInt8],
         completeAtUs: UInt64,
+        frameIntervalUs: UInt64 = 16667,
         sendTimeUs: UInt32 = 0,
         captureAgeUs: UInt32 = 0,
         isHdr10: Bool = false,
@@ -329,6 +335,7 @@ final class VideoToolboxDecoder: @unchecked Sendable {
                 frameNumber: frameNumber,
                 buffer: raw,
                 completeAtUs: completeAtUs,
+                frameIntervalUs: frameIntervalUs,
                 sendTimeUs: sendTimeUs,
                 captureAgeUs: captureAgeUs,
                 isHdr10: isHdr10,

@@ -28,21 +28,12 @@ final class ScreenOpusMultistreamBank {
     private var streamPcmScratch: [Float]
 
     init?(channels: Int) {
-        let layout: [(Int, Int, Int)]
-        switch channels {
-        case 6:
-            // RFC 7845 5.1 (4 streams, 2 coupled, map [0,4,1,2,3,5]) -> MPEG_5_1_A [FL, FR, FC, LFE, RL, RR]
-            layout = [(2, 0, 1), (2, 4, 5), (1, 2, -1), (1, 3, -1)]
-        case 8:
-            // RFC 7845 7.1 (5 streams, 3 coupled, map [0,6,1,2,3,4,5,7]) -> MPEG_7_1_C [FL, FR, FC, LFE, RL, RR, SL, SR]
-            layout = [(2, 0, 1), (2, 6, 7), (2, 4, 5), (1, 2, -1), (1, 3, -1)]
-        default:
-            return nil
-        }
+        let scatter = AudioChannelLayoutMath.opusMultistreamScatterMap(channels: channels)
+        guard !scatter.isEmpty else { return nil }
         var built: [ElementaryStream] = []
-        built.reserveCapacity(layout.count)
-        for (chCount, dst0, dst1) in layout {
-            guard let conv = ScreenOpusDecoder.makeAudioConverter(channels: chCount) else {
+        built.reserveCapacity(scatter.count)
+        for entry in scatter {
+            guard let conv = ScreenOpusDecoder.makeAudioConverter(channels: entry.streamChannels) else {
                 for existing in built {
                     AudioConverterDispose(existing.converter)
                 }
@@ -51,9 +42,9 @@ final class ScreenOpusMultistreamBank {
             built.append(ElementaryStream(
                 converter: conv,
                 inputState: ScreenOpusInputState(),
-                streamChannels: chCount,
-                coreAudioDest0: dst0,
-                coreAudioDest1: dst1
+                streamChannels: entry.streamChannels,
+                coreAudioDest0: entry.leftOutputIndex,
+                coreAudioDest1: entry.rightOutputIndex
             ))
         }
         outputChannels = channels

@@ -296,7 +296,7 @@ extension L10n {
     }
 
     func pairingWindowClosed(_ name: String) -> String {
-        catalog.format("Open Pair a device on %@ first, or enter its PIN above.", name)
+        catalog.format("Click Open pairing window in Satellite on %@ first, or enter its PIN above.", name)
     }
 
     func pairingRateLimitedWait(_ name: String, _ seconds: Int) -> String {

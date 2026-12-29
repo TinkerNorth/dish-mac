@@ -130,6 +130,7 @@ package final class ScreenFrameMailbox: Sendable {
     private let displayEdrFlag = AtomicBool(false)
     private let redrawRequestedFlag = AtomicBool(true)
     private let remoteCursorVisibleFlag = AtomicBool(false)
+    private let renderPausedFlag = AtomicBool(false)
 
     package init() {
         let totalWords = Self.hdrSlotCount * Self.hdrWordsPerSlot
@@ -225,6 +226,19 @@ package final class ScreenFrameMailbox: Sendable {
         get { displayEdrFlag.get() }
         set {
             displayEdrFlag.set(newValue)
+            markNeedsRedraw()
+        }
+    }
+
+    /// Lock-free occlusion / display-sleep pause flag for `ScreenRenderThread` (`APP-EDGE-26`, `APP-EDGE-28`).
+    package var isRenderPaused: Bool {
+        renderPausedFlag.get()
+    }
+
+    /// Pauses or resumes Metal presentation on `ScreenRenderThread` without tearing down the stream.
+    package func setRenderPaused(_ paused: Bool) {
+        let wasPaused = renderPausedFlag.getAndSet(paused)
+        if wasPaused, !paused {
             markNeedsRedraw()
         }
     }

@@ -13,11 +13,11 @@ final class CloseNotifyTests: XCTestCase {
     func testCloseReasonMapsToTheRightTeardownAction() {
         // unpaired: trust revoked — drop the key and stop retrying.
         XCTAssertEqual(closeActionForReason(.unpaired), .dropKeyAndStale)
-        // replaced: a newer PUT owns the session — stay down.
+        // replaced / kicked: host-directed stop — stay down until user reconnects (ERR-WIRE-13).
         XCTAssertEqual(closeActionForReason(.replaced), .stayDown)
-        // shutdown / kicked: transient — reconnect on the backoff curve.
+        XCTAssertEqual(closeActionForReason(.kicked), .stayDown)
+        // shutdown: transient — reconnect on the backoff curve.
         XCTAssertEqual(closeActionForReason(.shutdown), .backoffRetry)
-        XCTAssertEqual(closeActionForReason(.kicked), .backoffRetry)
     }
 
     func testAnUnknownFutureReasonByteDegradesToATransientRetry() {
@@ -26,7 +26,7 @@ final class CloseNotifyTests: XCTestCase {
 
     func testRawReasonBytesRouteThroughTheSameLadder() {
         XCTAssertEqual(closeAction(forReasonByte: 0), .backoffRetry)
-        XCTAssertEqual(closeAction(forReasonByte: 1), .backoffRetry)
+        XCTAssertEqual(closeAction(forReasonByte: 1), .stayDown)
         XCTAssertEqual(closeAction(forReasonByte: 2), .stayDown)
         XCTAssertEqual(closeAction(forReasonByte: 3), .dropKeyAndStale)
     }

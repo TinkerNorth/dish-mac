@@ -69,7 +69,9 @@ final class NavigationMachineTests: XCTestCase {
 
     func testTheMenuBarShowsADestinationAndBringsTheWindowForward() {
         let next = step(pushed, .external(.showDestination(.home)))
-        XCTAssertEqual(next.state, NavigationState())
+        XCTAssertEqual(next.state.destination, .home)
+        XCTAssertEqual(next.state.path, [])
+        XCTAssertEqual(next.state.paths[.settings], pushed.path, "NAV-MAC-3 preserves other tab stacks")
         XCTAssertEqual(next.effects, [.activateWindow])
     }
 
@@ -357,5 +359,53 @@ final class D88NavigationRebindTests: XCTestCase {
                 .editBinding(slotId: "hid:054c:0ce6", preselectedConnectionId: "mid:den")
             ]
         )
+    }
+
+    func testPerDestinationPathsPreservedAcrossSidebarSwitchesAndPrunedOnRemoval() {
+        var nav = NavigationState(destination: .connections, path: [.pcDetail(connectionId: "mid:den")])
+        nav = reduceNavigation(nav, .select(.controllers)).state
+        XCTAssertEqual(nav.destination, .controllers)
+        XCTAssertEqual(nav.path, [])
+        nav = reduceNavigation(nav, .push(.controller(slotId: "pad-1"))).state
+        nav = reduceNavigation(nav, .select(.connections)).state
+        XCTAssertEqual(nav.path, [.pcDetail(connectionId: "mid:den")], "NAV-MAC-3 restores Connections stack")
+
+        nav = reduceNavigation(nav, .pruneMissingConnections(validConnectionIds: [])).state
+        XCTAssertEqual(nav.path, [], "NAV-MAC-5 prunes forgotten PC detail pages")
+        nav = reduceNavigation(nav, .select(.controllers)).state
+        nav = reduceNavigation(nav, .pruneMissingControllers(validSlotIds: [])).state
+        XCTAssertEqual(nav.path, [], "NAV-MAC-5 prunes removed controller pages")
+    }
+
+    func testDirtySlotGuardSurvivesPushToControllerDeduplicatesPingPongAndRestoresOnPop() {
+        var nav = NavigationState(destination: .home, path: [.editBinding(slotId: "pad-1")])
+        nav = reduceNavigation(nav, .guardLeave(true)).state
+        nav = reduceNavigation(nav, .push(.controller(slotId: "pad-1"))).state
+        XCTAssertEqual(nav.path, [.editBinding(slotId: "pad-1"), .controller(slotId: "pad-1")])
+        XCTAssertEqual(nav.dirtySlotId, "pad-1", "NAV-MAC-4 retains dirty slot across controller detour")
+
+        // Ping-pong push back to editBinding pops back to existing page instead of stacking infinitely.
+        nav = reduceNavigation(nav, .push(.editBinding(slotId: "pad-1"))).state
+        XCTAssertEqual(nav.path, [.editBinding(slotId: "pad-1")])
+        XCTAssertTrue(nav.leaveGuarded, "NAV-MAC-4 restores leave guard when returning to dirty editBinding")
+    }
+
+    func testSetupReturnsToCallerAndOpenAppLibraryBuildsSyntheticPcDetailParent() {
+        let onSettings = NavigationState(destination: .settings)
+        let setup = reduceNavigation(onSettings, .openSetup(seedSlotId: nil)).state
+        XCTAssertEqual(setup.destination, .home)
+        XCTAssertEqual(setup.setupReturnDestination, .settings)
+        let exited = reduceNavigation(setup, .setupEnded(.exited)).state
+        XCTAssertEqual(exited.destination, .settings, "NAV-MAC-6 returns Exit to caller destination")
+
+        let lib = reduceNavigation(NavigationState(destination: .home), .openAppLibrary(connectionId: "mid:den")).state
+        XCTAssertEqual(lib.destination, .connections)
+        XCTAssertEqual(
+            lib.path,
+            [.pcDetail(connectionId: "mid:den", scrollToScreen: false), .appLibrary(connectionId: "mid:den")],
+            "NAV-MAC-10 inserts synthetic pcDetail parent for App Library"
+        )
+        let popped = reduceNavigation(lib, .popToDepth(1)).state
+        XCTAssertEqual(popped.path, [.pcDetail(connectionId: "mid:den", scrollToScreen: false)], "NAV-MAC-11 atomic popToDepth")
     }
 }

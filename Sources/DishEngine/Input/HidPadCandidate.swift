@@ -108,19 +108,18 @@ let hidRequiresInputMonitoringKey = "RequiresTCCAuthorization"
 
 /// The properties the reader reads off a device at attach.
 let hidPadPropertyKeys = [
-    kIOHIDProductKey, kIOHIDVendorIDKey, kIOHIDProductIDKey, kIOHIDTransportKey, kIOHIDPrimaryUsagePageKey,
-    kIOHIDPrimaryUsageKey, kIOHIDDeviceUsagePairsKey, kIOHIDGCSyntheticDeviceKey, kIOHIDMaxInputReportSizeKey,
-    kIOHIDReportDescriptorKey, hidInterfaceNumberKey, hidRequiresInputMonitoringKey, kIOHIDMaxOutputReportSizeKey,
-    kIOHIDVersionNumberKey
+    kIOHIDProductKey, kIOHIDManufacturerKey, kIOHIDVendorIDKey, kIOHIDProductIDKey, kIOHIDTransportKey,
+    kIOHIDPrimaryUsagePageKey, kIOHIDPrimaryUsageKey, kIOHIDDeviceUsagePairsKey, kIOHIDGCSyntheticDeviceKey,
+    kIOHIDMaxInputReportSizeKey, kIOHIDReportDescriptorKey, hidInterfaceNumberKey, hidRequiresInputMonitoringKey,
+    kIOHIDMaxOutputReportSizeKey, kIOHIDVersionNumberKey
 ]
 
 /// The manager's matching: each model read by its USB identity (every
 /// interface of it; the candidate picks the one that carries the pad), the
 /// served ones the data adds among them, every device of the vendors the
-/// table reads by identity, and every game usage, all with
-/// `GCSyntheticDevice` false. The matching is set once, as the reader
-/// starts; matching those vendors whole is what lets a row the data serves
-/// later meet its pad at the next attach.
+/// table reads by identity, and adoptable game usages (`0x04` Joystick,
+/// `0x05` GamePad — excluding `0x08` MultiAxisController), all with
+/// `GCSyntheticDevice` false.
 func hidPadMatching(served: ServedDirectModels = .none) -> [[String: Any]] {
     let identified = directModels.filter { $0.rule != .whenMacOSCannot }
     let models = identified + served.matchedByIdentity
@@ -129,7 +128,10 @@ func hidPadMatching(served: ServedDirectModels = .none) -> [[String: Any]] {
     }
     let vendors = Set(identified.map(\.vendorId)).sorted()
     let byVendor = vendors.map { vendorId in [kIOHIDVendorIDKey: Int(vendorId), kIOHIDGCSyntheticDeviceKey: false] }
-    return byIdentity + byVendor + hidCensusMatching()
+    let byUsage = directAdoptableGameUsages.sorted().map { usage in
+        [kIOHIDDeviceUsagePageKey: hidGenericDesktopPage, kIOHIDDeviceUsageKey: usage, kIOHIDGCSyntheticDeviceKey: false]
+    }
+    return byIdentity + byVendor + byUsage
 }
 
 /// The device the reader reads, or nil: a synthetic device, a Nintendo
@@ -141,14 +143,25 @@ func hidPadCandidate(_ properties: [String: Any], served: ServedDirectModels = .
     guard !synthetic else { return nil }
     let vendorId = UInt16(clamping: properties[kIOHIDVendorIDKey] as? Int ?? 0)
     let productId = UInt16(clamping: properties[kIOHIDProductIDKey] as? Int ?? 0)
+    let product = properties[kIOHIDProductKey] as? String ?? ""
+    let manufacturer = properties[kIOHIDManufacturerKey] as? String ?? ""
+    let transport = hidTransport(properties[kIOHIDTransportKey] as? String)
+    let virtual = isVirtualHidDevice(
+        transport: transport,
+        vendorId: vendorId,
+        productId: productId,
+        product: product,
+        manufacturer: manufacturer
+    )
+    guard !virtual else { return nil }
     let model = directModel(vendorId: vendorId, productId: productId, served: served)
     guard let decoder = laneDecoder(model: model, vendorId: vendorId, productId: productId, properties: properties) else { return nil }
     let declaredCapacity = properties[kIOHIDMaxInputReportSizeKey] as? Int ?? 0
     var candidate = HidPadCandidate(
         vendorId: vendorId,
         productId: productId,
-        product: properties[kIOHIDProductKey] as? String ?? "",
-        transport: hidTransport(properties[kIOHIDTransportKey] as? String),
+        product: product,
+        transport: transport,
         model: model,
         decoder: decoder,
         reportCapacity: max(declaredCapacity, HidPadLimits.minimumReportCapacity)
@@ -157,6 +170,29 @@ func hidPadCandidate(_ properties: [String: Any], served: ServedDirectModels = .
     candidate.observedEndpoints = observedReportPaths(properties)
     candidate.detail = hidHardwareDetail(properties)
     return candidate
+}
+
+/// Rejects virtual/loopback HID drivers (`Transport == "Virtual"`, Karabiner-DriverKit,
+/// Steam virtual gamepad `28DE:11FF`, or VirtualHID synthetic devices, `APP-EDGE-02`).
+func isVirtualHidDevice(
+    transport: HidTransport,
+    vendorId: UInt16,
+    productId: UInt16,
+    product: String,
+    manufacturer: String = ""
+) -> Bool {
+    if case let .other(raw) = transport, raw.caseInsensitiveCompare("Virtual") == .orderedSame {
+        return true
+    }
+    if product.localizedCaseInsensitiveContains("VirtualHID")
+        || manufacturer.localizedCaseInsensitiveContains("VirtualHID")
+        || manufacturer.localizedCaseInsensitiveContains("Karabiner")
+    {
+        return true
+    }
+    let isKarabinerVirtual = vendorId == 0x16C0 && (productId == 0x27DB || productId == 0x27DC)
+    let isSteamVirtual = vendorId == 0x28DE && productId == 0x11FF
+    return isKarabinerVirtual || isSteamVirtual
 }
 
 /// A Switch model decodes by its table, a Steam Controller by its own
@@ -187,8 +223,14 @@ private func steamInterface(_ model: DirectModel?, _ properties: [String: Any]) 
 private func descriptorDecoder(vendorId: UInt16, order: HidButtonOrder, properties: [String: Any]) -> DirectLaneDecoder? {
     let nintendoLeftToMacOS = vendorId == DirectVendor.nintendo
     guard !nintendoLeftToMacOS, declaresGameUsage(properties),
-          let descriptor = properties[kIOHIDReportDescriptorKey] as? Data else { return nil }
-    return HidGamepadLayout.parse(descriptor: [UInt8](descriptor), order: order).map(DirectLaneDecoder.hidGamepad)
+          let descriptor = properties[kIOHIDReportDescriptorKey] as? Data,
+          let layout = HidGamepadLayout.parse(descriptor: [UInt8](descriptor), order: order),
+          layout.lx != nil || layout.ly != nil || layout.hat != nil,
+          layout.buttonCount >= 4 else
+    {
+        return nil
+    }
+    return .hidGamepad(layout)
 }
 
 /// An input or output report path exists when the device declares a report
@@ -199,8 +241,12 @@ func observedReportPaths(_ properties: [String: Any]) -> ObservedEndpoints {
     return ObservedEndpoints(input: input, output: output)
 }
 
+/// Direct HID auto-adoption admits ONLY Joystick (`0x04`) and GamePad (`0x05`),
+/// excluding MultiAxisController (`0x08`, e.g. 3Dconnexion SpaceMouse, `APP-EDGE-02`).
+private let directAdoptableGameUsages: Set = [0x04, 0x05]
+
 private func declaresGameUsage(_ properties: [String: Any]) -> Bool {
-    hidUsages(properties).contains { $0.page == hidGenericDesktopPage && hidGameUsages.contains($0.usage) }
+    hidUsages(properties).contains { $0.page == hidGenericDesktopPage && directAdoptableGameUsages.contains($0.usage) }
 }
 
 /// The lane's word in a DEVCAPS line.

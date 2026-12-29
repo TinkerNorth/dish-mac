@@ -569,9 +569,10 @@ struct DishAudioRing {
     __attribute__((aligned(128))) int64_t write_frame;
     int64_t overflow_count;
 
-    // Cache line 2: wait-free discard boundary + resampling toggle.
+    // Cache line 2: wait-free discard boundary + resampling / local-mute toggles.
     __attribute__((aligned(128))) int64_t discard_before;
     int32_t resampling_enabled;
+    int32_t local_muted;
 
     // Cache line 3: consumer-owned read cursor, PI servo state, and 4-tap history.
     __attribute__((aligned(128))) int64_t read_frame;
@@ -737,6 +738,9 @@ void dish_audio_ring_read_exact(DishAudioRing *ring, float *dst, uint32_t frame_
         }
         ring_reset_consumer_state(ring);
         __atomic_fetch_add(&ring->underrun_count, 1, __ATOMIC_RELAXED);
+        if (__atomic_load_n(&ring->local_muted, __ATOMIC_RELAXED) != 0) {
+            memset(dst, 0, total_samples * sizeof(float));
+        }
         return;
     }
 
@@ -750,6 +754,9 @@ void dish_audio_ring_read_exact(DishAudioRing *ring, float *dst, uint32_t frame_
         memcpy(dst + (size_t)first * ch, ring->samples, (size_t)(frame_count - first) * ch * sizeof(float));
     }
     __atomic_store_n(&ring->read_frame, read + (int64_t)frame_count, __ATOMIC_RELEASE);
+    if (__atomic_load_n(&ring->local_muted, __ATOMIC_RELAXED) != 0) {
+        memset(dst, 0, total_samples * sizeof(float));
+    }
 }
 
 void dish_audio_ring_read_resampled(DishAudioRing *ring, float *dst, uint32_t frame_count) {
@@ -829,6 +836,9 @@ void dish_audio_ring_read_resampled(DishAudioRing *ring, float *dst, uint32_t fr
                 __atomic_store_n(&ring->read_frame, read, __ATOMIC_RELEASE);
                 ring_reset_consumer_state(ring);
                 __atomic_fetch_add(&ring->underrun_count, 1, __ATOMIC_RELAXED);
+                if (__atomic_load_n(&ring->local_muted, __ATOMIC_RELAXED) != 0) {
+                    memset(dst, 0, total_samples * sizeof(float));
+                }
                 return;
             }
             ring_pop_one_frame(ring, &read, temp_frame);
@@ -847,6 +857,9 @@ void dish_audio_ring_read_resampled(DishAudioRing *ring, float *dst, uint32_t fr
         ring->frac_pos += rate;
     }
     __atomic_store_n(&ring->read_frame, read, __ATOMIC_RELEASE);
+    if (__atomic_load_n(&ring->local_muted, __ATOMIC_RELAXED) != 0) {
+        memset(dst, 0, total_samples * sizeof(float));
+    }
 }
 
 void dish_audio_ring_clear(DishAudioRing *ring) {
@@ -875,6 +888,14 @@ void dish_audio_ring_reset_stopped(DishAudioRing *ring) {
 
 void dish_audio_ring_set_resampling_enabled(DishAudioRing *ring, bool enabled) {
     __atomic_store_n(&ring->resampling_enabled, enabled ? 1 : 0, __ATOMIC_RELEASE);
+}
+
+void dish_audio_ring_set_local_muted(DishAudioRing *ring, bool muted) {
+    __atomic_store_n(&ring->local_muted, muted ? 1 : 0, __ATOMIC_RELEASE);
+}
+
+bool dish_audio_ring_is_local_muted(const DishAudioRing *ring) {
+    return __atomic_load_n(&ring->local_muted, __ATOMIC_ACQUIRE) != 0;
 }
 
 uint32_t dish_audio_ring_channels(const DishAudioRing *ring) {

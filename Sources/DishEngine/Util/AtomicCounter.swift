@@ -76,10 +76,10 @@ final class AtomicInt: @unchecked Sendable {
 /// A `Bool` several threads read and write without a lock: the loops' run
 /// flags and the session's liveness, which the heartbeat and the receive
 /// loop write and the alive tick reads.
-final class AtomicBool: @unchecked Sendable {
+package final class AtomicBool: @unchecked Sendable {
     private let word: AtomicWord
 
-    init(_ initial: Bool) {
+    package init(_ initial: Bool) {
         word = AtomicWord.allocate(initial ? 1 : 0)
     }
 
@@ -88,15 +88,15 @@ final class AtomicBool: @unchecked Sendable {
     }
 
     /// Stores `newValue` and returns what was there, as one step.
-    func getAndSet(_ newValue: Bool) -> Bool {
+    package func getAndSet(_ newValue: Bool) -> Bool {
         word.exchange(newValue ? 1 : 0) != 0
     }
 
-    func set(_ newValue: Bool) {
+    package func set(_ newValue: Bool) {
         word.store(newValue ? 1 : 0)
     }
 
-    func get() -> Bool {
+    package func get() -> Bool {
         word.load() != 0
     }
 }

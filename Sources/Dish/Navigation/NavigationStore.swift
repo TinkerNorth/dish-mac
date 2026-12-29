@@ -52,10 +52,10 @@ final class NavigationStore {
 
     private func marksRootDestinationClaimed(_ event: NavigationEvent) -> Bool {
         switch event {
-        case .select, .push, .openSetup, .external, .welcome, .pairingCardOpened, .moonlightPinOpened:
+        case .select, .push, .openSetup, .openAppLibrary, .external, .welcome, .pairingCardOpened, .moonlightPinOpened:
             true
-        case .pop, .popToRoot, .toggleRail, .windowMetricsChanged, .guardLeave, .leaveGuard, .setupEnded, .rebindSlotId,
-             .rebindConnectionId:
+        case .pop, .popToDepth, .popToRoot, .toggleRail, .windowMetricsChanged, .guardLeave, .leaveGuard, .setupEnded,
+             .rebindSlotId, .rebindConnectionId, .pruneMissingControllers, .pruneMissingConnections:
             false
         }
     }
@@ -86,12 +86,18 @@ final class NavigationStore {
     }
 
     private func pathChanged(_ path: [Page]) {
-        let shorter = path.count < state.path.count
-        let longer = path.count > state.path.count
-        if shorter {
-            send(path.isEmpty ? .popToRoot : .pop)
+        if path.count < state.path.count {
+            if path.isEmpty {
+                send(.popToRoot)
+            } else if path.count == state.path.count - 1 {
+                send(.pop)
+            } else {
+                // NAV-MAC-11: reconcile arbitrary multi-pop counts atomically.
+                send(.popToDepth(path.count))
+            }
+            return
         }
-        if longer, let page = path.last {
+        if path.count > state.path.count, let page = path.last {
             send(.push(page))
         }
     }

@@ -56,6 +56,14 @@ package extension AppModel {
         sendSetup(.back)
     }
 
+    /// Steps back inside an active Setup wizard when possible (`NAV-MAC-6`), returning `true` if handled.
+    @discardableResult
+    func trySetupStepBack() -> Bool {
+        guard let setup = setupFacts, setup.canGoBack else { return false }
+        setupBack()
+        return true
+    }
+
     /// A blocker's Start over: every answer goes and the walk begins again.
     func startSetupOver() {
         sendSetup(.startOver)

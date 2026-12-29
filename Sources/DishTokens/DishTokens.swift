@@ -167,6 +167,43 @@ public enum DishColor {
         dishDark: DishHexColor(0x4FE3FF, alpha: 0.4),
         light: DishHexColor(0x4FE3FF, alpha: 0.4)
     )
+    public static let qrQuietZone = Color(dishDark: DishHexColor(0xFFFFFF), light: DishHexColor(0xFFFFFF))
+    public static let qrModule = Color(dishDark: DishHexColor(0x000000), light: DishHexColor(0x000000))
+}
+
+/// Theme-invariant dark-cinema Play Pill and live overlay chrome colour roles (D-110).
+public enum DishPlayPillColors {
+    /// Increase Contrast (D-60)
+    public static let surface = Color(
+        dishDark: DishHexColor(0x0C1027, alpha: 0.92),
+        light: DishHexColor(0x0C1027, alpha: 0.92),
+        increasedDark: DishHexColor(0x0C1027, alpha: 0.98),
+        increasedLight: DishHexColor(0x0C1027, alpha: 0.98)
+    )
+    public static let text = Color(dishDark: DishHexColor(0xE6ECFF), light: DishHexColor(0xE6ECFF))
+    /// Increase Contrast (D-60)
+    public static let muted = Color(
+        dishDark: DishHexColor(0x93A0C8),
+        light: DishHexColor(0x93A0C8),
+        increasedDark: DishHexColor(0xE6ECFF),
+        increasedLight: DishHexColor(0xE6ECFF)
+    )
+    public static let success = Color(dishDark: DishHexColor(0x4ADE80), light: DishHexColor(0x4ADE80))
+    /// Increase Contrast (D-60)
+    public static let disabled = Color(
+        dishDark: DishHexColor(0x6C7799),
+        light: DishHexColor(0x6C7799),
+        increasedDark: DishHexColor(0x93A0C8),
+        increasedLight: DishHexColor(0x93A0C8)
+    )
+    public static let keySurface = Color(dishDark: DishHexColor(0x242B3D), light: DishHexColor(0x242B3D))
+    /// Increase Contrast (D-60)
+    public static let border = Color(
+        dishDark: DishHexColor(0x6C7799),
+        light: DishHexColor(0x6C7799),
+        increasedDark: DishHexColor(0xE6ECFF),
+        increasedLight: DishHexColor(0xE6ECFF)
+    )
 }
 
 /// A deterministic dark-cinema fallback art gradient stop pair (D-104, D-108).

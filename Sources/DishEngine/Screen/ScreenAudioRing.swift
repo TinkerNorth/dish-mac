@@ -63,6 +63,16 @@ final class ScreenAudioRing: @unchecked Sendable {
         }
     }
 
+    var isLocalMuted: Bool {
+        storage.map { dish_audio_ring_is_local_muted($0) } ?? false
+    }
+
+    func setLocalMuted(_ muted: Bool) {
+        if let storage {
+            dish_audio_ring_set_local_muted(storage, muted)
+        }
+    }
+
     /// Producer (`dish.screen.audioDecode` queue): append interleaved floats.
     func write(_ source: UnsafeBufferPointer<Float>) {
         guard let storage, let base = source.baseAddress, channels > 0 else { return }

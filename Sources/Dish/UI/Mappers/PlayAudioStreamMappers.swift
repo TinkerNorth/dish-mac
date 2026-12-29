@@ -8,10 +8,21 @@ import SwiftUI
 
 enum PlayAudioStreamRouteChoice: String, Equatable, Hashable, CaseIterable, Identifiable {
     case withScreen
+    case hereAndPc
+    case pcOnly
     case off
 
     var id: String {
         rawValue
+    }
+
+    var multiStreamRoute: MultiStreamAudioRoute {
+        switch self {
+        case .withScreen: .withStream
+        case .hereAndPc: .both
+        case .pcOnly: .pcOnly
+        case .off: .off
+        }
     }
 }
 
@@ -31,7 +42,7 @@ struct PlayAudioStreamFactRow: Equatable, Identifiable {
     let tone: Color
 }
 
-/// Pure view model for the Play Command Overlay "Audio stream" popover (Satellite & Moonlight).
+/// Pure view model for the Play Command Overlay "Audio stream" popover (D-110, Satellite & Moonlight).
 struct PlayAudioStreamVisual: Equatable {
     var title = ""
     var liveStateHeader = ""
@@ -50,6 +61,7 @@ struct PlayAudioStreamVisual: Equatable {
     var formatLabel = ""
     var formatHelp = ""
     let formatOptions: [StreamPickerOption<StreamSoundFormatPreference>]
+    let capturedMismatchBanner: String?
     var captureLabel = ""
     let captureHelp: String
     let captureLockedNote: String?
@@ -66,22 +78,26 @@ struct PlayAudioStreamVisual: Equatable {
 func playAudioStreamVisual(facts: PlayWindowFacts, words: L10n = .app) -> PlayAudioStreamVisual {
     let quick = facts.quickSettings
     let audioFormats = supportedAudioFormats(facts: facts, current: quick.soundFormat)
+    let resolvedAutoLayout = channelLayoutLabel(facts.audioStream.outputDeviceMaxChannels, words: words)
     var visual = PlayAudioStreamVisual(
         isMoonlight: facts.isMoonlight,
         hostSupportsSound: facts.hostSoundSupported,
         receivingSound: isAudioReceiving(facts),
         routeChoice: resolveAudioRouteChoice(facts),
-        routeOptions: [
-            StreamPickerOption(value: .withScreen, label: words.withTheScreen),
-            StreamPickerOption(value: .off, label: words.off)
-        ],
+        routeOptions: audioRouteOptions(facts: facts, words: words),
         reclaimSoundActionTitle: audioReclaimTitle(facts, words: words),
         localMuteChoice: facts.audioStream.locallyMuted ? .mutedLocally : .active,
         localOptions: [
             StreamPickerOption(value: .active, label: words.audioStreamLocalActive),
             StreamPickerOption(value: .mutedLocally, label: words.audioStreamLocalMuted)
         ],
-        formatOptions: audioFormats.map { StreamPickerOption(value: $0, label: streamSoundFormatLabel($0, words: words)) },
+        formatOptions: audioFormats.map { format in
+            let label = format == .auto
+                ? words.audioStreamAutoResolvedFormat(resolvedAutoLayout)
+                : streamSoundFormatLabel(format, words: words)
+            return StreamPickerOption(value: format, label: label)
+        },
+        capturedMismatchBanner: audioCapturedMismatchBanner(facts: facts, words: words),
         captureHelp: soundStrategyHelpText(quick.soundStrategy, words: words),
         captureLockedNote: facts.audioStream.strategyLockedByHost ? words.audioStreamCaptureLocked : nil,
         captureDisabled: !facts.hostSoundSupported || facts.audioStream.strategyLockedByHost,
@@ -89,11 +105,53 @@ func playAudioStreamVisual(facts: PlayWindowFacts, words: L10n = .app) -> PlayAu
             StreamPickerOption(value: $0, label: streamSoundStrategyLabel($0, words: words))
         },
         saveForGameLabel: audioSaveForGameLabel(facts, words: words),
-        hasCustomAudioSettings: quick.soundFormat != .auto || quick.soundStrategy != .auto,
+        hasCustomAudioSettings: quick.soundFormat != .auto
+            || (!facts.isMoonlight && quick.soundStrategy != .auto)
+            || facts.audioStream.hasSavedAudioOverride,
         settings: quick
     )
     applyPlayAudioLabels(&visual, words: words)
     return visual
+}
+
+private func audioRouteOptions(
+    facts: PlayWindowFacts,
+    words: L10n
+) -> [StreamPickerOption<PlayAudioStreamRouteChoice>] {
+    if facts.audioStream.supportsDualAudioRoute {
+        return [
+            StreamPickerOption(value: .withScreen, label: words.audioStreamRouteThisMacOnly),
+            StreamPickerOption(value: .hereAndPc, label: words.audioStreamRouteHereAndPc),
+            StreamPickerOption(value: .pcOnly, label: words.audioStreamRoutePcSpeakersOnly),
+            StreamPickerOption(value: .off, label: words.off)
+        ]
+    }
+    return [
+        StreamPickerOption(value: .withScreen, label: words.withTheScreen),
+        StreamPickerOption(value: .off, label: words.off)
+    ]
+}
+
+private func audioCapturedMismatchBanner(facts: PlayWindowFacts, words: L10n) -> String? {
+    guard !facts.isMoonlight,
+          let captured = facts.audioStream.capturedChannels,
+          captured > 0 else { return nil }
+    let requested = facts.quickSettings.soundFormat.requestedChannels(
+        outputMaxChannels: facts.audioStream.outputDeviceMaxChannels
+    )
+    guard captured < requested else { return nil }
+    return words.audioStreamCapturedMismatch(
+        channelLayoutLabel(captured, words: words),
+        channelLayoutLabel(requested, words: words)
+    )
+}
+
+private func channelLayoutLabel(_ channels: Int, words: L10n) -> String {
+    switch channels {
+    case 8: words.audioSurround71
+    case 6: words.audioSurround51
+    default: words.audioStereo
+    }
 }
 
 private func supportedAudioFormats(
@@ -119,7 +177,7 @@ private func audioReclaimTitle(_ facts: PlayWindowFacts, words: L10n) -> String?
 
 private func audioSaveForGameLabel(_ facts: PlayWindowFacts, words: L10n) -> String? {
     guard !facts.isDesktop, facts.appId != nil else { return nil }
-    return words.saveForThisGame
+    return words.saveAudioForThisGame
 }
 
 private func applyPlayAudioLabels(_ visual: inout PlayAudioStreamVisual, words: L10n) {
@@ -133,13 +191,21 @@ private func applyPlayAudioLabels(_ visual: inout PlayAudioStreamVisual, words: 
     visual.formatHelp = words.audioStreamFormatHelp
     visual.captureLabel = words.audioStreamCaptureSectionLabel
     visual.scopeLabel = words.thisSessionScope
-    visual.saveForPcLabel = words.saveForThisPc
-    visual.resetLabel = words.resetToDefault
+    visual.saveForPcLabel = words.saveAudioForThisPc
+    visual.resetLabel = words.resetAudioToDefault
 }
 
 private func resolveAudioRouteChoice(_ facts: PlayWindowFacts) -> PlayAudioStreamRouteChoice? {
     if facts.audioOn == .other {
         return nil
+    }
+    if facts.audioStream.supportsDualAudioRoute {
+        switch facts.audioStream.audioRouteV8 {
+        case .withStream, .deviceOnly: return .withScreen
+        case .both: return .hereAndPc
+        case .pcOnly: return .pcOnly
+        case .off: return .off
+        }
     }
     return facts.audioRoute == .off ? .off : .withScreen
 }
@@ -150,21 +216,53 @@ func playAudioStreamLiveFacts(
     words: L10n = .app
 ) -> [PlayAudioStreamFactRow] {
     let status = resolveAudioStreamStatus(facts: facts, health: telemetry.audioHealth, words: words)
-    let format = formatLiveOpusLine(facts: facts, health: telemetry.audioHealth, words: words)
+    let format = formatLiveCodecLine(facts: facts, health: telemetry.audioHealth, words: words)
     var rows = [
         PlayAudioStreamFactRow(id: "status", label: words.audioStreamStatusLabel, value: status.text, tone: status.tone),
         PlayAudioStreamFactRow(id: "format", label: words.audioStreamFormatLabel, value: format, tone: DishTheme.onSurface)
     ]
+    if !facts.audioStream.outputDeviceName.isEmpty {
+        let outLayout = shortChannelLayout(facts.audioStream.outputDeviceMaxChannels)
+        rows.append(
+            PlayAudioStreamFactRow(
+                id: "outputDevice",
+                label: words.audioStreamOutputDeviceLabel,
+                value: "\(facts.audioStream.outputDeviceName) (\(outLayout))",
+                tone: DishTheme.onSurface
+            )
+        )
+    }
     if !facts.isMoonlight {
         let capture = formatLiveCaptureLine(facts: facts.audioStream, words: words)
         rows.append(
             PlayAudioStreamFactRow(id: "capture", label: words.audioStreamCaptureLabel, value: capture, tone: DishTheme.onSurface)
         )
     }
+    appendAudioBufferRows(&rows, facts: facts, health: telemetry.audioHealth, words: words)
+    return rows
+}
+
+private func appendAudioBufferRows(
+    _ rows: inout [PlayAudioStreamFactRow],
+    facts: PlayWindowFacts,
+    health: ScreenAudioHealthSnapshot,
+    words: L10n
+) {
     let showLocalHealth = facts.audioStream.receivingSound && !facts.audioStream.locallyMuted
-    if showLocalHealth, telemetry.audioHealth.targetFrames > 0 {
-        let queuedMs = Int((Double(telemetry.audioHealth.queuedFrames) / 48.0).rounded())
-        let targetMs = Int((Double(telemetry.audioHealth.targetFrames) / 48.0).rounded())
+    if showLocalHealth, facts.audioStream.localBufferFrames > 0 {
+        let hwMs = max(1, Int((Double(facts.audioStream.localBufferFrames) / 48.0).rounded()))
+        rows.append(
+            PlayAudioStreamFactRow(
+                id: "hwBuffer",
+                label: words.audioStreamHardwareBufferLabel,
+                value: words.audioStreamHardwareBufferMs(hwMs, facts.audioStream.localBufferFrames),
+                tone: DishTheme.onSurface
+            )
+        )
+    }
+    if showLocalHealth, health.targetFrames > 0 {
+        let queuedMs = Int((Double(health.queuedFrames) / 48.0).rounded())
+        let targetMs = Int((Double(health.targetFrames) / 48.0).rounded())
         rows.append(
             PlayAudioStreamFactRow(
                 id: "buffer",
@@ -174,8 +272,8 @@ func playAudioStreamLiveFacts(
             )
         )
     }
-    if showLocalHealth, telemetry.audioHealth.isPlaying {
-        let count = telemetry.audioHealth.underruns
+    if showLocalHealth, health.isPlaying {
+        let count = health.underruns
         rows.append(
             PlayAudioStreamFactRow(
                 id: "underruns",
@@ -185,7 +283,6 @@ func playAudioStreamLiveFacts(
             )
         )
     }
-    return rows
 }
 
 private func soundStrategyHelpText(_ strategy: StreamSoundStrategyPreference, words: L10n) -> String {
@@ -219,7 +316,7 @@ private func resolveAudioStreamStatus(
     return (words.audioStreamOff, DishTheme.muted)
 }
 
-private func formatLiveOpusLine(
+private func formatLiveCodecLine(
     facts: PlayWindowFacts,
     health: ScreenAudioHealthSnapshot,
     words: L10n
@@ -227,16 +324,23 @@ private func formatLiveOpusLine(
     guard facts.audioStream.receivingSound || health.isPlaying else {
         return words.audioStreamCaptureInactive
     }
-    let ch = health.channels > 0 ? health.channels : max(2, facts.audioStream.channels)
-    let layout = switch ch {
+    let ch = health.isPlaying && health.channels > 0 ? health.channels : max(2, facts.audioStream.channels)
+    let layout = shortChannelLayout(ch)
+    if facts.audioStream.isPcm16 || health.isPcm16 {
+        return "PCM16 · 48 kHz · 5 ms · \(layout)"
+    }
+    let fallbackKbps = ch >= 8 ? 320 : (ch >= 6 ? 256 : (ch == 1 ? 80 : 128))
+    let kbps = facts.audioStream.bitrateKbps.flatMap { $0 > 0 ? $0 : nil } ?? fallbackKbps
+    return "Opus · 48 kHz · 5 ms · \(layout) · \(kbps) kbps"
+}
+
+private func shortChannelLayout(_ channels: Int) -> String {
+    switch channels {
     case 8: "7.1"
     case 6: "5.1"
     case 1: "1.0"
     default: "2.0"
     }
-    let fallbackKbps = ch >= 8 ? 320 : (ch >= 6 ? 256 : (ch == 1 ? 80 : 128))
-    let kbps = facts.audioStream.bitrateKbps.flatMap { $0 > 0 ? $0 : nil } ?? fallbackKbps
-    return "Opus · 48 kHz · 5 ms · \(layout) · \(kbps) kbps"
 }
 
 private func formatLiveCaptureLine(facts: PlayAudioStreamFacts, words: L10n) -> String {

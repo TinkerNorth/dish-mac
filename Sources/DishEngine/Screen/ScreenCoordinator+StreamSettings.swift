@@ -55,7 +55,10 @@ package extension ScreenCoordinator {
             updatePlayWindowAndMenuBar()
             return
         }
-        await applySatelliteLiveQuickSettings(connectionId: id, settings: settings, path: path)
+        let changedChroma: ScreenChromaSubsampling? = settings.color != previous.color
+            ? (settings.color == .yuv444 ? .yuv444 : .yuv420)
+            : nil
+        await applySatelliteLiveQuickSettings(connectionId: id, settings: settings, path: path, changedChroma: changedChroma)
     }
 
     private func applyLiveSessionModeChange(
@@ -112,7 +115,8 @@ package extension ScreenCoordinator {
     private func applySatelliteLiveQuickSettings(
         connectionId id: String,
         settings: StreamQuickSettings,
-        path: StreamLiveReconfigurePath
+        path: StreamLiveReconfigurePath,
+        changedChroma: ScreenChromaSubsampling?
     ) async {
         liveReconfigureState = reconfigureState(for: path)
         playWindow.liveReconfigureState = liveReconfigureState
@@ -120,7 +124,13 @@ package extension ScreenCoordinator {
         let wire = settings.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
         let modeWire = settings.sessionMode.rawValue
         let keepId = activeStreamId(for: id)
-        if await tryPatchMultiStreamQuickSettings(connectionId: id, streamId: keepId, wire: wire) {
+        if await tryPatchMultiStreamQuickSettings(
+            connectionId: id,
+            streamId: keepId,
+            sessionMode: modeWire,
+            wire: wire,
+            changedChroma: changedChroma
+        ) {
             return
         }
         let sparseDelta = ScreenWriteDelta(keep: keepId, sessionMode: modeWire, quickSettings: wire)
@@ -155,22 +165,60 @@ package extension ScreenCoordinator {
     private func tryPatchMultiStreamQuickSettings(
         connectionId id: String,
         streamId: UInt32?,
-        wire: StreamQuickSettingsWire
+        sessionMode: String?,
+        wire: StreamQuickSettingsWire,
+        changedChroma: ScreenChromaSubsampling?
     ) async -> Bool {
         guard snapshots[id]?.state?.multiStream?.enabled == true,
               let streamId,
               let patchReply = await wifi.patchScreenStream(
                   for: id,
                   streamId: streamId,
-                  request: PatchStreamRequest(quickSettings: wire)
+                  request: PatchStreamRequest(sessionMode: sessionMode, quickSettings: wire)
               ),
               patchReply.ok else
         {
             return false
         }
+        await applyPatchMultiStreamReply(patchReply, connectionId: id, changedChroma: changedChroma)
         liveReconfigureState = .idle
         await refresh(connectionId: id)
+        updatePlayWindowAndMenuBar()
         return true
+    }
+
+    private func applyPatchMultiStreamReply(
+        _ reply: MultiStreamReply,
+        connectionId id: String,
+        changedChroma: ScreenChromaSubsampling?
+    ) async {
+        if let updated = reply.stream {
+            activeV8StreamDetails[id] = updated
+        }
+        if let audioCh = reply.audioChannels, audioCh > 0 {
+            activeV8AudioChannels[id] = audioCh
+        }
+        if let capturedCh = reply.capturedChannels, capturedCh > 0 {
+            activeV8CapturedChannels[id] = capturedCh
+        }
+        if reply.fastPath == 3, let offer = reply.makeStreamOffer() {
+            await openDirectMediaSession(offer: offer, for: id)
+            return
+        }
+        guard activeMediaConnectionId == id, let session = activeSession else { return }
+        let route = activeV8AudioRoutes[id] ?? .withStream
+        let audioOn = route == .withStream || route == .both || route == .deviceOnly
+        let channels = reply.audioChannels ?? activeV8AudioChannels[id] ?? ScreenMediaConstants.audioChannels
+        if let updated = reply.stream {
+            session.updateMultiStreamTracks(
+                video: updated,
+                requestedChroma: changedChroma,
+                audioEnabled: audioOn,
+                audioChannels: channels
+            )
+        } else if reply.audioChannels != nil {
+            session.updateAudioTrack(enabled: audioOn, channels: channels)
+        }
     }
 
     internal func applyResolvedSessionModeOverride(_ mode: StreamSessionModePreference, for id: String) {

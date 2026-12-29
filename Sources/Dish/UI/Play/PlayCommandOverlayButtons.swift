@@ -97,12 +97,13 @@ extension PlayCommandOverlayView {
                 specialKeyRow(state.escTitle, chord: .escape)
             }
             .padding(DishSpace.s4)
+            .preferredColorScheme(.dark)
         }
     }
 
     func specialKeyRow(_ title: String, chord: SpecialKeyChord) -> some View {
         Button(title) {
-            activePopover = nil
+            closeActivePopover()
             actions.onSendSpecialKey(chord)
         }
         .buttonStyle(.bordered)
@@ -127,6 +128,7 @@ extension PlayCommandOverlayView {
                 onSendKey: actions.onSendVirtualKey,
                 onSendSpecialChord: actions.onSendSpecialKey
             )
+            .preferredColorScheme(.dark)
         }
     }
 
@@ -146,7 +148,7 @@ extension PlayCommandOverlayView {
         .popover(isPresented: popoverBinding(.clipboard), arrowEdge: .top) {
             VStack(alignment: .leading, spacing: DishSpace.s4) {
                 Button(state.sendClipboardTitle) {
-                    activePopover = nil
+                    closeActivePopover()
                     actions.onSendClipboard()
                 }
                 .buttonStyle(.borderedProminent)
@@ -163,12 +165,13 @@ extension PlayCommandOverlayView {
             }
             .padding(DishSpace.s5)
             .frame(minWidth: DishSize.railExpanded)
+            .preferredColorScheme(.dark)
         }
     }
 
-    var qualityButton: some View {
+    var videoStreamButton: some View {
         Button {
-            togglePopover(.quality)
+            togglePopover(.videoStream)
         } label: {
             HStack(spacing: DishSpace.s2) {
                 Image(systemName: "slider.horizontal.3")
@@ -179,16 +182,19 @@ extension PlayCommandOverlayView {
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-        .popover(isPresented: popoverBinding(.quality), arrowEdge: .top) {
-            StreamQuickSettingsForm(
-                visual: state.quickSettings,
-                onChange: actions.onChangeQuickSettings,
-                onReset: actions.onResetQuickSettings,
-                onSaveForGame: actions.onSaveForGame,
-                onSaveForPc: actions.onSaveForPc
-            )
-            .padding(DishSpace.s5)
-            .frame(minWidth: DishSize.overlayWidth)
+        .popover(isPresented: popoverBinding(.videoStream), arrowEdge: .top) {
+            ScrollView {
+                StreamQuickSettingsForm(
+                    visual: state.quickSettings,
+                    onChange: actions.onChangeQuickSettings,
+                    onReset: actions.onResetQuickSettings,
+                    onSaveForGame: actions.onSaveForGame,
+                    onSaveForPc: actions.onSaveForPc
+                )
+                .padding(DishSpace.s5)
+            }
+            .frame(minWidth: DishSize.overlayWidth, maxHeight: DishSize.sheetMaxWidth)
+            .preferredColorScheme(.dark)
         }
     }
 
@@ -209,11 +215,12 @@ extension PlayCommandOverlayView {
             PlayDestinationPopover(
                 visual: state.destinationVisual,
                 onSelect: { targetId in
-                    activePopover = nil
+                    closeActivePopover()
                     actions.onSelectDestination(targetId)
                 },
                 onRefresh: actions.onRefreshDestinations
             )
+            .preferredColorScheme(.dark)
         }
     }
 
@@ -237,6 +244,7 @@ extension PlayCommandOverlayView {
                 onRemoveViewer: actions.onRemoveViewer,
                 onTogglePanicMute: actions.onTogglePanicMute
             )
+            .preferredColorScheme(.dark)
         }
     }
 
@@ -261,6 +269,7 @@ extension PlayCommandOverlayView {
         .accessibilityHint(state.soundAction.accessibilityHint)
         .popover(isPresented: popoverBinding(.audioStream), arrowEdge: .top) {
             PlayAudioStreamPopover(visual: state.audioStream, actions: actions.audioStreamActions)
+                .preferredColorScheme(.dark)
         }
     }
 

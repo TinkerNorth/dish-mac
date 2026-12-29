@@ -268,6 +268,12 @@ private func mapPlayStatus(
         MappedPlayStatus(text: words.connectionLost, tone: DishTheme.error, mark: .cross(DishTheme.error))
     case .stopped:
         MappedPlayStatus(text: words.stopped, tone: DishTheme.muted, mark: .ring(DishTheme.muted))
+    case .stoppedByAdmin:
+        MappedPlayStatus(
+            text: words.stoppedOnPc(connectionTitle(summary)),
+            tone: DishTheme.muted,
+            mark: .ring(DishTheme.muted)
+        )
     case .appClosed:
         MappedPlayStatus(text: words.appClosed, tone: DishTheme.muted, mark: .ring(DishTheme.muted))
     case .ready:

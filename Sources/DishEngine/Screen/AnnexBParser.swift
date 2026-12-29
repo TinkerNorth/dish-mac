@@ -124,23 +124,49 @@ enum AnnexBParser {
             return status == noErr ? format : nil
         }
     }
+}
+
+extension AnnexBParser {
 
     /// Pack VCL NALs directly from an `UnsafeRawBufferPointer` (zero intermediate `Data` copy).
     static func makeSampleBuffer(
         from raw: UnsafeRawBufferPointer,
         vclNals: [Range<Int>],
         format: CMVideoFormatDescription,
-        frameNumber: UInt32
+        frameNumber: UInt32,
+        presentationTimeUs: Int64? = nil,
+        frameIntervalUs: Int64? = nil
     ) -> CMSampleBuffer? {
-        makeSampleBuffer(from: raw.bindMemory(to: UInt8.self), vclNals: vclNals, format: format, frameNumber: frameNumber)
+        makeSampleBuffer(
+            from: raw.bindMemory(to: UInt8.self),
+            vclNals: vclNals,
+            format: format,
+            frameNumber: frameNumber,
+            presentationTimeUs: presentationTimeUs,
+            frameIntervalUs: frameIntervalUs
+        )
     }
 
     /// Pack a raw frame buffer (e.g. AV1 OBU access unit) directly into a `CMSampleBuffer`.
     static func makeRawSampleBuffer(
         from raw: UnsafeRawBufferPointer,
         format: CMVideoFormatDescription,
-        frameNumber: UInt32
+        frameNumber: UInt32,
+        presentationTimeUs: Int64? = nil,
+        frameIntervalUs: Int64? = nil
     ) -> CMSampleBuffer? {
+        guard let blockBuffer = makeCopiedBlockBuffer(from: raw) else { return nil }
+        return wrapBlockBuffer(
+            blockBuffer,
+            byteCount: raw.count,
+            format: format,
+            frameNumber: frameNumber,
+            presentationTimeUs: presentationTimeUs,
+            frameIntervalUs: frameIntervalUs
+        )
+    }
+
+    private static func makeCopiedBlockBuffer(from raw: UnsafeRawBufferPointer) -> CMBlockBuffer? {
         guard !raw.isEmpty, let srcBase = raw.baseAddress else { return nil }
         var blockBuffer: CMBlockBuffer?
         let allocStatus = CMBlockBufferCreateWithMemoryBlock(
@@ -167,12 +193,23 @@ enum AnnexBParser {
               let dataPtr,
               lengthAtOffset >= raw.count else { return nil }
         UnsafeMutableRawPointer(dataPtr).copyMemory(from: srcBase, byteCount: raw.count)
-        var timing = CMSampleTimingInfo(
-            duration: .invalid,
-            presentationTimeStamp: CMTime(value: Int64(frameNumber), timescale: 90000),
-            decodeTimeStamp: .invalid
+        return blockBuffer
+    }
+
+    private static func wrapBlockBuffer(
+        _ blockBuffer: CMBlockBuffer,
+        byteCount: Int,
+        format: CMVideoFormatDescription,
+        frameNumber: UInt32,
+        presentationTimeUs: Int64?,
+        frameIntervalUs: Int64?
+    ) -> CMSampleBuffer? {
+        var timing = makeTimingInfo(
+            frameNumber: frameNumber,
+            presentationTimeUs: presentationTimeUs,
+            frameIntervalUs: frameIntervalUs
         )
-        var sampleSize = raw.count
+        var sampleSize = byteCount
         var sampleBuffer: CMSampleBuffer?
         let createStatus = CMSampleBufferCreateReady(
             allocator: kCFAllocatorDefault,
@@ -193,14 +230,18 @@ enum AnnexBParser {
         from data: Data,
         vclNals: [Range<Int>],
         format: CMVideoFormatDescription,
-        frameNumber: UInt32
+        frameNumber: UInt32,
+        presentationTimeUs: Int64? = nil,
+        frameIntervalUs: Int64? = nil
     ) -> CMSampleBuffer? {
         data.withUnsafeBytes { raw in
             makeSampleBuffer(
                 from: raw.bindMemory(to: UInt8.self),
                 vclNals: vclNals,
                 format: format,
-                frameNumber: frameNumber
+                frameNumber: frameNumber,
+                presentationTimeUs: presentationTimeUs,
+                frameIntervalUs: frameIntervalUs
             )
         }
     }
@@ -211,10 +252,19 @@ enum AnnexBParser {
         from bytes: [UInt8],
         vclNals: [Range<Int>],
         format: CMVideoFormatDescription,
-        frameNumber: UInt32
+        frameNumber: UInt32,
+        presentationTimeUs: Int64? = nil,
+        frameIntervalUs: Int64? = nil
     ) -> CMSampleBuffer? {
         bytes.withUnsafeBufferPointer { buf in
-            makeSampleBuffer(from: buf, vclNals: vclNals, format: format, frameNumber: frameNumber)
+            makeSampleBuffer(
+                from: buf,
+                vclNals: vclNals,
+                format: format,
+                frameNumber: frameNumber,
+                presentationTimeUs: presentationTimeUs,
+                frameIntervalUs: frameIntervalUs
+            )
         }
     }
 
@@ -222,13 +272,15 @@ enum AnnexBParser {
         from bytes: UnsafeBufferPointer<UInt8>,
         vclNals: [Range<Int>],
         format: CMVideoFormatDescription,
-        frameNumber: UInt32
+        frameNumber: UInt32,
+        presentationTimeUs: Int64?,
+        frameIntervalUs: Int64?
     ) -> CMSampleBuffer? {
         guard let (blockBuffer, totalBytes) = makeLengthPrefixedBlock(from: bytes, vclNals: vclNals) else { return nil }
-        var timing = CMSampleTimingInfo(
-            duration: .invalid,
-            presentationTimeStamp: CMTime(value: Int64(frameNumber), timescale: 90000),
-            decodeTimeStamp: .invalid
+        var timing = makeTimingInfo(
+            frameNumber: frameNumber,
+            presentationTimeUs: presentationTimeUs,
+            frameIntervalUs: frameIntervalUs
         )
         var sampleSize = totalBytes
         var sampleBuffer: CMSampleBuffer?
@@ -244,6 +296,26 @@ enum AnnexBParser {
             sampleBufferOut: &sampleBuffer
         )
         return createStatus == noErr ? sampleBuffer : nil
+    }
+
+    private static func makeTimingInfo(
+        frameNumber: UInt32,
+        presentationTimeUs: Int64?,
+        frameIntervalUs: Int64?
+    ) -> CMSampleTimingInfo {
+        if let ptsUs = presentationTimeUs {
+            let duration = frameIntervalUs.map { CMTime(value: max(1, $0), timescale: 1_000_000) } ?? .invalid
+            return CMSampleTimingInfo(
+                duration: duration,
+                presentationTimeStamp: CMTime(value: ptsUs, timescale: 1_000_000),
+                decodeTimeStamp: .invalid
+            )
+        }
+        return CMSampleTimingInfo(
+            duration: .invalid,
+            presentationTimeStamp: CMTime(value: Int64(frameNumber), timescale: 90000),
+            decodeTimeStamp: .invalid
+        )
     }
 
     private static func makeLengthPrefixedBlock(

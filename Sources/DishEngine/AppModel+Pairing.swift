@@ -104,6 +104,25 @@ package extension AppModel {
         }
     }
 
+    /// Handles Escape on `WelcomeView` without putting model-state predicates in a SwiftUI View (`ERR-UX-12`).
+    /// Returns `true` when an open overlay was dismissed/minimized; `false` when no overlay was active.
+    @discardableResult
+    func handleWelcomeExitCommand() -> Bool {
+        if openPairing != nil, pairingOverlayVisible {
+            minimizePairingOverlay()
+            return true
+        }
+        if moonlightPin != nil, moonlightPinOverlayVisible {
+            minimizeMoonlightPinOverlay()
+            return true
+        }
+        if customConnectionSheet.isPresented {
+            dismissCustomConnection()
+            return true
+        }
+        return false
+    }
+
     /// Explicit cancel: no poll outlives cancellation.
     func cancelPairing(_ serverId: String) {
         wifi.cancelApproval(serverId)

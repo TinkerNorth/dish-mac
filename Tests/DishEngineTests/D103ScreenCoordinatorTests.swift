@@ -41,11 +41,12 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         let post = try XCTUnwrap(sat.screenPosts.last)
         let viewer = try XCTUnwrap(post["viewer"] as? [String: Any])
         XCTAssertEqual(viewer["liveCodecSwitch"] as? Bool, true)
+        XCTAssertEqual(viewer["liveAudioSwitch"] as? Bool, true)
         let qs = try XCTUnwrap(post["quickSettings"] as? [String: Any])
         XCTAssertEqual(qs["maxWidth"] as? Int, 3456)
         XCTAssertEqual(qs["maxHeight"] as? Int, 2234)
         XCTAssertEqual(qs["maxFps"] as? Int, 144)
-        XCTAssertEqual(qs["hdr"] as? String, "on")
+        XCTAssertEqual(qs["hdr"] as? String, "hdr10")
         XCTAssertEqual(qs["codec"] as? String, "av1")
         XCTAssertEqual(qs["maxBitrateKbps"] as? Int, 0)
     }

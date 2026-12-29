@@ -157,7 +157,7 @@ final class PairingMappersTests: XCTestCase {
         XCTAssertTrue(state.pairEnabled, "Path A Pair button stays usable")
         XCTAssertEqual(state.hapticSignal, .error(1))
         let req = try XCTUnwrap(state.request)
-        XCTAssertEqual(req.status, "Open Pair a device on Desk PC first, or enter its PIN above.")
+        XCTAssertEqual(req.status, "Click Open pairing window in Satellite on Desk PC first, or enter its PIN above.")
         XCTAssertEqual(req.statusColor, DishTheme.error)
         XCTAssertFalse(req.showsProgress)
         XCTAssertNil(req.hint)

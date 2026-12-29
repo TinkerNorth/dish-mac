@@ -10,6 +10,23 @@ import GameController
 /// core `ProfileLayout`.
 extension GameControllerInput {
 
+    /// Rejects real physical Siri Remote / Apple TV media remotes unconditionally (`APP-EDGE-01`),
+    /// while allowing synthetic in-memory `GCController.withMicroGamepad()` snapshots
+    /// (`controller.isSnapshot == true`) to exercise the physical-profile adoption pipeline.
+    static func isSystemRemote(_ controller: GCController) -> Bool {
+        guard !controller.isSnapshot else { return false }
+        if controller.extendedGamepad == nil, controller.microGamepad != nil {
+            return true
+        }
+        if isSystemRemoteProductCategory(controller.productCategory) {
+            return true
+        }
+        if let vendor = controller.vendorName, isSystemRemoteProductCategory(vendor) {
+            return true
+        }
+        return false
+    }
+
     /// A pad's profile inputs, resolved once at attach so a report walks
     /// fixed arrays and builds nothing.
     struct ProfileInputs {

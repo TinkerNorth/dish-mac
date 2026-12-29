@@ -179,7 +179,15 @@ extension FakeSatelliteRest {
         case ("GET", "/api/screen"): return getScreen(request)
         case ("POST", "/api/screen"): return postScreen(request)
         case ("GET", "/api/screen/targets"): return getScreenTargets(request)
+        case ("GET", "/api/screen/streams"): return getScreenStreams(request)
+        case ("POST", "/api/screen/streams"): return postScreenStreams(request)
+        case ("GET", "/api/screen/displays"): return getScreenDisplays(request)
+        case ("POST", "/api/screen/roster/panic-mute"): return postScreenPanicMute(request)
+        case ("POST", "/api/screen/overlay"): return postScreenOverlay(request)
         default:
+            if request.plainPath.hasPrefix("/api/screen/streams/") {
+                return screenStreamSubroute(request)
+            }
             if request.method == "DELETE", request.plainPath.hasPrefix("/api/screen/apps/") {
                 return deleteScreenApp(request)
             }

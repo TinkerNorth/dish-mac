@@ -187,18 +187,25 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
         transport == kAudioDeviceTransportTypeHDMI || transport == kAudioDeviceTransportTypeDisplayPort
     }
 
+    /// External -> External switches (e.g. AirPods -> USB DAC or Headphones -> HDMI AVR)
+    /// NEVER silence audio (`APP-EDGE-15`); only unplugging from an external/headphone
+    /// device and landing on built-in speakers triggers the privacy stop.
     package static func shouldStopOnDefaultDeviceChange(
         previousChanged: Bool,
         previousWasExternal: Bool,
         previousWasDisplay: Bool,
         previousAlive: Bool,
-        hasNextDevice: Bool
+        hasNextDevice: Bool,
+        nextIsExternal: Bool = false,
+        nextIsDisplay: Bool = false
     ) -> Bool {
         guard hasNextDevice else { return true }
         guard previousChanged else { return false }
         if previousWasDisplay {
             return false
         }
+        let landedOnBuiltIn = !nextIsExternal && !nextIsDisplay
+        guard landedOnBuiltIn else { return false }
         return !previousAlive || previousWasExternal
     }
 
@@ -215,9 +222,11 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
         let previousWasExternal = state.watchedWasExternal
         let previousWasDisplay = Self.isDisplayAudioOutput(previous)
         let next = Self.currentDefaultOutputDevice()
+        let nextIsExternal = Self.isExternalOrHeadphoneOutput(next)
+        let nextIsDisplay = Self.isDisplayAudioOutput(next)
         state.removeDeviceListenersOnQueue(queue: queue)
         state.watchedDevice = next
-        state.watchedWasExternal = Self.isExternalOrHeadphoneOutput(next)
+        state.watchedWasExternal = nextIsExternal
         installDeviceListenersOnQueue(device: next)
 
         let lostOutput = Self.shouldStopOnDefaultDeviceChange(
@@ -225,7 +234,9 @@ final class ScreenOutputRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Se
             previousWasExternal: previousWasExternal,
             previousWasDisplay: previousWasDisplay,
             previousAlive: previous != kAudioObjectUnknown && Self.isDeviceAlive(previous),
-            hasNextDevice: next != kAudioObjectUnknown
+            hasNextDevice: next != kAudioObjectUnknown,
+            nextIsExternal: nextIsExternal,
+            nextIsDisplay: nextIsDisplay
         )
         if lostOutput {
             state.onOutputLost?()

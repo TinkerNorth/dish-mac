@@ -19,15 +19,18 @@ func canSwipeBackInWindow(
 }
 
 /// Pure swipe-back gate: suppresses 2-finger back swipe at root, on welcome,
-/// while a Custom Connection or Apply overlay is active, or during a leave guard.
+/// while a Custom Connection, Pairing, Moonlight PIN, Multi-Stream Join, or Apply
+/// overlay is active, or during a leave guard (`NAV-MAC-8`).
 func canSwipeBack(
     navigation: NavigationState,
     customConnectionPresented: Bool,
-    applyProgress: ApplyProgress
+    applyProgress: ApplyProgress,
+    hasBlockingOverlay: Bool = false
 ) -> Bool {
     !navigation.path.isEmpty
         && !navigation.showingWelcome
         && !customConnectionPresented
+        && !hasBlockingOverlay
         && applyProgress == .idle
         && navigation.pendingLeaveGuard == nil
 }
@@ -125,7 +128,8 @@ final class SwipeBackMonitor {
 
     private func handle(_ sample: ScrollSample) {
         guard NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return }
-        guard let window = NSApp.keyWindow,
+        guard NSApp.modalWindow == nil,
+              let window = NSApp.keyWindow,
               canSwipeBackInWindow(
                   windowIdentifier: window.identifier,
                   hasAttachedSheet: window.attachedSheet != nil,

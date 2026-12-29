@@ -153,6 +153,11 @@ struct AppLibraryPage: View {
         .onAppear {
             model.loadAppLibrary(connectionId: connectionId)
         }
+        .onExitCommand {
+            if inspectedAppId != nil {
+                inspectedAppId = nil
+            }
+        }
     }
 
     private func clearFilters() {
