@@ -73,9 +73,11 @@ package extension AppModel {
         switch event {
         case let .pairingPinReady(host, pin):
             moonlightPin = MoonlightPinPrompt(host: host, pin: pin)
+            moonlightPinOverlayVisible = true
         case let .paired(host), let .pairingFailed(host, _):
             if moonlightPin?.host.id == host.id {
                 moonlightPin = nil
+                moonlightPinOverlayVisible = true
             }
         case .hostReplaced, .appAlreadyRunning, .rejoinRefused, .launchRefused, .setupFailed, .hostFull, .endedByHost,
              .appCloseRequested, .noHostAnswered, .noAppsAvailable, .appRemoved:
@@ -96,6 +98,7 @@ package extension AppModel {
         moonlight.cancelPairing(hostId: hostId)
         if moonlightPin?.host.id == hostId {
             moonlightPin = nil
+            moonlightPinOverlayVisible = true
         }
     }
 

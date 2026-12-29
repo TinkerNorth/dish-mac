@@ -98,6 +98,23 @@ enum PlayEscapeAction: Equatable {
     case summonedOverlay
 }
 
+/// Every non-sheet popover anchored to the Play Command Overlay (MAC-P0-3).
+enum PlayOverlayPopoverKind: String, Hashable, Sendable, CaseIterable {
+    case audioStream
+    case quality
+    case specialKeys
+    case clipboard
+    case virtualKeyboard
+    case destination
+    case roster
+}
+
+/// Active reason preventing the 4 s Play Command Overlay auto-hide timer from firing (MAC-P0-3).
+enum PlayOverlayAutoHideHold: Hashable, Sendable {
+    case appKitMenu
+    case popover(PlayOverlayPopoverKind)
+}
+
 /// Coordinates the dedicated Play `NSWindow` lifecycle, native Space fullscreen,
 /// D-96 zero-chrome-at-rest command overlay, 4 s idle auto-hide, cursor hiding
 /// in fullscreen without revealing the overlay, and exact `Escape` precedence.
@@ -109,16 +126,19 @@ final class PlayWindowController {
     private(set) var isKeyWindow = false
     /// D-96: zero persistent chrome at rest — hidden until explicitly summoned.
     private(set) var overlayVisible = false
+    /// Top safe-area inset in fullscreen on notched MacBooks so top HUD/bars clear the camera housing (M-11).
+    private(set) var topSafeAreaInset: CGFloat = 0
     var isCloseDialogOpen = false
     var isForceCloseDialogOpen = false
     var requestCloseAppSheet = false
     var requestForceCloseAppSheet = false
+    var requestToggleVirtualKeyboard = false
 
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var isProgrammaticClose = false
     @ObservationIgnored private(set) var isHoveringOverlay = false
     @ObservationIgnored private var isKeyboardFocused = false
-    @ObservationIgnored private var isMenuOpen = false
+    @ObservationIgnored private var autoHideHolds: Set<PlayOverlayAutoHideHold> = []
     @ObservationIgnored private var autoHideTimer: Timer?
     @ObservationIgnored private var lastActivityTime: CFTimeInterval = 0
     @ObservationIgnored private var isCursorHidden = false
@@ -130,10 +150,14 @@ final class PlayWindowController {
         autoHideTimer.map(ObjectIdentifier.init)
     }
 
+    var hasBlockingModalOrPopover: Bool {
+        isCloseDialogOpen || isForceCloseDialogOpen || !autoHideHolds.isEmpty
+    }
+
     var shouldPauseAutoHide: Bool {
         isHoveringOverlay
             || isKeyboardFocused
-            || isMenuOpen
+            || !autoHideHolds.isEmpty
             || isCloseDialogOpen
             || isForceCloseDialogOpen
             || NSWorkspace.shared.isVoiceOverEnabled
@@ -151,10 +175,25 @@ final class PlayWindowController {
         reconcileOverlayTimer()
     }
 
-    func setMenuOpen(_ open: Bool) {
-        guard isMenuOpen != open else { return }
-        isMenuOpen = open
+    func setAutoHideHold(_ hold: PlayOverlayAutoHideHold, active: Bool) {
+        let changed = if active {
+            autoHideHolds.insert(hold).inserted
+        } else {
+            autoHideHolds.remove(hold) != nil
+        }
+        guard changed else { return }
+        lastActivityTime = CACurrentMediaTime()
         reconcileOverlayTimer()
+    }
+
+    func setMenuOpen(_ open: Bool) {
+        setAutoHideHold(.appKitMenu, active: open)
+    }
+
+    func updateTopSafeAreaInset(_ inset: CGFloat) {
+        let clamped = max(0, inset)
+        guard abs(topSafeAreaInset - clamped) > 0.5 else { return }
+        topSafeAreaInset = clamped
     }
 
     func noteKeyWindowChanged(_ key: Bool) {
@@ -247,6 +286,11 @@ final class PlayWindowController {
         summonOverlay()
     }
 
+    func requestToggleVirtualKeyboardPopover() {
+        requestToggleVirtualKeyboard = true
+        summonOverlay()
+    }
+
     func noteFullScreenChanged(_ fullScreen: Bool) {
         isFullScreen = fullScreen
         if !fullScreen {
@@ -259,7 +303,7 @@ final class PlayWindowController {
     func cancelAutoHide() {
         autoHideTimer?.invalidate()
         autoHideTimer = nil
-        isMenuOpen = false
+        autoHideHolds.removeAll()
         showCursorIfHidden()
     }
 

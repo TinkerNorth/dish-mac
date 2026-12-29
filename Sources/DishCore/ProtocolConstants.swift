@@ -23,8 +23,11 @@ public enum ProtocolConstants {
     /// media lane, 4-byte screen-epoch HEARTBEAT and SCREEN_STATE 0x0018);
     /// version 7 adds desktop keyboard/text/pointer/touch/pen/clipboard/
     /// mode sync (`0x0019`–`0x0020`, `0x0016` 24-byte extension), 32-byte
-    /// `sessionSalt`, AV1/4:4:4/5.1/7.1, and standard cursor shapes (`0x07`).
-    public static let protocolVersion = 7
+    /// `sessionSalt`, AV1/4:4:4/5.1/7.1, and standard cursor shapes (`0x07`);
+    /// version 8 adds multi-stream fan-out (`/api/screen/streams*`,
+    /// `/api/screen/displays`, `/api/screen/roster/panic-mute`), input policy
+    /// control, native Dish Cast deduplication, and structured app artwork.
+    public static let protocolVersion = 8
 
     /// The oldest version this client still speaks end to end. A session
     /// settled on 1 streams the 16-byte TOUCHPAD frame and gets no feedback
@@ -68,6 +71,12 @@ public enum ProtocolConstants {
     /// `0x0019`–`0x0020`, 32-byte `sessionSalt`, AV1/4:4:4/5.1/7.1).
     public static func settledSpeaksV7(_ settledVersion: Int) -> Bool {
         settledVersion >= 7
+    }
+
+    /// Whether a settled session speaks protocol 8 (multi-stream fan-out,
+    /// virtual displays, input policy roster, and structured Cast targets).
+    public static func settledSpeaksV8(_ settledVersion: Int) -> Bool {
+        settledVersion >= 8
     }
 
     /// The MSG_INPUT payload a settled session sends: 13 bytes before
@@ -298,57 +307,72 @@ public enum ProtocolConstants {
     public static let capExtendedButtons: UInt16 = 0x0200
 
     // MARK: - Extended buttons (contract §Extended buttons), in SDL's names
+}
 
-    public static let extButtonRightPaddle1: UInt32 = 0x0001
-    public static let extButtonLeftPaddle1: UInt32 = 0x0002
-    public static let extButtonRightPaddle2: UInt32 = 0x0004
-    public static let extButtonLeftPaddle2: UInt32 = 0x0008
-    public static let extButtonMisc1: UInt32 = 0x0010
-    public static let extButtonLeftPadClick: UInt32 = 0x0020
-    public static let extButtonRightPadClick: UInt32 = 0x0040
-    public static let extButtonLeftTriggerClick: UInt32 = 0x0080
-    public static let extButtonRightTriggerClick: UInt32 = 0x0100
-    public static let extButtonLeftStickTouch: UInt32 = 0x0200
-    public static let extButtonRightStickTouch: UInt32 = 0x0400
-    public static let extButtonLeftGripTouch: UInt32 = 0x0800
-    public static let extButtonRightGripTouch: UInt32 = 0x1000
+public extension ProtocolConstants {
+    static let extButtonRightPaddle1: UInt32 = 0x0001
+    static let extButtonLeftPaddle1: UInt32 = 0x0002
+    static let extButtonRightPaddle2: UInt32 = 0x0004
+    static let extButtonLeftPaddle2: UInt32 = 0x0008
+    static let extButtonMisc1: UInt32 = 0x0010
+    static let extButtonLeftPadClick: UInt32 = 0x0020
+    static let extButtonRightPadClick: UInt32 = 0x0040
+    static let extButtonLeftTriggerClick: UInt32 = 0x0080
+    static let extButtonRightTriggerClick: UInt32 = 0x0100
+    static let extButtonLeftStickTouch: UInt32 = 0x0200
+    static let extButtonRightStickTouch: UInt32 = 0x0400
+    static let extButtonLeftGripTouch: UInt32 = 0x0800
+    static let extButtonRightGripTouch: UInt32 = 0x1000
     /// The bits above are the word; a sender writes the rest as 0.
-    public static let extButtonsKnownMask: UInt32 = 0x1FFF
+    static let extButtonsKnownMask: UInt32 = 0x1FFF
 
     // MARK: - Controller types (catalog ids / descriptor `type`)
 
-    public static let controllerTypeXbox: UInt8 = 0
-    public static let controllerTypePlayStation: UInt8 = 1
-    public static let controllerTypeDualSense: UInt8 = 2
-    public static let controllerTypeSwitchPro: UInt8 = 3
+    static let controllerTypeXbox: UInt8 = 0
+    static let controllerTypePlayStation: UInt8 = 1
+    static let controllerTypeDualSense: UInt8 = 2
+    static let controllerTypeSwitchPro: UInt8 = 3
     /// Version 4: the DualSense with the four paddles the extended-buttons
     /// word carries. Listed last by the catalog and never a client's default.
-    public static let controllerTypeDualSenseEdge: UInt8 = 4
+    static let controllerTypeDualSenseEdge: UInt8 = 4
 
     /// A session carries at most 16 controller slots (also the enriched-ack
     /// bitmap breadth).
-    public static let maxControllersPerConnection = 16
+    static let maxControllersPerConnection = 16
 
     // MARK: - Battery wire constants
 
     /// `level` byte meaning "percentage unknown" (status may still be known).
-    public static let batteryLevelUnknown: UInt8 = 0xFF
+    static let batteryLevelUnknown: UInt8 = 0xFF
 
     // MARK: - 401 machine-readable causes (contract §Error model)
 
     /// Either code is TERMINAL: drop the key, surface "re-pair needed", stop
     /// retrying. Carried in the 401 body `{"error":"unauthorized","code":...}`.
-    public static let authCodeNotPaired = "NOT_PAIRED"
-    public static let authCodeBadProof = "BAD_PROOF"
+    static let authCodeNotPaired = "NOT_PAIRED"
+    static let authCodeBadProof = "BAD_PROOF"
     /// 403 machine-readable code on `/api/screen*` when the session lacks the `screen` grant.
-    public static let screenNotGrantedCode = "SCREEN_NOT_GRANTED"
+    static let screenNotGrantedCode = "SCREEN_NOT_GRANTED"
+    /// Protocol 8 structured error codes (`{ "ok": false, "error": "...", "code": "..." }`).
+    static let takeoverRequiresAdminCode = "TAKEOVER_REQUIRES_ADMIN"
+    static let unknownDisplayCode = "UNKNOWN_DISPLAY"
+    static let unknownAppCode = "UNKNOWN_APP"
+    static let unknownTargetCode = "UNKNOWN_TARGET"
+    static let virtualDisplayLimitReachedCode = "VIRTUAL_DISPLAY_LIMIT_REACHED"
+    static let nothingPlayableCode = "NOTHING_PLAYABLE"
+    static let streamLimitReachedCode = "STREAM_LIMIT_REACHED"
+    static let castLimitReachedCode = "CAST_LIMIT_REACHED"
+    static let virtualDisplayDriverUnavailableCode = "VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE"
+    /// 429 machine-readable PIN burn / PAKE confirmation failure codes.
+    static let pinBurnedError = "pinBurned"
+    static let pakeConfirmFailedCode = "pakeConfirmFailed"
 
     // MARK: - Host-feature deny reasons (protocol constants, never localized)
 
-    public static let hostDenyNotSupported = "notSupported"
-    public static let hostDenyDisabledByHost = "disabledByHost"
-    public static let hostDenyBackendUnavailable = "backendUnavailable"
-    public static let hostDenyDenied = "denied"
+    static let hostDenyNotSupported = "notSupported"
+    static let hostDenyDisabledByHost = "disabledByHost"
+    static let hostDenyBackendUnavailable = "backendUnavailable"
+    static let hostDenyDenied = "denied"
 }
 
 /// Battery status byte on the wire — must match `satellite/src/core/types.h`

@@ -6,9 +6,33 @@ import DishEngine
 import Foundation
 import SwiftUI
 
+/// Single styled line inside the opt-in non-interactive 2 Hz Telemetry HUD.
+struct PlayTelemetryHudLine: Equatable, Identifiable {
+    let id: Int
+    let text: String
+    let tone: Color
+}
+
 /// Pure multi-line state for the opt-in non-interactive 2 Hz Telemetry HUD (D-96 / D-101).
 struct PlayTelemetryHudState: Equatable {
     let lines: [String]
+
+    var styledLines: [PlayTelemetryHudLine] {
+        lines.enumerated().map { index, line in
+            PlayTelemetryHudLine(
+                id: index,
+                text: line,
+                tone: index == 0 ? DishTheme.telemetryHudText : DishTheme.telemetryHudMuted
+            )
+        }
+    }
+}
+
+func playTelemetryHudTopPadding(overlayVisible: Bool, topSafeInset: CGFloat) -> CGFloat {
+    let base = overlayVisible
+        ? DishSize.playPillTopInset + DishSize.playTelemetryClearance
+        : DishSize.playPillTopInset
+    return base + max(0, topSafeInset)
 }
 
 /// Pure visual state for the Telemetry `Off | Compact | Full` button inside the command overlay.

@@ -123,6 +123,8 @@ struct PairResponse: Codable {
     /// §Pairing).
     var pending = false
     var error: String?
+    var code: String?
+    var retryAfterSec: Int?
     var sharedKey: String?
     /// Echoed by the server on every pairing response; absent means 1
     /// (contract §Versioning).
@@ -140,7 +142,7 @@ struct PairResponse: Codable {
     var reachable = false
 
     private enum CodingKeys: String, CodingKey {
-        case ok, pending, error, sharedKey, protocolVersion
+        case ok, pending, error, code, retryAfterSec, sharedKey, protocolVersion
         case supportedProtocol = "supported"
         case supportedProtocolMin = "supportedMin"
     }
@@ -150,6 +152,8 @@ struct PairResponse: Codable {
         ok = try container.decodeIfPresent(Bool.self, forKey: .ok) ?? false
         pending = try container.decodeIfPresent(Bool.self, forKey: .pending) ?? false
         self.error = try container.decodeIfPresent(String.self, forKey: .error)
+        code = try container.decodeIfPresent(String.self, forKey: .code)
+        retryAfterSec = try container.decodeIfPresent(Int.self, forKey: .retryAfterSec)
         sharedKey = try container.decodeIfPresent(String.self, forKey: .sharedKey)
         protocolVersion = try container.decodeIfPresent(Int.self, forKey: .protocolVersion)
             ?? ProtocolConstants.protocolVersionWhenAbsent
@@ -161,6 +165,8 @@ struct PairResponse: Codable {
         ok: Bool = false,
         pending: Bool = false,
         error: String? = nil,
+        code: String? = nil,
+        retryAfterSec: Int? = nil,
         sharedKey: String? = nil,
         protocolVersion: Int = ProtocolConstants.protocolVersionWhenAbsent,
         httpStatus: Int = 0,
@@ -171,6 +177,8 @@ struct PairResponse: Codable {
         self.ok = ok
         self.pending = pending
         self.error = error
+        self.code = code
+        self.retryAfterSec = retryAfterSec
         self.sharedKey = sharedKey
         self.protocolVersion = protocolVersion
         self.httpStatus = httpStatus

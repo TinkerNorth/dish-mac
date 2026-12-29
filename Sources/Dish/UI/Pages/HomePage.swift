@@ -27,7 +27,8 @@ struct HomePage: View {
                 playWindowOpenConnectionId: model.playWindowOpenConnectionId,
                 heldScreenViewerTagHex: model.heldScreenViewerTagHex,
                 wakingConnectionIds: model.wakingConnectionIds,
-                wakeFailedConnectionIds: model.wakeFailedConnectionIds
+                wakeFailedConnectionIds: model.wakeFailedConnectionIds,
+                selectedPlayDestinations: model.selectedPlayDestinations
             ),
             words: words
         )
@@ -60,11 +61,14 @@ private struct HomePageContent: View {
     private let words = L10n.app
 
     private var unbindPresented: Binding<Bool> {
-        Binding(get: { pendingUnbind != nil }, set: {
-            if !$0 {
-                pendingUnbind = nil
+        Binding(
+            get: { pendingUnbind != nil },
+            set: {
+                if !$0 {
+                    pendingUnbind = nil
+                }
             }
-        })
+        )
     }
 
     var body: some View {
@@ -160,6 +164,18 @@ private struct HomePageContent: View {
                         onPcFix: { runPlayPcFix(card) },
                         tileArtwork: { tile in
                             PlayTileArtOverlay(connectionId: card.id, tile: tile)
+                        },
+                        headerAccessory: {
+                            if let accessory = card.destinationAccessory {
+                                HomePlayCardAccessoryView(
+                                    accessory: accessory,
+                                    buttonsFocusable: isCurrent,
+                                    onTargetsPollingChanged: { model.setScreenTargetsPolling($0, for: card.id) },
+                                    onSelectDestination: { model.selectPlayDestination($0, for: card.id) },
+                                    onRefreshDestinations: { model.setScreenTargetsPolling(true, for: card.id) },
+                                    castActions: castCompanionActions(for: card, accessory: accessory)
+                                )
+                            }
                         }
                     )
                     .cardCommands(groups) { command in
@@ -207,6 +223,33 @@ private struct HomePageContent: View {
 
     private func stopPlayCard(_ card: HomePlayCardModel) {
         model.stopScreen(connectionId: card.id, alsoStopSoundHere: card.stopAlsoStopsSoundAlone)
+    }
+
+    private func castCompanionActions(
+        for card: HomePlayCardModel,
+        accessory: PlayCardDestinationAccessory
+    ) -> CastCompanionActions {
+        CastCompanionActions(
+            onPullHere: { model.showScreenHere(connectionId: card.id) },
+            onSelectAudio: { choice in
+                switch choice {
+                case .thisMac: model.setScreenSoundHere(connectionId: card.id)
+                case .tvSpeakers: model.setScreenSoundWithScreen(connectionId: card.id)
+                }
+            },
+            onSelectOverlayMode: { model.setCastOverlay(connectionId: card.id, mode: $0) },
+            onSwitchApp: { model.playApp(connectionId: card.id, appId: $0.id) },
+            onStopTvStream: { model.stopScreen(connectionId: card.id, alsoStopSoundHere: false) },
+            onCloseApp: {
+                if let appId = accessory.castCurrentAppId {
+                    model.closeScreenApp(
+                        connectionId: card.id,
+                        appId: appId,
+                        appName: accessory.castCurrentAppName
+                    )
+                }
+            }
+        )
     }
 
     private func runPlayPcFix(_ card: HomePlayCardModel) {

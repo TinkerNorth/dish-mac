@@ -15,6 +15,8 @@ struct PcDetailScreenSection: View {
     let screen: PcDetailScreenState
     let onPlayApp: (String) -> Void
     let onCloseApp: (String, String) -> Void
+    var onForceCloseApp: (String, String) -> Void = { _, _ in }
+    var onOpenAppLibrary: () -> Void = {}
     let onShowOff: () -> Void
     let onShowHere: () -> Void
     let onShowCast: (String) -> Void
@@ -25,6 +27,7 @@ struct PcDetailScreenSection: View {
 
     @State private var showOnPopover = false
     @State private var pendingClose: PcDetailCloseAppConfirmation?
+    @State private var pendingForceClose: PcDetailCloseAppConfirmation?
 
     private var closeDialogPresented: Binding<Bool> {
         Binding(
@@ -37,6 +40,17 @@ struct PcDetailScreenSection: View {
         )
     }
 
+    private var forceCloseDialogPresented: Binding<Bool> {
+        Binding(
+            get: { pendingForceClose != nil },
+            set: { presented in
+                if !presented {
+                    pendingForceClose = nil
+                }
+            }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DishSpace.s5) {
             SectionHeader(title: screen.sectionTitle)
@@ -44,6 +58,10 @@ struct PcDetailScreenSection: View {
             if !screen.apps.isEmpty {
                 Divider().background(DishTheme.outline)
                 appsSection
+            }
+            if !screen.activeStreams.isEmpty {
+                Divider().background(DishTheme.outline)
+                activeStreamsSection
             }
             if let showOn = screen.showOn {
                 Divider().background(DishTheme.outline)
@@ -93,6 +111,25 @@ struct PcDetailScreenSection: View {
                 Text(confirm.message)
             }
         }
+        .confirmationDialog(
+            closeAppDialogTitle(pendingForceClose),
+            isPresented: forceCloseDialogPresented,
+            titleVisibility: .visible
+        ) {
+            if let confirm = pendingForceClose {
+                Button(confirm.confirm, role: .destructive) {
+                    pendingForceClose = nil
+                    onForceCloseApp(confirm.appId, confirm.appName)
+                }
+                Button(confirm.cancel, role: .cancel) {
+                    pendingForceClose = nil
+                }
+            }
+        } message: {
+            if let confirm = pendingForceClose {
+                Text(confirm.message)
+            }
+        }
     }
 
     private var screenRow: some View {
@@ -121,9 +158,16 @@ struct PcDetailScreenSection: View {
 
     private var appsSection: some View {
         VStack(alignment: .leading, spacing: DishSpace.s3) {
-            Text(screen.appsLabel)
-                .dishFont(.caption)
-                .foregroundColor(DishTheme.muted)
+            HStack {
+                Text(screen.appsLabel)
+                    .dishFont(.caption)
+                    .foregroundColor(DishTheme.muted)
+                Spacer(minLength: DishSpace.s3)
+                Button(screen.allAppsTitle, action: onOpenAppLibrary)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+                    .controlSize(.small)
+            }
             VStack(alignment: .leading, spacing: DishSpace.s2) {
                 ForEach(screen.apps) { app in
                     appRow(app)
@@ -139,10 +183,13 @@ struct PcDetailScreenSection: View {
                     .fill(DishTheme.primary)
                     .frame(width: DishSize.playSelectedBarHeight, height: DishSize.playSelectedBarWidth)
             }
-            Image(systemName: app.symbolName)
-                .dishFont(.body)
-                .foregroundColor(app.titleTone)
-                .frame(width: DishSize.glyphMd)
+            AppArtworkImageView(request: app.coverRequest) {
+                Image(systemName: app.symbolName)
+                    .dishFont(.body)
+                    .foregroundColor(app.titleTone)
+            }
+            .frame(width: DishSize.cardActionButtonDefault, height: DishSize.cardActionButtonDefault)
+            .clipShape(RoundedRectangle(cornerRadius: DishSize.posterBadgeRadius, style: .continuous))
             VStack(alignment: .leading, spacing: DishSpace.s1) {
                 Text(app.name)
                     .dishFont(.body)
@@ -155,21 +202,7 @@ struct PcDetailScreenSection: View {
                 }
             }
             Spacer(minLength: DishSpace.s3)
-            if app.canClose {
-                Button(app.closeLabel) {
-                    pendingClose = app.closeConfirm
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-                .controlSize(.small)
-            }
-            Button(app.playLabel) {
-                onPlayApp(app.id)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
-            .controlSize(.small)
-            .disabled(!app.canPlay)
+            appRowActions(app)
         }
         .padding(.horizontal, DishSpace.s4)
         .padding(.vertical, DishSpace.s3)
@@ -180,7 +213,35 @@ struct PcDetailScreenSection: View {
         .accessibilityAddTraits(app.isSelected ? .isSelected : [])
     }
 
-    private func showOnRow(_ showOn: PcDetailShowOnState) -> some View {
+    @ViewBuilder
+    private func appRowActions(_ app: PcDetailAppRowState) -> some View {
+        if let forceConfirm = app.forceCloseConfirm {
+            Button(app.forceCloseLabel, role: .destructive) {
+                pendingForceClose = forceConfirm
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .controlSize(.small)
+        } else if app.canClose {
+            Button(app.closeLabel) {
+                pendingClose = app.closeConfirm
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+            .controlSize(.small)
+        }
+        Button(app.playLabel) {
+            onPlayApp(app.id)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
+        .controlSize(.small)
+        .disabled(!app.canPlay)
+    }
+}
+
+private extension PcDetailScreenSection {
+    func showOnRow(_ showOn: PcDetailShowOnState) -> some View {
         HStack {
             Text(showOn.label)
                 .dishFont(.detail)
@@ -204,7 +265,7 @@ struct PcDetailScreenSection: View {
         }
     }
 
-    private func showOnPopoverContent(_ showOn: PcDetailShowOnState) -> some View {
+    func showOnPopoverContent(_ showOn: PcDetailShowOnState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             showOnOptionRow(
                 title: showOn.offLabel,
@@ -241,7 +302,7 @@ struct PcDetailScreenSection: View {
     }
 
     @ViewBuilder
-    private func showOnTargetsList(_ showOn: PcDetailShowOnState) -> some View {
+    func showOnTargetsList(_ showOn: PcDetailShowOnState) -> some View {
         if !showOn.targets.isEmpty {
             ForEach(showOn.targets, id: \.id) { target in
                 showOnOptionRow(
@@ -262,7 +323,7 @@ struct PcDetailScreenSection: View {
         }
     }
 
-    private func showOnOptionRow(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    func showOnOptionRow(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: DishSpace.s3) {
                 Image(systemName: "checkmark")
@@ -279,9 +340,7 @@ struct PcDetailScreenSection: View {
         }
         .buttonStyle(DishWashButtonStyle(cornerRadius: DishSize.tileRadius))
     }
-}
 
-private extension PcDetailScreenSection {
     func soundRow(_ sound: PcDetailSoundState) -> some View {
         VStack(alignment: .leading, spacing: DishSpace.s2) {
             HStack {
@@ -338,6 +397,30 @@ private extension PcDetailScreenSection {
                 Text(note)
                     .dishFont(.caption)
                     .foregroundColor(DishTheme.muted)
+            }
+        }
+    }
+
+    var activeStreamsSection: some View {
+        VStack(alignment: .leading, spacing: DishSpace.s3) {
+            Text(screen.activeStreamsTitle)
+                .dishFont(.caption)
+                .foregroundColor(DishTheme.muted)
+            ForEach(screen.activeStreams) { stream in
+                HStack(spacing: DishSpace.s3) {
+                    VStack(alignment: .leading, spacing: DishSpace.s1) {
+                        Text(stream.deviceName)
+                            .dishFont(.body)
+                            .foregroundColor(DishTheme.onSurface)
+                        Text(stream.detailLine)
+                            .dishFont(.caption)
+                            .foregroundColor(DishTheme.muted)
+                    }
+                    Spacer(minLength: DishSpace.s2)
+                    Text(stream.policyLabel)
+                        .dishFont(.caption)
+                        .foregroundColor(stream.policyTone)
+                }
             }
         }
     }

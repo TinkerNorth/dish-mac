@@ -77,9 +77,10 @@ struct ShellPairingOverlayState: Equatable {
     let openPairing: OpenPairing
 }
 
-/// Shell-owned Moonlight PIN overlay state (nil while inside Setup).
+/// Shell-owned Moonlight PIN overlay state (nil while inside Setup or minimized).
 struct ShellMoonlightPinOverlayState: Equatable {
     let title: String
+    let closeHelp: String
     let pin: ActiveMoonlightPinState
 }
 
@@ -101,6 +102,7 @@ struct ShellState: Equatable {
     let customConnection: CustomConnectionSheetState
     let pairingOverlay: ShellPairingOverlayState?
     let moonlightPinOverlay: ShellMoonlightPinOverlayState?
+    let multiStreamJoinPrompt: MultiStreamJoinPrompt?
 }
 
 /// What the shell reads beyond the navigation state (narrow slice — V14).
@@ -113,6 +115,8 @@ struct ShellInputs {
     let openPairing: OpenPairing?
     let pairingOverlayVisible: Bool
     let moonlightPin: MoonlightPinPrompt?
+    let moonlightPinOverlayVisible: Bool
+    let multiStreamJoinPrompt: MultiStreamJoinPrompt?
 
     init(
         chrome: ShellChromeFacts = ShellChromeFacts(),
@@ -122,7 +126,9 @@ struct ShellInputs {
         customConnection: CustomConnectionSheetState = CustomConnectionSheetState(),
         openPairing: OpenPairing? = nil,
         pairingOverlayVisible: Bool = true,
-        moonlightPin: MoonlightPinPrompt? = nil
+        moonlightPin: MoonlightPinPrompt? = nil,
+        moonlightPinOverlayVisible: Bool = true,
+        multiStreamJoinPrompt: MultiStreamJoinPrompt? = nil
     ) {
         self.chrome = chrome
         self.connections = connections
@@ -132,6 +138,8 @@ struct ShellInputs {
         self.openPairing = openPairing
         self.pairingOverlayVisible = pairingOverlayVisible
         self.moonlightPin = moonlightPin
+        self.moonlightPinOverlayVisible = moonlightPinOverlayVisible
+        self.multiStreamJoinPrompt = multiStreamJoinPrompt
     }
 }
 
@@ -157,7 +165,8 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
         subline: subline,
         customConnection: inputs.customConnection,
         pairingOverlay: shellPairingOverlay(inSetup: inSetup, inputs: inputs, words: words),
-        moonlightPinOverlay: shellMoonlightPinOverlay(inSetup: inSetup, inputs: inputs, words: words)
+        moonlightPinOverlay: shellMoonlightPinOverlay(inSetup: inSetup, inputs: inputs, words: words),
+        multiStreamJoinPrompt: inputs.multiStreamJoinPrompt
     )
 }
 
@@ -179,6 +188,7 @@ private func shellPairingOverlay(inSetup: Bool, inputs: ShellInputs, words: L10n
 
 private func shellMoonlightPinOverlay(inSetup: Bool, inputs: ShellInputs, words: L10n) -> ShellMoonlightPinOverlayState? {
     guard !inSetup,
+          inputs.moonlightPinOverlayVisible,
           let prompt = inputs.moonlightPin,
           let card = pinCard(on: prompt.host.id, prompt, words: words) else
     {
@@ -186,6 +196,7 @@ private func shellMoonlightPinOverlay(inSetup: Bool, inputs: ShellInputs, words:
     }
     return ShellMoonlightPinOverlayState(
         title: words.pairWith(moonlightHostTitle(prompt.host)),
+        closeHelp: words.close,
         pin: ActiveMoonlightPinState(hostId: prompt.host.id, card: card)
     )
 }

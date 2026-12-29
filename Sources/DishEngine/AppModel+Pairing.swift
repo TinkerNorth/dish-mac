@@ -92,6 +92,18 @@ package extension AppModel {
         }
     }
 
+    /// Temporarily hides the shell Moonlight PIN overlay while keeping pairing active (M-16).
+    func minimizeMoonlightPinOverlay() {
+        moonlightPinOverlayVisible = false
+    }
+
+    /// Re-shows the shell Moonlight PIN overlay for the active PIN prompt (M-16).
+    func showMoonlightPinOverlay() {
+        if moonlightPin != nil {
+            moonlightPinOverlayVisible = true
+        }
+    }
+
     /// Explicit cancel: no poll outlives cancellation.
     func cancelPairing(_ serverId: String) {
         wifi.cancelApproval(serverId)

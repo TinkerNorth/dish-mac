@@ -38,6 +38,12 @@ package extension AppModel {
     func forget(_ id: String) {
         hub.forgetBindings(of: id)
         clearForgottenBinding(id)
+        playLibraryApps.removeValue(forKey: id)
+        libraryEtags.removeValue(forKey: id)
+        selectedPlayDestinations.removeValue(forKey: id)
+        let metadataStore = libraryMetadataStore
+        Task { await metadataStore.remove(connectionId: id) }
+        onHostForgotten?(id)
         if ConnectionHub.isMoonlight(id) {
             moonlight.forget(hostId: id)
         } else {

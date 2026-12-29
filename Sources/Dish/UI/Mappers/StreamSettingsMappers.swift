@@ -26,7 +26,7 @@ struct StreamOptionalOption<Value: Hashable>: Equatable, Identifiable {
     }
 }
 
-/// All 10 localized knob labels shared by Global, Per-PC, Per-Game, and Live forms (D-103).
+/// All 11 localized knob labels shared by Global, Per-PC, Per-Game, and Live forms (D-103, D-105).
 struct StreamSettingsLabels: Equatable {
     let resolution: String
     let refresh: String
@@ -36,11 +36,12 @@ struct StreamSettingsLabels: Equatable {
     let codec: String
     let color: String
     let audio: String
+    let soundStrategy: String
     let displayStrategy: String
     let sessionMode: String
 }
 
-/// Pure visual configuration for concrete 10-knob Stream Settings
+/// Pure visual configuration for concrete 11-knob Stream Settings
 /// (`Settings › Streaming` defaults and Play Command Overlay live `Quality` popover).
 struct StreamQuickSettingsVisual: Equatable {
     let sectionTitle: String
@@ -55,6 +56,7 @@ struct StreamQuickSettingsVisual: Equatable {
     let codecOptions: [StreamPickerOption<StreamCodecPreference>]
     let colorOptions: [StreamPickerOption<StreamColorPreference>]
     let audioOptions: [StreamPickerOption<StreamSoundFormatPreference>]
+    let soundStrategyOptions: [StreamPickerOption<StreamSoundStrategyPreference>]
     let displayStrategyOptions: [StreamPickerOption<StreamDisplayStrategyPreference>]
     let sessionModeOptions: [StreamPickerOption<StreamSessionModePreference>]
     let unsupportedNote: String?
@@ -68,7 +70,7 @@ struct StreamQuickSettingsVisual: Equatable {
     let settings: StreamQuickSettings
 }
 
-/// Pure visual configuration for sparse 10-knob Stream Settings overrides
+/// Pure visual configuration for sparse 11-knob Stream Settings overrides
 /// (Per-PC `PcDetailStreamQualityCard` and Per-Game Library Inspector `Game settings`).
 struct StreamSettingsOverrideVisual: Equatable {
     let sectionTitle: String
@@ -86,6 +88,7 @@ struct StreamSettingsOverrideVisual: Equatable {
     let codecOptions: [StreamOptionalOption<StreamCodecPreference>]
     let colorOptions: [StreamOptionalOption<StreamColorPreference>]
     let audioOptions: [StreamOptionalOption<StreamSoundFormatPreference>]
+    let soundStrategyOptions: [StreamOptionalOption<StreamSoundStrategyPreference>]
     let displayStrategyOptions: [StreamOptionalOption<StreamDisplayStrategyPreference>]
     let sessionModeOptions: [StreamOptionalOption<StreamSessionModePreference>]
     let unsupportedNote: String?
@@ -96,10 +99,10 @@ struct StreamSettingsOverrideVisual: Equatable {
     let parent: StreamQuickSettings
 }
 
-/// Shared bitrate presets spanning 5 Mbps to 250 Mbps (`0` = Auto, D-103).
-private let streamBitratePresetsKbps: [Int] = [
-    0, 5000, 10000, 15000, 20000, 30000, 40000,
-    50000, 65000, 80000, 100_000, 120_000, 150_000, 200_000, 250_000
+/// Canonical D-105 11-stop bitrate ladder (`0` = Auto, `5` to `250 Mbps`).
+let canonicalBitratePresetsKbps: [Int] = [
+    0, 5000, 10000, 20000, 35000, 50000,
+    80000, 100_000, 150_000, 200_000, 250_000
 ]
 
 func autoDisplaySummaryText(_ metrics: ScreenDisplayMetrics, words: L10n = .app) -> String {
@@ -124,6 +127,7 @@ func streamSettingsLabels(words: L10n = .app) -> StreamSettingsLabels {
         codec: words.codecLabel,
         color: words.colorLabel,
         audio: words.audioFormatLabel,
+        soundStrategy: words.audioStreamCaptureSectionLabel,
         displayStrategy: words.displayStrategyLabel,
         sessionMode: words.sessionModeLabel
     )
@@ -155,6 +159,7 @@ func streamQuickSettingsVisual(
         codecOptions: options.codec,
         colorOptions: options.color,
         audioOptions: options.audio,
+        soundStrategyOptions: options.soundStrategy,
         displayStrategyOptions: options.displayStrategy,
         sessionModeOptions: options.sessionMode,
         unsupportedNote: capabilityRestrictionNote(gate: gate, words: words),
@@ -201,6 +206,7 @@ func streamSettingsOverrideVisual(
         codecOptions: options.codec,
         colorOptions: options.color,
         audioOptions: options.audio,
+        soundStrategyOptions: options.soundStrategy,
         displayStrategyOptions: options.displayStrategy,
         sessionModeOptions: options.sessionMode,
         unsupportedNote: capabilityRestrictionNote(gate: gate, words: words),
@@ -226,6 +232,7 @@ private struct ConcreteOptionSet {
     let codec: [StreamPickerOption<StreamCodecPreference>]
     let color: [StreamPickerOption<StreamColorPreference>]
     let audio: [StreamPickerOption<StreamSoundFormatPreference>]
+    let soundStrategy: [StreamPickerOption<StreamSoundStrategyPreference>]
     let displayStrategy: [StreamPickerOption<StreamDisplayStrategyPreference>]
     let sessionMode: [StreamPickerOption<StreamSessionModePreference>]
 }
@@ -239,6 +246,7 @@ private struct OverrideOptionSet {
     let codec: [StreamOptionalOption<StreamCodecPreference>]
     let color: [StreamOptionalOption<StreamColorPreference>]
     let audio: [StreamOptionalOption<StreamSoundFormatPreference>]
+    let soundStrategy: [StreamOptionalOption<StreamSoundStrategyPreference>]
     let displayStrategy: [StreamOptionalOption<StreamDisplayStrategyPreference>]
     let sessionMode: [StreamOptionalOption<StreamSessionModePreference>]
 }
@@ -266,6 +274,11 @@ private func buildConcreteOptions(
         audio: supportedAudioFormats(gate: gate, selected: settings.soundFormat).map {
             StreamPickerOption(value: $0, label: streamSoundFormatLabel($0, words: words))
         },
+        soundStrategy: gate.isMoonlight
+            ? []
+            : StreamSoundStrategyPreference.allCases.map {
+                StreamPickerOption(value: $0, label: streamSoundStrategyLabel($0, words: words))
+            },
         displayStrategy: supportedDisplayStrategies(gate: gate, selected: settings.displayStrategy).map {
             StreamPickerOption(value: $0, label: streamDisplayStrategyLabel($0, words: words))
         },
@@ -296,6 +309,9 @@ private func buildOverrideOptions(
             streamSoundFormatLabel,
             words
         ),
+        soundStrategy: gate.isMoonlight
+            ? []
+            : optList(parent.soundStrategy, StreamSoundStrategyPreference.allCases, streamSoundStrategyLabel, words),
         displayStrategy: optList(
             parent.displayStrategy,
             supportedDisplayStrategies(gate: gate, selected: override.displayStrategy),
@@ -328,10 +344,10 @@ private func optionalOptions<Value: Hashable>(
 }
 
 private func bitrateChoicesIncluding(_ currentKbps: Int) -> [Int] {
-    guard currentKbps > 0, !streamBitratePresetsKbps.contains(currentKbps) else {
-        return streamBitratePresetsKbps
+    guard currentKbps > 0, !canonicalBitratePresetsKbps.contains(currentKbps) else {
+        return canonicalBitratePresetsKbps
     }
-    return (streamBitratePresetsKbps + [currentKbps]).sorted()
+    return (canonicalBitratePresetsKbps + [currentKbps]).sorted()
 }
 
 private func supportedHdrPresets(
@@ -394,85 +410,5 @@ private func mappedLiveHelperNote(_ code: String?, words: L10n) -> String? {
     case "restart_required": words.restartStreamToApply
     case "next_launch": words.appliesOnNextLaunch
     default: nil
-    }
-}
-
-func streamResolutionLabel(_ preset: StreamResolutionPreset, words: L10n = .app) -> String {
-    switch preset {
-    case .auto: words.auto
-    case .native: words.nativeResolution
-    case .r4k: "4K"
-    case .r1440p: "1440p"
-    case .r1080p: "1080p"
-    case .r720p: "720p"
-    }
-}
-
-func streamRefreshLabel(_ preset: StreamRefreshPreset, words: L10n = .app) -> String {
-    preset == .auto ? words.auto : "\(preset.rawValue) Hz"
-}
-
-func streamBitrateLabel(_ kbps: Int, words: L10n = .app) -> String {
-    if kbps <= 0 {
-        return words.auto
-    }
-    return words.telemetryMbps(String(kbps / 1000))
-}
-
-func streamHdrLabel(_ preference: StreamHdrPreference, words: L10n = .app) -> String {
-    switch preference {
-    case .auto: words.auto
-    case .on: words.hdrOnLabel
-    case .off: words.hdrOffLabel
-    }
-}
-
-func streamPacingLabel(_ mode: ScreenFramePacingMode, words: L10n = .app) -> String {
-    switch mode {
-    case .lowestLatency: words.pacingLowestLatency
-    case .balanced: words.pacingBalanced
-    case .smooth: words.pacingSmooth
-    }
-}
-
-func streamCodecLabel(_ codec: StreamCodecPreference, words: L10n = .app) -> String {
-    switch codec {
-    case .auto: words.auto
-    case .av1: "AV1"
-    case .hevc: "HEVC"
-    case .h264: "H.264"
-    case .pyrowave: "PyroWave"
-    }
-}
-
-func streamColorLabel(_ color: StreamColorPreference, words: L10n = .app) -> String {
-    switch color {
-    case .yuv420: words.chroma420
-    case .yuv444: words.chroma444
-    }
-}
-
-func streamSoundFormatLabel(_ format: StreamSoundFormatPreference, words: L10n = .app) -> String {
-    switch format {
-    case .auto: words.auto
-    case .stereo: words.audioStereo
-    case .surround51: words.audioSurround51
-    case .surround71: words.audioSurround71
-    }
-}
-
-func streamDisplayStrategyLabel(_ strategy: StreamDisplayStrategyPreference, words: L10n = .app) -> String {
-    switch strategy {
-    case .auto: words.auto
-    case .virtual: words.virtualDisplay
-    case .physical: words.physicalMonitor
-    }
-}
-
-func streamSessionModeLabel(_ mode: StreamSessionModePreference, words: L10n = .app) -> String {
-    switch mode {
-    case .auto: words.auto
-    case .game: words.gameMode
-    case .desktop: words.desktopMode
     }
 }

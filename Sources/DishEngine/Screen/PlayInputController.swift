@@ -310,11 +310,15 @@ final class PlayInputRouter {
     }
 
     func handleKey(macKeyCode: UInt16, down: Bool, modifiers: HidModifierMask, isRepeat: Bool) {
-        guard let sink,
-              let usage = MacKeyCodeMap.hidUsage(forMacKeyCode: macKeyCode, swapCmdCtrl: swapCommandControl) else
-        {
+        guard let usage = MacKeyCodeMap.hidUsage(forMacKeyCode: macKeyCode, swapCmdCtrl: swapCommandControl) else {
             return
         }
+        handleHidKey(usage: usage, down: down, modifiers: modifiers, isRepeat: isRepeat)
+    }
+
+    /// Sends a USB HID Usage Page 0x07 key event directly (used by Virtual Keyboard & macOS keycodes).
+    func handleHidKey(usage: UInt16, down: Bool, modifiers: HidModifierMask, isRepeat: Bool = false) {
+        guard let sink else { return }
         var flags: KeyboardFlags = down ? .keyDown : []
         if isRepeat {
             flags.insert(.autoRepeat)
@@ -332,6 +336,11 @@ final class PlayInputRouter {
             seq: keySeq,
             eventTimeUs: UInt32(truncatingIfNeeded: MediaUdpSocket.monotonicNowUs())
         ))
+    }
+
+    func sendText(_ text: String) {
+        guard !text.isEmpty else { return }
+        sink?.sendText(text)
     }
 
     func sendSpecialChord(_ chord: SpecialKeyChord) {

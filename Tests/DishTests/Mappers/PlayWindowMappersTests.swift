@@ -102,9 +102,10 @@ final class PlayWindowMappersTests: XCTestCase {
             isMoonlight: true
         )
         let moonlightState = playWindowState(facts: moonlightMuted, isFullScreen: false)
-        XCTAssertEqual(moonlightState.soundAction.title, "Mute")
-        XCTAssertEqual(moonlightState.soundAction.intent, .mute)
+        XCTAssertEqual(moonlightState.soundAction.title, "Audio stream")
+        XCTAssertEqual(moonlightState.soundAction.intent, .audioStream)
         XCTAssertTrue(moonlightState.soundAction.isEnabled)
+        XCTAssertTrue(moonlightState.audioStream.isMoonlight)
     }
 
     func testPlayMenuRoutesToFocusedCardWhenPlayWindowIsNotKeyAndExposesD96Items() {

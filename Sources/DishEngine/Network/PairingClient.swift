@@ -42,6 +42,8 @@ final class PairingClient: Sendable {
         /// Path B accepted: poll `/api/pair/status` for the operator's decision.
         case pendingApproval
         case authRequired
+        /// 429 PIN burned / backoff window enforced by Satellite.
+        case pinBurned(retryAfterSec: Int)
         /// 409 with the satellite's range; `settleRejected` decides whether
         /// a lower offer can still open a session (contract §Versioning).
         case versionMismatch(supported: Int, supportedMin: Int)
@@ -58,6 +60,9 @@ final class PairingClient: Sendable {
         }
         if response.httpStatus == 409 {
             return .versionMismatch(supported: response.supportedProtocol, supportedMin: response.supportedProtocolMin)
+        }
+        if response.httpStatus == 429 || response.error == ProtocolConstants.pinBurnedError {
+            return .pinBurned(retryAfterSec: max(0, response.retryAfterSec ?? 0))
         }
         if response.pending {
             return .pendingApproval

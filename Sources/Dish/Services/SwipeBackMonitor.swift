@@ -5,6 +5,19 @@ import AppKit
 import DishCore
 import Foundation
 
+/// Pure window-scoping predicate ensuring horizontal 2-finger trackpad scroll in
+/// the Play window NEVER pops navigation in the background main window (M-07).
+func canSwipeBackInWindow(
+    windowIdentifier: NSUserInterfaceItemIdentifier?,
+    hasAttachedSheet: Bool,
+    sampleWindowNumber: Int,
+    keyWindowNumber: Int
+) -> Bool {
+    windowIdentifier == DishWindowIdentifier.main
+        && !hasAttachedSheet
+        && sampleWindowNumber == keyWindowNumber
+}
+
 /// Pure swipe-back gate: suppresses 2-finger back swipe at root, on welcome,
 /// while a Custom Connection or Apply overlay is active, or during a leave guard.
 func canSwipeBack(
@@ -113,8 +126,12 @@ final class SwipeBackMonitor {
     private func handle(_ sample: ScrollSample) {
         guard NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return }
         guard let window = NSApp.keyWindow,
-              window.attachedSheet == nil,
-              sample.windowNumber == window.windowNumber,
+              canSwipeBackInWindow(
+                  windowIdentifier: window.identifier,
+                  hasAttachedSheet: window.attachedSheet != nil,
+                  sampleWindowNumber: sample.windowNumber,
+                  keyWindowNumber: window.windowNumber
+              ),
               canGoBack?() == true else
         {
             recognizer.reset()

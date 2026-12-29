@@ -23,6 +23,7 @@ struct PcDetailAppRowState: Equatable, Identifiable {
     let id: String
     let name: String
     let symbolName: String
+    let coverRequest: AppArtworkRequest?
     let statusText: String?
     let isSelected: Bool
     let rowFill: Color
@@ -32,6 +33,17 @@ struct PcDetailAppRowState: Equatable, Identifiable {
     let canClose: Bool
     let closeLabel: String
     let closeConfirm: PcDetailCloseAppConfirmation
+    let canForceClose: Bool
+    let forceCloseLabel: String
+    let forceCloseConfirm: PcDetailCloseAppConfirmation?
+}
+
+struct PcDetailActiveStreamRow: Equatable, Identifiable {
+    let id: UInt32
+    let deviceName: String
+    let detailLine: String
+    let policyLabel: String
+    let policyTone: Color
 }
 
 enum PcDetailShowOnChoice: Equatable {
@@ -83,7 +95,10 @@ struct PcDetailScreenState: Equatable {
     let screenRowSubline: String?
     let screenRowHint: String?
     let appsLabel: String
+    let allAppsTitle: String
     let apps: [PcDetailAppRowState]
+    let activeStreamsTitle: String
+    let activeStreams: [PcDetailActiveStreamRow]
     let showOn: PcDetailShowOnState?
     let sound: PcDetailSoundState?
     let hostPipeline: PcDetailHostPipelineState?
@@ -129,7 +144,10 @@ func pcDetailScreenState(
         screenRowSubline: row.subline,
         screenRowHint: row.hint,
         appsLabel: words.appsLabel,
+        allAppsTitle: words.allApps,
         apps: apps,
+        activeStreamsTitle: words.activeStreamsSection,
+        activeStreams: detailActiveStreamRows(state: state, words: words),
         showOn: liveGranted
             ? detailShowOnState(state: state, snapshot: snapshot, isPlayWindowOpen: isPlayWindowOpen, words: words)
             : nil,
@@ -269,24 +287,42 @@ private func detailAppRows(
 ) -> [PcDetailAppRowState] {
     let state = snapshot?.state
     let sourceApps = detailSourceApps(state: state, remembered: remembered, words: words)
-    let isConnected = summary.live == .connected && (snapshot?.access.screenGranted == true)
-    let canPlay = isConnected || summary.live == .ready
-        || (summary.live == .connecting && !summary.isRetrying)
-        || (summary.live == .saved && summary.lastCloseReason == .replaced)
-    let video = state?.video ?? ScreenVideoPlace.none
-    let isOrphan = state.map { ScreenDecisions.isOrphanedSelfViewing(state: $0, heldViewerTagHex: heldViewerTagHex) } ?? false
-    let showingAnywhere = !isOrphan && video != ScreenVideoPlace.none && (video != .selfDevice || isPlayWindowOpen)
-    let selectedId = showingAnywhere ? state?.app?.id : nil
+    let isConnected = summary.live == .connected && snapshot?.access.screenGranted == true
+    let canPlay = canPlayDetailSummary(summary, isConnected: isConnected)
+    let selectedId = selectedDetailAppId(state: state, isPlayWindowOpen: isPlayWindowOpen, heldViewerTagHex: heldViewerTagHex)
     return sourceApps.map { app in
         detailAppRow(
             app,
+            connectionId: summary.id,
             selectedId: selectedId,
             closingAppId: snapshot?.closingAppId,
+            stillRunningAppId: snapshot?.stillRunningAppId,
             isConnected: isConnected,
             canPlay: canPlay,
             words: words
         )
     }
+}
+
+private func canPlayDetailSummary(_ summary: ConnectionSummary, isConnected: Bool) -> Bool {
+    if isConnected || summary.live == .ready {
+        return true
+    }
+    if summary.live == .connecting, !summary.isRetrying {
+        return true
+    }
+    return summary.live == .saved && summary.lastCloseReason == .replaced
+}
+
+private func selectedDetailAppId(
+    state: ScreenStateResponse?,
+    isPlayWindowOpen: Bool,
+    heldViewerTagHex: String?
+) -> String? {
+    guard let state else { return nil }
+    let isOrphan = ScreenDecisions.isOrphanedSelfViewing(state: state, heldViewerTagHex: heldViewerTagHex)
+    guard !isOrphan, state.video != ScreenVideoPlace.none, state.video != .selfDevice || isPlayWindowOpen else { return nil }
+    return state.app?.id
 }
 
 private func detailSourceApps(state: ScreenStateResponse?, remembered: RememberedScreenGrant?, words: L10n) -> [ScreenApp] {
@@ -301,125 +337,90 @@ private func detailSourceApps(state: ScreenStateResponse?, remembered: Remembere
 
 private func detailAppRow(
     _ app: ScreenApp,
+    connectionId: String,
     selectedId: String?,
     closingAppId: String?,
+    stillRunningAppId: String?,
     isConnected: Bool,
     canPlay: Bool,
     words: L10n
 ) -> PcDetailAppRowState {
-    let displayName = app.kind == .desktop && app.name.isEmpty ? words.desktopApp : app.name
+    let displayName = detailAppDisplayName(app, words: words)
     let isSelected = selectedId == app.id
     let isClosing = app.closing || closingAppId == app.id
     let showRunning = isConnected && app.running && app.kind != .desktop
-    let statusText: String? = isClosing ? words.closingEllipsis : (showRunning ? words.running : nil)
-    let closeMessage = isSelected
-        ? paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture)
-        : words.closeAppMessage
+    let forceConfirm = makeForceCloseConfirm(app: app, name: displayName, stillRunningAppId: stillRunningAppId, words: words)
     return PcDetailAppRowState(
         id: app.id,
         name: displayName,
         symbolName: playAppSymbolName(app.kind),
-        statusText: statusText,
+        coverRequest: detailAppCoverRequest(app, connectionId: connectionId),
+        statusText: detailAppStatusText(isClosing: isClosing, showRunning: showRunning, words: words),
         isSelected: isSelected,
         rowFill: isSelected ? DishTheme.primaryFill : DishTheme.surfaceDim,
         titleTone: isSelected ? DishTheme.onPrimaryFill : DishTheme.onSurface,
         canPlay: canPlay,
         playLabel: words.play,
-        canClose: showRunning && !isClosing,
+        canClose: showRunning && !isClosing && forceConfirm == nil,
         closeLabel: words.close,
-        closeConfirm: PcDetailCloseAppConfirmation(
-            appId: app.id,
-            appName: displayName,
-            title: words.closeAppTitle(displayName),
-            message: closeMessage,
-            confirm: words.closeApp,
-            cancel: words.cancel
-        )
+        closeConfirm: makeCloseAppConfirm(app: app, name: displayName, isSelected: isSelected, words: words),
+        canForceClose: forceConfirm != nil,
+        forceCloseLabel: words.forceClose,
+        forceCloseConfirm: forceConfirm
     )
 }
 
-private func detailShowOnState(
-    state: ScreenStateResponse?,
-    snapshot: PcScreenSnapshot?,
-    isPlayWindowOpen: Bool,
+private func detailAppDisplayName(_ app: ScreenApp, words: L10n) -> String {
+    app.kind == .desktop && app.name.isEmpty ? words.desktopApp : app.name
+}
+
+private func detailAppStatusText(isClosing: Bool, showRunning: Bool, words: L10n) -> String? {
+    if isClosing {
+        return words.closingEllipsis
+    }
+    return showRunning ? words.running : nil
+}
+
+private func detailAppCoverRequest(_ app: ScreenApp, connectionId: String) -> AppArtworkRequest? {
+    guard app.hasArt(for: .cover) else { return nil }
+    return AppArtworkRequest(connectionId: connectionId, appId: app.id, variant: .cover, etag: app.etag(for: .cover), maxPixelSize: 80)
+}
+
+private func makeCloseAppConfirm(
+    app: ScreenApp,
+    name: String,
+    isSelected: Bool,
     words: L10n
-) -> PcDetailShowOnState {
-    let choice: PcDetailShowOnChoice
-    let currentText: String
-    switch state?.video ?? ScreenVideoPlace.none {
-    case .none:
-        choice = .off
-        currentText = words.off
-    case .selfDevice:
-        if isPlayWindowOpen {
-            choice = .thisMac
-            currentText = words.thisMac
-        } else {
-            choice = .off
-            currentText = words.off
+) -> PcDetailCloseAppConfirmation {
+    let message = isSelected
+        ? paragraph(words.closeAppMessage, words.closeCurrentAppStopsPicture)
+        : words.closeAppMessage
+    return PcDetailCloseAppConfirmation(
+        appId: app.id,
+        appName: name,
+        title: words.closeAppTitle(name),
+        message: message,
+        confirm: words.closeApp,
+        cancel: words.cancel
+    )
+}
+
+private func detailActiveStreamRows(state: ScreenStateResponse?, words: L10n) -> [PcDetailActiveStreamRow] {
+    guard let streams = state?.streams, !streams.isEmpty else { return [] }
+    return streams.map { stream in
+        let display = stream.displayName.isEmpty
+            ? (stream.isVirtualDisplay ? words.virtualDisplay : words.physicalMonitor)
+            : stream.displayName
+        var parts = [display]
+        if stream.width > 0, stream.height > 0, stream.fps > 0 {
+            parts.append("\(stream.width)×\(stream.height) \(stream.fps) fps")
         }
-    case let .cast(target, name, _):
-        choice = .cast(id: target, name: name)
-        currentText = name
-    case .other:
-        choice = .onAnotherDevice
-        currentText = words.onAnotherDevice
+        return PcDetailActiveStreamRow(
+            id: stream.id,
+            deviceName: stream.deviceName.isEmpty ? stream.deviceId : stream.deviceName,
+            detailLine: parts.joined(separator: " · "),
+            policyLabel: inputPolicyLabel(stream.inputMode, words: words),
+            policyTone: inputPolicyTone(stream.inputMode)
+        )
     }
-    let targets = snapshot?.targets ?? []
-    let searching = snapshot?.targetsSearching ?? false
-    let targetsStatus: String? = searching ? words.lookingForTvs : (targets.isEmpty ? words.noTvsFound : nil)
-    return PcDetailShowOnState(
-        label: words.showOn,
-        currentValueText: currentText,
-        currentChoice: choice,
-        offLabel: words.off,
-        thisMacLabel: words.thisMac,
-        onAnotherDeviceLabel: words.onAnotherDevice,
-        targets: targets,
-        targetsStatusText: targetsStatus
-    )
-}
-
-private func detailSoundState(
-    access: ScreenAccessFacts,
-    state: ScreenStateResponse?,
-    isPlayWindowOpen: Bool,
-    words: L10n
-) -> PcDetailSoundState {
-    let video = state?.video ?? ScreenVideoPlace.none
-    let showingHere = video == .selfDevice && isPlayWindowOpen
-    let showingAnywhere = video != ScreenVideoPlace.none && (video != .selfDevice || isPlayWindowOpen)
-    let route = state?.audio.route
-    let on = state?.audio.on ?? .none
-    let choice: PcDetailSoundChoice
-    let currentText: String
-    switch (route, on) {
-    case (.off, _):
-        choice = .off
-        currentText = words.off
-    case (.device, .selfDevice):
-        choice = .thisMac
-        currentText = words.thisMac
-    case (.device, .other):
-        choice = .onAnotherDevice
-        currentText = words.onAnotherDevice
-    default:
-        choice = .withScreen
-        currentText = words.withTheScreen
-    }
-    return PcDetailSoundState(
-        label: words.soundLabel,
-        isSupported: access.hostSoundSupported,
-        unsupportedText: words.soundNotSupported,
-        unsupportedHint: words.openSettingsInSatelliteHint,
-        currentChoice: choice,
-        currentValueText: currentText,
-        withScreenLabel: words.withTheScreen,
-        thisMacLabel: words.thisMac,
-        offLabel: words.off,
-        onAnotherDeviceLabel: words.onAnotherDevice,
-        showsWithScreen: true,
-        showsThisMac: !showingHere,
-        showsOff: showingAnywhere || on == .selfDevice
-    )
 }

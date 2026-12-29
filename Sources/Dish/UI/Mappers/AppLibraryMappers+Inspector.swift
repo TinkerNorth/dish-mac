@@ -38,6 +38,13 @@ func buildGameInspector(
         playTitle: words.play,
         closeAppTitle: words.closeApp,
         closeConfirm: makeCloseConfirm(app: app, name: name, words: words),
+        forceCloseTitle: words.forceClose,
+        forceCloseConfirm: makeForceCloseConfirm(
+            app: app,
+            name: name,
+            stillRunningAppId: inputs.stillRunningAppId,
+            words: words
+        ),
         closeInspectorHelp: words.closeInspectorHelp,
         metadataRows: buildInspectorMetadataRows(app: app, locale: inputs.locale, now: inputs.now, words: words),
         streamSettings: streamSettingsOverrideVisual(
@@ -178,15 +185,28 @@ func makeCloseConfirm(app: ScreenApp, name: String, words: L10n) -> PcDetailClos
     )
 }
 
+func makeForceCloseConfirm(
+    app: ScreenApp,
+    name: String,
+    stillRunningAppId: String?,
+    words: L10n
+) -> PcDetailCloseAppConfirmation? {
+    guard app.kind != .desktop, stillRunningAppId == app.id else { return nil }
+    return PcDetailCloseAppConfirmation(
+        appId: app.id,
+        appName: name,
+        title: words.forceCloseAppTitle(name),
+        message: words.forceCloseAppMessage(name),
+        confirm: words.forceClose,
+        cancel: words.cancel
+    )
+}
+
 func displayAppName(_ app: ScreenApp, words: L10n) -> String {
     app.kind == .desktop && app.name.isEmpty ? words.desktopApp : app.name
 }
 
 /// Deterministic 1-2 character uppercase monogram for typographic fallback posters (D-104).
 func appMonogram(from name: String) -> String {
-    let words = name
-        .split { !$0.isLetter && !$0.isNumber }
-        .prefix(2)
-    let letters = words.compactMap(\.first).map { String($0).uppercased() }.joined()
-    return letters.isEmpty ? "D" : letters
+    AppFallbackPalette.monogram(for: name)
 }

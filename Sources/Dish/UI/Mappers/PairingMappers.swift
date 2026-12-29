@@ -127,6 +127,12 @@ func pairingRequestState(_ attempt: PairingAttempt, satelliteName: String, words
 func pinRejectionText(_ rejection: PinRejection, satelliteName: String, rejections: Int, words: L10n = .app) -> String {
     let reason = switch rejection {
     case .wrongPin: words.pinNotAccepted(satelliteName)
+    case let .pinBurned(retryAfterSec):
+        if retryAfterSec > 0 {
+            words.pinBurnedWait(satelliteName, retryAfterSec)
+        } else {
+            words.pinBurnedRefresh(satelliteName)
+        }
     case .pending: words.notApprovedYet(satelliteName)
     case .versionMismatch: words.differentSatelliteVersion(satelliteName)
     case .unreachable: words.couldNotReach(satelliteName)

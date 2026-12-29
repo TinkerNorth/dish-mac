@@ -3,6 +3,7 @@
 
 import AppKit
 import DishCore
+import DishEngine
 import DishTokens
 import SwiftUI
 
@@ -15,9 +16,12 @@ struct PlayWindowHost: NSViewRepresentable {
     static let autosaveName = "DishPlayWindow"
 
     let controller: PlayWindowController
+    let mailbox: ScreenFrameMailbox
     let windowTitle: String
     var sessionMode: ScreenSessionMode = .game
     var pointerLocked = false
+    var swapCommandControl = false
+    var cursorInsideSurface = false
     let onUserClosed: @MainActor () -> Void
     let onVisibilityChanged: @MainActor (Bool, Bool) -> Void
     var onKey: @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void = { _, _, _, _ in }
@@ -27,6 +31,7 @@ struct PlayWindowHost: NSViewRepresentable {
     func makeNSView(context _: Context) -> PlayWindowAnchorView {
         PlayWindowAnchorView(
             controller: controller,
+            mailbox: mailbox,
             onUserClosed: onUserClosed,
             onVisibilityChanged: onVisibilityChanged,
             onKey: onKey,
@@ -40,6 +45,8 @@ struct PlayWindowHost: NSViewRepresentable {
         nsView.updateInputMode(
             sessionMode: sessionMode,
             pointerLocked: pointerLocked,
+            swapCommandControl: swapCommandControl,
+            cursorInsideSurface: cursorInsideSurface,
             onKey: onKey,
             onReleaseKeys: onReleaseKeys,
             onPointerLockChanged: onPointerLockChanged
@@ -49,22 +56,30 @@ struct PlayWindowHost: NSViewRepresentable {
 
 @MainActor
 final class PlayWindowAnchorView: NSView {
-    private let controller: PlayWindowController
+    let controller: PlayWindowController
+    let mailbox: ScreenFrameMailbox
     private let onUserClosed: @MainActor () -> Void
     private let onVisibilityChanged: @MainActor (Bool, Bool) -> Void
-    private var onKey: @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void
-    private var onReleaseKeys: @MainActor () -> Void
-    private var onPointerLockChanged: @MainActor (Bool) -> Void
-    private var sessionMode: ScreenSessionMode = .game
-    private var pointerLocked = false
-    private var mouseDisassociated = false
-    private var lastModifierFlags: NSEvent.ModifierFlags = []
-    private weak var configuredWindow: NSWindow?
+    var onKey: @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void
+    var onReleaseKeys: @MainActor () -> Void
+    var onPointerLockChanged: @MainActor (Bool) -> Void
+    var sessionMode: ScreenSessionMode = .game
+    var pointerLocked = false
+    var swapCommandControl = false
+    var cursorInsideSurface = false
+    var mouseDisassociated = false
+    var cursorState = PlayCursorVisibilityState()
+    var keyboardGate = PlayKeyboardGate()
+    var escapeHold = PlayEscapeHoldTracker()
+    var escapeHoldTimer: Timer?
+    var lastModifierFlags: NSEvent.ModifierFlags = []
+    weak var configuredWindow: NSWindow?
     private var windowObservers: [NSObjectProtocol] = []
     private var eventMonitor: Any?
 
     init(
         controller: PlayWindowController,
+        mailbox: ScreenFrameMailbox,
         onUserClosed: @escaping @MainActor () -> Void,
         onVisibilityChanged: @escaping @MainActor (Bool, Bool) -> Void,
         onKey: @escaping @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void,
@@ -72,6 +87,7 @@ final class PlayWindowAnchorView: NSView {
         onPointerLockChanged: @escaping @MainActor (Bool) -> Void
     ) {
         self.controller = controller
+        self.mailbox = mailbox
         self.onUserClosed = onUserClosed
         self.onVisibilityChanged = onVisibilityChanged
         self.onKey = onKey
@@ -88,16 +104,21 @@ final class PlayWindowAnchorView: NSView {
     func updateInputMode(
         sessionMode: ScreenSessionMode,
         pointerLocked: Bool,
+        swapCommandControl: Bool,
+        cursorInsideSurface: Bool,
         onKey: @escaping @MainActor (UInt16, Bool, HidModifierMask, Bool) -> Void,
         onReleaseKeys: @escaping @MainActor () -> Void,
         onPointerLockChanged: @escaping @MainActor (Bool) -> Void
     ) {
         self.sessionMode = sessionMode
         self.pointerLocked = pointerLocked
+        self.swapCommandControl = swapCommandControl
+        self.cursorInsideSurface = cursorInsideSurface
         self.onKey = onKey
         self.onReleaseKeys = onReleaseKeys
         self.onPointerLockChanged = onPointerLockChanged
         reconcilePointerLock()
+        reconcileCursorVisibility()
     }
 
     override func viewDidMoveToWindow() {
@@ -117,8 +138,10 @@ final class PlayWindowAnchorView: NSView {
         }
         guard configuredWindow !== window else { return }
         configuredWindow = window
+        window.identifier = DishWindowIdentifier.play
         controller.window = window
         controller.noteKeyWindowChanged(window.isKeyWindow)
+        syncTopSafeAreaInset(for: window)
 
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(DishTheme.pictureGround)
@@ -161,6 +184,11 @@ final class PlayWindowAnchorView: NSView {
 
     private func installWindowObservers(for window: NSWindow) {
         tearDownWindowObservers()
+        installWindowLifecycleObservers(for: window)
+        installWindowFocusAndMenuObservers(for: window)
+    }
+
+    private func installWindowLifecycleObservers(for window: NSWindow) {
         observeWindowNotification(NSWindow.willCloseNotification, object: window) { view in
             view.releasePointerLockAndKeys()
             view.controller.cancelAutoHide()
@@ -178,11 +206,24 @@ final class PlayWindowAnchorView: NSView {
             $0.onVisibilityChanged(false, true)
         }
         observeWindowNotification(NSWindow.didDeminiaturizeNotification, object: window) { $0.onVisibilityChanged(true, false) }
-        observeWindowNotification(NSWindow.didEnterFullScreenNotification, object: window) { $0.controller.noteFullScreenChanged(true) }
-        observeWindowNotification(NSWindow.didExitFullScreenNotification, object: window) { $0.controller.noteFullScreenChanged(false) }
+        observeWindowNotification(NSWindow.didEnterFullScreenNotification, object: window) {
+            $0.controller.noteFullScreenChanged(true)
+            $0.syncTopSafeAreaInset(for: $0.configuredWindow)
+        }
+        observeWindowNotification(NSWindow.didExitFullScreenNotification, object: window) {
+            $0.controller.noteFullScreenChanged(false)
+            $0.syncTopSafeAreaInset(for: $0.configuredWindow)
+        }
+        observeWindowNotification(NSWindow.didChangeScreenNotification, object: window) {
+            $0.syncTopSafeAreaInset(for: $0.configuredWindow)
+        }
+    }
+
+    private func installWindowFocusAndMenuObservers(for window: NSWindow) {
         observeWindowNotification(NSWindow.didBecomeKeyNotification, object: window) {
             $0.controller.noteKeyWindowChanged(true)
             $0.reconcilePointerLock()
+            $0.reconcileCursorVisibility()
         }
         observeWindowNotification(NSWindow.didResignKeyNotification, object: window) {
             $0.controller.noteKeyWindowChanged(false)
@@ -191,10 +232,12 @@ final class PlayWindowAnchorView: NSView {
         observeWindowNotification(NSMenu.didBeginTrackingNotification, object: nil) { view in
             if view.configuredWindow?.isKeyWindow == true || view.controller.isHoveringOverlay {
                 view.controller.setMenuOpen(true)
+                view.reconcileCursorVisibility()
             }
         }
         observeWindowNotification(NSMenu.didEndTrackingNotification, object: nil) { view in
             view.controller.setMenuOpen(false)
+            view.reconcileCursorVisibility()
         }
     }
 
@@ -226,145 +269,9 @@ final class PlayWindowAnchorView: NSView {
             return handleLocalEvent(event, in: targetWindow)
         }
     }
-
-    private var routesKeyboardToPc: Bool {
-        !controller.overlayVisible
-            && !controller.isCloseDialogOpen
-            && !controller.isForceCloseDialogOpen
-            && (sessionMode == .desktop || pointerLocked)
-    }
-
-    private func handleLocalEvent(_ event: NSEvent, in targetWindow: NSWindow) -> NSEvent? {
-        switch event.type {
-        case .mouseMoved:
-            controller.handleMouseMoved()
-            return event
-        case .keyDown:
-            return handleKeyDown(event, in: targetWindow)
-        case .keyUp:
-            if routesKeyboardToPc {
-                onKey(event.keyCode, false, Self.hidModifiers(from: event.modifierFlags), false)
-                return nil
-            }
-            return event
-        case .flagsChanged:
-            if routesKeyboardToPc {
-                handleFlagsChanged(event)
-                return nil
-            }
-            lastModifierFlags = event.modifierFlags
-            return event
-        default:
-            return event
-        }
-    }
-
-    private func handleKeyDown(_ event: NSEvent, in targetWindow: NSWindow) -> NSEvent? {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        // Option+Cmd+O: always summon/toggle Command Overlay & release capture cleanly
-        if event.keyCode == 31, flags == [.option, .command] {
-            if pointerLocked {
-                setPointerLockActive(false)
-                onPointerLockChanged(false)
-            }
-            onReleaseKeys()
-            controller.toggleOverlay()
-            return nil
-        }
-        // Control+Option+Shift+G: toggle FPS pointer lock in Game Mode
-        if event.keyCode == 5, flags == [.control, .option, .shift], sessionMode == .game {
-            let next = !pointerLocked
-            pointerLocked = next
-            reconcilePointerLock()
-            onPointerLockChanged(next)
-            return nil
-        }
-        if routesKeyboardToPc {
-            onKey(event.keyCode, true, Self.hidModifiers(from: event.modifierFlags), event.isARepeat)
-            return nil
-        }
-        if event.keyCode == 48 { // Tab summons the on-demand command overlay when not forwarding keys
-            controller.summonOverlay()
-            return event
-        }
-        if event.keyCode == 53 { // Exact D-96 Escape precedence
-            switch controller.handleEscapeKey() {
-            case .passToDialog:
-                return event
-            case .dismissedOverlay, .summonedOverlay:
-                return nil
-            case .exitFullScreen:
-                targetWindow.toggleFullScreen(nil)
-                return nil
-            }
-        }
-        return event
-    }
-
-    private func handleFlagsChanged(_ event: NSEvent) {
-        let current = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let hidMods = Self.hidModifiers(from: current)
-        let pressed: Bool = switch event.keyCode {
-        case 56, 60: current.contains(.shift)
-        case 59, 62: current.contains(.control)
-        case 58, 61: current.contains(.option)
-        case 55, 54: current.contains(.command)
-        case 57: current.contains(.capsLock)
-        default: current.rawValue > lastModifierFlags.rawValue
-        }
-        lastModifierFlags = current
-        onKey(event.keyCode, pressed, hidMods, false)
-    }
-
-    private func reconcilePointerLock() {
-        let shouldLock = pointerLocked
-            && sessionMode == .game
-            && !controller.overlayVisible
-            && (configuredWindow?.isKeyWindow == true)
-        setPointerLockActive(shouldLock)
-    }
-
-    private func setPointerLockActive(_ active: Bool) {
-        guard mouseDisassociated != active else { return }
-        mouseDisassociated = active
-        CGAssociateMouseAndMouseCursorPosition(active ? 0 : 1)
-        if active {
-            NSCursor.hide()
-        } else {
-            NSCursor.unhide()
-        }
-    }
-
-    private func releasePointerLockAndKeys() {
-        onReleaseKeys()
-        if mouseDisassociated {
-            setPointerLockActive(false)
-        }
-        if pointerLocked {
-            pointerLocked = false
-            onPointerLockChanged(false)
-        }
-    }
 }
 
 private extension PlayWindowAnchorView {
-    static func hidModifiers(from flags: NSEvent.ModifierFlags) -> HidModifierMask {
-        var mask: HidModifierMask = []
-        if flags.contains(.control) {
-            mask.insert(.leftControl)
-        }
-        if flags.contains(.shift) {
-            mask.insert(.leftShift)
-        }
-        if flags.contains(.option) {
-            mask.insert(.leftAlt)
-        }
-        if flags.contains(.command) {
-            mask.insert(.leftMeta)
-        }
-        return mask
-    }
-
     func tearDownObserversAndMonitor() {
         tearDownWindowObservers()
         tearDownMonitor()

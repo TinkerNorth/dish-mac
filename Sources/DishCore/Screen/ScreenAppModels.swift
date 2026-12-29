@@ -57,6 +57,18 @@ public struct ScreenAppArtCatalog: Codable, Equatable, Hashable, Sendable {
         case .icon: icon
         }
     }
+
+    public var hasAnyAvailable: Bool {
+        (cover?.available ?? false)
+            || (hero?.available ?? false)
+            || (logo?.available ?? false)
+            || (icon?.available ?? false)
+    }
+}
+
+public enum ScreenAppArtTarget: Sendable {
+    case poster
+    case landscape
 }
 
 public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
@@ -131,8 +143,8 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
         self.genres = genres
         self.favorite = favorite
         self.hidden = hidden
-        self.hasArt = hasArt || (art?.cover?.available ?? false)
-        self.artEtag = artEtag ?? art?.cover?.etag
+        self.hasArt = art.map(\.hasAnyAvailable) ?? hasArt
+        self.artEtag = artEtag ?? art?.cover?.etag ?? art?.hero?.etag ?? art?.icon?.etag
         self.art = art
         self.hdrSupported = hdrSupported
         self.closable = closable ?? (kind != .desktop)
@@ -141,8 +153,8 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
     }
 
     public func hasArt(for variant: ScreenAppArtVariant) -> Bool {
-        if let info = art?.info(for: variant) {
-            return info.available
+        if let art {
+            return art.info(for: variant)?.available ?? false
         }
         return variant == .cover ? hasArt : false
     }
@@ -152,6 +164,24 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
             return etag
         }
         return variant == .cover ? artEtag : nil
+    }
+
+    /// Selects the highest-priority available art variant matching Satellite's server-side
+    /// fallback order (`cover -> hero -> icon` for posters; `hero -> cover -> icon` for landscape).
+    public func preferredArtVariant(for target: ScreenAppArtTarget) -> (variant: ScreenAppArtVariant, etag: String?)? {
+        let order: [ScreenAppArtVariant] = switch target {
+        case .poster: [.cover, .hero, .icon]
+        case .landscape: [.hero, .cover, .icon]
+        }
+        if let art {
+            for variant in order {
+                if let info = art.info(for: variant), info.available {
+                    return (variant, info.etag)
+                }
+            }
+            return nil
+        }
+        return hasArt ? (.cover, artEtag) : nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -191,8 +221,8 @@ public struct ScreenApp: Codable, Equatable, Hashable, Sendable, Identifiable {
         hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         art = try? container.decodeIfPresent(ScreenAppArtCatalog.self, forKey: .art)
         let rawHasArt = try container.decodeIfPresent(Bool.self, forKey: .hasArt) ?? false
-        hasArt = rawHasArt || (art?.cover?.available ?? false)
-        artEtag = try (container.decodeIfPresent(String.self, forKey: .artEtag)) ?? art?.cover?.etag
+        hasArt = art.map(\.hasAnyAvailable) ?? rawHasArt
+        artEtag = try container.decodeIfPresent(String.self, forKey: .artEtag) ?? art?.cover?.etag ?? art?.hero?.etag ?? art?.icon?.etag
         hdrSupported = try container.decodeIfPresent(Bool.self, forKey: .hdrSupported) ?? false
         closable = try container.decodeIfPresent(Bool.self, forKey: .closable) ?? (kind != .desktop)
         let rawHint = try container.decodeIfPresent(String.self, forKey: .sessionModeHint)

@@ -36,7 +36,7 @@ colour scheme with `preferredColorScheme`, and the tokens follow it.
 | `DishTheme.onPrimaryFill` | `#4FE3FF` | `#0A5E73` | Foreground text and glyphs on `primaryFill` (`DishColor.onPrimaryFill`, D-91) |
 | `DishTheme.onSurface` | `#E6ECFF` | `#0C1430` | Body text |
 | `DishTheme.muted` | `#93A0C8` | `#5A6680` | Secondary text and resting dots |
-| `DishTheme.mutedStrong` | `#7E8CB4` | `#4B566E` | Secondary labels needing higher contrast |
+| `DishTheme.mutedStrong` | `#A4AFD3` | `#4B566E` | Secondary labels needing higher contrast (`DishColor.mutedStrong`, D-105) |
 | `DishTheme.disabled` | `#6C7799` | `#8A93A6` | Disabled borders under Increase Contrast (`DishColor.disabled`, D-60, D-91) |
 | `DishTheme.outline` | accent @ 18 % | accent @ 20 % | Dividers and outlined chips (Increase Contrast D-60 lifts stroke alpha) |
 | `DishTheme.outlineStrong` | `#6C7799` | `#7E889D` | Interactive card borders and resting selection strokes |
@@ -62,11 +62,15 @@ Fills derived from the palette, named so no view multiplies an alpha itself:
 | `DishTheme.pillText` | `#E6ECFF` | `#0C1430` | Foreground text inside the live session pill (`DishColor.sessionPillText`) |
 | `DishTheme.micChipLive` | `#FF6B5C` | `#9C271B` | Live microphone mute chip accent |
 | `DishTheme.scrim` | `#060818` @ 80 % | `#060818` @ 56 % | The wash under an in-page overlay |
-| `DishTheme.playOverlayScrim` | `#060818` @ 72 % | `#060818` @ 72 % | Soft edge gradient scrim behind the on-demand Play command overlay (D-96) |
+| `DishTheme.playOverlayScrim` | `#000000` @ 68 % | `#000000` @ 68 % | Soft edge gradient scrim behind the on-demand Play command overlay (`DishColor.playOverlayScrim`, D-96) |
 | `DishTheme.artScrim` | `#060818` @ 80 % | `#060818` @ 80 % | Artwork legibility scrim over box art and hero banners (`DishColor.artScrim`, D-104) |
 | `DishTheme.artOnScrim` | `#E6ECFF` | `#E6ECFF` | Invariant light ink drawn over `artScrim` in dark and light themes (`DishColor.artOnScrim`, D-104) |
-| `DishTheme.telemetryHudFill` | `#060818` @ 92 % | `#060818` @ 92 % | Opt-in live Play telemetry HUD high-contrast dark capsule surface (D-96) |
-| `DishTheme.telemetryHudBorder` | `#6C7799` | `#6C7799` | Invariant border around the live Play telemetry HUD dark capsule (D-96) |
+| `DishTheme.telemetryHudFill` | `#060818` @ 92 % | `#060818` @ 92 % | Opt-in live Play telemetry HUD high-contrast dark capsule surface (`DishColor.telemetryHudScrim`, D-96, D-105) |
+| `DishTheme.telemetryHudBorder` | `#6C7799` | `#6C7799` | Invariant border around the live Play telemetry HUD dark capsule (`DishColor.telemetryHudBorder`, D-96, D-105) |
+| `DishTheme.telemetryHudText` | `#E6ECFF` | `#E6ECFF` | Primary invariant light ink inside the live Play telemetry HUD (`DishColor.telemetryHudText`, D-105) |
+| `DishTheme.telemetryHudMuted` | `#93A0C8` | `#93A0C8` | Secondary invariant muted ink inside the live Play telemetry HUD (`DishColor.telemetryHudMuted`, D-105) |
+
+Deterministic 8-stop dark-cinema fallback art gradients are exposed via `DishTheme.fallbackGradient(index:)`, backed directly by `DishFallbackPalette.stops` (`DishTokens.swift`, D-104, D-108) and keyed by unsigned 64-bit ASCII-lowercase FNV-1a (`AppFallbackPalette.paletteIndex(for:)`). Under macOS Increase Contrast, fallback surfaces suppress gradients to solid `DishTheme.surface` with a crisp `DishTheme.outlineStrong` border.
 
 The one hue beyond the accent, kept for donations (`pulse`):
 
@@ -135,6 +139,7 @@ Window geometry, card geometry, ultrawide bounds, and rail geometry are backed b
 | `DishSize.posterCardMinWidth` | 156 | Minimum column width for 2:3 game poster cards in Library (`DishLayout.posterCardMinWidth`, D-104) |
 | `DishSize.posterCardMaxWidth` | 220 | Maximum column width for 2:3 game poster cards in Library (D-104) |
 | `DishSize.launcherTileWidth` | 240 | Pinned 16:9 launcher tile width in Library (D-104) |
+| `DishSize.launcherTileMaxWidth` | 320 | Maximum adaptive column width for 16:9 launcher tiles in Library (D-104) |
 | `DishSize.launcherTileHeight` | 135 | Pinned 16:9 launcher tile height in Library (D-104) |
 | `DishSize.heroBannerHeight` | 190 | 16:9 hero banner height inside the 340 px Game Detail Inspector (D-104) |
 | `DishSize.posterBadgeRadius` | 4 | Compact corner badge radius inside poster cards (D-104) |

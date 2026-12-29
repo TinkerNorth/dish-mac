@@ -11,9 +11,11 @@ import XCTest
 
 final class ProtocolConstantsTests: XCTestCase {
 
-    func testTheClientOffersSevenAndStillSpeaksOne() {
-        XCTAssertEqual(ProtocolConstants.protocolVersion, 7)
+    func testTheClientOffersEightAndStillSpeaksOne() {
+        XCTAssertEqual(ProtocolConstants.protocolVersion, 8)
         XCTAssertEqual(ProtocolConstants.protocolVersionMin, 1)
+        XCTAssertFalse(ProtocolConstants.settledSpeaksV8(7))
+        XCTAssertTrue(ProtocolConstants.settledSpeaksV8(8))
     }
 
     func testAnAbsentVersionFieldReadsAsTheFirstVersion() {

@@ -1,36 +1,50 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishEngine
 import SwiftUI
 
-/// The first-run welcome, over the whole window and not a sheet: the
-/// desktops' four pages, their dots, and Back / Skip / Next, Finish on the
-/// last. Esc is Skip; both Skip and Finish complete the welcome, and Finish
-/// goes on into the setup walk.
+/// Two-page multi-protocol first-run Welcome over the whole window (never a sheet):
+/// Page 0 introduces streaming & controllers across Satellite, Sunshine, Apollo, Wolf,
+/// and Punktfunk; Page 1 mounts the live D-102 `FastTrackOnboardingView` allowing
+/// 1-click Play/Pair even with 0 controllers attached.
 struct WelcomeView: View {
 
+    @Environment(AppModel.self) var model
     @Environment(NavigationStore.self) var navigation
     @Environment(\.openURL) private var openURL
     @State private var page = 0
 
+    private let words = L10n.app
+
     private var state: WelcomeState {
-        welcomeState(page: page)
+        welcomeState(page: page, words: words)
+    }
+
+    private var fastTrackVisual: FastTrackOnboardingVisual {
+        fastTrackOnboardingVisual(
+            pairedConnections: model.connections,
+            discoveredConnections: model.discoveredConnections,
+            slots: model.slots,
+            isScanning: model.isScanningConnections,
+            words: words
+        )
     }
 
     var body: some View {
-        let state = state
+        let current = state
         VStack(spacing: 0) {
             GeometryReader { geo in
                 ScrollView {
-                    hero(state)
+                    hero(current)
                         .frame(maxWidth: DishSize.welcomeColumn)
                         .padding(DishSpace.page)
                         .frame(maxWidth: .infinity, minHeight: geo.size.height)
                 }
             }
             VStack(spacing: DishSpace.s6) {
-                StepPips(pips: state.dots)
-                bar(state)
+                StepPips(pips: current.dots)
+                bar(current)
             }
             .frame(maxWidth: DishSize.contentMaxReading)
             .padding(.horizontal, DishSpace.page)
@@ -39,25 +53,51 @@ struct WelcomeView: View {
         }
         .background(DishTheme.background.ignoresSafeArea())
         .onExitCommand(perform: skip)
+        .onChange(of: page) { _, next in
+            if next == WelcomePage.findYourPc.rawValue {
+                _ = model.scanIfPermitted()
+            }
+        }
     }
 
-    private func hero(_ state: WelcomeState) -> some View {
-        VStack(spacing: DishSpace.s8) {
-            if state.showsMark {
+    private func hero(_ current: WelcomeState) -> some View {
+        VStack(spacing: DishSpace.s6) {
+            if current.showsMark {
                 BrandIcon(kind: .dish, state: .default, size: DishSize.welcomeMark)
             }
-            SectionHeader(title: state.eyebrow)
-            Text(state.title)
+            SectionHeader(title: current.eyebrow)
+            Text(current.title)
                 .dishFont(.title)
                 .foregroundColor(DishTheme.onSurface)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(state.body)
+            Text(current.body)
                 .dishFont(.body)
                 .foregroundColor(DishTheme.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if let download = state.download {
+            if current.showsFastTrack {
+                FastTrackOnboardingView(
+                    visual: fastTrackVisual,
+                    onPlayPc: { pcId in
+                        navigation.send(.welcome(.skip))
+                        model.playApp(connectionId: pcId, appId: "desktop")
+                    },
+                    onPairPc: { pcId in
+                        model.pairConnection(pcId)
+                    },
+                    onOpenSetup: {
+                        navigation.send(.welcome(.finish))
+                    },
+                    onOpenCustomConnection: {
+                        model.openCustomConnection()
+                    },
+                    onScanAgain: {
+                        model.scanAllConnections()
+                    }
+                )
+            }
+            if let download = current.download {
                 Button(download.title) { open(download.url) }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
@@ -65,20 +105,20 @@ struct WelcomeView: View {
         }
     }
 
-    private func bar(_ state: WelcomeState) -> some View {
+    private func bar(_ current: WelcomeState) -> some View {
         HStack(spacing: DishSpace.s4) {
-            if let back = state.back {
+            if let back = current.back {
                 Button(back, action: goBack)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
             }
             Spacer()
-            Button(state.skip, action: skip)
+            Button(current.skip, action: skip)
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.roundedRectangle(radius: DishSize.controlRadius))
                 .keyboardShortcut(.cancelAction)
             Button(action: primary) {
-                Text(state.primary)
+                Text(current.primary)
                     .foregroundColor(DishTheme.onPrimary)
             }
             .buttonStyle(.borderedProminent)
@@ -94,9 +134,12 @@ struct WelcomeView: View {
         }
     }
 
-    /// Next turns the page; on the last page it is Finish.
+    /// Next turns the page; on the last page Finish enters Home cleanly (or Setup if pads attached).
     private func primary() {
-        guard let next = state.nextPage else { return navigation.send(.welcome(.finish)) }
+        guard let next = state.nextPage else {
+            navigation.send(.welcome(.skip))
+            return
+        }
         page = next
     }
 

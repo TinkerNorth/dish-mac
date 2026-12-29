@@ -11,11 +11,20 @@ extension ConnectionStore {
     private static let screenGrantsKey = "wifi_screen_grants_v1"
 
     func allScreenGrants() -> [String: RememberedScreenGrant] {
-        guard let data = defaults.data(forKey: Self.screenGrantsKey),
-              let decoded = try? JSONDecoder().decode([String: RememberedScreenGrant].self, from: data) else
-        {
-            return [:]
+        if let cached = screenGrantsCache {
+            return cached
         }
+        let decoded: [String: RememberedScreenGrant] = if let data = defaults.data(forKey: Self.screenGrantsKey),
+                                                          let parsed = try? JSONDecoder().decode(
+                                                              [String: RememberedScreenGrant].self,
+                                                              from: data
+                                                          )
+        {
+            parsed
+        } else {
+            [:]
+        }
+        screenGrantsCache = decoded
         return decoded
     }
 
@@ -70,6 +79,7 @@ extension ConnectionStore {
     }
 
     private func persistScreenGrants(_ map: [String: RememberedScreenGrant]) {
+        screenGrantsCache = map
         if let data = try? JSONEncoder().encode(map) {
             defaults.set(data, forKey: Self.screenGrantsKey)
         }

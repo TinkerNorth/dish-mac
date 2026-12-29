@@ -315,6 +315,14 @@ extension L10n {
         catalog.format("That PIN wasn’t accepted. Check the code on %@ and try again.", name)
     }
 
+    func pinBurnedWait(_ name: String, _ seconds: Int) -> String {
+        catalog.format("Too many PIN attempts on %@. Wait %lld seconds and check the new code.", name, seconds)
+    }
+
+    func pinBurnedRefresh(_ name: String) -> String {
+        catalog.format("The PIN on %@ changed after failed attempts. Check the new code and try again.", name)
+    }
+
     var codeChangesOnRefresh: String {
         catalog.text("The code changes if the Satellite screen was refreshed.")
     }

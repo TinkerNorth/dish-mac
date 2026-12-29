@@ -6,7 +6,7 @@
 --swiftversion 6.0
 
 # Scope
---exclude .build,.swiftpm,Dish.app
+--exclude .build,.swiftpm,Dish.app,Sources/DishTokens/DishTokens.swift
 
 # Indentation & layout
 --indent 4

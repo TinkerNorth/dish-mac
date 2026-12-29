@@ -52,9 +52,37 @@ extension MoonlightConnectionManager {
         converge()
     }
 
-    /// Explicit user reconnect for one Moonlight host: clears disconnect memory and converges.
+    /// Clears explicit user-disconnect memory for one Moonlight host (MAC-P0-2 Wake-and-Play).
+    func clearUserDisconnected(_ hostId: String) {
+        userDisconnectedHostIds.remove(hostId)
+    }
+
+    /// Probes an offline/waking Moonlight host once to populate `hostFacts` and `hostApps`
+    /// even when zero controllers are bound (MAC-P0-2).
+    func refreshHostOnWake(_ hostId: String) async {
+        userDisconnectedHostIds.remove(hostId)
+        guard let host = hostFor(hostId) else { return }
+        serialized { [weak self] in
+            guard let self else { return }
+            _ = await probe(host)
+            publishSessionHosts()
+        }
+        await awaitQuiet()
+    }
+
+    /// Explicit user reconnect for one Moonlight host: clears disconnect memory, probes idle
+    /// hosts with 0 bound controllers so app lists refresh, and converges active sessions.
     func reconnectHost(_ hostId: String) {
         userDisconnectedHostIds.remove(hostId)
+        let hasPads = !(desired[hostId]?.isEmpty ?? true)
+        if !hasPads, activeScreenHostId != hostId, let host = hostFor(hostId) {
+            serialized { [weak self] in
+                guard let self else { return }
+                _ = await probe(host)
+                publishSessionHosts()
+            }
+            return
+        }
         converge()
     }
 

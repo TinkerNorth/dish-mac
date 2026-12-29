@@ -1,985 +1,1391 @@
 {
- "decision": "D-49",
- "rules": [
-  "Empty cards (C0, B0, P0) have no context menu.",
-  "At most 3 groups separated by dividers and at most 5 items in total.",
-  "Open is always alone in the first group.",
-  "Every item uses Apple HIG title case (D-61).",
-  "A destructive item (Unbind or Forget) sits alone in the last group."
- ],
- "controller": [
-  {
-   "id": "C0",
-   "title": "No controllers yet",
-   "groups": null
-  },
-  {
-   "id": "C1",
-   "title": "Connected via USB Direct",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Bind"
-    ]
-   ]
-  },
-  {
-   "id": "C2",
-   "title": "Connected via Bluetooth",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Bind"
-    ]
-   ]
-  },
-  {
-   "id": "C3",
-   "title": "Connected via Lightning",
-   "groups": null
-  },
-  {
-   "id": "C4",
-   "title": "Connected via Steam BLE",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Bind"
-    ]
-   ]
-  },
-  {
-   "id": "C5",
-   "title": "On-screen controller, unbound",
-   "groups": null
-  },
-  {
-   "id": "C6",
-   "title": "On-screen controller, bound",
-   "groups": null
-  },
-  {
-   "id": "C7",
-   "title": "Bound, checking controller",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Open Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C8",
-   "title": "Bound with low battery",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Open Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C9",
-   "title": "Bound, waiting for PC",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Open Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C10",
-   "title": "Direct available",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Switch",
-     "Bind"
-    ]
-   ]
-  },
-  {
-   "id": "C11",
-   "title": "Needs Direct",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Switch",
-     "Open Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C12",
-   "title": "Bound via USB Direct",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Open Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "C13",
-   "title": "Can't be read",
-   "groups": null
-  },
-  {
-   "id": "C14",
-   "title": "Layout guessed",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Bind"
-    ]
-   ]
-  },
-  {
-   "id": "C15",
-   "title": "Not connected",
-   "groups": [
-    [
-     "Open"
-    ]
-   ]
-  }
- ],
- "binding": [
-  {
-   "id": "B0",
-   "title": "No active bindings",
-   "groups": null
-  },
-  {
-   "id": "B1",
-   "title": "Streaming to Satellite",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B2",
-   "title": "Streaming as Xbox",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B3",
-   "title": "Streaming to Moonlight (Auto)",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B4",
-   "title": "Moonlight as Xbox, low battery",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B5",
-   "title": "Streaming to a Bluetooth host",
-   "groups": null
-  },
-  {
-   "id": "B6",
-   "title": "On-screen controller streaming",
-   "groups": null
-  },
-  {
-   "id": "B7",
-   "title": "Phone lends its touchpad",
-   "groups": null
-  },
-  {
-   "id": "B8",
-   "title": "Steam Controller as Switch Pro",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B9",
-   "title": "Most complex binding",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B10",
-   "title": "Checking",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B11",
-   "title": "Waiting for PC",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B12",
-   "title": "Waiting for controller",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B13",
-   "title": "Waiting for Bluetooth host",
-   "groups": null
-  },
-  {
-   "id": "B14",
-   "title": "Needs pairing",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Pair",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B15",
-   "title": "Stopped responding",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Reconnect",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B16",
-   "title": "No free slot on Satellite",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Bind Elsewhere",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B17",
-   "title": "No free slot on Moonlight",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Bind Elsewhere",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B18",
-   "title": "Couldn't apply",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Try Again",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B19",
-   "title": "Microphone needs access",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Allow",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B20",
-   "title": "Needs Direct",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Switch",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B21",
-   "title": "Features need Direct",
-   "groups": null
-  },
-  {
-   "id": "B22",
-   "title": "Several problems",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "See All",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B23",
-   "title": "Layout guessed, or can't be read",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B24",
-   "title": "Microphone needs USB",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B25",
-   "title": "Microphone off on the PC",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B26",
-   "title": "Satellite 2.4 needed",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B27",
-   "title": "Motion stopped",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "See Why",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B28",
-   "title": "Speaker isn't playing",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "See Why",
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  },
-  {
-   "id": "B29",
-   "title": "Mouse control is off",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Edit Binding"
-    ],
-    [
-     "Unbind"
-    ]
-   ]
-  }
- ],
- "pc": [
-  {
-   "id": "P0",
-   "title": "No PCs yet",
-   "groups": null
-  },
-  {
-   "id": "P1",
-   "title": "Found",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Pair"
-    ]
-   ]
-  },
-  {
-   "id": "P2",
-   "title": "Pairing",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Cancel"
-    ]
-   ]
-  },
-  {
-   "id": "P3",
-   "title": "Ready",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Connect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P4",
-   "title": "Connecting",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Cancel"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P5",
-   "title": "Online, nothing bound",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P6",
-   "title": "Streaming one pad",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P7",
-   "title": "Multiple devices and pointer sources",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P8",
-   "title": "A Moonlight host",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P9",
-   "title": "A Bluetooth host",
-   "groups": null
-  },
-  {
-   "id": "P10",
-   "title": "Stopped responding",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Reconnect",
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P11",
-   "title": "Connection lost",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Reconnect Now",
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P12",
-   "title": "Offline",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P13",
-   "title": "Needs pairing",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Pair Again"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P14",
-   "title": "Security identity changed",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Pair Again"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P15",
-   "title": "Update needed",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "How to Update"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P16",
-   "title": "Session ended",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Connect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P17",
-   "title": "Mouse control off on the PC",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P18",
-   "title": "Most complex",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P19",
-   "title": "This phone as the mouse",
-   "groups": null
-  },
-  {
-   "id": "P20",
-   "title": "Two pads from this device",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P21",
-   "title": "Full, slots held elsewhere",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P22",
-   "title": "A pad's touchpad as the mouse",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P23",
-   "title": "Dish update needed",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Update Dish"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P24",
-   "title": "PC is busy",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Try Again"
-    ]
-   ]
-  },
-  {
-   "id": "P25",
-   "title": "Mouse control not supported",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P26",
-   "title": "Pairing (confirm on PC)",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Cancel"
-    ]
-   ]
-  },
-  {
-   "id": "P27",
-   "title": "Zero-pad mouse needs Satellite 2.5",
-   "groups": null
-  },
-  {
-   "id": "P28",
-   "title": "Session ended (Moonlight takeover)",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Connect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  },
-  {
-   "id": "P29",
-   "title": "Connection lost (disconnected on PC)",
-   "groups": [
-    [
-     "Open"
-    ],
-    [
-     "Reconnect Now",
-     "Disconnect"
-    ],
-    [
-     "Forget"
-    ]
-   ]
-  }
- ]
+  "decision": "D-49",
+  "rules": [
+    "Empty cards (C0, B0, P0) have no context menu.",
+    "At most 3 groups separated by dividers and at most 5 items in total.",
+    "Open is always alone in the first group.",
+    "Every item uses Apple HIG title case (D-61).",
+    "A destructive item (Unbind or Forget) sits alone in the last group."
+  ],
+  "controller": [
+    {
+      "id": "C0",
+      "title": "No controllers yet",
+      "groups": null
+    },
+    {
+      "id": "C1",
+      "title": "Connected via USB Direct",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Bind"
+        ]
+      ]
+    },
+    {
+      "id": "C2",
+      "title": "Connected via Bluetooth",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Bind"
+        ]
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Connected via Lightning",
+      "groups": null
+    },
+    {
+      "id": "C4",
+      "title": "Connected via Steam BLE",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Bind"
+        ]
+      ]
+    },
+    {
+      "id": "C5",
+      "title": "On-screen controller, unbound",
+      "groups": null
+    },
+    {
+      "id": "C6",
+      "title": "On-screen controller, bound",
+      "groups": null
+    },
+    {
+      "id": "C7",
+      "title": "Bound, checking controller",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Open Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "C8",
+      "title": "Bound with low battery",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Open Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "Bound, waiting for PC",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Open Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Direct available",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Switch",
+          "Bind"
+        ]
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Needs Direct",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Switch",
+          "Open Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "C12",
+      "title": "Bound via USB Direct",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Open Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "C13",
+      "title": "Can't be read",
+      "groups": null
+    },
+    {
+      "id": "C14",
+      "title": "Layout guessed",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Bind"
+        ]
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "Not connected",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    }
+  ],
+  "binding": [
+    {
+      "id": "B0",
+      "title": "No active bindings",
+      "groups": null
+    },
+    {
+      "id": "B1",
+      "title": "Streaming to Satellite",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B2",
+      "title": "Streaming as Xbox",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B3",
+      "title": "Streaming to Moonlight (Auto)",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B4",
+      "title": "Moonlight as Xbox, low battery",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B5",
+      "title": "Streaming to a Bluetooth host",
+      "groups": null
+    },
+    {
+      "id": "B6",
+      "title": "On-screen controller streaming",
+      "groups": null
+    },
+    {
+      "id": "B7",
+      "title": "Phone lends its touchpad",
+      "groups": null
+    },
+    {
+      "id": "B8",
+      "title": "Steam Controller as Switch Pro",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B9",
+      "title": "Most complex binding",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B10",
+      "title": "Checking",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B11",
+      "title": "Waiting for PC",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B12",
+      "title": "Waiting for controller",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B13",
+      "title": "Waiting for Bluetooth host",
+      "groups": null
+    },
+    {
+      "id": "B14",
+      "title": "Needs pairing",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Pair",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B15",
+      "title": "Stopped responding",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Reconnect",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B16",
+      "title": "No free slot on Satellite",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Bind Elsewhere",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B17",
+      "title": "No free slot on Moonlight",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Bind Elsewhere",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B18",
+      "title": "Couldn't apply",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Try Again",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B19",
+      "title": "Microphone needs access",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Allow",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B20",
+      "title": "Needs Direct",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Switch",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B21",
+      "title": "Features need Direct",
+      "groups": null
+    },
+    {
+      "id": "B22",
+      "title": "Several problems",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "See All",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B23",
+      "title": "Layout guessed, or can't be read",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B24",
+      "title": "Microphone needs USB",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B25",
+      "title": "Microphone off on the PC",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B26",
+      "title": "Satellite 2.4 needed",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B27",
+      "title": "Motion stopped",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "See Why",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B28",
+      "title": "Speaker isn't playing",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "See Why",
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    },
+    {
+      "id": "B29",
+      "title": "Mouse control is off",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Edit Binding"
+        ],
+        [
+          "Unbind"
+        ]
+      ]
+    }
+  ],
+  "pc": [
+    {
+      "id": "P0",
+      "title": "No PCs yet",
+      "groups": null
+    },
+    {
+      "id": "P1",
+      "title": "Found",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Pair"
+        ]
+      ]
+    },
+    {
+      "id": "P2",
+      "title": "Pairing",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Cancel"
+        ]
+      ]
+    },
+    {
+      "id": "P3",
+      "title": "Ready",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Connect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P4",
+      "title": "Connecting",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Cancel"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P5",
+      "title": "Online, nothing bound",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P6",
+      "title": "Streaming one pad",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P7",
+      "title": "Multiple devices and pointer sources",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P8",
+      "title": "A Moonlight host",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P9",
+      "title": "A Bluetooth host",
+      "groups": null
+    },
+    {
+      "id": "P10",
+      "title": "Stopped responding",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Reconnect",
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P11",
+      "title": "Connection lost",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Reconnect Now",
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P12",
+      "title": "Offline",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P13",
+      "title": "Needs pairing",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Pair Again"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P14",
+      "title": "Security identity changed",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Pair Again"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P15",
+      "title": "Update needed",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "How to Update"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P16",
+      "title": "Session ended",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Connect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P17",
+      "title": "Mouse control off on the PC",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P18",
+      "title": "Most complex",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P19",
+      "title": "This phone as the mouse",
+      "groups": null
+    },
+    {
+      "id": "P20",
+      "title": "Two pads from this device",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P21",
+      "title": "Full, slots held elsewhere",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P22",
+      "title": "A pad's touchpad as the mouse",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P23",
+      "title": "Dish update needed",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Update Dish"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P24",
+      "title": "PC is busy",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Try Again"
+        ]
+      ]
+    },
+    {
+      "id": "P25",
+      "title": "Mouse control not supported",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P26",
+      "title": "Pairing (confirm on PC)",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Cancel"
+        ]
+      ]
+    },
+    {
+      "id": "P27",
+      "title": "Zero-pad mouse needs Satellite 2.5",
+      "groups": null
+    },
+    {
+      "id": "P28",
+      "title": "Session ended (Moonlight takeover)",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Connect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    },
+    {
+      "id": "P29",
+      "title": "Connection lost (disconnected on PC)",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Reconnect Now",
+          "Disconnect"
+        ],
+        [
+          "Forget"
+        ]
+      ]
+    }
+  ],
+  "play": [
+    {
+      "id": "A0",
+      "title": "Nothing to play yet, on a TV",
+      "groups": null
+    },
+    {
+      "id": "A1",
+      "title": "Ready, Desktop alone",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Ready, three apps",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Ready, one app running",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Starting on a TV",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "On another device",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A6",
+      "title": "On another device, the sound here",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A7",
+      "title": "On a named TV",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A8",
+      "title": "App closed",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A9",
+      "title": "Not connected",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A10",
+      "title": "Stopped",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A11",
+      "title": "Couldn't start",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A12",
+      "title": "Couldn't show the screen",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A13",
+      "title": "Connection lost",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A14",
+      "title": "Stopped responding",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A15",
+      "title": "Five apps, a hidden one running",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A16",
+      "title": "An app of an unknown kind",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A17",
+      "title": "Ready, the sound here",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Sound Here"
+        ]
+      ]
+    },
+    {
+      "id": "A18",
+      "title": "Two apps running, one selected",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A19",
+      "title": "Desktop selected, an app running",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A20",
+      "title": "Closing an app",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A21",
+      "title": "Offline",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A22",
+      "title": "Screen off on the PC",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A23",
+      "title": "Screen not supported",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A24",
+      "title": "Screen not available",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A25",
+      "title": "Stopped responding, on a TV",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A26",
+      "title": "Connecting",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A27",
+      "title": "Connection lost, with its fix",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Reconnect Now"
+        ]
+      ]
+    },
+    {
+      "id": "A28",
+      "title": "Security identity changed",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Pair Again"
+        ]
+      ]
+    },
+    {
+      "id": "A29",
+      "title": "On another device, no sound to be had",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A30",
+      "title": "No apps known yet, on a TV",
+      "groups": null
+    },
+    {
+      "id": "A31",
+      "title": "An older Satellite, on a TV",
+      "groups": null
+    },
+    {
+      "id": "A32",
+      "title": "On a named TV, the sound off",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Sound with the Screen",
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A33",
+      "title": "Starting, the PC not reached yet",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A34",
+      "title": "Showing here, on a desktop",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Stop"
+        ]
+      ]
+    },
+    {
+      "id": "A35",
+      "title": "Offline, Wake-on-LAN capable",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Wake PC"
+        ]
+      ]
+    },
+    {
+      "id": "A36",
+      "title": "Waking",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A37",
+      "title": "Moonlight host play card",
+      "groups": [
+        [
+          "Open"
+        ]
+      ]
+    },
+    {
+      "id": "A38",
+      "title": "Shared viewing, two viewers",
+      "groups": [
+        [
+          "Open"
+        ],
+        [
+          "Show Here",
+          "Sound Here",
+          "Stop"
+        ]
+      ]
+    }
+  ]
 }

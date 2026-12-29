@@ -81,15 +81,15 @@ private func effectiveBitrateDimensions(
 
 private func manualSatelliteBitrateExplanation(mbps: Int, words: L10n) -> String {
     switch mbps {
-    case ...15:
+    case ...10:
         words.bitrateExplainLowCap(mbps)
-    case 16 ... 30:
+    case 11 ... 20:
         words.bitrateExplainBusyWifiCap(mbps)
-    case 31 ... 65:
+    case 21 ... 50:
         words.bitrateExplainStrongWifiCap(mbps)
-    case 66 ... 120:
+    case 51 ... 100:
         words.bitrateExplainFastNetworkCap(mbps)
-    case 121 ... 150:
+    case 101 ... 150:
         words.bitrateExplainGigabitCap(mbps)
     default:
         words.bitrateExplainLanUltraCap(mbps)

@@ -155,7 +155,9 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
 
     func testAFloorAboveOursSetsTheRedChipAndKeepsTheKey() async {
         prePair()
-        satellite.protocolRange = 8 ... 9
+        let floor = ProtocolConstants.protocolVersion + 1
+        let ceiling = floor + 1
+        satellite.protocolRange = floor ... ceiling
         manager.connect(to: server)
         let surfaced = await waitUntil { self.failures.contains(.dishUpdateRequired) }
         XCTAssertTrue(surfaced)

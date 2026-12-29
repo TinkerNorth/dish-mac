@@ -11,6 +11,7 @@ import Foundation
 @MainActor
 final class PlayNotifier {
     private var cancellables = Set<AnyCancellable>()
+    private var playEventCancellables = Set<AnyCancellable>()
 
     func bind(
         soundEnded: AnyPublisher<SoundEndedMessage, Never>,
@@ -40,6 +41,36 @@ final class PlayNotifier {
             }
             .store(in: &cancellables)
     }
+
+    func bindPlayEvents(
+        castTargetGone: AnyPublisher<CastTargetGoneNotice, Never>,
+        overlayToggle: AnyPublisher<Void, Never>,
+        onToggleOverlay: @escaping @MainActor () -> Void,
+        virtualKeyboardToggle: AnyPublisher<Void, Never>,
+        onToggleVirtualKeyboard: @escaping @MainActor () -> Void,
+        center: DishNotificationCenter,
+        words: L10n = .app
+    ) {
+        playEventCancellables.removeAll()
+        castTargetGone
+            .sink { notice in
+                center.info(
+                    title: castTargetGoneToastTitle(notice, words: words),
+                    key: "cast.targetGone.\(notice.targetId)"
+                )
+            }
+            .store(in: &playEventCancellables)
+        overlayToggle
+            .sink { onToggleOverlay() }
+            .store(in: &playEventCancellables)
+        virtualKeyboardToggle
+            .sink { onToggleVirtualKeyboard() }
+            .store(in: &playEventCancellables)
+    }
+}
+
+func castTargetGoneToastTitle(_ notice: CastTargetGoneNotice, words: L10n = .app) -> String {
+    words.castTargetNoLongerAvailable(notice.targetName)
 }
 
 func soundEndedToastTitle(_ message: SoundEndedMessage, words: L10n = .app) -> String {

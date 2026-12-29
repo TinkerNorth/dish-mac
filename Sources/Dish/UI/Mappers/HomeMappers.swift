@@ -22,6 +22,7 @@ struct HomeInputs {
     let heldScreenViewerTagHex: String?
     let wakingConnectionIds: Set<String>
     let wakeFailedConnectionIds: Set<String>
+    let selectedPlayDestinations: [String: String]
 
     init(
         slots: [ControllerSlot] = [],
@@ -37,7 +38,8 @@ struct HomeInputs {
         playWindowOpenConnectionId: String? = nil,
         heldScreenViewerTagHex: String? = nil,
         wakingConnectionIds: Set<String> = [],
-        wakeFailedConnectionIds: Set<String> = []
+        wakeFailedConnectionIds: Set<String> = [],
+        selectedPlayDestinations: [String: String] = [:]
     ) {
         self.slots = slots
         self.offlineSlots = offlineSlots
@@ -53,6 +55,7 @@ struct HomeInputs {
         self.heldScreenViewerTagHex = heldScreenViewerTagHex
         self.wakingConnectionIds = wakingConnectionIds
         self.wakeFailedConnectionIds = wakeFailedConnectionIds
+        self.selectedPlayDestinations = selectedPlayDestinations
     }
 
     func refusal(for slot: ControllerSlot) -> BindingTarget? {
@@ -185,6 +188,7 @@ private func homePlayCardsForInputs(_ inputs: HomeInputs, words: L10n) -> [HomeP
         moonlightApps: inputs.pcFacts.moonlight.apps,
         wakingConnectionIds: inputs.wakingConnectionIds,
         wakeFailedConnectionIds: inputs.wakeFailedConnectionIds,
+        selectedPlayDestinations: inputs.selectedPlayDestinations,
         words: words
     )
 }

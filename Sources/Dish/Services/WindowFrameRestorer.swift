@@ -46,6 +46,7 @@ final class WindowFrameAnchorView: NSView {
     func configureWindowIfNeeded() {
         guard let window, configuredWindow !== window else { return }
         configuredWindow = window
+        window.identifier = DishWindowIdentifier.main
         let minSize = NSSize(width: DishSize.windowMinWidth, height: DishSize.windowMinHeight)
         window.minSize = minSize
         if window.frameAutosaveName != WindowFrameRestorer.autosaveName {

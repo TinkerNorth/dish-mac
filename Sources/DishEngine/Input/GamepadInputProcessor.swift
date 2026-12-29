@@ -66,6 +66,9 @@ final class GamepadInputProcessor: Sendable {
         var feeds: [DeviceId: PadFeed] = [:]
         var deadzones: [DeviceId: Deadzones] = [:]
         var resolve: RouteResolver = { _ in nil }
+        var playChordActiveIds: Set<DeviceId> = []
+        var playChordDesktopMode = false
+        var playChordWakeRelay: PlayChordWakeRelay?
     }
 
     // MARK: - Feeds
@@ -79,8 +82,41 @@ final class GamepadInputProcessor: Sendable {
             let feed = PadFeed(deviceId: deviceId, lastInputMs: lastInputMs, sent: sent)
             feed.useDeadzones(registry.deadzones[deviceId] ?? Deadzones())
             feed.post(route: registry.resolve(deviceId))
+            let isPlayActive = registry.playChordActiveIds.contains(deviceId)
+            feed.setPlayChordMode(
+                active: isPlayActive,
+                desktopMode: registry.playChordDesktopMode,
+                wakeRelay: isPlayActive ? registry.playChordWakeRelay : nil
+            )
             registry.feeds[deviceId] = feed
             return feed
+        }
+    }
+
+    /// Configures lock-free Play chord suppression & Desktop Mode state across pads bound to the active Play PC.
+    @discardableResult
+    func setPlayChordMode(
+        activeDeviceIds: Set<DeviceId>,
+        desktopMode: Bool,
+        wakeRelay: PlayChordWakeRelay?
+    ) -> [PadFeed] {
+        registry.mutate { registry in
+            registry.playChordActiveIds = activeDeviceIds
+            registry.playChordDesktopMode = desktopMode
+            registry.playChordWakeRelay = wakeRelay
+            var activeFeeds: [PadFeed] = []
+            for (deviceId, feed) in registry.feeds {
+                let isActive = activeDeviceIds.contains(deviceId)
+                feed.setPlayChordMode(
+                    active: isActive,
+                    desktopMode: desktopMode,
+                    wakeRelay: isActive ? wakeRelay : nil
+                )
+                if isActive {
+                    activeFeeds.append(feed)
+                }
+            }
+            return activeFeeds
         }
     }
 

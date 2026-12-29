@@ -20,6 +20,7 @@ struct PictureSurfaceView: View {
     var onMouseButton: @MainActor (UInt8, Bool) -> Void = { _, _ in }
     var onScroll: @MainActor (Int16, Int16) -> Void = { _, _ in }
     var onTopEdgeSummon: @MainActor () -> Void = {}
+    var onCursorInsideChanged: @MainActor (Bool) -> Void = { _ in }
     var onDisplayMetricsChanged: @MainActor (ScreenDisplayMetrics) -> Void = { _ in }
 
     var body: some View {
@@ -37,6 +38,7 @@ struct PictureSurfaceView: View {
                 onMouseButton: onMouseButton,
                 onScroll: onScroll,
                 onTopEdgeSummon: onTopEdgeSummon,
+                onCursorInsideChanged: onCursorInsideChanged,
                 onDisplayMetricsChanged: onDisplayMetricsChanged
             )
         }
@@ -56,6 +58,7 @@ private struct PictureSurfaceRepresentable: NSViewRepresentable {
     let onMouseButton: @MainActor (UInt8, Bool) -> Void
     let onScroll: @MainActor (Int16, Int16) -> Void
     let onTopEdgeSummon: @MainActor () -> Void
+    let onCursorInsideChanged: @MainActor (Bool) -> Void
     let onDisplayMetricsChanged: @MainActor (ScreenDisplayMetrics) -> Void
 
     func makeNSView(context _: Context) -> PictureMetalHostView {
@@ -90,6 +93,7 @@ private struct PictureSurfaceRepresentable: NSViewRepresentable {
             onMouseButton: onMouseButton,
             onScroll: onScroll,
             onTopEdgeSummon: onTopEdgeSummon,
+            onCursorInsideChanged: onCursorInsideChanged,
             onDisplayMetricsChanged: onDisplayMetricsChanged
         )
     }

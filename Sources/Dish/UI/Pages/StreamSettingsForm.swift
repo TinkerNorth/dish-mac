@@ -54,6 +54,9 @@ struct StreamQuickSettingsForm: View {
             concretePicker(visual.labels.codec, options: visual.codecOptions, keyPath: \.codec)
             concretePicker(visual.labels.color, options: visual.colorOptions, keyPath: \.color)
             concretePicker(visual.labels.audio, options: visual.audioOptions, keyPath: \.soundFormat)
+            if !visual.soundStrategyOptions.isEmpty {
+                concretePicker(visual.labels.soundStrategy, options: visual.soundStrategyOptions, keyPath: \.soundStrategy)
+            }
             concretePicker(visual.labels.displayStrategy, options: visual.displayStrategyOptions, keyPath: \.displayStrategy)
             concretePicker(visual.labels.sessionMode, options: visual.sessionModeOptions, keyPath: \.sessionMode)
         }
@@ -192,6 +195,9 @@ struct StreamSettingsOverrideForm: View {
             overridePicker(visual.labels.codec, options: visual.codecOptions, keyPath: \.codec)
             overridePicker(visual.labels.color, options: visual.colorOptions, keyPath: \.color)
             overridePicker(visual.labels.audio, options: visual.audioOptions, keyPath: \.soundFormat)
+            if !visual.soundStrategyOptions.isEmpty {
+                overridePicker(visual.labels.soundStrategy, options: visual.soundStrategyOptions, keyPath: \.soundStrategy)
+            }
             overridePicker(visual.labels.displayStrategy, options: visual.displayStrategyOptions, keyPath: \.displayStrategy)
             overridePicker(visual.labels.sessionMode, options: visual.sessionModeOptions, keyPath: \.sessionMode)
         }

@@ -146,4 +146,47 @@ final class SwipeBackMonitorTests: XCTestCase {
             )
         )
     }
+
+    func testCanSwipeBackInWindowRejectsPlayWindowAndAllowsMainWindow() {
+        XCTAssertTrue(
+            canSwipeBackInWindow(
+                windowIdentifier: DishWindowIdentifier.main,
+                hasAttachedSheet: false,
+                sampleWindowNumber: 1,
+                keyWindowNumber: 1
+            )
+        )
+        XCTAssertFalse(
+            canSwipeBackInWindow(
+                windowIdentifier: DishWindowIdentifier.play,
+                hasAttachedSheet: false,
+                sampleWindowNumber: 1,
+                keyWindowNumber: 1
+            )
+        )
+        XCTAssertFalse(
+            canSwipeBackInWindow(
+                windowIdentifier: nil,
+                hasAttachedSheet: false,
+                sampleWindowNumber: 1,
+                keyWindowNumber: 1
+            )
+        )
+        XCTAssertFalse(
+            canSwipeBackInWindow(
+                windowIdentifier: DishWindowIdentifier.main,
+                hasAttachedSheet: true,
+                sampleWindowNumber: 1,
+                keyWindowNumber: 1
+            )
+        )
+        XCTAssertFalse(
+            canSwipeBackInWindow(
+                windowIdentifier: DishWindowIdentifier.main,
+                hasAttachedSheet: false,
+                sampleWindowNumber: 2,
+                keyWindowNumber: 1
+            )
+        )
+    }
 }

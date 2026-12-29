@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+//
+// Offline D-104 game library metadata cache persisted outside `@MainActor`
+// in `Application Support/TinkerNorth/Dish/library-metadata.json`.
+
+import DishCore
+import Foundation
+
+/// Thread-safe actor persisting per-PC `ScreenApp` catalogs offline so Library
+/// renders immediately on launch and while a PC is asleep (D-104).
+package actor LibraryMetadataStore {
+    package static let maxAppsPerPc = 1000
+
+    private let fileURL: URL
+    private var cache: [String: [ScreenApp]]?
+
+    package init(fileURL: URL? = nil) {
+        if let fileURL {
+            self.fileURL = fileURL
+        } else {
+            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            self.fileURL = support
+                .appendingPathComponent("TinkerNorth", isDirectory: true)
+                .appendingPathComponent("Dish", isDirectory: true)
+                .appendingPathComponent("library-metadata.json", isDirectory: false)
+        }
+    }
+
+    /// Loads the full offline catalog dictionary from disk once (or returns in-memory cache).
+    package func loadAll() -> [String: [ScreenApp]] {
+        if let cache {
+            return cache
+        }
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode([String: [ScreenApp]].self, from: data) else
+        {
+            cache = [:]
+            return [:]
+        }
+        cache = decoded
+        return decoded
+    }
+
+    /// Returns cached offline apps for one PC.
+    package func apps(for connectionId: String) -> [ScreenApp]? {
+        loadAll()[connectionId]
+    }
+
+    /// Persists a PC's catalog offline, capped to `maxAppsPerPc` and stripped of
+    /// transient runtime flags (`running`, `closing`, `closeState`, `stillRunning`).
+    package func save(_ apps: [ScreenApp], for connectionId: String) {
+        var all = loadAll()
+        let sanitized = apps.prefix(Self.maxAppsPerPc).map { app -> ScreenApp in
+            var copy = app
+            copy.running = false
+            copy.closing = false
+            copy.closeState = .none
+            copy.stillRunning = false
+            return copy
+        }
+        all[connectionId] = sanitized
+        cache = all
+        persist(all)
+    }
+
+    /// Evicts a forgotten PC's offline catalog from disk and memory.
+    package func remove(connectionId: String) {
+        var all = loadAll()
+        guard all.removeValue(forKey: connectionId) != nil else { return }
+        cache = all
+        persist(all)
+    }
+
+    private func persist(_ all: [String: [ScreenApp]]) {
+        let directory = fileURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(all) else { return }
+        try? data.write(to: fileURL, options: .atomic)
+    }
+}

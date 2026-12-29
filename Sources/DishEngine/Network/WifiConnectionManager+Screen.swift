@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import CryptoKit
 import DishCore
 import Foundation
 
@@ -15,6 +14,9 @@ struct ScreenRestTarget {
     let pairingKeyData: Data
     let connection: WifiConnection
 }
+
+/// Result of fetching `GET /api/screen/library` with optional ETag revalidation.
+typealias ScreenLibraryFetchResult = (response: ScreenLibraryResponse?, etag: String?, notModified: Bool)
 
 extension WifiConnectionManager {
 
@@ -116,6 +118,17 @@ extension WifiConnectionManager {
             appId: appId,
             variant: variant,
             ifNoneMatch: ifNoneMatch,
+            deviceId: target.deviceId,
+            hmacProof: target.hmacProof
+        )
+    }
+
+    func setScreenOverlay(for id: String, mode: ScreenCastOverlayMode) async -> Bool {
+        guard let target = await screenRestTarget(for: id) else { return false }
+        return await http.postScreenOverlay(
+            ip: target.ip,
+            port: target.httpPort,
+            mode: mode,
             deviceId: target.deviceId,
             hmacProof: target.hmacProof
         )

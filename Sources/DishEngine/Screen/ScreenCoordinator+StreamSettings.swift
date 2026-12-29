@@ -19,7 +19,7 @@ package extension ScreenCoordinator {
     /// Updates Game Mode vs. Desktop Mode for the active Play session (D-99).
     func setSessionMode(connectionId id: String, mode: ScreenSessionMode) async {
         sessionModeOverrides[id] = mode
-        if activeMoonlightPlay?.hostId == id {
+        if activeMoonlightContext?.hostId == id {
             playWindow.sessionMode = mode
             return
         }
@@ -29,11 +29,12 @@ package extension ScreenCoordinator {
     }
 
     /// D-103 live mid-stream adjustments (`This session` scope): never silently overwrites
-    /// saved Per-PC or Per-Game profiles. Applies Fast Path 1/2/3 on Satellite or seamless
-    /// `/resume` + RTSP `ANNOUNCE` reconnect on Moonlight.
+    /// saved Per-PC or Per-Game profiles. Applies Fast Path 1/2/3 on Satellite (via v8
+    /// `PATCH /api/screen/streams/:id` when active, falling back to `POST /api/screen`)
+    /// or seamless `/resume` + RTSP `ANNOUNCE` reconnect on Moonlight.
     func applyLiveQuickSettings(connectionId id: String, settings: StreamQuickSettings) async {
         let previous = liveSessionQuickSettings ?? playWindow.quickSettings
-        let isMoon = activeMoonlightPlay?.hostId == id
+        let isMoon = activeMoonlightContext?.hostId == id
         let path = StreamQuickSettings.liveReconfigurePath(from: previous, to: settings, isMoonlight: isMoon)
         liveSessionQuickSettings = settings
         liveReconfigureHelperNote = nil
@@ -42,20 +43,7 @@ package extension ScreenCoordinator {
         playWindow.liveReconfigureHelperNote = nil
 
         if settings.sessionMode != previous.sessionMode {
-            if settings.sessionMode == .auto {
-                sessionModeOverrides.removeValue(forKey: id)
-                let fallbackMode: ScreenSessionMode = isMoon
-                    ? (activeMoonlightPlay?.isDesktop == true ? .desktop : .game)
-                    : (playWindow.isDesktop ? .desktop : .game)
-                playWindow.sessionMode = fallbackMode
-            } else {
-                let targetMode: ScreenSessionMode = settings.sessionMode == .desktop ? .desktop : .game
-                sessionModeOverrides[id] = targetMode
-                playWindow.sessionMode = targetMode
-                if !isMoon {
-                    wifi.connections[id]?.sendSessionMode(SessionModePacket(mode: targetMode, reason: .userOverride))
-                }
-            }
+            applyLiveSessionModeChange(connectionId: id, mode: settings.sessionMode, isMoon: isMoon)
         }
 
         if isMoon {
@@ -63,18 +51,37 @@ package extension ScreenCoordinator {
             return
         }
 
-        guard activeMediaConnectionId == id else {
+        guard activeMediaConnectionId == id || activePlaySession == .satellite(connectionId: id) else {
             updatePlayWindowAndMenuBar()
             return
         }
         await applySatelliteLiveQuickSettings(connectionId: id, settings: settings, path: path)
     }
 
+    private func applyLiveSessionModeChange(
+        connectionId id: String,
+        mode: StreamSessionModePreference,
+        isMoon: Bool
+    ) {
+        if mode == .auto {
+            sessionModeOverrides.removeValue(forKey: id)
+            let isDesktop = isMoon ? (activeMoonlightContext?.isDesktop == true) : playWindow.isDesktop
+            playWindow.sessionMode = isDesktop ? .desktop : .game
+            return
+        }
+        let targetMode: ScreenSessionMode = mode == .desktop ? .desktop : .game
+        sessionModeOverrides[id] = targetMode
+        playWindow.sessionMode = targetMode
+        if !isMoon {
+            wifi.connections[id]?.sendSessionMode(SessionModePacket(mode: targetMode, reason: .userOverride))
+        }
+    }
+
     /// Backwards-compatible per-PC settings setter (persists Per-PC override and applies live if active).
     func applyQuickSettings(connectionId id: String, settings: StreamQuickSettings) async {
         let global = globalStreamSettingsProvider()
         wifi.store.setPcStreamOverride(StreamSettingsOverride.diff(from: global, to: settings), for: id)
-        if activeMediaConnectionId == id || activeMoonlightPlay?.hostId == id {
+        if activeMediaConnectionId == id || activeMoonlightContext?.hostId == id {
             await applyLiveQuickSettings(connectionId: id, settings: settings)
         } else {
             updatePlayWindowAndMenuBar()
@@ -86,7 +93,10 @@ package extension ScreenCoordinator {
         settings: StreamQuickSettings,
         path: StreamLiveReconfigurePath
     ) async {
-        activeMoonlightPlay?.quickSettings = settings
+        if case var .moonlight(ctx) = activePlaySession, ctx.hostId == id {
+            ctx.quickSettings = settings
+            activePlaySession = .moonlight(ctx)
+        }
         guard path == .fastPath3Reconnect else { return }
         liveReconfigureState = .switching
         playWindow.liveReconfigureState = .switching
@@ -104,19 +114,15 @@ package extension ScreenCoordinator {
         settings: StreamQuickSettings,
         path: StreamLiveReconfigurePath
     ) async {
-        switch path {
-        case .none, .fastPath1Atomic:
-            liveReconfigureState = .idle
-        case .fastPath2InPlace:
-            liveReconfigureState = .applying
-        case .fastPath3Reconnect:
-            liveReconfigureState = .switching
-        }
+        liveReconfigureState = reconfigureState(for: path)
         playWindow.liveReconfigureState = liveReconfigureState
         let metrics = displayMetricsProvider()
         let wire = settings.wirePayload(displayWidth: metrics.width, displayHeight: metrics.height)
         let modeWire = settings.sessionMode.rawValue
         let keepId = activeStreamId(for: id)
+        if await tryPatchMultiStreamQuickSettings(connectionId: id, streamId: keepId, wire: wire) {
+            return
+        }
         let sparseDelta = ScreenWriteDelta(keep: keepId, sessionMode: modeWire, quickSettings: wire)
         let reply = await wifi.writeScreenDelta(for: id, delta: sparseDelta)
         if let reply, reply.httpStatus == 200, let state = reply.state {
@@ -124,7 +130,7 @@ package extension ScreenCoordinator {
             await applyState(state, for: id)
             return
         }
-        if reply?.httpStatus == 400 {
+        if reply?.httpStatus == 400 || activeSession == nil {
             let fallback = ScreenWriteDelta(
                 video: "self",
                 keep: keepId,
@@ -132,10 +138,39 @@ package extension ScreenCoordinator {
                 sessionMode: modeWire,
                 quickSettings: wire
             )
-            await sendWrite(connectionId: id, delta: fallback, openPlayWindowOnSelfVideo: false)
+            await sendWrite(connectionId: id, delta: fallback, openPlayWindowOnSelfVideo: true)
         }
         liveReconfigureState = .idle
         updatePlayWindowAndMenuBar()
+    }
+
+    private func reconfigureState(for path: StreamLiveReconfigurePath) -> StreamLiveReconfigureState {
+        switch path {
+        case .none, .fastPath1Atomic: .idle
+        case .fastPath2InPlace: .applying
+        case .fastPath3Reconnect: .switching
+        }
+    }
+
+    private func tryPatchMultiStreamQuickSettings(
+        connectionId id: String,
+        streamId: UInt32?,
+        wire: StreamQuickSettingsWire
+    ) async -> Bool {
+        guard snapshots[id]?.state?.multiStream?.enabled == true,
+              let streamId,
+              let patchReply = await wifi.patchScreenStream(
+                  for: id,
+                  streamId: streamId,
+                  request: PatchStreamRequest(quickSettings: wire)
+              ),
+              patchReply.ok else
+        {
+            return false
+        }
+        liveReconfigureState = .idle
+        await refresh(connectionId: id)
+        return true
     }
 
     internal func applyResolvedSessionModeOverride(_ mode: StreamSessionModePreference, for id: String) {

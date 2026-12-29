@@ -24,7 +24,7 @@ struct ConnectionsPage: View {
             moonlightPin: model.moonlightPin,
             searchQuery: searchQuery,
             pairingOverlayVisible: model.pairingOverlayVisible,
-            shellOwnsMoonlightOverlay: true,
+            shellOwnsMoonlightOverlay: model.moonlightPinOverlayVisible,
             wakingConnectionIds: model.wakingConnectionIds,
             wakeFailedConnectionIds: model.wakeFailedConnectionIds
         )
@@ -48,27 +48,21 @@ private struct ConnectionsPageContent: View {
     @Environment(AppModel.self) var model
     @Environment(\.openURL) private var openURL
 
-    @State private var addingCustom = false
-
-    private enum InventoryAnchor { case top }
-
     var body: some View {
-        ScrollViewReader { proxy in
-            VStack(spacing: 0) {
-                ConnectionsPageActionBar(
-                    customTitle: state.customConnectionTitle,
-                    customHelp: state.customConnectionHelp,
-                    scan: state.scan,
-                    searching: state.searching,
-                    openCustom: { openCustomForm(proxy) },
-                    scanAgain: model.scanAllConnections
-                )
-                .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
-                .padding(.horizontal, DishSpace.page)
-                .padding(.top, DishSpace.s5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                inventory
-            }
+        VStack(spacing: 0) {
+            ConnectionsPageActionBar(
+                customTitle: state.customConnectionTitle,
+                customHelp: state.customConnectionHelp,
+                scan: state.scan,
+                searching: state.searching,
+                openCustom: { model.openCustomConnection() },
+                scanAgain: model.scanAllConnections
+            )
+            .frame(maxWidth: DishSize.contentMaxGrid, alignment: .leading)
+            .padding(.horizontal, DishSpace.page)
+            .padding(.top, DishSpace.s5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            inventory
         }
         .searchable(text: $searchQuery, placement: .toolbar, prompt: state.searchPrompt)
         .forgetConfirmation(state.forget, confirm: model.confirmForget, cancel: model.cancelForget)
@@ -77,19 +71,6 @@ private struct ConnectionsPageContent: View {
     private var inventory: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: DishSpace.sectionGap) {
-                if addingCustom {
-                    CustomConnectionFormCard(
-                        initialChoice: .auto,
-                        makeVisual: { choice, address, isSubmitting in
-                            customConnectionKitVisual(choice: choice, draftAddress: address, isSubmitting: isSubmitting)
-                        },
-                        submit: { choice, address, udpPort in
-                            await submitCustomConnectionForm(model, choice: choice, address: address, udpPort: udpPort)
-                        },
-                        onCancel: cancelCustomForm,
-                        onSuccess: finishCustomForm
-                    )
-                }
                 if let blocker = state.blocker {
                     ConnectionsBlockerView(
                         blocker: blocker,
@@ -122,7 +103,6 @@ private struct ConnectionsPageContent: View {
             }
             .dishGridColumn()
             .padding(.bottom, DishSize.floatingClearance)
-            .id(InventoryAnchor.top)
         }
     }
 
@@ -171,20 +151,6 @@ private struct ConnectionsPageContent: View {
                 )
             }
         }
-    }
-
-    private func openCustomForm(_ proxy: ScrollViewProxy) {
-        addingCustom = true
-        proxy.scrollTo(InventoryAnchor.top, anchor: .top)
-    }
-
-    private func cancelCustomForm() {
-        model.cancelCustomConnection()
-        addingCustom = false
-    }
-
-    private func finishCustomForm() {
-        addingCustom = false
     }
 
     private func openExternalURL(_ url: URL?) {

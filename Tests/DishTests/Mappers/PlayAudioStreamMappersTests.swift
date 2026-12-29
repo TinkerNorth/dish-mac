@@ -79,4 +79,38 @@ final class PlayAudioStreamMappersTests: XCTestCase {
         XCTAssertTrue(guide.explanation.contains("2 to"))
         XCTAssertEqual(guide.guideLines.count, 5)
     }
+
+    func testAudioOnOtherDeviceClearsRouteChoiceAndOffersBringSoundHere() {
+        let facts = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "mid:den",
+            pcName: "Den",
+            audioRoute: .device,
+            audioOn: .other,
+            hostSoundSupported: true,
+            audioStream: PlayAudioStreamFacts(receivingSound: false)
+        )
+        let visual = playAudioStreamVisual(facts: facts)
+        XCTAssertNil(visual.routeChoice, "M-08: audioOn == .other must leave With the screen / Off unselected")
+        XCTAssertEqual(visual.reclaimSoundActionTitle, "Bring sound here")
+    }
+
+    func testMoonlightAudioStreamVisualHidesSatelliteControlsAndEnablesLocalMute() {
+        let facts = PlayWindowFacts(
+            isOpen: true,
+            connectionId: "moonlight:den",
+            pcName: "Den",
+            audioRoute: .picture,
+            audioOn: .selfDevice,
+            hostSoundSupported: true,
+            isMoonlight: true,
+            audioStream: PlayAudioStreamFacts(receivingSound: true, locallyMuted: false)
+        )
+        let visual = playAudioStreamVisual(facts: facts)
+        XCTAssertTrue(visual.isMoonlight)
+        XCTAssertTrue(visual.receivingSound)
+        XCTAssertNil(visual.reclaimSoundActionTitle)
+        let rows = playAudioStreamLiveFacts(facts: facts, telemetry: ScreenMediaTelemetry())
+        XCTAssertFalse(rows.contains { $0.id == "capture" }, "Moonlight omits Satellite-only PC capture row")
+    }
 }

@@ -26,7 +26,13 @@ public enum DishColor {
         increasedDark: DishHexColor(0xA4AFD3),
         increasedLight: DishHexColor(0x3B4560)
     )
-    public static let mutedStrong = Color(dishDark: DishHexColor(0x7E8CB4), light: DishHexColor(0x4B566E))
+    /// Increase Contrast (D-60)
+    public static let mutedStrong = Color(
+        dishDark: DishHexColor(0xA4AFD3),
+        light: DishHexColor(0x4B566E),
+        increasedDark: DishHexColor(0xE6ECFF),
+        increasedLight: DishHexColor(0x0C1430)
+    )
     public static let disabled = Color(dishDark: DishHexColor(0x6C7799), light: DishHexColor(0x8A93A6))
     public static let disabledFill = Color(
         dishDark: DishHexColor(0xE6ECFF, alpha: 0.12),
@@ -118,6 +124,97 @@ public enum DishColor {
         light: DishHexColor(0x060818, alpha: 0.8)
     )
     public static let artOnScrim = Color(dishDark: DishHexColor(0xE6ECFF), light: DishHexColor(0xE6ECFF))
+    public static let telemetryHudScrim = Color(
+        dishDark: DishHexColor(0x060818, alpha: 0.92),
+        light: DishHexColor(0x060818, alpha: 0.92)
+    )
+    public static let telemetryHudBorder = Color(dishDark: DishHexColor(0x6C7799), light: DishHexColor(0x6C7799))
+    public static let telemetryHudText = Color(dishDark: DishHexColor(0xE6ECFF), light: DishHexColor(0xE6ECFF))
+    public static let telemetryHudMuted = Color(dishDark: DishHexColor(0x93A0C8), light: DishHexColor(0x93A0C8))
+    public static let playOverlayScrim = Color(
+        dishDark: DishHexColor(0x000000, alpha: 0.68),
+        light: DishHexColor(0x000000, alpha: 0.68)
+    )
+    /// Increase Contrast (D-60)
+    public static let playSummonHandle = Color(
+        dishDark: DishHexColor(0xFFFFFF, alpha: 0.28),
+        light: DishHexColor(0xFFFFFF, alpha: 0.28),
+        increasedDark: DishHexColor(0xFFFFFF, alpha: 0.6),
+        increasedLight: DishHexColor(0xFFFFFF, alpha: 0.6)
+    )
+    public static let artTopScrim = Color(
+        dishDark: DishHexColor(0x060818, alpha: 0.65),
+        light: DishHexColor(0x060818, alpha: 0.65)
+    )
+    public static let padArrangeScrim = Color(
+        dishDark: DishHexColor(0x000000, alpha: 0.18),
+        light: DishHexColor(0x000000, alpha: 0.18)
+    )
+    public static let touchCursorReticle = Color(dishDark: DishHexColor(0x4FE3FF), light: DishHexColor(0x4FE3FF))
+    public static let padOverlayFill = Color(
+        dishDark: DishHexColor(0x060818, alpha: 0.32),
+        light: DishHexColor(0x060818, alpha: 0.32)
+    )
+    public static let padOverlayStroke = Color(
+        dishDark: DishHexColor(0xE6ECFF, alpha: 0.78),
+        light: DishHexColor(0xE6ECFF, alpha: 0.78)
+    )
+    public static let padOverlayHalo = Color(
+        dishDark: DishHexColor(0x000000, alpha: 0.5),
+        light: DishHexColor(0x000000, alpha: 0.5)
+    )
+    public static let padOverlayActiveFill = Color(
+        dishDark: DishHexColor(0x4FE3FF, alpha: 0.4),
+        light: DishHexColor(0x4FE3FF, alpha: 0.4)
+    )
+}
+
+/// A deterministic dark-cinema fallback art gradient stop pair (D-104, D-108).
+public struct DishFallbackStop: Sendable {
+    public let start: Color
+    public let end: Color
+
+    public init(start: Color, end: Color) {
+        self.start = start
+        self.end = end
+    }
+}
+
+public enum DishFallbackPalette {
+    public static let stops: [DishFallbackStop] = [
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x141B3A), light: DishHexColor(0x141B3A)),
+            end: Color(dishDark: DishHexColor(0x0A0E22), light: DishHexColor(0x0A0E22))
+        ),
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x0F2933), light: DishHexColor(0x0F2933)),
+            end: Color(dishDark: DishHexColor(0x08161E), light: DishHexColor(0x08161E))
+        ),
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x261738), light: DishHexColor(0x261738)),
+            end: Color(dishDark: DishHexColor(0x120B1F), light: DishHexColor(0x120B1F))
+        ),
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x162442), light: DishHexColor(0x162442)),
+            end: Color(dishDark: DishHexColor(0x0B1224), light: DishHexColor(0x0B1224))
+        ),
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x301E16), light: DishHexColor(0x301E16)),
+            end: Color(dishDark: DishHexColor(0x170E0B), light: DishHexColor(0x170E0B))
+        ),
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x122B22), light: DishHexColor(0x122B22)),
+            end: Color(dishDark: DishHexColor(0x091712), light: DishHexColor(0x091712))
+        ),
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x331622), light: DishHexColor(0x331622)),
+            end: Color(dishDark: DishHexColor(0x180A11), light: DishHexColor(0x180A11))
+        ),
+        DishFallbackStop(
+            start: Color(dishDark: DishHexColor(0x1E2538), light: DishHexColor(0x1E2538)),
+            end: Color(dishDark: DishHexColor(0x0F131F), light: DishHexColor(0x0F131F))
+        ),
+    ]
 }
 
 /// Dish's own text-size setting on the Mac (D-25), where macOS provides no Dynamic Type.
@@ -259,6 +356,9 @@ public enum DishMotion {
     public static let press: Animation = .snappy
     public static let transition: Animation = .smooth
     public static let disabledOpacity = 0.38
+    public static let touchOverlayDefaultOpacity = 0.4
+    public static let touchOverlayActiveOpacity = 0.75
+    public static let touchPillIdleOpacity = 0.24
 }
 
 public enum DishSize {
@@ -310,6 +410,13 @@ public enum DishLayout {
     public static let handheldDrawerWidth: CGFloat = 340
     public static let desktopInspectorWidth: CGFloat = 340
     public static let posterCardMinWidth: CGFloat = 156
+    public static let tvHaloGutterAndroid: CGFloat = 16
+    public static let tvHaloGutterApple: CGFloat = 24
+    public static let tvPosterCardWidthAndroid: CGFloat = 140
+    public static let tvLauncherCardWidthAndroid: CGFloat = 224
+    public static let tvHeroCardMinWidth: CGFloat = 280
+    public static let touchEdgeSafeInset: CGFloat = 24
+    public static let touchExclusionMaxHeight: CGFloat = 200
 }
 
 /// A shadow (D-39): its colour follows the appearance; x, y and blur in points. SwiftUI's

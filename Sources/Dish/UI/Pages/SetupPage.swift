@@ -83,7 +83,9 @@ struct SetupPage: View {
         if let blocker = walk.blocker {
             BlockerCard(state: blocker, startOver: model.startSetupOver, exit: exit)
         } else {
-            SetupStepView(content: walk.content)
+            SetupStepView(content: walk.content) {
+                navigation.send(.select(.connections))
+            }
         }
     }
 

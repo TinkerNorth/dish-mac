@@ -22,10 +22,6 @@ extension L10n {
         catalog.text("Set up Dish ›")
     }
 
-    var setupFillsThisDiagramIn: String {
-        catalog.text("Setup fills this diagram in, one answer at a time, and hands it back finished.")
-    }
-
     var setupAndHelpSection: String {
         catalog.text("Setup & help")
     }
@@ -91,7 +87,11 @@ extension L10n {
     }
 
     var eachIsDrawnAsItsNode: String {
-        catalog.text("Each is drawn as the node it will become on Home, with what it can carry beside it.")
+        catalog.text("Pick the controller you want to bind to a PC.")
+    }
+
+    var skipControllerScreenOnly: String {
+        catalog.text("Skip controller and play screen only")
     }
 
     var plugYourControllerIn: String {
@@ -194,7 +194,7 @@ extension L10n {
     }
 
     var everythingAboveIsDecided: String {
-        catalog.text("Everything above is decided. Bind draws the wire for real.")
+        catalog.text("Everything above is ready. Bind saves this connection.")
     }
 
     func nothingOnTheHostHasChangedYet(_ host: String) -> String {

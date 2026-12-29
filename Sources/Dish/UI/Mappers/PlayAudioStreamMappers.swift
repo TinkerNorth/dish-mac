@@ -31,79 +31,117 @@ struct PlayAudioStreamFactRow: Equatable, Identifiable {
     let tone: Color
 }
 
-/// Pure view model for the Satellite Play Command Overlay "Audio stream" popover.
+/// Pure view model for the Play Command Overlay "Audio stream" popover (Satellite & Moonlight).
 struct PlayAudioStreamVisual: Equatable {
-    let title: String
-    let liveStateHeader: String
+    var title = ""
+    var liveStateHeader = ""
+    let isMoonlight: Bool
     let hostSupportsSound: Bool
     let receivingSound: Bool
-    let routeLabel: String
-    let routeHelp: String
-    let routeChoice: PlayAudioStreamRouteChoice
+    var routeLabel = ""
+    var routeHelp = ""
+    let routeChoice: PlayAudioStreamRouteChoice?
     let routeOptions: [StreamPickerOption<PlayAudioStreamRouteChoice>]
-    let localLabel: String
-    let localHelp: String
+    let reclaimSoundActionTitle: String?
+    var localLabel = ""
+    var localHelp = ""
     let localMuteChoice: PlayAudioLocalMuteChoice
     let localOptions: [StreamPickerOption<PlayAudioLocalMuteChoice>]
-    let formatLabel: String
-    let formatHelp: String
+    var formatLabel = ""
+    var formatHelp = ""
     let formatOptions: [StreamPickerOption<StreamSoundFormatPreference>]
-    let captureLabel: String
+    var captureLabel = ""
     let captureHelp: String
     let captureLockedNote: String?
     let captureDisabled: Bool
     let captureOptions: [StreamPickerOption<StreamSoundStrategyPreference>]
-    let scopeLabel: String
+    var scopeLabel = ""
     let saveForGameLabel: String?
-    let saveForPcLabel: String
-    let resetLabel: String
+    var saveForPcLabel = ""
+    var resetLabel = ""
     let hasCustomAudioSettings: Bool
     let settings: StreamQuickSettings
 }
 
 func playAudioStreamVisual(facts: PlayWindowFacts, words: L10n = .app) -> PlayAudioStreamVisual {
-    let routeChoice: PlayAudioStreamRouteChoice = facts.audioRoute == .off ? .off : .withScreen
-    let localChoice: PlayAudioLocalMuteChoice = facts.audioStream.locallyMuted ? .mutedLocally : .active
     let quick = facts.quickSettings
-    let audioFormats = StreamSoundFormatPreference.allCases.filter {
-        facts.hostCapabilities.supports(soundFormat: $0) || $0 == quick.soundFormat
-    }
-    return PlayAudioStreamVisual(
-        title: words.audioStreamAction,
-        liveStateHeader: words.audioStreamLiveState,
+    let audioFormats = supportedAudioFormats(facts: facts, current: quick.soundFormat)
+    var visual = PlayAudioStreamVisual(
+        isMoonlight: facts.isMoonlight,
         hostSupportsSound: facts.hostSoundSupported,
-        receivingSound: facts.audioStream.receivingSound,
-        routeLabel: words.audioStreamRouteLabel,
-        routeHelp: words.audioStreamRouteHelp,
-        routeChoice: routeChoice,
+        receivingSound: isAudioReceiving(facts),
+        routeChoice: resolveAudioRouteChoice(facts),
         routeOptions: [
             StreamPickerOption(value: .withScreen, label: words.withTheScreen),
             StreamPickerOption(value: .off, label: words.off)
         ],
-        localLabel: words.audioStreamLocalLabel,
-        localHelp: words.audioStreamLocalHelp,
-        localMuteChoice: localChoice,
+        reclaimSoundActionTitle: audioReclaimTitle(facts, words: words),
+        localMuteChoice: facts.audioStream.locallyMuted ? .mutedLocally : .active,
         localOptions: [
             StreamPickerOption(value: .active, label: words.audioStreamLocalActive),
             StreamPickerOption(value: .mutedLocally, label: words.audioStreamLocalMuted)
         ],
-        formatLabel: words.audioFormatLabel,
-        formatHelp: words.audioStreamFormatHelp,
         formatOptions: audioFormats.map { StreamPickerOption(value: $0, label: streamSoundFormatLabel($0, words: words)) },
-        captureLabel: words.audioStreamCaptureSectionLabel,
         captureHelp: soundStrategyHelpText(quick.soundStrategy, words: words),
         captureLockedNote: facts.audioStream.strategyLockedByHost ? words.audioStreamCaptureLocked : nil,
         captureDisabled: !facts.hostSoundSupported || facts.audioStream.strategyLockedByHost,
         captureOptions: StreamSoundStrategyPreference.allCases.map {
             StreamPickerOption(value: $0, label: streamSoundStrategyLabel($0, words: words))
         },
-        scopeLabel: words.thisSessionScope,
-        saveForGameLabel: !facts.isDesktop && facts.appId != nil ? words.saveForThisGame : nil,
-        saveForPcLabel: words.saveForThisPc,
-        resetLabel: words.resetToDefault,
+        saveForGameLabel: audioSaveForGameLabel(facts, words: words),
         hasCustomAudioSettings: quick.soundFormat != .auto || quick.soundStrategy != .auto,
         settings: quick
     )
+    applyPlayAudioLabels(&visual, words: words)
+    return visual
+}
+
+private func supportedAudioFormats(
+    facts: PlayWindowFacts,
+    current: StreamSoundFormatPreference
+) -> [StreamSoundFormatPreference] {
+    StreamSoundFormatPreference.allCases.filter {
+        facts.hostCapabilities.supports(soundFormat: $0) || $0 == current
+    }
+}
+
+private func isAudioReceiving(_ facts: PlayWindowFacts) -> Bool {
+    if facts.audioStream.receivingSound {
+        return true
+    }
+    return facts.isMoonlight && facts.hostSoundSupported && facts.audioRoute != .off
+}
+
+private func audioReclaimTitle(_ facts: PlayWindowFacts, words: L10n) -> String? {
+    guard !facts.isMoonlight, facts.audioOn == .other, facts.hostSoundSupported else { return nil }
+    return words.audioStreamBringSoundHere
+}
+
+private func audioSaveForGameLabel(_ facts: PlayWindowFacts, words: L10n) -> String? {
+    guard !facts.isDesktop, facts.appId != nil else { return nil }
+    return words.saveForThisGame
+}
+
+private func applyPlayAudioLabels(_ visual: inout PlayAudioStreamVisual, words: L10n) {
+    visual.title = words.audioStreamAction
+    visual.liveStateHeader = words.audioStreamLiveState
+    visual.routeLabel = words.audioStreamRouteLabel
+    visual.routeHelp = words.audioStreamRouteHelp
+    visual.localLabel = words.audioStreamLocalLabel
+    visual.localHelp = words.audioStreamLocalHelp
+    visual.formatLabel = words.audioFormatLabel
+    visual.formatHelp = words.audioStreamFormatHelp
+    visual.captureLabel = words.audioStreamCaptureSectionLabel
+    visual.scopeLabel = words.thisSessionScope
+    visual.saveForPcLabel = words.saveForThisPc
+    visual.resetLabel = words.resetToDefault
+}
+
+private func resolveAudioRouteChoice(_ facts: PlayWindowFacts) -> PlayAudioStreamRouteChoice? {
+    if facts.audioOn == .other {
+        return nil
+    }
+    return facts.audioRoute == .off ? .off : .withScreen
 }
 
 func playAudioStreamLiveFacts(
@@ -113,12 +151,16 @@ func playAudioStreamLiveFacts(
 ) -> [PlayAudioStreamFactRow] {
     let status = resolveAudioStreamStatus(facts: facts, health: telemetry.audioHealth, words: words)
     let format = formatLiveOpusLine(facts: facts, health: telemetry.audioHealth, words: words)
-    let capture = formatLiveCaptureLine(facts: facts.audioStream, words: words)
     var rows = [
         PlayAudioStreamFactRow(id: "status", label: words.audioStreamStatusLabel, value: status.text, tone: status.tone),
-        PlayAudioStreamFactRow(id: "format", label: words.audioStreamFormatLabel, value: format, tone: DishTheme.onSurface),
-        PlayAudioStreamFactRow(id: "capture", label: words.audioStreamCaptureLabel, value: capture, tone: DishTheme.onSurface)
+        PlayAudioStreamFactRow(id: "format", label: words.audioStreamFormatLabel, value: format, tone: DishTheme.onSurface)
     ]
+    if !facts.isMoonlight {
+        let capture = formatLiveCaptureLine(facts: facts.audioStream, words: words)
+        rows.append(
+            PlayAudioStreamFactRow(id: "capture", label: words.audioStreamCaptureLabel, value: capture, tone: DishTheme.onSurface)
+        )
+    }
     let showLocalHealth = facts.audioStream.receivingSound && !facts.audioStream.locallyMuted
     if showLocalHealth, telemetry.audioHealth.targetFrames > 0 {
         let queuedMs = Int((Double(telemetry.audioHealth.queuedFrames) / 48.0).rounded())
@@ -144,14 +186,6 @@ func playAudioStreamLiveFacts(
         )
     }
     return rows
-}
-
-func streamSoundStrategyLabel(_ strategy: StreamSoundStrategyPreference, words: L10n = .app) -> String {
-    switch strategy {
-    case .auto: words.auto
-    case .virtualSink: words.virtualSound
-    case .loopbackShared: words.sharedSpeakers
-    }
 }
 
 private func soundStrategyHelpText(_ strategy: StreamSoundStrategyPreference, words: L10n) -> String {

@@ -17,6 +17,7 @@ struct PcDetailInputs {
     let playWindowOpenConnectionId: String?
     let heldScreenViewerTagHex: String?
     let openPairing: OpenPairing?
+    let moonlightPin: MoonlightPinPrompt?
     let wakingConnectionIds: Set<String>
     let wakeFailedConnectionIds: Set<String>
     let globalStreamSettings: StreamQuickSettings
@@ -36,6 +37,7 @@ struct PcDetailInputs {
         playWindowOpenConnectionId: String? = nil,
         heldScreenViewerTagHex: String? = nil,
         openPairing: OpenPairing? = nil,
+        moonlightPin: MoonlightPinPrompt? = nil,
         wakingConnectionIds: Set<String> = [],
         wakeFailedConnectionIds: Set<String> = [],
         globalStreamSettings: StreamQuickSettings = StreamQuickSettings(),
@@ -54,6 +56,7 @@ struct PcDetailInputs {
         self.playWindowOpenConnectionId = playWindowOpenConnectionId
         self.heldScreenViewerTagHex = heldScreenViewerTagHex
         self.openPairing = openPairing
+        self.moonlightPin = moonlightPin
         self.wakingConnectionIds = wakingConnectionIds
         self.wakeFailedConnectionIds = wakeFailedConnectionIds
         self.globalStreamSettings = globalStreamSettings
@@ -76,6 +79,7 @@ struct PcDetailActivePairingState: Equatable {
     let showPairingLabel: String
     let cancelLabel: String
     let serverId: String
+    let isMoonlightPin: Bool
 }
 
 struct PcDetailBoundPad: Equatable, Identifiable {
@@ -139,19 +143,25 @@ struct PcDetailLoadedState: Equatable {
     let canBindController: Bool
     var bindControllerLabel = ""
     var emptyPadsNote = ""
-    let appPicker: AppPickerState?
-    let primaryAction: PcCardCommandSpec.PrimaryAction?
-    let primaryLabel: String?
-    let primaryProminent: Bool
-    let canDisconnect: Bool
+    var appPicker: AppPickerState?
+    var allAppsLabel = ""
+    var playAppLabel = ""
+    var closeAppLabel = ""
+    var moonlightCastNote: String?
+    var canOpenAppLibrary = false
+    var canCloseMoonlightApp = false
+    var primaryAction: PcCardCommandSpec.PrimaryAction?
+    var primaryLabel: String?
+    var primaryProminent = false
+    var canDisconnect = false
     var disconnectLabel = ""
-    let disconnectNote: String?
-    let isPaired: Bool
+    var disconnectNote: String?
+    var isPaired = false
     var forgetLabel = ""
     let forgetConfirm: ForgetPcConfirmation
     let commandSpec: PcCardCommandSpec
-    let streamQuality: StreamSettingsOverrideVisual?
-    let advanced: PcDetailAdvancedState?
+    var streamQuality: StreamSettingsOverrideVisual?
+    var advanced: PcDetailAdvancedState?
 }
 
 enum PcDetailPageState: Equatable {
@@ -186,6 +196,12 @@ private func buildPcDetailLoadedState(
     let total = min(capacity, summary.boundSlotIds.count + max(0, summary.otherSlots))
     let snap = inputs.screenSnapshots[summary.id]
     let showDetail = summary.live != .found
+    let pairing = pcDetailActivePairing(
+        summary: summary,
+        openPairing: inputs.openPairing,
+        moonlightPin: inputs.moonlightPin,
+        words: words
+    )
     var state = PcDetailLoadedState(
         id: summary.id,
         name: card.name,
@@ -201,7 +217,7 @@ private func buildPcDetailLoadedState(
         statusText: card.visual.statusText,
         statusTone: card.visual.statusTone,
         fingerprintValue: summary.tofuFingerprint ?? words.notPinnedYet,
-        activePairing: pcDetailActivePairing(summary: summary, openPairing: inputs.openPairing, words: words),
+        activePairing: pairing,
         capabilities: pcDetailCapabilities(summary, words: words),
         screen: pcDetailScreenForLoaded(summary: summary, inputs: inputs, words: words),
         yoursSlots: summary.boundSlotIds.count,
@@ -212,20 +228,35 @@ private func buildPcDetailLoadedState(
         boundPads: boundPadsList(for: summary, slots: inputs.slots, capacity: capacity, words: words),
         bindablePads: pcDetailBindablePads(inputs.slots, excluding: summary.id),
         canBindController: showDetail && summary.hasRoomForAnotherSlot,
-        appPicker: moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words),
-        primaryAction: card.commandSpec.primary,
-        primaryLabel: card.visual.action?.title,
-        primaryProminent: card.visual.action?.prominent ?? false,
-        canDisconnect: card.commandSpec.canDisconnect,
-        disconnectNote: pcDetailCastDisconnectNote(snapshot: snap, words: words),
-        isPaired: card.commandSpec.isPaired,
         forgetConfirm: pcDetailForgetConfirmation(summary: summary, card: card, screenSnapshot: snap, words: words),
-        commandSpec: card.commandSpec,
-        streamQuality: showDetail ? pcDetailStreamQualityVisual(inputs, words: words) : nil,
-        advanced: showDetail ? pcDetailAdvancedState(summary: summary, name: card.name, inputs: inputs, words: words) : nil
+        commandSpec: card.commandSpec
     )
+    applyPcDetailExtras(&state, summary: summary, card: card, snap: snap, showDetail: showDetail, inputs: inputs, words: words)
     applyPcDetailStaticLabels(&state, words: words)
     return state
+}
+
+private func applyPcDetailExtras(
+    _ state: inout PcDetailLoadedState,
+    summary: ConnectionSummary,
+    card: HomePcCardModel,
+    snap: PcScreenSnapshot?,
+    showDetail: Bool,
+    inputs: PcDetailInputs,
+    words: L10n
+) {
+    state.appPicker = moonlightAppPicker(for: summary, facts: inputs.connectionsFacts.moonlight, words: words)
+    state.primaryAction = card.commandSpec.primary
+    state.primaryLabel = card.visual.action?.title
+    state.primaryProminent = card.visual.action?.prominent ?? false
+    state.canDisconnect = card.commandSpec.canDisconnect
+    state.isPaired = card.commandSpec.isPaired
+    state.moonlightCastNote = summary.kind == .moonlight && showDetail ? words.moonlightCastInfoNote : nil
+    state.canOpenAppLibrary = summary.kind == .moonlight && showDetail
+    state.canCloseMoonlightApp = summary.kind == .moonlight && inputs.playWindowOpenConnectionId == summary.id
+    state.disconnectNote = pcDetailCastDisconnectNote(snapshot: snap, words: words)
+    state.streamQuality = showDetail ? pcDetailStreamQualityVisual(inputs, words: words) : nil
+    state.advanced = showDetail ? pcDetailAdvancedState(summary: summary, name: card.name, inputs: inputs, words: words) : nil
 }
 
 private func pcDetailStreamQualityVisual(_ inputs: PcDetailInputs, words: L10n) -> StreamSettingsOverrideVisual {
@@ -246,6 +277,9 @@ private func applyPcDetailStaticLabels(_ state: inout PcDetailLoadedState, words
     state.emptyPadsNote = words.noControllersBoundToThisPc
     state.disconnectLabel = words.disconnect
     state.forgetLabel = words.forget
+    state.allAppsLabel = words.allApps
+    state.playAppLabel = words.play
+    state.closeAppLabel = words.closeApp
 }
 
 private func pcDetailAdvancedState(
@@ -298,8 +332,24 @@ private func pcDetailScreenForLoaded(
 private func pcDetailActivePairing(
     summary: ConnectionSummary,
     openPairing: OpenPairing?,
+    moonlightPin: MoonlightPinPrompt?,
     words: L10n
 ) -> PcDetailActivePairingState? {
+    if let pin = moonlightPin, pin.host.id == summary.id {
+        let name = pin.host.name.isEmpty ? pin.host.address : pin.host.name
+        let cells = pin.pin.map(String.init)
+        return PcDetailActivePairingState(
+            title: words.pairWith(name),
+            prompt: words.enterPinInVendor(pin.pin, pin.host.vendor.displayName, name),
+            clientPinCells: cells.count == 4 ? cells : Array(repeating: "", count: 4),
+            statusText: words.waitingForApproval,
+            statusTone: DishTheme.muted,
+            showPairingLabel: words.pair,
+            cancelLabel: words.cancel,
+            serverId: pin.host.id,
+            isMoonlightPin: true
+        )
+    }
     guard let open = openPairing, open.server.id == summary.id else { return nil }
     let name = serverTitle(open.server)
     let request = pairingRequestState(open.attempt, satelliteName: name, words: words)
@@ -311,7 +361,8 @@ private func pcDetailActivePairing(
         statusTone: request?.statusColor ?? DishTheme.muted,
         showPairingLabel: words.pair,
         cancelLabel: words.cancel,
-        serverId: open.server.id
+        serverId: open.server.id,
+        isMoonlightPin: false
     )
 }
 
@@ -410,51 +461,4 @@ private func moonlightAppPicker(
         selection: picked,
         note: nil
     )
-}
-
-/// Live status suffix (1 Hz latency or retry countdown) for `PcDetailPage`'s
-/// header leaf so the full detail page never re-evaluates on RTT ticks.
-func pcDetailLiveStatusSuffix(
-    connectionId: String,
-    live: LinkState,
-    telemetry: [String: HostLiveTelemetry],
-    words: L10n = .app
-) -> String? {
-    let entry = telemetry[connectionId]
-    if showsLatency(live), let ms = entry?.latencyMs {
-        return "· \(words.latencyMs(Int(ms.rounded())))"
-    }
-    if live == .connecting || live == .unstable, let retry = entry?.retryInSeconds {
-        return "· \(words.retryingInNSlotsHeld(retry))"
-    }
-    return nil
-}
-
-/// Compact live telemetry rows rendered inside `PcDetailTelemetryLeaf` (zero 1 Hz page churn).
-func pcDetailLiveTelemetryRows(
-    connectionId: String,
-    isMoonlight: Bool,
-    telemetry: [String: HostLiveTelemetry],
-    words: L10n = .app
-) -> [PcDetailTelemetryRow] {
-    guard let entry = telemetry[connectionId] else { return [] }
-    var rows: [PcDetailTelemetryRow] = []
-    if let p50 = entry.latencyMs {
-        let p50Text = words.latencyMs(Int(p50.rounded()))
-        let value = entry.p99LatencyMs.map { words.latencyWithP99(p50Text, words.latencyMs(Int($0.rounded()))) } ?? p50Text
-        rows.append(PcDetailTelemetryRow(id: "latency", label: words.latencyLabel, value: value))
-    }
-    if !isMoonlight, let proto = entry.settledProtocolVersion, proto > 0 {
-        rows.append(PcDetailTelemetryRow(id: "protocol", label: words.protocolKey, value: words.protocolVersion(proto)))
-    }
-    if let active = entry.activeControllers {
-        rows.append(PcDetailTelemetryRow(id: "controllers", label: words.activeControllersLabel, value: words.nPads(active)))
-    }
-    if !isMoonlight, let missed = entry.missedAcks {
-        rows.append(PcDetailTelemetryRow(id: "missed", label: words.missedAcksLabel, value: String(missed)))
-    }
-    if isMoonlight, let reports = entry.moonlightReportsSent {
-        rows.append(PcDetailTelemetryRow(id: "reports", label: words.reportsSentLabel, value: words.reportsCount(reports)))
-    }
-    return rows
 }

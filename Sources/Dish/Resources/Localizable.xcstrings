@@ -455,6 +455,41 @@
         }
       }
     },
+    "%@ is already streaming": {
+      "comment": "Protocol 8 multi-stream join prompt title.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ već strimuje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ streamt bereits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ya está transmitiendo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ diffuse déjà"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ já está transmitindo"
+          }
+        }
+      }
+    },
     "%@ is currently streaming. Quitting will drop your controller connection.": {
       "localizations": {
         "bs": {
@@ -520,6 +555,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ está cheio"
+          }
+        }
+      }
+    },
+    "%@ is no longer available on the network.": {
+      "comment": "Toast when a Chromecast target disappears (404 unknownTarget).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ više nije dostupan na mreži."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist im Netzwerk nicht mehr verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ya no está disponible en la red."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n’est plus disponible sur le réseau."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ não está mais disponível na rede."
           }
         }
       }
@@ -1781,6 +1851,41 @@
         }
       }
     },
+    "%lld Mbps (Saved)": {
+      "comment": "Bitrate picker option preserving a legacy non-canonical saved bitrate cap.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Mbps (Sačuvano)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Mbit/s (Gespeichert)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Mbps (Guardado)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Mbit/s (Enregistré)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Mbps (Salvo)"
+          }
+        }
+      }
+    },
     "%lld Mbps cap above Auto's 150 Mbps ceiling for 4K high refresh, HDR, or 4:4:4 over LAN.": {
       "comment": "Manual bitrate explanation for 200 to 250 Mbps caps.",
       "localizations": {
@@ -2656,6 +2761,125 @@
         }
       }
     },
+    "%lld controllers bound": {
+      "comment": "Bound controller count shown in the Cast companion popover.",
+      "localizations": {
+        "bs": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kontrolera povezana"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kontroler povezan"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kontrolera povezano"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Controller verbunden"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Controller verbunden"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld controller bound"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld controllers bound"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mando vinculado"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mandos vinculados"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld manette liée"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld manettes liées"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld controle vinculado"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld controles vinculados"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld controllers bound to %@": {
       "comment": "Toast when playing an app auto-binds multiple controllers to a PC.",
       "localizations": {
@@ -3321,6 +3545,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld de %lld espaços usados"
+          }
+        }
+      }
+    },
+    "%lld of %lld streams active on this PC.": {
+      "comment": "Protocol 8 multi-stream join prompt subtitle showing capacity.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld od %lld strimova aktivno na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld Streams auf diesem PC aktiv."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld transmisiones activas en este PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sur %lld flux actifs sur ce PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld transmissões ativas neste PC."
           }
         }
       }
@@ -4513,41 +4772,6 @@
         }
       }
     },
-    "A short hop over Wi-Fi": {
-      "comment": "The first-run welcome: a short hop over wifi.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kratak skok preko Wi-Fija"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein kurzer Sprung über WLAN"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un salto corto por Wi-Fi"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un court saut en Wi-Fi"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Um pulo curto pelo Wi-Fi"
-          }
-        }
-      }
-    },
     "AA:BB:CC:DD:EE:FF": {
       "localizations": {
         "bs": {
@@ -4578,6 +4802,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "AA:BB:CC:DD:EE:FF"
+          }
+        }
+      }
+    },
+    "ABC": {
+      "comment": "Virtual keyboard toggle back to QWERTY letter keys.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ABC"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ABC"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ABC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ABC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ABC"
           }
         }
       }
@@ -4894,6 +5153,76 @@
         }
       }
     },
+    "Active streams": {
+      "comment": "PC detail section listing active Protocol 8 viewers.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivni strimovi"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Streams"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmisiones activas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flux actifs"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmissões ativas"
+          }
+        }
+      }
+    },
+    "Active viewers": {
+      "comment": "Admin roster popover heading inside the Play command overlay.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivni gledaoci"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Zuschauer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espectadores activos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectateurs actifs"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espectadores ativos"
+          }
+        }
+      }
+    },
     "Adaptive triggers": {
       "comment": "Capability row.",
       "localizations": {
@@ -4925,6 +5254,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gatilhos adaptáveis"
+          }
+        }
+      }
+    },
+    "Add a Binding": {
+      "comment": "File menu item opening the binding setup walk (Title Case).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj povezivanje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bindung hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir una vinculación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une liaison"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar vinculação"
           }
         }
       }
@@ -5166,6 +5530,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Endereço copiado"
+          }
+        }
+      }
+    },
+    "Admin": {
+      "comment": "Badge identifying an admin viewer in the Protocol 8 roster.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin"
           }
         }
       }
@@ -5512,6 +5911,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alt+Tab"
+          }
+        }
+      }
+    },
+    "Always": {
+      "comment": "Chromecast telemetry overlay mode staying pinned on screen.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uvijek"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre"
           }
         }
       }
@@ -7780,6 +8214,41 @@
         }
       }
     },
+    "Bring sound here": {
+      "comment": "Action reclaiming stream audio when another device holds it.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prebaci zvuk ovdje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton hierher holen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traer sonido aquí"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ramener le son ici"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trazer som para cá"
+          }
+        }
+      }
+    },
     "Bundled version": {
       "comment": "Diagnostics: the controller database version the app shipped with.",
       "localizations": {
@@ -8402,6 +8871,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transmitindo"
+          }
+        }
+      }
+    },
+    "Cast is paused while a private session is active on this PC.": {
+      "comment": "Notice in Play destination picker when Cast is blocked by a private session.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cast je pauziran dok je privatna sesija aktivna na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cast ist pausiert, während auf diesem PC eine private Sitzung aktiv ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cast está en pausa mientras hay una sesión privada activa en este PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cast est en pause pendant qu’une session privée est active sur ce PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Cast fica em pausa enquanto uma sessão privada está ativa neste PC."
+          }
+        }
+      }
+    },
+    "Casting to a TV requires Satellite on this PC.": {
+      "comment": "Calm note on Moonlight PC details explaining Cast requires Satellite.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slanje na TV zahtijeva Satellite na ovom računaru."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Übertragen auf einen Fernseher erfordert Satellite auf diesem PC."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmitir a un televisor requiere Satellite en este PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La diffusion vers un téléviseur nécessite Satellite sur ce PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmitir para uma TV requer o Satellite neste PC."
           }
         }
       }
@@ -9064,6 +9603,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escolha a aparência do Dish. Sistema acompanha a configuração clara ou escura do seu desktop."
+          }
+        }
+      }
+    },
+    "Chromecast and Cast TVs": {
+      "comment": "Group heading in the unified Play destination popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromecast i Cast televizori"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromecast und Cast-Fernseher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromecast y televisores Cast"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromecast et téléviseurs Cast"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromecast e TVs com Cast"
           }
         }
       }
@@ -12479,6 +13053,41 @@
         }
       }
     },
+    "Desktop mode": {
+      "comment": "Transient Play mode switch toast when switching to Desktop mode.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Način radne površine"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop-Modus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo escritorio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode bureau"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo área de trabalho"
+          }
+        }
+      }
+    },
     "Destination": {
       "comment": "Configure binding: the section where the host is picked.",
       "localizations": {
@@ -13697,41 +14306,6 @@
         }
       }
     },
-    "Dish forwards a real game controller plugged into this PC to another PC running Satellite, over your local network.": {
-      "comment": "The first-run welcome: welcome intro (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dish prosljeđuje pravi kontroler priključen na ovaj PC drugom PC-u na kojem radi Satellite, preko vaše lokalne mreže."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dish leitet einen echten Gamecontroller, der an diesem PC steckt, über dein lokales Netzwerk an einen anderen PC weiter, auf dem Satellite läuft."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dish reenvía un mando de verdad conectado a este PC hacia otro PC que ejecuta Satellite, por tu red local."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dish transmet une vraie manette de jeu branchée sur ce PC vers un autre PC exécutant Satellite, via votre réseau local."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Dish encaminha um controle de verdade conectado a este PC para outro PC que roda o Satellite, pela sua rede local."
-          }
-        }
-      }
-    },
     "Dish guessed how this controller’s buttons are laid out. Check the buttons to correct it.": {
       "comment": "The Layout guessed chip's tooltip.",
       "localizations": {
@@ -14076,6 +14650,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "O Dish precisa que este PC e o PC anfitrião estejam na mesma rede local , "
+          }
+        }
+      }
+    },
+    "Dish on TV": {
+      "comment": "Group heading for native Dish TV apps in the Play destination popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish na TV-u"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish auf dem Fernseher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish en TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish sur TV"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish na TV"
           }
         }
       }
@@ -14500,6 +15109,41 @@
         }
       }
     },
+    "Display": {
+      "comment": "Live display switcher menu label in the Play command overlay.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeige"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écran"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tela"
+          }
+        }
+      }
+    },
     "Display strategy": {
       "comment": "Host display strategy picker label (D-103).",
       "localizations": {
@@ -14811,41 +15455,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "A identidade e o registro de cada controle, e quanto entrou e saiu dele"
-          }
-        }
-      }
-    },
-    "Each is drawn as the node it will become on Home, with what it can carry beside it.": {
-      "comment": "The setup walk: each is drawn as its node.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Svaki je prikazan kao čvor u koji će se pretvoriti na Početnoj, a pored njega stoji ono što može prenositi."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeder ist als der Knoten dargestellt, der er auf Start wird, und daneben steht, was er übertragen kann."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cada uno se dibuja como el nodo en el que se convertirá en Inicio, con lo que puede transmitir al lado."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chacune est dessinée comme le nœud qu'elle deviendra sur l'Accueil, avec ce qu'elle peut transmettre à côté."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cada um é desenhado como o nó que ele será no Início, com o que pode transmitir ao lado."
           }
         }
       }
@@ -15542,37 +16151,37 @@
         }
       }
     },
-    "Everything above is decided. Bind draws the wire for real.": {
-      "comment": "The setup walk: everything above is decided.",
+    "Everything above is ready. Bind saves this connection.": {
+      "comment": "Setup wizard Review step subtitle.",
       "localizations": {
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sve iznad je odlučeno. Dugme Poveži zaista povlači žicu."
+            "value": "Sve iznad je spremno. Poveži sprema ovu vezu."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles oben steht fest. Mit „Zuordnen“ wird die Leitung tatsächlich gezogen."
+            "value": "Alles oben ist bereit. Binden speichert diese Verbindung."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todo lo de arriba está decidido. Vincular traza el cable de verdad."
+            "value": "Todo lo anterior está listo. Vincular guarda esta conexión."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tout ce qui précède est décidé. Lier trace le fil pour de vrai."
+            "value": "Tout ce qui précède est prêt. Lier enregistre cette connexion."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tudo acima está decidido. Vincular traça o fio de verdade."
+            "value": "Tudo acima está pronto. Vincular salva esta conexão."
           }
         }
       }
@@ -15781,6 +16390,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Botões extras"
+          }
+        }
+      }
+    },
+    "F1 to F12": {
+      "comment": "Virtual keyboard toggle showing function keys.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F1 do F12"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F1 bis F12"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F1 a F12"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F1 à F12"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F1 a F12"
           }
         }
       }
@@ -16129,41 +16773,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Concluir"
-          }
-        }
-      }
-    },
-    "Finish walks you through input, destination and binding in about a minute.": {
-      "comment": "The first-run welcome: youre set body (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Završi vas vodi kroz ulaz, odredište i povezivanje. otprilike minuta."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Fertig“ führt dich durch Eingabe, Ziel und Zuordnung. etwa eine Minute."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finalizar te guía por la entrada, el destino y la vinculación. alrededor de un minuto."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Terminer vous guide à travers l'entrée, la destination et la liaison. environ une minute."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Concluir leva você por entrada, destino e vínculo. cerca de um minuto."
           }
         }
       }
@@ -17176,6 +17785,41 @@
         }
       }
     },
+    "Game mode": {
+      "comment": "Transient Play mode switch toast when switching to Game mode.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Način igre"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielmodus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo juego"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode jeu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo jogo"
+          }
+        }
+      }
+    },
     "Game settings": {
       "comment": "Per-game D-103 settings section title inside the Library inspector.",
       "localizations": {
@@ -17277,6 +17921,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Controle"
+          }
+        }
+      }
+    },
+    "Gamepad only": {
+      "comment": "Protocol 8 input policy badge allowing gamepad input only.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samo kontroler"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Gamepad"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo mando"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manette uniquement"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somente controle"
           }
         }
       }
@@ -17488,37 +18167,37 @@
         }
       }
     },
-    "Grab it from dish.tinkernorth.com, run the installer, and Dish will find it automatically.": {
-      "comment": "The first-run welcome: install satellite body (one sentence of a paragraph).",
+    "Guest input is paused for non-admin viewers.": {
+      "comment": "Warning note in Admin roster when panic mute is active.",
       "localizations": {
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preuzmite ga sa dish.tinkernorth.com, pokrenite instalacijski program i Dish će ga pronaći automatski."
+            "value": "Unos gostiju je pauziran za gledaoce bez administratorskih prava."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hol es dir von dish.tinkernorth.com, führe den Installer aus, und Dish findet es automatisch."
+            "value": "Gasteingaben sind für Nicht-Admin-Zuschauer pausiert."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Descárgalo de dish.tinkernorth.com, ejecuta el instalador y Dish lo encontrará automáticamente."
+            "value": "La entrada de invitados está pausada para espectadores sin permisos de administrador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Téléchargez-le sur dish.tinkernorth.com, lancez l'installateur, et Dish le trouvera automatiquement."
+            "value": "Les entrées invités sont en pause pour les spectateurs non administrateurs."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baixe em dish.tinkernorth.com, execute o instalador e o Dish o encontrará automaticamente."
+            "value": "A entrada de convidados está pausada para espectadores sem permissão de admin."
           }
         }
       }
@@ -18257,41 +18936,6 @@
         }
       }
     },
-    "How it works": {
-      "comment": "The first-run welcome: how it works.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kako radi"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "So funktioniert es"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cómo funciona"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comment ça marche"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Como funciona"
-          }
-        }
-      }
-    },
     "How should it feel?": {
       "comment": "The setup walk: how should it feel.",
       "localizations": {
@@ -18742,41 +19386,6 @@
         }
       }
     },
-    "Install Satellite on your PC": {
-      "comment": "The first-run welcome: install satellite on the host pc.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instalirajte Satellite na PC domaćin"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite auf dem Host-PC installieren"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instala Satellite en el PC anfitrión"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installez Satellite sur le PC hôte"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instale o Satellite no PC anfitrião"
-          }
-        }
-      }
-    },
     "Install it from dish.tinkernorth.com/downloads/satellite.": {
       "comment": "Help & FAQ: what is satellite answer (one sentence of a paragraph).",
       "localizations": {
@@ -18882,6 +19491,41 @@
         }
       }
     },
+    "Interactive": {
+      "comment": "Protocol 8 input policy badge allowing full keyboard, mouse, and gamepad input.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interaktivno"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interaktiv"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interactivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interactif"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interativo"
+          }
+        }
+      }
+    },
     "Into any USB port, or turn on a pad already paired to this machine.": {
       "comment": "The setup walk: plug your controller in body (one sentence of a paragraph).",
       "localizations": {
@@ -18913,6 +19557,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Em qualquer porta USB, ou ligue um controle já pareado com esta máquina."
+          }
+        }
+      }
+    },
+    "Intro": {
+      "comment": "Chromecast telemetry overlay mode shown briefly on stream start.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uvod"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intro"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intro"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início"
           }
         }
       }
@@ -19406,6 +20085,41 @@
         }
       }
     },
+    "Join %@ with low-latency shared video.": {
+      "comment": "Detail line under Watch or play together in the multi-stream join prompt.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pridruži se ekranu %@ uz dijeljeni video niske latencije."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tritt %@ mit gemeinsamem Video geringer Latenz bei."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Únete a %@ con vídeo compartido de baja latencia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejoignez %@ avec une vidéo partagée à faible latence."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entre em %@ com vídeo compartilhado de baixa latência."
+          }
+        }
+      }
+    },
     "Keep a quick status icon in the macOS menu bar.": {
       "comment": "Detail line under Show Dish in menu bar toggle.",
       "localizations": {
@@ -19647,6 +20361,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Continua se desconectando"
+          }
+        }
+      }
+    },
+    "Keyboard": {
+      "comment": "Button opening the virtual keyboard popover in the Play command overlay.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tastatura"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tastatur"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teclado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clavier"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teclado"
           }
         }
       }
@@ -23306,6 +24055,41 @@
         }
       }
     },
+    "Move screen": {
+      "comment": "Button opening the destination picker inside the Play command overlay.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premjesti ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildschirm verschieben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer l’écran"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover tela"
+          }
+        }
+      }
+    },
     "Move the left stick up": {
       "comment": "Help support this controller: a step.",
       "localizations": {
@@ -23586,6 +24370,41 @@
         }
       }
     },
+    "My own virtual screen": {
+      "comment": "Protocol 8 join prompt option creating a dedicated virtual display.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moj vlastiti virtuelni ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mein eigener virtueller Bildschirm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mi propia pantalla virtual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mon propre écran virtuel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minha própria tela virtual"
+          }
+        }
+      }
+    },
     "Name (A to Z)": {
       "comment": "Library sort option ordering alphabetically by sort title (D-104).",
       "localizations": {
@@ -23652,6 +24471,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nativa"
+          }
+        }
+      }
+    },
+    "Native Dish": {
+      "comment": "Badge marking a TV running the native Dish TV app.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izvorni Dish"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Natives Dish"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish nativo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish natif"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dish nativo"
           }
         }
       }
@@ -24592,41 +25446,6 @@
         }
       }
     },
-    "No extra setup per game.": {
-      "comment": "The first-run welcome: how it works body (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nema dodatnog postavljanja po igri."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine zusätzliche Einrichtung pro Spiel."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin configuración extra por juego."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune configuration supplémentaire par jeu."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sem configuração extra por jogo."
-          }
-        }
-      }
-    },
     "No free slot": {
       "localizations": {
         "bs": {
@@ -24907,6 +25726,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nenhum novo PC encontrado"
+          }
+        }
+      }
+    },
+    "No other viewers connected.": {
+      "comment": "Empty state inside the Protocol 8 Admin roster popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nema drugih povezanih gledalaca."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine weiteren Zuschauer verbunden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay otros espectadores conectados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun autre spectateur connecté."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum outro espectador conectado."
           }
         }
       }
@@ -26655,41 +27509,6 @@
         }
       }
     },
-    "One more thing": {
-      "comment": "The first-run welcome: one more thing.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Još jedna stvar"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch eine Sache"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una cosa más"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encore une chose"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mais uma coisa"
-          }
-        }
-      }
-    },
     "One-time": {
       "comment": "Support Dish: a cadence.",
       "localizations": {
@@ -27314,6 +28133,41 @@
         }
       }
     },
+    "Opens a dedicated virtual monitor sized for this Mac.": {
+      "comment": "Detail line under My own virtual screen in the multi-stream join prompt.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otvara poseban virtuelni monitor prilagođen ovom Macu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet einen eigenen virtuellen Monitor passend für diesen Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre un monitor virtual dedicado ajustado a este Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre un moniteur virtuel dédié adapté à ce Mac."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre um monitor virtual dedicado ajustado para este Mac."
+          }
+        }
+      }
+    },
     "Other input devices": {
       "comment": "Diagnostics: the section of game devices GameController does not claim. From Android `diagnostics_ignored_inputs_header`.",
       "localizations": {
@@ -27415,6 +28269,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "As personalizações são salvas por dispositivo e entram em vigor imediatamente."
+          }
+        }
+      }
+    },
+    "P%lld": {
+      "comment": "Compact player slot badge (P1..P16) in the Play overlay and roster.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I%lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S%lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J%lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J%lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J%lld"
           }
         }
       }
@@ -28391,6 +29280,41 @@
         }
       }
     },
+    "Pause guest input": {
+      "comment": "Admin panic-mute button pausing non-admin guest input.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pauziraj unos gostiju"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gasteingaben pausieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar entrada de invitados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre en pause les invités"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar entrada de convidados"
+          }
+        }
+      }
+    },
     "Paused": {
       "localizations": {
         "bs": {
@@ -28631,6 +29555,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escolha o controle que o PC deve informar. Cada um libera extras diferentes. este controle limita os três da mesma forma."
+          }
+        }
+      }
+    },
+    "Pick the controller you want to bind to a PC.": {
+      "comment": "Setup wizard Input step subtitle.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odaberi kontroler koji želiš povezati sa računarom."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle den Controller, den du mit einem PC verbinden möchtest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige el mando que quieres vincular a un PC."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez la manette que vous souhaitez lier à un PC."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha o controle que você deseja vincular a um PC."
           }
         }
       }
@@ -28878,6 +29837,76 @@
         }
       }
     },
+    "Play destination": {
+      "comment": "Heading inside the unified Play destination popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odredište za igranje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabeziel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destino de reproducción"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination de lecture"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destino de reprodução"
+          }
+        }
+      }
+    },
+    "Play on: %@": {
+      "comment": "Home Play card destination pill showing where games will launch.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igraj na: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielen auf: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jugar en: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jouer sur : %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jogar em: %@"
+          }
+        }
+      }
+    },
     "Play tone": {
       "comment": "Inspector button: the test tone on the pad's speaker.",
       "localizations": {
@@ -28944,6 +29973,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reproduzir no seu controle a vibração que o jogo do host envia de volta."
+          }
+        }
+      }
+    },
+    "Play your PC on this Mac": {
+      "comment": "Page 1 headline of the two-page multi-protocol Welcome.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igraj svoj računar na ovom Macu"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spiele deinen PC auf diesem Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Juega en tu PC desde este Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jouez à votre PC sur ce Mac"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jogue seu PC neste Mac"
           }
         }
       }
@@ -29397,41 +30461,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conecte um controle e pareie um satélite para começar"
-          }
-        }
-      }
-    },
-    "Plug in a pad and it shows up ready to play.": {
-      "comment": "The first-run welcome: welcome intro (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Priključite pad i on se pojavi spreman za igru."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schließ ein Pad an und es ist spielbereit."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conecta un mando y aparece listo para jugar."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Branchez une manette et elle apparaît, prête à jouer."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conecte um controle e ele aparece pronto para jogar."
           }
         }
       }
@@ -30266,6 +31295,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protocolo %lld"
+          }
+        }
+      }
+    },
+    "Pull here": {
+      "comment": "Action transferring a Cast TV stream back to this Mac.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prebaci ovdje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hierher holen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traer aquí"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ramener ici"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trazer para cá"
           }
         }
       }
@@ -31241,41 +32305,6 @@
         }
       }
     },
-    "Ready when you are": {
-      "comment": "The first-run welcome: ready when you are.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spremni kad i vi"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereit, wenn du es bist"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listo cuando tú lo estés"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prêt quand vous l'êtes"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pronto quando você estiver"
-          }
-        }
-      }
-    },
     "Reason": {
       "comment": "Diagnostics: why a controller is on its input path.",
       "localizations": {
@@ -31984,6 +33013,76 @@
         }
       }
     },
+    "Remote": {
+      "comment": "Button on a Casting Home Play card opening the Cast companion remote.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daljinski"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fernbedienung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télécommande"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controle"
+          }
+        }
+      }
+    },
+    "Remove viewer": {
+      "comment": "Tooltip and accessibility label removing a viewer from the roster.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukloni gledaoca"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuschauer entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar espectador"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer le spectateur"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover espectador"
+          }
+        }
+      }
+    },
     "Replaced by a newer session": {
       "localizations": {
         "bs": {
@@ -32680,6 +33779,41 @@
         }
       }
     },
+    "Resume guest input": {
+      "comment": "Admin button resuming guest input after panic mute.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavi unos gostiju"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gasteingaben fortsetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reanudar entrada de invitados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre les entrées invités"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar entrada de convidados"
+          }
+        }
+      }
+    },
     "Retry": {
       "comment": "Row action after a refused Moonlight session.",
       "localizations": {
@@ -32745,6 +33879,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tentando novamente em %lld s · espaços mantidos"
+          }
+        }
+      }
+    },
+    "Return": {
+      "comment": "Virtual keyboard Return key label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingabe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter"
           }
         }
       }
@@ -33589,41 +34758,6 @@
         }
       }
     },
-    "Satellite is free and open source.": {
-      "comment": "The first-run welcome: install satellite body (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite je besplatan i otvorenog koda."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite ist kostenlos und Open Source."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite es gratuito y de código abierto."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite est gratuit et open source."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Satellite é gratuito e de código aberto."
-          }
-        }
-      }
-    },
     "Satellite requires an IPv4 address or local host name. Moonlight hosts support IPv6.": {
       "comment": "Custom connection: validation error when an IPv6 address is entered for Satellite.",
       "localizations": {
@@ -33655,41 +34789,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "O Satellite exige um endereço IPv4 ou nome de host local. Os hosts Moonlight oferecem suporte a IPv6."
-          }
-        }
-      }
-    },
-    "Satellite shows up to its games as a regular gamepad.": {
-      "comment": "The first-run welcome: how it works body (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite se igrama na njemu prikazuje kao običan gamepad."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für dessen Spiele erscheint Satellite als ganz normales Gamepad."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite aparece ante sus juegos como un mando normal."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Satellite se présente à ses jeux comme une manette ordinaire."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para os jogos dele, o Satellite aparece como um gamepad comum."
           }
         }
       }
@@ -34079,6 +35178,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Buscar de novo"
+          }
+        }
+      }
+    },
+    "Scan TVs": {
+      "comment": "Refresh button inside the Play destination popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traži TV uređaje"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fernseher suchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar televisores"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher des TV"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar TVs"
           }
         }
       }
@@ -35472,41 +36606,6 @@
         }
       }
     },
-    "Setup fills this diagram in, one answer at a time, and hands it back finished.": {
-      "comment": "The setup walk: setup fills this diagram in.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Postavljanje popunjava ovaj dijagram, jedan po jedan odgovor. i vraća ga gotovog."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Einrichtung füllt dieses Diagramm Antwort für Antwort aus. und gibt es fertig zurück."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La configuración rellena este diagrama, una respuesta a la vez. y te lo devuelve terminado."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La configuration remplit ce schéma, une réponse à la fois. et vous le rend terminé."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A configuração preenche este diagrama, uma resposta por vez. e o devolve pronto."
-          }
-        }
-      }
-    },
     "Share anonymized crash logs and stack traces with TinkerNorth to help fix bugs. No gameplay or controller input is included.": {
       "comment": "Settings toggle detail.",
       "localizations": {
@@ -35926,6 +37025,41 @@
         }
       }
     },
+    "Show web Cast for %@ (advanced)": {
+      "comment": "Collapsed toggle revealing web Cast for a TV that also runs native Dish.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prikaži web Cast za %@ (napredno)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web-Cast für %@ anzeigen (erweitert)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar Cast web para %@ (avanzado)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher Cast web pour %@ (avancé)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar Cast web para %@ (avançado)"
+          }
+        }
+      }
+    },
     "Showing here": {
       "comment": "Play card status when this Mac's Play window is showing the PC's screen (A34).",
       "localizations": {
@@ -36061,6 +37195,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pular"
+          }
+        }
+      }
+    },
+    "Skip controller and play screen only": {
+      "comment": "Setup Input step button letting 0-controller users skip directly to Connections.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preskoči kontroler i igraj samo ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controller überspringen und nur Bildschirm spielen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir mando y jugar solo en pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorer la manette et jouer uniquement à l’écran"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pular controle e jogar só na tela"
           }
         }
       }
@@ -36860,6 +38029,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Origem"
+          }
+        }
+      }
+    },
+    "Space": {
+      "comment": "Virtual keyboard Space bar key label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Razmak"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leertaste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço"
           }
         }
       }
@@ -37764,6 +38968,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parar de reproduzir o som"
+          }
+        }
+      }
+    },
+    "Stop TV stream": {
+      "comment": "Destructive button in the Cast companion popover stopping the TV stream.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaustavi TV strim"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV-Stream beenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener transmisión de TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter le flux TV"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar transmissão da TV"
           }
         }
       }
@@ -39013,6 +40252,146 @@
         }
       }
     },
+    "TV speakers": {
+      "comment": "Audio option keeping stream sound on the TV speakers.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvučnici TV-a"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV-Lautsprecher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altavoces del TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haut-parleurs TV"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto-falantes da TV"
+          }
+        }
+      }
+    },
+    "TV telemetry": {
+      "comment": "Picker label controlling Chromecast receiver telemetry HUD mode.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV telemetrija"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV-Telemetrie"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetría de TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télémétrie TV"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetria da TV"
+          }
+        }
+      }
+    },
+    "Tab": {
+      "comment": "Virtual keyboard Tab key label.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab"
+          }
+        }
+      }
+    },
+    "Take over screen": {
+      "comment": "Admin option in the Protocol 8 multi-stream join prompt.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preuzmi ekran"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildschirm übernehmen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomar el control de la pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendre le contrôle de l’écran"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assumir a tela"
+          }
+        }
+      }
+    },
     "Telemetry": {
       "comment": "Play command overlay: live telemetry HUD toggle label.",
       "localizations": {
@@ -39461,6 +40840,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "O PIN é exibido pelo Satellite no PC anfitrião e muda se você reiniciá-lo."
+          }
+        }
+      }
+    },
+    "The PIN on %@ changed after failed attempts. Check the new code and try again.": {
+      "comment": "Pairing status when Satellite rotates its PIN after failed attempts (429 pinBurned).",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN na %@ je promijenjen nakon neuspjelih pokušaja. Provjeri novi kod i pokušaj ponovo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die PIN auf %@ hat sich nach fehlgeschlagenen Versuchen geändert. Prüfe den neuen Code und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El PIN en %@ cambió tras varios intentos fallidos. Comprueba el nuevo código e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le code PIN sur %@ a changé après des tentatives échouées. Vérifiez le nouveau code et réessayez."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O PIN em %@ mudou após tentativas incorretas. Confira o novo código e tente novamente."
           }
         }
       }
@@ -41276,6 +42690,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Para o PC"
+          }
+        }
+      }
+    },
+    "Too many PIN attempts on %@. Wait %lld seconds and check the new code.": {
+      "comment": "Pairing status when Satellite rate-limits PIN attempts with a retry delay.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previše pokušaja PIN-a na %@. Sačekaj %lld s i provjeri novi kod."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele PIN-Versuche auf %@. Warte %lld Sekunden und prüfe den neuen Code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiados intentos de PIN en %@. Espera %lld segundos y comprueba el nuevo código."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop de tentatives de PIN sur %@. Patientez %lld secondes et vérifiez le nouveau code."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muitas tentativas de PIN em %@. Aguarde %lld segundos e confira o novo código."
           }
         }
       }
@@ -43226,6 +44675,41 @@
         }
       }
     },
+    "View only": {
+      "comment": "Protocol 8 input policy badge for spectators without input.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samo pregled"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Ansicht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo vista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture seule"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somente visualização"
+          }
+        }
+      }
+    },
     "View source on GitHub": {
       "comment": "Help & FAQ: view source on github.",
       "localizations": {
@@ -43257,6 +44741,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ver o código no GitHub"
+          }
+        }
+      }
+    },
+    "Viewers (%lld)": {
+      "comment": "Admin button in the Play command overlay opening the viewer roster.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gledaoci (%lld)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuschauer (%lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espectadores (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectateurs (%lld)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espectadores (%lld)"
           }
         }
       }
@@ -43362,6 +44881,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tela virtual"
+          }
+        }
+      }
+    },
+    "Virtual keyboard": {
+      "comment": "Heading of the on-screen virtual keyboard popover.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelna tastatura"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtuelle Tastatur"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teclado virtual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clavier virtuel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teclado virtual"
           }
         }
       }
@@ -43916,6 +45470,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Percorra entrada, destino e vínculo. Refaça quando quiser."
+          }
+        }
+      }
+    },
+    "Watch or play together": {
+      "comment": "Primary choice in the Protocol 8 multi-stream join prompt.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gledajte ili igrajte zajedno"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusammen ansehen oder spielen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver o jugar juntos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regarder ou jouer ensemble"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assistir ou jogar juntos"
           }
         }
       }
@@ -44652,6 +46241,41 @@
         }
       }
     },
+    "Windows keeps keyboard and mouse focus on one screen at a time.": {
+      "comment": "Truthful Windows focus caveat shown when opening a second virtual display.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows zadržava fokus tastature i miša na jednom ekranu u isto vrijeme."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows hält den Tastatur- und Mausfokus jeweils auf einem Bildschirm."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows mantiene el foco del teclado y el ratón en una pantalla a la vez."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows conserve le focus clavier et souris sur un seul écran à la fois."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Windows mantém o foco do teclado e do mouse em uma tela por vez."
+          }
+        }
+      }
+    },
     "Wired or Bluetooth.": {
       "localizations": {
         "bs": {
@@ -44822,6 +46446,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Processando"
+          }
+        }
+      }
+    },
+    "Works with Satellite, Sunshine, Apollo, Wolf, and Punktfunk over your local network.": {
+      "comment": "Multi-protocol summary on Page 1 of Welcome.",
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radi sa Satellite, Sunshine, Apollo, Wolf i Punktfunk na tvojoj lokalnoj mreži."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funktioniert mit Satellite, Sunshine, Apollo, Wolf und Punktfunk im lokalen Netzwerk."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funciona con Satellite, Sunshine, Apollo, Wolf y Punktfunk en tu red local."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonctionne avec Satellite, Sunshine, Apollo, Wolf et Punktfunk sur votre réseau local."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funciona com Satellite, Sunshine, Apollo, Wolf e Punktfunk na sua rede local."
           }
         }
       }
@@ -45001,76 +46660,6 @@
         }
       }
     },
-    "You can also skip and do it later from Set up in the rail.": {
-      "comment": "The first-run welcome: youre set body (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Možete i preskočiti pa to uraditi kasnije preko dugmeta „Podesi“ u navigacijskoj traci."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du kannst auch überspringen und es später über „Einrichten“ in der Navigationsleiste erledigen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "También puedes omitirlo y hacerlo más tarde desde Configurar en la barra lateral."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vous pouvez aussi passer et le faire plus tard depuis Configurer dans la barre de navigation."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Você também pode pular e fazer isso depois em Configurar, na barra lateral."
-          }
-        }
-      }
-    },
-    "You can finish this intro now and install Satellite later.": {
-      "comment": "The first-run welcome: install satellite body (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ovaj uvod možete završiti sada, a Satellite instalirati kasnije."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du kannst diese Einführung jetzt abschließen und Satellite später installieren."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puedes terminar esta introducción ahora e instalar Satellite más tarde."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vous pouvez terminer cette introduction maintenant et installer Satellite plus tard."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Você pode concluir esta introdução agora e instalar o Satellite depois."
-          }
-        }
-      }
-    },
     "You're offline. Dish will retry automatically.": {
       "comment": "Update status line.",
       "localizations": {
@@ -45141,72 +46730,37 @@
         }
       }
     },
-    "Your controller, on your PC": {
-      "comment": "The first-run welcome: your controller on your pc.",
+    "Your bound controller joins automatically as a player.": {
+      "comment": "Helper note under Watch or play together when a controller is bound.",
       "localizations": {
         "bs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vaš kontroler, na vašem PC-u"
+            "value": "Tvoj povezani kontroler se automatski pridružuje kao igrač."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Controller, auf deinem PC"
+            "value": "Dein verbundener Controller tritt automatisch als Spieler bei."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu mando, en tu PC"
+            "value": "Tu mando vinculado se une automáticamente como jugador."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre manette, sur votre PC"
+            "value": "Votre manette liée rejoint automatiquement la partie en tant que joueur."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seu controle, no seu PC"
-          }
-        }
-      }
-    },
-    "Your controller’s button presses, sticks, and motion travel to a small free helper called Satellite running on your PC.": {
-      "comment": "The first-run welcome: how it works body (one sentence of a paragraph).",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pritisci dugmadi, palice i pokret vašeg kontrolera putuju do malog besplatnog pomoćnika Satellite koji radi na PC-u domaćinu."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tastendrücke, Sticks und Bewegung deines Controllers wandern zu einem kleinen kostenlosen Helfer namens Satellite auf dem Host-PC."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las pulsaciones de botones, los sticks y el movimiento de tu mando viajan a un pequeño ayudante gratuito llamado Satellite que se ejecuta en el PC anfitrión."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les appuis de boutons, les sticks et le mouvement de votre manette voyagent jusqu'à un petit assistant gratuit appelé Satellite, qui tourne sur le PC hôte."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Os botões, os analógicos e o movimento do seu controle chegam a um pequeno ajudante gratuito chamado Satellite, que roda no PC anfitrião."
+            "value": "Seu controle vinculado entra automaticamente como jogador."
           }
         }
       }
@@ -45382,41 +46936,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suas palavras e a categoria escolhida"
-          }
-        }
-      }
-    },
-    "You’re set": {
-      "comment": "The first-run welcome: youre set.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sve je spremno"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alles bereit"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Todo listo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout est prêt"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tudo pronto"
           }
         }
       }

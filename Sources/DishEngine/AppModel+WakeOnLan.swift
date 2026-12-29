@@ -14,11 +14,17 @@ package extension AppModel {
 
     /// Sends Wake-on-LAN magic packets to a PC with a learned or user-entered MAC
     /// and polls for up to 35 s at 1 Hz until the PC comes online, optionally
-    /// launching `pendingAppId` immediately on wake.
+    /// launching `pendingAppId` immediately on wake without recursing (MAC-P0-2).
     func wakePc(connectionId: String, thenPlayAppId pendingAppId: String? = nil) {
         guard let summary = connections.first(where: { $0.id == connectionId }),
               let mac = normalizeMacAddress(summary.macAddress ?? store.macAddress(for: connectionId)) else
         {
+            return
+        }
+        if let pendingAppId {
+            pendingWakeAppByConnection[connectionId] = pendingAppId
+        }
+        if wakingConnectionIds.contains(connectionId), wakeTasks[connectionId] != nil {
             return
         }
         wakeFailedConnectionIds.remove(connectionId)
@@ -31,15 +37,45 @@ package extension AppModel {
             let woke = await pollUntilAwake(connectionId: connectionId, address: summary.address, isMoonlight: summary.kind == .moonlight)
             wakingConnectionIds.remove(connectionId)
             wakeTasks.removeValue(forKey: connectionId)
+            let queuedAppId = pendingWakeAppByConnection.removeValue(forKey: connectionId)
             guard !Task.isCancelled else { return }
             if woke {
-                reconnect(connectionId)
-                if let appId = pendingAppId {
-                    playApp(connectionId: connectionId, appId: appId)
-                }
+                await completeWake(connectionId: connectionId, isMoonlight: summary.kind == .moonlight, appId: queuedAppId)
             } else {
                 wakeFailedConnectionIds.insert(connectionId)
             }
+        }
+    }
+
+    private func completeWake(connectionId: String, isMoonlight: Bool, appId: String?) async {
+        if isMoonlight {
+            moonlight.clearUserDisconnected(connectionId)
+            await moonlight.refreshHostOnWake(connectionId)
+            if let appId {
+                launchPlayAppNow(connectionId: connectionId, appId: appId)
+            } else {
+                reconnect(connectionId)
+            }
+            return
+        }
+        reconnect(connectionId)
+        guard let appId else { return }
+        await awaitSatelliteReadyForPlay(connectionId: connectionId, timeoutSeconds: 10.0)
+        launchPlayAppNow(connectionId: connectionId, appId: appId)
+    }
+
+    private func awaitSatelliteReadyForPlay(connectionId: String, timeoutSeconds: TimeInterval) async {
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while Date() < deadline, !Task.isCancelled {
+            if let conn = wifi.connections[connectionId] {
+                if conn.state == .live {
+                    return
+                }
+                if conn.state == .stale {
+                    return
+                }
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
         }
     }
 
