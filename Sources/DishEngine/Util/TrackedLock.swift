@@ -50,12 +50,12 @@ package final class TrackedLock<Value: Sendable>: Sendable {
     #endif
 }
 
-extension TrackedLock where Value == Void {
-    package convenience init(_ name: StaticString) {
+package extension TrackedLock where Value == Void {
+    convenience init(_ name: StaticString) {
         self.init((), name)
     }
 
-    package func withLock<Result>(_ body: () throws -> Result) rethrows -> Result {
+    func withLock<Result>(_ body: () throws -> Result) rethrows -> Result {
         try withLock { (_: inout Void) in try body() }
     }
 }
