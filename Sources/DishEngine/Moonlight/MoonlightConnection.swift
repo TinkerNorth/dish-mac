@@ -13,7 +13,6 @@
 import Combine
 import DishCore
 import Foundation
-import Observation
 
 /// The live session as the connection drives it: the control session in production.
 protocol MoonlightLiveSession: MoonlightPadSending, Sendable {
@@ -38,7 +37,6 @@ extension MoonlightLiveSession {
 extension MoonlightControlSession: MoonlightLiveSession {}
 
 @MainActor
-@Observable
 final class MoonlightConnection: Identifiable {
     /// ENet's retransmits and pings, and the protocol's own keepalive, are
     /// paced from this clock.
@@ -67,7 +65,7 @@ final class MoonlightConnection: Identifiable {
         didSet { changed.send() }
     }
 
-    @ObservationIgnored let changed = PassthroughSubject<Void, Never>()
+    let changed = PassthroughSubject<Void, Never>()
     /// The hot path, read on the controller threads.
     nonisolated let link: MoonlightPadLink
 

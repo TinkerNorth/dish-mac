@@ -4,7 +4,6 @@
 import Combine
 import DishCore
 import Foundation
-import Observation
 
 /// How the controller light bar should behave while a slot is bound.
 ///
@@ -35,7 +34,6 @@ package enum LightbarMode: String, CaseIterable, Identifiable, Codable {
 /// store `ConnectionStore` uses. `AppContainer` owns this store and derives
 /// `ForwardingFlags` from it for views and callback threads.
 @MainActor
-@Observable
 package final class FeatureSettings {
 
     /// Forward gyro + accelerometer samples (`MSG_MOTION`). Default on —
@@ -74,8 +72,8 @@ package final class FeatureSettings {
         }
     }
 
-    @ObservationIgnored let changes = PassthroughSubject<Void, Never>()
-    @ObservationIgnored private let defaults: UserDefaults
+    let changes = PassthroughSubject<Void, Never>()
+    private let defaults: UserDefaults
 
     private enum Keys {
         static let motion = "feature_motion_enabled"

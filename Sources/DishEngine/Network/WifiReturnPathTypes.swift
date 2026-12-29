@@ -2,13 +2,25 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
-import Foundation
+
+/// Wait-free holder for the live client: written on the main actor,
+/// read lock-free on controller, audio capture, and Play input threads.
+final class ClientRef: Sendable {
+    private let box = WaitFreeBox<SatelliteClient>(nil, name: "connection.client")
+
+    func get() -> SatelliteClient? {
+        box.withValue { $0 }
+    }
+
+    func set(_ newValue: SatelliteClient?) {
+        box.store(newValue)
+    }
+}
 
 /// The handlers for everything the satellite sends back to a pad: the two
 /// feedback paths, the two version-2 paths, and the three audio messages.
 /// Kept on the connection, not the client, so a reconnect's fresh client is
-/// wired the same way without the router noticing. The audio messages go
-/// through the connection's table, to the pad that holds the frame's index.
+/// wired the same way without the router noticing.
 struct ReturnPathHandlers {
     var rumble: ((RumbleCommand) -> Void)?
     var lightbar: ((LightbarCommand) -> Void)?
@@ -87,69 +99,5 @@ final class PadAudioTable {
         let index = Int(controllerIndex)
         guard slots.indices.contains(index) else { return nil }
         return slots[index]
-    }
-}
-
-extension WifiConnection {
-
-    // MARK: - Return paths
-
-    /// The router's routes for this connection's indices, captured by the
-    /// four feedback handlers and kept for a reconnect's fresh client.
-    func setFeedbackRoutes(_ routes: FeedbackRoutes) {
-        returnPaths.rumble = routes.rumble
-        returnPaths.lightbar = routes.lightbar
-        returnPaths.triggerEffects = routes.triggerEffects
-        returnPaths.playerLeds = routes.playerLeds
-        if let client {
-            returnPaths.install(on: client)
-        }
-    }
-
-    func setRumbleHandler(_ handler: @escaping (RumbleCommand) -> Void) {
-        returnPaths.rumble = handler
-        client?.onRumble = handler
-    }
-
-    func setLightbarHandler(_ handler: @escaping (LightbarCommand) -> Void) {
-        returnPaths.lightbar = handler
-        client?.onLightbar = handler
-    }
-
-    func setTriggerEffectsHandler(_ handler: @escaping (TriggerEffectsCommand) -> Void) {
-        returnPaths.triggerEffects = handler
-        client?.onTriggerEffects = handler
-    }
-
-    func setPlayerLedsHandler(_ handler: @escaping (PlayerLedsCommand) -> Void) {
-        returnPaths.playerLeds = handler
-        client?.onPlayerLeds = handler
-    }
-
-    /// One pad's audio handlers on its index, or none once it lets go.
-    /// Publishes the updated immutable snapshot to the live client's lock-free
-    /// handler mailbox so the receive thread never takes a lock per audio frame.
-    func setPadAudio(_ pad: PadAudioHandlers?, controllerIndex: Int) {
-        let snapshot = padAudio.set(pad, for: controllerIndex)
-        returnPaths.apply(audio: snapshot)
-        if let client {
-            returnPaths.install(on: client)
-        }
-    }
-
-    var hasRumbleHandler: Bool {
-        returnPaths.rumble != nil
-    }
-
-    var hasLightbarHandler: Bool {
-        returnPaths.lightbar != nil
-    }
-
-    var hasTriggerEffectsHandler: Bool {
-        returnPaths.triggerEffects != nil
-    }
-
-    var hasPlayerLedsHandler: Bool {
-        returnPaths.playerLeds != nil
     }
 }

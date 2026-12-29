@@ -3,8 +3,6 @@
 
 import Combine
 import DishCore
-import Foundation
-import Observation
 
 /// Aggregates the satellite pool and the Moonlight hosts into the flat
 /// `[ConnectionSummary]` the UI consumes, and owns the slot → connection
@@ -14,7 +12,6 @@ import Observation
 /// nothing; a fifth is refused at a satellite, and what the bindings ask of
 /// each host is converged by the app.
 @MainActor
-@Observable
 final class ConnectionHub {
 
     private(set) var connections: [ConnectionSummary] = [] {
@@ -30,9 +27,9 @@ final class ConnectionHub {
         didSet { bindingsSubject.send(bindings) }
     }
 
-    @ObservationIgnored private let connectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
-    @ObservationIgnored private let discoveredConnectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
-    @ObservationIgnored private let bindingsSubject = CurrentValueSubject<[String: String], Never>([:])
+    private let connectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
+    private let discoveredConnectionsSubject = CurrentValueSubject<[ConnectionSummary], Never>([])
+    private let bindingsSubject = CurrentValueSubject<[String: String], Never>([:])
 
     var connectionsPublisher: AnyPublisher<[ConnectionSummary], Never> {
         connectionsSubject.eraseToAnyPublisher()

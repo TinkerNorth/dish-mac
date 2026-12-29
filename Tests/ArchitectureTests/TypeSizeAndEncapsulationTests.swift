@@ -30,51 +30,28 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
 
     /// Wave-0 shrinking ratchets — burn strictly down to `[]` by Wave 5.
     private static let locRatchet: Set = [
-        "GameControllerInput",
-        "InputPaths",
-        "MoonlightConnectionManager",
         "SatelliteClient",
-        "ScreenMediaSession",
-        "WifiConnection",
-        "WifiConnectionManager"
+        "ScreenMediaSession"
     ]
 
     private static let fileSpanRatchet: Set = [
-        "ConnectionHub",
-        "ConnectionStore",
-        "GameControllerInput",
-        "InputPaths",
-        "MoonlightConnectionManager",
         "SatelliteClient",
-        "ScreenMediaSession",
-        "WifiConnection",
-        "WifiConnectionManager"
+        "ScreenMediaSession"
     ]
 
     private static let storedPropRatchet: Set = [
         "HidPadLane",
-        "InputPaths",
-        "MoonlightConnectionManager",
         "MoonlightControlSession",
-        "PlayWindowAnchorView",
         "SatelliteClient",
         "ScreenAudioPlayer",
         "ScreenMediaSession",
-        "SlotAudio",
-        "WifiConnection",
-        "WifiConnectionManager"
+        "SlotAudio"
     ]
 
     private static let crossExtMutableRatchet: Set = [
         "EnetClient",
-        "GameControllerInput",
-        "InputPaths",
-        "MoonlightConnectionManager",
-        "PlayWindowAnchorView",
         "ScreenMediaSession",
-        "VideoToolboxDecoder",
-        "WifiConnection",
-        "WifiConnectionManager"
+        "VideoToolboxDecoder"
     ]
 
     func testAggregateTypeLocAndFileSpanStayWithinBudgets() throws {

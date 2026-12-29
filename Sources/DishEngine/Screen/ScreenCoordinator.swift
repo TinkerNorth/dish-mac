@@ -7,11 +7,9 @@
 import DishCore
 import DishKernel
 import Foundation
-import Observation
 
 /// Control-plane facade for Protocol 6/7/8 screen, sound, Cast, and Moonlight handoff.
 @MainActor
-@Observable
 package final class ScreenCoordinator: ScreenCoordinatorStateSink {
 
     package internal(set) var snapshots: [String: PcScreenSnapshot] = [:] {
@@ -35,9 +33,9 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
     package private(set) var menuBarSound = MenuBarSoundFacts()
     package private(set) var pendingSoundEndedToast: SoundEndedMessage?
 
-    @ObservationIgnored package let restGateway: any ScreenRestGateway
-    @ObservationIgnored package let hostBridge: any ScreenHostBridge
-    @ObservationIgnored let driver: ScreenSessionDriver
+    package let restGateway: any ScreenRestGateway
+    package let hostBridge: any ScreenHostBridge
+    let driver: ScreenSessionDriver
 
     init(
         wifi: WifiConnectionManager,

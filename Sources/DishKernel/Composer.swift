@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
-import Foundation
-import Observation
 
 /// One value purely derived from one to four upstream publishers. The
 /// transform runs once at construction (the upstreams replay their current
@@ -11,11 +9,10 @@ import Observation
 /// consumer never sees a stale initial value or a no-op emit. Keep the
 /// transform a free function so it is testable on its own.
 @MainActor
-@Observable
 public final class Composer<Output: Equatable> {
     public private(set) var state: Output
-    @ObservationIgnored private let stateSubject: CurrentValueSubject<Output, Never>
-    @ObservationIgnored private var subscription: AnyCancellable?
+    private let stateSubject: CurrentValueSubject<Output, Never>
+    private var subscription: AnyCancellable?
 
     public var statePublisher: AnyPublisher<Output, Never> {
         stateSubject.eraseToAnyPublisher()

@@ -4,50 +4,9 @@
 import DishCore
 import Foundation
 
-extension ConnectionHub {
-
-    func summary(_ id: String) -> ConnectionSummary? {
-        connections.first { $0.id == id }
-    }
-
-    static func isMoonlight(_ connectionId: String) -> Bool {
-        connectionId.hasPrefix(MoonlightHostStore.idPrefix)
-    }
-
-    func moonlightSummaries() -> [ConnectionSummary] {
-        let records = Dictionary(uniqueKeysWithValues: hosts.remembered.map { ($0.id, $0) })
-        let ids = Set(hosts.pool.keys).union(records.keys)
-        return ids.compactMap { id in
-            let conn = hosts.pool[id]
-            guard let host = conn?.host ?? records[id]?.host else { return nil }
-            let resolvedMac = normalizeMacAddress(host.macAddress)
-                ?? normalizeMacAddress(records[id]?.macAddress)
-                ?? store.macAddress(for: id)
-            var sum = MoonlightDesire.summary(
-                host: host,
-                phase: conn?.phase ?? .idle,
-                paired: records[id]?.paired ?? false,
-                verified: hosts.verifiedIds.contains(id),
-                discovered: hosts.discoveredIds.contains(id),
-                boundSlotIds: bindings.filter { $0.value == id }.keys.sorted()
-            )
-            sum.macAddress = resolvedMac
-            sum.preferredProtocol = store.preferredProtocol(for: id)
-            return sum
-        }
-    }
-
-    func buildDiscoveredSummaries(excluding knownIds: Set<String>) -> [ConnectionSummary] {
-        let sat = discoveredSatelliteSummaries(excluding: knownIds)
-        let moon = discoveredMoonlightSummaries(excluding: knownIds)
-        let knownMachines = Set(connections.compactMap { Self.machineIdentityKey(for: $0) })
-        let deduplicated = Self.deduplicateSummaries(sat + moon)
-            .filter { item in
-                guard let key = Self.machineIdentityKey(for: item) else { return true }
-                return !knownMachines.contains(key)
-            }
-        return deduplicated.sorted { $0.recordName < $1.recordName }
-    }
+/// Pure physical-machine deduplication and discovered-row projection helpers
+/// extracted from `ConnectionHub` (`D-98`).
+enum ConnectionSummaryMerger {
 
     /// Merges discovered & remembered entries that advertise multiple protocols on
     /// the same physical PC (matched by normalized MAC address or LAN IPv4),
@@ -64,6 +23,47 @@ extension ConnectionHub {
             }
         }
         return groups.compactMap(mergeMachineGroup)
+    }
+
+    static func buildDiscoveredSummaries(
+        satellites: [DiscoveredServer],
+        moonlightHosts: [MoonlightHost],
+        existingConnections: [ConnectionSummary],
+        excluding knownIds: Set<String>
+    ) -> [ConnectionSummary] {
+        let sat = satellites.filter { !knownIds.contains($0.id) }.map {
+            ConnectionSummary(
+                id: $0.id,
+                name: $0.name,
+                address: $0.ip,
+                udpPort: $0.udpPort,
+                live: .found,
+                boundSlotId: nil,
+                boundSlotIds: [],
+                availableProtocols: [.satellite],
+                macAddress: normalizeMacAddress($0.macAddress)
+            )
+        }
+        let moon = moonlightHosts.filter { !knownIds.contains($0.id) }.map {
+            ConnectionSummary(
+                id: $0.id,
+                name: $0.name.isEmpty ? $0.address : $0.name,
+                address: $0.address,
+                live: .found,
+                boundSlotId: nil,
+                kind: .moonlight,
+                boundSlotIds: [],
+                availableProtocols: [$0.vendor == .punktfunk ? .punktfunk : .moonlight],
+                vendor: $0.vendor,
+                macAddress: normalizeMacAddress($0.macAddress)
+            )
+        }
+        let knownMachines = Set(existingConnections.compactMap(machineIdentityKey))
+        let deduplicated = deduplicateSummaries(sat + moon).filter { item in
+            guard let key = machineIdentityKey(for: item) else { return true }
+            return !knownMachines.contains(key)
+        }
+        return deduplicated.sorted { $0.recordName < $1.recordName }
     }
 
     private static func samePhysicalMachine(_ lhs: ConnectionSummary, _ rhs: ConnectionSummary) -> Bool {
@@ -130,38 +130,5 @@ extension ConnectionHub {
             4
         }
         return pairedOffset + protoRank
-    }
-
-    private func discoveredSatelliteSummaries(excluding knownIds: Set<String>) -> [ConnectionSummary] {
-        wifi.discoveredServers.filter { !knownIds.contains($0.id) }.map {
-            ConnectionSummary(
-                id: $0.id,
-                name: $0.name,
-                address: $0.ip,
-                udpPort: $0.udpPort,
-                live: .found,
-                boundSlotId: nil,
-                boundSlotIds: [],
-                availableProtocols: [.satellite],
-                macAddress: normalizeMacAddress($0.macAddress)
-            )
-        }
-    }
-
-    private func discoveredMoonlightSummaries(excluding knownIds: Set<String>) -> [ConnectionSummary] {
-        hosts.discovered.filter { !knownIds.contains($0.id) }.map {
-            ConnectionSummary(
-                id: $0.id,
-                name: $0.name.isEmpty ? $0.address : $0.name,
-                address: $0.address,
-                live: .found,
-                boundSlotId: nil,
-                kind: .moonlight,
-                boundSlotIds: [],
-                availableProtocols: [$0.vendor == .punktfunk ? .punktfunk : .moonlight],
-                vendor: $0.vendor,
-                macAddress: normalizeMacAddress($0.macAddress)
-            )
-        }
     }
 }

@@ -2,18 +2,15 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
-import Foundation
-import Observation
 
 /// Owns one piece of state and exposes it read-only. The owner mutates it
 /// through `setState`, which is distinct-until-changed: an equal value is
 /// not published. Subclasses wrap a socket, a timer, a cache or a setting;
 /// `start`/`stop` are opt-in lifecycle hooks.
 @MainActor
-@Observable
 open class StateSource<State: Equatable> {
     public private(set) var state: State
-    @ObservationIgnored private let stateSubject: CurrentValueSubject<State, Never>
+    private let stateSubject: CurrentValueSubject<State, Never>
 
     public init(initial: State) {
         state = initial

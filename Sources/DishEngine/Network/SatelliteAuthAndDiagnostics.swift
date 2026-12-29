@@ -4,11 +4,10 @@
 import DishCore
 import Foundation
 
-/// What a support report reads of each satellite: the host's own view of
-/// the connection, asked once per live link, and the client's own view of
-/// the session. Asking changes nothing: a refusal here is a fact for the
-/// file, never a reason to drop the key.
-extension WifiConnectionManager {
+/// Owns Satellite HMAC auth material, trust revocation, and support-report
+/// live diagnostics snapshot collection extracted from `WifiConnectionManager`.
+@MainActor
+final class SatelliteAuthAndDiagnostics {
 
     private struct SnapshotTarget: Sendable {
         let id: String
@@ -20,14 +19,37 @@ extension WifiConnectionManager {
         let supportsDiagnostics: Bool
     }
 
-    /// Every live link asked at once, each within `timeout`; a link with no
-    /// session is not asked.
+    weak var manager: WifiConnectionManager?
+
+    func pairingKeyData(for id: String) async -> Data? {
+        guard let manager else { return nil }
+        let hex = await manager.store.keyReader.pairingKeyHex(for: id)
+        return hex.flatMap(pairingKeyBytes)
+    }
+
+    func proofFor(_ id: String) async -> String {
+        guard let manager, let key = await pairingKeyData(for: id) else { return "" }
+        return SessionCrypto.hmacProofHex(pairingKey: key, deviceId: manager.deviceId)
+    }
+
+    func handleTerminalAuth(_ id: String, loud: Bool) {
+        guard let manager else { return }
+        manager.store.forgetKey(for: id)
+        manager.markStale(id)
+        manager.reconnectScheduler.clearRetry(id)
+        manager.connections[id]?.markDisconnected()
+        if loud {
+            manager.events.send(.failure(.repairNeeded))
+        }
+    }
+
     func connectionSnapshots(timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
+        guard let manager else { return [:] }
         var targets: [SnapshotTarget] = []
-        let currentDeviceId = deviceId
-        for conn in connections.values where conn.hasLiveSession {
+        let currentDeviceId = manager.deviceId
+        for conn in manager.connections.values where conn.hasLiveSession {
             guard let connectionId = conn.connectionId else { continue }
-            let version = capabilities[conn.id]?.serverVersion ?? ""
+            let version = manager.sessionCoordinator.capabilities[conn.id]?.serverVersion ?? ""
             let proof = await proofFor(conn.id)
             targets.append(
                 SnapshotTarget(
@@ -41,7 +63,7 @@ extension WifiConnectionManager {
                 )
             )
         }
-        let client = http
+        let client = manager.http
         return await withTaskGroup(of: (String, HostSnapshotVerdict).self) { group in
             for target in targets {
                 group.addTask {
@@ -65,23 +87,22 @@ extension WifiConnectionManager {
         }
     }
 
-    /// The satellite's capabilities and catalog as last fetched, for the
-    /// stand-in; nil for a satellite never probed.
     func capabilitiesFacts(_ id: String) -> SatelliteCapabilitiesFacts? {
-        capabilities[id].map { satelliteCapabilitiesFacts($0, catalog: catalogs[id]) }
+        guard let manager else { return nil }
+        return manager.sessionCoordinator.capabilities[id].map {
+            satelliteCapabilitiesFacts($0, catalog: manager.sessionCoordinator.catalogs[id])
+        }
     }
 
-    /// The client's own view of the session; nil while there is none.
-    /// `records` names each slot's controller record by slot id.
     func sessionFacts(_ id: String, records: [String: String]) -> BundleSessionFacts? {
-        guard let conn = connections[id], conn.hasLiveSession else { return nil }
-        let slugs = catalogSlugs(catalogs[id])
+        guard let manager, let conn = manager.connections[id], conn.hasLiveSession else { return nil }
+        let slugs = catalogSlugs(manager.sessionCoordinator.catalogs[id])
         let slots = conn.boundSlotIds.compactMap { slotId in
             conn.descriptor(for: slotId).map { descriptor in
                 sessionSlot(
                     descriptor,
                     record: records[slotId],
-                    answer: applyAnswers.state[SlotKey(connectionId: id, slotId: slotId)],
+                    answer: manager.sessionCoordinator.applyAnswers.state[SlotKey(connectionId: id, slotId: slotId)],
                     slugs: slugs
                 )
             }
@@ -93,23 +114,9 @@ extension WifiConnectionManager {
             counts: conn.client?.tally.counts() ?? WireCounts()
         )
     }
-}
 
-/// The catalog's slug for each type it offers.
-func catalogSlugs(_ catalog: CatalogDTO?) -> [Int: String] {
-    Dictionary((catalog?.controllerTypes ?? []).map { ($0.id, $0.slug) }) { first, _ in first }
-}
-
-/// One slot as asked and as answered; the answer's fields are nil until the
-/// satellite gave one.
-func sessionSlot(_ descriptor: ControllerDescriptor, record: String?, answer: SlotApplyAnswer?, slugs: [Int: String]) -> BundleSessionSlot {
-    BundleSessionSlot(
-        index: descriptor.ctrlIdx,
-        record: record,
-        requestedType: controllerTypeName(Int(descriptor.type), slugs: slugs),
-        appliedType: answer.map { controllerTypeName($0.appliedType, slugs: slugs) },
-        backend: answer?.backend,
-        result: answer?.result,
-        touchpadMode: descriptor.touchpadMode.wireName
-    )
+    private func pairingKeyBytes(_ hex: String) -> Data? {
+        guard hex.count == 64, let data = hexToBytes(hex), data.count == 32 else { return nil }
+        return data
+    }
 }
