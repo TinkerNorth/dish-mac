@@ -8,7 +8,7 @@ import XCTest
 /// 1. Zero discarded reducer effect outputs (`_ = reduceScreenSession(...)`).
 /// 2. Zero uninjected `Date()` calls in coordinators (use `ClockPort` / `now: () -> Date`).
 /// 3. Zero static hardware probes in coordinators (use `AudioOutputInfoProviding` / `HardwareCapabilitiesProviding`).
-/// 4. Zero raw `Task.sleep` in control-plane coordinators (use injected `Ticker`).
+/// 4. Zero real-time waits (`Task.sleep`, `ContinuousClock`, `.sleep(for:`) in control-plane coordinators (use injected `Ticker`).
 /// 5. Strict sub-layer import boundaries for `DishEngine/Coordinators/`, `DishEngine/UIState/`, and `DishKernel/`.
 final class EngineTestabilityGuardTests: XCTestCase {
 
@@ -92,12 +92,13 @@ final class EngineTestabilityGuardTests: XCTestCase {
     }
 
     func testCoordinatorsUseInjectedTickerInsteadOfTaskSleep() throws {
+        let wait = try NSRegularExpression(pattern: RepoFiles.realTimeWait)
         var actual: Set<String> = []
         for file in coordinatorFiles {
             let hits = try RepoFiles.offendingLines(in: file) { line in
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 guard !trimmed.hasPrefix("//") else { return false }
-                return trimmed.contains("Task.sleep")
+                return wait.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil
             }
             if !hits.isEmpty {
                 actual.insert(file)
@@ -105,6 +106,18 @@ final class EngineTestabilityGuardTests: XCTestCase {
         }
         XCTAssertEqual(actual.subtracting(Self.allowedLegacySleepFiles).sorted(), [], "Inject Ticker instead of Task.sleep")
         XCTAssertEqual(Self.allowedLegacySleepFiles.subtracting(actual).sorted(), [], "Tighten allowedLegacySleepFiles ratchet")
+    }
+
+    func testTheWaitingRuleKnowsEverySpellingAndLeavesTheTickerAlone() throws {
+        let wait = try NSRegularExpression(pattern: RepoFiles.realTimeWait)
+        let caught = [
+            "try? await Task.sleep(nanoseconds: 1)", "let start = ContinuousClock.now", "try await SuspendingClock().sleep(until: end)",
+            "try await clock.sleep(for: .seconds(1))", "try await clock.sleep(until: end, tolerance: nil)"
+        ]
+        for line in caught + ["await ticker.sleep(seconds: 1.0)", "connections.perform(.sleep(detail.id))"] {
+            let found = wait.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+            XCTAssertEqual(found, caught.contains(line), line)
+        }
     }
 
     func testCoordinatorsAndUiStateImportOnlyPureDataflowAndFoundation() throws {

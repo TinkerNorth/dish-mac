@@ -22,13 +22,13 @@ final class ClientRef: Sendable {
 /// Kept on the connection, not the client, so a reconnect's fresh client is
 /// wired the same way without the router noticing.
 struct ReturnPathHandlers {
-    var rumble: ((RumbleCommand) -> Void)?
-    var lightbar: ((LightbarCommand) -> Void)?
-    var triggerEffects: ((TriggerEffectsCommand) -> Void)?
-    var playerLeds: ((PlayerLedsCommand) -> Void)?
-    var speakerAudio: ((AudioFrame) -> Void)?
-    var hapticAudio: ((AudioFrame) -> Void)?
-    var micLed: ((MicLedCommand) -> Void)?
+    var rumble: (@Sendable (RumbleCommand) -> Void)?
+    var lightbar: (@Sendable (LightbarCommand) -> Void)?
+    var triggerEffects: (@Sendable (TriggerEffectsCommand) -> Void)?
+    var playerLeds: (@Sendable (PlayerLedsCommand) -> Void)?
+    var speakerAudio: (@Sendable (AudioFrame) -> Void)?
+    var hapticAudio: (@Sendable (AudioFrame) -> Void)?
+    var micLed: (@Sendable (MicLedCommand) -> Void)?
 
     @MainActor
     init(audio: PadAudioTable) {

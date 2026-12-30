@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // Off-MainActor, 0 Hz-idle Desktop Mode virtual mouse & gamepad chord edge
-// driver (D-99, D-108). Zero `@unchecked Sendable` (uses `LockedBox` +
+// driver (D-99, D-108). Zero `@unchecked Sendable` (uses `TrackedLock` +
 // `DispatchSourceUserDataOr` + `DispatchSourceTimer`).
 
 import DishCore
@@ -62,15 +62,15 @@ final class DesktopVirtualMouseDriver: Sendable {
         qos: .userInteractive,
         autoreleaseFrequency: .workItem
     )
-    private let config = LockedBox(Config(), name: "play.virtualMouseConfig")
-    private let runtime = LockedBox(RuntimeState(), name: "play.virtualMouseRuntime")
+    private let config = TrackedLock(Config(), "play.virtualMouseConfig")
+    private let runtime = TrackedLock(RuntimeState(), "play.virtualMouseRuntime")
     let wakeRelay: PlayChordWakeRelay
 
     init(callbacks: Callbacks = Callbacks()) {
         let wake = DispatchSource.makeUserDataOrSource(queue: queue)
         wakeRelay = PlayChordWakeRelay(wakeSource: wake)
-        config.mutate { $0.callbacks = callbacks }
-        runtime.mutate { $0.wakeSource = wake }
+        config.withLock { $0.callbacks = callbacks }
+        runtime.withLock { $0.wakeSource = wake }
         wake.setEventHandler { [weak self] in
             self?.handleWakeOnQueue()
         }
@@ -84,7 +84,7 @@ final class DesktopVirtualMouseDriver: Sendable {
     /// Cold-path configuration called from `@MainActor` when Play opens, closes,
     /// switches mode, or changes bound pads.
     func configure(active: Bool, desktopMode: Bool, sink: (any PlayInputSink)?, feeds: [PadFeed]) {
-        config.mutate { cfg in
+        config.withLock { cfg in
             cfg.active = active
             cfg.desktopMode = desktopMode
             cfg.sink = sink
@@ -96,11 +96,11 @@ final class DesktopVirtualMouseDriver: Sendable {
     }
 
     func setCallbacks(_ callbacks: Callbacks) {
-        config.mutate { $0.callbacks = callbacks }
+        config.withLock { $0.callbacks = callbacks }
     }
 
     func stop() {
-        let (timer, wake) = runtime.mutate { state -> ((any DispatchSourceTimer)?, (any DispatchSourceUserDataOr)?) in
+        let (timer, wake) = runtime.withLock { state -> ((any DispatchSourceTimer)?, (any DispatchSourceUserDataOr)?) in
             guard !state.stopped else { return (nil, nil) }
             state.stopped = true
             let existingTimer = state.timer
@@ -118,11 +118,11 @@ final class DesktopVirtualMouseDriver: Sendable {
 
     /// Exposed for deterministic unit tests verifying timer idling and dispatch.
     var isTimerRunning: Bool {
-        runtime.get().timerRunning
+        runtime.withLock { $0.timerRunning }
     }
 
     private func reconcileConfigurationOnQueue() {
-        let cfg = config.get()
+        let cfg = config.withLock { $0 }
         if !cfg.active || !cfg.desktopMode {
             releaseHeldDesktopInputs(sink: cfg.sink)
             if !cfg.active {
@@ -133,7 +133,7 @@ final class DesktopVirtualMouseDriver: Sendable {
     }
 
     private func handleWakeOnQueue() {
-        let cfg = config.get()
+        let cfg = config.withLock { $0 }
         guard cfg.active else {
             suspendTimerIfRunning()
             return
@@ -148,13 +148,13 @@ final class DesktopVirtualMouseDriver: Sendable {
             }
         }
         if shouldTick {
-            runtime.mutate { $0.idleTicks = 0 }
+            runtime.withLock { $0.idleTicks = 0 }
             ensureTimerRunning()
         }
     }
 
     private func handleTimerTickOnQueue() {
-        let cfg = config.get()
+        let cfg = config.withLock { $0 }
         guard cfg.active else {
             suspendTimerIfRunning()
             return
@@ -166,10 +166,10 @@ final class DesktopVirtualMouseDriver: Sendable {
             activeMotion = true
         }
         if activeMotion {
-            runtime.mutate { $0.idleTicks = 0 }
+            runtime.withLock { $0.idleTicks = 0 }
             return
         }
-        let shouldSuspend = runtime.mutate { state -> Bool in
+        let shouldSuspend = runtime.withLock { state -> Bool in
             state.idleTicks += 1
             return state.idleTicks >= Self.idleTicksBeforeSuspend
         }
@@ -219,7 +219,7 @@ final class DesktopVirtualMouseDriver: Sendable {
             }
         }
         guard found else { return false }
-        let (frame, buttonDiffs, dpadDiffs) = runtime.mutate { state -> (
+        let (frame, buttonDiffs, dpadDiffs) = runtime.withLock { state -> (
             DesktopVirtualMouseFrame,
             [(UInt8, Bool)],
             [(UInt16, Bool)]
@@ -263,7 +263,7 @@ private extension DesktopVirtualMouseDriver {
             sink.sendMouseButton(down: down, button: button, activeButtons: frame.buttons)
         }
         for (usage, down) in dpadDiffs {
-            let seq = runtime.mutate { state -> UInt16 in
+            let seq = runtime.withLock { state -> UInt16 in
                 state.keySeq &+= 1
                 return state.keySeq
             }
@@ -281,7 +281,7 @@ private extension DesktopVirtualMouseDriver {
     }
 
     func releaseHeldDesktopInputs(sink: (any PlayInputSink)?) {
-        let (buttons, dpad) = runtime.mutate { state -> (PointerButtonMask, UInt8) in
+        let (buttons, dpad) = runtime.withLock { state -> (PointerButtonMask, UInt8) in
             let prevButtons = state.lastButtons
             let prevDpad = state.lastDpadMask
             state.lastButtons = []
@@ -295,7 +295,7 @@ private extension DesktopVirtualMouseDriver {
         }
         let nowUs = UInt32(truncatingIfNeeded: MediaUdpSocket.monotonicNowUs())
         for (usage, _) in Self.diffDpad(from: dpad, to: 0) {
-            let seq = runtime.mutate { state -> UInt16 in
+            let seq = runtime.withLock { state -> UInt16 in
                 state.keySeq &+= 1
                 return state.keySeq
             }
@@ -304,7 +304,7 @@ private extension DesktopVirtualMouseDriver {
     }
 
     func ensureTimerRunning() {
-        runtime.mutate { state in
+        runtime.withLock { state in
             guard !state.stopped, !state.timerRunning else { return }
             state.timerRunning = true
             if let existing = state.timer {
@@ -330,7 +330,7 @@ private extension DesktopVirtualMouseDriver {
     }
 
     func suspendTimerIfRunning() {
-        runtime.mutate { state in
+        runtime.withLock { state in
             guard state.timerRunning else { return }
             state.timerRunning = false
             state.timer?.schedule(deadline: .distantFuture)

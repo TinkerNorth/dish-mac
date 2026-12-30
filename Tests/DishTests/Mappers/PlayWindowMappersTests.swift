@@ -3,6 +3,7 @@
 
 import DishCore
 import DishEngine
+import DishKernelProbes
 import MediaPlayer
 import XCTest
 @testable import Dish
@@ -160,7 +161,7 @@ final class PlayWindowMappersTests: XCTestCase {
 
     @MainActor
     func testPlayWindowControllerDefaultsToZeroChromePausesOnMenuAndArtworkRenders() {
-        let controller = PlayWindowController()
+        let controller = PlayWindowController(ticker: ManualTicker())
         XCTAssertFalse(controller.overlayVisible, "D-96: overlay must start hidden at rest")
         controller.handleMouseMoved()
         XCTAssertFalse(controller.overlayVisible, "D-96: passive mouseMoved must never summon overlay")
@@ -183,7 +184,7 @@ final class PlayWindowMappersTests: XCTestCase {
 
     @MainActor
     func testPlayWindowControllerCoalescesMouseMovedIntoSingleTimer() {
-        let controller = PlayWindowController()
+        let controller = PlayWindowController(ticker: ManualTicker())
         defer { controller.cancelAutoHide() }
         // D-96: passive mouse movement at rest never summons the overlay or arms a timer.
         controller.handleMouseMoved()

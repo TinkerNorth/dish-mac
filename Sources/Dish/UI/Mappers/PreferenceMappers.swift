@@ -62,16 +62,21 @@ func updateFailureText(_ error: UpdateError, words: L10n = .app) -> String {
     }
 }
 
+/// Formats `date` relative to an explicit injected `now` (macOS 14 lacks `Date.AnchoredRelativeFormatStyle`).
+func relativeTimeText(_ date: Date, relativeTo now: Date, locale: Locale) -> String {
+    let formatter = RelativeDateTimeFormatter()
+    formatter.locale = locale
+    formatter.unitsStyle = .full
+    return formatter.localizedString(for: date, relativeTo: now)
+}
+
 /// When the last check completed, relative to the clock's now.
 func lastCheckText(_ time: UpdateCheckTime, words: L10n = .app) -> String {
     guard time.lastCheckMs > 0 else { return words.never }
-    let formatter = RelativeDateTimeFormatter()
-    formatter.locale = words.catalog.locale
-    formatter.unitsStyle = .full
-    return formatter.localizedString(for: epochDate(time.lastCheckMs), relativeTo: epochDate(time.nowMs))
+    return relativeTimeText(epochDate(time.lastCheckMs), relativeTo: epochDate(time.nowMs), locale: words.catalog.locale)
 }
 
-private func epochDate(_ ms: Int64) -> Date {
+func epochDate(_ ms: Int64) -> Date {
     Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
 }
 

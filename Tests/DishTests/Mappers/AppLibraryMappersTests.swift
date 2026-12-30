@@ -98,6 +98,24 @@ final class AppLibraryMappersTests: XCTestCase {
         XCTAssertTrue(inspector.metadataRows.contains { $0.id == "year" && $0.value == "2024" })
         XCTAssertTrue(inspector.metadataRows.contains { $0.id == "genres" && $0.value == "Action, Roguelike" })
         XCTAssertTrue(inspector.metadataRows.contains { $0.id == "source" && $0.value == "Steam" })
+        XCTAssertTrue(inspector.metadataRows.contains { $0.id == "lastPlayed" && $0.value == "1 hour ago" })
+        XCTAssertTrue(inspector.metadataRows.contains { $0.id == "size" && $0.value == "12 GB" })
+    }
+
+    func testTheInstallSizeSpeaksTheInjectedLocale() {
+        func size(_ bytes: Int64, _ locale: String) -> String? {
+            let state = appLibraryPageState(AppLibraryInputs(
+                connectionId: "mid:den",
+                connections: [],
+                libraryApps: [ScreenApp(id: "game", kind: .game, name: "Game", sizeOnDiskBytes: bytes)],
+                inspectedAppId: "game",
+                locale: Locale(identifier: locale)
+            ))
+            return state.inspector?.metadataRows.first { $0.id == "size" }?.value
+        }
+        XCTAssertEqual(size(1_500_000_000, "en_US"), "1.5 GB")
+        XCTAssertEqual(size(1_500_000_000, "de_DE")?.prefix(3), "1,5")
+        XCTAssertEqual(size(512_000, "en_US"), "512 kB", "the format style's spelling")
     }
 
     private func richHadesFixture() -> ScreenApp {

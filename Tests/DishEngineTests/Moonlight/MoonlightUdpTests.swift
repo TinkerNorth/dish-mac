@@ -25,7 +25,7 @@ final class MoonlightUdpTests: XCTestCase {
         let port = try echo.start()
         defer { echo.stop() }
         let transport = UdpControlTransport(address: "127.0.0.1", port: port)
-        let heard = LockedBox<[Data]>([])
+        let heard = TestLockedBox<[Data]>([])
         transport.setOnDatagram { datagram in heard.mutate { $0.append(datagram) } }
         let ready = await transport.start()
         XCTAssertTrue(ready)

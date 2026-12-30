@@ -94,6 +94,7 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
     /// rates, and the work that rides them, every fourth tick.
     static let ticksPerRate = 4
 
+    private let ticker: any MainActorTicker
     private var counts: () -> InputCounts = { InputCounts() }
     private var clockUs: () -> UInt64 = uptimeUs
     private var onTick: () -> Void = {}
@@ -101,9 +102,10 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
     private var viewers = 0
     private var paused = false
     private var ticks = 0
-    private var timer: DispatchSourceTimer?
+    private var timer: (any TickerHandle)?
 
-    package init() {
+    package init(ticker: any MainActorTicker) {
+        self.ticker = ticker
         super.init(initial: InputTelemetry())
     }
 
@@ -173,14 +175,9 @@ package final class TelemetrySource: StateSource<InputTelemetry> {
 
     private func arm() {
         guard timer == nil, !paused else { return }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        let interval = DispatchTimeInterval.milliseconds(1000 / Self.ticksPerRate)
-        source.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(25))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.tick() }
+        timer = ticker.scheduleRepeating(every: 1.0 / Double(Self.ticksPerRate)) { [weak self] in
+            self?.tick()
         }
-        source.resume()
-        timer = source
     }
 }
 

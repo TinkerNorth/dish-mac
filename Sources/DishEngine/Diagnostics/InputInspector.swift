@@ -125,28 +125,30 @@ package struct InputInspection: Hashable {
 @MainActor
 package final class InputInspector: StateSource<InputInspection> {
 
+    static let pollMs = 50
+
     private let processor: GamepadInputProcessor
     /// Told when a stick test starts and when it ends, so the page asks.
     private let outcomes: PadOutcomesStore
     private let now: () -> Int64
-    private let pollMs: Int
+    private let ticker: any MainActorTicker
     private var rate = InputRateTracker()
     private var bench = StickBench()
-    private var timer: DispatchSourceTimer?
+    private var timer: (any TickerHandle)?
     private var armedSlotId: String?
     private var paused = false
 
-    /// The clock is injected, so a test drives the poll itself.
+    /// The clock and the ticker are injected, so a test drives the poll itself.
     init(
         processor: GamepadInputProcessor,
         outcomes: PadOutcomesStore,
         now: @escaping () -> Int64 = uptimeMs,
-        pollMs: Int = 50
+        ticker: any MainActorTicker
     ) {
         self.processor = processor
         self.outcomes = outcomes
         self.now = now
-        self.pollMs = pollMs
+        self.ticker = ticker
         super.init(initial: .disarmed)
     }
 
@@ -226,13 +228,9 @@ package final class InputInspector: StateSource<InputInspection> {
             timer = nil
             return
         }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(pollMs), repeating: .milliseconds(pollMs), leeway: .milliseconds(5))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.tick() }
+        timer = ticker.scheduleRepeating(every: Double(Self.pollMs) / 1000.0) { [weak self] in
+            self?.tick()
         }
-        source.resume()
-        timer = source
     }
 }
 

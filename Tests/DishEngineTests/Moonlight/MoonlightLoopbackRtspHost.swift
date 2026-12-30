@@ -13,6 +13,7 @@ final class MoonlightLoopbackRtspHost: @unchecked Sendable {
     private let lock = NSLock()
     private var replies: [String: String] = [:]
     private var hangUpOn: Set<String> = []
+    private var keepOpenOn: Set<String> = []
     private var listener: NWListener?
     private var connections: [NWConnection] = []
     private(set) var requests: [String] = []
@@ -50,6 +51,13 @@ final class MoonlightLoopbackRtspHost: @unchecked Sendable {
     func hangUp(on commandPrefix: String) {
         lock.lock()
         hangUpOn.insert(commandPrefix)
+        lock.unlock()
+    }
+
+    /// Answer a command that starts with this prefix and never hang up.
+    func keepOpen(on commandPrefix: String) {
+        lock.lock()
+        keepOpenOn.insert(commandPrefix)
         lock.unlock()
     }
 
@@ -110,13 +118,18 @@ final class MoonlightLoopbackRtspHost: @unchecked Sendable {
         lock.lock()
         requests.append(request)
         let hangUp = hangUpOn.contains { line.hasPrefix($0) }
+        let keepOpen = keepOpenOn.contains { line.hasPrefix($0) }
         let reply = replies.first { line.hasPrefix($0.key) }?.value
         lock.unlock()
         guard !hangUp, let reply else {
             connection.cancel()
             return
         }
-        connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
+        connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in
+            if !keepOpen {
+                connection.cancel()
+            }
+        })
     }
 
     private func contentLength(_ text: String) -> Int? {

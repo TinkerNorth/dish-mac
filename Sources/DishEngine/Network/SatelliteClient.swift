@@ -20,19 +20,18 @@ final class SatelliteClient: @unchecked Sendable {
     let queues = SatelliteClientQueues()
     let tally: WireTally
     let generationMail = Mailbox<SessionGeneration>()
-    let latencyLock = TrackedLock(NSLock(), "satellite.latency")
+    let latencyLock = TrackedLock(LatencyWindow(), "satellite.latency")
     let receiveBuffer = UnsafeMutableRawBufferPointer.allocate(
         byteCount: ProtocolConstants.udpDatagramMaxBytes,
         alignment: MemoryLayout<UInt64>.alignment
     )
-    private let handlerSet = LockedBox(ReceiveHandlers(), name: "satellite.handlers")
+    private let handlers = TrackedLock(ReceiveHandlers(), "satellite.handlers")
     private let handlerMail = Mailbox<ReceiveHandlersBox>()
 
     private var boundHost = ""
     private var boundPort: UInt16 = 0
     var receiveGeneration = SessionGeneration.unkeyed
     var heartbeatTimer: DispatchSourceTimer?
-    var latencyWindow = LatencyWindow()
     var receiveHandlers = ReceiveHandlers()
 
     var screenGrantActive: AtomicBool {
@@ -138,63 +137,63 @@ final class SatelliteClient: @unchecked Sendable {
 
     // MARK: - Return-path callbacks
 
-    var onRumble: ((RumbleCommand) -> Void)? {
-        get { handlerSet.get().rumble }
+    var onRumble: (@Sendable (RumbleCommand) -> Void)? {
+        get { handlers.withLock { $0.rumble } }
         set { updateHandlers { $0.rumble = newValue } }
     }
 
-    var onLightbar: ((LightbarCommand) -> Void)? {
-        get { handlerSet.get().lightbar }
+    var onLightbar: (@Sendable (LightbarCommand) -> Void)? {
+        get { handlers.withLock { $0.lightbar } }
         set { updateHandlers { $0.lightbar = newValue } }
     }
 
-    var onTriggerEffects: ((TriggerEffectsCommand) -> Void)? {
-        get { handlerSet.get().triggerEffects }
+    var onTriggerEffects: (@Sendable (TriggerEffectsCommand) -> Void)? {
+        get { handlers.withLock { $0.triggerEffects } }
         set { updateHandlers { $0.triggerEffects = newValue } }
     }
 
-    var onPlayerLeds: ((PlayerLedsCommand) -> Void)? {
-        get { handlerSet.get().playerLeds }
+    var onPlayerLeds: (@Sendable (PlayerLedsCommand) -> Void)? {
+        get { handlers.withLock { $0.playerLeds } }
         set { updateHandlers { $0.playerLeds = newValue } }
     }
 
-    var onSpeakerAudio: ((AudioFrame) -> Void)? {
-        get { handlerSet.get().speakerAudio }
+    var onSpeakerAudio: (@Sendable (AudioFrame) -> Void)? {
+        get { handlers.withLock { $0.speakerAudio } }
         set { updateHandlers { $0.speakerAudio = newValue } }
     }
 
-    var onHapticAudio: ((AudioFrame) -> Void)? {
-        get { handlerSet.get().hapticAudio }
+    var onHapticAudio: (@Sendable (AudioFrame) -> Void)? {
+        get { handlers.withLock { $0.hapticAudio } }
         set { updateHandlers { $0.hapticAudio = newValue } }
     }
 
-    var onMicLed: ((MicLedCommand) -> Void)? {
-        get { handlerSet.get().micLed }
+    var onMicLed: (@Sendable (MicLedCommand) -> Void)? {
+        get { handlers.withLock { $0.micLed } }
         set { updateHandlers { $0.micLed = newValue } }
     }
 
-    var onPointerRefused: ((PointerRefusedCommand) -> Void)? {
-        get { handlerSet.get().pointerRefused }
+    var onPointerRefused: (@Sendable (PointerRefusedCommand) -> Void)? {
+        get { handlers.withLock { $0.pointerRefused } }
         set { updateHandlers { $0.pointerRefused = newValue } }
     }
 
-    var onScreenState: ((ScreenStateNotice) -> Void)? {
-        get { handlerSet.get().screenState }
+    var onScreenState: (@Sendable (ScreenStateNotice) -> Void)? {
+        get { handlers.withLock { $0.screenState } }
         set { updateHandlers { $0.screenState = newValue } }
     }
 
-    var onClipboard: ((ClipboardChunkPacket) -> Void)? {
-        get { handlerSet.get().clipboard }
+    var onClipboard: (@Sendable (ClipboardChunkPacket) -> Void)? {
+        get { handlers.withLock { $0.clipboard } }
         set { updateHandlers { $0.clipboard = newValue } }
     }
 
-    var onSessionMode: ((SessionModePacket) -> Void)? {
-        get { handlerSet.get().sessionMode }
+    var onSessionMode: (@Sendable (SessionModePacket) -> Void)? {
+        get { handlers.withLock { $0.sessionMode } }
         set { updateHandlers { $0.sessionMode = newValue } }
     }
 
-    var onSessionClose: ((CloseReason) -> Void)? {
-        get { handlerSet.get().sessionClose }
+    var onSessionClose: (@Sendable (CloseReason) -> Void)? {
+        get { handlers.withLock { $0.sessionClose } }
         set { updateHandlers { $0.sessionClose = newValue } }
     }
 
@@ -204,9 +203,9 @@ final class SatelliteClient: @unchecked Sendable {
     }
 
     func updateHandlers(_ change: (inout ReceiveHandlers) -> Void) {
-        handlerSet.mutate { handlers in
-            change(&handlers)
-            handlerMail.post(ReceiveHandlersBox(handlers))
+        handlers.withLock { current in
+            change(&current)
+            handlerMail.post(ReceiveHandlersBox(current))
         }
     }
 
@@ -237,10 +236,10 @@ final class SatelliteClient: @unchecked Sendable {
         atomics.connectionAlive.set(true)
         atomics.heartbeatAckWord.store(0)
         atomics.sessionCloseReason.set(-1)
-        latencyLock.lock()
-        atomics.pendingAckMs.store(0)
-        latencyWindow.reset()
-        latencyLock.unlock()
+        latencyLock.withLock { window in
+            atomics.pendingAckMs.store(0)
+            window.reset()
+        }
         return true
     }
 

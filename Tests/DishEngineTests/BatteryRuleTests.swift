@@ -19,8 +19,8 @@ final class BatteryRuleTests: XCTestCase {
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
-    private let mac = LockedBox(PadBattery(level: 30, status: .discharging))
-    private let sent = LockedBox<[PadBattery]>([])
+    private let mac = TestLockedBox(PadBattery(level: 30, status: .discharging))
+    private let sent = TestLockedBox<[PadBattery]>([])
 
     override func setUp() async throws {
         try await super.setUp()

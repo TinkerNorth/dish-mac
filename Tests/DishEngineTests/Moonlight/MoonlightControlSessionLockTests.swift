@@ -15,7 +15,7 @@ final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
     let rikey = Data((0 ..< 16).map { UInt8($0 * 7 + 3) })
     private let clock = AtomicInt(100_000)
     private let transport = FakeControlTransport()
-    private let events = LockedBox<[MoonlightEvent]>([])
+    private let events = TestLockedBox<[MoonlightEvent]>([])
 
     func testAReportSentWhileTheHostsPacketIsOpeningWaitsOnlyForTheBookkeeping() {
         let decrypt = Hold()

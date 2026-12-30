@@ -27,7 +27,7 @@ final class MoonlightPadLink: @unchecked Sendable {
     // MARK: - The table
 
     var pads: [MoonlightPadTable.Pad] {
-        locked { table.pads }
+        lock.withLock { table.pads }
     }
 
     var activeMask: UInt16 {
@@ -35,24 +35,24 @@ final class MoonlightPadLink: @unchecked Sendable {
     }
 
     var count: Int {
-        locked { table.count }
+        lock.withLock { table.count }
     }
 
     var isFull: Bool {
-        locked { table.isFull }
+        lock.withLock { table.isFull }
     }
 
     var isLive: Bool {
-        locked { sender != nil }
+        lock.withLock { sender != nil }
     }
 
     func pad(for slotId: String) -> MoonlightPadTable.Pad? {
-        locked { table.pad(for: slotId) }
+        lock.withLock { table.pad(for: slotId) }
     }
 
     /// Resolve a slot's lock-free lane (cold path on `@MainActor` when publishing routes).
     func lane(for slotId: String) -> MoonlightPadLane? {
-        locked {
+        lock.withLock {
             guard let pad = table.pad(for: slotId) else { return nil }
             return lanesByNumber[Int(pad.number)]
         }
@@ -62,7 +62,7 @@ final class MoonlightPadLink: @unchecked Sendable {
     /// can carry names none.
     func slot(forController controller: UInt16) -> String? {
         guard controller < UInt16(MoonlightProtocol.maxPads) else { return nil }
-        return locked { table.slot(for: UInt8(controller)) }
+        return lock.withLock { table.slot(for: UInt8(controller)) }
     }
 
     func motionWanted(_ slotId: String) -> Bool {
@@ -79,25 +79,25 @@ final class MoonlightPadLink: @unchecked Sendable {
     /// Take the lowest free number for the slot, allocating a fresh immutable
     /// lane and announcing the pad at rest when the link is live.
     func acquire(_ slotId: String, as wanted: MoonlightAnnouncedPad) -> MoonlightPadTable.Pad? {
-        lock.lock()
-        let held = table.pad(for: slotId)
-        let pad = table.acquire(slotId, as: wanted)
-        let live = sender
-        let mask = table.activeMask
-        atomics.storeActiveMask(mask)
-        if let pad, held == nil {
-            let slotIndex = Int(pad.number)
-            atomics.resetMotionRates(for: slotIndex)
-            atomics.resetReportsSent(for: slotIndex)
-            lanesByNumber[slotIndex] = MoonlightPadLane(
-                number: pad.number,
-                atomics: atomics,
-                initialSender: live,
-                nowNs: nowNs
-            )
+        let (pad, announced, mask, live) = lock.withLock { () -> (MoonlightPadTable.Pad?, Bool, UInt16, MoonlightPadSending?) in
+            let held = table.pad(for: slotId)
+            let pad = table.acquire(slotId, as: wanted)
+            let mask = table.activeMask
+            atomics.storeActiveMask(mask)
+            if let pad, held == nil {
+                let slotIndex = Int(pad.number)
+                atomics.resetMotionRates(for: slotIndex)
+                atomics.resetReportsSent(for: slotIndex)
+                lanesByNumber[slotIndex] = MoonlightPadLane(
+                    number: pad.number,
+                    atomics: atomics,
+                    initialSender: sender,
+                    nowNs: nowNs
+                )
+            }
+            return (pad, held == nil, mask, sender)
         }
-        lock.unlock()
-        if let pad, held == nil, let live {
+        if let pad, announced, let live {
             announce(pad, mask: mask, on: live)
         }
         return pad
@@ -106,19 +106,19 @@ final class MoonlightPadLink: @unchecked Sendable {
     /// Drop the slot's pad and permanently retire its lane so any residual
     /// callbacks on the old pad's queue can never route to a later pad.
     func release(_ slotId: String) -> Int {
-        lock.lock()
-        let number = table.release(slotId)
-        let remaining = table.count
-        let mask = table.activeMask
-        atomics.storeActiveMask(mask)
-        if let number {
-            let slotIndex = Int(number)
-            lanesByNumber[slotIndex]?.deactivate()
-            lanesByNumber[slotIndex] = nil
-            atomics.resetMotionRates(for: slotIndex)
+        let (number, remaining, mask, live) = lock.withLock { () -> (UInt8?, Int, UInt16, MoonlightPadSending?) in
+            let number = table.release(slotId)
+            let remaining = table.count
+            let mask = table.activeMask
+            atomics.storeActiveMask(mask)
+            if let number {
+                let slotIndex = Int(number)
+                lanesByNumber[slotIndex]?.deactivate()
+                lanesByNumber[slotIndex] = nil
+                atomics.resetMotionRates(for: slotIndex)
+            }
+            return (number, remaining, mask, sender)
         }
-        let live = sender
-        lock.unlock()
         if let number, let live {
             live.sendControllerState(MoonlightInput.PadFrame(controller: number, activeMask: mask))
         }
@@ -128,17 +128,17 @@ final class MoonlightPadLink: @unchecked Sendable {
     /// The slot's pad as another pad under its number. On a live link the
     /// host unplugs the number and plugs the new pad in, then hears it at rest.
     func reannounce(_ slotId: String, as wanted: MoonlightAnnouncedPad) -> MoonlightPadTable.Pad? {
-        lock.lock()
-        let pad = table.reannounce(slotId, as: wanted)
-        let mask = table.activeMask
-        atomics.storeActiveMask(mask)
-        if let pad {
-            let slotIndex = Int(pad.number)
-            atomics.resetMotionRates(for: slotIndex)
-            lanesByNumber[slotIndex]?.resetHostState()
+        let (pad, mask, live) = lock.withLock { () -> (MoonlightPadTable.Pad?, UInt16, MoonlightPadSending?) in
+            let pad = table.reannounce(slotId, as: wanted)
+            let mask = table.activeMask
+            atomics.storeActiveMask(mask)
+            if let pad {
+                let slotIndex = Int(pad.number)
+                atomics.resetMotionRates(for: slotIndex)
+                lanesByNumber[slotIndex]?.resetHostState()
+            }
+            return (pad, mask, sender)
         }
-        let live = sender
-        lock.unlock()
         if let pad, let live {
             live.sendControllerReplug(number: pad.number, otherPadsMask: mask & ~(UInt16(1) << UInt16(pad.number)), arrival: pad.arrival)
             live.sendControllerState(MoonlightInput.PadFrame(controller: pad.number, activeMask: mask))
@@ -150,15 +150,16 @@ final class MoonlightPadLink: @unchecked Sendable {
 
     /// Adopt a connected session: every held pad is announced on it, at rest.
     func install(_ live: MoonlightPadSending) {
-        lock.lock()
-        sender = live
-        let pads = table.pads
-        let mask = table.activeMask
-        atomics.storeActiveMask(mask)
-        for pad in pads {
-            lanesByNumber[Int(pad.number)]?.install(sender: live)
+        let (pads, mask) = lock.withLock { () -> ([MoonlightPadTable.Pad], UInt16) in
+            sender = live
+            let pads = table.pads
+            let mask = table.activeMask
+            atomics.storeActiveMask(mask)
+            for pad in pads {
+                lanesByNumber[Int(pad.number)]?.install(sender: live)
+            }
+            return (pads, mask)
         }
-        lock.unlock()
         for pad in pads {
             announce(pad, mask: mask, on: live)
         }
@@ -167,16 +168,16 @@ final class MoonlightPadLink: @unchecked Sendable {
     /// The session is gone: the pads stay claimed, what the host asked of
     /// or was told about them is forgotten, the counts start over.
     func clear() {
-        lock.lock()
-        sender = nil
-        table.forgetHostState()
-        for idx in 0 ..< MoonlightProtocol.maxPads {
-            atomics.resetMotionRates(for: idx)
-            atomics.resetReportsSent(for: idx)
-            lanesByNumber[idx]?.install(sender: nil)
-            lanesByNumber[idx]?.resetHostState()
+        lock.withLock {
+            sender = nil
+            table.forgetHostState()
+            for idx in 0 ..< MoonlightProtocol.maxPads {
+                atomics.resetMotionRates(for: idx)
+                atomics.resetReportsSent(for: idx)
+                lanesByNumber[idx]?.install(sender: nil)
+                lanesByNumber[idx]?.resetHostState()
+            }
         }
-        lock.unlock()
     }
 
     private func announce(_ pad: MoonlightPadTable.Pad, mask: UInt16, on live: MoonlightPadSending) {
@@ -201,7 +202,7 @@ final class MoonlightPadLink: @unchecked Sendable {
     /// Cold-path battery delivery via `moonlight.padLink` lock + live sender
     /// without mutating a pad lane's single-thread state.
     func sendBattery(_ slotId: String, level: UInt8, status: BatteryStatus) {
-        let resolved: (UInt8, MoonlightPadSending)? = locked {
+        let resolved: (UInt8, MoonlightPadSending)? = lock.withLock {
             guard let pad = table.pad(for: slotId), let live = sender else { return nil }
             return (pad.number, live)
         }
@@ -216,7 +217,7 @@ final class MoonlightPadLink: @unchecked Sendable {
     /// Cold-path released-report flush from `@MainActor` (`zeroAndSendAll`) via
     /// `moonlight.padLink` without touching the pad lane's single-thread state.
     func sendReleasedFromMain(_ slotId: String) {
-        let resolved: (UInt8, UInt16, MoonlightPadSending)? = locked {
+        let resolved: (UInt8, UInt16, MoonlightPadSending)? = lock.withLock {
             guard let pad = table.pad(for: slotId), let live = sender else { return nil }
             return (pad.number, table.activeMask, live)
         }
@@ -229,11 +230,5 @@ final class MoonlightPadLink: @unchecked Sendable {
     func onMotionRequest(controller: UInt16, rateHz: UInt16, type: UInt8) {
         guard controller < UInt16(MoonlightProtocol.maxPads) else { return }
         atomics.setMotionRate(controller: Int(controller), type: type, rateHz: rateHz)
-    }
-
-    private func locked<T>(_ body: () -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
     }
 }

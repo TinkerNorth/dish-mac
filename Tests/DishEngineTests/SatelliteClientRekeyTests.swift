@@ -72,8 +72,8 @@ final class SatelliteClientRekeyTests: XCTestCase {
         defer { client.closeSocket() }
         rekeyOnTheSameEndpoint(client, port: port)
 
-        var fired = false
-        client.onRumble = { _ in fired = true }
+        let fired = AtomicBool(false)
+        client.onRumble = { _ in fired.set(true) }
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgRumble,
             payload: Data([0, 0, 1, 0, 1, 0, 1]),
@@ -81,15 +81,15 @@ final class SatelliteClientRekeyTests: XCTestCase {
             key: secondKey,
             token: secondToken
         ))
-        XCTAssertTrue(fired, "the fresh session's guard starts at 0, so counter 1 is accepted")
+        XCTAssertTrue(fired.get(), "the fresh session's guard starts at 0, so counter 1 is accepted")
 
-        fired = false
+        fired.set(false)
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgRumble,
             payload: Data([0, 0, 1, 0, 1, 0, 1]),
             counter: 2
         ))
-        XCTAssertFalse(fired, "a datagram under the old token no longer decrypts")
+        XCTAssertFalse(fired.get(), "a datagram under the old token no longer decrypts")
     }
 
     // MARK: - Concurrent draws
@@ -99,8 +99,8 @@ final class SatelliteClientRekeyTests: XCTestCase {
     private static let generations = 200
 
     /// Four threads draw send material as fast as they can.
-    private func drawConcurrently(_ client: SatelliteClient) -> (DispatchGroup, LockedBox<[(UInt32, UInt64)]>) {
-        let collected = LockedBox<[(UInt32, UInt64)]>([])
+    private func drawConcurrently(_ client: SatelliteClient) -> (DispatchGroup, TestLockedBox<[(UInt32, UInt64)]>) {
+        let collected = TestLockedBox<[(UInt32, UInt64)]>([])
         let group = DispatchGroup()
         let start = DispatchSemaphore(value: 0)
         for _ in 0 ..< Self.threads {

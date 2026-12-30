@@ -194,6 +194,11 @@ package extension AppContainer {
         set { observerBridge.handlers.onHostForgotten = newValue }
     }
 
+    /// The app's one main-actor ticker, for the banners and the Play window too.
+    var ticker: any MainActorTicker {
+        runtime.ticker
+    }
+
     var hasLiveStream: Bool {
         controllers.slots.contains { slot in
             guard let id = slot.boundConnectionId, let conn = connections.connections.first(where: { $0.id == id }) else {

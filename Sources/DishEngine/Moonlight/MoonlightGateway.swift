@@ -23,18 +23,18 @@ protocol MoonlightPinRegistry: AnyObject, Sendable {
 final class MoonlightGateway: Sendable {
     /// Minted in the keychain off the main thread at launch and adopted
     /// here; a secure call before that presents no client certificate.
-    private let identity: LockedBox<MoonlightIdentityStore?>
+    private let identity: TrackedLock<UncheckedTransfer<MoonlightIdentityStore?>>
     private let pins: MoonlightPinRegistry
     private let transport: MoonlightHttpTransport
 
     init(identity: MoonlightIdentityStore?, pins: MoonlightPinRegistry, transport: MoonlightHttpTransport = MoonlightHttpTransport()) {
-        self.identity = LockedBox(identity)
+        self.identity = TrackedLock(UncheckedTransfer(value: identity), "moonlight.gatewayIdentity")
         self.pins = pins
         self.transport = transport
     }
 
     func adoptIdentity(_ store: MoonlightIdentityStore) {
-        identity.set(store)
+        identity.withLock { $0 = UncheckedTransfer(value: store) }
     }
 
     /// Plain HTTP: /serverinfo on the plaintext port and pairing phases 1 to
@@ -51,7 +51,7 @@ final class MoonlightGateway: Sendable {
     /// inside the handshake.
     func getSecure(_ request: MoonlightHttpRequest, hostId: String) async -> MoonlightHttpReply {
         let pins = pins
-        let tls = MoonlightTls(identity: identity.get()?.secIdentity()) { leaf in
+        let tls = MoonlightTls(identity: identity.withLock { $0.value }?.secIdentity()) { leaf in
             let presented = sha256FingerprintHex(leaf)
             switch tofuVerdict(pinned: pins.certPin(host: hostId), presented: presented) {
             case .trustFirstUse:
@@ -70,7 +70,7 @@ final class MoonlightGateway: Sendable {
     /// the one phases 1 to 4 proved, for phase 5.
     func getSecureTrusting(_ request: MoonlightHttpRequest, certificateDER: Data) async -> MoonlightHttpReply {
         let expected = sha256FingerprintHex(certificateDER)
-        let tls = MoonlightTls(identity: identity.get()?.secIdentity()) { leaf in sha256FingerprintHex(leaf) == expected }
+        let tls = MoonlightTls(identity: identity.withLock { $0.value }?.secIdentity()) { leaf in sha256FingerprintHex(leaf) == expected }
         return await transport.get(request, tls: tls, timeout: MoonlightHttpTransport.tlsTimeout)
     }
 

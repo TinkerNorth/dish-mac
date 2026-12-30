@@ -8,22 +8,22 @@ import Foundation
 /// opens, swapped whole: whoever sets one handler builds a new set and posts
 /// it, and the loop takes the newest before its next dispatch.
 struct ReceiveHandlers {
-    var rumble: ((RumbleCommand) -> Void)?
-    var lightbar: ((LightbarCommand) -> Void)?
-    var triggerEffects: ((TriggerEffectsCommand) -> Void)?
-    var playerLeds: ((PlayerLedsCommand) -> Void)?
-    var speakerAudio: ((AudioFrame) -> Void)?
-    var hapticAudio: ((AudioFrame) -> Void)?
-    var micLed: ((MicLedCommand) -> Void)?
-    var pointerRefused: ((PointerRefusedCommand) -> Void)?
-    var screenState: ((ScreenStateNotice) -> Void)?
-    var clipboard: ((ClipboardChunkPacket) -> Void)?
-    var sessionMode: ((SessionModePacket) -> Void)?
-    var sessionClose: ((CloseReason) -> Void)?
+    var rumble: (@Sendable (RumbleCommand) -> Void)?
+    var lightbar: (@Sendable (LightbarCommand) -> Void)?
+    var triggerEffects: (@Sendable (TriggerEffectsCommand) -> Void)?
+    var playerLeds: (@Sendable (PlayerLedsCommand) -> Void)?
+    var speakerAudio: (@Sendable (AudioFrame) -> Void)?
+    var hapticAudio: (@Sendable (AudioFrame) -> Void)?
+    var micLed: (@Sendable (MicLedCommand) -> Void)?
+    var pointerRefused: (@Sendable (PointerRefusedCommand) -> Void)?
+    var screenState: (@Sendable (ScreenStateNotice) -> Void)?
+    var clipboard: (@Sendable (ClipboardChunkPacket) -> Void)?
+    var sessionMode: (@Sendable (SessionModePacket) -> Void)?
+    var sessionClose: (@Sendable (CloseReason) -> Void)?
 }
 
 /// One set as the mailbox carries it to the receive loop.
-final class ReceiveHandlersBox {
+final class ReceiveHandlersBox: Sendable {
     let handlers: ReceiveHandlers
 
     init(_ handlers: ReceiveHandlers) {

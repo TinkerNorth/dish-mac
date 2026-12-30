@@ -95,7 +95,7 @@ package final class WaitFreeBox<Value: AnyObject & Sendable>: Sendable {
     private let ptrBase: AtomicWord
     private let completedBase: AtomicWord
     private let head = AtomicWord.allocatePadded(0)
-    private let writerState: LockedBox<WriterState>
+    private let writerState: TrackedLock<WriterState>
 
     package init(_ initial: Value? = nil, name: StaticString = "util.waitFreeBox") {
         let ptrs = UnsafeMutablePointer<Int64>.allocate(capacity: Self.slotCount)
@@ -107,7 +107,7 @@ package final class WaitFreeBox<Value: AnyObject & Sendable>: Sendable {
         }
         ptrBase = AtomicWord(address: ptrs)
         completedBase = AtomicWord(address: completed)
-        writerState = LockedBox(WriterState(), name: name)
+        writerState = TrackedLock(WriterState(), name)
     }
 
     deinit {
@@ -147,7 +147,7 @@ package final class WaitFreeBox<Value: AnyObject & Sendable>: Sendable {
         let completedWords = completedBase.address
         let newBits = newValue.map(retainedBits) ?? 0
         while true {
-            let installed = writerState.mutate { state -> Bool in
+            let installed = writerState.withLock { state -> Bool in
                 Self.reclaimRetired(ptrWords: ptrWords, completedWords: completedWords, state: &state)
                 guard state.freeMask != 0 else { return false }
                 let nextIdx = state.freeMask.trailingZeroBitCount

@@ -73,4 +73,19 @@ final class ControllerDbCacheTests: XCTestCase {
     func testAnEmptyCacheLoadsNothing() {
         XCTAssertNil(ControllerDbCache(directory: directory).load())
     }
+
+    func testConcurrentReadsAndWritesSerializeCleanly() {
+        let cache = ControllerDbCache(directory: directory)
+        let group = DispatchGroup()
+        for round in 0 ..< 20 {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                cache.put(Data("v\(round)".utf8), for: "controllers.json")
+                _ = cache.get("controllers.json")
+                group.leave()
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
+        XCTAssertNotNil(cache.get("controllers.json"))
+    }
 }

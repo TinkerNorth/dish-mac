@@ -12,6 +12,10 @@ enum RepoFiles {
         .deletingLastPathComponent() // Tests
         .deletingLastPathComponent() // repo root
 
+    /// Every spelling of a wait on real time. Both "no waiting" guards read this one: a coordinator
+    /// waits on its injected ticker, a view on nothing.
+    static let realTimeWait = #"Task\.sleep|(?:Continuous|Suspending)Clock|\.sleep\((?:for|until):"#
+
     static func url(_ relativePath: String) -> URL {
         root.appendingPathComponent(relativePath)
     }

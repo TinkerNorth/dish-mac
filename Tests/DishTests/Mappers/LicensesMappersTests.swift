@@ -78,6 +78,12 @@ final class LicensesMappersTests: XCTestCase {
         ])
     }
 
+    func testARuleStandsUnderAHeadingOrAFenceAndUnderlinesOnlyAParagraph() {
+        XCTAssertEqual(licenseBlocks("# Title\n---\nBody").map(plain), ["h1 Title", "rule", "p Body"])
+        XCTAssertEqual(licenseBlocks("```\nMIT\n```\n---").map(plain), ["code MIT", "rule"])
+        XCTAssertEqual(licenseBlocks("Heading\n---\nBody").map(plain), ["h2 Heading", "p Body"])
+    }
+
     func testALinkStaysLive() {
         let text = inlineMarkdown("see [the site](https://example.com)")
         XCTAssertEqual(text.runs.compactMap(\.link), [URL(string: "https://example.com")])

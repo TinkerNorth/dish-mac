@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -12,6 +13,7 @@ import XCTest
 @MainActor
 final class ControllerAudioEngineTests: XCTestCase {
 
+    let ticker = ManualTicker()
     var ports: FakeAudioPorts!
     var engine: ControllerAudioEngine!
     var connection: WifiConnection!
@@ -19,7 +21,7 @@ final class ControllerAudioEngineTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         ports = FakeAudioPorts()
-        engine = ControllerAudioEngine(ports: ports)
+        engine = ControllerAudioEngine(ports: ports, ticker: ticker)
         let server = DiscoveredServer(name: "Desk", ip: "10.0.0.1", udpPort: 9876, pairPort: 9443, httpPort: 9443, machineId: "desk")
         connection = WifiConnection(id: "desk", server: server)
         connection.attachSlot("slot", controllerType: 0, capabilities: .none)

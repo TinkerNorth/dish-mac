@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import GameController
 import XCTest
@@ -178,7 +179,8 @@ final class HidDeviceCensusTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
-        let source = DiagnosticsSource(wifi: wifi, hub: ConnectionHub(wifi: wifi, store: store), census: census)
+        let ticker = ManualTicker()
+        let source = DiagnosticsSource(wifi: wifi, hub: ConnectionHub(wifi: wifi, store: store), census: census, ticker: ticker)
         let pad = ControllerSlot(id: "pad", name: "DualSense Wireless Controller")
         source.useSlots { [pad] }
         census.present = [device(1, "DualSense Wireless Controller", pid: 0x0CE6), device(2, "Arcade Stick", pid: 0x0001, claimed: false)]
@@ -191,8 +193,14 @@ final class HidDeviceCensusTests: XCTestCase {
         census.announceChange()
         XCTAssertEqual(source.state.inputDevices, [], "a removal re-reads at once")
         XCTAssertNil(source.state.pads.first?.hardwareId)
+        census.present = [device(3, "Arcade Stick", pid: 0x0001, claimed: false)]
+        ticker.advance(by: 0.9)
+        XCTAssertEqual(source.state.inputDevices, [])
+        ticker.advance(by: 0.1)
+        XCTAssertEqual(source.state.inputDevices.map(\.id), [3], "what nobody announced is re-read every second")
         source.stop()
         XCTAssertFalse(census.watching)
+        XCTAssertEqual(ticker.activeCount, 0)
     }
 }
 

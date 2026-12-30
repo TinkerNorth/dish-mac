@@ -321,8 +321,8 @@ extension WifiConnectionManager {
 
     func makeReadOnlyProbeVerifier(
         expectedPin: String?,
-        presentedPin: LockedBox<String?>,
-        mismatched: LockedBox<Bool>
+        presentedPin: TrackedLock<String?>,
+        mismatched: TrackedLock<Bool>
     ) -> PinVerifier {
         customProbeService.makeReadOnlyProbeVerifier(
             expectedPin: expectedPin,

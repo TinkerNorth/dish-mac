@@ -54,6 +54,33 @@ final class CodeShapeRulesTests: XCTestCase {
         }
     }
 
+    /// One ticker, the composition root's, drives every main-actor timer, so a test can drive them all.
+    func testMainActorTimersRunOnTheInjectedTicker() throws {
+        let ownTimer = #"makeTimerSource\([^)]*\.main\)|\bTimer(?:\.scheduledTimer|\.publish)?\("#
+        let ownTicker = #"(?<!any MainActorTicker = )TimerTicker\(\)"#
+        for file in productionSwiftFiles where file != "Sources/DishKernel/ClockPort.swift" {
+            let offenders = try codeLines(in: file, matching: "\(ownTimer)|\(ownTicker)")
+            XCTAssertEqual(offenders, [], "schedule on the MainActorTicker the composition root hands down")
+        }
+    }
+
+    func testTheControllerDatabaseCacheHoldsNoLockAcrossItsDiskWork() throws {
+        let locks = #"\b(?:LockedBox|TrackedLock|OSAllocatedUnfairLock|NSLock)\b"#
+        let offenders = try codeLines(in: "Sources/DishEngine/ControllerDb/ControllerDbCache.swift", matching: locks)
+        XCTAssertEqual(offenders, [], "the cache's own serial queue orders its files")
+    }
+
+    /// The lock-statistics build counts a `TrackedLock` and no other.
+    func testEveryLockInTheEngineIsATrackedLock() throws {
+        let rawLock = #"\bNS(?:Recursive)?Lock\(|OSAllocatedUnfairLock|os_unfair_lock|pthread_mutex"#
+        let owners = #"/Util/(?:TrackedLock|LockStats)\.swift$|/Measurement/"#
+        let files = RepoFiles.swiftFiles(under: "Sources/DishEngine")
+        for file in files where file.range(of: owners, options: .regularExpression) == nil {
+            let offenders = try codeLines(in: file, matching: rawLock)
+            XCTAssertEqual(offenders, [], "CONTRIBUTING.md: a new lock is a TrackedLock with an area.thing name")
+        }
+    }
+
     func testNoSwiftSheetsInDishUi() throws {
         for file in RepoFiles.swiftFiles(under: "Sources/Dish") {
             let offenders = try RepoFiles.offendingLines(in: file) { line in
@@ -107,6 +134,14 @@ final class CodeShapeRulesTests: XCTestCase {
             offenders.append(contentsOf: lines)
         }
         XCTAssertEqual(offenders, [], "Sources/Dish/UI/Kit must use structured .task(id:) or caller actions, never raw Task {")
+    }
+
+    /// The lines of `file`, comments aside, that `pattern` matches.
+    private func codeLines(in file: String, matching pattern: String) throws -> [String] {
+        try RepoFiles.offendingLines(in: file) { line in
+            !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                && line.range(of: pattern, options: .regularExpression) != nil
+        }
     }
 
     private static func closureStatementLines(lines: [String], startIndex: Int) -> Int {

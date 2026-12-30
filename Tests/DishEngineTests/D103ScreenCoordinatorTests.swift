@@ -118,7 +118,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         XCTAssertEqual(session51.makeAudioPlayer(channels: 8).channels, 8)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 2).channels, 2)
 
-        let receivedChannels = LockedBox<[Int]>([])
+        let receivedChannels = TestLockedBox<[Int]>([])
         let offer71 = makeAudioOffer(streamId: 502, port: socket.localPort, channels: 8)
         let session71 = try XCTUnwrap(ScreenMediaSession(
             offer: offer71,

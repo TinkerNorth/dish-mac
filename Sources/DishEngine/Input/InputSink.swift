@@ -7,7 +7,7 @@ import Foundation
 /// Where a bound slot's input goes: a satellite session, or one pad on a
 /// Moonlight host. Called on the thread that publishes the pad, once per
 /// event, through the route its feed holds.
-protocol InputSink: AnyObject {
+protocol InputSink: AnyObject, Sendable {
     func sendReport(_ report: GamepadReport)
     func sendMotion(_ sample: MotionSample, timestampDeltaUs: UInt32)
     /// `scrollV` is the wheel's turn since the last sample, an event the POINTER frame carries.

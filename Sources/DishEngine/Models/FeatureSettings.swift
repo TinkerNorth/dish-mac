@@ -112,7 +112,7 @@ package final class FeatureSettings {
 
 /// Plain-value snapshot of the forwarding toggles. `Sendable` so it can cross
 /// from the main actor into `ForwardingGate` and be read on the hot path.
-package struct ForwardingFlags: Equatable {
+package struct ForwardingFlags: Equatable, Sendable {
     package var motion = true
     package var touchpad = true
     package var rumble = true
@@ -154,16 +154,16 @@ package struct ForwardingFlags: Equatable {
 /// pattern as `RoutingTable` / `ClientRef`.
 final class ForwardingGate: Sendable {
 
-    private let box = LockedBox(ForwardingFlags(), name: "forwarding.gate")
-    private let observers = LockedBox<[UUID: @Sendable () -> Void]>([:], name: "forwarding.gate.observers")
+    private let box = TrackedLock(ForwardingFlags(), "forwarding.gate")
+    private let observers = TrackedLock<[UUID: @Sendable () -> Void]>([:], "forwarding.gate.observers")
 
     func snapshot() -> ForwardingFlags {
-        box.get()
+        box.withLock { $0 }
     }
 
     func update(_ newFlags: ForwardingFlags) {
-        box.set(newFlags)
-        for notify in observers.get().values {
+        box.withLock { $0 = newFlags }
+        for notify in observers.withLock({ Array($0.values) }) {
             notify()
         }
     }
@@ -171,11 +171,11 @@ final class ForwardingGate: Sendable {
     @discardableResult
     func addObserver(_ body: @escaping @Sendable () -> Void) -> UUID {
         let id = UUID()
-        observers.mutate { $0[id] = body }
+        observers.withLock { $0[id] = body }
         return id
     }
 
     func removeObserver(_ id: UUID) {
-        observers.mutate { _ = $0.removeValue(forKey: id) }
+        observers.withLock { _ = $0.removeValue(forKey: id) }
     }
 }

@@ -102,8 +102,8 @@ final class ScreenLockLawTests: XCTestCase {
         XCTAssertEqual(lockSnap.acquired(by: .videoDecode), [], "telemetry decode writes/reads must acquire zero tracked locks")
     }
 
-    private func makeLockLawAudioPlayer() -> (ScreenAudioPlayer, LockedBox<FakeScreenAudioOutputPort?>) {
-        let portBox = LockedBox<FakeScreenAudioOutputPort?>(nil, name: "test.locklaw.audioPort")
+    private func makeLockLawAudioPlayer() -> (ScreenAudioPlayer, TestLockedBox<FakeScreenAudioOutputPort?>) {
+        let portBox = TestLockedBox<FakeScreenAudioOutputPort?>(nil, name: "test.locklaw.audioPort")
         let player = ScreenAudioPlayer(
             outputFactory: { render in
                 let fake = FakeScreenAudioOutputPort(render: render)

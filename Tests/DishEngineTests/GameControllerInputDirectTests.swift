@@ -18,7 +18,7 @@ final class GameControllerInputDirectTests: XCTestCase {
     private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
-    private let published = LockedBox<[String]>([])
+    private let published = TestLockedBox<[String]>([])
 
     override func setUp() async throws {
         try await super.setUp()

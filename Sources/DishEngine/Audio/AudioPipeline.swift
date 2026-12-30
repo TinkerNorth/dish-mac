@@ -51,13 +51,14 @@ final class AudioPipeline {
         wifi: WifiConnectionManager,
         input: GameControllerInput,
         slotPreferences: SlotPreferenceStore,
-        dependencies: AudioDependencies
+        dependencies: AudioDependencies,
+        ticker: any MainActorTicker = TimerTicker()
     ) {
         self.hub = hub
         self.input = input
         functions = dependencies.functions
         permission = dependencies.permission
-        engine = ControllerAudioEngine(ports: dependencies.ports)
+        engine = ControllerAudioEngine(ports: dependencies.ports, ticker: ticker)
         routes = Composer(input.slotsPublisher, functions.statePublisher, initial: [:], transform: audioRoutes)
         indicator = Composer(engine.statePublisher, initial: .hidden, transform: micIndicatorState)
         observeBindings(wifi: wifi, slotPreferences: slotPreferences)

@@ -128,7 +128,7 @@ final class MoonlightHostStore {
     static let uniqueIdLength = 16
 
     private let defaults: UserDefaults
-    private let lock = NSLock()
+    private let lock = TrackedLock("moonlight.hostStore")
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -141,9 +141,7 @@ final class MoonlightHostStore {
     // MARK: - Hosts
 
     func hosts() -> [RememberedMoonlightHost] {
-        lock.lock()
-        defer { lock.unlock() }
-        return readHosts()
+        lock.withLock { readHosts() }
     }
 
     func host(id: String) -> RememberedMoonlightHost? {
@@ -151,27 +149,23 @@ final class MoonlightHostStore {
     }
 
     func put(_ host: RememberedMoonlightHost) {
-        lock.lock()
-        defer { lock.unlock() }
-        let current = readHosts()
-        if current.first(where: { $0.id == host.id }) == host {
-            return
+        lock.withLock {
+            let current = readHosts()
+            if current.first(where: { $0.id == host.id }) == host {
+                return
+            }
+            writeHosts(current.filter { $0.id != host.id } + [host])
         }
-        writeHosts(current.filter { $0.id != host.id } + [host])
     }
 
     func removeHost(id: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        writeHosts(readHosts().filter { $0.id != id })
+        lock.withLock { writeHosts(readHosts().filter { $0.id != id }) }
     }
 
     // MARK: - Bindings
 
     func bindings() -> [RememberedMoonlightBinding] {
-        lock.lock()
-        defer { lock.unlock() }
-        return readBindings()
+        lock.withLock { readBindings() }
     }
 
     func bindings(forHost hostId: String) -> [RememberedMoonlightBinding] {
@@ -179,15 +173,11 @@ final class MoonlightHostStore {
     }
 
     func putBinding(_ binding: RememberedMoonlightBinding) {
-        lock.lock()
-        defer { lock.unlock() }
-        writeBindings(readBindings().filter { $0.slotId != binding.slotId } + [binding])
+        lock.withLock { writeBindings(readBindings().filter { $0.slotId != binding.slotId } + [binding]) }
     }
 
     func removeBinding(slotId: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        writeBindings(readBindings().filter { $0.slotId != slotId })
+        lock.withLock { writeBindings(readBindings().filter { $0.slotId != slotId }) }
     }
 
     // MARK: - The client id
@@ -195,14 +185,14 @@ final class MoonlightHostStore {
     /// Sixteen hex characters of a random UUID, minted once and kept: the
     /// `uniqueid` a host files this device under.
     func uniqueId() -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        if let stored = defaults.string(forKey: Self.uniqueIdKey), stored.count == Self.uniqueIdLength {
-            return stored
+        lock.withLock {
+            if let stored = defaults.string(forKey: Self.uniqueIdKey), stored.count == Self.uniqueIdLength {
+                return stored
+            }
+            let fresh = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(Self.uniqueIdLength))
+            defaults.set(fresh, forKey: Self.uniqueIdKey)
+            return fresh
         }
-        let fresh = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(Self.uniqueIdLength))
-        defaults.set(fresh, forKey: Self.uniqueIdKey)
-        return fresh
     }
 
     private func readHosts() -> [RememberedMoonlightHost] {

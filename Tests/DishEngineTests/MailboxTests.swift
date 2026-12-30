@@ -59,7 +59,7 @@ final class MailboxTests: XCTestCase {
         let mailbox = Mailbox<Parcel>()
         let posts = 20000
         let done = DispatchSemaphore(value: 0)
-        let seen = LockedBox<[Int]>([])
+        let seen = TestLockedBox<[Int]>([])
         Thread {
             var local: [Int] = []
             while local.last != posts - 1 {

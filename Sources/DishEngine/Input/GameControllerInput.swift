@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernel
 import Foundation
 import GameController
 import os
@@ -51,7 +52,7 @@ final class GameControllerInput {
     let padActuators: PadActuators
     let feedback: PadFeedback
     let batteryMonitor: ControllerBatteryMonitor
-    private nonisolated let observers = LockedBox<[NSObjectProtocol]>([], name: "gc.observers")
+    private nonisolated let observers = TrackedLock<[UncheckedTransfer<NSObjectProtocol>]>([], "gc.observers")
     var tracking = GameControllerTrackingState()
 
     var slotsPublisher: AnyPublisher<[Slot], Never> {
@@ -62,11 +63,11 @@ final class GameControllerInput {
         tracking.controllersById
     }
 
-    var batteryTimers: [String: DispatchSourceTimer] {
+    var batteryTimers: [String: any TickerHandle] {
         batteryMonitor.batteryTimers
     }
 
-    var batteryStateTimers: [String: DispatchSourceTimer] {
+    var batteryStateTimers: [String: any TickerHandle] {
         batteryMonitor.batteryStateTimers
     }
 
@@ -82,14 +83,15 @@ final class GameControllerInput {
         connected: [GCController] = GCController.controllers(),
         paths: InputPaths? = nil,
         categoryOf: @escaping (GCController) -> String = { $0.productCategory },
-        hostBattery: @escaping @Sendable () -> PadBattery = liveHostBattery
+        hostBattery: @escaping @Sendable () -> PadBattery = liveHostBattery,
+        ticker: any MainActorTicker = TimerTicker()
     ) {
-        self.paths = paths ?? InputPaths(choices: UsbPathChoiceStore())
+        self.paths = paths ?? InputPaths(choices: UsbPathChoiceStore(), scheduler: LiveInputPathScheduler(ticker: ticker))
         self.categoryOf = categoryOf
         let actuators = PadActuators(queue: ThreadRole.feedback.queue(label: "dish.feedback", qos: .userInteractive))
         padActuators = actuators
         feedback = PadFeedback(actuators: actuators.actuators, queue: actuators.queue)
-        batteryMonitor = ControllerBatteryMonitor(processor: processor, hostBattery: hostBattery)
+        batteryMonitor = ControllerBatteryMonitor(processor: processor, hostBattery: hostBattery, ticker: ticker)
         batteryMonitor.isSlotPresent = { [weak self] id in self?.currentSlots.contains { $0.id == id } ?? false }
         batteryMonitor.onShowBattery = { [weak self] reading, id in self?.showBattery(reading, onSlot: id) }
         installNotifications()
@@ -101,25 +103,27 @@ final class GameControllerInput {
     }
 
     deinit {
-        for observer in observers.get() {
-            NotificationCenter.default.removeObserver(observer)
+        for observer in observers.withLock({ $0 }) {
+            NotificationCenter.default.removeObserver(observer.value)
         }
     }
 
     private func installNotifications() {
         let center = NotificationCenter.default
         let connectToken = center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
-            guard let self, let controller = note.object as? GCController else { return }
-            let box = LockedBox(controller, name: "gc.connect")
-            Task { @MainActor in self.attach(box.get()) }
+            guard let controller = note.object as? GCController else { return }
+            let transfer = UncheckedTransfer(value: controller)
+            MainActor.assumeIsolated { self?.attach(transfer.value) }
         }
 
         let disconnectToken = center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
-            guard let self, let controller = note.object as? GCController else { return }
-            let box = LockedBox(controller, name: "gc.disconnect")
-            Task { @MainActor in self.detach(box.get()) }
+            guard let controller = note.object as? GCController else { return }
+            let transfer = UncheckedTransfer(value: controller)
+            MainActor.assumeIsolated { self?.detach(transfer.value) }
         }
-        observers.set([connectToken, disconnectToken])
+        observers.withLock {
+            $0 = [UncheckedTransfer(value: connectToken), UncheckedTransfer(value: disconnectToken)]
+        }
     }
 
     // MARK: - Attach / detach

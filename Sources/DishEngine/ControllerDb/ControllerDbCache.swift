@@ -22,7 +22,7 @@ final class ControllerDbCache: Repository, Sendable {
     }
 
     let directory: URL
-    private let lock = LockedBox<Void>((), name: "controllerDb.cache")
+    private let queue = DispatchQueue(label: "com.tinkernorth.dish.controllerDb.cache")
 
     init(directory: URL) {
         self.directory = directory
@@ -30,30 +30,30 @@ final class ControllerDbCache: Repository, Sendable {
 
     func get(_ key: String) -> Data? {
         guard isCachePath(key) else { return nil }
-        return lock.mutate { _ in try? Data(contentsOf: url(key)) }
+        return queue.sync { try? Data(contentsOf: url(key)) }
     }
 
     func all() -> [Data] {
-        lock.mutate { _ in paths().compactMap { try? Data(contentsOf: url($0)) } }
+        queue.sync { paths().compactMap { try? Data(contentsOf: url($0)) } }
     }
 
     func put(_ value: Data, for key: String) {
         guard isCachePath(key) else { return }
-        lock.mutate { _ in write(value, to: url(key)) }
+        queue.sync { write(value, to: url(key)) }
     }
 
     func remove(_ key: String) {
         guard isCachePath(key) else { return }
-        lock.mutate { _ in removeIfThere(url(key)) }
+        queue.sync { removeIfThere(url(key)) }
     }
 
     func clear() {
-        lock.mutate { _ in removeIfThere(directory) }
+        queue.sync { removeIfThere(directory) }
     }
 
     /// Every file by its path, the manifest among them.
     func files() -> [String: Data] {
-        lock.mutate { _ in
+        queue.sync {
             var files: [String: Data] = [:]
             for path in paths() {
                 files[path] = try? Data(contentsOf: url(path))
@@ -67,7 +67,7 @@ final class ControllerDbCache: Repository, Sendable {
     /// that is not the database's refuses the whole set.
     func replaceAll(_ files: [String: Data]) -> Bool {
         guard files.keys.allSatisfy(isCachePath) else { return false }
-        return lock.mutate { _ in swapIn(files) }
+        return queue.sync { swapIn(files) }
     }
 
     /// Reads only the cached `manifest.json` version without reading or hashing
@@ -87,7 +87,7 @@ final class ControllerDbCache: Repository, Sendable {
         return verifiedControllerDbSet(manifest: manifest, files: files, locales: locales)
     }
 
-    // MARK: - Under the lock
+    // MARK: - Serialized on queue
 
     private func url(_ key: String) -> URL {
         directory.appendingPathComponent(key)

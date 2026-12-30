@@ -15,19 +15,12 @@ import XCTest
 final class SatelliteClientRumbleTests: XCTestCase {
 
     private var client: SatelliteClient!
-    private var received: [RumbleCommand] = []
-    private let receivedLock = NSLock()
+    private let received = TestLockedBox<[RumbleCommand]>([])
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
-        received = []
-        client.onRumble = { [weak self] command in
-            guard let self else { return }
-            receivedLock.lock()
-            received.append(command)
-            receivedLock.unlock()
-        }
+        client.onRumble = { [received] command in received.mutate { $0.append(command) } }
     }
 
     override func tearDown() {
@@ -37,9 +30,7 @@ final class SatelliteClientRumbleTests: XCTestCase {
     }
 
     private var receivedSnapshot: [RumbleCommand] {
-        receivedLock.lock()
-        defer { receivedLock.unlock() }
-        return received
+        received.get()
     }
 
     private func rumbleDatagram(

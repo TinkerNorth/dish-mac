@@ -8,7 +8,7 @@ import DishCore
 /// Blocking Keychain IPC always runs outside the cache lock; transient
 /// Keychain errors are never negative-cached.
 final class CertPinVault: MoonlightPinRegistry, Sendable {
-    private enum CachedPin {
+    private enum CachedPin: Sendable {
         case absent
         case pinned(String)
 
@@ -20,20 +20,20 @@ final class CertPinVault: MoonlightPinRegistry, Sendable {
         }
     }
 
-    private struct CacheState {
+    private struct CacheState: Sendable {
         var pins: [String: CachedPin] = [:]
         var generation: UInt64 = 0
     }
 
     private let keyStore: KeyStore
-    private let cache = LockedBox(CacheState(), name: "keystore.certPins")
+    private let cache = TrackedLock(CacheState(), "keystore.certPins")
 
     init(keyStore: KeyStore) {
         self.keyStore = keyStore
     }
 
     func certPin(host: String) -> String? {
-        let (cached, generation) = cache.mutate { state -> (CachedPin?, UInt64) in
+        let (cached, generation) = cache.withLock { state -> (CachedPin?, UInt64) in
             (state.pins[host], state.generation)
         }
         if let cached {
@@ -42,14 +42,14 @@ final class CertPinVault: MoonlightPinRegistry, Sendable {
         let result = keyStore.certPinResult(for: host)
         switch result {
         case let .found(hex):
-            cache.mutate { state in
+            cache.withLock { state in
                 if state.generation == generation {
                     state.pins[host] = .pinned(hex)
                 }
             }
             return hex
         case .notFound:
-            cache.mutate { state in
+            cache.withLock { state in
                 if state.generation == generation {
                     state.pins[host] = .absent
                 }
@@ -68,7 +68,7 @@ final class CertPinVault: MoonlightPinRegistry, Sendable {
     func writeCertPin(host: String, fingerprintHex: String) -> Bool {
         if fingerprintHex.isEmpty {
             keyStore.removeCertPin(for: host)
-            cache.mutate { state in
+            cache.withLock { state in
                 state.generation &+= 1
                 state.pins[host] = .absent
             }
@@ -76,7 +76,7 @@ final class CertPinVault: MoonlightPinRegistry, Sendable {
         }
         let ok = keyStore.setCertPin(fingerprintHex, for: host)
         if ok {
-            cache.mutate { state in
+            cache.withLock { state in
                 state.generation &+= 1
                 state.pins[host] = .pinned(fingerprintHex)
             }
@@ -86,7 +86,7 @@ final class CertPinVault: MoonlightPinRegistry, Sendable {
 
     func forgetCertPin(host: String) {
         keyStore.removeCertPin(for: host)
-        cache.mutate { state in
+        cache.withLock { state in
             state.generation &+= 1
             state.pins[host] = .absent
         }

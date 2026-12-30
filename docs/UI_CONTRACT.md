@@ -181,7 +181,7 @@ every file under `Sources/Dish` that declares a `View` (or extends a known
 |---|---|---|---|
 | V1 | No clock | `Date()`, `TimelineView` | every view |
 | V2 | No IO | `NSPasteboard`, `NSWorkspace`, `UserDefaults`, `URLSession`, `ProcessInfo.processInfo` | every view |
-| V3 | No waiting | `Task.sleep`, `Timer.`, `DispatchQueue.` | every view |
+| V3 | No waiting | `Task.sleep`, `ContinuousClock`, `.sleep(for:`, `Timer.`, `DispatchQueue.` | every view |
 | V4 | No subscriptions | `.sink(` | every view |
 | V5 | No formatting | `String(format:`, `.formatted(`, any `…Formatter` | every view |
 | V6 | Approved observable types only | `@Environment(Type.self)` allowlist; zero legacy Combine wrappers or `@Bindable` | every view |

@@ -264,13 +264,13 @@ final class IOUSBHostInputPipe: UsbInputPipe {
 final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
     private struct State {
         var closed = false
-        var dmaBuffers: [Int: NSMutableData] = [:]
+        var dmaBuffers: [Int: UncheckedTransfer<NSMutableData>] = [:]
     }
 
     private let interface: IOUSBHostInterface
     private let pipe: IOUSBHostPipe
     private let maxPacketSize: Int
-    private let state = LockedBox(State(), name: "xusb.outputPipe")
+    private let state = TrackedLock(State(), "xusb.outputPipe")
 
     init(_ interface: IOUSBHostInterface, _ endpoint: UsbEndpoint) throws {
         self.interface = interface
@@ -280,7 +280,7 @@ final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
         if rumbleSize > 0, rumbleSize <= maxPacketSize,
            let preallocated = try? interface.ioData(withCapacity: rumbleSize)
         {
-            state.mutate { $0.dmaBuffers[rumbleSize] = preallocated }
+            state.withLock { $0.dmaBuffers[rumbleSize] = UncheckedTransfer(value: preallocated) }
         }
     }
 
@@ -300,7 +300,7 @@ final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
     /// Marks the pipe closed, releases cached `interface.ioData` DMA buffers
     /// before `interface.destroy()`, and aborts any transfer in flight.
     func close() {
-        let shouldAbort = state.mutate { current -> Bool in
+        let shouldAbort = state.withLock { current -> Bool in
             guard !current.closed else { return false }
             current.closed = true
             current.dmaBuffers.removeAll()
@@ -313,16 +313,16 @@ final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
 
     private func outputBuffer(for bytes: [UInt8]) -> NSMutableData? {
         let count = bytes.count
-        return state.mutate { current -> NSMutableData? in
+        return state.withLock { current -> NSMutableData? in
             guard !current.closed else { return nil }
             guard count > 0, count <= maxPacketSize else {
                 return NSMutableData(bytes: bytes, length: count)
             }
             let dma: NSMutableData
             if let cached = current.dmaBuffers[count] {
-                dma = cached
+                dma = cached.value
             } else if let allocated = try? interface.ioData(withCapacity: count) {
-                current.dmaBuffers[count] = allocated
+                current.dmaBuffers[count] = UncheckedTransfer(value: allocated)
                 dma = allocated
             } else {
                 return NSMutableData(bytes: bytes, length: count)

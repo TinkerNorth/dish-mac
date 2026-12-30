@@ -7,26 +7,28 @@ import Foundation
 
 /// Whether a controller was used inside the idle window: the hot path
 /// stamps the last input, a tick reads it against the window. The clocks
-/// are injected so a test drives the tick itself.
+/// and the ticker are injected so a test drives the tick itself.
 @MainActor
 final class ControllerActivitySource: StateSource<Bool> {
+
+    static let tickSeconds: TimeInterval = 1
 
     private let lastInputMs: () -> Int64
     private let timeoutMs: () -> Int64
     private let now: () -> Int64
-    private let tickIntervalMs: Int
-    private var timer: DispatchSourceTimer?
+    private let ticker: any MainActorTicker
+    private var timer: (any TickerHandle)?
 
     init(
         lastInputMs: @escaping () -> Int64,
         timeoutMs: @escaping () -> Int64,
         now: @escaping () -> Int64,
-        tickIntervalMs: Int = 1000
+        ticker: any MainActorTicker
     ) {
         self.lastInputMs = lastInputMs
         self.timeoutMs = timeoutMs
         self.now = now
-        self.tickIntervalMs = tickIntervalMs
+        self.ticker = ticker
         super.init(initial: controllerActive(lastInputMs: lastInputMs(), nowMs: now(), timeoutMs: timeoutMs()))
     }
 
@@ -45,17 +47,9 @@ final class ControllerActivitySource: StateSource<Bool> {
     private func startTicking() {
         tick()
         guard timer == nil else { return }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(
-            deadline: .now() + .milliseconds(tickIntervalMs),
-            repeating: .milliseconds(tickIntervalMs),
-            leeway: .milliseconds(200)
-        )
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.tick() }
+        timer = ticker.scheduleRepeating(every: Self.tickSeconds) { [weak self] in
+            self?.tick()
         }
-        source.resume()
-        timer = source
     }
 
     private func stopTicking() {

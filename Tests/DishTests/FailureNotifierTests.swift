@@ -3,6 +3,7 @@
 
 import Combine
 import DishEngine
+import DishKernelProbes
 import XCTest
 @testable import Dish
 
@@ -13,7 +14,7 @@ import XCTest
 final class FailureNotifierTests: XCTestCase {
 
     func testAFailureIsOneKeyedErrorToastAndTheNextReplacesIt() {
-        let center = DishNotificationCenter()
+        let center = DishNotificationCenter(ticker: ManualTicker())
         let failures = PassthroughSubject<ConnectionFailure, Never>()
         let notifier = FailureNotifier()
         notifier.bind(failures: failures.eraseToAnyPublisher(), center: center, open: ignoreURL)
@@ -36,7 +37,7 @@ final class FailureNotifierTests: XCTestCase {
     }
 
     func testARefusedLocalNetworkToastOpensSystemSettings() throws {
-        let center = DishNotificationCenter()
+        let center = DishNotificationCenter(ticker: ManualTicker())
         let failures = PassthroughSubject<ConnectionFailure, Never>()
         let notifier = FailureNotifier()
         notifier.bind(failures: failures.eraseToAnyPublisher(), center: center, open: recordURL)
@@ -52,7 +53,7 @@ final class FailureNotifierTests: XCTestCase {
     }
 
     func testEveryFailureHandedOverIsToastedAPairingOneIncluded() {
-        let center = DishNotificationCenter()
+        let center = DishNotificationCenter(ticker: ManualTicker())
         let failures = PassthroughSubject<ConnectionFailure, Never>()
         let notifier = FailureNotifier()
         notifier.bind(failures: failures.eraseToAnyPublisher(), center: center, open: ignoreURL)

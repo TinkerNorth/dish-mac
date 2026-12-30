@@ -57,8 +57,8 @@ final class SatelliteCustomProbeService {
 
     func makeReadOnlyProbeVerifier(
         expectedPin: String?,
-        presentedPin: LockedBox<String?>,
-        mismatched: LockedBox<Bool>
+        presentedPin: TrackedLock<String?>,
+        mismatched: TrackedLock<Bool>
     ) -> PinVerifier {
         let pins = manager?.store.pinVault
         return { host, der in
@@ -66,10 +66,10 @@ final class SatelliteCustomProbeService {
             let baseline = expectedPin ?? pins?.certPin(host: host)
             switch tofuVerdict(pinned: baseline, presented: presented) {
             case .trustFirstUse, .match:
-                presentedPin.set(presented)
+                presentedPin.withLock { $0 = presented }
                 return true
             case .mismatch:
-                mismatched.set(true)
+                mismatched.withLock { $0 = true }
                 return false
             }
         }
@@ -165,8 +165,8 @@ final class SatelliteCustomProbeService {
         expectedPin: String?
     ) async -> (probe: PairResponse, presentedPin: String?, mismatched: Bool) {
         guard let manager else { return (PairResponse(reachable: false), nil, false) }
-        let presentedPin = LockedBox<String?>(nil, name: "wifi.editProbe.pin")
-        let mismatched = LockedBox<Bool>(false, name: "wifi.editProbe.mismatch")
+        let presentedPin = TrackedLock<String?>(nil, "wifi.editProbe.pin")
+        let mismatched = TrackedLock(false, "wifi.editProbe.mismatch")
         let verifier = makeReadOnlyProbeVerifier(expectedPin: expectedPin, presentedPin: presentedPin, mismatched: mismatched)
         let probeClient = PairingClient(pinVerifier: verifier)
         let probe = await probeClient.pair(
@@ -177,7 +177,7 @@ final class SatelliteCustomProbeService {
             pin: "",
             protocolVersion: ProtocolConstants.protocolVersion
         )
-        return (probe, presentedPin.get(), mismatched.get())
+        return (probe, presentedPin.withLock { $0 }, mismatched.withLock { $0 })
     }
 
     private func commitEditedSatellite(

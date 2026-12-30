@@ -22,13 +22,12 @@ import Foundation
 package final class ControllerAudioEngine: StateSource<[String: ControllerAudioState]> {
 
     private let ports: AudioPortFactory
-    private let meterMs: Int
+    private let ticker: any MainActorTicker
     private var slots: [String: SlotAudio] = [:]
 
-    /// The meter's length is injected so a test need not wait eight seconds.
-    init(ports: AudioPortFactory = CoreAudioPorts(), meterMs: Int = Int(MicLevel.meterMs)) {
+    init(ports: AudioPortFactory = CoreAudioPorts(), ticker: any MainActorTicker = TimerTicker()) {
         self.ports = ports
-        self.meterMs = meterMs
+        self.ticker = ticker
         super.init(initial: [:])
     }
 
@@ -40,7 +39,8 @@ package final class ControllerAudioEngine: StateSource<[String: ControllerAudioS
             slots.removeValue(forKey: slotId)
         }
         for binding in bindings {
-            let slot = slots[binding.slotId] ?? SlotAudio(ports: ports, onLamp: { [weak self] slotId, state in self?.lamp(slotId, state) })
+            let slot = slots[binding.slotId]
+                ?? SlotAudio(ports: ports, ticker: ticker, onLamp: { [weak self] slotId, state in self?.lamp(slotId, state) })
             slots[binding.slotId] = slot
             slot.apply(binding)
         }
@@ -76,13 +76,13 @@ package final class ControllerAudioEngine: StateSource<[String: ControllerAudioS
         return playing
     }
 
-    /// The inspector's microphone meter, listening for `meterMs` without
+    /// The inspector's microphone meter, listening for `MicLevel.meterMs` without
     /// sending a byte: false when the pad has no microphone route or the
     /// system withholds the microphone. `ended` runs when the meter stops,
     /// on its own or by `stopMicMeter`.
     package func startMicMeter(for slotId: String, ended: @escaping () -> Void) -> Bool {
         guard let slot = slots[slotId] else { return false }
-        let listening = slot.startMicMeter(meterMs: meterMs, onChange: { [weak self] in self?.publish() }, ended: ended)
+        let listening = slot.startMicMeter(onChange: { [weak self] in self?.publish() }, ended: ended)
         // A refused microphone is news even when no meter listens: the descriptor follows it.
         publish()
         return listening
@@ -135,8 +135,8 @@ private struct SlotAudioProbeState {
     var tone: ToneLane?
     var micMeter: MicLevel?
     var toneWindows = 0
-    var toneTimer: DispatchSourceTimer?
-    var meterTimer: DispatchSourceTimer?
+    var toneTimer: (any TickerHandle)?
+    var meterTimer: (any TickerHandle)?
     var metering = false
     var toneEnded: (() -> Void)?
     var meterEnded: (() -> Void)?
@@ -146,6 +146,7 @@ private struct SlotAudioProbeState {
 @MainActor
 private final class SlotAudio {
     private let ports: AudioPortFactory
+    private let ticker: any MainActorTicker
     private let onLamp: @MainActor @Sendable (String, MicLedState) -> Void
     private var slotId = ""
     private var connection: WifiConnection?
@@ -181,8 +182,13 @@ private final class SlotAudio {
     private var refusedOutput: RefusedEndpoint?
     private var refusedInputDevice: AudioObjectID?
 
-    init(ports: AudioPortFactory, onLamp: @escaping @MainActor @Sendable (String, MicLedState) -> Void) {
+    init(
+        ports: AudioPortFactory,
+        ticker: any MainActorTicker,
+        onLamp: @escaping @MainActor @Sendable (String, MicLedState) -> Void
+    ) {
         self.ports = ports
+        self.ticker = ticker
         self.onLamp = onLamp
         playout = LanePlayout()
         capture = MicCapture()
@@ -283,13 +289,9 @@ private final class SlotAudio {
         }
         probe.toneEnded = ended
         let cursor = ToneCursor()
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now(), repeating: .milliseconds(AudioWire.frameMs), leeway: .milliseconds(2))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.toneTick(cursor, lane: lane, onChange: onChange) }
+        probe.toneTimer = ticker.scheduleRepeating(after: 0, every: Double(AudioWire.frameMs) / 1000.0) { [weak self] in
+            self?.toneTick(cursor, lane: lane, onChange: onChange)
         }
-        source.resume()
-        probe.toneTimer = source
         return true
     }
 
@@ -313,7 +315,7 @@ private final class SlotAudio {
 
     /// The meter opens the microphone whether or not the host is being sent
     /// anything, and sends nothing itself: the levels stay on this Mac.
-    func startMicMeter(meterMs: Int, onChange: @escaping () -> Void, ended: @escaping () -> Void) -> Bool {
+    func startMicMeter(onChange: @escaping @MainActor () -> Void, ended: @escaping () -> Void) -> Bool {
         guard let route, route.hasMic, facts.micPermitted, !probe.metering else { return false }
         probe.metering = true
         capture.setMetering(true)
@@ -330,16 +332,10 @@ private final class SlotAudio {
             return false
         }
         probe.meterEnded = ended
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now() + .milliseconds(meterMs), leeway: .milliseconds(50))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated {
-                self?.stopMicMeter()
-                onChange()
-            }
+        probe.meterTimer = ticker.scheduleOnce(after: Double(MicLevel.meterMs) / 1000.0) { [weak self] in
+            self?.stopMicMeter()
+            onChange()
         }
-        source.resume()
-        probe.meterTimer = source
         return true
     }
 

@@ -34,24 +34,26 @@ enum BonjourScan {
         let localNetworkDenied: Bool
     }
 
+    private struct CancelState: Sendable {
+        var cancelled = false
+        var finish: (@Sendable () -> Void)?
+    }
+
     /// Never throws; a missing mDNS stack, an empty LAN, or task cancellation yields cleanly.
-    static func discover<Found>(
+    static func discover<Found: Sendable>(
         serviceType: String,
         txtKeys: [String],
         timeoutMs: Int = defaultTimeoutMs,
         make: @escaping Factory<Found>
     ) async -> Outcome<Found> {
-        let cancelBox = LockedBox<(cancelled: Bool, finish: (@Sendable () -> Void)?)>(
-            (false, nil),
-            name: "discovery.bonjourCancel"
-        )
+        let cancelBox = TrackedLock(CancelState(), "discovery.bonjourCancel")
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 let collector = Collector(continuation: continuation, txtKeys: txtKeys, make: make)
                 collector.start(serviceType: serviceType, timeoutMs: timeoutMs, cancelBox: cancelBox)
             }
         } onCancel: {
-            let finish = cancelBox.mutate { state -> (@Sendable () -> Void)? in
+            let finish = cancelBox.withLock { state -> (@Sendable () -> Void)? in
                 state.cancelled = true
                 return state.finish
             }
@@ -94,14 +96,16 @@ enum BonjourScan {
 
 extension BonjourScan {
     /// A throwaway `NWConnection` purely to resolve a Bonjour service endpoint to
-    /// an IPv4 literal, calling `completion(ip, refused)` at most once.
+    /// an IPv4 literal, calling `completion(connection, ip, refused)` at most once.
+    /// `register` is handed the started connection, so whoever cancels it from there on
+    /// hears of it at once, and answers whether the resolve is still wanted.
     static func resolveServiceEndpoint(
         _ endpoint: NWEndpoint,
-        register: (NWConnection) -> Void,
-        completion: @escaping @Sendable (_ ip: String?, _ refused: Bool) -> Void
+        register: (NWConnection) -> Bool,
+        completion: @escaping @Sendable (_ connection: NWConnection, _ ip: String?, _ refused: Bool) -> Void
     ) {
         let conn = NWConnection(to: endpoint, using: resolveParameters())
-        let queue = DispatchQueue.global(qos: .userInitiated)
+        let queue = DispatchQueue(label: "dish.discovery.resolve", qos: .userInitiated)
         let timer = DispatchSource.makeTimerSource(queue: queue)
         let reported = AtomicBool(false)
         let reportOnce: @Sendable (String?, Bool) -> Void = { ip, refused in
@@ -111,12 +115,11 @@ extension BonjourScan {
             conn.stateUpdateHandler = nil
             conn.pathUpdateHandler = nil
             conn.cancel()
-            completion(ip, refused)
+            completion(conn, ip, refused)
         }
         timer.schedule(deadline: .now() + .milliseconds(resolveTimeoutMs))
         timer.setEventHandler { reportOnce(nil, false) }
         timer.resume()
-        register(conn)
         conn.stateUpdateHandler = { state in
             handleResolveState(state, connection: conn, reportOnce: reportOnce)
         }
@@ -125,7 +128,13 @@ extension BonjourScan {
             log.warning("mDNS resolve refused: macOS denies this app the local network")
             reportOnce(nil, true)
         }
-        conn.start(queue: queue)
+        // Serial with the handlers: nothing is reported before it is registered.
+        queue.sync {
+            conn.start(queue: queue)
+            if !register(conn) {
+                conn.cancel()
+            }
+        }
     }
 
     private static func handleResolveState(
@@ -158,19 +167,28 @@ extension BonjourScan {
     }
 
     /// Accumulates resolved services and resumes the continuation exactly once.
-    private final class Collector<Found>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var found: [String: Found] = [:]
-        private var pending = 0
-        private var browseWindowClosed = false
-        private var resumed = false
-        private var localNetworkDenied = false
-        private var connections: [NWConnection] = []
-        private var timeoutWork: DispatchWorkItem?
+    private final class Collector<Found: Sendable>: Sendable {
+        private struct State: Sendable {
+            var found: [String: Found] = [:]
+            var pending = 0
+            var browseWindowClosed = false
+            var resumed = false
+            var localNetworkDenied = false
+            var connections: [NWConnection] = []
+            var timeoutTimer: (any DispatchSourceTimer)?
+            var browser: NWBrowser?
+        }
+
+        private enum FinishAction {
+            case ignore
+            case cancelOnly(browser: NWBrowser?, connections: [NWConnection])
+            case resume(Outcome<Found>, browser: NWBrowser?, connections: [NWConnection], timer: (any DispatchSourceTimer)?)
+        }
+
+        private let state = TrackedLock(State(), "discovery.bonjour")
         private let continuation: CheckedContinuation<Outcome<Found>, Never>
         private let txtKeys: [String]
         private let make: Factory<Found>
-        var browser: NWBrowser?
 
         init(continuation: CheckedContinuation<Outcome<Found>, Never>, txtKeys: [String], make: @escaping Factory<Found>) {
             self.continuation = continuation
@@ -178,47 +196,57 @@ extension BonjourScan {
             self.make = make
         }
 
-        func start(
-            serviceType: String,
-            timeoutMs: Int,
-            cancelBox: LockedBox<(cancelled: Bool, finish: (@Sendable () -> Void)?)>
-        ) {
+        deinit {
+            state.withLock { $0.timeoutTimer?.cancel() }
+        }
+
+        func start(serviceType: String, timeoutMs: Int, cancelBox: TrackedLock<CancelState>) {
             let params = NWParameters()
             params.includePeerToPeer = false
             let activeBrowser = NWBrowser(for: .bonjourWithTXTRecord(type: serviceType, domain: nil), using: params)
-            browser = activeBrowser
+            state.withLock { $0.browser = activeBrowser }
             activeBrowser.browseResultsChangedHandler = { results, _ in
                 for result in results {
                     self.handle(result)
                 }
             }
-            activeBrowser.stateUpdateHandler = { state in
-                switch state {
-                case let .waiting(error):
-                    self.browserWaiting(error)
-                case let .failed(error):
-                    BonjourScan.log.warning("mDNS browser failed: \(String(describing: error), privacy: .public)")
-                    self.finish()
-                case .setup, .ready, .cancelled:
-                    break
-                @unknown default:
-                    break
-                }
+            activeBrowser.stateUpdateHandler = { self.handleBrowserState($0) }
+            let alreadyCancelled = cancelBox.withLock { cancel -> Bool in
+                cancel.finish = { self.cancelNow() }
+                return cancel.cancelled
             }
-            let alreadyCancelled = cancelBox.mutate { state -> Bool in
-                state.finish = { self.cancelNow() }
-                return state.cancelled
-            }
-            if alreadyCancelled {
+            guard !alreadyCancelled else {
                 cancelNow()
                 return
             }
-            let work = DispatchWorkItem { [weak self] in
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            let timer = makeOneShotTimer(deadline: .now() + .milliseconds(timeoutMs), on: queue) { [weak self] in
                 self?.finish()
             }
-            setTimeoutWork(work)
-            activeBrowser.start(queue: .global(qos: .userInitiated))
-            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(timeoutMs), execute: work)
+            let alreadyResumed = state.withLock { current -> Bool in
+                guard !current.resumed else { return true }
+                current.timeoutTimer = timer
+                return false
+            }
+            guard !alreadyResumed else {
+                timer.cancel()
+                return
+            }
+            activeBrowser.start(queue: queue)
+        }
+
+        private func handleBrowserState(_ browserState: NWBrowser.State) {
+            switch browserState {
+            case let .waiting(error):
+                browserWaiting(error)
+            case let .failed(error):
+                BonjourScan.log.warning("mDNS browser failed: \(String(describing: error), privacy: .public)")
+                finish()
+            case .setup, .ready, .cancelled:
+                break
+            @unknown default:
+                break
+            }
         }
 
         /// One browse result: the TXT keys asked for, then the endpoint resolved to a host.
@@ -232,26 +260,23 @@ extension BonjourScan {
                     }
                 }
             }
-            lock.lock()
-            if browseWindowClosed || resumed {
-                lock.unlock()
-                return
+            let accepted = state.withLock { current -> Bool in
+                guard !current.browseWindowClosed, !current.resumed else { return false }
+                current.pending += 1
+                return true
             }
-            pending += 1
-            lock.unlock()
+            guard accepted else { return }
             let snapshot = txt
             resolveEndpoint(result.endpoint) { [weak self] host in
                 guard let self else { return }
-                if let host {
-                    let made = make(name, host, snapshot)
-                    lock.lock()
-                    found[made.id] = made.found
-                    lock.unlock()
+                let made = host.map { make(name, $0, snapshot) }
+                let done = state.withLock { current -> Bool in
+                    if let made {
+                        current.found[made.id] = made.found
+                    }
+                    current.pending -= 1
+                    return current.browseWindowClosed && current.pending == 0
                 }
-                lock.lock()
-                pending -= 1
-                let done = browseWindowClosed && pending == 0
-                lock.unlock()
                 if done {
                     finish()
                 }
@@ -263,101 +288,83 @@ extension BonjourScan {
         func browserWaiting(_ error: NWError) {
             BonjourScan.log.warning("mDNS browser waiting: \(String(describing: error), privacy: .public)")
             guard LocalNetworkProbe.isLocalNetworkDenial(error) else { return }
-            noteLocalNetworkDenial()
+            state.withLock { $0.localNetworkDenied = true }
             finish()
-        }
-
-        private func noteLocalNetworkDenial() {
-            lock.lock()
-            localNetworkDenied = true
-            lock.unlock()
         }
 
         private func resolveEndpoint(_ endpoint: NWEndpoint, completion: @escaping @Sendable (String?) -> Void) {
             BonjourScan.resolveServiceEndpoint(
                 endpoint,
                 register: { conn in
-                    lock.lock()
-                    connections.append(conn)
-                    lock.unlock()
+                    state.withLock { current -> Bool in
+                        guard !current.browseWindowClosed else { return false }
+                        current.connections.append(conn)
+                        return true
+                    }
                 },
-                completion: { [weak self] ip, refused in
+                completion: { [weak self] _, ip, refused in
                     if refused {
-                        self?.noteLocalNetworkDenial()
+                        self?.state.withLock { $0.localNetworkDenied = true }
                     }
                     completion(ip)
                 }
             )
         }
 
-        func setTimeoutWork(_ work: DispatchWorkItem) {
-            lock.lock()
-            let alreadyResumed = resumed
-            if !alreadyResumed {
-                timeoutWork = work
-            }
-            lock.unlock()
-            if alreadyResumed {
-                work.cancel()
-            }
-        }
-
         func cancelNow() {
-            lock.lock()
-            browseWindowClosed = true
-            let work = timeoutWork
-            timeoutWork = nil
-            if resumed {
-                lock.unlock()
-                work?.cancel()
-                return
+            let settled = state.withLock { current -> FinishAction in
+                current.browseWindowClosed = true
+                let timer = current.timeoutTimer
+                current.timeoutTimer = nil
+                guard !current.resumed else { return .ignore }
+                current.resumed = true
+                let conns = current.connections
+                let activeBrowser = current.browser
+                current.browser = nil
+                current.connections.removeAll()
+                let out = Outcome(found: Array(current.found.values), localNetworkDenied: current.localNetworkDenied)
+                return .resume(out, browser: activeBrowser, connections: conns, timer: timer)
             }
-            resumed = true
-            let conns = connections
-            let activeBrowser = browser
-            browser = nil
-            connections.removeAll()
-            let out = Outcome(found: Array(found.values), localNetworkDenied: localNetworkDenied)
-            lock.unlock()
-            work?.cancel()
-            activeBrowser?.cancel()
-            conns.forEach { $0.cancel() }
-            BonjourScan.log.info("mDNS browse cancelled")
-            continuation.resume(returning: out)
+            if case let .resume(out, browser, conns, timer) = settled {
+                timer?.cancel()
+                browser?.cancel()
+                conns.forEach { $0.cancel() }
+                BonjourScan.log.info("mDNS browse cancelled")
+                continuation.resume(returning: out)
+            }
         }
 
         /// Once: when the window closes and every resolution has settled, or
         /// on failure. The first close cancels the browser and every pending
         /// connection, so a wedged one fails fast instead of holding the scan.
         func finish() {
-            lock.lock()
-            let firstClose = !browseWindowClosed
-            browseWindowClosed = true
-            if resumed {
-                lock.unlock()
-                return
-            }
-            let conns = connections
-            let activeBrowser = browser
-            if pending > 0 {
-                lock.unlock()
-                if firstClose {
-                    activeBrowser?.cancel()
-                    conns.forEach { $0.cancel() }
+            let action = state.withLock { current -> FinishAction in
+                let firstClose = !current.browseWindowClosed
+                current.browseWindowClosed = true
+                guard !current.resumed else { return .ignore }
+                if current.pending > 0 {
+                    return firstClose ? .cancelOnly(browser: current.browser, connections: current.connections) : .ignore
                 }
-                return
+                current.resumed = true
+                let timer = current.timeoutTimer
+                current.timeoutTimer = nil
+                let out = Outcome(found: Array(current.found.values), localNetworkDenied: current.localNetworkDenied)
+                return .resume(out, browser: current.browser, connections: current.connections, timer: timer)
             }
-            resumed = true
-            let work = timeoutWork
-            timeoutWork = nil
-            let out = Outcome(found: Array(found.values), localNetworkDenied: localNetworkDenied)
-            lock.unlock()
-            work?.cancel()
-            activeBrowser?.cancel()
-            conns.forEach { $0.cancel() }
-            let summary = "\(out.found.count) service(s), local network denied: \(out.localNetworkDenied)"
-            BonjourScan.log.info("mDNS browse complete — \(summary, privacy: .public)")
-            continuation.resume(returning: out)
+            switch action {
+            case .ignore:
+                return
+            case let .cancelOnly(browser, conns):
+                browser?.cancel()
+                conns.forEach { $0.cancel() }
+            case let .resume(out, browser, conns, timer):
+                timer?.cancel()
+                browser?.cancel()
+                conns.forEach { $0.cancel() }
+                let summary = "\(out.found.count) service(s), local network denied: \(out.localNetworkDenied)"
+                BonjourScan.log.info("mDNS browse complete — \(summary, privacy: .public)")
+                continuation.resume(returning: out)
+            }
         }
     }
 }

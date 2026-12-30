@@ -161,7 +161,7 @@ final class SatellitePadsLiveTests: XCTestCase {
 /// The satellite's feedback as the pads would feel it, recorded by slot on
 /// the feedback queue and read by the test.
 private final class FeedbackRecorder {
-    private let slots = LockedBox<[String]>([])
+    private let slots = TestLockedBox<[String]>([])
 
     var rumbled: [String] {
         slots.get()

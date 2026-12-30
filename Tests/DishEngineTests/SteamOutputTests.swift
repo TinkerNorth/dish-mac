@@ -16,7 +16,7 @@ private let clockStartMs: Int64 = 1000
 final class SteamOutputTests: XCTestCase {
 
     private let writer = FakeReportWriter()
-    private let clock = LockedBox<Int64>(clockStartMs)
+    private let clock = TestLockedBox<Int64>(clockStartMs)
     private let refreshTicker = ManualQueueTicker()
     private let rumbleTicker = ManualQueueTicker()
 

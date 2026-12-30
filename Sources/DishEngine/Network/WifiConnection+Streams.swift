@@ -333,12 +333,12 @@ extension WifiConnection {
         session.setFeedbackRoutes(routes, client: client)
     }
 
-    func setTriggerEffectsHandler(_ handler: @escaping (TriggerEffectsCommand) -> Void) {
+    func setTriggerEffectsHandler(_ handler: @escaping @Sendable (TriggerEffectsCommand) -> Void) {
         session.returnPaths.triggerEffects = handler
         client?.onTriggerEffects = handler
     }
 
-    func setPlayerLedsHandler(_ handler: @escaping (PlayerLedsCommand) -> Void) {
+    func setPlayerLedsHandler(_ handler: @escaping @Sendable (PlayerLedsCommand) -> Void) {
         session.returnPaths.playerLeds = handler
         client?.onPlayerLeds = handler
     }

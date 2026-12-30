@@ -31,15 +31,14 @@ final class TrackedLockStatsTests: XCTestCase {
         let held = DispatchSemaphore(value: 0)
         let finished = DispatchSemaphore(value: 0)
         Thread {
-            probe.take()
-            held.signal()
-            Thread.sleep(forTimeInterval: 0.05)
-            probe.give()
+            probe.hold {
+                held.signal()
+                Thread.sleep(forTimeInterval: 0.05)
+            }
             finished.signal()
         }.start()
         held.wait()
-        probe.take()
-        probe.give()
+        probe.cycle(times: 1)
         finished.wait()
         let mainCounts = lockStatsSnapshot().counters("test.contended", .main)
         XCTAssertEqual(mainCounts.acquisitions, 1)
@@ -48,29 +47,11 @@ final class TrackedLockStatsTests: XCTestCase {
         XCTAssertEqual(lockStatsSnapshot().counters("test.contended", .other).contended, 0)
     }
 
-    func testAnNSLockCountsItsContentionToo() {
-        let probe = NamedMutex("test.contendedMutex")
-        let held = DispatchSemaphore(value: 0)
-        let finished = DispatchSemaphore(value: 0)
-        Thread {
-            probe.take()
-            held.signal()
-            Thread.sleep(forTimeInterval: 0.05)
-            probe.give()
-            finished.signal()
-        }.start()
-        held.wait()
-        probe.take()
-        probe.give()
-        finished.wait()
-        XCTAssertEqual(lockStatsSnapshot().counters("test.contendedMutex", .main).contended, 1)
-    }
-
     func testTheHoldIsTheTimeBetweenTakingAndGiving() {
         let probe = NamedLock("test.hold")
-        probe.take()
-        Thread.sleep(forTimeInterval: 0.005)
-        probe.give()
+        probe.hold {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
         let counts = lockStatsSnapshot().counters("test.hold", .main)
         XCTAssertGreaterThanOrEqual(counts.holdMaxNs, 4_000_000)
         XCTAssertEqual(counts.holdHistogram.reduce(0, +), 1)
@@ -80,10 +61,9 @@ final class TrackedLockStatsTests: XCTestCase {
     func testALockTakenInsideAnotherIsANestingEdgeInThatOrderOnly() {
         let outer = NamedLock("test.nestOuter")
         let inner = NamedLock("test.nestInner")
-        outer.take()
-        inner.take()
-        inner.give()
-        outer.give()
+        outer.hold {
+            inner.cycle(times: 1)
+        }
         inner.cycle(times: 1)
         let edges = lockStatsSnapshot().edges
         XCTAssertEqual(edges[LockPair("test.nestOuter", "test.nestInner")], 1)
@@ -92,9 +72,9 @@ final class TrackedLockStatsTests: XCTestCase {
 
     func testABlockingCallCountsEveryLockHeldAcrossIt() {
         let outer = NamedLock("test.blockingOuter")
-        outer.take()
-        blockingRegion("test.blockingCall")
-        outer.give()
+        outer.hold {
+            blockingRegion("test.blockingCall")
+        }
         blockingRegion("test.blockingCall")
         let snapshot = lockStatsSnapshot()
         XCTAssertEqual(snapshot.blocking[LockPair("test.blockingCall", "test.blockingOuter")], 1)
@@ -136,43 +116,24 @@ final class TrackedLockStatsTests: XCTestCase {
     #endif
 }
 
-/// An unfair lock any thread can take, as its owner would.
-private final class NamedLock: @unchecked Sendable {
-    private let lock: TrackedLock
+/// A tracked value lock any thread can acquire, as its owner would.
+private final class NamedLock: Sendable {
+    private let lock: TrackedLock<Int>
 
     init(_ name: StaticString) {
-        lock = TrackedLock(os_unfair_lock_s(), name)
+        lock = TrackedLock(0, name)
     }
 
-    func take() {
-        lock.lock()
-    }
-
-    func give() {
-        lock.unlock()
+    func hold(_ body: () -> Void) {
+        lock.withLock { value in
+            value += 1
+            body()
+        }
     }
 
     func cycle(times: Int) {
         for _ in 0 ..< times {
-            take()
-            give()
+            lock.withLock { $0 += 1 }
         }
-    }
-}
-
-/// An `NSLock` any thread can take, as its owner would.
-private final class NamedMutex: @unchecked Sendable {
-    private let lock: TrackedLock
-
-    init(_ name: StaticString) {
-        lock = TrackedLock(NSLock(), name)
-    }
-
-    func take() {
-        lock.lock()
-    }
-
-    func give() {
-        lock.unlock()
     }
 }

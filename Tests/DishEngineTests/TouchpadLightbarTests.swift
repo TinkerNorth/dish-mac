@@ -94,13 +94,8 @@ final class TouchpadLightbarTests: XCTestCase {
     func testLightbarDatagramDispatchesDecodedColour() throws {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var received: [LightbarCommand] = []
-        let lock = NSLock()
-        client.onLightbar = { command in
-            lock.lock()
-            received.append(command)
-            lock.unlock()
-        }
+        let received = TestLockedBox<[LightbarCommand]>([])
+        client.onLightbar = { command in received.mutate { $0.append(command) } }
 
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgLightbar,
@@ -108,26 +103,20 @@ final class TouchpadLightbarTests: XCTestCase {
             counter: 1
         ))
 
-        lock.lock()
-        defer { lock.unlock() }
-        XCTAssertEqual(received.count, 1)
-        XCTAssertEqual(received.first?.controllerIndex, 3)
-        XCTAssertEqual(received.first?.r, 0xDE)
-        XCTAssertEqual(received.first?.g, 0xAD)
-        XCTAssertEqual(received.first?.b, 0xBE)
+        XCTAssertEqual(received.get(), [LightbarCommand(controllerIndex: 3, r: 0xDE, g: 0xAD, b: 0xBE)])
     }
 
     func testTruncatedLightbarPayloadIsDropped() throws {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var fired = false
-        client.onLightbar = { _ in fired = true }
+        let fired = AtomicBool(false)
+        client.onLightbar = { _ in fired.set(true) }
 
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgLightbar,
             payload: Data([1, 2, 3]),
             counter: 1
         ))
-        XCTAssertFalse(fired)
+        XCTAssertFalse(fired.get())
     }
 }

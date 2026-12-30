@@ -259,7 +259,7 @@ final class MoonlightManagerSessionTests: MoonlightManagerTestCase {
 
     func testTheLiveLinksEventsReachTheConnection() async {
         await bind("a")
-        let heard = LockedBox<[MoonlightEvent]>([])
+        let heard = TestLockedBox<[MoonlightEvent]>([])
         connection()?.setFeedbackHandler { event in heard.mutate { $0.append(event) } }
         edges.onEvent?(.rumble(controller: 0, low: 1, high: 2))
         edges.onEvent?(.motionRequest(controller: 0, rateHz: 100, type: MoonlightMotionType.gyro))

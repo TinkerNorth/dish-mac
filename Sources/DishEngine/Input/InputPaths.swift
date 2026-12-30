@@ -18,7 +18,7 @@ struct InputPathTrackingState {
     var rawHz: [String: Int] = [:]
     var refusals: [String: ClaimRefusal] = [:]
     var lastWrites: [String: DirectWriteVerdict] = [:]
-    var checkTimer: InputPathTimer?
+    var checkTimer: (any TickerHandle)?
 }
 
 @MainActor
@@ -64,7 +64,7 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
         remaps: JoystickRemapStore? = nil,
         reader: HidPadReading = InertHidPadReader(),
         capture: HidReportCapturing = InertHidReportCapture(),
-        scheduler: InputPathScheduler = LiveInputPathScheduler(),
+        scheduler: InputPathScheduler,
         clockMs: @escaping () -> Int64 = uptimeMs,
         controllerIndex: ControllerIndex = ControllerIndex(BundledControllerDb.empty, source: .bundled)
     ) {

@@ -139,7 +139,7 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         defer { socket.close() }
 
         let endedExp = expectation(description: "END takenOver received")
-        let endLock = LockedBox<ScreenEndReason?>(nil)
+        let endLock = TestLockedBox<ScreenEndReason?>(nil)
         let session = try makeVideoSession(
             hostPort: host.port,
             streamId: streamId,
@@ -418,7 +418,7 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         clientAddr: sockaddr_in,
         session: ScreenMediaSession,
         endedExp: XCTestExpectation,
-        endLock: LockedBox<ScreenEndReason?>
+        endLock: TestLockedBox<ScreenEndReason?>
     ) {
         let idle = ScreenWire.encodeIdle(ScreenIdlePacket(state: .captureBlocked, newestFrame: 1, sendTimeUs: 20000))
         host.sendPlaintext(idle, to: clientAddr)

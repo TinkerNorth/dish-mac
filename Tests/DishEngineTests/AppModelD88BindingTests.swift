@@ -146,29 +146,29 @@ final class AppModelD88BindingTests: XCTestCase {
         let pinB = sha256FingerprintHex(certB)
         store.setCertPin(host: den.ip, fingerprintHex: pinA)
 
-        let presentedMismatch = LockedBox<String?>(nil, name: "test.probe.pin")
-        let mismatched = LockedBox<Bool>(false, name: "test.probe.mismatch")
+        let presentedMismatch = TrackedLock<String?>(nil, "test.probe.pin")
+        let mismatched = TrackedLock(false, "test.probe.mismatch")
         let mismatchVerifier = model.wifi.makeReadOnlyProbeVerifier(
             expectedPin: pinA,
             presentedPin: presentedMismatch,
             mismatched: mismatched
         )
         XCTAssertFalse(mismatchVerifier("192.0.2.99", certB))
-        XCTAssertTrue(mismatched.get())
-        XCTAssertNil(presentedMismatch.get())
+        XCTAssertTrue(mismatched.withLock { $0 })
+        XCTAssertNil(presentedMismatch.withLock { $0 })
         XCTAssertNil(store.certPin(host: "192.0.2.99"), "failed probe must never write a pin")
         XCTAssertEqual(store.certPin(host: den.ip), pinA, "existing pin must stay intact")
 
-        let presentedFirstUse = LockedBox<String?>(nil, name: "test.probe.firstUse")
-        let firstUseMismatch = LockedBox<Bool>(false, name: "test.probe.firstUseMismatch")
+        let presentedFirstUse = TrackedLock<String?>(nil, "test.probe.firstUse")
+        let firstUseMismatch = TrackedLock(false, "test.probe.firstUseMismatch")
         let readOnlyVerifier = model.wifi.makeReadOnlyProbeVerifier(
             expectedPin: nil,
             presentedPin: presentedFirstUse,
             mismatched: firstUseMismatch
         )
         XCTAssertTrue(readOnlyVerifier("192.0.2.99", certB))
-        XCTAssertFalse(firstUseMismatch.get())
-        XCTAssertEqual(presentedFirstUse.get(), pinB)
+        XCTAssertFalse(firstUseMismatch.withLock { $0 })
+        XCTAssertEqual(presentedFirstUse.withLock { $0 }, pinB)
         XCTAssertNil(store.certPin(host: "192.0.2.99"), "read-only probe must not write pinVault before commit")
     }
 

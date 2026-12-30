@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -12,12 +13,14 @@ final class ControllerActivitySourceTests: XCTestCase {
     private var lastInput: Int64 = 0
     private var now: Int64 = 0
     private var timeout: Int64 = 5 * 60 * 1000
+    private let ticker = ManualTicker()
 
     private func makeSource() -> ControllerActivitySource {
         ControllerActivitySource(
             lastInputMs: { [self] in lastInput },
             timeoutMs: { [self] in timeout },
-            now: { [self] in now }
+            now: { [self] in now },
+            ticker: ticker
         )
     }
 
@@ -45,6 +48,20 @@ final class ControllerActivitySourceTests: XCTestCase {
         lastInput = now
         source.tick()
         XCTAssertEqual(emissions, [false, true], "new input re-arms the window")
+    }
+
+    func testAStartedSourceReadsTheWindowEverySecondUntilItIsStopped() {
+        lastInput = 1000
+        now = 1500
+        let source = makeSource()
+        source.start()
+        now = 1000 + timeout
+        ticker.advance(by: 0.9)
+        XCTAssertTrue(source.state)
+        ticker.advance(by: 0.1)
+        XCTAssertFalse(source.state)
+        source.stop()
+        XCTAssertEqual(ticker.activeCount, 0)
     }
 
     func testAShorterTimeoutExpiresSooner() {
@@ -91,6 +108,7 @@ final class ControllerActivitySourceTests: XCTestCase {
             processor: processor,
             keepAwake: keepAwake,
             inhibitor: TestWakeInhibitor(),
+            ticker: ticker,
             now: { nowMs }
         )
 

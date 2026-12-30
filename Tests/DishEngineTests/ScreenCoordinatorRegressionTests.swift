@@ -32,19 +32,24 @@ private final class SpyNowPlaying: ScreenNowPlayingGateway {
     }
 }
 
-private final class StubRouteMonitor: ScreenOutputRouteMonitoring, @unchecked Sendable {
-    private var handler: (@Sendable () -> Void)?
+/// Started and stopped on the audio player's queue, triggered from the test's.
+private final class StubRouteMonitor: ScreenOutputRouteMonitoring, Sendable {
+    private let handler = TestLockedBox<(@Sendable () -> Void)?>(nil)
+
+    var isListening: Bool {
+        handler.get() != nil
+    }
 
     func start(onOutputLost: @escaping @Sendable () -> Void) {
-        handler = onOutputLost
+        handler.set(onOutputLost)
     }
 
     func stop() {
-        handler = nil
+        handler.set(nil)
     }
 
     func triggerLost() {
-        handler?()
+        handler.get()?()
     }
 }
 
@@ -144,6 +149,11 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let viewer = try XCTUnwrap(coordinator.ensureViewer())
         await coordinator.applyState(makeSoundAloneNoPictureState(epoch: 4, streamId: 91, viewerTag: viewer.tagHex), for: id)
         XCTAssertEqual(nowPlaying.states.last, .playing(title: "PC sound"))
+        let listenDeadline = Date().addingTimeInterval(3.0)
+        while !routeMonitor.isListening, Date() < listenDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(routeMonitor.isListening, "the session starts its audio player after applyState returns")
 
         sat.screenStateJSON = """
         {"epoch":5,
@@ -155,12 +165,13 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         """
 
         routeMonitor.triggerLost()
+        let paused = ScreenNowPlayingState.paused(title: "PC sound")
         let deadline = Date().addingTimeInterval(3.0)
-        while sat.screenPosts.isEmpty, Date() < deadline {
+        while sat.screenPosts.isEmpty || nowPlaying.states.last != paused, Date() < deadline {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertEqual(sat.screenPosts.last?["audio"] as? String, "none")
-        XCTAssertEqual(nowPlaying.states.last, .paused(title: "PC sound"))
+        XCTAssertEqual(nowPlaying.states.last, paused)
     }
 
     func testSilent200SoundStillRunningThreeSecondClearAndQuitFlush() async throws {

@@ -32,8 +32,8 @@ final class MoonlightFeedbackRouterTests: XCTestCase {
     )
     private let table = RoutingTable()
     private let gate = ForwardingGate()
-    private let rumblesBox = LockedBox<[Rumble]>([])
-    private let lampsBox = LockedBox<[Lamp]>([])
+    private let rumblesBox = TestLockedBox<[Rumble]>([])
+    private let lampsBox = TestLockedBox<[Lamp]>([])
     private var conn: MoonlightConnection!
     private var router: MoonlightFeedbackRouter!
 

@@ -154,7 +154,7 @@ final class PadFeedbackTests: XCTestCase {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient(port: port))
         defer { client.closeSocket() }
         let arrived = DispatchSemaphore(value: 0)
-        let onMain = LockedBox<Bool?>(nil)
+        let onMain = TestLockedBox<Bool?>(nil)
         let feedback = PadFeedback(actuators: FeedbackActuators(
             rumble: { _, _, _, _ in
                 onMain.set(Thread.isMainThread)
@@ -192,7 +192,7 @@ private final class FeedbackLog {
         let value: String
     }
 
-    private let log = LockedBox<[Entry]>([])
+    private let log = TestLockedBox<[Entry]>([])
 
     var entries: [Entry] {
         log.get()

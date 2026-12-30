@@ -175,34 +175,34 @@ final class KeychainKeyStore: KeyStore {
 /// In-memory store for tests and headless CI (PLAN D3): same contract, no
 /// Keychain dependency, thread-safe.
 final class InMemoryKeyStore: KeyStore, Sendable {
-    private struct Storage {
+    private struct Storage: Sendable {
         var pairingKeys: [String: String] = [:]
         var certPins: [String: String] = [:]
     }
 
-    private let box = LockedBox(Storage(), name: "keystore.memory")
+    private let box = TrackedLock(Storage(), "keystore.memory")
 
     func pairingKeyHex(for id: String) -> String? {
-        box.get().pairingKeys[id]
+        box.withLock { $0.pairingKeys[id] }
     }
 
     @discardableResult
     func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool {
-        box.mutate { $0.pairingKeys[id] = keyHex }
+        box.withLock { $0.pairingKeys[id] = keyHex }
         return true
     }
 
     func removePairingKey(for id: String) {
-        box.mutate { _ = $0.pairingKeys.removeValue(forKey: id) }
+        box.withLock { _ = $0.pairingKeys.removeValue(forKey: id) }
     }
 
     func certPin(for host: String) -> String? {
-        box.get().certPins[host]
+        box.withLock { $0.certPins[host] }
     }
 
     @discardableResult
     func setCertPin(_ fingerprintHex: String, for host: String) -> Bool {
-        box.mutate { storage in
+        box.withLock { storage in
             if fingerprintHex.isEmpty {
                 storage.certPins.removeValue(forKey: host)
             } else {
@@ -213,6 +213,6 @@ final class InMemoryKeyStore: KeyStore, Sendable {
     }
 
     func removeCertPin(for host: String) {
-        box.mutate { _ = $0.certPins.removeValue(forKey: host) }
+        box.withLock { _ = $0.certPins.removeValue(forKey: host) }
     }
 }

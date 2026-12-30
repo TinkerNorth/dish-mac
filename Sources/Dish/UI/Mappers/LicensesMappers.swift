@@ -59,7 +59,7 @@ private func splitOnThematicBreaks(_ markdown: String) -> [String] {
             }
         } else if ["```", "~~~"].contains(where: { trimmed.hasPrefix($0) }) {
             fence = String(trimmed.prefix(3))
-        } else if isThematicBreak(trimmed, afterBlank: current.last?.trimmingCharacters(in: .whitespaces).isEmpty ?? true) {
+        } else if isThematicBreak(trimmed, after: current.last?.trimmingCharacters(in: .whitespaces) ?? "") {
             sections.append(current.joined(separator: "\n"))
             current = []
             continue
@@ -69,8 +69,11 @@ private func splitOnThematicBreaks(_ markdown: String) -> [String] {
     return sections + [current.joined(separator: "\n")]
 }
 
-private func isThematicBreak(_ trimmed: String, afterBlank: Bool) -> Bool {
-    trimmed.wholeMatch(of: #/^([-*_])(?:\s*\1){2,}$/#) != nil && (trimmed.first != "-" || afterBlank)
+/// Hyphens under paragraph text make it a heading instead. A blank line, a `#` heading and a
+/// closed fence are no paragraph text.
+private func isThematicBreak(_ trimmed: String, after previous: String) -> Bool {
+    guard trimmed.wholeMatch(of: #/^([-*_])(?:\s*\1){2,}$/#) != nil else { return false }
+    return trimmed.first != "-" || previous.isEmpty || previous.prefixMatch(of: #/#{1,6}(?:\s|$)|```|~~~/#) != nil
 }
 
 private func parseMarkdownSection(_ markdown: String) -> [LicenseBlock] {

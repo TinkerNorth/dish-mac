@@ -10,7 +10,7 @@ import XCTest
 /// only the routed source is published.
 final class PadGateTests: XCTestCase {
 
-    private let posted = LockedBox<[InputSource]>([])
+    private let posted = TestLockedBox<[InputSource]>([])
 
     private func gate() -> PadGate {
         let posted = posted

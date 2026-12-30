@@ -27,8 +27,8 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
     private var bag = Set<AnyCancellable>()
     /// The PIN the manager showed, which the host's operator types in; or a
     /// wrong one, when the test says so.
-    private let pin = LockedBox<String>("")
-    private let typedWrong = LockedBox<Bool>(false)
+    private let pin = TestLockedBox<String>("")
+    private let typedWrong = TestLockedBox<Bool>(false)
     private let xbox = MoonlightAnnouncedPad(type: MoonlightControllerType.xbox, capabilities: 0x03, supportedButtons: 0xF7FF)
 
     override func setUp() async throws {
@@ -176,7 +176,7 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
     }
 
     private func assertFeedbackAndPings(_ connection: MoonlightConnection) async {
-        let feedback = LockedBox<[MoonlightEvent]>([])
+        let feedback = TestLockedBox<[MoonlightEvent]>([])
         connection.setFeedbackHandler { event in feedback.mutate { $0.append(event) } }
         fake.control.sendEvent(Self.rumble(controller: 0, low: 0x1000, high: 0x2000))
         let rumbled = await eventually { feedback.get().contains(.rumble(controller: 0, low: 0x1000, high: 0x2000)) }

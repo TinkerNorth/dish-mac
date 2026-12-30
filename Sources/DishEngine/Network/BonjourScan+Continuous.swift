@@ -20,7 +20,7 @@ package struct DiscoveryBrowseHandle: Sendable {
 
 extension BonjourScan {
 
-    private struct ContinuousState<Found: Sendable> {
+    private struct ContinuousState<Found: Sendable>: Sendable {
         var cancelled = false
         var localNetworkDenied = false
         var browser: NWBrowser?
@@ -45,14 +45,14 @@ extension BonjourScan {
         onUpdate: @escaping @Sendable ([Found], _ localNetworkDenied: Bool) -> Void,
         make: @escaping Factory<Found>
     ) -> DiscoveryBrowseHandle {
-        let box = LockedBox(ContinuousState<Found>(), name: "discovery.continuousBrowse")
+        let box = TrackedLock(ContinuousState<Found>(), "discovery.continuousBrowse")
         let params = NWParameters()
         params.includePeerToPeer = false
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: serviceType, domain: nil), using: params)
-        box.mutate { $0.browser = browser }
+        box.withLock { $0.browser = browser }
 
         let cancelAll: @Sendable () -> Void = {
-            let resources: (NWBrowser?, [NWConnection]) = box.mutate { state in
+            let resources: (NWBrowser?, [NWConnection]) = box.withLock { state in
                 guard !state.cancelled else { return (nil, []) }
                 state.cancelled = true
                 let activeBrowser = state.browser
@@ -77,13 +77,13 @@ extension BonjourScan {
 
     private static func handleBrowserState<Found: Sendable>(
         _ state: NWBrowser.State,
-        box: LockedBox<ContinuousState<Found>>,
+        box: TrackedLock<ContinuousState<Found>>,
         cancelAll: @escaping @Sendable () -> Void,
         onUpdate: @escaping @Sendable ([Found], _ localNetworkDenied: Bool) -> Void
     ) {
         switch state {
         case .ready:
-            let snapshot = box.mutate { current -> ([Found], Bool)? in
+            let snapshot = box.withLock { current -> ([Found], Bool)? in
                 guard !current.cancelled else { return nil }
                 return current.snapshotValues()
             }
@@ -93,12 +93,12 @@ extension BonjourScan {
         case let .waiting(error):
             log.warning("continuous mDNS browser waiting: \(String(describing: error), privacy: .public)")
             guard LocalNetworkProbe.isLocalNetworkDenial(error) else { return }
-            box.mutate { $0.localNetworkDenied = true }
+            box.withLock { $0.localNetworkDenied = true }
             cancelAll()
             onUpdate([], true)
         case let .failed(error):
             log.warning("continuous mDNS browser failed: \(String(describing: error), privacy: .public)")
-            let snapshot = box.mutate { current -> ([Found], Bool)? in
+            let snapshot = box.withLock { current -> ([Found], Bool)? in
                 guard !current.cancelled else { return nil }
                 return current.snapshotValues()
             }
@@ -116,13 +116,13 @@ extension BonjourScan {
     private static func handleBrowseResults<Found: Sendable>(
         _ results: Set<NWBrowser.Result>,
         txtKeys: [String],
-        box: LockedBox<ContinuousState<Found>>,
+        box: TrackedLock<ContinuousState<Found>>,
         onUpdate: @escaping @Sendable ([Found], _ localNetworkDenied: Bool) -> Void,
         make: @escaping Factory<Found>
     ) {
         var toResolve: [(NWEndpoint, String, [String: String])] = []
         let activeEndpoints = Set(results.map(\.endpoint))
-        let outcome: (removed: Bool, staleConns: [NWConnection], snapshot: ([Found], Bool)?) = box.mutate { state in
+        let outcome: (removed: Bool, staleConns: [NWConnection], snapshot: ([Found], Bool)?) = box.withLock { state in
             guard !state.cancelled else { return (false, [], nil) }
             let staleConns = pruneRemovedEndpoints(activeEndpoints: activeEndpoints, state: &state)
             let hadRemoved = !staleConns.isEmpty || state.foundByEndpoint.keys.contains { !activeEndpoints.contains($0) }
@@ -164,29 +164,25 @@ extension BonjourScan {
         endpoint: NWEndpoint,
         name: String,
         txt: [String: String],
-        box: LockedBox<ContinuousState<Found>>,
+        box: TrackedLock<ContinuousState<Found>>,
         onUpdate: @escaping @Sendable ([Found], _ localNetworkDenied: Bool) -> Void,
         make: @escaping Factory<Found>
     ) {
         resolveServiceEndpoint(
             endpoint,
             register: { conn in
-                let cancelOutcome: (stale: NWConnection?, shouldCancelNew: Bool) = box.mutate { state in
-                    if state.cancelled || state.txtByEndpoint[endpoint] != txt {
-                        return (nil, true)
-                    }
-                    let prior = state.inFlight[endpoint]
-                    state.inFlight[endpoint] = conn
-                    return (prior, false)
+                let claim: (stale: NWConnection?, wanted: Bool) = box.withLock { state in
+                    guard !state.cancelled, state.txtByEndpoint[endpoint] == txt else { return (nil, false) }
+                    return (state.inFlight.updateValue(conn, forKey: endpoint), true)
                 }
-                cancelOutcome.stale?.cancel()
-                if cancelOutcome.shouldCancelNew {
-                    conn.cancel()
-                }
+                claim.stale?.cancel()
+                return claim.wanted
             },
-            completion: { ip, refused in
-                let emit = box.mutate { state -> ([Found], Bool)? in
-                    state.inFlight.removeValue(forKey: endpoint)
+            completion: { conn, ip, refused in
+                let emit = box.withLock { state -> ([Found], Bool)? in
+                    if state.inFlight[endpoint] === conn {
+                        state.inFlight[endpoint] = nil
+                    }
                     guard !state.cancelled else { return nil }
                     if refused {
                         state.localNetworkDenied = true

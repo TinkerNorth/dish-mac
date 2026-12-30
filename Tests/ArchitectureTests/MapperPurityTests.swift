@@ -56,6 +56,14 @@ final class MapperPurityTests: XCTestCase {
         XCTAssertEqual(offenders, [], "UI mappers must be synchronous pure functions; move async actions into Pages/")
     }
 
+    /// `eventTimeText` makes a `DateFormatter` for its one time; a list of lines makes one for them all.
+    func testNoListOfLinesFormatsItsTimesOneByOne() throws {
+        let callers = try mapperFiles.filter { file in
+            try !RepoFiles.offendingLines(in: file) { $0.contains("eventTimeText(") && !$0.contains("func ") }.isEmpty
+        }
+        XCTAssertEqual(callers, ["Sources/Dish/UI/Mappers/ControllerDbMappers.swift"], "share an eventTimeFormatter")
+    }
+
     func testMappersContainNoUninjectedClockOrSystemIO() throws {
         let ioRegex = try NSRegularExpression(pattern: #"\b(NSPasteboard|NSWorkspace|UserDefaults|URLSession)\b"#)
         let dateDefault = try NSRegularExpression(pattern: #":\s*Date\s*=\s*Date\(\)"#)

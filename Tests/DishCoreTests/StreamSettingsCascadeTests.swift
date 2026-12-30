@@ -186,6 +186,10 @@ final class StreamSettingsCascadeTests: XCTestCase {
         XCTAssertTrue(app.hasArt(for: .hero))
         XCTAssertEqual(app.etag(for: .hero), "hero-9")
         XCTAssertFalse(app.hasArt(for: .logo))
+
+        let isoJson = #"{"id":"celeste","kind":"game","name":"Celeste","lastPlayed":"2023-11-15T00:00:00Z"}"#
+        let isoApp = try JSONDecoder().decode(ScreenApp.self, from: Data(isoJson.utf8))
+        XCTAssertEqual(isoApp.lastPlayed, 1_700_006_400)
     }
 
     func testUnrestrictedHostCapabilityGateExcludesPyroWaveOnMacOs() {

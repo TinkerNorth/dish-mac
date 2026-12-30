@@ -19,6 +19,20 @@ extension ControllerAudioEngineTests {
         }
     }
 
+    private var toneWindows: Int? {
+        engine.counters(for: "slot")?.toneWindows
+    }
+
+    /// The first window the output plays, once the playout queue has written what the ticks handed it.
+    private func firstWindow(of output: FakeAudioOutput) async -> [Float] {
+        var window: [Float] = []
+        _ = await waitUntil {
+            window = output.pull(frames: AudioWire.samplesPerChannel)
+            return window.contains { $0 != 0 }
+        }
+        return window
+    }
+
     func testTheToneOpensTheOutputForItselfAndClosesItWhenNoVoiceIsWanted() async throws {
         engine.apply([binding(facts(live: false))])
         XCTAssertTrue(ports.outputs.isEmpty, "no session, no voice")
@@ -28,13 +42,18 @@ extension ControllerAudioEngineTests {
         let output = try XCTUnwrap(ports.outputs.first)
         XCTAssertTrue(output.started)
         XCTAssertEqual(engine.state["slot"]?.tone, .speaker)
-        let swept = await waitUntil(timeout: 3) { self.engine.counters(for: "slot")?.toneWindows == TestTone.windows }
-        XCTAssertTrue(swept, "forty windows, one every 20 ms")
-        let window = output.pull(frames: AudioWire.samplesPerChannel)
+        ticker.advance(by: 0.019)
+        XCTAssertEqual(toneWindows, 1, "the first window goes at once")
+        ticker.advance(by: 0.001)
+        XCTAssertEqual(toneWindows, 2)
+        ticker.advance(by: 0.02 * Double(TestTone.windows - 2))
+        XCTAssertEqual(toneWindows, TestTone.windows, "forty windows, one every 20 ms")
+        let window = await firstWindow(of: output)
         XCTAssertGreaterThan(rms(window, stride: 4, offset: 0), 0.1, "the tone rides the speaker pair")
         XCTAssertEqual(rms(window, stride: 4, offset: 2), 0, "and never the haptics lanes")
-        let closed = await waitUntil { self.engine.state["slot"]?.tone == nil }
-        XCTAssertTrue(closed)
+        XCTAssertEqual(ends.count, 0)
+        ticker.advance(by: 0.06)
+        XCTAssertNil(engine.state["slot"]?.tone)
         XCTAssertFalse(output.started, "nothing else wanted the output")
         XCTAssertEqual(ends.count, 1, "the end is told once, after the tone played out")
     }
@@ -47,13 +66,12 @@ extension ControllerAudioEngineTests {
         XCTAssertEqual(engine.state["slot"]?.tone, .haptics)
         let output = try XCTUnwrap(ports.outputs.first)
         XCTAssertEqual(output.channels, 4, "the device's own width")
-        let swept = await waitUntil(timeout: 3) { self.engine.counters(for: "slot")?.toneWindows == TestTone.windows }
-        XCTAssertTrue(swept)
-        let window = output.pull(frames: AudioWire.samplesPerChannel)
+        ticker.advance(by: 0.02)
+        let window = await firstWindow(of: output)
         XCTAssertGreaterThan(rms(window, stride: 4, offset: 2), 0.1, "the tone rides the haptics lanes")
         XCTAssertEqual(rms(window, stride: 4, offset: 0), 0, "and never the speaker pair")
-        let ended = await waitUntil { ends.count == 1 }
-        XCTAssertTrue(ended)
+        ticker.advance(by: 1)
+        XCTAssertEqual(ends.count, 1)
     }
 
     func testEachToneNeedsItsLanesRoute() {
@@ -70,38 +88,38 @@ extension ControllerAudioEngineTests {
     }
 
     func testAPadNoHostCarriesStillPlaysTheToneAndListens() async throws {
-        let short = ControllerAudioEngine(ports: ports, meterMs: 300)
         var hostless = facts(live: false)
         hostless.host = .none
-        short.apply([AudioBinding(slotId: "slot", connection: nil, controllerIndex: 0, route: dualSense, facts: hostless)])
-        XCTAssertEqual(short.state["slot"]?.plan, AudioPlan.silent, "no host, no voice and no claim")
-        XCTAssertTrue(short.playTone(for: "slot", on: .speaker, ended: {}))
+        engine.apply([AudioBinding(slotId: "slot", connection: nil, controllerIndex: 0, route: dualSense, facts: hostless)])
+        XCTAssertEqual(engine.state["slot"]?.plan, AudioPlan.silent, "no host, no voice and no claim")
+        XCTAssertTrue(engine.playTone(for: "slot", on: .speaker, ended: {}))
         XCTAssertEqual(ports.outputs.first?.started, true)
-        XCTAssertTrue(short.startMicMeter(for: "slot", ended: {}))
+        XCTAssertTrue(engine.startMicMeter(for: "slot", ended: {}))
         let input = try XCTUnwrap(ports.inputs.first)
         input.push(tone(channels: 1))
-        let metered = await waitUntil { short.state["slot"]?.micMeter?.peakPercent == 30 }
+        let metered = await waitUntil { self.engine.state["slot"]?.micMeter?.peakPercent == 30 }
         XCTAssertTrue(metered)
-        XCTAssertEqual(short.counters(for: "slot")?.micSent, 0, "nowhere to send")
+        XCTAssertEqual(engine.counters(for: "slot")?.micSent, 0, "nowhere to send")
     }
 
     func testTheMicMeterListensWithoutSendingAndStopsOnItsOwn() async throws {
-        let short = ControllerAudioEngine(ports: ports, meterMs: 300)
-        short.apply([binding(facts(live: false))])
+        engine.apply([binding(facts(live: false))])
         XCTAssertTrue(ports.inputs.isEmpty, "no session, no capture")
         let ends = Ends()
-        XCTAssertTrue(short.startMicMeter(for: "slot", ended: ends.ended))
-        XCTAssertFalse(short.startMicMeter(for: "slot", ended: ends.ended), "one meter at a time")
+        XCTAssertTrue(engine.startMicMeter(for: "slot", ended: ends.ended))
+        XCTAssertFalse(engine.startMicMeter(for: "slot", ended: ends.ended), "one meter at a time")
         let input = try XCTUnwrap(ports.inputs.first)
         XCTAssertTrue(input.started)
         input.push(tone(channels: 1))
-        let metered = await waitUntil { short.state["slot"]?.micMeter?.peakPercent == 30 }
+        let metered = await waitUntil { self.engine.state["slot"]?.micMeter?.peakPercent == 30 }
         XCTAssertTrue(metered, "a 0.3 tone peaks at 30%")
-        XCTAssertEqual(short.state["slot"]?.micMeter?.levelPercent, 21)
-        XCTAssertEqual(short.counters(for: "slot")?.micSent, 0, "the meter sends nothing")
+        XCTAssertEqual(engine.state["slot"]?.micMeter?.levelPercent, 21)
+        XCTAssertEqual(engine.counters(for: "slot")?.micSent, 0, "the meter sends nothing")
+        ticker.advance(by: 7.9)
+        XCTAssertTrue(input.started)
         XCTAssertEqual(ends.count, 0)
-        let stopped = await waitUntil { short.state["slot"]?.micMeter == nil }
-        XCTAssertTrue(stopped, "the meter stops on its own")
+        ticker.advance(by: 0.1)
+        XCTAssertNil(engine.state["slot"]?.micMeter, "the meter stops on its own after its eight seconds")
         XCTAssertFalse(input.started, "nothing else wanted the microphone")
         XCTAssertEqual(ends.count, 1, "and tells its end once")
     }

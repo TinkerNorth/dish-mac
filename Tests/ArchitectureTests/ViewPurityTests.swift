@@ -14,7 +14,7 @@ import XCTest
 /// - V1 no clock: `Date()`, `TimelineView`. Every view.
 /// - V2 no IO: `NSPasteboard`, `NSWorkspace`, `UserDefaults`, `URLSession`,
 ///   `ProcessInfo.processInfo`. Every view.
-/// - V3 no waiting: `Task.sleep`, `Timer.`, `DispatchQueue.`. Every view.
+/// - V3 no waiting: `Task.sleep`, `ContinuousClock`, `.sleep(for:`, `Timer.`, `DispatchQueue.`. Every view.
 /// - V4 no subscriptions: `.sink(`. Every view.
 /// - V5 no formatting: `String(format:`, `.formatted(`, any `…Formatter`.
 /// - V6 approved observable environment types only (6 scoped UI stores + nav/toasts;
@@ -60,7 +60,7 @@ final class ViewPurityTests: XCTestCase {
     private static let rules = [
         Rule(name: "V1 no clock", pattern: #"Date\(\)|TimelineView"#, scope: .everyView),
         Rule(name: "V2 no IO", pattern: #"NSPasteboard|NSWorkspace|UserDefaults|URLSession|ProcessInfo\.processInfo"#, scope: .everyView),
-        Rule(name: "V3 no waiting", pattern: #"Task\.sleep|\bTimer\.|DispatchQueue\."#, scope: .everyView),
+        Rule(name: "V3 no waiting", pattern: RepoFiles.realTimeWait + #"|\bTimer\.|DispatchQueue\."#, scope: .everyView),
         Rule(name: "V4 no subscriptions", pattern: #"\.sink\("#, scope: .everyView),
         Rule(name: "V5 no formatting", pattern: #"String\(format:|\.formatted\(|\b\w*Formatter\b"#, scope: .everyView),
         Rule(name: "V7 no engine objects", pattern: #"(?<![\w.$])("# + engineObjects.joined(separator: "|") + #")\."#, scope: .everyView),

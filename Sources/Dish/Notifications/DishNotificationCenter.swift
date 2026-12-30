@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishKernel
 import Observation
 
 /// The queue of banners the `NotificationOverlay` renders, newest last.
@@ -17,11 +18,14 @@ final class DishNotificationCenter {
         visible
     }
 
+    @ObservationIgnored private let ticker: any MainActorTicker
     @ObservationIgnored private var nextId: Int64 = 1
-    @ObservationIgnored private var pendingDismissals: [Int64: Task<Void, Never>] = [:]
+    @ObservationIgnored private var pendingDismissals: [Int64: any TickerHandle] = [:]
     private nonisolated static let maxVisible = 6
 
-    init() {}
+    init(ticker: any MainActorTicker) {
+        self.ticker = ticker
+    }
 
     // MARK: - Publish
 
@@ -53,7 +57,7 @@ final class DishNotificationCenter {
             durationMs: resolvedDuration
         )
         setVisible(Array((visible + [notification]).suffix(Self.maxVisible)))
-        cancelDismissTasksForEvicted()
+        cancelDismissalsOfEvicted()
         if resolvedDuration > 0 {
             scheduleAutoDismiss(id: id, after: resolvedDuration)
         }
@@ -83,15 +87,14 @@ final class DishNotificationCenter {
     // MARK: - Dismiss
 
     func dismiss(id: Int64) {
-        cancelDismissTask(id: id)
+        cancelDismissal(id: id)
         setVisible(visible.filter { $0.id != id })
     }
 
     func dismissAll() {
-        for (_, task) in pendingDismissals {
-            task.cancel()
+        for id in pendingDismissals.keys {
+            cancelDismissal(id: id)
         }
-        pendingDismissals.removeAll()
         setVisible([])
     }
 
@@ -104,15 +107,15 @@ final class DishNotificationCenter {
 
     private func replacePriorPost(withKey key: String?) {
         guard let key, !key.isEmpty, let priorId = visible.first(where: { $0.key == key })?.id else { return }
-        cancelDismissTask(id: priorId)
+        cancelDismissal(id: priorId)
         setVisible(visible.filter { $0.key != key })
     }
 
     /// An eviction drops the oldest banner from the queue; its timer goes too.
-    private func cancelDismissTasksForEvicted() {
+    private func cancelDismissalsOfEvicted() {
         let live = Set(visible.map(\.id))
         for id in pendingDismissals.keys where !live.contains(id) {
-            cancelDismissTask(id: id)
+            cancelDismissal(id: id)
         }
     }
 
@@ -134,21 +137,12 @@ final class DishNotificationCenter {
     }
 
     private func scheduleAutoDismiss(id: Int64, after durationMs: Int) {
-        let task = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(durationMs) * 1_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self else { return }
-                self.pendingDismissals.removeValue(forKey: id)
-                self.setVisible(self.visible.filter { $0.id != id })
-            }
+        pendingDismissals[id] = ticker.scheduleOnce(after: Double(durationMs) / 1000.0) { [weak self] in
+            self?.dismiss(id: id)
         }
-        pendingDismissals[id] = task
     }
 
-    private func cancelDismissTask(id: Int64) {
-        if let task = pendingDismissals.removeValue(forKey: id) {
-            task.cancel()
-        }
+    private func cancelDismissal(id: Int64) {
+        pendingDismissals.removeValue(forKey: id)?.cancel()
     }
 }

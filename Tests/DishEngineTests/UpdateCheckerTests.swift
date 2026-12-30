@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -13,7 +14,7 @@ import XCTest
 final class UpdateCheckerTests: XCTestCase {
 
     final class ScriptedGateway: ManifestGateway {
-        private let state = LockedBox<(results: [Result<Data, UpdateError>], fetches: Int)>(([], 0))
+        private let state = TestLockedBox<(results: [Result<Data, UpdateError>], fetches: Int)>(([], 0))
 
         var results: [Result<Data, UpdateError>] {
             get { state.get().results }
@@ -54,7 +55,7 @@ final class UpdateCheckerTests: XCTestCase {
     }
 
     private func makeChecker(version: String = "0.1.0") -> UpdateChecker {
-        UpdateChecker(preferences: prefs, gateway: gateway, currentVersion: version, now: { [self] in now })
+        UpdateChecker(preferences: prefs, gateway: gateway, currentVersion: version, ticker: ManualTicker(), now: { [self] in now })
     }
 
     private func manifestBody(_ version: String, minimum: String = "0.1.0") -> Data {

@@ -1,99 +1,61 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import Foundation
 import os
 
-/// A lock with a stable name, `area.thing`, backed by a fixed-address
-/// heap-allocated `OSAllocatedUnfairLock` (or `NSLock`) so `os_unfair_lock_s`
-/// is never stored by value in a Swift struct or mutated through `mutating`
-/// exclusivity accessors. The plain build holds only the backing lock; a
-/// LOCK_STATS build also counts, per thread role, each acquisition, its wait
-/// and hold, the locks it nests inside and the blocking calls made while held.
-final class TrackedLock: Sendable {
-    private enum Backing: Sendable {
-        case unfair(OSAllocatedUnfairLock<Void>)
-        case mutex(NSLock)
-
-        func lock() {
-            switch self {
-            case let .unfair(unfair): unfair.lock()
-            case let .mutex(mutex): mutex.lock()
-            }
-        }
-
-        func unlock() {
-            switch self {
-            case let .unfair(unfair): unfair.unlock()
-            case let .mutex(mutex): mutex.unlock()
-            }
-        }
-
-        func lockIfFree() -> Bool {
-            switch self {
-            case let .unfair(unfair): unfair.lockIfAvailable()
-            case let .mutex(mutex): mutex.try()
-            }
-        }
-    }
-
-    private let backing: Backing
+/// A lock with a stable name, `area.thing`, over the value it guards, backed by
+/// a fixed-address heap-allocated `OSAllocatedUnfairLock<Value>` (macOS 13+).
+/// The plain build holds only the backing lock; a `LOCK_STATS` build also
+/// counts, per thread role, each acquisition, its wait and hold, the locks it
+/// nests inside, and the blocking calls made while held.
+final class TrackedLock<Value: Sendable>: Sendable {
+    private let backing: OSAllocatedUnfairLock<Value>
     #if LOCK_STATS
     private let id: Int
     #endif
 
-    init(_ name: StaticString) {
-        backing = .unfair(OSAllocatedUnfairLock())
-        #if LOCK_STATS
-        id = lockStatsLockId(name)
-        #endif
-    }
-
-    init(_: os_unfair_lock_s, _ name: StaticString) {
-        backing = .unfair(OSAllocatedUnfairLock())
-        #if LOCK_STATS
-        id = lockStatsLockId(name)
-        #endif
-    }
-
-    init(_ primitive: NSLock, _ name: StaticString) {
-        backing = .mutex(primitive)
+    init(_ initial: Value, _ name: StaticString) {
+        backing = OSAllocatedUnfairLock(initialState: initial)
         #if LOCK_STATS
         id = lockStatsLockId(name)
         #endif
     }
 
     #if LOCK_STATS
-    func lock() {
+    /// Runs `body` with the guarded value under the lock, counted on this thread.
+    func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
         let thread = LockThreadState.current()
         let role = thread.noteAttempt(id)
         let requestedNs = lockStatsNow()
-        let contended = !backing.lockIfFree()
-        if contended {
-            backing.lock()
+        var release: LockThreadState.Release?
+        defer { thread.record(release) }
+        if let attempt = try backing.withLockIfAvailableUnchecked({ state -> Result in
+            thread.noteAcquired(id, role: role, requestedNs: requestedNs, contended: false)
+            defer { release = thread.takeHeld(id) }
+            return try body(&state)
+        }) {
+            return attempt
         }
-        thread.noteAcquired(id, role: role, requestedNs: requestedNs, contended: contended)
-    }
-
-    func unlock() {
-        let thread = LockThreadState.current()
-        let release = thread.takeHeld(id)
-        backing.unlock()
-        thread.record(release)
+        return try backing.withLockUnchecked { state -> Result in
+            thread.noteAcquired(id, role: role, requestedNs: requestedNs, contended: true)
+            defer { release = thread.takeHeld(id) }
+            return try body(&state)
+        }
     }
     #else
-    func lock() {
-        backing.lock()
-    }
-
-    func unlock() {
-        backing.unlock()
+    /// Runs `body` with the guarded value under the lock.
+    func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
+        try backing.withLockUnchecked(body)
     }
     #endif
+}
 
-    func withLock<T>(_ body: () throws -> T) rethrows -> T {
-        lock()
-        defer { unlock() }
-        return try body()
+extension TrackedLock where Value == Void {
+    convenience init(_ name: StaticString) {
+        self.init((), name)
+    }
+
+    func withLock<Result>(_ body: () throws -> Result) rethrows -> Result {
+        try withLock { (_: inout Void) in try body() }
     }
 }

@@ -84,11 +84,20 @@ final class GameControllerInputTests: XCTestCase {
         spinUntil({ input.slots.isEmpty }, message: "the disconnect detaches it")
     }
 
+    func testNotificationsPostedOffTheMainThreadReachThePadsOwnerOnIt() throws {
+        let input = GameControllerInput(connected: [])
+        let pad = try UncheckedTransfer(value: snapshotPad().0)
+        DispatchQueue.global().async { NotificationCenter.default.post(name: .GCControllerDidConnect, object: pad.value) }
+        spinUntil({ !input.slots.isEmpty }, message: "the connect hops to the main actor")
+        DispatchQueue.global().async { NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: pad.value) }
+        spinUntil({ input.slots.isEmpty }, message: "and so does the disconnect")
+    }
+
     func testTheReportHandlerPublishesOnTheInputQueueOffTheMainThread() throws {
         let (controller, pad) = try snapshotPad()
         let input = GameControllerInput(connected: [controller])
         let published = expectation(description: "a report left the processor")
-        let seen = LockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
+        let seen = TestLockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
         input.processor.send(reports: { _, report in
             seen.set((report, Thread.isMainThread))
             published.fulfill()
