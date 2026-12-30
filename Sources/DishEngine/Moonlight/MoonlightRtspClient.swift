@@ -130,6 +130,12 @@ private final class MoonlightRtspExchange: Sendable {
     private typealias Callback = @Sendable (MoonlightRtspResponse?) -> Void
     private typealias Settled = (callback: Callback?, timer: (any DispatchSourceTimer)?)
 
+    private enum Reply {
+        case incomplete
+        case refused
+        case whole(MoonlightRtspResponse)
+    }
+
     private struct Progress: Sendable {
         var finish: Callback?
         var deadlineTimer: (any DispatchSourceTimer)?
@@ -211,46 +217,31 @@ private final class MoonlightRtspExchange: Sendable {
     private func receive() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            let outcome = progress.withLock { state -> (overflow: Bool, response: MoonlightRtspResponse?) in
-                if let data {
-                    if state.buffer.count + data.count > MoonlightRtspClient.maxResponseBytes {
-                        return (true, nil)
-                    }
-                    state.buffer.append(data)
-                }
-                if error != nil {
-                    return (false, nil)
-                }
-                return (false, Self.framed(buffer: state.buffer, closed: isComplete))
+            let data = data ?? Data()
+            let reply = progress.withLock { state -> Reply in
+                guard error == nil, state.buffer.count + data.count <= MoonlightRtspClient.maxResponseBytes else { return .refused }
+                state.buffer.append(data)
+                return Self.framed(buffer: state.buffer, closed: isComplete)
             }
-            if outcome.overflow || error != nil {
-                complete(nil)
-                return
+            switch reply {
+            case let .whole(response): complete(response)
+            case .incomplete where !isComplete: receive()
+            case .incomplete, .refused: complete(nil)
             }
-            if let response = outcome.response {
-                complete(response)
-                return
-            }
-            if isComplete {
-                complete(nil)
-                return
-            }
-            receive()
         }
     }
 
     /// The reply once its head is in and its body is complete: by the length
-    /// the host named, or by the hang-up.
-    private static func framed(buffer: Data, closed: Bool) -> MoonlightRtspResponse? {
+    /// the host named, or by the hang-up. A length over the cap is refused on the head alone.
+    private static func framed(buffer: Data, closed: Bool) -> Reply {
         guard let text = String(bytes: buffer, encoding: .utf8), let response = MoonlightRtspResponse.parse(text),
-              buffer.range(of: Data("\r\n\r\n".utf8)) != nil || buffer.range(of: Data("\n\n".utf8)) != nil else { return nil }
-        if let length = response.contentLength() {
-            if length > MoonlightRtspClient.maxResponseBytes {
-                return nil
-            }
-            return response.payload.utf8.count >= length || closed ? response : nil
+              buffer.range(of: Data("\r\n\r\n".utf8)) != nil || buffer.range(of: Data("\n\n".utf8)) != nil else { return .incomplete }
+        let length = response.contentLength()
+        if let length, length > MoonlightRtspClient.maxResponseBytes {
+            return .refused
         }
-        return closed ? response : nil
+        let bodyIsIn = length.map { response.payload.utf8.count >= $0 } ?? false
+        return bodyIsIn || closed ? .whole(response) : .incomplete
     }
 
     private func complete(_ response: MoonlightRtspResponse?) {

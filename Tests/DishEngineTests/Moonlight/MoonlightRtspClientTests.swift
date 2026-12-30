@@ -98,4 +98,14 @@ final class MoonlightRtspClientTests: XCTestCase {
         let ok = await client.perform(.options)
         XCTAssertFalse(ok, "RTSP responses exceeding 64 KiB must be rejected to prevent OOM DoS")
     }
+
+    func testAReplyThatDeclaresAnOversizedBodyFailsBeforeTheDeadline() async throws {
+        host.reply("OPTIONS", "RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-length: \(MoonlightRtspClient.maxResponseBytes + 1)\r\n\r\n")
+        host.keepOpen(on: "OPTIONS")
+        let client = try MoonlightRtspClient(address: "127.0.0.1", port: host.start())
+        let started = ContinuousClock.now
+        let ok = await client.perform(.options)
+        XCTAssertFalse(ok)
+        XCTAssertLessThan(started.duration(to: .now), .seconds(MoonlightRtspClient.timeout), "the head alone refuses it")
+    }
 }
