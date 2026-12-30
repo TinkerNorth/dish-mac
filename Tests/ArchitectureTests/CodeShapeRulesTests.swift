@@ -54,6 +54,16 @@ final class CodeShapeRulesTests: XCTestCase {
         }
     }
 
+    /// One ticker, the composition root's, drives every main-actor timer, so a test can drive them all.
+    func testMainActorTimersRunOnTheInjectedTicker() throws {
+        let ownTimer = #"makeTimerSource\([^)]*\.main\)|\bTimer(?:\.scheduledTimer|\.publish)?\("#
+        let ownTicker = #"(?<!any MainActorTicker = )TimerTicker\(\)"#
+        for file in productionSwiftFiles where file != "Sources/DishKernel/ClockPort.swift" {
+            let offenders = try codeLines(in: file, matching: "\(ownTimer)|\(ownTicker)")
+            XCTAssertEqual(offenders, [], "schedule on the MainActorTicker the composition root hands down")
+        }
+    }
+
     func testNoSwiftSheetsInDishUi() throws {
         for file in RepoFiles.swiftFiles(under: "Sources/Dish") {
             let offenders = try RepoFiles.offendingLines(in: file) { line in
@@ -107,6 +117,14 @@ final class CodeShapeRulesTests: XCTestCase {
             offenders.append(contentsOf: lines)
         }
         XCTAssertEqual(offenders, [], "Sources/Dish/UI/Kit must use structured .task(id:) or caller actions, never raw Task {")
+    }
+
+    /// The lines of `file`, comments aside, that `pattern` matches.
+    private func codeLines(in file: String, matching pattern: String) throws -> [String] {
+        try RepoFiles.offendingLines(in: file) { line in
+            !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                && line.range(of: pattern, options: .regularExpression) != nil
+        }
     }
 
     private static func closureStatementLines(lines: [String], startIndex: Int) -> Int {
