@@ -112,7 +112,7 @@ enum AppContainerFactory {
         let diag = makeDiagnosticsSubsystems(opt: opt, core: core, diagLog: diagLog, inspectorSet: (outcomes, bench, inspector))
         let routes = RoutingSubsystems(
             telemetry: TelemetrySource(ticker: opt.ticker),
-            bindingWatch: BindingApplyWatch(),
+            bindingWatch: BindingApplyWatch(ticker: opt.ticker),
             gate: gate,
             routing: routing,
             returnPaths: ReturnPathRouter(feedback: core.input.feedback),

@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernel
 import Foundation
 
 /// One binding apply's ears and clock: the host's words merged into one
@@ -12,30 +13,26 @@ import Foundation
 final class BindingApplyWatch {
 
     /// The desktops' budget for the REST bind.
-    nonisolated static let restBudgetNs: UInt64 = 8_000_000_000
+    static let restBudgetSeconds: TimeInterval = 8
 
-    private let budgetNs: UInt64
+    private let ticker: any MainActorTicker
     private var listening: AnyCancellable?
-    private var clock: Task<Void, Never>?
+    private var budget: (any TickerHandle)?
 
-    init(budgetNs: UInt64 = BindingApplyWatch.restBudgetNs) {
-        self.budgetNs = budgetNs
+    init(ticker: any MainActorTicker) {
+        self.ticker = ticker
     }
 
     func begin(sources: [AnyPublisher<ApplyEvent, Never>], onEvent: @escaping (ApplyEvent) -> Void) {
         end()
         listening = Publishers.MergeMany(sources).sink(receiveValue: onEvent)
-        clock = Task { [budgetNs] in
-            try? await ContinuousClock().sleep(for: .nanoseconds(budgetNs))
-            guard !Task.isCancelled else { return }
-            onEvent(.budgetSpent)
-        }
+        budget = ticker.scheduleOnce(after: Self.restBudgetSeconds) { onEvent(.budgetSpent) }
     }
 
     func end() {
         listening?.cancel()
         listening = nil
-        clock?.cancel()
-        clock = nil
+        budget?.cancel()
+        budget = nil
     }
 }

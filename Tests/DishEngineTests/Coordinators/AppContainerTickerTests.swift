@@ -54,6 +54,7 @@ final class AppContainerTickerTests: XCTestCase {
                 runtime.wifi.retry[server.id] = SatelliteRetryState(attempt: 1, nextRetryAtMs: WifiConnectionManager.nowMs() + 60000)
                 runtime.wifi.register(connecting)
             }),
+            ("the binding budget", { runtime.bindingWatch.begin(sources: [], onEvent: { _ in }) }),
             ("the support capture", { runtime.input.paths.support.begin(deviceKey: "057e:2019") }),
             ("the microphone meter", {
                 runtime.audio.engine.apply([Self.microphone])

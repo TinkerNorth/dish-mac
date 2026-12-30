@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -11,25 +12,29 @@ import XCTest
 @MainActor
 final class BindingApplyWatchTests: XCTestCase {
 
-    func testTheBudgetEndsARunTheHostNeverAnswered() async {
-        let watch = BindingApplyWatch(budgetNs: 50_000_000)
+    private let ticker = ManualTicker()
+
+    func testTheBudgetEndsARunTheHostNeverAnsweredAfterEightSeconds() {
+        let watch = BindingApplyWatch(ticker: ticker)
         var heard: [ApplyEvent] = []
         watch.begin(sources: [], onEvent: { heard.append($0) })
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        ticker.advance(by: 7.9)
+        XCTAssertEqual(heard, [])
+        ticker.advance(by: 0.1)
         XCTAssertEqual(heard, [.budgetSpent])
     }
 
-    func testEndingARunStopsItsClock() async {
-        let watch = BindingApplyWatch(budgetNs: 50_000_000)
+    func testEndingARunStopsItsClock() {
+        let watch = BindingApplyWatch(ticker: ticker)
         var heard: [ApplyEvent] = []
         watch.begin(sources: [], onEvent: { heard.append($0) })
         watch.end()
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        ticker.advance(by: 60)
         XCTAssertEqual(heard, [])
     }
 
     func testTheSourcesWordsReachTheRun() {
-        let watch = BindingApplyWatch(budgetNs: 5_000_000_000)
+        let watch = BindingApplyWatch(ticker: ticker)
         let words = PassthroughSubject<ApplyEvent, Never>()
         var heard: [ApplyEvent] = []
         watch.begin(sources: [words.eraseToAnyPublisher()], onEvent: { heard.append($0) })
