@@ -17,7 +17,7 @@ final class BonjourScanTests: XCTestCase {
         XCTAssertEqual(ip?.version, .v4)
     }
 
-    func testAResolveItsCallerNoLongerWantsReportsBeforeTheDeadline() async {
+    func testAResolveItsCallerNoLongerWantsReportsBeforeTheDeadline() {
         let nobody = NWEndpoint.service(name: "nobody", type: "_dish-unwanted._udp", domain: "local.", interface: nil)
         let reported = expectation(description: "the cancel reported")
         let started = ContinuousClock.now
@@ -29,7 +29,7 @@ final class BonjourScanTests: XCTestCase {
                 reported.fulfill()
             }
         )
-        await fulfillment(of: [reported], timeout: 10)
+        wait(for: [reported], timeout: 10)
         XCTAssertLessThan(started.duration(to: .now), .milliseconds(BonjourScan.resolveTimeoutMs))
     }
 
