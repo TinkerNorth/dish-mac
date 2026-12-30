@@ -76,7 +76,7 @@ func lastCheckText(_ time: UpdateCheckTime, words: L10n = .app) -> String {
     return relativeTimeText(epochDate(time.lastCheckMs), relativeTo: epochDate(time.nowMs), locale: words.catalog.locale)
 }
 
-private func epochDate(_ ms: Int64) -> Date {
+func epochDate(_ ms: Int64) -> Date {
     Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
 }
 

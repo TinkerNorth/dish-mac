@@ -304,19 +304,24 @@ func eventText(_ event: DiagnosticsEvent, words: L10n = .app) -> String {
     }
 }
 
-/// The wall-clock time of a line in the locale's medium time style, which
-/// `Date.FormatStyle` cannot name: its `.standard` drops the zero of "01:00:00".
-func eventTimeText(_ atMs: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+/// The wall-clock time in the locale's medium time style, which `Date.FormatStyle`
+/// cannot name: its `.standard` drops the zero of "01:00:00".
+func eventTimeFormatter(locale: Locale, timeZone: TimeZone) -> DateFormatter {
     let formatter = DateFormatter()
     formatter.locale = locale
     formatter.timeZone = timeZone
     formatter.dateStyle = .none
     formatter.timeStyle = .medium
-    return formatter.string(from: Date(timeIntervalSince1970: Double(atMs) / 1000))
+    return formatter
 }
 
-func eventLine(_ event: DiagnosticsEvent, locale: Locale = .current, timeZone: TimeZone = .current, words: L10n = .app) -> String {
-    "\(eventTimeText(event.atMs, locale: locale, timeZone: timeZone))  \(eventText(event, words: words))"
+/// One time on its own; a list of lines shares one formatter instead.
+func eventTimeText(_ atMs: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+    eventTimeFormatter(locale: locale, timeZone: timeZone).string(from: epochDate(atMs))
+}
+
+func eventLine(_ event: DiagnosticsEvent, formatter: DateFormatter, words: L10n = .app) -> String {
+    "\(formatter.string(from: epochDate(event.atMs)))  \(eventText(event, words: words))"
 }
 
 /// The whole log, oldest first, for the clipboard.
@@ -326,7 +331,8 @@ func eventsTranscript(
     timeZone: TimeZone = .current,
     words: L10n = .app
 ) -> String {
-    events.map { eventLine($0, locale: locale, timeZone: timeZone, words: words) }.joined(separator: "\n")
+    let formatter = eventTimeFormatter(locale: locale, timeZone: timeZone)
+    return events.map { eventLine($0, formatter: formatter, words: words) }.joined(separator: "\n")
 }
 
 /// The newest `limit` lines, newest first, as the window shows them.
@@ -385,9 +391,6 @@ func diagnosticsPageState(
     let hosts = facts.diagnostics.hosts.map { hostCard($0, locale: locale, words: words) }
     let strings = facts.diagnostics.controllerStrings
     let pads = facts.diagnostics.pads.map { padCard($0, strings: strings, locale: locale, timeZone: timeZone, words: words) }
-    let events = recentEvents(facts.diagnosticsEvents).map { event in
-        DiagnosticsEventLine(id: event.id, text: eventLine(event, locale: locale, timeZone: timeZone, words: words))
-    }
     let controllerDb = DiagnosticsCardState(
         id: "controller-db",
         title: words.controllerDatabase,
@@ -401,7 +404,7 @@ func diagnosticsPageState(
         hosts: hosts.isEmpty ? .empty(words.noSatellitesYet) : .cards(hosts),
         pads: pads.isEmpty ? .empty(words.noControllersConnected) : .cards(pads),
         otherDevices: otherInputDevicesState(facts.diagnostics.inputDevices, words: words),
-        events: events,
+        events: diagnosticsEventLines(facts.diagnosticsEvents, locale: locale, timeZone: timeZone, words: words),
         canCopy: !facts.diagnosticsEvents.isEmpty
     )
 }
@@ -488,9 +491,8 @@ func diagnosticsEventLines(
     timeZone: TimeZone = .current,
     words: L10n = .app
 ) -> [DiagnosticsEventLine] {
-    let lines = recentEvents(events).map { event in
-        DiagnosticsEventLine(id: event.id, text: eventLine(event, locale: locale, timeZone: timeZone, words: words))
-    }
+    let formatter = eventTimeFormatter(locale: locale, timeZone: timeZone)
+    let lines = recentEvents(events).map { DiagnosticsEventLine(id: $0.id, text: eventLine($0, formatter: formatter, words: words)) }
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return lines }
     return lines.filter { $0.text.localizedCaseInsensitiveContains(trimmed) }
