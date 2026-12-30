@@ -122,6 +122,8 @@ if [ "$RUN_TESTS" -eq 1 ]; then
     TOTAL_EXECUTED="$(awk '/Test Suite '\''Selected tests'\''/{getline; if ($1 == "Executed") sum += $2} END {print sum + 0}' "$WORK_DIR"/shard-*.log)"
     TOTAL_SKIPPED="$(awk '/Test Suite '\''Selected tests'\''/{getline; if ($1 == "Executed" && match($0, /with [0-9]+ tests? skipped/)) { s = substr($0, RSTART, RLENGTH); split(s, a, " "); sum += a[2] }} END {print sum + 0}' "$WORK_DIR"/shard-*.log)"
     echo "Executed ${TOTAL_EXECUTED} XCTest tests (${TOTAL_SKIPPED} skipped) across ${CLASS_COUNT} classes in ${WORKERS} shards."
+    # XCTest writes "<file>:<line>: -[<Target>.<Class> <test>] : Test skipped - <why>".
+    sed -nE 's/^.*: -\[([^]]+)\] : Test skipped/  skipped: \1/p' "$WORK_DIR"/shard-*.log | LC_ALL=C sort
 
     if [ "$TOTAL_EXECUTED" -eq 0 ]; then
         echo "Expected >0 executed tests, got 0." >&2
