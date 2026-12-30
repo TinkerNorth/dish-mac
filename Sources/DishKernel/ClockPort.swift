@@ -44,6 +44,7 @@ public protocol MainActorTicker: AnyObject {
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle
 
+    /// Suspends until `seconds` elapse on this ticker, or the task is cancelled.
     func sleep(seconds: TimeInterval) async
 }
 
@@ -54,11 +55,6 @@ public extension MainActorTicker {
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
         scheduleRepeating(after: seconds, every: seconds, action)
-    }
-
-    /// Suspends the current task until `seconds` elapse on `ContinuousClock` or cancellation.
-    func sleep(seconds: TimeInterval) async {
-        try? await ContinuousClock().sleep(for: .seconds(max(0, seconds)))
     }
 }
 
@@ -85,6 +81,10 @@ public final class TimerTicker: MainActorTicker {
         let firstMs = max(0, Int((max(0, initialDelay) * 1000.0).rounded()))
         let intervalMs = max(1, Int((max(0.001, seconds) * 1000.0).rounded()))
         return makeTimer(firstMs: firstMs, repeatingMs: intervalMs, leewayMs: max(1, intervalMs / 10), action: action)
+    }
+
+    public func sleep(seconds: TimeInterval) async {
+        try? await ContinuousClock().sleep(for: .seconds(max(0, seconds)))
     }
 
     private func makeTimer(

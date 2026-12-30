@@ -36,7 +36,8 @@ public final class ManualClock: ClockPort, @unchecked Sendable {
 }
 
 /// Deterministic `@MainActor` test ticker executing scheduled one-shot and repeating callbacks
-/// synchronously when `advance(by:)` is called (0 real wall-clock waiting).
+/// synchronously when `advance(by:)` is called (0 real wall-clock waiting). It keeps the real
+/// ticker's contract: a handle nobody holds is a timer that never fires.
 @MainActor
 public final class ManualTicker: MainActorTicker {
 
@@ -57,24 +58,52 @@ public final class ManualTicker: MainActorTicker {
         }
     }
 
+    private struct Scheduled {
+        weak var entry: Entry?
+    }
+
+    /// One `sleep`, ended once: by the entry that reaches its time or by its task's cancellation.
+    @MainActor
+    private final class Sleeper {
+        private var continuation: CheckedContinuation<Void, Never>?
+        private var timer: (any TickerHandle)?
+
+        func park(_ continuation: CheckedContinuation<Void, Never>, until timer: any TickerHandle) {
+            self.continuation = continuation
+            self.timer = timer
+        }
+
+        func wake() {
+            timer?.cancel()
+            timer = nil
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    /// Decimal steps add up to a hair less than their sum.
+    private static let roundingSeconds = 1e-6
+
     private let clock: ManualClock
-    private var entries: [Entry] = []
+    private var scheduled: [Scheduled] = []
 
     public init(clock: ManualClock) {
         self.clock = clock
     }
 
     public var activeCount: Int {
-        entries.filter { !$0.cancelled }.count
+        entries.count
+    }
+
+    private var entries: [Entry] {
+        scheduled.compactMap(\.entry).filter { !$0.cancelled }
     }
 
     public func scheduleOnce(
         after seconds: TimeInterval,
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
-        let entry = Entry(fireAt: clock.uptimeSeconds() + max(0, seconds), interval: nil, action: action)
-        entries.append(entry)
-        return entry
+        schedule(Entry(fireAt: clock.uptimeSeconds() + max(0, seconds), interval: nil, action: action))
     }
 
     public func scheduleRepeating(
@@ -83,19 +112,30 @@ public final class ManualTicker: MainActorTicker {
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
         let step = max(0.001, seconds)
-        let entry = Entry(fireAt: clock.uptimeSeconds() + max(0, initialDelay), interval: step, action: action)
-        entries.append(entry)
+        return schedule(Entry(fireAt: clock.uptimeSeconds() + max(0, initialDelay), interval: step, action: action))
+    }
+
+    /// Wakes when `advance(by:)` reaches its time; the task then runs on the main actor's next turn.
+    public func sleep(seconds: TimeInterval) async {
+        let sleeper = Sleeper()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                sleeper.park(continuation, until: scheduleOnce(after: seconds) { sleeper.wake() })
+            }
+        } onCancel: {
+            Task { @MainActor in sleeper.wake() }
+        }
+    }
+
+    private func schedule(_ entry: Entry) -> any TickerHandle {
+        scheduled.append(Scheduled(entry: entry))
         return entry
     }
 
     /// Advances the paired `ManualClock` and fires every due timer in chronological order.
     public func advance(by seconds: TimeInterval) {
         let target = clock.uptimeSeconds() + max(0, seconds)
-        while true {
-            entries.removeAll(where: \.cancelled)
-            guard let next = entries.filter({ $0.fireAt <= target }).min(by: { $0.fireAt < $1.fireAt }) else {
-                break
-            }
+        while let next = entries.filter({ $0.fireAt <= target + Self.roundingSeconds }).min(by: { $0.fireAt < $1.fireAt }) {
             let delta = next.fireAt - clock.uptimeSeconds()
             if delta > 0 {
                 clock.advance(by: delta)
@@ -111,6 +151,6 @@ public final class ManualTicker: MainActorTicker {
         if remainder > 0 {
             clock.advance(by: remainder)
         }
-        entries.removeAll(where: \.cancelled)
+        scheduled.removeAll { $0.entry?.cancelled ?? true }
     }
 }
