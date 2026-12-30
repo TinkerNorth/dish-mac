@@ -14,6 +14,11 @@ final class StubHTTPTransport: HTTPTransport, Sendable {
         self.handler = handler
     }
 
+    /// A PC that is not there.
+    static var nobody: StubHTTPTransport {
+        StubHTTPTransport { _ in throw URLError(.cannotConnectToHost) }
+    }
+
     var recorded: [URLRequest] {
         requests.get()
     }

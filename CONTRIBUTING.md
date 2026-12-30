@@ -294,7 +294,9 @@ shape.
   on. The product names those in its composition root alone, so an argument
   left out never reaches them, and a test hands in its own. One that needs
   the mDNS daemon or the router calls `requireLiveNetwork()` and is skipped
-  unless `DISH_LIVE_NETWORK=1`, which CI sets. `TestIsolationTests` pins it.
+  unless `DISH_LIVE_NETWORK=1`, which CI sets. `scripts/build-and-test.sh`
+  runs the rest in a sandbox (`scripts/this-mac.sb`) that lets them reach
+  loopback alone. `TestIsolationTests` pins it.
 
 - **Knowledge written twice is checked by a test.** When the same fact lives
   in two places (a lint threshold and `CONTRIBUTING.md`, a wire constant and

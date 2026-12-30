@@ -44,6 +44,7 @@ final class AppModelConnectionsTests: XCTestCase {
             moonlight: moonlight,
             discovery: WifiConnectionManager.DiscoveryPaths(scan: Self.aQuietLAN)
         )
+        model.wifi.pairing = PairingClient(transport: StubHTTPTransport.nobody)
         toasted = []
         hostEvents = []
         model.failures

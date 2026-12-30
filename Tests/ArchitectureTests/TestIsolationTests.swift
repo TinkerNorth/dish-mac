@@ -70,6 +70,18 @@ final class TestIsolationTests: XCTestCase {
         XCTAssertFalse(try RepoFiles.read("scripts/ci-local.sh").contains("DISH_LIVE_NETWORK"), "a developer's Mac does not")
     }
 
+    /// What no pattern can see is a connection to an address a test names; the suite's script runs it
+    /// where there is no such connection, and the live shard alone outside.
+    func testTheSuiteRunsInASandboxThatKeepsItOnThisMac() throws {
+        let script = try RepoFiles.read("scripts/build-and-test.sh")
+        XCTAssertEqual(Self.matches(of: #"sandbox-exec .*-f scripts/this-mac\.sb xcrun xctest "\$@""#, in: script).count, 1)
+        XCTAssertEqual(Self.matches(of: "xcrun xctest", in: script).count, 2)
+        let sandbox = try RepoFiles.read("scripts/this-mac.sb")
+        for refused in [#"(deny network-outbound (remote ip "*:*"))"#, "/private/var/run/mDNSResponder", "/Library/Keychains"] {
+            XCTAssertTrue(sandbox.contains(refused), refused)
+        }
+    }
+
     func testTheRulesCatchADefaultALiveArgumentAndAnUnfencedBrowse() {
         let reaching = [
             "    init(defaults: UserDefaults = .standard) {",

@@ -36,6 +36,7 @@ final class AppModelBindingTests: XCTestCase {
             discover: { [] }
         )
         model = AppContainer(store: store, defaults: defaults, moonlight: moonlight)
+        model.wifi.pairing = PairingClient(transport: StubHTTPTransport.nobody)
         model.input.slots = [pad]
     }
 

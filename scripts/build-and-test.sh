@@ -5,6 +5,10 @@
 #  Catalog compiled where SwiftPM copied it verbatim, then `swift test`.
 #  ci-local.sh and macos-ci.yml both call it.
 #
+#  The tests run in a sandbox (this-mac.sb) that lets them reach this Mac's
+#  loopback alone. DISH_LIVE_NETWORK=1 runs the few classes that ask the mDNS
+#  daemon and the router outside it; anywhere else those tests skip.
+#
 #  Usage: scripts/build-and-test.sh [--no-tests]
 # ============================================================================
 
@@ -60,6 +64,15 @@ if [ "$RUN_TESTS" -eq 1 ]; then
         WORKERS="$CLASS_COUNT"
     fi
 
+    # The live classes leave the others for a shard of their own, the one after the last.
+    if [ "${DISH_LIVE_NETWORK:-0}" = "1" ]; then
+        LIVE_SHARD="$WORK_DIR/shard-${WORKERS}.txt"
+        grep -rl "try requireLiveNetwork()" Tests/DishEngineTests --include='*Tests.swift' \
+            | sed -E 's#^.*/([^/]+)\.swift$#DishEngineTests.\1#' > "$LIVE_SHARD"
+        grep -vxFf "$LIVE_SHARD" "$WORK_DIR/classes.txt" > "$WORK_DIR/kept.txt"
+        mv "$WORK_DIR/kept.txt" "$WORK_DIR/classes.txt"
+    fi
+
     # Round-robin across alphabetically sorted classes spreads adjacent live /
     # integration suites evenly across all workers.
     awk -v n="$WORKERS" -v dir="$WORK_DIR" '{
@@ -69,14 +82,21 @@ if [ "$RUN_TESTS" -eq 1 ]; then
 
     COMBINED_BUNDLE="$BIN_DIR/DishPackageTests.xctest"
     PIDS=()
-    for ((i = 0; i < WORKERS; i++)); do
+    for ((i = 0; i <= WORKERS; i++)); do
         SHARD_FILE="$WORK_DIR/shard-${i}.txt"
         [ -s "$SHARD_FILE" ] || continue
         (
+            run_xctest() {
+                if [ "$i" -eq "$WORKERS" ]; then
+                    xcrun xctest "$@"
+                else
+                    sandbox-exec -D HOME="$HOME" -f scripts/this-mac.sb xcrun xctest "$@"
+                fi
+            }
             if [ -d "$COMBINED_BUNDLE" ]; then
                 CLASSES_CSV="$(paste -sd, "$SHARD_FILE")"
                 LLVM_PROFILE_FILE="${CODECOV_DIR}/shard-${i}.profraw" \
-                    xcrun xctest -XCTest "$CLASSES_CSV" "$COMBINED_BUNDLE"
+                    run_xctest -XCTest "$CLASSES_CSV" "$COMBINED_BUNDLE"
             else
                 # Swift Build produces one .xctest bundle per test target.
                 # Group each shard's classes by target and merge profiles with %m.
@@ -86,7 +106,7 @@ if [ "$RUN_TESTS" -eq 1 ]; then
                     bundle="$BIN_DIR/${target}.xctest"
                     target_csv="$(awk -v t="$target." 'index($0, t) == 1' "$SHARD_FILE" | paste -sd, -)"
                     LLVM_PROFILE_FILE="${CODECOV_DIR}/shard-${i}-%m.profraw" \
-                        xcrun xctest -XCTest "$target_csv" "$bundle" || shard_status=$?
+                        run_xctest -XCTest "$target_csv" "$bundle" || shard_status=$?
                 done < <(cut -d. -f1 "$SHARD_FILE" | LC_ALL=C sort -u)
                 exit "$shard_status"
             fi

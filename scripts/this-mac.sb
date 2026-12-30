@@ -1,0 +1,11 @@
+; SPDX-License-Identifier: LGPL-3.0-or-later
+; What a test may reach: this Mac's loopback, and nothing its user owns.
+; build-and-test.sh runs every test class in it: sandbox-exec -D HOME="$HOME" -f scripts/this-mac.sb <command>
+(version 1)
+(allow default)
+(deny network-outbound (remote ip "*:*"))
+(allow network-outbound (remote ip "localhost:*"))
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))
+(deny file-read-data file-write*
+    (subpath (string-append (param "HOME") "/Library/Keychains"))
+    (subpath (string-append (param "HOME") "/Library/Application Support/TinkerNorth")))

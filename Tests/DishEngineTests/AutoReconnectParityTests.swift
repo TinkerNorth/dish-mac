@@ -34,6 +34,7 @@ final class AutoReconnectParityTests: XCTestCase {
         defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
+        manager.pairing = PairingClient(transport: StubHTTPTransport.nobody)
     }
 
     override func tearDown() async throws {
