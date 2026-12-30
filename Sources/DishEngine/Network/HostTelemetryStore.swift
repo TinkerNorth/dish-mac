@@ -62,7 +62,7 @@ final class HostTelemetryStore: StateSource<[String: HostLiveTelemetry]> {
     init(
         wifi: WifiConnectionManager,
         moonlight: MoonlightConnectionManager? = nil,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.wifi = wifi
         self.moonlight = moonlight

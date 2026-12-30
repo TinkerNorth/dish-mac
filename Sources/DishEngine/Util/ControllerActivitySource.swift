@@ -7,14 +7,15 @@ import Foundation
 
 /// Whether a controller was used inside the idle window: the hot path
 /// stamps the last input, a tick reads it against the window. The clocks
-/// are injected so a test drives the tick itself.
+/// and the ticker are injected so a test drives the tick itself.
 @MainActor
 final class ControllerActivitySource: StateSource<Bool> {
+
+    static let tickSeconds: TimeInterval = 1
 
     private let lastInputMs: () -> Int64
     private let timeoutMs: () -> Int64
     private let now: () -> Int64
-    private let tickIntervalMs: Int
     private let ticker: any MainActorTicker
     private var timer: (any TickerHandle)?
 
@@ -22,13 +23,11 @@ final class ControllerActivitySource: StateSource<Bool> {
         lastInputMs: @escaping () -> Int64,
         timeoutMs: @escaping () -> Int64,
         now: @escaping () -> Int64,
-        tickIntervalMs: Int = 1000,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.lastInputMs = lastInputMs
         self.timeoutMs = timeoutMs
         self.now = now
-        self.tickIntervalMs = tickIntervalMs
         self.ticker = ticker
         super.init(initial: controllerActive(lastInputMs: lastInputMs(), nowMs: now(), timeoutMs: timeoutMs()))
     }
@@ -48,7 +47,7 @@ final class ControllerActivitySource: StateSource<Bool> {
     private func startTicking() {
         tick()
         guard timer == nil else { return }
-        timer = ticker.scheduleRepeating(every: Double(tickIntervalMs) / 1000.0) { [weak self] in
+        timer = ticker.scheduleRepeating(every: Self.tickSeconds) { [weak self] in
             self?.tick()
         }
     }

@@ -28,13 +28,15 @@ final class WakePipeline {
         processor: GamepadInputProcessor,
         keepAwake: KeepAwakePreferenceStore,
         inhibitor: WakeInhibitor,
+        ticker: any MainActorTicker,
         now: @escaping () -> Int64 = uptimeMs
     ) {
         let streamingCount = Composer(hub.bindingsPublisher, hub.connectionsPublisher, initial: 0, transform: streamingSlotCount)
         let activity = ControllerActivitySource(
             lastInputMs: { Int64(processor.lastInputMs.get()) },
             timeoutMs: { Int64(keepAwake.state.idleTimeoutMinutes) * 60000 },
-            now: now
+            now: now,
+            ticker: ticker
         )
         let wakeState = Composer(
             streamingCount.statePublisher,

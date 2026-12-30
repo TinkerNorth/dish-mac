@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -11,6 +12,8 @@ import XCTest
 /// rates while a page that shows them is on screen.
 @MainActor
 final class InputTelemetryTests: XCTestCase {
+
+    private let ticker = ManualTicker()
 
     func testEveryPublishedReportIsAnEventOfItsPad() {
         let processor = GamepadInputProcessor()
@@ -69,26 +72,28 @@ final class InputTelemetryTests: XCTestCase {
         XCTAssertEqual(rates.sample(InputCounts(reports: ["a": 6, "b": 12]), nowUs: 1_000_000).reporting, ["b"])
     }
 
-    func testTheQuarterTicksPublishOnlyTheActivityAndEveryFourthTheRates() {
-        let source = TelemetrySource()
+    func testTheQuarterSecondTicksPublishOnlyTheActivityAndEveryFourthTheRates() {
+        let source = TelemetrySource(ticker: ticker)
         var counts = InputCounts(reports: ["a": 0])
         var ridden = 0
         source.use(counts: { counts }, clockUs: { 0 })
         source.useTick { ridden += 1 }
-        source.refresh()
+        source.show()
         counts.reports["a"] = 3
-        source.tick()
+        ticker.advance(by: 0.249)
+        XCTAssertEqual(source.state.reporting, [])
+        ticker.advance(by: 0.001)
         XCTAssertEqual(source.state.reporting, ["a"])
         XCTAssertEqual(ridden, 1, "a quarter tick rides nothing")
-        source.tick()
-        source.tick()
+        ticker.advance(by: 0.5)
         XCTAssertEqual(source.state.reporting, [])
-        source.tick()
+        XCTAssertEqual(ridden, 1)
+        ticker.advance(by: 0.25)
         XCTAssertEqual(ridden, 2, "the fourth tick is the rates'")
     }
 
     func testTheSourceTicksWhileAPageShowsAndStopsWhenTheLastLeaves() {
-        let source = TelemetrySource()
+        let source = TelemetrySource(ticker: ticker)
         XCTAssertFalse(source.isTicking)
         source.show()
         source.show()
@@ -102,7 +107,7 @@ final class InputTelemetryTests: XCTestCase {
     }
 
     func testARefreshReadsTheCountsThroughTheProvider() {
-        let source = TelemetrySource()
+        let source = TelemetrySource(ticker: ticker)
         var counts = InputCounts(reports: ["a": 0], motion: [:], sends: 0)
         var now: UInt64 = 0
         source.use(counts: { counts }, clockUs: { now })

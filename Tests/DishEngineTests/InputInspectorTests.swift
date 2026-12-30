@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -13,6 +14,7 @@ final class InputInspectorTests: XCTestCase {
 
     private var clock: Int64 = 1000
     private var wallMs: Int64 = 1_763_586_000_000
+    private let ticker = ManualTicker()
     private var processor: GamepadInputProcessor!
     private var outcomes: PadOutcomesStore!
     private var inspector: InputInspector!
@@ -21,7 +23,7 @@ final class InputInspectorTests: XCTestCase {
         try await super.setUp()
         processor = GamepadInputProcessor()
         outcomes = PadOutcomesStore { [unowned self] in wallMs }
-        inspector = InputInspector(processor: processor, outcomes: outcomes, now: { [unowned self] in clock }, pollMs: 10000)
+        inspector = InputInspector(processor: processor, outcomes: outcomes, now: { [unowned self] in clock }, ticker: ticker)
     }
 
     override func tearDown() async throws {
@@ -56,6 +58,19 @@ final class InputInspectorTests: XCTestCase {
         clock += 500
         inspector.tick()
         XCTAssertEqual(inspector.state.reportsHz, 20, "ten reports in half a second")
+    }
+
+    func testAnArmedInspectorPollsEveryFiftyMillisecondsUntilItIsDisarmed() {
+        inspector.arm("pad")
+        for buttons: UInt16 in [1, 2] {
+            processor.publish(deviceId: "pad", state: report(buttons: buttons))
+            ticker.advance(by: 0.049)
+            XCTAssertNotEqual(inspector.state.snapshot?.buttons, buttons)
+            ticker.advance(by: 0.001)
+            XCTAssertEqual(inspector.state.snapshot?.buttons, buttons)
+        }
+        inspector.disarm()
+        XCTAssertEqual(ticker.activeCount, 0)
     }
 
     func testMotionAndTouchReadInHumanUnits() {

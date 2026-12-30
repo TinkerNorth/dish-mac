@@ -18,7 +18,7 @@ final class FeedbackBenchRunner: StateSource<[String: FeedbackTest]> {
     private let outcomes: PadOutcomesStore
     private let scheduler: InputPathScheduler
 
-    init(feedback: PadFeedback, outcomes: PadOutcomesStore, scheduler: InputPathScheduler = LiveInputPathScheduler()) {
+    init(feedback: PadFeedback, outcomes: PadOutcomesStore, scheduler: InputPathScheduler) {
         self.feedback = feedback
         self.outcomes = outcomes
         self.scheduler = scheduler

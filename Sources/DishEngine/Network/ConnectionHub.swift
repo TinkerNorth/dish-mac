@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernel
 
 /// Aggregates the satellite pool and the Moonlight hosts into the flat
 /// `[ConnectionSummary]` the UI consumes, and owns the slot → connection
@@ -70,12 +71,17 @@ final class ConnectionHub {
     private var perHostCancellables: [String: AnyCancellable] = [:]
     var hosts = MoonlightRowFacts()
 
-    init(wifi: WifiConnectionManager, store: ConnectionStore, moonlight: MoonlightConnectionManager? = nil) {
+    init(
+        wifi: WifiConnectionManager,
+        store: ConnectionStore,
+        moonlight: MoonlightConnectionManager? = nil,
+        ticker: any MainActorTicker = TimerTicker()
+    ) {
         self.wifi = wifi
         self.store = store
         self.moonlight = moonlight
         memory = store.bindingMemory
-        hostTelemetry = HostTelemetryStore(wifi: wifi, moonlight: moonlight)
+        hostTelemetry = HostTelemetryStore(wifi: wifi, moonlight: moonlight, ticker: ticker)
 
         // Rebuild summaries whenever the connection pool changes or any
         // individual connection's state changes.

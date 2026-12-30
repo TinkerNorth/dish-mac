@@ -127,6 +127,7 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
     private var controllerDb: () -> ControllerDbStatus = { ControllerDbStatus() }
     private let issueHost: IssueHost
     private var onTick: () -> Void = {}
+    private let ticker: any MainActorTicker
     private var timer: (any TickerHandle)?
     /// The pages watching: Diagnostics and the report it opens may overlap
     /// as one replaces the other, so the source stops with the last.
@@ -144,8 +145,10 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
         moonlight: MoonlightConnectionManager? = nil,
         census: HidCensusReading = IOKitHidCensus(),
         issueHost: IssueHost = IssueHost(model: "", osMajor: 0),
-        descriptors: UsbDescriptorReading = IOKitUsbDescriptorReader()
+        descriptors: UsbDescriptorReading = IOKitUsbDescriptorReader(),
+        ticker: any MainActorTicker = TimerTicker()
     ) {
+        self.ticker = ticker
         self.descriptors = descriptors
         self.issueHost = issueHost
         self.wifi = wifi
@@ -227,7 +230,7 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
 
     private func arm() {
         guard timer == nil, !paused else { return }
-        timer = TimerTicker().scheduleRepeating(every: 1.0) { [weak self] in
+        timer = ticker.scheduleRepeating(every: 1.0) { [weak self] in
             self?.refresh()
         }
     }

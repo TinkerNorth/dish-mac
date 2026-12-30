@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -13,9 +14,10 @@ final class UpdateCheckClockTests: XCTestCase {
 
     private var lastCheckMs: Int64 = 0
     private var nowMs: Int64 = 1_700_000_000_000
+    private let ticker = ManualTicker()
 
     private func makeClock() -> UpdateCheckClock {
-        UpdateCheckClock(lastCheckMs: { [self] in lastCheckMs }, now: { [self] in nowMs })
+        UpdateCheckClock(lastCheckMs: { [self] in lastCheckMs }, now: { [self] in nowMs }, ticker: ticker)
     }
 
     func testTheClockStartsOnTheStampAndTheTime() {
@@ -32,11 +34,15 @@ final class UpdateCheckClockTests: XCTestCase {
 
     func testTheClockTicksEveryMinuteWhileAPageShowsAndStopsWhenTheLastLeaves() {
         let clock = makeClock()
-        XCTAssertEqual(UpdateCheckClock.tickSeconds, 60)
         XCTAssertFalse(clock.isTicking)
         clock.show()
         clock.show()
         XCTAssertTrue(clock.isTicking)
+        nowMs += 60000
+        ticker.advance(by: 59)
+        XCTAssertEqual(clock.state.nowMs, 1_700_000_000_000)
+        ticker.advance(by: 1)
+        XCTAssertEqual(clock.state.nowMs, 1_700_000_060_000)
         clock.hide()
         XCTAssertTrue(clock.isTicking, "another page still shows")
         clock.hide()

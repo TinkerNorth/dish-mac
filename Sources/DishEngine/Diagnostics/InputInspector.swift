@@ -125,11 +125,12 @@ package struct InputInspection: Hashable {
 @MainActor
 package final class InputInspector: StateSource<InputInspection> {
 
+    static let pollMs = 50
+
     private let processor: GamepadInputProcessor
     /// Told when a stick test starts and when it ends, so the page asks.
     private let outcomes: PadOutcomesStore
     private let now: () -> Int64
-    private let pollMs: Int
     private let ticker: any MainActorTicker
     private var rate = InputRateTracker()
     private var bench = StickBench()
@@ -137,18 +138,16 @@ package final class InputInspector: StateSource<InputInspection> {
     private var armedSlotId: String?
     private var paused = false
 
-    /// The clock is injected, so a test drives the poll itself.
+    /// The clock and the ticker are injected, so a test drives the poll itself.
     init(
         processor: GamepadInputProcessor,
         outcomes: PadOutcomesStore,
         now: @escaping () -> Int64 = uptimeMs,
-        pollMs: Int = 50,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.processor = processor
         self.outcomes = outcomes
         self.now = now
-        self.pollMs = pollMs
         self.ticker = ticker
         super.init(initial: .disarmed)
     }
@@ -229,7 +228,7 @@ package final class InputInspector: StateSource<InputInspection> {
             timer = nil
             return
         }
-        timer = ticker.scheduleRepeating(every: Double(pollMs) / 1000.0) { [weak self] in
+        timer = ticker.scheduleRepeating(every: Double(Self.pollMs) / 1000.0) { [weak self] in
             self?.tick()
         }
     }

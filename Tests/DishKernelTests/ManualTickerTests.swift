@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class ManualTickerTests: XCTestCase {
 
-    private let ticker = ManualTicker(clock: ManualClock())
+    private let ticker = ManualTicker()
 
     func testASleepLastsUntilTheTickerReachesItsTime() async {
         var awake = false

@@ -74,12 +74,13 @@ package final class UpdateChecker: StateSource<UpdateStatus> {
         preferences: UpdatePreferenceStore,
         gateway: ManifestGateway,
         currentVersion: String,
+        ticker: any MainActorTicker,
         now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) {
         self.preferences = preferences
         self.gateway = gateway
         self.now = now
-        clock = UpdateCheckClock(lastCheckMs: { preferences.lastCheckMs }, now: now)
+        clock = UpdateCheckClock(lastCheckMs: { preferences.lastCheckMs }, now: now, ticker: ticker)
         super.init(initial: UpdateStatus(phase: .idle, currentVersion: currentVersion, checksEnabled: preferences.state.checksEnabled))
     }
 

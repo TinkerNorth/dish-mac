@@ -87,7 +87,7 @@ public final class ManualTicker: MainActorTicker {
     private let clock: ManualClock
     private var scheduled: [Scheduled] = []
 
-    public init(clock: ManualClock) {
+    public init(clock: ManualClock = ManualClock()) {
         self.clock = clock
     }
 

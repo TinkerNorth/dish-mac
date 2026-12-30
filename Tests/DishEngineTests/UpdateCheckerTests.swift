@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -54,7 +55,7 @@ final class UpdateCheckerTests: XCTestCase {
     }
 
     private func makeChecker(version: String = "0.1.0") -> UpdateChecker {
-        UpdateChecker(preferences: prefs, gateway: gateway, currentVersion: version, now: { [self] in now })
+        UpdateChecker(preferences: prefs, gateway: gateway, currentVersion: version, ticker: ManualTicker(), now: { [self] in now })
     }
 
     private func manifestBody(_ version: String, minimum: String = "0.1.0") -> Data {

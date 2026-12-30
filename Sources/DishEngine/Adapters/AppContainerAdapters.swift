@@ -63,19 +63,21 @@ enum AppContainerFactory {
     static func makeRuntime(_ opt: AppContainerOptions) -> EngineRuntime {
         let wifi = WifiConnectionManager(store: opt.store, approvalPolling: opt.approvalPolling, discovery: opt.discovery)
         let moon = opt.moonlight ?? defaultMoonlight(defaults: opt.defaults, store: opt.store)
-        let hub = ConnectionHub(wifi: wifi, store: opt.store, moonlight: moon)
+        let hub = ConnectionHub(wifi: wifi, store: opt.store, moonlight: moon, ticker: opt.ticker)
         let prefs = AppPreferenceStores(defaults: opt.defaults)
         let controllerDb = PerfSignposts.withInterval("Startup.ControllerDb") {
             controllerDbSource(prefs.controllerDb, gateway: opt.controllerDbGateway, cache: opt.controllerDbCache)
         }
-        let paths = inputPaths(prefs, reader: opt.hidPads, capture: opt.hidCapture, index: controllerDb.index.state)
-        let input = GameControllerInput(paths: paths)
+        let paths = inputPaths(prefs, options: opt, index: controllerDb.index.state)
+        let input = GameControllerInput(paths: paths, ticker: opt.ticker)
         let pipeline = WakePipeline(
             hub: hub,
             processor: input.processor,
             keepAwake: prefs.keepAwake,
-            inhibitor: opt.inhibitor ?? IOKitWakeInhibitor()
+            inhibitor: opt.inhibitor ?? IOKitWakeInhibitor(),
+            ticker: opt.ticker
         )
+        let audio = opt.audioDependencies ?? .live()
         let screenBridge = ClosureScreenHostBridge()
         let screen = ScreenCoordinator(
             wifi: wifi,
@@ -94,7 +96,7 @@ enum AppContainerFactory {
             prefs: prefs,
             controllerDb: controllerDb,
             wakePipeline: pipeline,
-            audio: audioPipeline(hub: hub, wifi: wifi, input: input, slots: prefs.slots, dependencies: opt.audioDependencies),
+            audio: AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: prefs.slots, dependencies: audio, ticker: opt.ticker),
             screen: screen,
             screenBridge: screenBridge
         )
@@ -106,10 +108,10 @@ enum AppContainerFactory {
         let diagLog = DiagnosticsLogStore()
         let gate = ForwardingGate()
         let routing = InputRouting()
-        let (outcomes, bench, inspector) = inspectorTests(core.input)
+        let (outcomes, bench, inspector) = inspectorTests(core.input, ticker: opt.ticker)
         let diag = makeDiagnosticsSubsystems(opt: opt, core: core, diagLog: diagLog, inspectorSet: (outcomes, bench, inspector))
         let routes = RoutingSubsystems(
-            telemetry: TelemetrySource(),
+            telemetry: TelemetrySource(ticker: opt.ticker),
             bindingWatch: BindingApplyWatch(),
             gate: gate,
             routing: routing,
@@ -139,13 +141,19 @@ enum AppContainerFactory {
         inspectorSet: (PadOutcomesStore, FeedbackBenchRunner, InputInspector)
     ) -> DiagnosticsSubsystems {
         DiagnosticsSubsystems(
-            updates: updateChecker(preferences: core.prefs.updates, manifestGateway: opt.manifestGateway, appVersion: opt.appVersion),
-            diagnostics: diagnosticsSource(
+            updates: UpdateChecker(
+                preferences: core.prefs.updates,
+                gateway: opt.manifestGateway ?? releaseManifestGateway(),
+                currentVersion: opt.appVersion,
+                ticker: opt.ticker
+            ),
+            diagnostics: DiagnosticsSource(
                 wifi: core.wifi,
                 hub: core.hub,
                 moonlight: core.moonlight,
-                census: opt.hidCensus,
-                machine: opt.machine
+                census: opt.hidCensus ?? IOKitHidCensus(),
+                issueHost: IssueHost(model: opt.machine.model, osMajor: opt.machine.osMajor),
+                ticker: opt.ticker
             ),
             diagnosticsLog: diagLog,
             recorder: DiagnosticsRecorder(store: diagLog),
@@ -297,61 +305,23 @@ extension AppContainerFactory {
     }
 
     @MainActor
-    static func updateChecker(
-        preferences: UpdatePreferenceStore,
-        manifestGateway: ManifestGateway?,
-        appVersion: String
-    ) -> UpdateChecker {
-        UpdateChecker(preferences: preferences, gateway: manifestGateway ?? releaseManifestGateway(), currentVersion: appVersion)
-    }
-
-    @MainActor
-    static func diagnosticsSource(
-        wifi: WifiConnectionManager,
-        hub: ConnectionHub,
-        moonlight: MoonlightConnectionManager,
-        census: HidCensusReading?,
-        machine: HostMachine
-    ) -> DiagnosticsSource {
-        DiagnosticsSource(
-            wifi: wifi,
-            hub: hub,
-            moonlight: moonlight,
-            census: census ?? IOKitHidCensus(),
-            issueHost: IssueHost(model: machine.model, osMajor: machine.osMajor)
-        )
-    }
-
-    @MainActor
-    static func inspectorTests(_ input: GameControllerInput) -> (PadOutcomesStore, FeedbackBenchRunner, InputInspector) {
+    static func inspectorTests(
+        _ input: GameControllerInput,
+        ticker: any MainActorTicker
+    ) -> (PadOutcomesStore, FeedbackBenchRunner, InputInspector) {
         let outcomes = PadOutcomesStore()
-        let bench = FeedbackBenchRunner(feedback: input.feedback, outcomes: outcomes)
-        return (outcomes, bench, InputInspector(processor: input.processor, outcomes: outcomes))
+        let bench = FeedbackBenchRunner(feedback: input.feedback, outcomes: outcomes, scheduler: input.paths.scheduler)
+        return (outcomes, bench, InputInspector(processor: input.processor, outcomes: outcomes, ticker: ticker))
     }
 
     @MainActor
-    static func audioPipeline(
-        hub: ConnectionHub,
-        wifi: WifiConnectionManager,
-        input: GameControllerInput,
-        slots: SlotPreferenceStore,
-        dependencies: AudioDependencies?
-    ) -> AudioPipeline {
-        AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: slots, dependencies: dependencies ?? .live())
-    }
-
-    @MainActor
-    static func inputPaths(
-        _ prefs: AppPreferenceStores,
-        reader: HidPadReading?,
-        capture: HidReportCapturing?,
-        index: ControllerIndex
-    ) -> InputPaths {
+    static func inputPaths(_ prefs: AppPreferenceStores, options opt: AppContainerOptions, index: ControllerIndex) -> InputPaths {
         InputPaths(
             choices: prefs.usbPaths,
             remaps: prefs.remaps,
-            reader: reader ?? InertHidPadReader(),
-            capture: capture ?? InertHidReportCapture(),
+            reader: opt.hidPads ?? InertHidPadReader(),
+            capture: opt.hidCapture ?? InertHidReportCapture(),
+            scheduler: LiveInputPathScheduler(ticker: opt.ticker),
             controllerIndex: index
         )
     }

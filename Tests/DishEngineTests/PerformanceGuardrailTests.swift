@@ -3,6 +3,7 @@
 
 import Combine
 import CryptoKit
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishCore
@@ -375,9 +376,11 @@ final class PerformanceGuardrailTests: XCTestCase {
         let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
         let processor = GamepadInputProcessor()
         let keepAwake = KeepAwakePreferenceStore(defaults: defaults)
-        let pipeline = WakePipeline(hub: hub, processor: processor, keepAwake: keepAwake, inhibitor: NoopWakeInhibitor())
+        let ticker = ManualTicker()
+        let pipeline = WakePipeline(hub: hub, processor: processor, keepAwake: keepAwake, inhibitor: NoopWakeInhibitor(), ticker: ticker)
 
         pipeline.start()
+        XCTAssertEqual(ticker.activeCount, 0)
         XCTAssertEqual(pipeline.streamingCount.state, 0)
         XCTAssertFalse(pipeline.activity.isTicking, "activity timer must not be armed when streamingCount == 0")
         XCTAssertFalse(pipeline.activity.state, "activity source must stay idle when streamingCount == 0")

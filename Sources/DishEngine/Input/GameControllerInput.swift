@@ -83,14 +83,15 @@ final class GameControllerInput {
         connected: [GCController] = GCController.controllers(),
         paths: InputPaths? = nil,
         categoryOf: @escaping (GCController) -> String = { $0.productCategory },
-        hostBattery: @escaping @Sendable () -> PadBattery = liveHostBattery
+        hostBattery: @escaping @Sendable () -> PadBattery = liveHostBattery,
+        ticker: any MainActorTicker = TimerTicker()
     ) {
-        self.paths = paths ?? InputPaths(choices: UsbPathChoiceStore())
+        self.paths = paths ?? InputPaths(choices: UsbPathChoiceStore(), scheduler: LiveInputPathScheduler(ticker: ticker))
         self.categoryOf = categoryOf
         let actuators = PadActuators(queue: ThreadRole.feedback.queue(label: "dish.feedback", qos: .userInteractive))
         padActuators = actuators
         feedback = PadFeedback(actuators: actuators.actuators, queue: actuators.queue)
-        batteryMonitor = ControllerBatteryMonitor(processor: processor, hostBattery: hostBattery)
+        batteryMonitor = ControllerBatteryMonitor(processor: processor, hostBattery: hostBattery, ticker: ticker)
         batteryMonitor.isSlotPresent = { [weak self] id in self?.currentSlots.contains { $0.id == id } ?? false }
         batteryMonitor.onShowBattery = { [weak self] reading, id in self?.showBattery(reading, onSlot: id) }
         installNotifications()
