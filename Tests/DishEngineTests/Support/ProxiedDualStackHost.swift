@@ -33,6 +33,7 @@ final class ProxiedDualStackHost {
     }
 
     init() throws {
+        try requireLiveNetwork()
         let suffix = UInt32.random(in: 1000 ... 9999)
         let type = "_dish\(suffix)._udp"
         serviceType = type + "."

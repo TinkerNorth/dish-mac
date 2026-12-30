@@ -17,7 +17,8 @@ final class BonjourScanTests: XCTestCase {
         XCTAssertEqual(ip?.version, .v4)
     }
 
-    func testAResolveItsCallerNoLongerWantsReportsBeforeTheDeadline() {
+    func testAResolveItsCallerNoLongerWantsReportsBeforeTheDeadline() throws {
+        try requireLiveNetwork()
         let nobody = NWEndpoint.service(name: "nobody", type: "_dish-unwanted._udp", domain: "local.", interface: nil)
         let reported = expectation(description: "the cancel reported")
         let started = ContinuousClock.now
@@ -34,6 +35,7 @@ final class BonjourScanTests: XCTestCase {
     }
 
     func testADualStackHostIsHandedBackByItsIPv4Address() async throws {
+        try requireLiveNetwork()
         let host = try ProxiedDualStackHost()
         defer { host.stop() }
         guard await host.advertised(within: 5) else { throw XCTSkip("the mDNS daemon did not confirm the proxied host") }
