@@ -171,22 +171,18 @@ extension BonjourScan {
         resolveServiceEndpoint(
             endpoint,
             register: { conn in
-                let cancelOutcome: (stale: NWConnection?, shouldCancelNew: Bool) = box.withLock { state in
-                    if state.cancelled || state.txtByEndpoint[endpoint] != txt {
-                        return (nil, true)
-                    }
-                    let prior = state.inFlight[endpoint]
-                    state.inFlight[endpoint] = conn
-                    return (prior, false)
+                let claim: (stale: NWConnection?, wanted: Bool) = box.withLock { state in
+                    guard !state.cancelled, state.txtByEndpoint[endpoint] == txt else { return (nil, false) }
+                    return (state.inFlight.updateValue(conn, forKey: endpoint), true)
                 }
-                cancelOutcome.stale?.cancel()
-                if cancelOutcome.shouldCancelNew {
-                    conn.cancel()
-                }
+                claim.stale?.cancel()
+                return claim.wanted
             },
-            completion: { ip, refused in
+            completion: { conn, ip, refused in
                 let emit = box.withLock { state -> ([Found], Bool)? in
-                    state.inFlight.removeValue(forKey: endpoint)
+                    if state.inFlight[endpoint] === conn {
+                        state.inFlight[endpoint] = nil
+                    }
                     guard !state.cancelled else { return nil }
                     if refused {
                         state.localNetworkDenied = true

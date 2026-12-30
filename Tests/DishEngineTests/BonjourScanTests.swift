@@ -17,6 +17,22 @@ final class BonjourScanTests: XCTestCase {
         XCTAssertEqual(ip?.version, .v4)
     }
 
+    func testAResolveItsCallerNoLongerWantsReportsBeforeTheDeadline() async {
+        let nobody = NWEndpoint.service(name: "nobody", type: "_dish-unwanted._udp", domain: "local.", interface: nil)
+        let reported = expectation(description: "the cancel reported")
+        let started = ContinuousClock.now
+        BonjourScan.resolveServiceEndpoint(
+            nobody,
+            register: { _ in false },
+            completion: { _, ip, _ in
+                XCTAssertNil(ip)
+                reported.fulfill()
+            }
+        )
+        await fulfillment(of: [reported], timeout: 10)
+        XCTAssertLessThan(started.duration(to: .now), .milliseconds(BonjourScan.resolveTimeoutMs))
+    }
+
     func testADualStackHostIsHandedBackByItsIPv4Address() async throws {
         let host = try ProxiedDualStackHost()
         defer { host.stop() }

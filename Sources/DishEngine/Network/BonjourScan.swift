@@ -96,14 +96,16 @@ enum BonjourScan {
 
 extension BonjourScan {
     /// A throwaway `NWConnection` purely to resolve a Bonjour service endpoint to
-    /// an IPv4 literal, calling `completion(ip, refused)` at most once.
+    /// an IPv4 literal, calling `completion(connection, ip, refused)` at most once.
+    /// `register` is handed the started connection, so whoever cancels it from there on
+    /// hears of it at once, and answers whether the resolve is still wanted.
     static func resolveServiceEndpoint(
         _ endpoint: NWEndpoint,
-        register: (NWConnection) -> Void,
-        completion: @escaping @Sendable (_ ip: String?, _ refused: Bool) -> Void
+        register: (NWConnection) -> Bool,
+        completion: @escaping @Sendable (_ connection: NWConnection, _ ip: String?, _ refused: Bool) -> Void
     ) {
         let conn = NWConnection(to: endpoint, using: resolveParameters())
-        let queue = DispatchQueue.global(qos: .userInitiated)
+        let queue = DispatchQueue(label: "dish.discovery.resolve", qos: .userInitiated)
         let timer = DispatchSource.makeTimerSource(queue: queue)
         let reported = AtomicBool(false)
         let reportOnce: @Sendable (String?, Bool) -> Void = { ip, refused in
@@ -113,12 +115,11 @@ extension BonjourScan {
             conn.stateUpdateHandler = nil
             conn.pathUpdateHandler = nil
             conn.cancel()
-            completion(ip, refused)
+            completion(conn, ip, refused)
         }
         timer.schedule(deadline: .now() + .milliseconds(resolveTimeoutMs))
         timer.setEventHandler { reportOnce(nil, false) }
         timer.resume()
-        register(conn)
         conn.stateUpdateHandler = { state in
             handleResolveState(state, connection: conn, reportOnce: reportOnce)
         }
@@ -127,7 +128,13 @@ extension BonjourScan {
             log.warning("mDNS resolve refused: macOS denies this app the local network")
             reportOnce(nil, true)
         }
-        conn.start(queue: queue)
+        // Serial with the handlers: nothing is reported before it is registered.
+        queue.sync {
+            conn.start(queue: queue)
+            if !register(conn) {
+                conn.cancel()
+            }
+        }
     }
 
     private static func handleResolveState(
@@ -289,9 +296,13 @@ extension BonjourScan {
             BonjourScan.resolveServiceEndpoint(
                 endpoint,
                 register: { conn in
-                    state.withLock { $0.connections.append(conn) }
+                    state.withLock { current -> Bool in
+                        guard !current.browseWindowClosed else { return false }
+                        current.connections.append(conn)
+                        return true
+                    }
                 },
-                completion: { [weak self] ip, refused in
+                completion: { [weak self] _, ip, refused in
                     if refused {
                         self?.state.withLock { $0.localNetworkDenied = true }
                     }
