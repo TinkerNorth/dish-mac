@@ -37,6 +37,7 @@ final class UpdateCheckerTests: XCTestCase {
     private var suite: String!
     private var prefs: UpdatePreferenceStore!
     private var gateway: ScriptedGateway!
+    private let ticker = ManualTicker()
     private var now: Int64 = 1_700_000_000_000
     private var bag = Set<AnyCancellable>()
 
@@ -55,7 +56,11 @@ final class UpdateCheckerTests: XCTestCase {
     }
 
     private func makeChecker(version: String = "0.1.0") -> UpdateChecker {
-        UpdateChecker(preferences: prefs, gateway: gateway, currentVersion: version, ticker: ManualTicker(), now: { [self] in now })
+        UpdateChecker(preferences: prefs, gateway: gateway, currentVersion: version, ticker: ticker, now: { [self] in now })
+    }
+
+    private func passTheStartupDelay() {
+        ticker.advance(by: Double(UpdateSchedule.startupDelayMs) / 1000)
     }
 
     private func manifestBody(_ version: String, minimum: String = "0.1.0") -> Data {
@@ -83,6 +88,16 @@ final class UpdateCheckerTests: XCTestCase {
         checker.start()
         XCTAssertEqual(checker.pendingCheckDelayMs, UpdateSchedule.startupDelayMs)
         XCTAssertEqual(checker.state.phase, .idle)
+    }
+
+    func testTheStartupCheckRunsAsItsDelayEndsAndNotBefore() {
+        let checker = makeChecker()
+        checker.start()
+        ticker.advance(by: Double(UpdateSchedule.startupDelayMs) / 1000 - 0.1)
+        XCTAssertEqual(checker.state.phase, .idle)
+        ticker.advance(by: 0.1)
+        XCTAssertEqual(checker.state.phase, .checking)
+        XCTAssertNil(checker.pendingCheckDelayMs)
     }
 
     func testARecentCheckDefersToTheRestOfTheMinimumGap() {
@@ -122,7 +137,7 @@ final class UpdateCheckerTests: XCTestCase {
         var notices: [UpdateNoticeEvent] = []
         checker.notices.sink { notices.append($0) }.store(in: &bag)
         checker.start()
-        checker.firePendingCheck()
+        passTheStartupDelay()
         let settled = await settle(checker)
         XCTAssertTrue(settled)
         XCTAssertEqual(checker.state.phase, .available)
@@ -137,7 +152,7 @@ final class UpdateCheckerTests: XCTestCase {
         let checker = makeChecker()
         XCTAssertEqual(checker.clock.state.lastCheckMs, 0)
         checker.start()
-        checker.firePendingCheck()
+        passTheStartupDelay()
         let settled = await settle(checker)
         XCTAssertTrue(settled)
         XCTAssertEqual(checker.clock.state, UpdateCheckTime(lastCheckMs: now, nowMs: now))
@@ -149,7 +164,7 @@ final class UpdateCheckerTests: XCTestCase {
         var notices: [UpdateNoticeEvent] = []
         checker.notices.sink { notices.append($0) }.store(in: &bag)
         checker.start()
-        checker.firePendingCheck()
+        passTheStartupDelay()
         let settled = await settle(checker)
         XCTAssertTrue(settled)
         XCTAssertEqual(checker.state.phase, .upToDate)
@@ -160,7 +175,7 @@ final class UpdateCheckerTests: XCTestCase {
         gateway.results = [.success(Data("<html>".utf8))]
         let checker = makeChecker()
         checker.start()
-        checker.firePendingCheck()
+        passTheStartupDelay()
         let settled = await settle(checker)
         XCTAssertTrue(settled)
         XCTAssertEqual(checker.state.phase, .failed)
@@ -173,7 +188,7 @@ final class UpdateCheckerTests: XCTestCase {
         gateway.results = [.failure(.http)]
         let checker = makeChecker()
         checker.start()
-        checker.firePendingCheck()
+        passTheStartupDelay()
         let settled = await settle(checker)
         XCTAssertTrue(settled)
         XCTAssertEqual(checker.state.error, .http)
@@ -185,7 +200,7 @@ final class UpdateCheckerTests: XCTestCase {
         var notices: [UpdateNoticeEvent] = []
         checker.notices.sink { notices.append($0) }.store(in: &bag)
         checker.start()
-        checker.firePendingCheck()
+        passTheStartupDelay()
         let settled = await settle(checker)
         XCTAssertTrue(settled)
         now += UpdateSchedule.manualMinGapMs
@@ -220,7 +235,7 @@ final class UpdateCheckerTests: XCTestCase {
         gateway.results = [.success(manifestBody("0.2.0"))]
         let checker = makeChecker()
         checker.start()
-        checker.firePendingCheck()
+        passTheStartupDelay()
         let settled = await settle(checker)
         XCTAssertTrue(settled)
         checker.skipAvailableVersion()
@@ -234,6 +249,7 @@ final class UpdateCheckerTests: XCTestCase {
         checker.start()
         prefs.setChecksEnabled(false)
         XCTAssertEqual(checker.state.phase, .disabled)
+        XCTAssertEqual(ticker.activeCount, 0)
         prefs.setChecksEnabled(true)
         XCTAssertEqual(checker.state.phase, .idle)
         XCTAssertEqual(checker.pendingCheckDelayMs, UpdateSchedule.startupDelayMs, "re-enabling is a cold start")
@@ -243,7 +259,7 @@ final class UpdateCheckerTests: XCTestCase {
         let checker = makeChecker()
         checker.start()
         checker.setOnline(false)
-        checker.firePendingCheck()
+        passTheStartupDelay()
         XCTAssertEqual(checker.state.phase, .failed)
         XCTAssertEqual(checker.state.error, .offline)
         XCTAssertEqual(gateway.fetches, 0)

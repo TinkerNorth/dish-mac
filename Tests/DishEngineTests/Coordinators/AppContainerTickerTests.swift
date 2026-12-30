@@ -16,6 +16,7 @@ final class AppContainerTickerTests: XCTestCase {
         let suite = "dish.test.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        UpdatePreferenceStore(defaults: defaults).setChecksEnabled(false)
         let ticker = ManualTicker()
         let container = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
@@ -48,6 +49,7 @@ final class AppContainerTickerTests: XCTestCase {
             ("the diagnostics", { runtime.diagnostics.start() }),
             ("the inspector", { runtime.inspector.arm("pad") }),
             ("the update clock", { runtime.updates.clock.show() }),
+            ("the scheduled update check", { runtime.prefs.updates.setChecksEnabled(true) }),
             ("the activity", { runtime.wakePipeline.activity.start() }),
             ("the battery", { runtime.input.batteryMonitor.startBatteryTimer(deviceId: "pad", controller: controller, showsSlot: true) }),
             ("the host telemetry", {
