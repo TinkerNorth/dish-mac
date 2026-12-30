@@ -91,7 +91,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
             identity: nil,
             discover: { [] }
         )
-        let metadataFile = FileManager.default.temporaryDirectory.appendingPathComponent("dish-lib-test-\(UUID().uuidString).json")
+        let metadataFile = ScratchFolder.fresh(".json")
         let metadataStore = LibraryMetadataStore(fileURL: metadataFile)
         let libraryStore = LibraryStore()
         let coordinator = GameLibraryCoordinator(

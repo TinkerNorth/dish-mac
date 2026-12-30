@@ -18,6 +18,7 @@
 // plain HTTP, and TOFU tests still exercise fingerprints via `certificateDER`.
 
 import CryptoKit
+import DishKernelProbes
 import Foundation
 import LegacyFileKeychain
 import Security
@@ -278,9 +279,9 @@ private enum Asn1 {
 }
 
 /// One throwaway file keychain per test process, shared by every
-/// FakeSatellite identity minted in that process. The file sits in the
-/// per-boot temporary directory and is discarded with it; the deprecated
-/// constructor lives in the `LegacyFileKeychain` target.
+/// FakeSatellite identity minted in that process. The file goes when the
+/// process ends; the deprecated constructor lives in the
+/// `LegacyFileKeychain` target.
 enum FakeSatelliteThrowawayKeychain {
 
     /// Throwaway unlock phrase for a throwaway file — deliberately not a secret.
@@ -306,9 +307,6 @@ enum FakeSatelliteThrowawayKeychain {
     }
 
     static func freshPath() -> String {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fake-satellite-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory.appendingPathComponent("throwaway.keychain").path
+        ScratchFolder.fresh(".keychain").path
     }
 }

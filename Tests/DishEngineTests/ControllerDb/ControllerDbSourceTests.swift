@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -21,7 +22,7 @@ final class ControllerDbSourceTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         defaults = makeDefaults()
-        directory = scratchDirectory()
+        directory = ScratchFolder.fresh()
         gateway = RecordingControllerDbGateway()
         preferences = ControllerDbPreferenceStore(defaults: defaults)
     }
