@@ -56,6 +56,7 @@ final class AppContainerTickerTests: XCTestCase {
             }),
             ("the binding budget", { runtime.bindingWatch.begin(sources: [], onEvent: { _ in }) }),
             ("the support capture", { runtime.input.paths.support.begin(deviceKey: "057e:2019") }),
+            ("the bench", { runtime.bench.run(.rumble(.strong), slotId: "pad") }),
             ("the microphone meter", {
                 runtime.audio.engine.apply([Self.microphone])
                 _ = runtime.audio.engine.startMicMeter(for: "pad", ended: {})

@@ -229,13 +229,21 @@ func readsDeclaredLayout(_ candidate: HidPadCandidate) -> Bool {
 @MainActor
 final class LiveInputPathScheduler: InputPathScheduler {
     private let ticker: any MainActorTicker
+    /// The one-shots still to run, by number: a handle nobody holds is a cancelled timer.
+    private var pending: [Int: any TickerHandle] = [:]
+    private var lastNumber = 0
 
     init(ticker: any MainActorTicker) {
         self.ticker = ticker
     }
 
     func after(ms: Int, _ work: @escaping @MainActor () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) { MainActor.assumeIsolated(work) }
+        lastNumber += 1
+        let number = lastNumber
+        pending[number] = ticker.scheduleOnce(after: Double(ms) / 1000.0) { [weak self] in
+            self?.pending[number] = nil
+            work()
+        }
     }
 
     func every(ms: Int, _ work: @escaping @MainActor () -> Void) -> any TickerHandle {
