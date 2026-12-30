@@ -95,34 +95,54 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
         return MoonlightIdentityStore(privateKey: key, certificateDER: der, certificate: certificate, keychain: keychain)
     }
 
+    /// Deletes the stored identity, the certificate first: only its key finds it. Returns false when
+    /// the keychain kept a part of it, which the next call finds again.
+    static func removeStored(keychain: SecKeychain? = nil) -> Bool {
+        let certificate = findKey(keychain: keychain).flatMap(certificateQuery)
+        return certificate.map { remove($0, keychain: keychain) } ?? true
+            && remove(keyQuery(kSecAttrKeyClassPrivate), keychain: keychain)
+            && remove(keyQuery(kSecAttrKeyClassPublic), keychain: keychain)
+    }
+
+    /// By reference, never by query: macOS ignores an attribute it does not know in a delete query,
+    /// and would then take the first item of the class it meets.
+    private static func remove(_ query: [CFString: Any], keychain: SecKeychain?) -> Bool {
+        let (item, status) = lookUp(query, keychain: keychain)
+        guard let item else { return status == errSecItemNotFound }
+        return SecItemDelete([kSecValueRef: item] as CFDictionary) == errSecSuccess
+    }
+
     private static func findKey(keychain: SecKeychain?) -> SecKey? {
-        var query: [CFString: Any] = [
-            kSecClass: kSecClassKey,
-            kSecAttrApplicationTag: keyTag,
-            kSecAttrKeyType: kSecAttrKeyTypeRSA,
-            kSecAttrKeyClass: kSecAttrKeyClassPrivate,
-            kSecReturnRef: true
-        ]
-        if let keychain {
-            query[kSecMatchSearchList] = [keychain]
-        }
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let item,
+        guard let item = lookUp(keyQuery(kSecAttrKeyClassPrivate), keychain: keychain).item,
               CFGetTypeID(item) == SecKeyGetTypeID() else { return nil }
         return unsafeDowncast(item, to: SecKey.self)
     }
 
     private static func findCertificate(of key: SecKey, keychain: SecKeychain?) -> SecCertificate? {
+        guard let query = certificateQuery(of: key), let item = lookUp(query, keychain: keychain).item,
+              CFGetTypeID(item) == SecCertificateGetTypeID() else { return nil }
+        return unsafeDowncast(item, to: SecCertificate.self)
+    }
+
+    private static func keyQuery(_ keyClass: CFString) -> [CFString: Any] {
+        [kSecClass: kSecClassKey, kSecAttrApplicationTag: keyTag, kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: keyClass]
+    }
+
+    private static func certificateQuery(of key: SecKey) -> [CFString: Any]? {
         let keyAttributes = SecKeyCopyAttributes(key) as? [String: Any]
         guard let publicKeyHash = keyAttributes?[kSecAttrApplicationLabel as String] as? Data else { return nil }
-        var query: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecAttrPublicKeyHash: publicKeyHash, kSecReturnRef: true]
+        return [kSecClass: kSecClassCertificate, kSecAttrPublicKeyHash: publicKeyHash]
+    }
+
+    private static func lookUp(_ query: [CFString: Any], keychain: SecKeychain?) -> (item: CFTypeRef?, status: OSStatus) {
+        var query = query
+        query[kSecReturnRef] = true
         if let keychain {
             query[kSecMatchSearchList] = [keychain]
         }
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let item,
-              CFGetTypeID(item) == SecCertificateGetTypeID() else { return nil }
-        return unsafeDowncast(item, to: SecCertificate.self)
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        return (status == errSecSuccess ? item : nil, status)
     }
 
     /// The key is born inside the keychain: a key merely added by reference is

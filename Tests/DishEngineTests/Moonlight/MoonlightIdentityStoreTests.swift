@@ -30,6 +30,51 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         XCTAssertEqual(first.fingerprintHex.count, 64)
     }
 
+    func testRemovingTheIdentityLeavesTheKeychainAsItWasAndTheNextIdentityIsNew() throws {
+        let keychain = try XCTUnwrap(FakeSatelliteThrowawayKeychain.another())
+        try addAnotherAppsKeyAndCertificate(to: keychain)
+        let before = inventory(of: keychain)
+        let first = try XCTUnwrap(MoonlightIdentityStore.loadOrCreate(keychain: keychain))
+        XCTAssertNotEqual(inventory(of: keychain), before)
+        XCTAssertTrue(MoonlightIdentityStore.removeStored(keychain: keychain))
+        XCTAssertEqual(inventory(of: keychain), before, "the other app's key and certificate, and nothing of Dish's")
+        XCTAssertTrue(MoonlightIdentityStore.removeStored(keychain: keychain), "nothing stored is nothing kept")
+        let second = try XCTUnwrap(MoonlightIdentityStore.loadOrCreate(keychain: keychain))
+        XCTAssertNotEqual(second.certificateDER, first.certificateDER)
+        XCTAssertEqual(MoonlightIdentityStore.loadOrCreate(keychain: keychain)?.certificateDER, second.certificateDER)
+    }
+
+    private func addAnotherAppsKeyAndCertificate(to keychain: SecKeychain) throws {
+        let keyAttributes: [CFString: Any] = [
+            kSecAttrKeyType: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits: MoonlightIdentityStore.keyBits,
+            kSecAttrIsPermanent: true,
+            kSecAttrApplicationTag: Data("another app".utf8),
+            kSecUseKeychain: keychain
+        ]
+        XCTAssertNotNil(SecKeyCreateRandomKey(keyAttributes as CFDictionary, nil))
+        let certificate = try FakeSatelliteCertificateMint.mint(commonName: "another app").certificate
+        XCTAssertEqual(SecItemAdd([kSecValueRef: certificate, kSecUseKeychain: keychain] as CFDictionary, nil), errSecSuccess)
+    }
+
+    /// How many certificates, private keys and public keys the keychain holds.
+    private func inventory(of keychain: SecKeychain) -> [Int] {
+        let kinds: [[CFString: Any]] = [
+            [kSecClass: kSecClassCertificate],
+            [kSecClass: kSecClassKey, kSecAttrKeyClass: kSecAttrKeyClassPrivate],
+            [kSecClass: kSecClassKey, kSecAttrKeyClass: kSecAttrKeyClassPublic]
+        ]
+        return kinds.map { kind in
+            var query = kind
+            query[kSecMatchSearchList] = [keychain]
+            query[kSecMatchLimit] = kSecMatchLimitAll
+            query[kSecReturnRef] = true
+            var found: CFTypeRef?
+            _ = SecItemCopyMatching(query as CFDictionary, &found)
+            return (found as? [Any])?.count ?? 0
+        }
+    }
+
     func testTheCertificateIsOneMacOSParsesWithTheReferenceSubject() throws {
         let identity = try XCTUnwrap(MoonlightIdentityStore.loadOrCreate(keychain: keychain))
         let certificate = try XCTUnwrap(SecCertificateCreateWithData(nil, identity.certificateDER as CFData))
