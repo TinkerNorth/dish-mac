@@ -316,9 +316,7 @@ extension BonjourScan {
                 current.browseWindowClosed = true
                 let timer = current.timeoutTimer
                 current.timeoutTimer = nil
-                guard !current.resumed else {
-                    return .cancelOnly(browser: nil, connections: [])
-                }
+                guard !current.resumed else { return .ignore }
                 current.resumed = true
                 let conns = current.connections
                 let activeBrowser = current.browser

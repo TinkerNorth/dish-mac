@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // Lock-free atomic surface-mode coordination between `@MainActor` and
-// `ScreenRenderThread` (`ThreadRole.videoRender`): zero `LockedBox`, zero
+// `ScreenRenderThread` (`ThreadRole.videoRender`): zero `TrackedLock`, zero
 // `@unchecked Sendable`, and zero `CAMetalLayer` reads or mutations off-main
 // (`ERR-WIRE-16`).
 

@@ -8,13 +8,13 @@ import os
 /// The plain build holds only the backing lock; a `LOCK_STATS` build also
 /// counts, per thread role, each acquisition, its wait and hold, the locks it
 /// nests inside, and the blocking calls made while held.
-package final class TrackedLock<Value: Sendable>: Sendable {
+final class TrackedLock<Value: Sendable>: Sendable {
     private let backing: OSAllocatedUnfairLock<Value>
     #if LOCK_STATS
     private let id: Int
     #endif
 
-    package init(_ initial: Value, _ name: StaticString) {
+    init(_ initial: Value, _ name: StaticString) {
         backing = OSAllocatedUnfairLock(initialState: initial)
         #if LOCK_STATS
         id = lockStatsLockId(name)
@@ -23,7 +23,7 @@ package final class TrackedLock<Value: Sendable>: Sendable {
 
     #if LOCK_STATS
     /// Runs `body` with the guarded value under the lock, counted on this thread.
-    package func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
+    func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
         let thread = LockThreadState.current()
         let role = thread.noteAttempt(id)
         let requestedNs = lockStatsNow()
@@ -44,13 +44,13 @@ package final class TrackedLock<Value: Sendable>: Sendable {
     }
     #else
     /// Runs `body` with the guarded value under the lock.
-    package func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
+    func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
         try backing.withLockUnchecked(body)
     }
     #endif
 }
 
-package extension TrackedLock where Value == Void {
+extension TrackedLock where Value == Void {
     convenience init(_ name: StaticString) {
         self.init((), name)
     }
