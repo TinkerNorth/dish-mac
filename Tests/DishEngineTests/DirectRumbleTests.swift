@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import GameController
 import XCTest
 @testable import DishEngine
@@ -43,7 +44,8 @@ final class DirectRumbleTests: XCTestCase {
             connected: [],
             paths: paths,
             categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) }
+            hostBattery: { PadBattery(level: 50, status: .discharging) },
+            ticker: ManualTicker()
         )
     }
 

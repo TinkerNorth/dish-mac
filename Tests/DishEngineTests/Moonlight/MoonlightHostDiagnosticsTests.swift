@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishKernelProbes
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -32,8 +33,8 @@ final class MoonlightHostDiagnosticsTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
-        source = DiagnosticsSource(wifi: wifi, hub: hub, moonlight: moonlight)
+        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
+        source = DiagnosticsSource(wifi: wifi, hub: hub, moonlight: moonlight, ticker: ManualTicker())
         var record = RememberedMoonlightHost(host: host, paired: true)
         record.uniqueId = "abc"
         moonlight.store.put(record)

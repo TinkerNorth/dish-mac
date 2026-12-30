@@ -52,7 +52,7 @@ final class AudioPipeline {
         input: GameControllerInput,
         slotPreferences: SlotPreferenceStore,
         dependencies: AudioDependencies,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.hub = hub
         self.input = input

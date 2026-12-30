@@ -5,6 +5,7 @@
 // Now Playing, revocation, closing timeout, and quit-flush guarantees.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -139,6 +140,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
             hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
             displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
+            ticker: ManualTicker(),
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
             }
@@ -273,6 +275,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
             hostBridge: hostBridge,
             displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
+            ticker: ManualTicker(),
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: StubRouteMonitor())
             }

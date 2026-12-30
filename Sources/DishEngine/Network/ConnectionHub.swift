@@ -75,7 +75,7 @@ final class ConnectionHub {
         wifi: WifiConnectionManager,
         store: ConnectionStore,
         moonlight: MoonlightConnectionManager? = nil,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.wifi = wifi
         self.store = store

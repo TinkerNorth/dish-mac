@@ -9,6 +9,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -32,7 +33,7 @@ final class EmulationLiveTests: XCTestCase {
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: server.id)

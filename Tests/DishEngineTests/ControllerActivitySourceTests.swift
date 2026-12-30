@@ -99,7 +99,7 @@ final class ControllerActivitySourceTests: XCTestCase {
             identity: nil,
             discover: { [] }
         )
-        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
+        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker)
         let processor = GamepadInputProcessor()
         let keepAwake = KeepAwakePreferenceStore(defaults: defaults)
         var nowMs: Int64 = 60000

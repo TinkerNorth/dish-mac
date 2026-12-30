@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import GameController
 import XCTest
 @testable import DishEngine
@@ -63,16 +64,16 @@ final class GameControllerInputTests: XCTestCase {
     }
 
     func testALaunchSweepWithAPadTurnsBackgroundInputOnAndAnEmptyOneLeavesItAlone() throws {
-        let empty = GameControllerInput(connected: [])
+        let empty = GameControllerInput(connected: [], ticker: ManualTicker())
         XCTAssertFalse(empty.monitorsBackgroundEvents, "no pad, no connect, nothing set")
         let (controller, _) = try snapshotPad()
-        let input = GameControllerInput(connected: [controller])
+        let input = GameControllerInput(connected: [controller], ticker: ManualTicker())
         XCTAssertTrue(input.monitorsBackgroundEvents)
         XCTAssertEqual(input.slots.count, 1)
     }
 
     func testAConnectTurnsBackgroundInputOnAndHandsThePadTheInputQueue() throws {
-        let input = GameControllerInput(connected: [])
+        let input = GameControllerInput(connected: [], ticker: ManualTicker())
         let (controller, pad) = try snapshotPad()
         NotificationCenter.default.post(name: .GCControllerDidConnect, object: controller)
         spinUntil({ !input.slots.isEmpty }, message: "the connect attaches the pad")
@@ -85,7 +86,7 @@ final class GameControllerInputTests: XCTestCase {
     }
 
     func testNotificationsPostedOffTheMainThreadReachThePadsOwnerOnIt() throws {
-        let input = GameControllerInput(connected: [])
+        let input = GameControllerInput(connected: [], ticker: ManualTicker())
         let pad = try UncheckedTransfer(value: snapshotPad().0)
         DispatchQueue.global().async { NotificationCenter.default.post(name: .GCControllerDidConnect, object: pad.value) }
         spinUntil({ !input.slots.isEmpty }, message: "the connect hops to the main actor")
@@ -95,7 +96,7 @@ final class GameControllerInputTests: XCTestCase {
 
     func testTheReportHandlerPublishesOnTheInputQueueOffTheMainThread() throws {
         let (controller, pad) = try snapshotPad()
-        let input = GameControllerInput(connected: [controller])
+        let input = GameControllerInput(connected: [controller], ticker: ManualTicker())
         let published = expectation(description: "a report left the processor")
         let seen = TestLockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
         input.processor.send(reports: { _, report in
@@ -116,7 +117,7 @@ final class GameControllerInputTests: XCTestCase {
     /// each change goes out once.
     func testAReplayedHandlerSequencePublishesOnlyTheChanges() throws {
         let (controller, pad) = try snapshotPad()
-        let input = GameControllerInput(connected: [controller])
+        let input = GameControllerInput(connected: [controller], ticker: ManualTicker())
         let recorder = InputRecorder()
         input.processor.route(recorder.route)
         let call = FrameworkCall(pad: pad)
@@ -130,7 +131,7 @@ final class GameControllerInputTests: XCTestCase {
     func testEachControllerGetsAQueueOfItsOwnKeptAcrossAReattach() throws {
         let (first, _) = try snapshotPad()
         let (second, _) = try snapshotPad()
-        let input = GameControllerInput(connected: [first, second])
+        let input = GameControllerInput(connected: [first, second], ticker: ManualTicker())
         XCTAssertFalse(first.handlerQueue === second.handlerQueue, "two pads, two queues, so neither waits for the other")
         let queue = first.handlerQueue
         input.attach(first)
@@ -141,7 +142,7 @@ final class GameControllerInputTests: XCTestCase {
 
     func testAPadThatIsAwayIsNamedAsTheSlotListNamedIt() throws {
         let (controller, _) = try snapshotPad()
-        let input = GameControllerInput()
+        let input = GameControllerInput(ticker: ManualTicker())
         let slotId = input.slotId(for: controller)
         let listed = controller.vendorName ?? controller.productCategory
         XCTAssertEqual(padName(fromSlotId: slotId), listed, "the id carries what the slot list showed")

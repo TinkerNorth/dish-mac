@@ -9,6 +9,7 @@
 // it owns a pad the binding table gave away.
 
 import Combine
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -27,7 +28,7 @@ final class ConnectionHubTests: XCTestCase {
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         wifi = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: wifi, store: store)
+        hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
     }
 
     override func tearDown() async throws {

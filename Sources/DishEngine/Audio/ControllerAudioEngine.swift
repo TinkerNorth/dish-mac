@@ -25,7 +25,7 @@ package final class ControllerAudioEngine: StateSource<[String: ControllerAudioS
     private let ticker: any MainActorTicker
     private var slots: [String: SlotAudio] = [:]
 
-    init(ports: AudioPortFactory = CoreAudioPorts(), ticker: any MainActorTicker = TimerTicker()) {
+    init(ports: AudioPortFactory = CoreAudioPorts(), ticker: any MainActorTicker) {
         self.ports = ports
         self.ticker = ticker
         super.init(initial: [:])

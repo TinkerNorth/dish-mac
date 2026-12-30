@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import GameController
 import XCTest
 @testable import DishEngine
@@ -72,7 +73,7 @@ final class GameControllerProfileTests: XCTestCase {
 
     func testAPadWithoutAnExtendedProfileIsAdoptedThroughItsProfile() throws {
         let (controller, _) = try microPad()
-        let input = GameControllerInput(connected: [controller])
+        let input = GameControllerInput(connected: [controller], ticker: ManualTicker())
         XCTAssertEqual(input.slots.count, 1)
         XCTAssertEqual(input.slots.first?.family, .other)
         XCTAssertEqual(input.slots.first?.capabilities.hasTouchpad, false)
@@ -94,7 +95,7 @@ final class GameControllerProfileTests: XCTestCase {
 
     func testTheProfileHandlerPublishesTheWholePadOnTheInputQueue() throws {
         let (controller, micro) = try microPad()
-        let input = GameControllerInput(connected: [controller])
+        let input = GameControllerInput(connected: [controller], ticker: ManualTicker())
         let published = expectation(description: "a report left the processor")
         let seen = TestLockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
         input.processor.send(reports: { _, report in
@@ -112,7 +113,7 @@ final class GameControllerProfileTests: XCTestCase {
     }
 
     func testADisconnectClearsTheProfileHandler() throws {
-        let input = GameControllerInput(connected: [])
+        let input = GameControllerInput(connected: [], ticker: ManualTicker())
         let (controller, _) = try microPad()
         NotificationCenter.default.post(name: .GCControllerDidConnect, object: controller)
         spinUntil({ !input.slots.isEmpty }, message: "the connect adopts the pad")

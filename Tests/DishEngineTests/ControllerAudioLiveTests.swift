@@ -8,6 +8,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -33,9 +34,9 @@ final class ControllerAudioLiveTests: XCTestCase {
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         audioPorts = FakeAudioPorts()
-        engine = ControllerAudioEngine(ports: audioPorts)
+        engine = ControllerAudioEngine(ports: audioPorts, ticker: ManualTicker())
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: server.id)
@@ -192,12 +193,19 @@ final class ControllerAudioLiveTests: XCTestCase {
     /// the word goes with the session.
     func testThePipelineArmsTheMicrophoneOnceLiveAndTheChipMutesIt() async throws {
         satellite.controllerAudioEnabled = true
-        let input = GameControllerInput()
+        let input = GameControllerInput(ticker: ManualTicker())
         let preferences = SlotPreferenceStore(defaults: defaults)
         let functions = PadAudioFunctionSource(read: { [self.dualSense.device] })
         let permission = MicPermissionGate(read: { true }, ask: { $0(true) })
         let dependencies = AudioDependencies(ports: audioPorts, functions: functions, permission: permission)
-        let pipeline = AudioPipeline(hub: hub, wifi: manager, input: input, slotPreferences: preferences, dependencies: dependencies)
+        let pipeline = AudioPipeline(
+            hub: hub,
+            wifi: manager,
+            input: input,
+            slotPreferences: preferences,
+            dependencies: dependencies,
+            ticker: ManualTicker()
+        )
         pipeline.start()
         input.slots = [GameControllerInput.Slot(
             id: "slot-a",

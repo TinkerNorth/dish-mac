@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishKernelProbes
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -35,7 +36,7 @@ final class ConnectionHubMemoryTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
+        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
         wifi.register(WifiConnection(id: den.id, server: den, tickIntervalNs: .max))
     }
 

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import GameController
 import XCTest
 @testable import DishEngine
@@ -45,7 +46,8 @@ final class XusbPadReaderTests: XCTestCase {
             connected: [],
             paths: paths,
             categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) }
+            hostBattery: { PadBattery(level: 50, status: .discharging) },
+            ticker: ManualTicker()
         )
         let published = published
         input.processor.send(reports: { _, report in published.set(published.get() + [report]) })
@@ -289,7 +291,8 @@ final class XusbPadReaderTests: XCTestCase {
             connected: [],
             paths: paths,
             categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) }
+            hostBattery: { PadBattery(level: 50, status: .discharging) },
+            ticker: ManualTicker()
         )
         reader.queue.sync {}
         return (paths, input)

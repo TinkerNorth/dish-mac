@@ -8,6 +8,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -234,7 +235,7 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
 
     func testTheSummaryCarriesTheChip() async throws {
         prePair()
-        let hub = ConnectionHub(wifi: manager, store: store)
+        let hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         satellite.protocolRange = 1 ... 1
         _ = try await connectAndAwaitLive()
         let hinted = await waitUntil { hub.connections.first?.compat == .satelliteUpdateAvailable }

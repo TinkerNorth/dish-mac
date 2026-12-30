@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import IOKit
 import XCTest
 @testable import DishEngine
@@ -27,7 +28,9 @@ final class DescriptorFingerprintTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
-        source = DiagnosticsSource(wifi: wifi, hub: ConnectionHub(wifi: wifi, store: store), census: census, descriptors: reader)
+        let ticker = ManualTicker()
+        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ticker)
+        source = DiagnosticsSource(wifi: wifi, hub: hub, census: census, descriptors: reader, ticker: ticker)
     }
 
     override func tearDown() async throws {

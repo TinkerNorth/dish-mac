@@ -37,7 +37,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
     func testStreamSettingsCascadeAndHardwarePorts() {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
-        let screen = ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway())
+        let screen = ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway(), ticker: ManualTicker())
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
             gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
@@ -129,7 +129,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let sender = RecordingWakeSender()
         let coordinator = WakeOnLanCoordinator(
             store: store,
-            hub: ConnectionHub(wifi: wifi, store: store, moonlight: moonlight),
+            hub: ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker),
             wifi: wifi,
             moonlight: moonlight,
             screen: ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway(), clock: clock, ticker: ticker),
@@ -202,7 +202,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let gateway = FakeScreenRestGateway()
         let app = ScreenApp(id: "steam", kind: .steamBigPicture, name: "Steam", running: false)
         gateway.libraryResult = (response: ScreenLibraryResponse(epoch: 1, apps: [app]), etag: "\"v1\"", notModified: false)
-        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway)
+        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway, ticker: ManualTicker())
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
             gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
@@ -241,8 +241,8 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
             identity: nil,
             discover: { [] }
         )
-        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
-        let input = GameControllerInput()
+        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
+        let input = GameControllerInput(ticker: ManualTicker())
         let connectionsStore = ConnectionsStore()
         let coordinator = SetupWizardCoordinator(input: input, hub: hub, connectionsStore: connectionsStore)
 

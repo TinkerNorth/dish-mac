@@ -84,7 +84,7 @@ final class GameControllerInput {
         paths: InputPaths? = nil,
         categoryOf: @escaping (GCController) -> String = { $0.productCategory },
         hostBattery: @escaping @Sendable () -> PadBattery = liveHostBattery,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.paths = paths ?? InputPaths(choices: UsbPathChoiceStore(), scheduler: LiveInputPathScheduler(ticker: ticker))
         self.categoryOf = categoryOf

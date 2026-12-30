@@ -10,6 +10,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -35,7 +36,7 @@ final class LifecyclePolicyLiveTests: XCTestCase {
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         events = []
         manager.events
             .sink { [weak self] event in self?.events.append(event) }

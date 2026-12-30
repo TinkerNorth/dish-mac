@@ -10,6 +10,7 @@
 // and APP-EDGE-26..28 Spaces occlusion & display sleep.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -287,6 +288,7 @@ private extension ScreenCoordinatorMultiStreamTests {
     func makeCoordinator(wifi: WifiConnectionManager) -> ScreenCoordinator {
         ScreenCoordinator(
             wifi: wifi,
+            ticker: ManualTicker(),
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopMultiStreamRouteMonitor())
             }

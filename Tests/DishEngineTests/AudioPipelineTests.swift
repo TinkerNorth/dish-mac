@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -32,6 +33,17 @@ final class AudioPipelineTests: XCTestCase {
     private func connection(_ id: String) -> WifiConnection {
         let server = DiscoveredServer(name: id, ip: "10.0.0.1", udpPort: 9876, pairPort: 9443, httpPort: 9443, machineId: id)
         return WifiConnection(id: id, server: server)
+    }
+
+    private func makePipeline(
+        hub: ConnectionHub,
+        wifi: WifiConnectionManager,
+        input: GameControllerInput,
+        preferences: SlotPreferenceStore,
+        dependencies: AudioDependencies
+    ) -> AudioPipeline {
+        let ticker = ManualTicker()
+        return AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: preferences, dependencies: dependencies, ticker: ticker)
     }
 
     private func waitUntil(timeout: TimeInterval = 3, _ predicate: () -> Bool) async -> Bool {
@@ -149,8 +161,8 @@ final class AudioPipelineTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dish.test.\(UUID().uuidString)"))
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
-        let hub = ConnectionHub(wifi: wifi, store: store)
-        let input = GameControllerInput()
+        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
+        let input = GameControllerInput(ticker: ManualTicker())
         let preferences = SlotPreferenceStore(defaults: defaults)
         let ports = FakeAudioPorts()
         var asked = 0
@@ -163,7 +175,7 @@ final class AudioPipelineTests: XCTestCase {
             functions: PadAudioFunctionSource(read: { [self.device] }),
             permission: permission
         )
-        let pipeline = AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: preferences, dependencies: dependencies)
+        let pipeline = makePipeline(hub: hub, wifi: wifi, input: input, preferences: preferences, dependencies: dependencies)
         pipeline.start()
         input.slots = [pad("ds")]
         XCTAssertEqual(pipeline.routes.state["ds"]?.verdict, .routed)
@@ -202,8 +214,8 @@ final class AudioPipelineTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dish.test.\(UUID().uuidString)"))
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
-        let hub = ConnectionHub(wifi: wifi, store: store)
-        let input = GameControllerInput()
+        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
+        let input = GameControllerInput(ticker: ManualTicker())
         let preferences = SlotPreferenceStore(defaults: defaults)
         let ports = FakeAudioPorts()
         let dependencies = AudioDependencies(
@@ -211,7 +223,7 @@ final class AudioPipelineTests: XCTestCase {
             functions: PadAudioFunctionSource(read: { [self.device] }),
             permission: MicPermissionGate(read: { false }, ask: { completion in completion(false) })
         )
-        let pipeline = AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: preferences, dependencies: dependencies)
+        let pipeline = makePipeline(hub: hub, wifi: wifi, input: input, preferences: preferences, dependencies: dependencies)
         pipeline.start()
         input.slots = [pad("ds")]
         let desk = connection("desk")

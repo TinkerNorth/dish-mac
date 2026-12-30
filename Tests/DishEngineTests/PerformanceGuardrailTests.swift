@@ -169,7 +169,7 @@ final class PerformanceGuardrailTests: XCTestCase {
             identity: nil,
             discover: { [] }
         )
-        return (wifi, ConnectionHub(wifi: wifi, store: store, moonlight: moonlight))
+        return (wifi, ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker()))
     }
 
     // MARK: - 3. Sub-50 ms wake-pipe socket teardown
@@ -373,10 +373,10 @@ final class PerformanceGuardrailTests: XCTestCase {
             identity: nil,
             discover: { [] }
         )
-        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
+        let ticker = ManualTicker()
+        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker)
         let processor = GamepadInputProcessor()
         let keepAwake = KeepAwakePreferenceStore(defaults: defaults)
-        let ticker = ManualTicker()
         let pipeline = WakePipeline(hub: hub, processor: processor, keepAwake: keepAwake, inhibitor: NoopWakeInhibitor(), ticker: ticker)
 
         pipeline.start()

@@ -42,7 +42,7 @@ package final class PlayOverlayController {
 
     package init(
         clock: any ClockPort = SystemClock(),
-        ticker: any MainActorTicker = TimerTicker(),
+        ticker: any MainActorTicker,
         autoHideDelay: TimeInterval = PlayOverlayController.defaultAutoHideDelay,
         isVoiceOverActive: @escaping () -> Bool = { false },
         isActivePicture: @escaping () -> Bool = { true }

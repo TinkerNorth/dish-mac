@@ -76,7 +76,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
                 openedEvents += 1
             }
         }
-        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway, hostBridge: bridge)
+        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway, hostBridge: bridge, ticker: ManualTicker())
         let badReply = makeBadSaltCreatedReply(streamId: 91)
 
         _ = await screen.driver.multiStream.handleCreateReply(badReply, for: "pc-1", route: .withStream, executor: screen.driver)

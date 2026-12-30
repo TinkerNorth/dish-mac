@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -31,6 +32,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         let coordinator = ScreenCoordinator(
             wifi: manager,
             hostBridge: bridge,
+            ticker: ManualTicker(),
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
             }
@@ -68,6 +70,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         let (manager, _, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            ticker: ManualTicker(),
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
             }
@@ -99,7 +102,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
-        let defaultCoordinator = ScreenCoordinator(wifi: manager)
+        let defaultCoordinator = ScreenCoordinator(wifi: manager, ticker: ManualTicker())
         XCTAssertNil(defaultCoordinator.audioPlayerFactory, "Production ScreenCoordinator must not stereo-lock audioPlayerFactory")
 
         let socket = try XCTUnwrap(MediaUdpSocket())

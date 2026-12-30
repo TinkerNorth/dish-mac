@@ -3,6 +3,7 @@
 
 import CryptoKit
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -105,7 +106,7 @@ final class LockLawTests: XCTestCase {
 
     func testProductionFeedbackQueueAndPadActuatorsTakeZeroTrackedLocks() {
         let paths = InputPaths(choices: UsbPathChoiceStore(), reader: InertHidPadReader(), scheduler: ManualPathScheduler())
-        let input = GameControllerInput(connected: [], paths: paths)
+        let input = GameControllerInput(connected: [], paths: paths, ticker: ManualTicker())
         let pad = input.feedback.pad(for: "law-slot")
         resetLockStats()
         input.padActuators.file(nil, for: "law-slot")

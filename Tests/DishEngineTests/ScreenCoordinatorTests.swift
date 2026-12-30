@@ -4,6 +4,7 @@
 // Tests for `ScreenDisplayWakeController`, `ScreenNowPlaying`, and `ScreenCoordinator`.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -85,6 +86,7 @@ final class ScreenCoordinatorTests: XCTestCase {
             hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
             displayWake: ScreenDisplayWakeController(inhibitor: RecordingWakeInhibitor()),
             nowPlaying: nowPlaying,
+            ticker: ManualTicker(),
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: DummyRouteMonitor())
             }

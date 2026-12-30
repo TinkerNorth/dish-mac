@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -197,7 +198,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         let server = DiscoveredServer(name: "Sat", ip: "192.0.2.42", udpPort: 9876)
         store.remember(server)
         let wifi = WifiConnectionManager(store: store)
-        let hub = ConnectionHub(wifi: wifi, store: store)
+        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
 
         wifi.markStale(server.id)
         waitForLink(hub, server.id, equals: .stale)
@@ -214,7 +215,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         let server = DiscoveredServer(name: "Sat", ip: "192.0.2.42", udpPort: 9876)
         store.remember(server)
         let wifi = WifiConnectionManager(store: store)
-        let hub = ConnectionHub(wifi: wifi, store: store)
+        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
 
         waitForLink(hub, server.id, equals: .saved)
     }
@@ -230,7 +231,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         let server = DiscoveredServer(name: "Sat", ip: "192.0.2.42", udpPort: 9876)
         store.remember(server)
         let wifi = WifiConnectionManager(store: store)
-        let hub = ConnectionHub(wifi: wifi, store: store)
+        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
 
         wifi.markStale(server.id)
         waitForLink(hub, server.id, equals: .stale)

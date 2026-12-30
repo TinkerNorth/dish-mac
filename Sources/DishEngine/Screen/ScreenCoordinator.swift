@@ -47,7 +47,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         nowPlaying: any ScreenNowPlayingGateway = NoopScreenNowPlayingGateway(),
         audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider(),
         clock: any ClockPort = SystemClock(),
-        ticker: any MainActorTicker = TimerTicker(),
+        ticker: any MainActorTicker,
         audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil
     ) {
         let resolvedGateway = restGateway ?? WifiScreenRestGateway(wifi: wifi)

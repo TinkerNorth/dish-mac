@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import GameController
 import XCTest
 @testable import DishEngine
@@ -35,7 +36,7 @@ final class GameControllerInputDirectTests: XCTestCase {
 
     private func bridge(_ connected: [GCController], category: String) -> GameControllerInput {
         let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: ManualPathScheduler())
-        let input = GameControllerInput(connected: connected, paths: paths) { _ in category }
+        let input = GameControllerInput(connected: connected, paths: paths, categoryOf: { _ in category }, ticker: ManualTicker())
         let published = published
         input.processor.send(reports: { deviceId, _ in published.set(published.get() + [deviceId]) })
         return input

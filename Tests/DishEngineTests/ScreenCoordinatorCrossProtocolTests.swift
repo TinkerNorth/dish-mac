@@ -6,6 +6,7 @@
 // teardown, Moonlight local mute isolation, and 5 s sustained congestion hysteresis.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -79,6 +80,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
     private func makeTestCoordinator(wifi: WifiConnectionManager) -> ScreenCoordinator {
         ScreenCoordinator(
             wifi: wifi,
+            ticker: ManualTicker(),
             audioPlayerFactory: { channels in
                 ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopCrossProtocolRouteMonitor())
             }
@@ -112,7 +114,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let bridge = ClosureScreenHostBridge()
-        let coordinator = ScreenCoordinator(wifi: manager, hostBridge: bridge)
+        let coordinator = ScreenCoordinator(wifi: manager, hostBridge: bridge, ticker: ManualTicker())
 
         var stoppedHosts: [String] = []
         var muteEvents: [(String, Bool)] = []
@@ -148,7 +150,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store))
+        let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store), ticker: ManualTicker())
         let start = Date(timeIntervalSince1970: 1000)
 
         let spike = ScreenMediaTelemetry(lossPercent: 7.5, hasFirstPicture: true)

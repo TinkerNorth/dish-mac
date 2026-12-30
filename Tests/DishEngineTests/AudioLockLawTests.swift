@@ -3,6 +3,7 @@
 
 import CoreAudio
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -42,7 +43,7 @@ final class AudioLockLawTests: XCTestCase {
         defer { conn.markDisconnected() }
 
         let fakePorts = LawAudioPortFactory()
-        let engine = ControllerAudioEngine(ports: fakePorts)
+        let engine = ControllerAudioEngine(ports: fakePorts, ticker: ManualTicker())
         bindFullAudioRoute(engine: engine, conn: conn)
         let outputRender = try LawRenderBox(XCTUnwrap(fakePorts.outputRender))
         let inputCapture = try LawCaptureBox(XCTUnwrap(fakePorts.inputCapture))

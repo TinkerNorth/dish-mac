@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -18,7 +19,7 @@ final class ActiveV8StreamStateTeardownTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
-        let coordinator = ScreenCoordinator(wifi: wifi)
+        let coordinator = ScreenCoordinator(wifi: wifi, ticker: ManualTicker())
         return (coordinator, store, {
             coordinator.stop()
             defaults.removePersistentDomain(forName: suite)

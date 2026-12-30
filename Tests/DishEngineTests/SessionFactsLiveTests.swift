@@ -7,6 +7,7 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import DishEngine
 
@@ -30,7 +31,7 @@ final class SessionFactsLiveTests: XCTestCase {
         defaults = UserDefaults(suiteName: defaultsName)
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: server.id)
@@ -134,7 +135,8 @@ final class SessionFactsLiveTests: XCTestCase {
 
     func testTheSourceComposesHostsAndPadsAndTicksWhileStarted() async throws {
         _ = try await bindAndGoLive()
-        let source = DiagnosticsSource(wifi: manager, hub: hub)
+        let ticker = ManualTicker()
+        let source = DiagnosticsSource(wifi: manager, hub: hub, ticker: ticker)
         var slots: [ControllerSlot] = []
         source.useSlots { slots }
         source
@@ -150,14 +152,14 @@ final class SessionFactsLiveTests: XCTestCase {
 
         var slot = ControllerSlot(id: "slot-a", name: "DualSense")
         slot.boundConnectionId = server.id
-        slots = [slot]
         source.start()
-        let ticked = await waitUntil(timeout: 3) { source.state.pads.first?.wire?.confirmed == true }
-        XCTAssertTrue(ticked, "the tick re-reads the slot list and the wire")
+        slots = [slot]
+        ticker.advance(by: 1)
+        XCTAssertEqual(source.state.pads.first?.wire?.confirmed, true, "the tick re-reads the slot list and the wire")
         XCTAssertEqual(source.state.pads.first?.audio?.counters?.micSent, 1, "and each pad's audio by its id")
         source.stop()
         slots = []
-        try await Task.sleep(nanoseconds: 1_200_000_000)
+        ticker.advance(by: 2)
         XCTAssertEqual(source.state.pads.count, 1, "a stopped source no longer ticks")
     }
 
@@ -166,7 +168,7 @@ final class SessionFactsLiveTests: XCTestCase {
         manager.markStale(server.id)
         let listed = await waitUntil { self.hub.connections.first?.id == self.server.id }
         XCTAssertTrue(listed, "the remembered row reaches the hub")
-        let source = DiagnosticsSource(wifi: manager, hub: hub)
+        let source = DiagnosticsSource(wifi: manager, hub: hub, ticker: ManualTicker())
         source.refresh()
         let host = source.state.hosts.first
         XCTAssertEqual(host?.summary.id, server.id)

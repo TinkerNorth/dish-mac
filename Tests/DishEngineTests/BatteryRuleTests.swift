@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import GameController
 import XCTest
 @testable import DishEngine
@@ -39,7 +40,13 @@ final class BatteryRuleTests: XCTestCase {
     private func bridge(_ connected: [GCController] = []) -> GameControllerInput {
         let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: scheduler)
         let mac = mac
-        let input = GameControllerInput(connected: connected, paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { mac.get() })
+        let input = GameControllerInput(
+            connected: connected,
+            paths: paths,
+            categoryOf: { _ in "MFi" },
+            hostBattery: { mac.get() },
+            ticker: ManualTicker()
+        )
         let sent = sent
         input.processor.send(batteries: { _, level, status in
             sent.mutate { $0.append(PadBattery(level: level, status: BatteryStatus(rawValue: status) ?? .unknown)) }

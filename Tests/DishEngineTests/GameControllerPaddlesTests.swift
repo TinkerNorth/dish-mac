@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import GameController
 import XCTest
 @testable import DishEngine
@@ -38,7 +39,7 @@ final class GameControllerPaddlesTests: XCTestCase {
 
     /// The pad attached as a controller's extended profile.
     private func attached(_ pad: GCExtendedGamepad) -> (input: GameControllerInput, controller: GCController) {
-        let input = GameControllerInput(connected: [])
+        let input = GameControllerInput(connected: [], ticker: ManualTicker())
         let controller = GCController.withExtendedGamepad()
         input.attachExtended(controller, pad: pad)
         return (input, controller)

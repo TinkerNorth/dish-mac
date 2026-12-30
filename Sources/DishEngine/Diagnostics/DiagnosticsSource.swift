@@ -146,7 +146,7 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
         census: HidCensusReading = IOKitHidCensus(),
         issueHost: IssueHost = IssueHost(model: "", osMajor: 0),
         descriptors: UsbDescriptorReading = IOKitUsbDescriptorReader(),
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.ticker = ticker
         self.descriptors = descriptors
