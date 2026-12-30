@@ -28,30 +28,15 @@ final class OfflineControllerDbGateway: ControllerDbGateway {
 }
 
 final class ControllerDbHTTPClient: ControllerDbGateway {
-    private let session: URLSession
+    private let session = Outbound.internetSession()
     let base: URL
 
-    init(base: URL, session: URLSession = ControllerDbHTTPClient.ephemeral()) {
+    init(base: URL) {
         self.base = base
-        self.session = session
     }
 
     deinit {
         session.finishTasksAndInvalidate()
-    }
-
-    /// No cookies, no cache of its own: the ETag is ours to send. A gap of 15
-    /// seconds ends a request, and so does a whole minute, so a server that
-    /// trickles bytes cannot hold the check open.
-    static func ephemeral() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.httpCookieAcceptPolicy = .never
-        configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = 15
-        configuration.timeoutIntervalForResource = 60
-        configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration)
     }
 
     func fetchManifest(etag: String?) async -> ManifestReply {
@@ -70,9 +55,6 @@ final class ControllerDbHTTPClient: ControllerDbGateway {
 }
 
 extension ControllerDbHTTPClient {
-    /// One value for every Mac: the system's would name the person's languages.
-    static let acceptLanguage = "*"
-
     func manifestRequest(etag: String?) -> URLRequest {
         var request = fileRequest(ControllerDbFiles.manifest)
         if let etag {
@@ -82,9 +64,7 @@ extension ControllerDbHTTPClient {
     }
 
     func fileRequest(_ path: String) -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
-        request.setValue(Self.acceptLanguage, forHTTPHeaderField: "Accept-Language")
-        return request
+        URLRequest(url: base.appendingPathComponent(path))
     }
 }
 

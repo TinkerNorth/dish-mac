@@ -78,6 +78,23 @@ enum MoonlightHttpFraming {
         headEnd(buffer) == nil && buffer.count >= maxHeadBytes
     }
 
+    /// The reply once the head is in and the body is framed complete.
+    static func reading(_ received: Data, closed: Bool) -> HostExchange<MoonlightHttpReply>.Reading {
+        guard let head = parseHead(received) else {
+            return headOverflowed(received) ? .done(.payloadTooLarge) : .incomplete
+        }
+        switch bodyResult(framing(head), from: received.dropFirst(head.bodyStart), closed: closed) {
+        case .incomplete:
+            return .incomplete
+        case let .complete(body):
+            return .done(MoonlightHttpReply(status: head.status, rawBody: body, headers: head.headers))
+        case .failed(.payloadTooLarge):
+            return .done(.payloadTooLarge)
+        case .failed(.malformed):
+            return .done(.malformed)
+        }
+    }
+
     static func framing(_ head: Head) -> Framing {
         if head.headers["transfer-encoding"]?.lowercased().contains("chunked") == true {
             return .chunked

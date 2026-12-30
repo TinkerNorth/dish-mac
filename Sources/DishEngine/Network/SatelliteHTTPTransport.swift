@@ -15,16 +15,8 @@ package final class URLSessionHTTPTransport: HTTPTransport, Sendable {
 
     private let session: URLSession
 
-    init(pinVerifier: @escaping PinVerifier) {
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 5
-        cfg.timeoutIntervalForResource = 5
-        cfg.waitsForConnectivity = false
-        session = URLSession(
-            configuration: cfg,
-            delegate: TofuPinningDelegate(verifier: pinVerifier),
-            delegateQueue: nil
-        )
+    init(pinVerifier: @escaping PinVerifier, budget: TimeInterval = Outbound.hostBudget) {
+        session = Outbound.satelliteSession(budget: budget, pins: pinVerifier)
     }
 
     deinit {
@@ -73,7 +65,6 @@ package final class SatelliteHTTPExecutor: Sendable {
         body: Data? = nil,
         deviceId: String = "",
         hmacProof: String = "",
-        timeout: TimeInterval? = nil,
         acceptLanguage: String? = nil,
         ifNoneMatch: String? = nil
     ) async -> SatelliteRawReply {
@@ -81,9 +72,6 @@ package final class SatelliteHTTPExecutor: Sendable {
             return SatelliteRawReply()
         }
         var req = URLRequest(url: url)
-        if let timeout {
-            req.timeoutInterval = timeout
-        }
         req.httpMethod = method
         if body != nil {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")

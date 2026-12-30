@@ -74,7 +74,7 @@ enum LocalNetworkProbe {
         private let connection: NWConnection
 
         init(gateway: String, port: NWEndpoint.Port) {
-            connection = NWConnection(host: NWEndpoint.Host(gateway), port: port, using: .udp)
+            connection = Outbound.hostConnection(to: .hostPort(host: NWEndpoint.Host(gateway), port: port), using: .udp)
         }
 
         deinit {

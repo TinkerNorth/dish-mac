@@ -104,7 +104,7 @@ extension BonjourScan {
         register: (NWConnection) -> Bool,
         completion: @escaping @Sendable (_ connection: NWConnection, _ ip: String?, _ refused: Bool) -> Void
     ) {
-        let conn = NWConnection(to: endpoint, using: resolveParameters())
+        let conn = Outbound.hostConnection(to: endpoint, using: resolveParameters())
         let queue = DispatchQueue(label: "dish.discovery.resolve", qos: .userInitiated)
         let timer = DispatchSource.makeTimerSource(queue: queue)
         let reported = AtomicBool(false)

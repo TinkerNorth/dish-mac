@@ -72,8 +72,7 @@ final class TestIsolationTests: XCTestCase {
         }
         XCTAssertNotEqual(Self.matches(of: Self.fallback, in: "        defaults: UserDefaults = .standard,"), [])
         XCTAssertEqual(Self.matches(of: Self.fallback, in: "        let defaults = UserDefaults.standard"), [])
-        let own = ["KeychainKeyStore(keychain: keychain)", "MoonlightIdentityStore.loadOrCreate(keychain: keychain)", "AppContainer(store: store,"]
-        for text in own {
+        for text in ["KeychainKeyStore(keychain: file)", "MoonlightIdentityStore.loadOrCreate(keychain: file)", "AppContainer(store: s,"] {
             XCTAssertEqual(Self.matches(of: Self.usersOwn, in: text), [], text)
         }
         let fenced = "    func testOne() throws {\n        try requireLiveNetwork()\n        BonjourScan.discover(\n    }\n"

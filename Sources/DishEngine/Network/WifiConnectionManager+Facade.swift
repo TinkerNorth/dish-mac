@@ -299,8 +299,8 @@ extension WifiConnectionManager {
         authAndDiag.handleTerminalAuth(id, loud: loud)
     }
 
-    func connectionSnapshots(timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
-        await authAndDiag.connectionSnapshots(timeout: timeout)
+    func connectionSnapshots(budget: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
+        await authAndDiag.connectionSnapshots(budget: budget)
     }
 
     func capabilitiesFacts(_ id: String) -> SatelliteCapabilitiesFacts? {

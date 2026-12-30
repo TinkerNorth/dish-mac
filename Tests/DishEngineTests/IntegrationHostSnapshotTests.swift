@@ -120,11 +120,21 @@ final class IntegrationHostSnapshotTests: XCTestCase {
 
     func testAHostThatNeverAnswersTimesOutWithinTheWindow() async throws {
         try await connectAndAwaitLive()
-        satellite.stallConnectionDiagnostics = true
+        satellite.diagnosticsPace = .never
         let started = Date()
-        let verdicts = await manager.connectionSnapshots(timeout: 0.5)
+        let verdicts = await manager.connectionSnapshots(budget: 0.5)
         XCTAssertEqual(verdicts[server.id], .failed(.timeout))
         XCTAssertLessThan(Date().timeIntervalSince(started), 4)
+    }
+
+    /// A byte now and then is no reason to wait longer: the budget is the whole answer's.
+    func testAHostThatTricklesItsAnswerTimesOutWithinTheWindow() async throws {
+        try await connectAndAwaitLive()
+        satellite.diagnosticsPace = .trickle
+        let started = Date()
+        let verdicts = await manager.connectionSnapshots(budget: 0.5)
+        XCTAssertEqual(verdicts[server.id], .failed(.timeout))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4, "a session's own five seconds are not a report's")
     }
 
     func testAHostWithNoLiveLinkIsNotAsked() async {

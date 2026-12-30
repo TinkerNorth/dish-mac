@@ -4,6 +4,7 @@
 // The reconcile view, the graceful close and the per-controller routes.
 
 import Foundation
+import Network
 
 extension FakeSatelliteRest {
 
@@ -15,19 +16,20 @@ extension FakeSatelliteRest {
     }
 
     /// 2.3.0's own view of the connection, over the session routes' proof;
-    /// nil sends nothing, so a stalled answer times the client out.
-    func connectionDiagnostics(_ request: FakeSatelliteHttp.Request) -> FakeSatelliteHttp.Response? {
+    /// nil sends nothing more, so an answer that never comes, or never ends, times the client out.
+    func connectionDiagnostics(_ request: FakeSatelliteHttp.Request, on connection: NWConnection) -> FakeSatelliteHttp.Response? {
         let id = request.plainPath.dropFirst("/api/connections/".count).split(separator: "/").first.map(String.init) ?? ""
         if case let .unauthorized(code) = authenticate(request, body: [:]) {
             return unauthorized(code)
         }
-        let (document, stalled) = store.with { state in
+        let (document, pace) = store.with { state in
             state.diagnosticsGets.append(id)
-            return (state.connectionDiagnostics, state.stallConnectionDiagnostics)
+            return (state.connectionDiagnostics, state.diagnosticsPace)
         }
-        if stalled {
-            return nil
+        if pace == .trickle {
+            FakeSatelliteNet.trickle(Data("HTTP/1.1 200 OK\r\nContent-Length: 4096\r\n\r\n".utf8), on: connection, queue: queue)
         }
+        guard pace == .whole else { return nil }
         guard id == connectionId, let document else { return FakeSatelliteHttp.json(404, ["error": "unknown route"]) }
         return FakeSatelliteHttp.json(200, raw: document)
     }

@@ -14,12 +14,15 @@ protocol ManifestGateway: AnyObject, Sendable {
 
 /// GET of the release permalink; any transport failure or non-200 is `.http`.
 final class URLSessionManifestGateway: ManifestGateway {
-    private let session: URLSession
+    private let session = Outbound.internetSession()
     private let url: URL
 
-    init(session: URLSession = .shared, url: URL) {
-        self.session = session
+    init(url: URL) {
         self.url = url
+    }
+
+    deinit {
+        session.finishTasksAndInvalidate()
     }
 
     func fetchManifest() async -> Result<Data, UpdateError> {

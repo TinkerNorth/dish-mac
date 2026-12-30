@@ -43,7 +43,7 @@ final class SatelliteAuthAndDiagnostics {
         }
     }
 
-    func connectionSnapshots(timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
+    func connectionSnapshots(budget: TimeInterval) async -> [String: HostSnapshotVerdict] {
         guard let manager else { return [:] }
         var targets: [SnapshotTarget] = []
         let currentDeviceId = manager.deviceId
@@ -63,7 +63,7 @@ final class SatelliteAuthAndDiagnostics {
                 )
             )
         }
-        let client = manager.http
+        let client = HTTPClient(pinVerifier: manager.makePinVerifier(), budget: budget)
         return await withTaskGroup(of: (String, HostSnapshotVerdict).self) { group in
             for target in targets {
                 group.addTask {
@@ -73,8 +73,7 @@ final class SatelliteAuthAndDiagnostics {
                         port: target.httpPort,
                         connectionId: target.connectionId,
                         deviceId: target.deviceId,
-                        hmacProof: target.proof,
-                        timeout: timeout
+                        hmacProof: target.proof
                     )
                     return (target.id, hostSnapshotVerdict(reply))
                 }

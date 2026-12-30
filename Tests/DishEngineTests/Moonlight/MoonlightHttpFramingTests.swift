@@ -125,4 +125,31 @@ final class MoonlightHttpFramingTests: XCTestCase {
             .failed(.payloadTooLarge)
         )
     }
+
+    /// What the exchange makes of everything received so far, the host still there and gone.
+    func testTheReadingOfEveryStageOfAnAnswer() {
+        let ok = "HTTP/1.1 200 OK\r\n"
+        let whole = MoonlightHttpReply(status: 200, body: "hello")
+        let table: [(received: String, open: MoonlightHttpReply?, closed: MoonlightHttpReply?)] = [
+            ("", nil, nil),
+            (ok + "Content-Length: 5\r\n", nil, nil),
+            (ok + "Content-Length: 5\r\n\r\nhel", nil, MoonlightHttpReply(status: 200, body: "hel")),
+            (ok + "Content-Length: 5\r\n\r\nhello", whole, whole),
+            (ok + "\r\nhello", nil, whole),
+            (ok + "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n", whole, whole),
+            (ok + "Transfer-Encoding: chunked\r\n\r\nxyz\r\n", .malformed, .malformed),
+            (ok + "Content-Length: \(MoonlightHttpFraming.maxBodyBytes + 1)\r\n\r\n", .payloadTooLarge, .payloadTooLarge),
+            (String(repeating: "h", count: MoonlightHttpFraming.maxHeadBytes), .payloadTooLarge, .payloadTooLarge)
+        ]
+        for row in table {
+            for (closed, expected) in [(false, row.open), (true, row.closed)] {
+                let reading = MoonlightHttpFraming.reading(Data(row.received.utf8), closed: closed)
+                var reply: MoonlightHttpReply?
+                if case let .done(read) = reading {
+                    reply = read
+                }
+                XCTAssertEqual(reply, expected, "closed: \(closed), after \(row.received.prefix(60))")
+            }
+        }
+    }
 }

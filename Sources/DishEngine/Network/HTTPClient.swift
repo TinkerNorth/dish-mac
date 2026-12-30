@@ -11,8 +11,8 @@ package final class HTTPClient: Sendable {
     package let screen: SatelliteScreenHTTPClient
     package let multiStream: SatelliteMultiStreamHTTPClient
 
-    convenience init(pinVerifier: @escaping PinVerifier) {
-        self.init(transport: URLSessionHTTPTransport(pinVerifier: pinVerifier))
+    convenience init(pinVerifier: @escaping PinVerifier, budget: TimeInterval = Outbound.hostBudget) {
+        self.init(transport: URLSessionHTTPTransport(pinVerifier: pinVerifier, budget: budget))
     }
 
     package init(transport: any HTTPTransport) {
@@ -115,16 +115,14 @@ package final class HTTPClient: Sendable {
         port: Int,
         connectionId: String,
         deviceId: String,
-        hmacProof: String,
-        timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds
+        hmacProof: String
     ) async -> HostSnapshotReply {
         await control.getConnectionDiagnostics(
             ip: ip,
             port: port,
             connectionId: connectionId,
             deviceId: deviceId,
-            hmacProof: hmacProof,
-            timeout: timeout
+            hmacProof: hmacProof
         )
     }
 

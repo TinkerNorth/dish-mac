@@ -105,158 +105,28 @@ final class MoonlightRtspClient: @unchecked Sendable {
         }
     }
 
-    /// One request over one connection: connect, write, read until the host
-    /// hangs up or Content-length is satisfied, parse.
     private func exchange(_ request: MoonlightRtspRequest) async -> MoonlightRtspResponse? {
-        let exchange = MoonlightRtspExchange(
-            host: address,
-            port: port,
-            text: request.encode(),
-            timeout: Self.timeout,
-            queue: queue
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(address), port: NWEndpoint.Port(rawValue: port) ?? .any)
+        let script = HostExchange<MoonlightRtspResponse?>.Script(
+            request: Data(request.encode().utf8),
+            maxBytes: Self.maxResponseBytes,
+            read: { Self.reading($0, closed: $1) },
+            noAnswer: nil,
+            tooLong: nil
         )
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                exchange.start { continuation.resume(returning: $0) }
-            }
-        } onCancel: {
-            exchange.cancel()
-        }
-    }
-}
-
-/// One message on one connection, finished exactly once.
-private final class MoonlightRtspExchange: Sendable {
-    private typealias Callback = @Sendable (MoonlightRtspResponse?) -> Void
-    private typealias Settled = (callback: Callback?, timer: (any DispatchSourceTimer)?)
-
-    private enum Reply {
-        case incomplete
-        case refused
-        case whole(MoonlightRtspResponse)
-    }
-
-    private struct Progress: Sendable {
-        var finish: Callback?
-        var deadlineTimer: (any DispatchSourceTimer)?
-        var finished = false
-        var buffer = Data()
-    }
-
-    private let text: String
-    private let timeout: TimeInterval
-    private let queue: DispatchQueue
-    private let connection: NWConnection
-    private let progress = TrackedLock(Progress(), "moonlight.rtspExchange")
-
-    init(
-        host: String,
-        port: UInt16,
-        text: String,
-        timeout: TimeInterval,
-        queue: DispatchQueue
-    ) {
-        self.text = text
-        self.timeout = timeout
-        self.queue = queue
-        let tcp = NWProtocolTCP.Options()
-        tcp.connectionTimeout = Int(timeout.rounded(.up))
-        connection = NWConnection(
-            host: NWEndpoint.Host(host),
-            port: NWEndpoint.Port(rawValue: port) ?? .any,
-            using: NWParameters(tls: nil, tcp: tcp)
-        )
-    }
-
-    deinit {
-        progress.withLock { $0.deadlineTimer?.cancel() }
-    }
-
-    func start(_ finish: @escaping @Sendable (MoonlightRtspResponse?) -> Void) {
-        let alreadyFinished = progress.withLock { state -> Bool in
-            if state.finished {
-                return true
-            }
-            state.finish = finish
-            state.deadlineTimer = makeOneShotTimer(deadline: .now() + timeout, on: queue) { [weak self] in self?.complete(nil) }
-            return false
-        }
-        if alreadyFinished {
-            finish(nil)
-            return
-        }
-        connection.stateUpdateHandler = { [weak self] state in self?.stateChanged(state) }
-        connection.start(queue: queue)
-    }
-
-    func cancel() {
-        complete(nil)
-    }
-
-    private func stateChanged(_ state: NWConnection.State) {
-        switch state {
-        case .ready:
-            let processed = NWConnection.SendCompletion.contentProcessed { [weak self] error in
-                if error != nil {
-                    self?.complete(nil)
-                }
-            }
-            connection.send(content: Data(text.utf8), completion: processed)
-            receive()
-        case .failed, .cancelled, .waiting:
-            // Waiting is where a refused or unroutable connect parks until the
-            // network changes; for a host the user named, that is the failure.
-            complete(nil)
-        case .setup, .preparing:
-            break
-        @unknown default:
-            break
-        }
-    }
-
-    private func receive() {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
-            guard let self else { return }
-            let data = data ?? Data()
-            let reply = progress.withLock { state -> Reply in
-                guard error == nil, state.buffer.count + data.count <= MoonlightRtspClient.maxResponseBytes else { return .refused }
-                state.buffer.append(data)
-                return Self.framed(buffer: state.buffer, closed: isComplete)
-            }
-            switch reply {
-            case let .whole(response): complete(response)
-            case .incomplete where !isComplete: receive()
-            case .incomplete, .refused: complete(nil)
-            }
-        }
+        return await HostExchange.run(script, over: Outbound.hostConnection(to: endpoint, using: .tcp), budget: Self.timeout, on: queue)
     }
 
     /// The reply once its head is in and its body is complete: by the length
     /// the host named, or by the hang-up. A length over the cap is refused on the head alone.
-    private static func framed(buffer: Data, closed: Bool) -> Reply {
-        guard let text = String(bytes: buffer, encoding: .utf8), let response = MoonlightRtspResponse.parse(text),
-              buffer.range(of: Data("\r\n\r\n".utf8)) != nil || buffer.range(of: Data("\n\n".utf8)) != nil else { return .incomplete }
+    static func reading(_ received: Data, closed: Bool) -> HostExchange<MoonlightRtspResponse?>.Reading {
+        guard let text = String(bytes: received, encoding: .utf8), let response = MoonlightRtspResponse.parse(text),
+              received.range(of: Data("\r\n\r\n".utf8)) != nil || received.range(of: Data("\n\n".utf8)) != nil else { return .incomplete }
         let length = response.contentLength()
-        if let length, length > MoonlightRtspClient.maxResponseBytes {
-            return .refused
+        if let length, length > maxResponseBytes {
+            return .done(nil)
         }
         let bodyIsIn = length.map { response.payload.utf8.count >= $0 } ?? false
-        return bodyIsIn || closed ? .whole(response) : .incomplete
-    }
-
-    private func complete(_ response: MoonlightRtspResponse?) {
-        let settled = progress.withLock { state -> Settled? in
-            guard !state.finished else { return nil }
-            state.finished = true
-            let result = (state.finish, state.deadlineTimer)
-            state.finish = nil
-            state.deadlineTimer = nil
-            return result
-        }
-        guard let settled else { return }
-        settled.timer?.cancel()
-        connection.stateUpdateHandler = nil
-        connection.cancel()
-        settled.callback?(response)
+        return bodyIsIn || closed ? .done(response) : .incomplete
     }
 }

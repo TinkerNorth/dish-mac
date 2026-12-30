@@ -112,25 +112,16 @@ final class PairingClient: Sendable {
 
     // MARK: - Transport
 
-    private let session: URLSession
+    private let transport: any HTTPTransport
 
     /// `pinVerifier` composes the TOFU verdict ladder against the pin
     /// registry (see `WifiConnectionManager.makePinVerifier`).
-    init(pinVerifier: @escaping PinVerifier) {
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 5
-        cfg.timeoutIntervalForResource = 5
-        cfg.waitsForConnectivity = false
-        session = URLSession(
-            configuration: cfg,
-            delegate: TofuPinningDelegate(verifier: pinVerifier),
-            delegateQueue: nil
-        )
+    convenience init(pinVerifier: @escaping PinVerifier) {
+        self.init(transport: URLSessionHTTPTransport(pinVerifier: pinVerifier))
     }
 
-    deinit {
-        // URLSession retains its delegate until invalidated.
-        session.finishTasksAndInvalidate()
+    init(transport: any HTTPTransport) {
+        self.transport = transport
     }
 
     /// `POST /api/pair`. Exactly one of `pin` / `clientPin` should be
@@ -167,7 +158,7 @@ final class PairingClient: Sendable {
         req.httpBody = body
 
         do {
-            let (data, response) = try await session.data(for: req)
+            let (data, response) = try await transport.data(for: req)
             let http = response as? HTTPURLResponse
             let status = http?.statusCode ?? 0
             let headerRetry = retryAfterSeconds(from: http)
@@ -196,7 +187,7 @@ final class PairingClient: Sendable {
             queryItems: [URLQueryItem(name: "deviceId", value: deviceId)]
         ) else { return PairStatusResponse() }
         do {
-            let (data, response) = try await session.data(from: url)
+            let (data, response) = try await transport.data(for: URLRequest(url: url))
             let http = response as? HTTPURLResponse
             let status = http?.statusCode ?? 0
             let headerRetry = retryAfterSeconds(from: http)

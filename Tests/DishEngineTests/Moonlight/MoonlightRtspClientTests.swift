@@ -108,4 +108,29 @@ final class MoonlightRtspClientTests: XCTestCase {
         XCTAssertFalse(ok)
         XCTAssertLessThan(started.duration(to: .now), .seconds(MoonlightRtspClient.timeout), "the head alone refuses it")
     }
+
+    /// What the exchange makes of everything received so far, the host still there and gone.
+    func testTheReadingOfEveryStageOfAnAnswer() {
+        enum Expected: Equatable { case more, refused, payload(String) }
+        let ok = "RTSP/1.0 200 OK\r\nCSeq: 1\r\n"
+        let tooLong = MoonlightRtspClient.maxResponseBytes + 1
+        let table: [(received: String, open: Expected, closed: Expected)] = [
+            ("", .more, .more),
+            (ok, .more, .more),
+            (ok + "\r\nv=0", .more, .payload("v=0")),
+            (ok + "Content-length: 3\r\n\r\nv=", .more, .payload("v=")),
+            (ok + "Content-length: 3\r\n\r\nv=0", .payload("v=0"), .payload("v=0")),
+            (ok + "Content-length: \(tooLong)\r\n\r\n", .refused, .refused)
+        ]
+        for row in table {
+            for (closed, expected) in [(false, row.open), (true, row.closed)] {
+                let read: Expected = switch MoonlightRtspClient.reading(Data(row.received.utf8), closed: closed) {
+                case .incomplete: .more
+                case .done(nil): .refused
+                case let .done(response?): .payload(response.payload)
+                }
+                XCTAssertEqual(read, expected, "closed: \(closed), after \(row.received)")
+            }
+        }
+    }
 }

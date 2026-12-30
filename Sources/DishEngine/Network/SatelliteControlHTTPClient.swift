@@ -203,8 +203,7 @@ package final class SatelliteControlHTTPClient: Sendable {
         port: Int,
         connectionId: String,
         deviceId: String,
-        hmacProof: String,
-        timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds
+        hmacProof: String
     ) async -> HostSnapshotReply {
         let raw = await executor.perform(
             path: "/api/connections/\(connectionId)/\(HostSnapshotPolicy.routeSuffix)",
@@ -212,8 +211,7 @@ package final class SatelliteControlHTTPClient: Sendable {
             port: port,
             method: "GET",
             deviceId: deviceId,
-            hmacProof: hmacProof,
-            timeout: timeout
+            hmacProof: hmacProof
         )
         return HostSnapshotReply(status: raw.status, body: raw.body, timedOut: raw.timedOut)
     }

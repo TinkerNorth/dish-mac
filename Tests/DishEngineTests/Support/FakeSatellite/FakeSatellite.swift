@@ -162,10 +162,10 @@ final class FakeSatellite {
         set { store.with { $0.serverVersion = newValue } }
     }
 
-    /// The diagnostics route holds its answer forever.
-    var stallConnectionDiagnostics: Bool {
-        get { store.with { $0.stallConnectionDiagnostics } }
-        set { store.with { $0.stallConnectionDiagnostics = newValue } }
+    /// How the diagnostics route answers.
+    var diagnosticsPace: FakeAnswerPace {
+        get { store.with { $0.diagnosticsPace } }
+        set { store.with { $0.diagnosticsPace = newValue } }
     }
 
     /// The connection ids the diagnostics route was asked for, in order.
