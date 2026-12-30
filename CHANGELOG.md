@@ -88,6 +88,18 @@ the repos share a version number.
   that it runs on another Mac and starts over there as a new device. Your
   PCs stay in the list, each asks to be paired once, and the Mac you copied
   from stays paired. An update changes nothing.
+- **A PC on your network is reached directly, whatever proxy your Mac
+  uses.** With a web or SOCKS proxy set in macOS, Dish asked the proxy for a
+  Satellite and a Moonlight PC too, which a proxy outside your network
+  cannot reach. With a proxy file that could not be fetched, as on a work
+  Mac at home, a Moonlight PC never answered. The update and controller
+  database checks still go through the proxy, and the update check no longer
+  sends GitHub's cookies back or says which language your Mac uses.
+- Waiting for someone to approve this Mac at the PC ends after two minutes,
+  and waking a PC after 35 seconds, also when the PC stops answering; either
+  could take several minutes.
+- After an update macOS no longer asks about Dish's Moonlight key when Dish
+  starts. It asks when you connect to a Moonlight PC.
 - Forgetting a PC also removes its pairing key when Dish was renamed since
   it paired.
 - **The Round 4 clean-up.** Holding Esc in the Play window releases the mouse
