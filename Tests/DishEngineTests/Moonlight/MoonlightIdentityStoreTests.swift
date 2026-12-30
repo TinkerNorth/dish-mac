@@ -79,3 +79,26 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         XCTAssertNotNil(SecCertificateCreateWithData(nil, der as CFData), "macOS Security must parse GeneralizedTime cert")
     }
 }
+
+#if LOCK_STATS
+/// The lock-statistics job runs this one by its name.
+final class MoonlightIdentityLockLawTests: XCTestCase {
+
+    func testTheKeychainIsAskedOnceAndOutsideTheLock() throws {
+        let minted = try FakeSatelliteCertificateMint.mint(commonName: "lock law")
+        let identity = MoonlightIdentityStore(
+            privateKey: minted.privateKey,
+            certificateDER: minted.certificateDER,
+            certificate: minted.certificate,
+            keychain: nil
+        )
+        resetLockStats()
+        _ = identity.secIdentity()
+        _ = identity.secIdentity()
+
+        let snapshot = lockStatsSnapshot()
+        XCTAssertEqual(snapshot.regions["moonlight.keychain"], 1, "the answer is kept, even when there is none")
+        XCTAssertEqual(snapshot.blocking, [:], "no lock waits for the keychain")
+    }
+}
+#endif

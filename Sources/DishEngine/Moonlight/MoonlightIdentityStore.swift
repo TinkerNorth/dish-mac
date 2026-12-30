@@ -21,9 +21,7 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
     let certificateDER: Data
     let certificate: SecCertificate
     private let keychain: SecKeychain?
-    private let lock = TrackedLock("moonlight.identity")
-    private var resolvedIdentity: SecIdentity?
-    private var identityResolved = false
+    private let resolved = TrackedLock<UncheckedTransfer<SecIdentity?>?>(nil, "moonlight.identity")
 
     init(privateKey: SecKey, certificateDER: Data, certificate: SecCertificate, keychain: SecKeychain?) {
         self.privateKey = privateKey
@@ -56,17 +54,20 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
         return SecKeyVerifySignature(publicKey, .rsaSignatureMessagePKCS1v15SHA256, data as CFData, signature as CFData, nil)
     }
 
-    /// The identity mutual TLS presents; nil when the key did not come from a keychain.
+    /// The identity mutual TLS presents; nil when the key did not come from a keychain. The keychain
+    /// answers outside the lock, and of two answers at once the first stands.
     func secIdentity() -> SecIdentity? {
-        lock.withLock {
-            if identityResolved {
-                return resolvedIdentity
-            }
-            identityResolved = true
-            var identity: SecIdentity?
-            guard SecIdentityCreateWithCertificate(keychain, certificate, &identity) == errSecSuccess else { return nil }
-            resolvedIdentity = identity
-            return identity
+        if let known = resolved.withLock({ $0 }) {
+            return known.value
+        }
+        blockingRegion("moonlight.keychain")
+        var identity: SecIdentity?
+        let status = SecIdentityCreateWithCertificate(keychain, certificate, &identity)
+        let answer = UncheckedTransfer(value: status == errSecSuccess ? identity : nil)
+        return resolved.withLock { stored in
+            let kept = stored ?? answer
+            stored = kept
+            return kept.value
         }
     }
 
