@@ -39,7 +39,7 @@ final class GameControllerPaddlesTests: XCTestCase {
 
     /// The pad attached as a controller's extended profile.
     private func attached(_ pad: GCExtendedGamepad) -> (input: GameControllerInput, controller: GCController) {
-        let input = GameControllerInput(connected: [], paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(connected: [], paths: inertPaths(), ticker: ManualTicker())
         let controller = GCController.withExtendedGamepad()
         input.attachExtended(controller, pad: pad)
         return (input, controller)

@@ -23,19 +23,16 @@ import XCTest
 @MainActor
 final class PerformanceGuardrailTests: XCTestCase {
 
-    private var defaultsName: String!
     private var defaults: UserDefaults!
     private var bag = Set<AnyCancellable>()
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.perf.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
     }
 
     override func tearDown() async throws {
         bag.removeAll()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

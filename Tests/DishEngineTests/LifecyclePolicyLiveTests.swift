@@ -20,7 +20,6 @@ final class LifecyclePolicyLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
@@ -32,8 +31,7 @@ final class LifecyclePolicyLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
         hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
@@ -52,7 +50,6 @@ final class LifecyclePolicyLiveTests: XCTestCase {
             manager.disconnect(id: id) // also clears armed retries
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }

@@ -17,7 +17,6 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var keyStore: InMemoryKeyStore!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
@@ -29,8 +28,7 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         keyStore = InMemoryKeyStore()
         store = ConnectionStore(defaults: defaults, keyStore: keyStore)
         manager = WifiConnectionManager(store: store)
@@ -45,7 +43,6 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }

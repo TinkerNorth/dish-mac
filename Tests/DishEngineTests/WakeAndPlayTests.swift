@@ -12,10 +12,8 @@ import XCTest
 @MainActor
 final class WakeAndPlayTests: XCTestCase {
 
-    func testWakePcDeduplicatesConcurrentRequestsAndNeverRecurses() throws {
-        let suite = "WakeAndPlayTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testWakePcDeduplicatesConcurrentRequestsAndNeverRecurses() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let server = DiscoveredServer(
@@ -48,10 +46,8 @@ final class WakeAndPlayTests: XCTestCase {
         model.wakeTasks[id]?.cancel()
     }
 
-    func testMoonlightClearUserDisconnectedAllowsZeroPadWakeReconnect() throws {
-        let suite = "WakeMoonlightTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testMoonlightClearUserDisconnectedAllowsZeroPadWakeReconnect() {
+        let defaults = makeDefaults()
 
         let hostStore = MoonlightHostStore(defaults: defaults)
         let host = MoonlightHost(name: "Apollo", address: "192.0.2.60", uniqueId: "apollo-wol", vendor: .apollo)

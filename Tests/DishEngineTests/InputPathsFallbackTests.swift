@@ -19,7 +19,6 @@ final class InputPathsFallbackTests: XCTestCase {
     private static let n64 = "hid:057e:2019"
     private static let n64Carrier = "gc:Nintendo:Switch N64 Controller"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -31,8 +30,7 @@ final class InputPathsFallbackTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
         host = FakePathHost()
@@ -41,7 +39,6 @@ final class InputPathsFallbackTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 

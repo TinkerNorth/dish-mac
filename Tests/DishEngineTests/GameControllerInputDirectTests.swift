@@ -16,7 +16,6 @@ final class GameControllerInputDirectTests: XCTestCase {
 
     private static let pro = "hid:057e:2009"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private let published = TestLockedBox<[String]>([])
@@ -24,14 +23,8 @@ final class GameControllerInputDirectTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func bridge(_ connected: [GCController], category: String) -> GameControllerInput {

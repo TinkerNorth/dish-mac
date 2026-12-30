@@ -73,7 +73,7 @@ final class GameControllerProfileTests: XCTestCase {
 
     func testAPadWithoutAnExtendedProfileIsAdoptedThroughItsProfile() throws {
         let (controller, _) = try microPad()
-        let input = GameControllerInput(connected: [controller], paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(connected: [controller], paths: inertPaths(), ticker: ManualTicker())
         XCTAssertEqual(input.slots.count, 1)
         XCTAssertEqual(input.slots.first?.family, .other)
         XCTAssertEqual(input.slots.first?.capabilities.hasTouchpad, false)
@@ -95,7 +95,7 @@ final class GameControllerProfileTests: XCTestCase {
 
     func testTheProfileHandlerPublishesTheWholePadOnTheInputQueue() throws {
         let (controller, micro) = try microPad()
-        let input = GameControllerInput(connected: [controller], paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(connected: [controller], paths: inertPaths(), ticker: ManualTicker())
         let published = expectation(description: "a report left the processor")
         let seen = TestLockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
         input.processor.send(reports: { _, report in
@@ -113,7 +113,7 @@ final class GameControllerProfileTests: XCTestCase {
     }
 
     func testADisconnectClearsTheProfileHandler() throws {
-        let input = GameControllerInput(connected: [], paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(connected: [], paths: inertPaths(), ticker: ManualTicker())
         let (controller, _) = try microPad()
         NotificationCenter.default.post(name: .GCControllerDidConnect, object: controller)
         spinUntil({ !input.slots.isEmpty }, message: "the connect adopts the pad")

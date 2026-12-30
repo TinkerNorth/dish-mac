@@ -17,9 +17,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "D103ScreenCoordinatorTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, store, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
         store.setPcStreamOverride(StreamSettingsOverride(refresh: .hz144), for: id)
@@ -63,9 +61,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "D103SessionModeTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, _, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
         let coordinator = ScreenCoordinator(
@@ -97,9 +93,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
     }
 
     func testScreenMediaSessionMakeAudioPlayerPreservesMultichannel51And71() throws {
-        let suite = "D103MultichannelTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let defaultCoordinator = ScreenCoordinator(wifi: manager, ticker: ManualTicker())
@@ -138,10 +132,8 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         XCTAssertEqual(receivedChannels.get(), [8])
     }
 
-    func testSatelliteHostCapabilityGateNeverOffersUnsupportedPyroWaveOnMacOs() throws {
-        let suite = "D103PyroWaveGateTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testSatelliteHostCapabilityGateNeverOffersUnsupportedPyroWaveOnMacOs() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let model = AppContainer(store: store, defaults: defaults)
@@ -224,10 +216,8 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         XCTAssertFalse(torn.get(), "Wait-free HDR metadata ring must never return torn values")
     }
 
-    func testPcStreamOverrideRoundTripPreservesAllSevenLegacyKeysAndZeroBitrate() throws {
-        let suite = "D103StoresTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testPcStreamOverrideRoundTripPreservesAllSevenLegacyKeysAndZeroBitrate() {
+        let defaults = makeDefaults()
 
         let globalStore = GlobalStreamSettingsStore(defaults: defaults)
         XCTAssertTrue(globalStore.state.isAllAuto)
@@ -262,9 +252,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
     }
 
     func testLegacyV1PcQuickSettingsMigratesOnceToV2AndPreservesSubsequentSparseEdits() throws {
-        let suite = "D103LegacyMigrateTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let legacyPayload: [String: [String: Any]] = [
             "mid:legacy": [

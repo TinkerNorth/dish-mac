@@ -11,22 +11,15 @@ import XCTest
 final class AppModelPlayTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suiteName: String!
     private var cancellables: Set<AnyCancellable> = []
 
     override func setUp() async throws {
         try await super.setUp()
-        suiteName = "com.tinkernorth.dish.tests.AppModelPlayTests.\(UUID().uuidString)"
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defaults = makeDefaults()
     }
 
     override func tearDown() async throws {
         cancellables.removeAll()
-        if let suiteName {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
-        defaults = nil
-        suiteName = nil
         try await super.tearDown()
     }
 

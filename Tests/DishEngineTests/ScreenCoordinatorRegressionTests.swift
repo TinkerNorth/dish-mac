@@ -325,8 +325,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let ports = try sat.start()
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
-        let suite = "ScreenCoordinatorRegression.Links.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let server = DiscoveredServer(
@@ -347,7 +346,6 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         manager.register(conn)
         return (sat, manager, conn, {
             sat.stop()
-            defaults.removePersistentDomain(forName: suite)
         })
     }
 
@@ -357,8 +355,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "ScreenCoordinatorRegression.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let server = DiscoveredServer(
@@ -381,7 +378,6 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return (sat, manager, id, {
             sat.stop()
-            defaults.removePersistentDomain(forName: suite)
         })
     }
 }

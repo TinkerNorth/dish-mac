@@ -17,7 +17,6 @@ final class OperatorApprovalPolicyTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var events: [ConnectionEvent] = []
@@ -30,8 +29,7 @@ final class OperatorApprovalPolicyTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store, approvalPolling: Self.fastPolling)
         events = []
@@ -45,7 +43,6 @@ final class OperatorApprovalPolicyTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }

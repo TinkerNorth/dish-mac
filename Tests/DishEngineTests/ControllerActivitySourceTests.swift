@@ -82,12 +82,7 @@ final class ControllerActivitySourceTests: XCTestCase {
     }
 
     func testWakePipelineStaysIdleOnFreshBootBeforeAnyPadInput() {
-        let suiteName = "dish.wake.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            return XCTFail("could not create isolated defaults")
-        }
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let emptyDiscovery = WifiConnectionManager.DiscoveryPaths {
             WifiConnectionManager.ScanResult(broadcast: [], mdns: [], localNetworkDenied: false)

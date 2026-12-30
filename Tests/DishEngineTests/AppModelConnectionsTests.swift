@@ -15,7 +15,6 @@ import XCTest
 final class AppModelConnectionsTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: ConnectionStore!
     private var gateway: ScriptedMoonlightGateway!
     private var moonlight: MoonlightConnectionManager!
@@ -29,8 +28,7 @@ final class AppModelConnectionsTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         gateway = ScriptedMoonlightGateway()
         moonlight = MoonlightConnectionManager(
@@ -65,7 +63,6 @@ final class AppModelConnectionsTests: XCTestCase {
     override func tearDown() async throws {
         bag.removeAll()
         model = nil
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 

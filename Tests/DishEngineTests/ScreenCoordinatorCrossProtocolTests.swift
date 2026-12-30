@@ -21,9 +21,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "CrossProtocolSatToMl.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, id) = try await connectFakeSatellite(sat: sat, ports: ports, defaults: defaults)
         let coordinator = makeTestCoordinator(wifi: manager)
@@ -106,10 +104,8 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         )
     }
 
-    func testSleepAndQuitTeardownStopActiveMoonlightSessionAndPropagateMute() throws {
-        let suite = "CrossProtocolSleepQuit.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testSleepAndQuitTeardownStopActiveMoonlightSessionAndPropagateMute() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
@@ -144,10 +140,8 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         XCTAssertFalse(coordinator.playWindow.isOpen)
     }
 
-    func testSustainedCongestionHysteresisRequiresFiveSecondsAndClearsAtThreePercent() throws {
-        let suite = "DiagnosticsHysteresis.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testSustainedCongestionHysteresisRequiresFiveSecondsAndClearsAtThreePercent() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store), ticker: ManualTicker())

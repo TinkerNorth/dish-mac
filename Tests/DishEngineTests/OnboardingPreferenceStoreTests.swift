@@ -10,17 +10,10 @@ import XCTest
 final class OnboardingPreferenceStoreTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
 
     override func setUp() {
         super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        defaults = makeDefaults()
     }
 
     private var store: OnboardingPreferenceStore {

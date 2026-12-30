@@ -17,7 +17,6 @@ final class XusbPadReaderTests: XCTestCase {
     private static let slotId = "hid:2dc8:310b"
     private static let level: [UInt8] = [0x00, 0x08, 0x00, 0x80, 0x10, 0x00, 0x00, 0x00]
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var bus: FakeXusbBus!
     private var reader: XusbPadReader!
@@ -27,16 +26,10 @@ final class XusbPadReaderTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         bus = FakeXusbBus()
         reader = XusbPadReader(bus: bus, quitBoundMs: XusbFixtures.quitBoundPastAnyStallMs)
         scheduler = ManualPathScheduler()
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     /// The bridge with the reader started and the bus watching.

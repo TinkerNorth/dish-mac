@@ -17,14 +17,12 @@ final class AppModelInputPathTests: XCTestCase {
     private static let n64 = "hid:057e:2019"
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var reader: FakeHidPadReader!
     private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
@@ -36,7 +34,6 @@ final class AppModelInputPathTests: XCTestCase {
 
     override func tearDown() async throws {
         model = nil
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

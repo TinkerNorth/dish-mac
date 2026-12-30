@@ -143,12 +143,11 @@ final class ManualPathTimer: TickerHandle {
     }
 }
 
-extension InputPaths {
+@MainActor
+extension XCTestCase {
     /// No Direct pad and nothing stored, for a test that is about something else.
-    static func inert() -> InputPaths {
-        guard let defaults = UserDefaults(suiteName: "dish.test.\(UUID().uuidString)") else {
-            preconditionFailure("could not create isolated UserDefaults test suite")
-        }
+    func inertPaths() -> InputPaths {
+        let defaults = makeDefaults()
         return InputPaths(
             choices: UsbPathChoiceStore(defaults: defaults),
             remaps: JoystickRemapStore(defaults: defaults),

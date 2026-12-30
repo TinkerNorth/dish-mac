@@ -16,7 +16,6 @@ final class DirectRumbleTests: XCTestCase {
     private static let triton = "hid:28de:1302"
     private static let original = "hid:28de:1102"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -24,15 +23,9 @@ final class DirectRumbleTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func bridge() -> GameControllerInput {

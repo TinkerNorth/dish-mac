@@ -11,7 +11,6 @@ import XCTest
 final class DiscoveryScanTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName = ""
     private var events: [ConnectionEvent] = []
     private var bag = Set<AnyCancellable>()
 
@@ -19,13 +18,11 @@ final class DiscoveryScanTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         events = []
     }
 
     override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: defaultsName)
         bag = []
         try await super.tearDown()
     }

@@ -11,7 +11,6 @@ import XCTest
 final class TwinSlotIdentityTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var host: FakePathHost!
     private var scheduler: ManualPathScheduler!
     private var paths: InputPaths!
@@ -19,8 +18,7 @@ final class TwinSlotIdentityTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         host = FakePathHost()
         scheduler = ManualPathScheduler()
         let choices = UsbPathChoiceStore(defaults: defaults)
@@ -37,7 +35,6 @@ final class TwinSlotIdentityTests: XCTestCase {
         paths = nil
         host = nil
         scheduler = nil
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

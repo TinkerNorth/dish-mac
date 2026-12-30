@@ -17,7 +17,6 @@ final class PairingKeyOffMainTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var keys: AskingKeyStore!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
@@ -29,8 +28,7 @@ final class PairingKeyOffMainTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         keys = AskingKeyStore()
         store = ConnectionStore(defaults: defaults, keyStore: keys)
         manager = WifiConnectionManager(store: store)
@@ -44,7 +42,6 @@ final class PairingKeyOffMainTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

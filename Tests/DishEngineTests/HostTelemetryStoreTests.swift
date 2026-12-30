@@ -13,10 +13,8 @@ final class HostTelemetryStoreTests: XCTestCase {
 
     private let ticker = ManualTicker()
 
-    func testARetryCountdownIsReadAgainEverySecondUntilNoneIsLeft() throws {
-        let suite = "dish.test.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testARetryCountdownIsReadAgainEverySecondUntilNoneIsLeft() {
+        let defaults = makeDefaults()
         let wifi = WifiConnectionManager(store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()))
         let store = HostTelemetryStore(wifi: wifi, ticker: ticker)
         let server = DiscoveredServer(name: "Den", ip: "10.0.0.5", machineId: "den")

@@ -22,7 +22,6 @@ final class InputPathsSteamTests: XCTestCase {
     private static let bluetooth = "hid:28de:1106"
     private static let tritonBluetooth = "hid:28de:1303"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -33,8 +32,7 @@ final class InputPathsSteamTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
         host = FakePathHost()
@@ -42,11 +40,6 @@ final class InputPathsSteamTests: XCTestCase {
         paths = InputPaths(choices: choices, remaps: JoystickRemapStore(defaults: defaults), reader: reader, scheduler: scheduler)
         paths.host = host
         paths.start(processor: processor)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     /// GameController's settle says no, as it does for every Valve pad today.

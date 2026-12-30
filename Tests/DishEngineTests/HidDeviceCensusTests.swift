@@ -172,11 +172,9 @@ final class HidDeviceCensusTests: XCTestCase {
 
     // MARK: - Diagnostics
 
-    func testDiagnosticsWatchesTheCensusOnlyWhileShownAndReReadsOnAChange() throws {
+    func testDiagnosticsWatchesTheCensusOnlyWhileShownAndReReadsOnAChange() {
         let census = FakeHidCensus()
-        let suite = "dish.test.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
         let ticker = ManualTicker()

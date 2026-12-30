@@ -12,7 +12,6 @@ import XCTest
 @MainActor
 final class ControllerDbSourceTests: XCTestCase {
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var directory: URL!
     private var gateway: RecordingControllerDbGateway!
@@ -21,15 +20,13 @@ final class ControllerDbSourceTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         directory = scratchDirectory()
         gateway = RecordingControllerDbGateway()
         preferences = ControllerDbPreferenceStore(defaults: defaults)
     }
 
     override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
         try await super.tearDown()
     }

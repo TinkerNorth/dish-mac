@@ -27,7 +27,6 @@ class MoonlightManagerTestCase: XCTestCase {
     let xbox = MoonlightAnnouncedPad(type: MoonlightControllerType.xbox, capabilities: 0x03, supportedButtons: 0xF7FF)
     let playStation = MoonlightAnnouncedPad(type: MoonlightControllerType.playStation, capabilities: 0xFF, supportedButtons: 0x10F7FF)
     var defaults: UserDefaults!
-    var suite: String!
     var store: MoonlightHostStore!
     var gateway: ScriptedMoonlightGateway!
     var edges: FakeMoonlightEdges!
@@ -41,8 +40,7 @@ class MoonlightManagerTestCase: XCTestCase {
     /// here and a suite that narrows them overrides this after calling up.
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = MoonlightHostStore(defaults: defaults)
         gateway = ScriptedMoonlightGateway()
         gateway.answerPlain("/serverinfo", .init(status: 200, body: Self.pairedInfo))
@@ -57,7 +55,6 @@ class MoonlightManagerTestCase: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 

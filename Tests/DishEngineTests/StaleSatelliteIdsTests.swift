@@ -21,15 +21,8 @@ import XCTest
 @MainActor
 final class StaleSatelliteIdsTests: XCTestCase {
 
-    /// A throwaway `UserDefaults` suite so a test's `ConnectionStore`
-    /// state doesn't bleed into the developer's real preferences or across
-    /// tests in this file.
-    private func makeStore() -> (ConnectionStore, UserDefaults, String) {
-        let name = "dish.test.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: name) else {
-            preconditionFailure("could not create isolated UserDefaults test suite")
-        }
-        return (ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()), defaults, name)
+    private func makeStore() -> ConnectionStore {
+        ConnectionStore(defaults: makeDefaults(), keyStore: InMemoryKeyStore())
     }
 
     /// A satellite-id matching the `wifi:<ip>:<port>` shape
@@ -41,17 +34,13 @@ final class StaleSatelliteIdsTests: XCTestCase {
     // MARK: - Set-mutation semantics on WifiConnectionManager
 
     func testFreshManagerStartsWithEmptyStaleSet() {
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         XCTAssertTrue(wifi.staleSatelliteIds.isEmpty)
     }
 
     func testMarkStaleInsertsId() {
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         wifi.markStale(Self.sampleId)
         XCTAssertEqual(wifi.staleSatelliteIds, [Self.sampleId])
@@ -61,9 +50,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // Calling mark twice on the same id must not duplicate it — Set
         // semantics, mirroring the Android `MutableStateFlow.update { if (id
         // in it) it else it + id }` short-circuit.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         wifi.markStale(Self.sampleId)
         wifi.markStale(Self.sampleId)
@@ -75,9 +62,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // The set keys per satellite — two unrelated stale servers stay
         // independent. Important: the user could have two paired-then-
         // forgotten satellites at once.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         wifi.markStale(Self.sampleId)
         wifi.markStale(Self.sampleId2)
@@ -85,9 +70,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
     }
 
     func testClearStaleRemovesId() {
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         wifi.markStale(Self.sampleId)
         wifi.clearStale(Self.sampleId)
@@ -98,9 +81,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // Idempotency the other way — clearing an id that was never stale
         // must not crash or somehow add it. Keeps `forget` safe to call on
         // arbitrary ids.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         wifi.clearStale(Self.sampleId)
         XCTAssertTrue(wifi.staleSatelliteIds.isEmpty)
@@ -109,9 +90,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
     func testClearStaleLeavesOtherIdsUntouched() {
         // Cross-id isolation: clearing one stale satellite must not also
         // silently re-pair another the user hasn't touched.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         wifi.markStale(Self.sampleId)
         wifi.markStale(Self.sampleId2)
@@ -123,9 +102,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // `forget` is the user-initiated escape hatch — a forgotten
         // satellite must not leave a dangling `.stale` chip on a row that
         // no longer exists.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         wifi.markStale(Self.sampleId)
         wifi.forget(id: Self.sampleId)
@@ -138,9 +115,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // The hub subscribes to `$staleSatelliteIds`; if the @Published
         // wrapper ever silently dropped emissions, the row chip would stop
         // updating. Pin that at least one emission occurs on a fresh mark.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let wifi = WifiConnectionManager(store: store)
         var emissions: [Set<String>] = []
         var bag = Set<AnyCancellable>()
@@ -192,9 +167,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // that's in `staleSatelliteIds` must surface `.stale`
         // ("Needs pairing"), *not* `.saved` / `.ready`. This is what makes
         // the marker user-visible.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let server = DiscoveredServer(name: "Sat", ip: "192.0.2.42", udpPort: 9876)
         store.remember(server)
         let wifi = WifiConnectionManager(store: store)
@@ -209,9 +182,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // paired-not-seen server reads `.saved`. Pins that
         // `staleSatelliteIds` is the *only* thing flipping the chip; if
         // the rebuild logic were inverted we'd see `.stale` here.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let server = DiscoveredServer(name: "Sat", ip: "192.0.2.42", udpPort: 9876)
         store.remember(server)
         let wifi = WifiConnectionManager(store: store)
@@ -225,9 +196,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         // authenticated session and in `forget`) must reach the hub. If
         // the `$staleSatelliteIds` subscription regressed, the chip would
         // stick on `.stale` forever after a successful re-pair.
-        let (store, defaults, name) = makeStore()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let store = makeStore()
         let server = DiscoveredServer(name: "Sat", ip: "192.0.2.42", udpPort: 9876)
         store.remember(server)
         let wifi = WifiConnectionManager(store: store)

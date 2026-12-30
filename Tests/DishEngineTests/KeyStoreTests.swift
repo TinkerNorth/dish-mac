@@ -11,14 +11,6 @@ import XCTest
 
 final class KeyStoreTests: XCTestCase {
 
-    private func makeDefaults() -> (UserDefaults, String) {
-        let name = "dish.test.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: name) else {
-            preconditionFailure("could not create isolated UserDefaults test suite")
-        }
-        return (defaults, name)
-    }
-
     // MARK: - InMemoryKeyStore contract
 
     func testInMemoryRoundTrip() {
@@ -153,8 +145,7 @@ final class KeyStoreTests: XCTestCase {
     // MARK: - UserDefaults → KeyStore migration (ConnectionStore.init)
 
     func testLegacyDefaultsKeysMigrateIntoKeyStore() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("11aa", forKey: "wifi_shared_key:wifi:1.2.3.4:9876")
         defaults.set("22bb", forKey: "wifi_shared_key:mid:m-1")
 
@@ -169,8 +160,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testMigrationNeverDowngradesExistingKeyStoreEntry() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("stale-old", forKey: "wifi_shared_key:mid:m-2")
 
         let keyStore = InMemoryKeyStore()
@@ -183,8 +173,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testMigrationIsIdempotentAcrossRelaunches() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("11aa", forKey: "wifi_shared_key:mid:m-3")
 
         let keyStore = InMemoryKeyStore()
@@ -197,8 +186,7 @@ final class KeyStoreTests: XCTestCase {
 
     /// A refused KeyStore write must NOT delete the only copy of the key.
     func testMigrationKeepsDefaultsCopyWhenKeyStoreRefuses() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("11aa", forKey: "wifi_shared_key:mid:m-4")
 
         _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())
@@ -208,8 +196,7 @@ final class KeyStoreTests: XCTestCase {
     // MARK: - UserDefaults → KeyStore cert pin migration (ConnectionStore.init)
 
     func testLegacyDefaultsCertPinsMigrateIntoKeyStore() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("aabbcc", forKey: "cert_pin:10.0.0.1")
         defaults.set("ddeeff", forKey: "cert_pin:moonlight:10.0.0.2")
 
@@ -225,8 +212,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationNeverDowngradesExistingKeyStoreEntry() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("stale-pin", forKey: "cert_pin:10.0.0.2")
 
         let keyStore = InMemoryKeyStore()
@@ -238,8 +224,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationDropsEmptyOrInvalidLegacyEntries() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("", forKey: "cert_pin:10.0.0.3")
         defaults.set(42, forKey: "cert_pin:10.0.0.4")
         defaults.set("orphan", forKey: "cert_pin:")
@@ -256,8 +241,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationIsIdempotentAcrossRelaunches() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("112233", forKey: "cert_pin:10.0.0.5")
 
         let keyStore = InMemoryKeyStore()
@@ -269,8 +253,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationKeepsDefaultsCopyWhenKeyStoreRefuses() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("445566", forKey: "cert_pin:10.0.0.6")
 
         _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())

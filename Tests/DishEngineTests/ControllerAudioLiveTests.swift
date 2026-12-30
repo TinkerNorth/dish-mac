@@ -18,7 +18,6 @@ final class ControllerAudioLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
@@ -30,8 +29,7 @@ final class ControllerAudioLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
         hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
@@ -48,7 +46,6 @@ final class ControllerAudioLiveTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -193,7 +190,7 @@ final class ControllerAudioLiveTests: XCTestCase {
     /// the word goes with the session.
     func testThePipelineArmsTheMicrophoneOnceLiveAndTheChipMutesIt() async throws {
         satellite.controllerAudioEnabled = true
-        let input = GameControllerInput(paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(paths: inertPaths(), ticker: ManualTicker())
         let preferences = SlotPreferenceStore(defaults: defaults)
         let functions = PadAudioFunctionSource(read: { [self.dualSense.device] })
         let permission = MicPermissionGate(read: { true }, ask: { $0(true) })

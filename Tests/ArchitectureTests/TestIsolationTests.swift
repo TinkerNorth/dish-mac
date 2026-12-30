@@ -24,6 +24,10 @@ final class TestIsolationTests: XCTestCase {
         "Sources/DishEngine/Adapters/AppContainerAdapters.swift"
     ]
 
+    /// The one maker of a test's settings, which also takes them away.
+    private static let settingsMaker = "Tests/Support/DishKernelProbes/ScratchDefaults.swift"
+    private static let ownSettings = #"UserDefaults(?:\.init)?\("#
+
     /// Every spelling that puts a test on the network this Mac is on.
     private static let network = [
         #"NWBrowser\(|NWListener\(service|DNSServiceRegister\(|URLSession\.shared"#,
@@ -41,6 +45,14 @@ final class TestIsolationTests: XCTestCase {
         for file in testFiles {
             XCTAssertEqual(try Self.matches(of: Self.usersOwn, in: RepoFiles.read(file)), [], "\(file): hand it one of its own")
         }
+    }
+
+    /// A domain a test makes by hand is a file in `~/Library/Preferences` for good, unless it remembers.
+    func testATestsSettingsComeFromTheMakerThatRemovesThem() throws {
+        for file in testFiles where file != Self.settingsMaker {
+            XCTAssertEqual(try Self.matches(of: Self.ownSettings, in: RepoFiles.read(file)), [], "\(file): call makeDefaults()")
+        }
+        XCTAssertNotEqual(try Self.matches(of: Self.ownSettings, in: RepoFiles.read(Self.settingsMaker)), [], "the maker moved")
     }
 
     func testTheProductNamesWhatTheUserOwnsInItsCompositionRootAlone() throws {

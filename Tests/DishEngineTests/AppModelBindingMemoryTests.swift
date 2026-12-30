@@ -14,7 +14,6 @@ import XCTest
 final class AppModelBindingMemoryTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: ConnectionStore!
     private var moonlight: MoonlightConnectionManager!
     private var model: AppContainer!
@@ -25,14 +24,12 @@ final class AppModelBindingMemoryTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
     }
 
     override func tearDown() async throws {
         model = nil
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 

@@ -331,7 +331,6 @@ final class LifecyclePolicyTickTests: XCTestCase {
 final class LifecycleRetryPolicyTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
 
@@ -348,15 +347,13 @@ final class LifecycleRetryPolicyTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
     }
 
     override func tearDown() async throws {
         manager.clearRetry(id)
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

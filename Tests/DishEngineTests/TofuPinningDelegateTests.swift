@@ -15,21 +15,18 @@ final class TofuPinningDelegateTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var store: ConnectionStore!
-    private var defaultsName: String!
     private var defaults: UserDefaults!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         satellite = try FakeSatellite()
         ports = try satellite.start()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
     }
 
     override func tearDown() {
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         super.tearDown()
     }
 

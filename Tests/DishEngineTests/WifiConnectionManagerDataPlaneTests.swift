@@ -20,7 +20,6 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
     private(set) var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private(set) var manager: WifiConnectionManager!
 
@@ -29,8 +28,7 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
         // Plant matching trust material on both ends (skips the PIN dance).
@@ -44,7 +42,6 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

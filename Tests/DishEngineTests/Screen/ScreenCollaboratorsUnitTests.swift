@@ -50,9 +50,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
     }
 
     func testHttp201FailedDirectMediaOpenDoesNotOpenPlayWindow() async {
-        let suite = "dish.test.screen.http201fail.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(
             store: store,

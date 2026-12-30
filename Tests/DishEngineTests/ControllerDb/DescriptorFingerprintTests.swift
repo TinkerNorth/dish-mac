@@ -18,14 +18,12 @@ final class DescriptorFingerprintTests: XCTestCase {
     private var reader: FakeUsbDescriptorReader!
     private var census: FakeHidCensus!
     private var source: DiagnosticsSource!
-    private var suite: String!
 
     override func setUp() async throws {
         try await super.setUp()
         reader = FakeUsbDescriptorReader()
         census = FakeHidCensus()
-        suite = "dish.test.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
         let ticker = ManualTicker()
@@ -35,7 +33,6 @@ final class DescriptorFingerprintTests: XCTestCase {
 
     override func tearDown() async throws {
         source.stop()
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 

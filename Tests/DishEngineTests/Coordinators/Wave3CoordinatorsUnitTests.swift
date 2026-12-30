@@ -14,7 +14,6 @@ import XCTest
 @MainActor
 final class Wave3CoordinatorsUnitTests: XCTestCase {
 
-    private var suite: String!
     private var defaults: UserDefaults!
 
     private static let inertDiscovery = WifiConnectionManager.DiscoveryPaths(
@@ -23,13 +22,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.wave3.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        defaults = makeDefaults()
     }
 
     // MARK: - StreamSettingsCoordinator (3-tier cascade + injected hardware probes)
@@ -131,7 +124,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
             discover: { [] }
         )
         let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
-        let input = GameControllerInput(paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(paths: inertPaths(), ticker: ManualTicker())
         let connectionsStore = ConnectionsStore()
         let coordinator = SetupWizardCoordinator(input: input, hub: hub, connectionsStore: connectionsStore)
 

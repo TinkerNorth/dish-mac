@@ -12,10 +12,8 @@ import XCTest
 @MainActor
 final class AppContainerTickerTests: XCTestCase {
 
-    func testEveryMainActorTimerRunsOnTheContainersTicker() throws {
-        let suite = "dish.test.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testEveryMainActorTimerRunsOnTheContainersTicker() {
+        let defaults = makeDefaults()
         UpdatePreferenceStore(defaults: defaults).setChecksEnabled(false)
         let ticker = ManualTicker()
         let container = AppContainer(

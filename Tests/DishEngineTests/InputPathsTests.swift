@@ -18,7 +18,6 @@ final class InputPathsTests: XCTestCase {
     private static let pro = "hid:057e:2009"
     private static let proCarrier = "gc:Nintendo:Switch Pro Controller"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -32,8 +31,7 @@ final class InputPathsTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
         clock = PathClock()
@@ -43,7 +41,6 @@ final class InputPathsTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 

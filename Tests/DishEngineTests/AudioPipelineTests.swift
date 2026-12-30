@@ -157,12 +157,12 @@ final class AudioPipelineTests: XCTestCase {
 
     // MARK: - The pipeline
 
-    func testThePipelineRoutesTheBoundPadFollowsTheSwitchesAndClaimsTheMic() async throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "dish.test.\(UUID().uuidString)"))
+    func testThePipelineRoutesTheBoundPadFollowsTheSwitchesAndClaimsTheMic() async {
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
         let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
-        let input = GameControllerInput(paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(paths: inertPaths(), ticker: ManualTicker())
         let preferences = SlotPreferenceStore(defaults: defaults)
         let ports = FakeAudioPorts()
         var asked = 0
@@ -207,15 +207,14 @@ final class AudioPipelineTests: XCTestCase {
         input.slots = []
         XCTAssertEqual(pipeline.mutes.state, [], "a pad that left takes its mute with it")
         XCTAssertEqual(pipeline.engine.state["ds"]?.plan.capMic, false, "without the pad there is no route")
-        defaults.removePersistentDomain(forName: "dish.test")
     }
 
-    func testARefusedOutputWithdrawsTheSpeakerAndHapticsCapsFromThePadsDescriptor() async throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "dish.test.\(UUID().uuidString)"))
+    func testARefusedOutputWithdrawsTheSpeakerAndHapticsCapsFromThePadsDescriptor() async {
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
         let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
-        let input = GameControllerInput(paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(paths: inertPaths(), ticker: ManualTicker())
         let preferences = SlotPreferenceStore(defaults: defaults)
         let ports = FakeAudioPorts()
         let dependencies = AudioDependencies(
@@ -241,6 +240,5 @@ final class AudioPipelineTests: XCTestCase {
         let withdrawn = await waitUntil { desk.descriptor(for: "ds").map { $0.caps & lanes == 0 } == true }
         XCTAssertTrue(withdrawn, "a lane the Mac cannot open is no longer promised, so the satellite falls back to rumble")
         XCTAssertEqual(pipeline.engine.state["ds"]?.playbackRefused, true)
-        defaults.removePersistentDomain(forName: "dish.test")
     }
 }

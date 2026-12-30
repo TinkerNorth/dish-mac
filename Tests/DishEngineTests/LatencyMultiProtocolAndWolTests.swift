@@ -249,10 +249,8 @@ final class LatencyMultiProtocolAndWolTests: XCTestCase {
     }
 
     @MainActor
-    func testMoonlightDisconnectMemoryPreventsUnrequestedAutoReconnect() throws {
-        let suite = "dish.test.moonlight.disconnect.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testMoonlightDisconnectMemoryPreventsUnrequestedAutoReconnect() {
+        let defaults = makeDefaults()
         let store = MoonlightHostStore(defaults: defaults)
         let host = MoonlightHost(name: "Den PC", address: "10.0.0.5", uniqueId: "test-1")
         store.put(RememberedMoonlightHost(host: host, paired: true))

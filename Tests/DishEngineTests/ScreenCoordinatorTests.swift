@@ -75,9 +75,7 @@ final class ScreenCoordinatorTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "ScreenCoordinatorTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
         let nowPlaying = RecordingNowPlaying()

@@ -30,21 +30,14 @@ final class InstallIdentityTests: XCTestCase {
 
     private let desk = DiscoveredServer(name: "Desk", ip: "10.0.0.5", machineId: "desk")
     private let couch = MoonlightHost(name: "Couch", address: "10.0.0.9")
-    private var suite: String!
     private var defaults: UserDefaults!
     private let keychain = InMemoryKeyStore()
-    private var keychainHoldsMoonlight = true
+    private var keychainHoldsMoonlight = false
     private var keychainKeeps: Set<String> = []
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        defaults = makeDefaults()
     }
 
     private func start(on uuid: String?) -> InstallIdentity.Standing {
@@ -83,6 +76,7 @@ final class InstallIdentityTests: XCTestCase {
         store.setCertPin(host: desk.ip, fingerprintHex: "aa11")
         store.markScreenGranted(for: desk.id)
         hosts.put(RememberedMoonlightHost(host: couch, paired: true))
+        keychainHoldsMoonlight = true
     }
 
     func testAnUpdateRecordsTheMacAndKeepsEveryPairing() {
@@ -141,7 +135,7 @@ final class InstallIdentityTests: XCTestCase {
 
     func testWhatTheKeychainKeepsIsTriedAgainAtTheNextStart() {
         for kept in ["pairing keys", "moonlight"] {
-            defaults.removePersistentDomain(forName: suite)
+            defaults = makeDefaults()
             pairBothHosts()
             let first = names
             _ = start(on: Self.firstMac)

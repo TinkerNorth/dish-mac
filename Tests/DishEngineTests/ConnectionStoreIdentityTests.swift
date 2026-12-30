@@ -9,22 +9,15 @@ import XCTest
 
 final class ConnectionStoreIdentityTests: XCTestCase {
 
-    private var suiteName: String!
     private var defaults: UserDefaults!
     private var keyStore: InMemoryKeyStore!
     private var store: ConnectionStore!
 
     override func setUp() {
         super.setUp()
-        suiteName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = makeDefaults()
         keyStore = InMemoryKeyStore()
         store = ConnectionStore(defaults: defaults, keyStore: keyStore)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
-        super.tearDown()
     }
 
     private func server(

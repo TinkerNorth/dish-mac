@@ -19,7 +19,6 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
     private var fake: FakeMoonlightHost!
     private var hostIdentity: MoonlightIdentityStore!
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: MoonlightHostStore!
     private var pins: MemoryPins!
     private var manager: MoonlightConnectionManager!
@@ -49,8 +48,7 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
             return typedWrong.get() ? (shown == "0000" ? "1111" : "0000") : shown
         })
         try fake.start()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = MoonlightHostStore(defaults: defaults)
         pins = MemoryPins()
         manager = MoonlightConnectionManager(
@@ -78,9 +76,6 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
         manager?.applyDesired([:])
         fake?.stop()
         bag.removeAll()
-        if let suite {
-            defaults.removePersistentDomain(forName: suite)
-        }
         try await super.tearDown()
     }
 

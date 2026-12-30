@@ -105,7 +105,7 @@ final class LockLawTests: XCTestCase {
     }
 
     func testProductionFeedbackQueueAndPadActuatorsTakeZeroTrackedLocks() {
-        let input = GameControllerInput(connected: [], paths: .inert(), ticker: ManualTicker())
+        let input = GameControllerInput(connected: [], paths: inertPaths(), ticker: ManualTicker())
         let pad = input.feedback.pad(for: "law-slot")
         resetLockStats()
         input.padActuators.file(nil, for: "law-slot")

@@ -11,18 +11,11 @@ import XCTest
 @MainActor
 final class WakeOnLanCoordinatorTests: XCTestCase {
 
-    private var suite: String!
     private var defaults: UserDefaults!
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        defaults = makeDefaults()
     }
 
     @MainActor

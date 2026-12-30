@@ -34,7 +34,6 @@ final class UpdateCheckerTests: XCTestCase {
     }
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var prefs: UpdatePreferenceStore!
     private var gateway: ScriptedGateway!
     private let ticker = ManualTicker()
@@ -43,14 +42,12 @@ final class UpdateCheckerTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         prefs = UpdatePreferenceStore(defaults: defaults)
         gateway = ScriptedGateway()
     }
 
     override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
         bag.removeAll()
         try await super.tearDown()
     }

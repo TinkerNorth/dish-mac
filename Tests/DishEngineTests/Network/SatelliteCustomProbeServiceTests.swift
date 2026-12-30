@@ -8,18 +8,11 @@ import XCTest
 @MainActor
 final class SatelliteCustomProbeServiceTests: XCTestCase {
 
-    private var suite: String!
     private var defaults: UserDefaults!
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        defaults = makeDefaults()
     }
 
     /// The search for an address gives up after 800 ms by cancelling its probes; a name nobody
@@ -29,7 +22,7 @@ final class SatelliteCustomProbeServiceTests: XCTestCase {
         let answered = DispatchSemaphore(value: 0)
         let service = SatelliteCustomProbeService { _ in
             asked.fulfill()
-            answered.wait()
+            _ = answered.wait(timeout: .now() + 5)
             return "10.0.0.5"
         }
         let transport = StubHTTPTransport { StubHTTPTransport.json(200, "{}", for: $0) }

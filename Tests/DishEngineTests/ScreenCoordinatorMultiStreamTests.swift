@@ -165,10 +165,8 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertEqual(malformed?.code, "DECODE_ERROR", "ERR-WIRE-05: malformed 2xx JSON must fail cleanly")
     }
 
-    func testIsolatedVideoAudioSaveAndOcclusionDisplaySleepLifecycle() throws {
-        let suite = "Round3IsolatedSaveAndLifecycle.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testIsolatedVideoAudioSaveAndOcclusionDisplaySleepLifecycle() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let model = AppContainer(
@@ -309,8 +307,7 @@ private extension ScreenCoordinatorMultiStreamTests {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "ScreenCoordinatorMultiStream.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let server = DiscoveredServer(
@@ -333,7 +330,6 @@ private extension ScreenCoordinatorMultiStreamTests {
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return MultiStreamTestEnv(sat: sat, ports: ports, manager: manager, id: id) {
             sat.stop()
-            defaults.removePersistentDomain(forName: suite)
         }
     }
 }

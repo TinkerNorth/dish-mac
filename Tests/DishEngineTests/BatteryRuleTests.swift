@@ -16,7 +16,6 @@ final class BatteryRuleTests: XCTestCase {
     private static let n64 = "hid:057e:2019"
     private static let generic = "hid:1234:5678"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -26,15 +25,9 @@ final class BatteryRuleTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func bridge(_ connected: [GCController] = []) -> GameControllerInput {

@@ -10,18 +10,11 @@ import XCTest
 final class SatellitePairingCoordinatorTests: XCTestCase {
 
     private let desk = DiscoveredServer(name: "Desk", ip: "10.0.0.5", machineId: "desk")
-    private var suite: String!
     private var defaults: UserDefaults!
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        defaults = makeDefaults()
     }
 
     /// Two minutes by the clock: a PC that went away costs every question its whole budget, and that

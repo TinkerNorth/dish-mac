@@ -15,14 +15,12 @@ import XCTest
 final class ActiveV8StreamStateTeardownTests: XCTestCase {
 
     private func makeCoordinator() throws -> (coordinator: ScreenCoordinator, store: ConnectionStore, cleanup: () -> Void) {
-        let suite = "ActiveV8StreamStateTeardown.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
         let coordinator = ScreenCoordinator(wifi: wifi, ticker: ManualTicker())
         return (coordinator, store, {
             coordinator.stop()
-            defaults.removePersistentDomain(forName: suite)
         })
     }
 

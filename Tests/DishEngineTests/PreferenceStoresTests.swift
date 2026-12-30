@@ -12,17 +12,10 @@ import XCTest
 final class PreferenceStoresTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        defaults = makeDefaults()
     }
 
     private func emissions<S: Equatable>(_ publisher: AnyPublisher<S, Never>, _ bag: inout Set<AnyCancellable>) -> () -> [S] {

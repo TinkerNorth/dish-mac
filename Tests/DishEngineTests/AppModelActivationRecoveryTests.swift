@@ -12,19 +12,12 @@ import XCTest
 final class AppModelActivationRecoveryTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName = ""
     private var store: ConnectionStore!
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: defaultsName)
-        try await super.tearDown()
     }
 
     func testDidBecomeActiveRechecksInputMonitoringAndClaimsGrantedPad() async throws {

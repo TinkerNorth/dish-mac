@@ -14,7 +14,6 @@ import XCTest
 final class ConnectionHubMoonlightTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: ConnectionStore!
     private var wifi: WifiConnectionManager!
     private var moonlight: MoonlightConnectionManager!
@@ -23,8 +22,7 @@ final class ConnectionHubMoonlightTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         wifi = WifiConnectionManager(store: store)
         moonlight = MoonlightConnectionManager(
@@ -35,11 +33,6 @@ final class ConnectionHubMoonlightTests: XCTestCase {
             discover: { [] }
         )
         hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func remember(paired: Bool) {

@@ -9,19 +9,12 @@ import XCTest
 final class MoonlightHostStoreTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: MoonlightHostStore!
 
     override func setUp() {
         super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = MoonlightHostStore(defaults: defaults)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
     }
 
     func testTheIdIsTheAddressAndRecordsReplaceByIt() {
