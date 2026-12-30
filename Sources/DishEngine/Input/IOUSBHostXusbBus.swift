@@ -262,12 +262,15 @@ final class IOUSBHostInputPipe: UsbInputPipe {
 /// exact report length (`ioData`'s length is immutable per `IOUSBHostObject.h`),
 /// synchronized against `close()` before `interface.destroy()`.
 final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
+    private struct State {
+        var closed = false
+        var dmaBuffers: [Int: UncheckedTransfer<NSMutableData>] = [:]
+    }
+
     private let interface: IOUSBHostInterface
     private let pipe: IOUSBHostPipe
     private let maxPacketSize: Int
-    private let lock = TrackedLock("xusb.outputPipe")
-    private var closed = false
-    private var dmaBuffers: [Int: NSMutableData] = [:]
+    private let state = TrackedLock(State(), "xusb.outputPipe")
 
     init(_ interface: IOUSBHostInterface, _ endpoint: UsbEndpoint) throws {
         self.interface = interface
@@ -277,7 +280,7 @@ final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
         if rumbleSize > 0, rumbleSize <= maxPacketSize,
            let preallocated = try? interface.ioData(withCapacity: rumbleSize)
         {
-            lock.withLock { dmaBuffers[rumbleSize] = preallocated }
+            state.withLock { $0.dmaBuffers[rumbleSize] = UncheckedTransfer(value: preallocated) }
         }
     }
 
@@ -297,10 +300,10 @@ final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
     /// Marks the pipe closed, releases cached `interface.ioData` DMA buffers
     /// before `interface.destroy()`, and aborts any transfer in flight.
     func close() {
-        let shouldAbort = lock.withLock { () -> Bool in
-            guard !closed else { return false }
-            closed = true
-            dmaBuffers.removeAll()
+        let shouldAbort = state.withLock { current -> Bool in
+            guard !current.closed else { return false }
+            current.closed = true
+            current.dmaBuffers.removeAll()
             return true
         }
         if shouldAbort {
@@ -310,16 +313,16 @@ final class IOUSBHostOutputPipe: UsbOutputPipe, @unchecked Sendable {
 
     private func outputBuffer(for bytes: [UInt8]) -> NSMutableData? {
         let count = bytes.count
-        return lock.withLock { () -> NSMutableData? in
-            guard !closed else { return nil }
+        return state.withLock { current -> NSMutableData? in
+            guard !current.closed else { return nil }
             guard count > 0, count <= maxPacketSize else {
                 return NSMutableData(bytes: bytes, length: count)
             }
             let dma: NSMutableData
-            if let cached = dmaBuffers[count] {
-                dma = cached
+            if let cached = current.dmaBuffers[count] {
+                dma = cached.value
             } else if let allocated = try? interface.ioData(withCapacity: count) {
-                dmaBuffers[count] = allocated
+                current.dmaBuffers[count] = UncheckedTransfer(value: allocated)
                 dma = allocated
             } else {
                 return NSMutableData(bytes: bytes, length: count)

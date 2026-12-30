@@ -25,8 +25,7 @@ final class SatelliteClient: @unchecked Sendable {
         byteCount: ProtocolConstants.udpDatagramMaxBytes,
         alignment: MemoryLayout<UInt64>.alignment
     )
-    private let handlerLock = TrackedLock("satellite.handlers")
-    private var handlerState = ReceiveHandlers()
+    private let handlers = TrackedLock(ReceiveHandlers(), "satellite.handlers")
     private let handlerMail = Mailbox<ReceiveHandlersBox>()
 
     private var boundHost = ""
@@ -138,63 +137,63 @@ final class SatelliteClient: @unchecked Sendable {
 
     // MARK: - Return-path callbacks
 
-    var onRumble: ((RumbleCommand) -> Void)? {
-        get { handlerLock.withLock { handlerState.rumble } }
+    var onRumble: (@Sendable (RumbleCommand) -> Void)? {
+        get { handlers.withLock { $0.rumble } }
         set { updateHandlers { $0.rumble = newValue } }
     }
 
-    var onLightbar: ((LightbarCommand) -> Void)? {
-        get { handlerLock.withLock { handlerState.lightbar } }
+    var onLightbar: (@Sendable (LightbarCommand) -> Void)? {
+        get { handlers.withLock { $0.lightbar } }
         set { updateHandlers { $0.lightbar = newValue } }
     }
 
-    var onTriggerEffects: ((TriggerEffectsCommand) -> Void)? {
-        get { handlerLock.withLock { handlerState.triggerEffects } }
+    var onTriggerEffects: (@Sendable (TriggerEffectsCommand) -> Void)? {
+        get { handlers.withLock { $0.triggerEffects } }
         set { updateHandlers { $0.triggerEffects = newValue } }
     }
 
-    var onPlayerLeds: ((PlayerLedsCommand) -> Void)? {
-        get { handlerLock.withLock { handlerState.playerLeds } }
+    var onPlayerLeds: (@Sendable (PlayerLedsCommand) -> Void)? {
+        get { handlers.withLock { $0.playerLeds } }
         set { updateHandlers { $0.playerLeds = newValue } }
     }
 
-    var onSpeakerAudio: ((AudioFrame) -> Void)? {
-        get { handlerLock.withLock { handlerState.speakerAudio } }
+    var onSpeakerAudio: (@Sendable (AudioFrame) -> Void)? {
+        get { handlers.withLock { $0.speakerAudio } }
         set { updateHandlers { $0.speakerAudio = newValue } }
     }
 
-    var onHapticAudio: ((AudioFrame) -> Void)? {
-        get { handlerLock.withLock { handlerState.hapticAudio } }
+    var onHapticAudio: (@Sendable (AudioFrame) -> Void)? {
+        get { handlers.withLock { $0.hapticAudio } }
         set { updateHandlers { $0.hapticAudio = newValue } }
     }
 
-    var onMicLed: ((MicLedCommand) -> Void)? {
-        get { handlerLock.withLock { handlerState.micLed } }
+    var onMicLed: (@Sendable (MicLedCommand) -> Void)? {
+        get { handlers.withLock { $0.micLed } }
         set { updateHandlers { $0.micLed = newValue } }
     }
 
-    var onPointerRefused: ((PointerRefusedCommand) -> Void)? {
-        get { handlerLock.withLock { handlerState.pointerRefused } }
+    var onPointerRefused: (@Sendable (PointerRefusedCommand) -> Void)? {
+        get { handlers.withLock { $0.pointerRefused } }
         set { updateHandlers { $0.pointerRefused = newValue } }
     }
 
-    var onScreenState: ((ScreenStateNotice) -> Void)? {
-        get { handlerLock.withLock { handlerState.screenState } }
+    var onScreenState: (@Sendable (ScreenStateNotice) -> Void)? {
+        get { handlers.withLock { $0.screenState } }
         set { updateHandlers { $0.screenState = newValue } }
     }
 
-    var onClipboard: ((ClipboardChunkPacket) -> Void)? {
-        get { handlerLock.withLock { handlerState.clipboard } }
+    var onClipboard: (@Sendable (ClipboardChunkPacket) -> Void)? {
+        get { handlers.withLock { $0.clipboard } }
         set { updateHandlers { $0.clipboard = newValue } }
     }
 
-    var onSessionMode: ((SessionModePacket) -> Void)? {
-        get { handlerLock.withLock { handlerState.sessionMode } }
+    var onSessionMode: (@Sendable (SessionModePacket) -> Void)? {
+        get { handlers.withLock { $0.sessionMode } }
         set { updateHandlers { $0.sessionMode = newValue } }
     }
 
-    var onSessionClose: ((CloseReason) -> Void)? {
-        get { handlerLock.withLock { handlerState.sessionClose } }
+    var onSessionClose: (@Sendable (CloseReason) -> Void)? {
+        get { handlers.withLock { $0.sessionClose } }
         set { updateHandlers { $0.sessionClose = newValue } }
     }
 
@@ -204,9 +203,9 @@ final class SatelliteClient: @unchecked Sendable {
     }
 
     func updateHandlers(_ change: (inout ReceiveHandlers) -> Void) {
-        handlerLock.withLock {
-            change(&handlerState)
-            handlerMail.post(ReceiveHandlersBox(handlerState))
+        handlers.withLock { current in
+            change(&current)
+            handlerMail.post(ReceiveHandlersBox(current))
         }
     }
 

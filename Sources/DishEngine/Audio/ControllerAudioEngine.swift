@@ -315,7 +315,7 @@ private final class SlotAudio {
 
     /// The meter opens the microphone whether or not the host is being sent
     /// anything, and sends nothing itself: the levels stay on this Mac.
-    func startMicMeter(onChange: @escaping () -> Void, ended: @escaping () -> Void) -> Bool {
+    func startMicMeter(onChange: @escaping @MainActor () -> Void, ended: @escaping () -> Void) -> Bool {
         guard let route, route.hasMic, facts.micPermitted, !probe.metering else { return false }
         probe.metering = true
         capture.setMetering(true)

@@ -278,10 +278,10 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
     func testTriggerEffectsAndPlayerLedsReachTheConnection() async throws {
         prePair()
         let conn = try await connectAndAwaitLive()
-        var effects: [TriggerEffectsCommand] = []
-        var leds: [PlayerLedsCommand] = []
-        conn.setTriggerEffectsHandler { effects.append($0) }
-        conn.setPlayerLedsHandler { leds.append($0) }
+        let effects = TestLockedBox<[TriggerEffectsCommand]>([])
+        let leds = TestLockedBox<[PlayerLedsCommand]>([])
+        conn.setTriggerEffectsHandler { command in effects.mutate { $0.append(command) } }
+        conn.setPlayerLedsHandler { command in leds.mutate { $0.append(command) } }
         XCTAssertTrue(satellite.awaitHeartbeats(atLeast: 1), "the reply path is learned from the first uplink frame")
 
         let left = [UInt8](repeating: 0x21, count: 11)
@@ -289,9 +289,9 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         XCTAssertTrue(satellite.injectTriggerEffects(ctrlIdx: 0, left: left, right: right))
         XCTAssertTrue(satellite.injectPlayerLeds(ctrlIdx: 0, mask: 0b01010))
 
-        let arrived = await waitUntil { effects.count == 1 && leds.count == 1 }
+        let arrived = await waitUntil { effects.get().count == 1 && leds.get().count == 1 }
         XCTAssertTrue(arrived)
-        XCTAssertEqual(effects.first, TriggerEffectsCommand(controllerIndex: 0, left: left, right: right))
-        XCTAssertEqual(leds.first?.playerNumber, 2)
+        XCTAssertEqual(effects.get().first, TriggerEffectsCommand(controllerIndex: 0, left: left, right: right))
+        XCTAssertEqual(leds.get().first?.playerNumber, 2)
     }
 }

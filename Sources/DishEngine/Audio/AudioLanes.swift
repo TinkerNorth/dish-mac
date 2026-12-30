@@ -305,11 +305,11 @@ struct MicTransportSink: Sendable {
 
 private struct MicSinks {
     var transport: MicTransportSink?
-    var onWindow: ((Data) -> Void)?
-    var onLevel: ((MicLevel) -> Void)?
+    var onWindow: (@Sendable (Data) -> Void)?
+    var onLevel: (@Sendable (MicLevel) -> Void)?
 }
 
-private final class MicSinksBox {
+private final class MicSinksBox: Sendable {
     let sinks: MicSinks
 
     init(_ sinks: MicSinks) {
@@ -328,8 +328,7 @@ final class MicCapture: @unchecked Sendable {
     private let delivering = AtomicBool(false)
     private let metering = AtomicBool(false)
     private let sentCount = AtomicInt(0)
-    private let sinksLock = TrackedLock("audio.micSinks")
-    private var sinks = MicSinks()
+    private let sinks = TrackedLock(MicSinks(), "audio.micSinks")
     private let sinksMail = Mailbox<MicSinksBox>()
 
     /// Owned solely by `queue` (`dish.audio.capture`).
@@ -353,13 +352,13 @@ final class MicCapture: @unchecked Sendable {
         sentCount.get()
     }
 
-    var onWindow: ((Data) -> Void)? {
-        get { sinksLock.withLock { sinks.onWindow } }
+    var onWindow: (@Sendable (Data) -> Void)? {
+        get { sinks.withLock { $0.onWindow } }
         set { updateSinks { $0.onWindow = newValue } }
     }
 
-    var onLevel: ((MicLevel) -> Void)? {
-        get { sinksLock.withLock { sinks.onLevel } }
+    var onLevel: (@Sendable (MicLevel) -> Void)? {
+        get { sinks.withLock { $0.onLevel } }
         set { updateSinks { $0.onLevel = newValue } }
     }
 
@@ -370,9 +369,9 @@ final class MicCapture: @unchecked Sendable {
     }
 
     private func updateSinks(_ edit: (inout MicSinks) -> Void) {
-        sinksLock.withLock {
-            edit(&sinks)
-            sinksMail.post(MicSinksBox(sinks))
+        sinks.withLock { current in
+            edit(&current)
+            sinksMail.post(MicSinksBox(current))
         }
     }
 

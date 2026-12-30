@@ -65,13 +65,8 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
     func testCloseNotifyLatchesReasonMarksDeadAndFiresCallback() throws {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var received: [CloseReason] = []
-        let lock = NSLock()
-        client.onSessionClose = { reason in
-            lock.lock()
-            received.append(reason)
-            lock.unlock()
-        }
+        let received = TestLockedBox<[CloseReason]>([])
+        client.onSessionClose = { reason in received.mutate { $0.append(reason) } }
 
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgSessionClose,
@@ -79,9 +74,7 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
             counter: 1
         ))
 
-        lock.lock()
-        defer { lock.unlock() }
-        XCTAssertEqual(received, [.kicked])
+        XCTAssertEqual(received.get(), [.kicked])
         XCTAssertEqual(client.sessionCloseReason.get(), Int(CloseReason.kicked.rawValue))
         XCTAssertFalse(client.connectionAlive.get(), "close marks dead NOW — no death-window wait")
     }
@@ -89,14 +82,14 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
     func testCloseNotifyUnpairedReasonRoundTrips() throws {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var received: CloseReason?
-        client.onSessionClose = { received = $0 }
+        let received = TestLockedBox<CloseReason?>(nil)
+        client.onSessionClose = { received.set($0) }
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgSessionClose,
             payload: Data([CloseReason.unpaired.rawValue]),
             counter: 1
         ))
-        XCTAssertEqual(received, .unpaired)
+        XCTAssertEqual(received.get(), .unpaired)
         XCTAssertEqual(closeActionForReason(.unpaired), .dropKeyAndStale, "W3-A policy input stays intact")
     }
 
@@ -105,14 +98,14 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
         // close (backoff-retry), surfaced as .shutdown.
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var received: CloseReason?
-        client.onSessionClose = { received = $0 }
+        let received = TestLockedBox<CloseReason?>(nil)
+        client.onSessionClose = { received.set($0) }
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgSessionClose,
             payload: Data([0x7F]),
             counter: 1
         ))
-        XCTAssertEqual(received, .shutdown)
+        XCTAssertEqual(received.get(), .shutdown)
         XCTAssertEqual(client.sessionCloseReason.get(), 0x7F, "the latch keeps the RAW byte")
         XCTAssertFalse(client.connectionAlive.get())
     }
@@ -120,14 +113,14 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
     func testEmptyClosePayloadIsDropped() throws {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var fired = false
-        client.onSessionClose = { _ in fired = true }
+        let fired = AtomicBool(false)
+        client.onSessionClose = { _ in fired.set(true) }
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgSessionClose,
             payload: Data(),
             counter: 1
         ))
-        XCTAssertFalse(fired)
+        XCTAssertFalse(fired.get())
         XCTAssertEqual(client.sessionCloseReason.get(), -1)
         XCTAssertTrue(client.connectionAlive.get())
     }
@@ -247,10 +240,10 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
     func testTriggerEffectsAndPlayerLedsDispatchToTheirCallbacks() throws {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var effects: [TriggerEffectsCommand] = []
-        var leds: [PlayerLedsCommand] = []
-        client.onTriggerEffects = { effects.append($0) }
-        client.onPlayerLeds = { leds.append($0) }
+        let effects = TestLockedBox<[TriggerEffectsCommand]>([])
+        let leds = TestLockedBox<[PlayerLedsCommand]>([])
+        client.onTriggerEffects = { command in effects.mutate { $0.append(command) } }
+        client.onPlayerLeds = { command in leds.mutate { $0.append(command) } }
         let left = [UInt8](repeating: 0x21, count: 11)
         let right = [UInt8](repeating: 0x25, count: 11)
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
@@ -263,23 +256,23 @@ final class SatelliteClientDataPlaneTests: XCTestCase {
             payload: Data([3, 0b10101]),
             counter: 2
         ))
-        XCTAssertEqual(effects, [TriggerEffectsCommand(controllerIndex: 3, left: left, right: right)])
-        XCTAssertEqual(leds, [PlayerLedsCommand(controllerIndex: 3, ledMask: 0b10101)])
+        XCTAssertEqual(effects.get(), [TriggerEffectsCommand(controllerIndex: 3, left: left, right: right)])
+        XCTAssertEqual(leds.get(), [PlayerLedsCommand(controllerIndex: 3, ledMask: 0b10101)])
     }
 
     func testATruncatedFeedbackFrameIsDroppedSilently() throws {
         let client = try XCTUnwrap(DataPlaneTestHelpers.makeClient())
         defer { client.closeSocket() }
-        var fired = 0
-        client.onTriggerEffects = { _ in fired += 1 }
-        client.onPlayerLeds = { _ in fired += 1 }
+        let fired = AtomicInt(0)
+        client.onTriggerEffects = { _ in _ = fired.incrementAndGet() }
+        client.onPlayerLeds = { _ in _ = fired.incrementAndGet() }
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(
             msgType: ProtocolConstants.msgTriggerEffects,
             payload: Data([3, 1, 2]),
             counter: 1
         ))
         client.processIncoming(DataPlaneTestHelpers.sealDownlink(msgType: ProtocolConstants.msgPlayerLeds, payload: Data([3]), counter: 2))
-        XCTAssertEqual(fired, 0)
+        XCTAssertEqual(fired.get(), 0)
     }
 
     func testTheTouchpadFrameShapeFollowsTheSettledVersion() throws {
