@@ -74,8 +74,8 @@ reported rep of each is the one whose pad A p99.9 is the median.
 report merges the bench JSON files in --input-dir into measurements-LABEL.md and
 measurements-LABEL.json in --output-dir. It needs a plain and a lock-stats run;
 the lock gate (no lock on the Input, HidReader and Receive roles outside S7) fails the
-report only with --enforce-lock-gate, and the trend against the report in
---previous-dir only ever warns.
+report only with --enforce-lock-gate. It lists the figures that doubled since the
+report in --previous-dir and judges nothing by them.
 """
 
 func parseCommand(_ arguments: [String]) throws -> BenchCommand {

@@ -132,10 +132,29 @@ summary) and `measurements-<version>.json`; both are the `measurements` artifact
   run (`--enforce-lock-gate`) of S1 to S6. A lock-stats run that recorded no lock at all cannot pass either.
   S7 is measured and not gated: the Moonlight send takes its session's lock for the ENet bookkeeping, and
   the Moonlight lock laws pin what that path takes instead.
-- **Trend (warnings only).** A pad's p99.9 or max more than twice the previous release's and over 100 us
-  above it is a `::warning::`; no earlier release carrying measurements skips it.
+- **Trend (a table in the summary).** A pad's p99.9 or max more than twice the previous release's and over
+  100 us above it is listed; no earlier release carrying measurements skips it. It was a `::warning::` until
+  29 of 30 pull requests carried some: the runner is a virtual machine that stalls for up to 150 ms, so one
+  run's tail says nothing about a change. Builds that take turns on one runner do, as below.
 
 `gh workflow run measurements.yml` dispatches it once the workflow is on main.
+
+## The Direct pad's tail and the sender thread
+
+S6's p99, p99.9 and max have been higher since the reader hands its datagrams to a sender thread instead of
+calling `sendto` itself (#146). Three builds took turns on one `macos-26` runner, once timed from the publish
+as the bench does (18 reps of 3000 reports each) and once from when each report was due (24 reps each):
+
+| build | p99 from the publish | over 1 ms from the publish | p50 from when it was due | over 1 ms from when it was due |
+| --- | ---: | ---: | ---: | ---: |
+| before the sender thread (`52111d1`) | 1.3 ms | 5.3 % | 94 us | 5.0 % |
+| #146 (`8c41642`) | 4.6 ms | 5.6 % | 122 us | 4.2 % |
+| the round 4 clean-up | 4.8 ms | 4.5 % | 123 us | 4.6 % |
+
+Reports are late as often as they were. After a stall the pacer publishes the backlog at once and it waits in
+the sender's ring, where the publish stamp sees the wait; the reader's own `sendto` used to hold the next stamp
+back and hide it. Of 543 reports that took over 2 ms, 529 were part of such a burst. What the thread does cost
+is its wake-up, 28 us at the median.
 
 ## Before: the 2.5.0 baseline
 

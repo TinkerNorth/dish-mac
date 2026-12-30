@@ -186,7 +186,7 @@ jobs:
           fi
 
       # The lock gate fails the job: a lock on a hot role, or a lock-stats run that
-      # recorded no lock at all. The trend against the last release only warns.
+      # recorded no lock at all. What doubled since the last release is in the summary.
       - name: Build the report and check the gates
         id: report
         if: ${{ !cancelled() && steps.bench.outcome != 'skipped' }}
