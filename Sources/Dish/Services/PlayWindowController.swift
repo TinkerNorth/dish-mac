@@ -29,7 +29,6 @@ final class PlayWindowController {
     var requestToggleVirtualKeyboard = false
 
     let overlay: PlayOverlayController
-    /// The app's ticker: the overlay's auto-hide and the window's Escape hold run on it.
     let ticker: any MainActorTicker
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var isProgrammaticClose = false

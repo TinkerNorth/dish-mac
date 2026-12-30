@@ -315,7 +315,6 @@ func eventTimeFormatter(locale: Locale, timeZone: TimeZone) -> DateFormatter {
     return formatter
 }
 
-/// One time on its own; a list of lines shares one formatter instead.
 func eventTimeText(_ atMs: Int64, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
     eventTimeFormatter(locale: locale, timeZone: timeZone).string(from: epochDate(atMs))
 }
