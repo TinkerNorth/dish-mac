@@ -5,6 +5,7 @@
 // Keychain in production, in-memory for tests/CI — with a one-time migration
 // out of UserDefaults.
 
+import Security
 import XCTest
 @testable import DishEngine
 
@@ -65,37 +66,28 @@ final class KeyStoreTests: XCTestCase {
         store.removeCertPin(for: "moonlight:10.0.0.1")
     }
 
-    // MARK: - KeychainKeyStore (skips when the environment refuses Keychain writes)
+    // MARK: - KeychainKeyStore, in a keychain file of the test's own
 
-    func testKeychainRoundTripWhenAvailable() throws {
-        let store = KeychainKeyStore()
-        // Unique account so parallel/repeated runs never collide; always
-        // cleaned up.
-        let id = "dish-test:\(UUID().uuidString)"
-        defer { store.removePairingKey(for: id) }
-
-        guard store.setPairingKeyHex("cafe01", for: id) else {
-            throw XCTSkip("Keychain refused the write in this environment (headless CI?)")
-        }
-        XCTAssertEqual(store.pairingKeyHex(for: id), "cafe01")
-        // Second write must replace, not duplicate.
-        XCTAssertTrue(store.setPairingKeyHex("cafe02", for: id))
-        XCTAssertEqual(store.pairingKeyHex(for: id), "cafe02")
-        store.removePairingKey(for: id)
-        XCTAssertNil(store.pairingKeyHex(for: id))
+    private func makeKeychain(at path: String = FakeSatelliteThrowawayKeychain.freshPath()) throws -> SecKeychain {
+        guard let keychain = FakeSatelliteThrowawayKeychain.another(at: path) else { throw XCTSkip("no throwaway keychain on this runner") }
+        return keychain
     }
 
-    func testKeychainCertPinRoundTripAndServiceIsolationWhenAvailable() throws {
-        let store = KeychainKeyStore()
-        let account = "dish-test-host:\(UUID().uuidString)"
-        defer {
-            store.removeCertPin(for: account)
-            store.removePairingKey(for: account)
-        }
+    func testKeychainRoundTrip() throws {
+        let store = try KeychainKeyStore(keychain: makeKeychain())
+        XCTAssertTrue(store.setPairingKeyHex("cafe01", for: "mid:a"))
+        XCTAssertEqual(store.pairingKeyHex(for: "mid:a"), "cafe01")
+        // Second write must replace, not duplicate.
+        XCTAssertTrue(store.setPairingKeyHex("cafe02", for: "mid:a"))
+        XCTAssertEqual(store.pairingKeyHex(for: "mid:a"), "cafe02")
+        store.removePairingKey(for: "mid:a")
+        XCTAssertNil(store.pairingKeyHex(for: "mid:a"))
+    }
 
-        guard store.setCertPin("pin-cafe01", for: account) else {
-            throw XCTSkip("Keychain refused the write in this environment (headless CI?)")
-        }
+    func testKeychainCertPinRoundTripAndServiceIsolation() throws {
+        let store = try KeychainKeyStore(keychain: makeKeychain())
+        let account = "10.0.0.1"
+        XCTAssertTrue(store.setCertPin("pin-cafe01", for: account))
         XCTAssertEqual(store.certPin(for: account), "pin-cafe01")
         XCTAssertNil(store.pairingKeyHex(for: account), "cert pin service must stay isolated from pairing keys")
 
@@ -107,6 +99,55 @@ final class KeyStoreTests: XCTestCase {
         store.removeCertPin(for: account)
         XCTAssertNil(store.certPin(for: account))
         XCTAssertEqual(store.pairingKeyHex(for: account), "key-beef01")
+    }
+
+    func testRemovingEveryPairingKeyLeavesThePins() throws {
+        let store = try KeychainKeyStore(keychain: makeKeychain())
+        let ids = ["mid:a", "mid:b", "wifi:10.0.0.1:9876"]
+        for id in ids {
+            XCTAssertTrue(store.setPairingKeyHex("cafe01", for: id))
+        }
+        XCTAssertTrue(store.setCertPin("pin-cafe01", for: "10.0.0.1"))
+        XCTAssertTrue(store.removeAllPairingKeys())
+        XCTAssertEqual(ids.compactMap(store.pairingKeyHex), [])
+        XCTAssertEqual(store.certPin(for: "10.0.0.1"), "pin-cafe01")
+        XCTAssertTrue(store.removeAllPairingKeys(), "nothing left is nothing kept")
+    }
+
+    /// The `security` tool saves this key, so macOS counts it as another app's: a copy of Dish under
+    /// another name is refused the same way.
+    func testAKeyThisAppMayNotDeleteLosesItsValue() throws {
+        let path = FakeSatelliteThrowawayKeychain.freshPath()
+        let store = try KeychainKeyStore(keychain: makeKeychain(at: path))
+        let key = String(repeating: "1f", count: 32)
+        let item = ["-s", KeychainKeyStore.service, "-a", "mid:a"]
+        XCTAssertNotNil(try security(["add-generic-password"] + item + ["-w", key, path]))
+        XCTAssertTrue(store.removeAllPairingKeys())
+        // Whoever overwrites an item is the one who may read it: hand it back to the tool.
+        let phrase = FakeSatelliteThrowawayKeychain.phrase
+        XCTAssertNotNil(try security(["set-generic-password-partition-list", "-S", "apple-tool:,apple:"] + item + ["-k", phrase, path]))
+        let left = try XCTUnwrap(security(["find-generic-password"] + item + ["-w", path]))
+        XCTAssertNotEqual(left, key)
+    }
+
+    /// What the tool printed; nil when it failed, or waited on a prompt nobody answers.
+    private func security(_ arguments: [String]) throws -> String? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let ended = expectation(description: "security \(arguments[0])")
+        process.terminationHandler = { _ in ended.fulfill() }
+        try process.run()
+        wait(for: [ended], timeout: 20)
+        guard !process.isRunning else {
+            process.terminate()
+            return nil
+        }
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
+        return process.terminationStatus == 0 ? String(bytes: printed.dropLast(), encoding: .utf8) : nil
     }
 
     // MARK: - UserDefaults → KeyStore migration (ConnectionStore.init)

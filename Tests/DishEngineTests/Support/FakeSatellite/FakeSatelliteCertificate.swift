@@ -283,13 +283,16 @@ private enum Asn1 {
 /// constructor lives in the `LegacyFileKeychain` target.
 enum FakeSatelliteThrowawayKeychain {
 
+    /// Throwaway unlock phrase for a throwaway file — deliberately not a secret.
+    static let phrase = "fake-satellite-throwaway"
+
     static var shared: SecKeychain? {
         state.mutate { box in
             if box.resolved {
                 return box.keychain
             }
             box.resolved = true
-            box.keychain = create()
+            box.keychain = another()
             return box.keychain
         }
     }
@@ -298,17 +301,14 @@ enum FakeSatelliteThrowawayKeychain {
 
     /// A keychain of its own, for a test that needs two identities at once:
     /// a host's beside the dish's, each found under the one label.
-    static func another() -> SecKeychain? {
-        create()
+    static func another(at path: String = freshPath()) -> SecKeychain? {
+        createLegacyFileKeychain(at: path, phrase: phrase)
     }
 
-    private static func create() -> SecKeychain? {
+    static func freshPath() -> String {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("fake-satellite-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let path = directory.appendingPathComponent("throwaway.keychain").path
-        // Throwaway unlock phrase for a throwaway file — deliberately not a secret.
-        let phrase = "fake-satellite-throwaway"
-        return createLegacyFileKeychain(at: path, phrase: phrase)
+        return directory.appendingPathComponent("throwaway.keychain").path
     }
 }
