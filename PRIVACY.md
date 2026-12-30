@@ -1,6 +1,6 @@
 # Dish for macOS: Privacy Policy
 
-**Effective date:** 2026-12-25.
+**Effective date:** 2026-12-30.
 **Canonical copy:** this file, at
 [`https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md`](https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md).
 
@@ -42,8 +42,8 @@ describing another.
   stored. The one other time it opens is the inspector's microphone test,
   which you start yourself: it shows a level meter for up to eight seconds,
   and what it hears is not recorded, kept or sent.
-- Settings, remembered satellites and certificate pins live in your own
-  preferences; pairing keys live in your login keychain. Nothing is synced to
+- Settings and remembered satellites live in your own preferences; pairing
+  keys and certificate pins live in your login keychain. Nothing is synced to
   a cloud account by the app.
 - We do not sell, share, or rent your data. We do not show ads. We do not
   profile you.
@@ -60,8 +60,8 @@ Preferences are stored with `UserDefaults` in the app's preferences domain
 | Setting | Holds | Used for |
 |---|---|---|
 | `deviceId` | A random identifier generated on first launch (a UUID without dashes) | Telling the satellite which paired device is connecting. It is not derived from your hardware or your Apple ID. |
+| `install_mac` | A SHA-256 hash of this Mac's hardware UUID behind a label of Dish's own; never the UUID itself | Noticing that this install was copied to another Mac (see "When your Mac is copied" below). It is never sent anywhere |
 | `wifi_list` | The remembered satellites: display name, IP address, UDP and HTTPS ports, and the satellite's own machine id | Reconnecting to satellites you already paired with, also after their address changed |
-| `cert_pin:<address>` | The SHA-256 fingerprint of the TLS certificate each satellite presented on first contact | Refusing a satellite whose certificate later changes (trust on first use) |
 | `feature_motion_enabled`, `feature_rumble_enabled`, `feature_touchpad_enabled`, `feature_lightbar_mode` | Your forwarding switches | Deciding which controller features to forward or act on |
 | `motion_preferences`, `rumble_preferences`, `touchpad_preferences`, `touchpad_mode_preferences`, `mic_preferences`, `speaker_preferences` | Each controller's own switches and touchpad pick, by the controller's vendor and kind (no serial number) | Deciding the same per controller |
 | `deadzone:<controller>` | Each controller's stick and trigger dead zones, by the controller's vendor and kind | Applying the dead zones you set when the controller attaches |
@@ -81,14 +81,20 @@ Preferences are stored with `UserDefaults` in the app's preferences domain
 | `ui_rail_collapsed`, `onboarding_welcome_completed`, `local_network_primed` | Whether the window's rail is collapsed, whether the welcome was finished or skipped, and whether the Local Network prompt was explained once | Drawing the window as you left it and showing the welcome and the explanation only once |
 | `moonlight_host_list` | The remembered Moonlight hosts: name, address, HTTP and HTTPS ports, the id the host answers with, the app picked for it, the controller type picked for it, and whether it ever accepted this device | Pairing with and starting sessions on Moonlight hosts you added or paired with |
 | `moonlight_binding_list` | Which controller is bound to which Moonlight host, by the controller's vendor and kind, and the type it is plugged in as | Putting a controller back on its host |
-| `moonlight_uniqueid` | A random sixteen-character id generated on first use | The name a Moonlight host files this device under; not derived from your hardware or your Apple ID |
-| `cert_pin:moonlight:<address>` | The SHA-256 fingerprint of the certificate each Moonlight host presented on first contact, replaced by the one a pairing proves | Refusing a host whose certificate later changes |
+| `moonlight_uniqueid` | A random sixteen-character id generated on first use | Naming this device in each request to a Moonlight host, which knows a paired device by its certificate (below); not derived from your hardware or your Apple ID |
 
 Pairing keys are the long-lived trust root of the protocol and are not kept
 in preferences. Each one is a login-keychain item with the service name
 `com.tinkernorth.dish.pairing-key` and the satellite's id as its account name.
 Forgetting a satellite deletes its key, its pin, its row and the bindings
 remembered for it.
+
+Certificate pins are login-keychain items too, with the service name
+`com.tinkernorth.dish.cert-pin` and the host's address as their account name
+(`moonlight:<address>` for a Moonlight host): the SHA-256 fingerprint of the
+certificate a host presented on first contact, which for a Moonlight host the
+one a pairing proves replaces. Dish refuses a host whose certificate later
+changes.
 
 The Moonlight identity, an RSA key and the self-signed certificate around it,
 is minted once in the login keychain (the key labelled "Dish Moonlight client
@@ -98,6 +104,17 @@ it is how a host recognises a device it paired with. Forgetting a host deletes
 the host's record, its bindings and its pin on this side; the protocol has no
 unpair verb, so the host keeps its own record of this device until you remove
 it there.
+
+**When your Mac is copied.** Migration Assistant, a Time Machine restore and
+a cloned disk copy your preferences and your login keychain, and with them
+everything above, to another Mac. When Dish starts there it sees that this is
+not the Mac it recorded, and before it uses any of it, it deletes the
+`deviceId`, the `moonlight_uniqueid`, every pairing key and the Moonlight key
+and certificate, and makes new ones: the other Mac is a new device to your
+PCs, and each asks to be paired. The PCs themselves stay in the list, with
+their names, addresses and certificate pins, and so do your settings. The Mac
+you copied from is not touched and stays paired. Installing an update never
+does any of this.
 
 Nothing else is written, with one exception: if the app crashes, a backtrace
 is appended to `~/Library/Logs/Dish/crash.log` on your Mac (section 3). The
@@ -355,7 +372,8 @@ so treat it as sensitive before attaching it to a public issue.
 |---|---|
 | Local network access and Bonjour (`_satellite._udp`, `_nvstream._tcp`) | Finding satellites and talking to the one you chose. Everything stays on your LAN. |
 | GameController framework | Reading controller input, and writing rumble and light-bar output back to the controller. |
-| Keychain | Storing the pairing key of each satellite. |
+| Keychain | Storing the pairing key of each satellite, the certificate pin of each host, and the Moonlight key and certificate. |
+| Hardware UUID (IOKit registry) | Read once at each start, to notice that the install was copied to another Mac. Only a hash of it is kept (section 2.1), and neither is ever sent. |
 | A power-management assertion (IOKit) | Keeping the Mac awake while a bound controller is being used, or for as long as one is connected, as your keep-awake mode says; the display too only if you ask, or while the Play window is visible and its picture is changing (lapsing after ten minutes of a still picture, and never held for sound alone). Released when the condition ends. |
 | Media playback & Now Playing (VideoToolbox, Metal, Core Audio, MediaPlayer) | Hardware-accelerated video decoding and zero-copy display rendering for the Play window, and low-latency PC sound playback on your Mac. While holding PC sound alone in the background, macOS Now Playing shows the generic title "PC sound" and artist "Dish" and never reveals your PC's name on the Lock Screen. |
 | User notifications | One notice, the first time closing the window leaves Dish running behind the menu-bar item. macOS asks you for permission before it is shown. |
@@ -392,7 +410,7 @@ The app runs unsandboxed and asks for no other permission than these.
 - **Quit from the menu-bar item**, or switch off "Keep running in the
   background" so closing the window quits.
 - **Reset everything** by deleting the app's preferences domain and the
-  keychain items with the service name above.
+  keychain items named in section 2.1.
 
 ---
 

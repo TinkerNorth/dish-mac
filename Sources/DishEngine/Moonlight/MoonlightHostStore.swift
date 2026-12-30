@@ -183,7 +183,8 @@ final class MoonlightHostStore {
     // MARK: - The client id
 
     /// Sixteen hex characters of a random UUID, minted once and kept: the
-    /// `uniqueid` a host files this device under.
+    /// `uniqueid` on every request. A host tells pairings in progress apart by
+    /// it, and knows a paired device by the client certificate.
     func uniqueId() -> String {
         lock.withLock {
             if let stored = defaults.string(forKey: Self.uniqueIdKey), stored.count == Self.uniqueIdLength {

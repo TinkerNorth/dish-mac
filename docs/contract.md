@@ -36,6 +36,7 @@ URLSession, and stores.
 | Per-session liveness (2 s heartbeat, alive tick, enriched-ack snapshot, close-reason surfacing) | `Sources/DishEngine/Network/WifiConnection.swift` |
 | Satellite identity: `mid:<machineId>` keying, legacy-ghost collapse, DHCP re-home, TOFU pin registry | `Sources/DishEngine/Network/ConnectionStore.swift` |
 | Pairing-key storage (Keychain; in-memory impl for tests) | `Sources/DishEngine/Network/KeyStore.swift` |
+| This dish's own identity (`X-Device-Id`, the pairing keys, the Moonlight `uniqueid` and client certificate) tied to the Mac it was made on | `Sources/DishEngine/Network/InstallIdentity.swift`, run in `AppContainer` ahead of the stores |
 | Discovery: mDNS `_satellite._udp` + TXT (`mid`, ports) | `Sources/DishEngine/Network/MdnsBrowser.swift` |
 | Discovery: legacy UDP `:9879` beacon (fallback) | `Sources/DishEngine/Network/LANDiscovery.swift` |
 | Versioning: the offer, the 409 range, the settled version that keys the frames, the compat chip | `Sources/DishCore/Reducers/ProtocolNegotiation.swift`, applied by `lowerOfferOrFail` and `adoptGrant` in `Sources/DishEngine/Network/WifiConnectionManager+Session.swift` |
@@ -96,7 +97,12 @@ and `Integration*` suites drive it end-to-end.
 - **Identity.** Satellites are keyed on `machineId` (`mid:<machineId>`)
   alone; endpoint (`wifi:ip:port`) only when a machineId was never seen.
   A machineId re-appearing under a new address re-homes the row and
-  migrates the TOFU pin.
+  migrates the TOFU pin. This dish is one `deviceId` on one Mac: satellites
+  key pairing, sessions and ownership on it, so an install copied to another
+  Mac (a migration, a restored backup, a cloned disk) mints a new one there,
+  drops the pairing keys and pairs afresh. The remembered satellites and
+  their pins stay, for they describe the satellites. A Moonlight host files a
+  client under its certificate, which is replaced with the `uniqueid`.
 - **TOFU.** First HTTPS contact pins the cert's SHA-256 DER fingerprint per
   host; a later mismatch aborts the handshake before any request bytes flow
   and surfaces the "security identity changed" message, not "unreachable".
