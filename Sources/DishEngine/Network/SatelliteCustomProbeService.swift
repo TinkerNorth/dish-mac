@@ -11,6 +11,12 @@ import Foundation
 final class SatelliteCustomProbeService {
 
     weak var manager: WifiConnectionManager?
+    /// The IPv4 address behind a name. It blocks for as long as the network takes to answer.
+    private let lookup: @Sendable (String) -> String?
+
+    init(lookup: @escaping @Sendable (String) -> String? = resolveIpv4Hostname) {
+        self.lookup = lookup
+    }
 
     func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {
         guard let manager, let resolvedIp = await resolveAddressForSatellite(host: host, isIpv6: false) else {
@@ -287,10 +293,34 @@ final class SatelliteCustomProbeService {
         if isIpv6 {
             return nil
         }
-        return await Task.detached(priority: .userInitiated) { resolveIpv4Hostname(host) }.value
+        return await address(of: host)
+    }
+
+    /// A lookup cannot be interrupted: whoever stops waiting for it leaves it to end by itself.
+    private func address(of host: String) async -> String? {
+        let waiting = TrackedLock<CheckedContinuation<String?, Never>?>(nil, "satellite.lookup")
+        let answer: @Sendable (String?) -> Void = { address in
+            let continuation = waiting.withLock { state in
+                defer { state = nil }
+                return state
+            }
+            continuation?.resume(returning: address)
+        }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                waiting.withLock { $0 = continuation }
+                DispatchQueue.global(qos: .userInitiated).async { [lookup] in answer(lookup(host)) }
+                if Task.isCancelled {
+                    answer(nil)
+                }
+            }
+        } onCancel: {
+            answer(nil)
+        }
     }
 }
 
+@Sendable
 private func resolveIpv4Hostname(_ host: String) -> String? {
     var hints = addrinfo(
         ai_flags: 0,

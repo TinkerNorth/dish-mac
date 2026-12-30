@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernel
 import Foundation
 
 /// What `WifiConnectionManager` tells the app: a satellite that wants a PIN,
@@ -45,7 +46,9 @@ struct SatelliteEndpoint {
 
 struct SatelliteApprovalPolling {
     let intervalMs: Int
+    /// By `clock`: what each question costs counts too.
     let timeoutMs: Int
+    var clock: any ClockPort = SystemClock()
 
     static let standard = SatelliteApprovalPolling(intervalMs: 2000, timeoutMs: 120_000)
 }

@@ -294,13 +294,13 @@ private extension SatellitePairingCoordinator {
 
     func pollApproval(conn: WifiConnection, server: DiscoveredServer) async {
         guard let manager else { return }
-        var elapsedMs = 0
+        let started = approvalPolling.clock.uptimeSeconds()
         while await waitOneInterval() {
-            elapsedMs += approvalPolling.intervalMs
             let status = await manager.pairing.pairStatus(ip: server.ip, port: server.httpPort, deviceId: manager.deviceId)
             if Task.isCancelled || conn.state == .live {
                 return
             }
+            let elapsedMs = Int((approvalPolling.clock.uptimeSeconds() - started) * 1000)
             if await applyApprovalReply(status, elapsedMs: elapsedMs, conn: conn, server: server) == .finished {
                 return
             }

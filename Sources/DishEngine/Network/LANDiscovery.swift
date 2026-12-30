@@ -62,12 +62,12 @@ enum LANDiscovery {
         guard !Task.isCancelled, let sock = configureReceiveSocket(port: port) else { return [] }
         defer { close(sock) }
 
-        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000.0)
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(timeoutMs))
         var seen = Set<String>()
         var result: [DiscoveredServer] = []
         var buf = [UInt8](repeating: 0, count: 1024)
 
-        while !Task.isCancelled, Date() < deadline {
+        while !Task.isCancelled, ContinuousClock.now < deadline {
             var from = sockaddr_in()
             var fl = socklen_t(MemoryLayout<sockaddr_in>.size)
             let bytesRead = buf.withUnsafeMutableBufferPointer { bp -> Int in

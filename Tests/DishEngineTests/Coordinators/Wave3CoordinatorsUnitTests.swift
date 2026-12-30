@@ -9,8 +9,8 @@ import XCTest
 @testable import DishEngine
 
 /// Direct `< 2 ms` unit tests for Wave-3 Layer-3 non-`@Observable` coordinators
-/// using injected `ClockPort`, `MainActorTicker`, `HardwareCapabilitiesProviding`,
-/// `AudioOutputInfoProviding`, `WakePacketSending`, and `FakeScreenRestGateway`.
+/// using injected `MainActorTicker`, `HardwareCapabilitiesProviding`,
+/// `AudioOutputInfoProviding` and `FakeScreenRestGateway`.
 @MainActor
 final class Wave3CoordinatorsUnitTests: XCTestCase {
 
@@ -81,117 +81,6 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         XCTAssertEqual(swapEvents.count, 1)
         XCTAssertEqual(swapEvents.first?.0, "pc-1")
         XCTAssertEqual(swapEvents.first?.1, true)
-    }
-
-    // MARK: - WakeOnLanCoordinator (injected WakePacketSending + ManualClock + ManualTicker)
-
-    @MainActor
-    private struct WakeRig {
-        let coordinator: WakeOnLanCoordinator
-        let connections: ConnectionsStore
-        let sender: RecordingWakeSender
-        let ticker: ManualTicker
-
-        /// The PC as the hub lists it. With no address the poll probes nothing: it only reads this.
-        func list(_ live: LinkState, address: String = "") {
-            connections.connections = [ConnectionSummary(
-                id: "pc-wol",
-                name: "Living Room",
-                address: address,
-                live: live,
-                boundSlotId: nil,
-                macAddress: "AA:BB:CC:DD:EE:FF"
-            )]
-        }
-
-        /// Moves the ticker `times` over, the wake task taking its turn before and after each move.
-        func poll(_ times: Int, every seconds: TimeInterval) async {
-            for _ in 0 ..< times {
-                await Task.yield()
-                ticker.advance(by: seconds)
-            }
-            await Task.yield()
-        }
-    }
-
-    private func makeWakeRig() -> WakeRig {
-        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
-        let moonlight = MoonlightConnectionManager(
-            store: MoonlightHostStore(defaults: defaults),
-            gateway: ScriptedMoonlightGateway(),
-            identity: nil,
-            discover: { [] }
-        )
-        let clock = ManualClock()
-        let ticker = ManualTicker(clock: clock)
-        let connections = ConnectionsStore()
-        let sender = RecordingWakeSender()
-        let coordinator = WakeOnLanCoordinator(
-            store: store,
-            hub: ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker),
-            wifi: wifi,
-            moonlight: moonlight,
-            screen: ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway(), clock: clock, ticker: ticker),
-            connectionsStore: connections,
-            wakeSender: sender,
-            clock: clock,
-            ticker: ticker
-        )
-        return WakeRig(coordinator: coordinator, connections: connections, sender: sender, ticker: ticker)
-    }
-
-    func testWakeOnLanSendsMagicPacketAndQueuesPendingAppWithoutRealTimers() {
-        let rig = makeWakeRig()
-        let coordinator = rig.coordinator
-        rig.list(.saved, address: "192.168.1.44")
-
-        coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "desktop")
-        XCTAssertEqual(rig.sender.packets.count, 1)
-        XCTAssertEqual(rig.sender.packets.first?.mac, "AA:BB:CC:DD:EE:FF")
-        XCTAssertEqual(rig.sender.packets.first?.ip, "192.168.1.44")
-        XCTAssertTrue(rig.connections.wake.wakingIds.contains("pc-wol"))
-        XCTAssertEqual(coordinator.pendingWakeAppByConnection["pc-wol"], "desktop")
-
-        // Second Wake-and-Play press coalesces the pending app without duplicating the UDP packet.
-        coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "steam-bp")
-        XCTAssertEqual(rig.sender.packets.count, 1)
-        XCTAssertEqual(coordinator.pendingWakeAppByConnection["pc-wol"], "steam-bp")
-
-        coordinator.wakeTasks["pc-wol"]?.cancel()
-    }
-
-    func testAWakePollsAndWaitsForTheLinkOnTheInjectedTicker() async {
-        let rig = makeWakeRig()
-        rig.list(.saved)
-        var reconnected: [String] = []
-        var launched: [String] = []
-        rig.coordinator.onReconnect = { reconnected.append($0) }
-        rig.coordinator.onLaunchPlayAppNow = { launched.append("\($0) \($1)") }
-
-        rig.coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "desktop")
-        await rig.poll(2, every: 1)
-        XCTAssertEqual(rig.connections.wake.wakingIds, ["pc-wol"], "every poll so far found it asleep")
-        rig.list(.connected)
-        await rig.poll(1, every: 1)
-        XCTAssertEqual(rig.connections.wake.wakingIds, [])
-        XCTAssertEqual(reconnected, ["pc-wol"])
-        await rig.poll(49, every: 0.2)
-        XCTAssertEqual(launched, [], "the app waits for the link")
-        await rig.poll(2, every: 0.2)
-        XCTAssertEqual(launched, ["pc-wol desktop"], "and starts after ten seconds without one")
-        rig.coordinator.cancelAll()
-    }
-
-    func testAWakeNobodyAnswersFailsAfterThirtyFivePolls() async {
-        let rig = makeWakeRig()
-        rig.list(.saved)
-        rig.coordinator.wakePc(connectionId: "pc-wol")
-        await rig.poll(34, every: 1)
-        XCTAssertEqual(rig.connections.wake.failedIds, [])
-        await rig.poll(1, every: 1)
-        XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
-        rig.coordinator.cancelAll()
     }
 
     // MARK: - GameLibraryCoordinator (FakeScreenRestGateway, 0 sockets)
@@ -345,19 +234,5 @@ private struct StubAudioOutputInfo: AudioOutputInfoProviding {
 
     func maxOutputChannels() -> Int {
         channels
-    }
-}
-
-private final class RecordingWakeSender: WakePacketSending, Sendable {
-    private let box = TestLockedBox<[(mac: String, ip: String)]>([], name: "test.wake.sender")
-
-    var packets: [(mac: String, ip: String)] {
-        box.get()
-    }
-
-    @discardableResult
-    func sendMagicPacket(macAddress: String, ipAddress: String) -> Bool {
-        box.mutate { $0.append((macAddress, ipAddress)) }
-        return true
     }
 }

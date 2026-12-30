@@ -100,6 +100,13 @@ final class HTTPClientTests: XCTestCase {
         XCTAssertTrue(probed, "404 on /api/host falls back to /api/server/capabilities")
     }
 
+    func testAHostThatGivesNoAnswerIsAskedOnce() async {
+        let transport = StubHTTPTransport { _ in throw URLError(.timedOut) }
+        let probed = await HTTPClient(transport: transport).control.probeHostReachable(ip: "10.0.0.2", port: 9443)
+        XCTAssertFalse(probed)
+        XCTAssertEqual(transport.recorded.map(\.url?.path), ["/api/host"], "a second route would only wait as long again")
+    }
+
     func testScreenRoutesHandleForbiddenLibraryEtagAndOverlay() async {
         let transport = StubHTTPTransport { request in
             let path = request.url?.path ?? ""
@@ -231,39 +238,5 @@ final class HTTPClientTests: XCTestCase {
         )
         XCTAssertTrue(muted.ok)
         XCTAssertEqual(muted.panicMutedGuests, true)
-    }
-}
-
-private final class StubHTTPTransport: HTTPTransport, Sendable {
-    private let handler: @Sendable (URLRequest) throws -> (Data, URLResponse)
-    private let requests = TestLockedBox<[URLRequest]>([], name: "test.http.requests")
-
-    init(handler: @escaping @Sendable (URLRequest) throws -> (Data, URLResponse)) {
-        self.handler = handler
-    }
-
-    var recorded: [URLRequest] {
-        requests.get()
-    }
-
-    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        requests.mutate { $0.append(request) }
-        return try handler(request)
-    }
-
-    static func json(_ status: Int, _ body: String, for request: URLRequest) -> (Data, URLResponse) {
-        raw(status, Data(body.utf8), headers: ["Content-Type": "application/json"], for: request)
-    }
-
-    static func raw(
-        _ status: Int,
-        _ body: Data,
-        headers: [String: String] = [:],
-        for request: URLRequest
-    ) -> (Data, URLResponse) {
-        let url = request.url ?? URL(fileURLWithPath: "/")
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)
-            ?? URLResponse(url: url, mimeType: nil, expectedContentLength: body.count, textEncodingName: nil)
-        return (body, response)
     }
 }

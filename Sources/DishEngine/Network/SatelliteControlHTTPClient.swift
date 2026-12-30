@@ -230,12 +230,10 @@ package final class SatelliteControlHTTPClient: Sendable {
         return (200 ... 299).contains(raw.status)
     }
 
-    /// Lightweight unauthenticated host probe (`GET /api/host` with fallback to `/api/server/capabilities`).
+    /// Lightweight unauthenticated host probe: `GET /api/host`, and `/api/server/capabilities` where a host does not know that route.
     func probeHostReachable(ip: String, port: Int) async -> Bool {
         let hostRaw = await executor.perform(path: "/api/host", ip: ip, port: port, method: "GET")
-        if hostRaw.reachable, hostRaw.status != 404 {
-            return true
-        }
+        guard hostRaw.reachable, hostRaw.status == 404 else { return hostRaw.reachable }
         let capRaw = await executor.perform(path: "/api/server/capabilities", ip: ip, port: port, method: "GET")
         return capRaw.reachable && (200 ... 299).contains(capRaw.status)
     }
