@@ -81,12 +81,12 @@ final class GameControllerInput {
 
     init(
         connected: [GCController] = GCController.controllers(),
-        paths: InputPaths? = nil,
+        paths: InputPaths,
         categoryOf: @escaping (GCController) -> String = { $0.productCategory },
         hostBattery: @escaping @Sendable () -> PadBattery = liveHostBattery,
         ticker: any MainActorTicker
     ) {
-        self.paths = paths ?? InputPaths(choices: UsbPathChoiceStore(), scheduler: LiveInputPathScheduler(ticker: ticker))
+        self.paths = paths
         self.categoryOf = categoryOf
         let actuators = PadActuators(queue: ThreadRole.feedback.queue(label: "dish.feedback", qos: .userInteractive))
         padActuators = actuators

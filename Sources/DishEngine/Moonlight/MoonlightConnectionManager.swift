@@ -50,7 +50,7 @@ package final class MoonlightConnectionManager {
                 return BonjourScan.Outcome(found: hosts, localNetworkDenied: false)
             }
         } else {
-            { await MoonlightDiscovery.discoverOutcome() }
+            { BonjourScan.Outcome(found: [], localNetworkDenied: false) }
         }
         discovery = MoonlightDiscoveryCoordinator(
             discoverOutcome: resolvedDiscover,

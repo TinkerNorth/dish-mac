@@ -169,11 +169,14 @@ struct SatelliteDiscoveryPaths {
         self.probeIntervalNs = probeIntervalNs
     }
 
+    /// Asks nobody and hears nothing: a manager built outside the app.
+    static let none = SatelliteDiscoveryPaths { SatelliteScanResult(broadcast: [], mdns: []) }
+
     static let live = SatelliteDiscoveryPaths(
         scan: {
             async let broadcast = LANDiscovery.discoverAsync()
             async let mdns = MdnsBrowser.discover()
-            async let refused = LocalNetworkProbe.isDenied()
+            async let refused = LocalNetworkProbe.isDenied(gateway: LocalNetworkProbe.defaultGateway())
             return await SatelliteScanResult(broadcast: broadcast, mdns: mdns, localNetworkDenied: refused)
         },
         broadcast: {
@@ -183,7 +186,7 @@ struct SatelliteDiscoveryPaths {
             MdnsBrowser.browseContinuously(onUpdate: onUpdate)
         },
         checkDenied: {
-            await LocalNetworkProbe.isDenied()
+            await LocalNetworkProbe.isDenied(gateway: LocalNetworkProbe.defaultGateway())
         }
     )
 }

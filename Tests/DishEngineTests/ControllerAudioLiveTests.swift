@@ -193,7 +193,7 @@ final class ControllerAudioLiveTests: XCTestCase {
     /// the word goes with the session.
     func testThePipelineArmsTheMicrophoneOnceLiveAndTheChipMutesIt() async throws {
         satellite.controllerAudioEnabled = true
-        let input = GameControllerInput(ticker: ManualTicker())
+        let input = GameControllerInput(paths: .inert(), ticker: ManualTicker())
         let preferences = SlotPreferenceStore(defaults: defaults)
         let functions = PadAudioFunctionSource(read: { [self.dualSense.device] })
         let permission = MicPermissionGate(read: { true }, ask: { $0(true) })

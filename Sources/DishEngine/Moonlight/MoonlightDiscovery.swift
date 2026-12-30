@@ -25,7 +25,7 @@ enum MoonlightDiscovery {
             return (found.id, found)
         }
         async let punktfunk = PunktfunkDiscovery.discoverOutcome(timeoutMs: timeoutMs)
-        async let refused = LocalNetworkProbe.isDenied()
+        async let refused = LocalNetworkProbe.isDenied(gateway: LocalNetworkProbe.defaultGateway())
         let (nvOutcome, pfOutcome, gatewayDenied) = await (nvstream, punktfunk, refused)
         let merged = mergeHosts(nvstream: nvOutcome.found, punktfunk: pfOutcome.found)
         return BonjourScan.Outcome(

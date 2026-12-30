@@ -40,7 +40,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let screen = ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway(), ticker: ManualTicker())
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )
@@ -119,7 +119,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )
@@ -205,7 +205,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway, ticker: ManualTicker())
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )
@@ -237,12 +237,12 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store, discovery: Self.inertDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )
         let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
-        let input = GameControllerInput(ticker: ManualTicker())
+        let input = GameControllerInput(paths: .inert(), ticker: ManualTicker())
         let connectionsStore = ConnectionsStore()
         let coordinator = SetupWizardCoordinator(input: input, hub: hub, connectionsStore: connectionsStore)
 

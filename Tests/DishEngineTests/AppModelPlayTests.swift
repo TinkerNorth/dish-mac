@@ -23,7 +23,7 @@ final class AppModelPlayTests: XCTestCase {
     override func tearDown() async throws {
         cancellables.removeAll()
         if let suiteName {
-            UserDefaults.standard.removePersistentDomain(forName: suiteName)
+            defaults.removePersistentDomain(forName: suiteName)
         }
         defaults = nil
         suiteName = nil

@@ -29,6 +29,13 @@ final class URLSessionManifestGateway: ManifestGateway {
     }
 }
 
+/// Answers nothing and sends nothing: a composition root built outside the app.
+final class OfflineManifestGateway: ManifestGateway {
+    func fetchManifest() async -> Result<Data, UpdateError> {
+        .failure(.http)
+    }
+}
+
 /// A notice the app words: the engine never vends a sentence.
 package struct UpdateNoticeEvent: Equatable {
     package let notice: UpdateNotice

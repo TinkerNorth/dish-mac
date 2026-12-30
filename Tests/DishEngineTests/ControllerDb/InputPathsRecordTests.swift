@@ -38,6 +38,7 @@ final class InputPathsRecordTests: XCTestCase {
         let bundled = try XCTUnwrap(BundledControllerDb.load())
         let paths = InputPaths(
             choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
             reader: reader,
             scheduler: scheduler,
             controllerIndex: index ?? ControllerIndex(bundled, source: .bundled)

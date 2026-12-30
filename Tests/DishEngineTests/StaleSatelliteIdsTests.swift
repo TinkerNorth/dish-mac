@@ -29,7 +29,7 @@ final class StaleSatelliteIdsTests: XCTestCase {
         guard let defaults = UserDefaults(suiteName: name) else {
             preconditionFailure("could not create isolated UserDefaults test suite")
         }
-        return (ConnectionStore(defaults: defaults), defaults, name)
+        return (ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()), defaults, name)
     }
 
     /// A satellite-id matching the `wifi:<ip>:<port>` shape

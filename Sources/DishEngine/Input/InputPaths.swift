@@ -61,7 +61,7 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
 
     init(
         choices: UsbPathChoiceStore,
-        remaps: JoystickRemapStore? = nil,
+        remaps: JoystickRemapStore,
         reader: HidPadReading = InertHidPadReader(),
         capture: HidReportCapturing = InertHidReportCapture(),
         scheduler: InputPathScheduler,
@@ -70,7 +70,6 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
     ) {
         self.choices = choices
         self.controllerIndex = controllerIndex
-        let remaps = remaps ?? JoystickRemapStore()
         self.remaps = remaps
         buttonCheck = ButtonCheck(store: remaps)
         support = SupportCaptureService(capture: capture, scheduler: scheduler)

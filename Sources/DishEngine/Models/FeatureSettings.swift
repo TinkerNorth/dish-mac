@@ -82,7 +82,7 @@ package final class FeatureSettings {
         static let lightbar = "feature_lightbar_mode"
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults) {
         self.defaults = defaults
         // `object(forKey:)` is nil on first launch — fall back to the
         // documented default (everything on, light bar follows the game).

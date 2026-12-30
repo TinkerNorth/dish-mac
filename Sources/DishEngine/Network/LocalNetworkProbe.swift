@@ -31,7 +31,7 @@ enum LocalNetworkProbe {
     /// True when macOS refuses this process a flow to `gateway`. No gateway,
     /// and a probe that settles neither way within the deadline, both read as
     /// not refused: only a refusal the path names is one.
-    static func isDenied(gateway: String? = defaultGateway(), timeoutMs: Int = defaultTimeoutMs) async -> Bool {
+    static func isDenied(gateway: String?, timeoutMs: Int = defaultTimeoutMs) async -> Bool {
         guard let gateway, let port = NWEndpoint.Port(rawValue: probePort) else { return false }
         let probe = Probe(gateway: gateway, port: port)
         return await withTaskCancellationHandler {

@@ -165,7 +165,7 @@ final class PerformanceGuardrailTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store, discovery: emptyDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )
@@ -276,7 +276,7 @@ final class PerformanceGuardrailTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )
@@ -369,7 +369,7 @@ final class PerformanceGuardrailTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store, discovery: emptyDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )

@@ -46,7 +46,7 @@ final class ConnectionStore {
     /// Still recognized for the one-time migration; never written anymore.
     private let legacyCertPinPrefix = "cert_pin:"
 
-    init(defaults: UserDefaults = .standard, keyStore: KeyStore = KeychainKeyStore()) {
+    init(defaults: UserDefaults, keyStore: KeyStore) {
         self.defaults = defaults
         self.keyStore = keyStore
         keyReader = PairingKeyReader(keyStore: keyStore)

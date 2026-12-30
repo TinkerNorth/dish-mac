@@ -49,7 +49,12 @@ final class InputPathsTests: XCTestCase {
 
     private func makePaths() -> InputPaths {
         let clock = clock
-        let made = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: scheduler) { clock?.read() ?? 0 }
+        let made = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: scheduler
+        ) { clock?.read() ?? 0 }
         made.host = host
         made.start(processor: processor)
         made.records.sink { [weak self] record in self?.records.append(record) }.store(in: &bag)

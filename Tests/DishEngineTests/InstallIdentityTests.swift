@@ -187,7 +187,7 @@ final class InstallIdentityTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store)
         let moonlight = MoonlightConnectionManager(
             store: hosts,
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
             discover: { [] }
         )

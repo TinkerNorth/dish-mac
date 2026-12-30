@@ -39,7 +39,7 @@ final class DirectRumbleTests: XCTestCase {
         let choices = UsbPathChoiceStore(defaults: defaults)
         choices.setChoice(.direct, vendorId: 0x28DE, productId: 0x1302)
         choices.setChoice(.direct, vendorId: 0x28DE, productId: 0x1102)
-        let paths = InputPaths(choices: choices, reader: reader, scheduler: scheduler)
+        let paths = InputPaths(choices: choices, remaps: JoystickRemapStore(defaults: defaults), reader: reader, scheduler: scheduler)
         return GameControllerInput(
             connected: [],
             paths: paths,

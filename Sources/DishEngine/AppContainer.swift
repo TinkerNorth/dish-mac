@@ -25,9 +25,9 @@ package final class AppContainer {
 
     init(
         inhibitor: WakeInhibitor? = nil,
-        store: ConnectionStore = ConnectionStore(),
+        store: ConnectionStore,
         lifecycle: LifecycleSignals = .none,
-        defaults: UserDefaults = .standard,
+        defaults: UserDefaults,
         manifestGateway: ManifestGateway? = nil,
         appVersion: String = "0.0.0",
         crashLog: CrashLog = CrashLog(url: URL(fileURLWithPath: "/dev/null")),
@@ -38,7 +38,7 @@ package final class AppContainer {
         hidCensus: HidCensusReading? = nil,
         hidPads: HidPadReading? = nil,
         hidCapture: HidReportCapturing? = nil,
-        discovery: WifiConnectionManager.DiscoveryPaths = .live,
+        discovery: WifiConnectionManager.DiscoveryPaths = .none,
         approvalPolling: WifiConnectionManager.ApprovalPolling = .standard,
         controllerDbGateway: ControllerDbGateway? = nil,
         controllerDbCache: ControllerDbCache? = nil,
@@ -49,14 +49,12 @@ package final class AppContainer {
         libraryMetadataStore: LibraryMetadataStore? = nil,
         hardwareCaps: any HardwareCapabilitiesProviding = SystemHardwareCapabilitiesProvider(),
         audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider(),
-        wakeSender: any WakePacketSending = SystemWakePacketSender(),
+        wakeSender: any WakePacketSending = InertWakePacketSender(),
         clock: any ClockPort = SystemClock(),
         ticker: any MainActorTicker = TimerTicker()
     ) {
-        var options = AppContainerOptions()
+        var options = AppContainerOptions(store: store, defaults: defaults)
         options.inhibitor = inhibitor
-        options.store = store
-        options.defaults = defaults
         options.manifestGateway = manifestGateway
         options.appVersion = appVersion
         options.crashLog = crashLog
@@ -106,35 +104,42 @@ package final class AppContainer {
         loginItem: (any LoginItemGateway)? = nil,
         nowPlaying: (any ScreenNowPlayingGateway)? = nil
     ) {
+        let defaults = UserDefaults.standard
         let keyStore = KeychainKeyStore()
         let standing = InstallIdentity(
-            defaults: .standard,
+            defaults: defaults,
             mac: IOKitMac(),
             removePairingKeys: keyStore.removeAllPairingKeys,
             removeMoonlightIdentity: { MoonlightIdentityStore.removeStored() }
         ).settle()
-        let store = ConnectionStore(keyStore: keyStore)
+        let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
         let moonlight = MoonlightConnectionManager(
-            store: MoonlightHostStore(),
+            store: MoonlightHostStore(defaults: defaults),
             gateway: gateway,
             identity: nil,
+            discoverOutcome: { await MoonlightDiscovery.discoverOutcome() },
             startContinuousBrowse: { MoonlightDiscovery.browseContinuously(onUpdate: $0) }
         )
         self.init(
             store: store,
             lifecycle: lifecycle,
+            defaults: defaults,
+            manifestGateway: AppContainerFactory.releaseManifestGateway(),
             appVersion: appVersion,
             crashLog: crashLog,
             crashUploader: crashUploader,
             moonlight: moonlight,
             hidPads: DirectPadReaders([IOKitHidPadReader(), XusbPadReader(bus: IOUSBHostXusbBus())]),
             hidCapture: IOKitHidReportCapture(),
+            discovery: .live,
             controllerDbGateway: AppContainerFactory.controllerDbClient(),
             controllerDbCache: .live(),
             deviceConditions: .live,
             loginItem: loginItem,
-            nowPlaying: nowPlaying
+            nowPlaying: nowPlaying,
+            libraryMetadataStore: .live(),
+            wakeSender: SystemWakePacketSender()
         )
         if standing != .kept {
             runtime.wifi.markRememberedStale()

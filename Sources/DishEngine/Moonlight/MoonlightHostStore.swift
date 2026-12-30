@@ -130,7 +130,7 @@ final class MoonlightHostStore {
     private let defaults: UserDefaults
     private let lock = TrackedLock("moonlight.hostStore")
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults) {
         self.defaults = defaults
     }
 

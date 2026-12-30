@@ -35,7 +35,12 @@ final class GameControllerInputDirectTests: XCTestCase {
     }
 
     private func bridge(_ connected: [GCController], category: String) -> GameControllerInput {
-        let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: ManualPathScheduler())
+        let paths = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: ManualPathScheduler()
+        )
         let input = GameControllerInput(connected: connected, paths: paths, categoryOf: { _ in category }, ticker: ManualTicker())
         let published = published
         input.processor.send(reports: { deviceId, _ in published.set(published.get() + [deviceId]) })

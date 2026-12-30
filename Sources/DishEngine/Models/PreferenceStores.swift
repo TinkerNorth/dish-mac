@@ -18,7 +18,7 @@ package final class DevicePreferenceStore: StateSource<String> {
     private let defaults: UserDefaults
     private var cachedFallbackName: String?
 
-    package init(defaults: UserDefaults = .standard, fallbackName: String? = nil) {
+    package init(defaults: UserDefaults, fallbackName: String? = nil) {
         self.defaults = defaults
         cachedFallbackName = fallbackName
         let stored = defaults.string(forKey: Self.deviceNameKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -62,7 +62,7 @@ package final class TextSizePreferenceStore: StateSource<TextSizeMode> {
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: TextSizeMode.fromStorage(defaults.string(forKey: Self.textSizeKey)))
     }
@@ -81,7 +81,7 @@ package final class ThemePreferenceStore: StateSource<ThemeMode> {
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: ThemeMode.fromStorage(defaults.string(forKey: Self.modeKey)))
     }
@@ -112,7 +112,7 @@ package final class BackgroundPreferenceStore: StateSource<BackgroundPreferences
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: BackgroundPreferences(
             runInBackground: defaults.object(forKey: Self.runInBackgroundKey) as? Bool ?? true,
@@ -146,7 +146,7 @@ package final class MenuBarPreferenceStore: StateSource<Bool> {
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: defaults.object(forKey: Self.showInMenuBarKey) as? Bool ?? true)
     }
@@ -167,7 +167,7 @@ package final class KeepAwakePreferenceStore: StateSource<KeepAwakePreferences> 
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         let storedTimeout = defaults.object(forKey: Self.timeoutMinutesKey) as? Int ?? KeepAwakeLimits.defaultTimeoutMinutes
         super.init(initial: KeepAwakePreferences(
@@ -227,7 +227,7 @@ package final class UpdatePreferenceStore: StateSource<UpdatePreferences> {
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: UpdatePreferences(
             checksEnabled: defaults.object(forKey: Self.checksEnabledKey) as? Bool ?? true,
@@ -273,7 +273,7 @@ package final class DeadzonePreferenceStore: StateSource<[String: DeadzoneSettin
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: Self.read(defaults))
     }
@@ -333,7 +333,7 @@ package final class UsbPathChoiceStore: StateSource<[String: InputSource]> {
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: Self.read(defaults))
     }
@@ -368,7 +368,7 @@ package final class JoystickRemapStore: StateSource<[String: JoystickRemap]> {
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: Self.read(defaults))
     }
@@ -455,7 +455,7 @@ package final class PlayTelemetryPreferenceStore: StateSource<Bool> {
     private let defaults: UserDefaults
     package private(set) var mode: PlayTelemetryHudMode
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         let initialMode: PlayTelemetryHudMode = if let raw = defaults.string(forKey: Self.modeKey),
                                                    let parsed = PlayTelemetryHudMode(rawValue: raw)

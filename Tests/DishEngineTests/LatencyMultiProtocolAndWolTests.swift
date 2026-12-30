@@ -258,7 +258,7 @@ final class LatencyMultiProtocolAndWolTests: XCTestCase {
         store.put(RememberedMoonlightHost(host: host, paired: true))
         let manager = MoonlightConnectionManager(
             store: store,
-            gateway: MoonlightGateway(identity: nil, pins: ConnectionStore(defaults: defaults).pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil
         )
 

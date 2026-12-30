@@ -47,7 +47,7 @@ package final class WifiConnectionManager {
 
     private var perConnCancellables: [String: Set<AnyCancellable>] = [:]
 
-    init(store: ConnectionStore, approvalPolling: ApprovalPolling = .standard, discovery: DiscoveryPaths = .live) {
+    init(store: ConnectionStore, approvalPolling: ApprovalPolling = .standard, discovery: DiscoveryPaths = .none) {
         self.store = store
         discoveryCoordinator = SatelliteDiscoveryCoordinator(paths: discovery)
         pairingCoordinator = SatellitePairingCoordinator(approvalPolling: approvalPolling)

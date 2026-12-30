@@ -41,7 +41,12 @@ final class XusbPadReaderTests: XCTestCase {
 
     /// The bridge with the reader started and the bus watching.
     private func bridge() -> GameControllerInput {
-        let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: scheduler)
+        let paths = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: scheduler
+        )
         let input = GameControllerInput(
             connected: [],
             paths: paths,
@@ -283,6 +288,7 @@ final class XusbPadReaderTests: XCTestCase {
     private func pathsAndBridge(index: ControllerIndex) -> (InputPaths, GameControllerInput) {
         let paths = InputPaths(
             choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
             reader: reader,
             scheduler: scheduler,
             controllerIndex: index

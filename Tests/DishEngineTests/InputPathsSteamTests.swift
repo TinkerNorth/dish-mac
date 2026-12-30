@@ -39,7 +39,7 @@ final class InputPathsSteamTests: XCTestCase {
         scheduler = ManualPathScheduler()
         host = FakePathHost()
         choices = UsbPathChoiceStore(defaults: defaults)
-        paths = InputPaths(choices: choices, reader: reader, scheduler: scheduler)
+        paths = InputPaths(choices: choices, remaps: JoystickRemapStore(defaults: defaults), reader: reader, scheduler: scheduler)
         paths.host = host
         paths.start(processor: processor)
     }

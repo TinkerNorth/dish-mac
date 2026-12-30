@@ -38,7 +38,12 @@ final class BatteryRuleTests: XCTestCase {
     }
 
     private func bridge(_ connected: [GCController] = []) -> GameControllerInput {
-        let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: scheduler)
+        let paths = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: scheduler
+        )
         let mac = mac
         let input = GameControllerInput(
             connected: connected,

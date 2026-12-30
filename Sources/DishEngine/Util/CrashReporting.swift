@@ -24,7 +24,7 @@ package final class CrashReportingController: StateSource<Bool> {
     private let defaults: UserDefaults
     private let uploader: CrashUploader?
 
-    package init(defaults: UserDefaults = .standard, uploader: CrashUploader? = nil) {
+    package init(defaults: UserDefaults, uploader: CrashUploader? = nil) {
         self.defaults = defaults
         self.uploader = uploader
         let stored = defaults.object(forKey: CrashUploadPolicy.enabledKey) as? Bool

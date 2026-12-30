@@ -13,12 +13,19 @@ struct SystemWakePacketSender: WakePacketSending, Sendable {
     }
 }
 
+/// Wakes nobody: a composition root built outside the app.
+struct InertWakePacketSender: WakePacketSending {
+    func sendMagicPacket(macAddress _: String, ipAddress _: String) -> Bool {
+        false
+    }
+}
+
 /// Consolidated construction options for `AppContainer` so runtime factories stay concise.
 @MainActor
 struct AppContainerOptions {
     var inhibitor: WakeInhibitor?
-    var store = ConnectionStore()
-    var defaults: UserDefaults = .standard
+    var store: ConnectionStore
+    var defaults: UserDefaults
     var manifestGateway: ManifestGateway?
     var appVersion = "0.0.0"
     var crashLog = CrashLog(url: URL(fileURLWithPath: "/dev/null"))
@@ -29,7 +36,7 @@ struct AppContainerOptions {
     var hidCensus: HidCensusReading?
     var hidPads: HidPadReading?
     var hidCapture: HidReportCapturing?
-    var discovery: WifiConnectionManager.DiscoveryPaths = .live
+    var discovery: WifiConnectionManager.DiscoveryPaths = .none
     var approvalPolling: WifiConnectionManager.ApprovalPolling = .standard
     var controllerDbGateway: ControllerDbGateway?
     var controllerDbCache: ControllerDbCache?
@@ -40,7 +47,7 @@ struct AppContainerOptions {
     var libraryMetadataStore: LibraryMetadataStore?
     var hardwareCaps: any HardwareCapabilitiesProviding = SystemHardwareCapabilitiesProvider()
     var audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider()
-    var wakeSender: any WakePacketSending = SystemWakePacketSender()
+    var wakeSender: any WakePacketSending = InertWakePacketSender()
     var clock: any ClockPort = SystemClock()
     var ticker: any MainActorTicker = TimerTicker()
 }
@@ -118,7 +125,7 @@ enum AppContainerFactory {
             returnPaths: ReturnPathRouter(feedback: core.input.feedback),
             moonlightFeedback: MoonlightFeedbackRouter(actuators: .live(core.input), gate: gate, table: routing.table),
             lidWatch: LidWatch(clamshell: opt.clamshell ?? IOKitClamshellState()),
-            libraryMetadataStore: opt.libraryMetadataStore ?? LibraryMetadataStore()
+            libraryMetadataStore: opt.libraryMetadataStore ?? LibraryMetadataStore(fileURL: scratchPath("dish-library"))
         )
         let env = EnvironmentPorts(
             machine: opt.machine,
@@ -143,7 +150,7 @@ enum AppContainerFactory {
         DiagnosticsSubsystems(
             updates: UpdateChecker(
                 preferences: core.prefs.updates,
-                gateway: opt.manifestGateway ?? releaseManifestGateway(),
+                gateway: opt.manifestGateway ?? OfflineManifestGateway(),
                 currentVersion: opt.appVersion,
                 ticker: opt.ticker
             ),
@@ -334,7 +341,7 @@ extension AppContainerFactory {
     ) -> ControllerDbSource {
         ControllerDbSource(
             bundledBundle: CoreResourceBundle.core,
-            cache: cache ?? ControllerDbCache(directory: scratchCacheDirectory()),
+            cache: cache ?? ControllerDbCache(directory: scratchPath("dish-controller-db")),
             gateway: gateway ?? OfflineControllerDbGateway(),
             preferences: preferences
         )
@@ -346,13 +353,11 @@ extension AppContainerFactory {
     }
 
     static func releaseManifestGateway() -> ManifestGateway {
-        guard let url = URL(string: UpdateManifest.latestManifestURLString) else {
-            return URLSessionManifestGateway(url: URL(fileURLWithPath: "/dev/null"))
-        }
+        guard let url = URL(string: UpdateManifest.latestManifestURLString) else { return OfflineManifestGateway() }
         return URLSessionManifestGateway(url: url)
     }
 
-    private static func scratchCacheDirectory() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("dish-controller-db-\(UUID().uuidString)")
+    private static func scratchPath(_ name: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString)")
     }
 }

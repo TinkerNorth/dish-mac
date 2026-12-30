@@ -25,7 +25,7 @@ final class TwinSlotIdentityTests: XCTestCase {
         scheduler = ManualPathScheduler()
         let choices = UsbPathChoiceStore(defaults: defaults)
         choices.setChoice(.direct, vendorId: 0x28DE, productId: 0x1142)
-        paths = InputPaths(choices: choices, scheduler: scheduler)
+        paths = InputPaths(choices: choices, remaps: JoystickRemapStore(defaults: defaults), scheduler: scheduler)
         paths.host = host
         migrations = []
         paths.onTwinSlotMigrated = { [weak self] oldId, newId, identity in
