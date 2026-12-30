@@ -81,6 +81,26 @@ the repos share a version number.
 
 ### Fixed
 
+- **A Mac set up from another one is a device of its own.** Migration
+  Assistant, a Time Machine restore and a cloned disk copied Dish's identity
+  too, so a PC took both Macs for one: each connection closed the other's
+  session, and the two could not be paired side by side. Dish now notices
+  that it runs on another Mac and starts over there as a new device. Your
+  PCs stay in the list, each asks to be paired once, and the Mac you copied
+  from stays paired. An update changes nothing.
+- Forgetting a PC also removes its pairing key when Dish was renamed since
+  it paired.
+- **The Round 4 clean-up.** Holding Esc in the Play window releases the mouse
+  and the keyboard while a menu is open, too, and a new stream no longer
+  starts with the sound route and channels of the one before it. A game
+  without artwork shows two letters at most, leaves out a leading The, An or
+  A, and no longer takes a hyphen or a colon for the start of a second word;
+  an install smaller than 1 MB reads `512 kB`, as macOS writes it. An address
+  with a number above 255, such as `192.168.1.300`, is refused before Dish
+  tries it, and a Moonlight host that announces an oversized answer fails at
+  once, not after five seconds. Saving a diagnostics file over an older one
+  keeps the older one when the new one cannot be written, and reading this
+  Mac's name no longer holds up the window on a slow network.
 - Home keeps a paused binding card when a PC refuses a controller.
   Try again sends the same PC and controller type. A refusal leaves the
   last saved binding intact.

@@ -481,6 +481,10 @@ rate and must never block. If you're modifying `GameControllerInput`,
   one.
 - A new lock is a `TrackedLock` with an `area.thing` name, and a new queue or
   thread on the hot path takes its `ThreadRole` where it is made.
+- A main-actor timer is scheduled on the `MainActorTicker` the composition
+  root hands down, never on one of its own and never as a delayed block on
+  the main queue, so a test moves it without waiting. `CodeShapeRulesTests`
+  holds this rule and the lock's.
 - Preserve `IP_TOS = 0xB8` (DSCP EF) and `SO_NOSIGPIPE` on every send.
 - Where a shape rule and the hot path disagree, the hot path wins and the
   reason goes in a test name, not a comment.
