@@ -106,7 +106,14 @@ package final class AppContainer {
         loginItem: (any LoginItemGateway)? = nil,
         nowPlaying: (any ScreenNowPlayingGateway)? = nil
     ) {
-        let store = ConnectionStore()
+        let keyStore = KeychainKeyStore()
+        let standing = InstallIdentity(
+            defaults: .standard,
+            mac: IOKitMac(),
+            removePairingKeys: keyStore.removeAllPairingKeys,
+            removeMoonlightIdentity: { MoonlightIdentityStore.removeStored() }
+        ).settle()
+        let store = ConnectionStore(keyStore: keyStore)
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(),
@@ -129,7 +136,12 @@ package final class AppContainer {
             loginItem: loginItem,
             nowPlaying: nowPlaying
         )
-        AppContainerFactory.mintMoonlightIdentity(into: moonlight, gateway: gateway)
+        if standing != .kept {
+            runtime.wifi.markRememberedStale()
+        }
+        if standing != .renewedInPart {
+            AppContainerFactory.mintMoonlightIdentity(into: moonlight, gateway: gateway)
+        }
     }
 }
 

@@ -36,12 +36,12 @@ final class ConnectionStore {
     let bindingMemory: BindingMemoryStore
     private var rememberedCache: [RememberedWifi]?
     var screenGrantsCache: [String: RememberedScreenGrant]?
-    private let deviceIdKey = "deviceId"
+    private static let deviceIdKey = "deviceId"
     private let wifiListKey = "wifi_list"
     private let legacyMigrationSentinel = "wifi_legacy_migrated_v1"
     /// Legacy pairing-key prefix — pre-G17 builds kept keys in UserDefaults.
     /// Still recognized for the one-time migration; never written anymore.
-    private let legacySharedKeyPrefix = "wifi_shared_key:"
+    private static let legacySharedKeyPrefix = "wifi_shared_key:"
     /// Legacy TOFU cert-pin prefix — earlier builds kept pins in UserDefaults.
     /// Still recognized for the one-time migration; never written anymore.
     private let legacyCertPinPrefix = "cert_pin:"
@@ -63,16 +63,25 @@ final class ConnectionStore {
 
     // MARK: - Device id
 
-    /// Stable per-install device id. Generated once on first launch. Not a
-    /// secret (it rides every REST call in `X-Device-Id`) — UserDefaults is
-    /// the right home; the pairing key is what moved to the Keychain.
+    /// Stable per-install device id, generated once. Not a secret (it rides
+    /// every REST call in `X-Device-Id`), so it lives in UserDefaults, which a
+    /// migration copies to another Mac: `InstallIdentity` removes it there.
     func getOrCreateDeviceId() -> String {
-        if let existing = defaults.string(forKey: deviceIdKey) {
+        if let existing = defaults.string(forKey: Self.deviceIdKey) {
             return existing
         }
         let fresh = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        defaults.set(fresh, forKey: deviceIdKey)
+        defaults.set(fresh, forKey: Self.deviceIdKey)
         return fresh
+    }
+
+    /// Removes the device id and all that satellites gave that device: their
+    /// screen grants, and the pairing keys an old build left in preferences.
+    static func removeIdentity(from defaults: UserDefaults) {
+        let legacyKeys = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(legacySharedKeyPrefix) }
+        for key in legacyKeys + [deviceIdKey, screenGrantsKey] {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     // MARK: - Remembered servers
@@ -326,7 +335,7 @@ private extension ConnectionStore {
         let entries = defaults.dictionaryRepresentation()
         let keysMigrated = migrateLegacyDefaults(
             entries: entries,
-            prefix: legacySharedKeyPrefix,
+            prefix: Self.legacySharedKeyPrefix,
             hasExisting: { keyStore.pairingKeyHex(for: $0) != nil },
             write: { keyStore.setPairingKeyHex($0, for: $1) }
         )

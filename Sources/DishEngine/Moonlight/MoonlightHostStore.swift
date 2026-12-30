@@ -195,6 +195,18 @@ final class MoonlightHostStore {
         }
     }
 
+    /// Removes the client id, and with it every host's word that it accepted this device.
+    func removeIdentity() {
+        lock.withLock {
+            defaults.removeObject(forKey: Self.uniqueIdKey)
+            writeHosts(readHosts().map { host in
+                var unpaired = host
+                unpaired.paired = false
+                return unpaired
+            })
+        }
+    }
+
     private func readHosts() -> [RememberedMoonlightHost] {
         guard let raw = defaults.data(forKey: Self.hostsKey) else { return [] }
         return (try? JSONDecoder().decode([RememberedMoonlightHost].self, from: raw)) ?? []

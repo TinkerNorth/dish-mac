@@ -219,7 +219,7 @@ extension ConnectionStore {
 /// so Play cards stay visible with live tiles while Not connected / Connecting.
 extension ConnectionStore: ScreenGrantRepository {
 
-    private static let screenGrantsKey = "wifi_screen_grants_v1"
+    static let screenGrantsKey = "wifi_screen_grants_v1"
 
     func allScreenGrants() -> [String: RememberedScreenGrant] {
         if let cached = screenGrantsCache {

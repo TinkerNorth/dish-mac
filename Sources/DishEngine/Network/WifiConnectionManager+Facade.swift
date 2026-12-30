@@ -122,6 +122,13 @@ extension WifiConnectionManager {
         }
     }
 
+    /// Every remembered satellite reads "Needs pairing" until it is paired again.
+    func markRememberedStale() {
+        for satellite in store.remembered() {
+            markStale(satellite.id)
+        }
+    }
+
     func clearStale(_ id: String) {
         var set = publishers.staleSatelliteIds.value
         if set.remove(id) != nil {
