@@ -64,6 +64,12 @@ final class CodeShapeRulesTests: XCTestCase {
         }
     }
 
+    func testTheControllerDatabaseCacheHoldsNoLockAcrossItsDiskWork() throws {
+        let locks = #"\b(?:LockedBox|TrackedLock|OSAllocatedUnfairLock|NSLock)\b"#
+        let offenders = try codeLines(in: "Sources/DishEngine/ControllerDb/ControllerDbCache.swift", matching: locks)
+        XCTAssertEqual(offenders, [], "the cache's own serial queue orders its files")
+    }
+
     func testNoSwiftSheetsInDishUi() throws {
         for file in RepoFiles.swiftFiles(under: "Sources/Dish") {
             let offenders = try RepoFiles.offendingLines(in: file) { line in
