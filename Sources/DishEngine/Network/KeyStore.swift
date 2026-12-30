@@ -78,8 +78,6 @@ final class KeychainKeyStore: KeyStore {
     static let service = "com.tinkernorth.dish.pairing-key"
     /// `kSecAttrService` value for TOFU TLS certificate pins.
     static let certPinService = "com.tinkernorth.dish.cert-pin"
-    /// The value of an item this app may empty and not delete; it reads as absent.
-    private static let erased = "-"
 
     private static let log = Logger(subsystem: "com.tinkernorth.dish", category: "keystore")
 
@@ -161,8 +159,7 @@ final class KeychainKeyStore: KeyStore {
             Self.log.error("keychain read failed (\(status, privacy: .public))")
             return .transientError
         }
-        guard let data = item as? Data, let value = String(data: data, encoding: .utf8),
-              !value.isEmpty, value != Self.erased else { return .notFound }
+        guard let data = item as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty else { return .notFound }
         return .found(value)
     }
 
@@ -186,13 +183,15 @@ final class KeychainKeyStore: KeyStore {
     }
 
     /// macOS lets an app delete only a password saved under the app's own name ("Dish 2.app" may
-    /// not delete what "Dish.app" saved) but overwrite any: the secret goes, the item stays.
+    /// not delete what "Dish.app" saved) but change any: the secret goes, and what is left moves
+    /// aside for a key of this app's own, which it reads without a prompt.
     @discardableResult
     private func removeValue(service: String, account: String) -> Bool {
         let query = searchQuery(service: service, account: account) as CFDictionary
         var status = SecItemDelete(query)
         if status == errSecInvalidOwnerEdit {
-            status = SecItemUpdate(query, [kSecValueData as String: Data(Self.erased.utf8)] as CFDictionary)
+            let emptied: [CFString: Any] = [kSecValueData: Data("-".utf8), kSecAttrAccount: "erased:\(UUID().uuidString)"]
+            status = SecItemUpdate(query, emptied as CFDictionary)
         }
         let gone = status == errSecSuccess || status == errSecItemNotFound
         if !gone {

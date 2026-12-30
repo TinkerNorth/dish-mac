@@ -108,38 +108,21 @@ final class KeyStoreTests: XCTestCase {
 
     /// The `security` tool saves this key, so macOS counts it as another app's: a copy of Dish under
     /// another name is refused the same way.
-    func testAKeyThisAppMayNotDeleteLosesItsValue() throws {
+    func testAKeyThisAppMayNotDeleteLosesItsValueAndMakesRoomForItsOwn() throws {
         let path = FakeSatelliteThrowawayKeychain.freshPath()
         let store = try KeychainKeyStore(keychain: makeKeychain(at: path))
         let key = String(repeating: "1f", count: 32)
-        let item = ["-s", KeychainKeyStore.service, "-a", "mid:a"]
-        XCTAssertNotNil(try security(["add-generic-password"] + item + ["-w", key, path]))
+        let item = ["-s", KeychainKeyStore.service]
+        XCTAssertNotNil(try securityTool(["add-generic-password", "-a", "mid:a"] + item + ["-w", key, path]))
         XCTAssertTrue(store.removeAllPairingKeys())
         // Whoever overwrites an item is the one who may read it: hand it back to the tool.
         let phrase = FakeSatelliteThrowawayKeychain.phrase
-        XCTAssertNotNil(try security(["set-generic-password-partition-list", "-S", "apple-tool:,apple:"] + item + ["-k", phrase, path]))
-        let left = try XCTUnwrap(security(["find-generic-password"] + item + ["-w", path]))
+        XCTAssertNotNil(try securityTool(["set-generic-password-partition-list", "-S", "apple-tool:,apple:"] + item + ["-k", phrase, path]))
+        let left = try XCTUnwrap(securityTool(["find-generic-password"] + item + ["-w", path]))
         XCTAssertNotEqual(left, key)
-    }
 
-    /// What the tool printed; nil when it failed, or waited on a prompt nobody answers.
-    private func security(_ arguments: [String]) throws -> String? {
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = arguments
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        let ended = expectation(description: "security \(arguments[0])")
-        process.terminationHandler = { _ in ended.fulfill() }
-        try process.run()
-        wait(for: [ended], timeout: 20)
-        guard !process.isRunning else {
-            process.terminate()
-            return nil
-        }
-        let printed = output.fileHandleForReading.readDataToEndOfFile()
-        return process.terminationStatus == 0 ? String(bytes: printed.dropLast(), encoding: .utf8) : nil
+        XCTAssertTrue(store.setPairingKeyHex("cafe01", for: "mid:a"))
+        XCTAssertEqual(withoutAPrompt { store.pairingKeyHex(for: "mid:a") }, "cafe01")
     }
 
     // MARK: - UserDefaults → KeyStore migration (ConnectionStore.init)
@@ -258,6 +241,46 @@ final class KeyStoreTests: XCTestCase {
 
         _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())
         XCTAssertEqual(defaults.string(forKey: "cert_pin:10.0.0.6"), "445566")
+    }
+}
+
+private extension XCTestCase {
+
+    private static var promptSeconds: TimeInterval {
+        20
+    }
+
+    /// What macOS's `security` tool printed; nil when it failed, or waited on a prompt nobody answers.
+    func securityTool(_ arguments: [String]) throws -> String? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let ended = expectation(description: "security \(arguments[0])")
+        process.terminationHandler = { _ in ended.fulfill() }
+        try process.run()
+        wait(for: [ended], timeout: Self.promptSeconds)
+        guard !process.isRunning else {
+            process.terminate()
+            return nil
+        }
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
+        return process.terminationStatus == 0 ? String(bytes: printed.dropLast(), encoding: .utf8) : nil
+    }
+
+    /// What `body` answered. A prompt nobody answers ends the run: every keychain call after it would wait too.
+    func withoutAPrompt<Answer: Sendable>(_ body: @escaping @Sendable () -> Answer) -> Answer {
+        let answer = TestLockedBox<Answer?>(nil)
+        let answered = expectation(description: "no prompt")
+        DispatchQueue.global().async {
+            answer.set(body())
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: Self.promptSeconds)
+        guard let given = answer.get() else { fatalError("macOS is asking for the keychain at the screen") }
+        return given
     }
 }
 

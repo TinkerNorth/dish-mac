@@ -87,7 +87,9 @@ Pairing keys are the long-lived trust root of the protocol and are not kept
 in preferences. Each one is a login-keychain item with the service name
 `com.tinkernorth.dish.pairing-key` and the satellite's id as its account name.
 Forgetting a satellite deletes its key, its pin, its row and the bindings
-remembered for it.
+remembered for it. macOS lets an app delete only what an app of the same name
+saved: a key that a Dish under another name saved is erased instead, and an
+empty item with the account name `erased:<random id>` stays.
 
 Certificate pins are login-keychain items too, with the service name
 `com.tinkernorth.dish.cert-pin` and the host's address as their account name
