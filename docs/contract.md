@@ -28,6 +28,7 @@ URLSession, and stores.
 | TOFU TLS enforcement (pin on first contact, abort handshake on mismatch) | `Sources/DishEngine/Network/TofuTrustDelegate.swift`, composed by `WifiConnectionManager.makePinVerifier` |
 | Wire DTOs (ControllerDescriptor, session/controller/pair responses, host-feature grants) | `Sources/DishEngine/Network/RestModels.swift` |
 | Authed REST routes (session PUT/GET/DELETE, per-slot PUT/DELETE, self-unpair; `X-Device-Id` + `X-Hmac-Proof` headers) | `Sources/DishEngine/Network/HTTPClient.swift` |
+| How a request leaves: straight to a host whatever proxy the Mac uses, one budget for the connect, the handshake and the whole answer | `Sources/DishEngine/Network/Outbound.swift`; a Moonlight request's exchange in `HostExchange.swift` |
 | Pairing paths A + B (`POST /api/pair`, `GET /api/pair/status` poll) + outcome classification | `Sources/DishEngine/Network/PairingClient.swift`; the approval verdicts and the poll's next step in `Sources/DishCore/Reducers/ReversePairing.swift` |
 | Session lifecycle: declarative PUT, HKDF key handoff, proactive re-key | `Sources/DishEngine/Network/WifiConnectionManager+Session.swift` |
 | `controllers[]` with `ctrlIdx`: up to 16 pads per session, each on the lowest free index while bound; the live per-slot converge (`PUT`/`DELETE …/controllers/{idx}`) of exactly the indices an edit changed | `Sources/DishCore/Reducers/SatelliteSlots.swift`; `SatelliteSlotTable.swift`, `WifiConnection+Slots.swift` and `WifiConnectionManager+Slots.swift` in `Sources/DishEngine/Network/` |

@@ -226,6 +226,12 @@ shape.
   pins both rules. A `static let` of an immutable value (a `Logger`, a table,
   a constant) is a constant, not a singleton.
 
+- **A request leaves by a door of `Outbound`.** No other file makes an
+  `NWConnection` or a `URLSession`. A host on the local network is reached
+  straight, whatever proxy the Mac uses, and one budget covers the whole
+  request; a request to the internet says nothing about the person who sends
+  it. `OutboundRulesTests` pins it.
+
 - **No discarded results.** A value is either used or not produced. `_ =` is
   for a result the code deliberately ignores, and the line beside it says why
   (a best-effort socket option is the one case today).
@@ -282,6 +288,13 @@ shape.
   tests, a flow in the engine suites over loopback, and only what genuinely
   needs the window in the app. A test that reaches two layers down is
   testing the wrong thing.
+
+- **A test stays on this Mac.** It touches nothing its user owns: their
+  settings, their login keychain, their library file, the network they sit
+  on. The product names those in its composition root alone, so an argument
+  left out never reaches them, and a test hands in its own. One that needs
+  the mDNS daemon or the router calls `requireLiveNetwork()` and is skipped
+  unless `DISH_LIVE_NETWORK=1`, which CI sets. `TestIsolationTests` pins it.
 
 - **Knowledge written twice is checked by a test.** When the same fact lives
   in two places (a lint threshold and `CONTRIBUTING.md`, a wire constant and

@@ -151,10 +151,11 @@ app fetches
 a small file published with each release that names the newest version, its
 publication date, the oldest version still supported and a link to the release
 notes. The request is a plain HTTPS GET with no body, no cookies and no
-identifier of yours; like every web request it carries your IP address and the
-system's standard user-agent header, and GitHub receives them under GitHub's
-own privacy statement. The app reads the version and the link, and nothing is
-downloaded or installed: the release page opens in your browser only when you
+identifier of yours, and it does not say which language your Mac uses; like
+every web request it carries your IP address and the system's standard
+user-agent header, and GitHub receives them under GitHub's own privacy
+statement. The app reads the version and the link, and nothing is downloaded or
+installed: the release page opens in your browser only when you
 ask. The switch "Check for updates automatically" in Settings stops the
 scheduled checks; the manual button fetches only when pressed. The time of the
 last completed check and a version you chose to skip stay in your preferences
