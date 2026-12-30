@@ -114,7 +114,7 @@ private func buildInspectorMetadataRows(
         rows.append(GameInspectorMetadataRow(id: "genres", label: words.genresLabel, value: app.genres.joined(separator: ", ")))
     }
     if let bytes = app.sizeOnDiskBytes, bytes > 0 {
-        let formatted = bytes.formatted(.byteCount(style: .file))
+        let formatted = bytes.formatted(.byteCount(style: .file).locale(locale))
         rows.append(GameInspectorMetadataRow(id: "size", label: words.installSizeLabel, value: formatted))
     }
     if let source = normalizedSource(app.source) {
