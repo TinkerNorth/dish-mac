@@ -70,6 +70,17 @@ final class CodeShapeRulesTests: XCTestCase {
         XCTAssertEqual(offenders, [], "the cache's own serial queue orders its files")
     }
 
+    /// The lock-statistics build counts a `TrackedLock` and no other.
+    func testEveryLockInTheEngineIsATrackedLock() throws {
+        let rawLock = #"\bNS(?:Recursive)?Lock\(|OSAllocatedUnfairLock|os_unfair_lock|pthread_mutex"#
+        let owners = #"/Util/(?:TrackedLock|LockStats)\.swift$|/Measurement/"#
+        let files = RepoFiles.swiftFiles(under: "Sources/DishEngine")
+        for file in files where file.range(of: owners, options: .regularExpression) == nil {
+            let offenders = try codeLines(in: file, matching: rawLock)
+            XCTAssertEqual(offenders, [], "CONTRIBUTING.md: a new lock is a TrackedLock with an area.thing name")
+        }
+    }
+
     func testNoSwiftSheetsInDishUi() throws {
         for file in RepoFiles.swiftFiles(under: "Sources/Dish") {
             let offenders = try RepoFiles.offendingLines(in: file) { line in
