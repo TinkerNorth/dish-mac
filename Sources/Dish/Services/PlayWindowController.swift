@@ -4,6 +4,7 @@
 import AppKit
 import DishCore
 import DishEngine
+import DishKernel
 import Observation
 import SwiftUI
 
@@ -28,21 +29,21 @@ final class PlayWindowController {
     var requestToggleVirtualKeyboard = false
 
     let overlay: PlayOverlayController
+    /// The app's ticker: the overlay's auto-hide and the window's Escape hold run on it.
+    let ticker: any MainActorTicker
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var isProgrammaticClose = false
     @ObservationIgnored private var isCursorHidden = false
 
     static let autoHideDelay: TimeInterval = PlayOverlayController.defaultAutoHideDelay
 
-    init(overlay: PlayOverlayController? = nil) {
-        let resolved = overlay ?? PlayOverlayController(
-            isVoiceOverActive: { NSWorkspace.shared.isVoiceOverEnabled }
-        )
-        self.overlay = resolved
-        resolved.onShowCursorRequested = { [weak self] in
+    init(ticker: any MainActorTicker) {
+        self.ticker = ticker
+        overlay = PlayOverlayController(ticker: ticker, isVoiceOverActive: { NSWorkspace.shared.isVoiceOverEnabled })
+        overlay.onShowCursorRequested = { [weak self] in
             self?.showCursorIfHidden()
         }
-        resolved.onAutoHideCursorRequested = { [weak self] in
+        overlay.onAutoHideCursorRequested = { [weak self] in
             self?.hideCursor()
         }
     }

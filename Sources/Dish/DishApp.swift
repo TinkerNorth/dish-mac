@@ -15,7 +15,7 @@ struct DishApp: App {
     private let container: AppContainer
     @State private var notifications: DishNotificationCenter
     @State private var editMenu = EditMenuState()
-    @State private var playWindow = PlayWindowController()
+    @State private var playWindow: PlayWindowController
     private let failureNotifier = FailureNotifier()
     private let moonlightNotifier = MoonlightNotifier()
     private let updateNotifier = UpdateNotifier()
@@ -56,6 +56,7 @@ struct DishApp: App {
         }
         container = appContainer
         _notifications = State(initialValue: DishNotificationCenter(ticker: appContainer.ticker))
+        _playWindow = State(initialValue: PlayWindowController(ticker: appContainer.ticker))
         _navigation = State(initialValue: navStore)
         intentContext = context
         AppDependencyManager.shared.add(dependency: context)

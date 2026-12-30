@@ -3,6 +3,7 @@
 
 import DishCore
 import DishEngine
+import DishKernelProbes
 import XCTest
 @testable import Dish
 
@@ -107,7 +108,7 @@ final class MacCriticalFlowTests: XCTestCase {
 
     @MainActor
     func testPlayWindowZeroChromeAtRestPassiveMouseMovedAndExactEscapePrecedence() {
-        let controller = PlayWindowController()
+        let controller = PlayWindowController(ticker: ManualTicker())
         XCTAssertFalse(controller.overlayVisible, "zero persistent chrome at rest")
 
         // Passive mouse movement in windowed and fullscreen modes NEVER reveals the overlay.

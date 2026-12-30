@@ -7,6 +7,7 @@
 // and macOS Tier-1 keyboard-only Escape invariant (ERR-UX-09: zero Gamepad B UI dismissal).
 
 import DishCore
+import DishKernelProbes
 import XCTest
 @testable import Dish
 
@@ -14,7 +15,7 @@ import XCTest
 final class PlayWindowControllerTests: XCTestCase {
 
     func testAllSevenPopoverHoldsPauseAutoHideAndNestIndependently() {
-        let controller = PlayWindowController()
+        let controller = PlayWindowController(ticker: ManualTicker())
         defer { controller.cancelAutoHide() }
 
         controller.summonOverlay()
@@ -40,7 +41,7 @@ final class PlayWindowControllerTests: XCTestCase {
     }
 
     func testTopSafeAreaInsetAndVirtualKeyboardFirstPressSingleToggle() {
-        let controller = PlayWindowController()
+        let controller = PlayWindowController(ticker: ManualTicker())
         defer { controller.cancelAutoHide() }
 
         controller.updateTopSafeAreaInset(32)
@@ -61,7 +62,7 @@ final class PlayWindowControllerTests: XCTestCase {
     }
 
     func testEscapeDismissesPopoverOnlyKeepingCommandOverlayVisibleAndResettingTimer() {
-        let controller = PlayWindowController()
+        let controller = PlayWindowController(ticker: ManualTicker())
         defer { controller.cancelAutoHide() }
 
         var blockedEvents: [Bool] = []
@@ -93,7 +94,7 @@ final class PlayWindowControllerTests: XCTestCase {
         // ERR-UX-09 / DIV-MAC-06: macOS Play overlay is strictly keyboard/pointer driven.
         // Gamepad B (and all other controller buttons) are forwarded only via PadFeed;
         // opening the overlay pauses remote forwarding without ever wiring Gamepad B to Escape.
-        let controller = PlayWindowController()
+        let controller = PlayWindowController(ticker: ManualTicker())
         defer { controller.cancelAutoHide() }
 
         controller.summonAndOpenPopover(.videoStream)

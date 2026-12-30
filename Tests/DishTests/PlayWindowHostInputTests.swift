@@ -7,6 +7,8 @@
 
 import AppKit
 import DishCore
+import DishEngine
+import DishKernelProbes
 import XCTest
 @testable import Dish
 
@@ -107,6 +109,42 @@ final class PlayWindowHostInputTests: XCTestCase {
         XCTAssertTrue(tracker.handleTimerFired())
         XCTAssertFalse(tracker.handleTimerFired(), "Must fire once per hold")
         XCTAssertEqual(tracker.handleEscapeUp(), .consumeAfterHold)
+    }
+
+    @MainActor
+    func testHoldingEscapeWhileThePcHasTheKeyboardOpensTheOverlayAfterTheHold() throws {
+        let ticker = ManualTicker()
+        let controller = PlayWindowController(ticker: ticker)
+        var releases = 0
+        let view = PlayWindowAnchorView(
+            controller: controller,
+            mailbox: ScreenFrameMailbox(),
+            onUserClosed: {},
+            onVisibilityChanged: { _, _ in },
+            onKey: { _, _, _, _ in },
+            onReleaseKeys: { releases += 1 },
+            onPointerLockChanged: { _ in }
+        )
+        view.input.sessionMode = .desktop
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "\u{1B}",
+            charactersIgnoringModifiers: "\u{1B}",
+            isARepeat: false,
+            keyCode: 53
+        ))
+
+        XCTAssertNil(view.handleLocalEvent(escape, in: NSWindow()), "the key belongs to the PC")
+        ticker.advance(by: PlayEscapeHoldTracker.holdSeconds - 0.1)
+        XCTAssertFalse(controller.overlayVisible)
+        ticker.advance(by: 0.1)
+        XCTAssertTrue(controller.overlayVisible)
+        XCTAssertEqual(releases, 1)
     }
 
     func testPlayCursorVisibilityStateBalancesHideAndUnhideWithoutDrift() {
