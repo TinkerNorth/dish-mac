@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import Combine
 import DishKernelProbes
 import XCTest
 @testable import DishEngine
@@ -88,7 +89,7 @@ final class InstallIdentityTests: XCTestCase {
         pairBothHosts()
         let before = names
         for _ in 1 ... 3 {
-            XCTAssertEqual(start(on: Self.firstMac), .kept)
+            XCTAssertEqual(start(on: Self.firstMac), .own)
             XCTAssertEqual(names, before, "the same device at every start")
         }
         XCTAssertEqual(store.sharedKey(for: desk.id), Self.key)
@@ -101,11 +102,11 @@ final class InstallIdentityTests: XCTestCase {
     func testACopyOnAnotherMacIsANewDeviceThatStillKnowsItsPcs() {
         pairBothHosts()
         let first = names
-        XCTAssertEqual(start(on: Self.firstMac), .kept)
+        XCTAssertEqual(start(on: Self.firstMac), .own)
         defaults.set(false, forKey: "wifi_legacy_migrated_v1")
         defaults.set(Self.key, forKey: "wifi_shared_key:mid:attic")
 
-        XCTAssertEqual(start(on: Self.secondMac), .renewed)
+        XCTAssertEqual(start(on: Self.secondMac), .own)
         let second = names
         XCTAssertNotEqual(second.deviceId, first.deviceId)
         XCTAssertNotEqual(second.uniqueId, first.uniqueId)
@@ -118,23 +119,24 @@ final class InstallIdentityTests: XCTestCase {
         XCTAssertEqual(store.certPin(host: desk.ip), "aa11")
         XCTAssertEqual(hosts.host(id: couch.id), RememberedMoonlightHost(host: couch, paired: false))
 
-        XCTAssertEqual(start(on: Self.secondMac), .kept)
+        keychainHoldsMoonlight = true
+        XCTAssertEqual(start(on: Self.secondMac), .own)
         XCTAssertEqual(names, second, "and it stays that device")
+        XCTAssertTrue(keychainHoldsMoonlight, "with the certificate it made there")
     }
 
     func testAMacThatDoesNotSayWhichItIsChangesNothing() {
         pairBothHosts()
         let before = names
-        XCTAssertEqual(start(on: nil), .kept)
+        XCTAssertEqual(start(on: nil), .own)
         XCTAssertNil(defaults.string(forKey: "install_mac"))
-        XCTAssertEqual(start(on: Self.firstMac), .kept)
+        XCTAssertEqual(start(on: Self.firstMac), .own)
         let recorded = defaults.string(forKey: "install_mac")
-        for unreadable in [nil, ""] {
-            XCTAssertEqual(start(on: unreadable), .kept)
-        }
+        XCTAssertEqual(start(on: nil), .own)
         XCTAssertEqual(defaults.string(forKey: "install_mac"), recorded)
         XCTAssertEqual(names, before)
         XCTAssertEqual(store.sharedKey(for: desk.id), Self.key)
+        XCTAssertTrue(keychainHoldsMoonlight)
     }
 
     func testWhatTheKeychainKeepsIsTriedAgainAtTheNextStart() {
@@ -144,13 +146,15 @@ final class InstallIdentityTests: XCTestCase {
             let first = names
             _ = start(on: Self.firstMac)
             keychainKeeps = [kept]
-            XCTAssertEqual(start(on: Self.secondMac), .renewedInPart, kept)
+            XCTAssertEqual(start(on: Self.secondMac), .mixed, kept)
             XCTAssertNotEqual(names.deviceId, first.deviceId, "never the first Mac's name, not even until the next start")
             keychainKeeps = []
-            XCTAssertEqual(start(on: Self.secondMac), .renewed, kept)
+            XCTAssertEqual(start(on: Self.secondMac), .own, kept)
             XCTAssertNil(store.sharedKey(for: desk.id))
             XCTAssertFalse(keychainHoldsMoonlight)
-            XCTAssertEqual(start(on: Self.secondMac), .kept, kept)
+            let second = names
+            XCTAssertEqual(start(on: Self.secondMac), .own, kept)
+            XCTAssertEqual(names, second, "settled: \(kept)")
         }
     }
 
@@ -174,26 +178,29 @@ final class InstallIdentityTests: XCTestCase {
             removePairingKeys: { note("pairing keys") },
             removeMoonlightIdentity: { note("moonlight") }
         ).settle()
-        XCTAssertEqual(standing, .renewed)
+        XCTAssertEqual(standing, .own)
         XCTAssertEqual(steps, ["pairing keys", "moonlight"])
         XCTAssertNotEqual(defaults.string(forKey: "install_mac"), firstMac)
     }
 
-    func testNoPcOfACopiedInstallReadsAsPaired() {
+    /// Through the app's own start: with the keys gone, nothing in the list goes on saying "paired".
+    func testAfterTheCopyStartsEveryPcAsksToBePaired() async {
         pairBothHosts()
+        store.onboarding.markLocalNetworkPrimed()
         _ = start(on: Self.firstMac)
         _ = start(on: Self.secondMac)
-        let store = store
-        let wifi = WifiConnectionManager(store: store)
-        let moonlight = MoonlightConnectionManager(
-            store: hosts,
-            gateway: ScriptedMoonlightGateway(),
-            identity: nil,
-            discover: { [] }
+        let container = AppContainer(
+            store: store,
+            defaults: defaults,
+            moonlight: MoonlightConnectionManager(store: hosts, gateway: ScriptedMoonlightGateway(), identity: nil),
+            ticker: ManualTicker()
         )
-        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
-        wifi.markRememberedStale()
-        XCTAssertEqual(hub.summary(desk.id)?.live, .stale)
-        XCTAssertEqual(hub.summary(couch.id)?.live, .stale)
+        let unpaired = expectation(description: "both PCs ask to be paired")
+        let watch = container.hub.connectionsPublisher
+            .first { $0.count == 2 && $0.allSatisfy { $0.live == .stale } }
+            .sink { _ in unpaired.fulfill() }
+        await fulfillment(of: [unpaired], timeout: 5)
+        watch.cancel()
+        container.shutdown()
     }
 }

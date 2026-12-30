@@ -141,10 +141,7 @@ package final class AppContainer {
             libraryMetadataStore: .live(),
             wakeSender: SystemWakePacketSender()
         )
-        if standing != .kept {
-            runtime.wifi.markRememberedStale()
-        }
-        if standing != .renewedInPart {
+        if standing == .own {
             AppContainerFactory.mintMoonlightIdentity(into: moonlight, gateway: gateway)
         }
     }

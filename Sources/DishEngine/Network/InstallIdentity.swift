@@ -21,11 +21,8 @@ protocol MacIdentifying {
 }
 
 struct IOKitMac: MacIdentifying {
-
-    static let platformExpertClass = "IOPlatformExpertDevice"
-
     func hardwareUUID() -> String? {
-        let expert = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(Self.platformExpertClass))
+        let expert = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
         guard expert != IO_OBJECT_NULL else { return nil }
         defer { IOObjectRelease(expert) }
         let property = IORegistryEntryCreateCFProperty(expert, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)
@@ -33,22 +30,19 @@ struct IOKitMac: MacIdentifying {
     }
 }
 
-/// Decides, before anything reads the identity, whether it is this Mac's. It
-/// covers all that names this device to a PC: the Satellite device id with its
-/// pairing keys, and the Moonlight `uniqueid` with its key and certificate.
+/// The one owner of whose identity this is. It covers all that names this device to a PC: the
+/// Satellite device id with its pairing keys, and the Moonlight `uniqueid` with its key and
+/// certificate. The stores are cleared from here and never learn about hardware.
 struct InstallIdentity {
 
     enum Standing: Equatable {
-        /// This Mac's own, or macOS did not say which Mac this is.
-        case kept
-        /// Copied from another Mac: a new device now, with nothing of the old one left.
-        case renewed
-        /// Copied, and the keychain kept something of the old device: the next start renews again.
-        case renewedInPart
+        /// Whatever the stores and the keychain hold is this Mac's.
+        case own
+        /// The keychain kept something of another Mac's, which this run must not present to a PC.
+        case mixed
     }
 
     static let macKey = "install_mac"
-    private static let macLabel = "com.tinkernorth.dish.install-mac:"
     private static let log = Logger(subsystem: "com.tinkernorth.dish", category: "identity")
 
     let defaults: UserDefaults
@@ -57,26 +51,33 @@ struct InstallIdentity {
     let removePairingKeys: () -> Bool
     let removeMoonlightIdentity: () -> Bool
 
-    /// The names go first and this Mac is recorded last, once everything else is gone: whatever
-    /// stops it on the way, the old names are never this Mac's and the next start begins again.
+    /// Runs before anything reads the identity.
     func settle() -> Standing {
-        guard let uuid = mac.hardwareUUID(), !uuid.isEmpty else { return .kept }
-        let here = sha256FingerprintHex(Data((Self.macLabel + uuid).utf8))
-        guard let recorded = defaults.string(forKey: Self.macKey) else {
+        let here = installMacMark(hardwareUUID: mac.hardwareUUID())
+        switch installVerdict(recorded: defaults.string(forKey: Self.macKey), here: here) {
+        case .keep:
+            return .own
+        case .adopt:
             defaults.set(here, forKey: Self.macKey)
-            return .kept
+            return .own
+        case .renew:
+            guard clear() else {
+                Self.log.error("copied from another Mac; the keychain kept some of its keys, trying again at the next start")
+                return .mixed
+            }
+            defaults.set(here, forKey: Self.macKey)
+            Self.log.notice("copied from another Mac; this one is a new device now")
+            return .own
         }
-        guard recorded != here else { return .kept }
+    }
+
+    /// The names go first, and this Mac is recorded once all of it is gone: whatever stops it on the
+    /// way, the old names are never this Mac's and the next start begins again.
+    private func clear() -> Bool {
         ConnectionStore.removeIdentity(from: defaults)
         MoonlightHostStore(defaults: defaults).removeIdentity()
         let keysGone = removePairingKeys()
         let moonlightGone = removeMoonlightIdentity()
-        guard keysGone, moonlightGone else {
-            Self.log.error("copied from another Mac; the keychain kept some of its keys, trying again at the next start")
-            return .renewedInPart
-        }
-        defaults.set(here, forKey: Self.macKey)
-        Self.log.notice("copied from another Mac; this one is a new device now")
-        return .renewed
+        return keysGone && moonlightGone
     }
 }
