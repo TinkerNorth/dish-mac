@@ -119,7 +119,6 @@ extension BonjourScan {
         }
         timer.schedule(deadline: .now() + .milliseconds(resolveTimeoutMs))
         timer.setEventHandler { reportOnce(nil, false) }
-        timer.resume()
         conn.stateUpdateHandler = { state in
             handleResolveState(state, connection: conn, reportOnce: reportOnce)
         }
@@ -134,6 +133,7 @@ extension BonjourScan {
             if !register(conn) {
                 conn.cancel()
             }
+            timer.resume()
         }
     }
 
