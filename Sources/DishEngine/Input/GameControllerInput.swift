@@ -52,7 +52,7 @@ final class GameControllerInput {
     let padActuators: PadActuators
     let feedback: PadFeedback
     let batteryMonitor: ControllerBatteryMonitor
-    private nonisolated let observers = TrackedLock<[UncheckedControllerTransfer<NSObjectProtocol>]>([], "gc.observers")
+    private nonisolated let observers = TrackedLock<[UncheckedTransfer<NSObjectProtocol>]>([], "gc.observers")
     var tracking = GameControllerTrackingState()
 
     var slotsPublisher: AnyPublisher<[Slot], Never> {
@@ -112,17 +112,17 @@ final class GameControllerInput {
         let center = NotificationCenter.default
         let connectToken = center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
             guard let controller = note.object as? GCController else { return }
-            let transfer = UncheckedControllerTransfer(value: controller)
+            let transfer = UncheckedTransfer(value: controller)
             MainActor.assumeIsolated { self?.attach(transfer.value) }
         }
 
         let disconnectToken = center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
             guard let controller = note.object as? GCController else { return }
-            let transfer = UncheckedControllerTransfer(value: controller)
+            let transfer = UncheckedTransfer(value: controller)
             MainActor.assumeIsolated { self?.detach(transfer.value) }
         }
         observers.withLock {
-            $0 = [UncheckedControllerTransfer(value: connectToken), UncheckedControllerTransfer(value: disconnectToken)]
+            $0 = [UncheckedTransfer(value: connectToken), UncheckedTransfer(value: disconnectToken)]
         }
     }
 

@@ -16,7 +16,7 @@ struct GameControllerProbe: Sendable {
 
     /// `GCController.supportsHIDDevice` over a device the reader holds.
     static func live(_ device: IOHIDDevice) -> GameControllerProbe {
-        let transfer = UncheckedControllerTransfer(value: device)
+        let transfer = UncheckedTransfer(value: device)
         return GameControllerProbe { GCController.supportsHIDDevice(transfer.value) }
     }
 }

@@ -44,8 +44,8 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     }
 
     /// The reader thread's run loop, once it runs.
-    private let runLoopBox = TrackedLock<UncheckedControllerTransfer<CFRunLoop?>>(
-        UncheckedControllerTransfer(value: nil),
+    private let runLoopBox = TrackedLock<UncheckedTransfer<CFRunLoop?>>(
+        UncheckedTransfer(value: nil),
         "direct.runLoop"
     )
     private let started = AtomicBool(false)
@@ -123,7 +123,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
         self.events = events
         served = wiring.served
         guard let runLoop = CFRunLoopGetCurrent() else { return }
-        runLoopBox.withLock { $0 = UncheckedControllerTransfer(value: runLoop) }
+        runLoopBox.withLock { $0 = UncheckedTransfer(value: runLoop) }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         let context = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerSetDeviceMatchingMultiple(manager, hidPadMatching(served: wiring.served) as CFArray)
@@ -312,7 +312,7 @@ final class IOKitHidPadReader: HidPadReading, @unchecked Sendable {
     private func send(_ step: SwitchStartStep, to entry: Entry) {
         let packet = switchStartPacket(step)
         let reportId = CFIndex(switchStartReportId(step))
-        let device = UncheckedControllerTransfer(value: entry.device)
+        let device = UncheckedTransfer(value: entry.device)
         let writes = entry.lane.writes
         let slotId = entry.lane.slotId
         let stepName = String(describing: step)

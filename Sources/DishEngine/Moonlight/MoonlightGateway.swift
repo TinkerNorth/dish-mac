@@ -23,18 +23,18 @@ protocol MoonlightPinRegistry: AnyObject, Sendable {
 final class MoonlightGateway: Sendable {
     /// Minted in the keychain off the main thread at launch and adopted
     /// here; a secure call before that presents no client certificate.
-    private let identity: TrackedLock<UncheckedControllerTransfer<MoonlightIdentityStore?>>
+    private let identity: TrackedLock<UncheckedTransfer<MoonlightIdentityStore?>>
     private let pins: MoonlightPinRegistry
     private let transport: MoonlightHttpTransport
 
     init(identity: MoonlightIdentityStore?, pins: MoonlightPinRegistry, transport: MoonlightHttpTransport = MoonlightHttpTransport()) {
-        self.identity = TrackedLock(UncheckedControllerTransfer(value: identity), "moonlight.gatewayIdentity")
+        self.identity = TrackedLock(UncheckedTransfer(value: identity), "moonlight.gatewayIdentity")
         self.pins = pins
         self.transport = transport
     }
 
     func adoptIdentity(_ store: MoonlightIdentityStore) {
-        identity.withLock { $0 = UncheckedControllerTransfer(value: store) }
+        identity.withLock { $0 = UncheckedTransfer(value: store) }
     }
 
     /// Plain HTTP: /serverinfo on the plaintext port and pairing phases 1 to

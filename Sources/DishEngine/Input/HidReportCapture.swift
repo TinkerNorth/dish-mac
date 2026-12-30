@@ -145,8 +145,8 @@ final class HidCaptureSession: @unchecked Sendable {
     private let target: SupportTarget
     private let events: HidCaptureEvents
     private let ring: HidReportRing
-    private let runLoopBox = TrackedLock<UncheckedControllerTransfer<CFRunLoop?>>(
-        UncheckedControllerTransfer(value: nil),
+    private let runLoopBox = TrackedLock<UncheckedTransfer<CFRunLoop?>>(
+        UncheckedTransfer(value: nil),
         "direct.captureRunLoop"
     )
     private let ended = AtomicBool(false)
@@ -184,7 +184,7 @@ final class HidCaptureSession: @unchecked Sendable {
     /// then the run loop until `end` tears it down.
     private func run() {
         guard let runLoop = CFRunLoopGetCurrent() else { return }
-        runLoopBox.withLock { $0 = UncheckedControllerTransfer(value: runLoop) }
+        runLoopBox.withLock { $0 = UncheckedTransfer(value: runLoop) }
         guard !ended.get() else { return }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         let context = Unmanaged.passUnretained(self).toOpaque()

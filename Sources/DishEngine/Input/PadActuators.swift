@@ -5,10 +5,9 @@ import DishCore
 import Foundation
 import GameController
 
-/// Lock-free ownership transfer carrying a non-Sendable framework handle
-/// (AppKit, GameController, IOKit, Security) across concurrency domains
-/// without acquiring a `TrackedLock`.
-struct UncheckedControllerTransfer<Value>: @unchecked Sendable {
+/// Carries a value the compiler cannot see is `Sendable` into another concurrency domain or a
+/// `TrackedLock`. The value must be immutable, synchronise itself, or have one owner at a time.
+struct UncheckedTransfer<Value>: @unchecked Sendable {
     let value: Value
 }
 
@@ -31,7 +30,7 @@ final class PadActuators: @unchecked Sendable {
 
     /// Files the slot's controller, or none once it goes, on the queue.
     func file(_ controller: GCController?, for slotId: String) {
-        let transfer = UncheckedControllerTransfer(value: controller)
+        let transfer = UncheckedTransfer(value: controller)
         queue.async { self.store(transfer.value, for: slotId) }
     }
 

@@ -98,7 +98,7 @@ final class NoSuppressionsTests: XCTestCase {
         "Sources/DishEngine/Input/IOUSBHostXusbBus.swift:IOUSBHostOutputPipe",
         "Sources/DishEngine/Input/InputPaths.swift:PathsRelay",
         "Sources/DishEngine/Input/PadActuators.swift:PadActuators",
-        "Sources/DishEngine/Input/PadActuators.swift:UncheckedControllerTransfer",
+        "Sources/DishEngine/Input/PadActuators.swift:UncheckedTransfer",
         "Sources/DishEngine/Input/PadFeed.swift:PadFeed",
         "Sources/DishEngine/Input/PadFeedback.swift:FeedbackPad",
         "Sources/DishEngine/Input/PadFeedback.swift:FeedbackTally",
