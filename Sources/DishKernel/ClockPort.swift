@@ -70,7 +70,7 @@ public final class TimerTicker: MainActorTicker {
         _ action: @escaping @MainActor () -> Void
     ) -> any TickerHandle {
         let delayMs = max(1, Int((max(0.001, seconds) * 1000.0).rounded()))
-        return makeTimer(firstMs: delayMs, repeatingMs: nil, leewayMs: max(1, delayMs / 10), action: action)
+        return makeTimer(firstMs: delayMs, repeatingMs: nil, leewayMs: oneShotLeewayMs(delayMs: delayMs), action: action)
     }
 
     public func scheduleRepeating(
@@ -116,6 +116,12 @@ public final class TimerTicker: MainActorTicker {
         source.resume()
         return handle
     }
+}
+
+/// How late a one-shot may fire: a tenth of its delay, but 50 ms at most, so the microphone meter's
+/// 8 s and the Escape hold's 1.2 s end when the person expects.
+func oneShotLeewayMs(delayMs: Int) -> Int {
+    min(50, max(1, delayMs / 10))
 }
 
 @MainActor

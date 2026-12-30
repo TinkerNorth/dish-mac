@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
-import DishKernel
 import XCTest
+@testable import DishKernel
 
 /// The real ticker on the real main queue: each test waits on an expectation, and what must not
 /// have happened by then follows from the order of two timers, not from a guess at how long to wait.
@@ -30,6 +30,10 @@ final class TimerTickerTests: XCTestCase {
         XCTAssertGreaterThan(beats, 0)
         repeating.cancel()
         oneShot.cancel()
+    }
+
+    func testAOneShotSlipsATenthOfItsDelayAndFiftyMillisecondsAtMost() {
+        XCTAssertEqual([5, 20, 300, 1200, 8000].map(oneShotLeewayMs(delayMs:)), [1, 2, 30, 50, 50])
     }
 
     func testASleepEndsWhenItsTaskIsCancelled() async {
