@@ -13,7 +13,7 @@ import SwiftUI
 struct DishApp: App {
 
     private let container: AppContainer
-    @State private var notifications = DishNotificationCenter()
+    @State private var notifications: DishNotificationCenter
     @State private var editMenu = EditMenuState()
     @State private var playWindow = PlayWindowController()
     private let failureNotifier = FailureNotifier()
@@ -55,6 +55,7 @@ struct DishApp: App {
             navStore.send(.external(request))
         }
         container = appContainer
+        _notifications = State(initialValue: DishNotificationCenter(ticker: appContainer.ticker))
         _navigation = State(initialValue: navStore)
         intentContext = context
         AppDependencyManager.shared.add(dependency: context)

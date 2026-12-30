@@ -118,7 +118,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DishTests",
-            dependencies: ["Dish", "DishTokens", "DishEngine"],
+            dependencies: ["Dish", "DishTokens", "DishEngine", "DishKernelProbes"],
             path: "Tests/DishTests",
             swiftSettings: warningsAreErrors
         ),

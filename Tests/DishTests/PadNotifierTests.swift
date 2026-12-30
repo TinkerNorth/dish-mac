@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishKernelProbes
 import XCTest
 @testable import Dish
 
@@ -11,7 +12,7 @@ import XCTest
 final class PadNotifierTests: XCTestCase {
 
     func testABurstOfDropsIsOneKeyedWarningWithTheConnectionHint() {
-        let center = DishNotificationCenter()
+        let center = DishNotificationCenter(ticker: ManualTicker())
         let bursts = PassthroughSubject<String, Never>()
         let notifier = PadNotifier()
         notifier.bind(keepsDisconnecting: bursts.eraseToAnyPublisher(), center: center)

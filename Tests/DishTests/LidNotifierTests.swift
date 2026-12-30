@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishKernelProbes
 import XCTest
 @testable import Dish
 
@@ -10,7 +11,7 @@ import XCTest
 final class LidNotifierTests: XCTestCase {
 
     func testALidThatPausedAStreamIsOneKeyedInfoToast() {
-        let center = DishNotificationCenter()
+        let center = DishNotificationCenter(ticker: ManualTicker())
         let lidPaused = PassthroughSubject<Void, Never>()
         let notifier = LidNotifier()
         notifier.bind(lidPausedStreaming: lidPaused.eraseToAnyPublisher(), center: center)

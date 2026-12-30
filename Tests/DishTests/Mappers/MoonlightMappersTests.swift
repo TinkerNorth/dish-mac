@@ -4,6 +4,7 @@
 import Combine
 import DishCore
 import DishEngine
+import DishKernelProbes
 import XCTest
 @testable import Dish
 
@@ -197,7 +198,7 @@ final class MoonlightMappersTests: XCTestCase {
 
     @MainActor
     func testTheNotifierPostsEachEventOnceAndOffersToCloseTheHostsApp() {
-        let center = DishNotificationCenter()
+        let center = DishNotificationCenter(ticker: ManualTicker())
         let events = PassthroughSubject<MoonlightConnectionEvent, Never>()
         let notifier = MoonlightNotifier()
         var quit: [MoonlightHost] = []
