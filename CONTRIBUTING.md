@@ -228,7 +228,7 @@ shape.
 
 - **A request leaves by a door of `Outbound`.** No other file makes an
   `NWConnection` or a `URLSession`. A host on the local network is reached
-  straight, whatever proxy the Mac uses, and one budget covers the whole
+  straight, past the proxies set in macOS, and one budget covers the whole
   request; a request to the internet says nothing about the person who sends
   it. `OutboundRulesTests` pins it.
 
