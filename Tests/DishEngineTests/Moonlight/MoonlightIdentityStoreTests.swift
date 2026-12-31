@@ -34,6 +34,7 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         let keychain = try XCTUnwrap(FakeSatelliteThrowawayKeychain.another())
         try addAnotherAppsKeyAndCertificate(to: keychain)
         let before = inventory(of: keychain)
+        XCTAssertEqual(before.count, 3, "a certificate and both halves of a key")
         let first = try XCTUnwrap(MoonlightIdentityStore.loadOrCreate(keychain: keychain))
         XCTAssertNotEqual(inventory(of: keychain), before)
         XCTAssertTrue(MoonlightIdentityStore.removeStored(keychain: keychain))
@@ -57,22 +58,28 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         XCTAssertEqual(SecItemAdd([kSecValueRef: certificate, kSecUseKeychain: keychain] as CFDictionary, nil), errSecSuccess)
     }
 
-    /// How many certificates, private keys and public keys the keychain holds.
-    private func inventory(of keychain: SecKeychain) -> [Int] {
-        let kinds: [[CFString: Any]] = [
-            [kSecClass: kSecClassCertificate],
-            [kSecClass: kSecClassKey, kSecAttrKeyClass: kSecAttrKeyClassPrivate],
-            [kSecClass: kSecClassKey, kSecAttrKeyClass: kSecAttrKeyClassPublic]
-        ]
-        return kinds.map { kind in
-            var query = kind
-            query[kSecMatchSearchList] = [keychain]
-            query[kSecMatchLimit] = kSecMatchLimitAll
-            query[kSecReturnRef] = true
-            var found: CFTypeRef?
-            _ = SecItemCopyMatching(query as CFDictionary, &found)
-            return (found as? [Any])?.count ?? 0
+    /// Each certificate by its bytes and each key by its app's tag: a count would not show that the wrong one went.
+    private func inventory(of keychain: SecKeychain) -> [String] {
+        let certificates = items(of: keychain, [kSecClass: kSecClassCertificate, kSecReturnRef: true]).map { item in
+            CFGetTypeID(item) == SecCertificateGetTypeID()
+                ? hexEncodeLower(SecCertificateCopyData(unsafeDowncast(item, to: SecCertificate.self)) as Data) : "no certificate"
         }
+        let keys = [("private", kSecAttrKeyClassPrivate), ("public", kSecAttrKeyClassPublic)].flatMap { half, keyClass in
+            items(of: keychain, [kSecClass: kSecClassKey, kSecAttrKeyClass: keyClass, kSecReturnAttributes: true]).map { item in
+                let tag = (item as? [String: Any])?[kSecAttrApplicationTag as String] as? Data
+                return "\(half) key of \(tag.flatMap { String(bytes: $0, encoding: .utf8) } ?? "nobody")"
+            }
+        }
+        return (certificates + keys).sorted()
+    }
+
+    private func items(of keychain: SecKeychain, _ kind: [CFString: Any]) -> [AnyObject] {
+        var query = kind
+        query[kSecMatchSearchList] = [keychain]
+        query[kSecMatchLimit] = kSecMatchLimitAll
+        var found: CFTypeRef?
+        _ = SecItemCopyMatching(query as CFDictionary, &found)
+        return found as? [AnyObject] ?? []
     }
 
     func testTheCertificateIsOneMacOSParsesWithTheReferenceSubject() throws {
