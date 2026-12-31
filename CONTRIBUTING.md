@@ -493,10 +493,10 @@ rate and must never block. If you're modifying `GameControllerInput`,
 - No Combine on the per-event chain; direct calls only.
 - No lock on the Input, HidReader or Receive thread. What they share with
   the main actor travels in atomic words, mailboxes and seqlocked records,
-  and senders meet only at the session's send gate. `LockLawTests` runs the
-  production objects in their roles and fails on any lock those roles take,
-  and `measurements.yml` fails a release whose lock-statistics bench shows
-  one.
+  and senders meet only in the session's send ring, which its sender thread
+  empties. `LockLawTests` runs the production objects in their roles and
+  fails on any lock those roles take, and `measurements.yml` fails a release
+  whose lock-statistics bench shows one.
 - A new lock is a `TrackedLock` with an `area.thing` name, and a new queue or
   thread on the hot path takes its `ThreadRole` where it is made.
 - A main-actor timer is scheduled on the `MainActorTicker` the composition

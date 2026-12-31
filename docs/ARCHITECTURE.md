@@ -218,20 +218,25 @@ resolved on the main actor and handed over through a mailbox). A pad's
 extended buttons ride the same `GamepadReport` as one word (`extButtons`),
 latched and recorded with the rest of the report, and the INPUT frame is 13
 or 17 bytes by the session's settled protocol version, read once per report
-from the client's atomic word as the touchpad frame's shape is. The client then encodes, seals and sends from a stack-promoted 256-byte buffer
-under its send gate — a priority-inheriting Darwin `os_unfair_lock` held from
-the counter's claim to `sendto`, so the session's datagrams leave in strict
-monotonic counter order (matching Satellite's `counter <= lastCounter` replay
-guard); CryptoKit's sealed box is the one allocation. The receive loop blocks on
+from the client's atomic word as the touchpad frame's shape is. The client then encodes it into a slot of its session's send ring
+(`SatelliteSendQueue`: preallocated and bounded, a slot claimed with one
+compare-and-swap) and returns, waking the session's sender thread if it
+sleeps, as it nearly always does at a pad's rate. That thread alone holds
+the key, the socket and the counter: it seals each slot where it lies and
+calls `sendto`, so the session's datagrams leave in strict monotonic counter
+order (matching Satellite's `counter <= lastCounter` replay guard);
+CryptoKit's sealed box is the one allocation. The wake-up is in every
+report's latency (`tools/bench/README.md`, "What the sender thread costs").
+The receive loop blocks on
 `Darwin.poll()` over the UDP socket and a non-blocking wake pipe so socket
 teardown wakes in under a millisecond without stalling the main actor. The routes are built on the main actor whenever the table is,
 and again when a connection's client comes or goes, never per report. No
 `Task`, no `await`, no main-actor hop, no
 Combine on that path. The handler installs are `nonisolated`, so the compiler
 refuses a handler that reaches for main-actor state; the slot bookkeeping
-(attach, detach, the published slot list) stays on the main actor. Session material is one `SessionGeneration`
-that senders read under the session's send gate, so a re-key swaps key and token and restarts the counter in
-one hold.
+(attach, detach, the published slot list) stays on the main actor. Session material is one `SessionGeneration`,
+which the sender thread owns: a re-key is a command in its mailbox, so it sends what was published before, then
+swaps key and token and restarts the counter in one step.
 
 A pad bound to a Moonlight host leaves its feed for a `MoonlightPadSink`, the
 host's `MoonlightPadLink` builds its frame under the link's lock, and the
@@ -278,10 +283,10 @@ Every steady-state, startup, idle-power, and UI scaling invariant is pinned by
   publications, `MenuBarMenu`, `AudioPipeline`, and card grids never rebuild on
   1 Hz RTT jitter. `AppModel` mutates its granular `@Observable` `*Facts` slices
   directly rather than copying the aggregate `shellFacts` struct.
-- **Zero-lock receive, stack-promoted UDP sends, zero-alloc audio/USB.**
-  `SatelliteClient.sendReport` (via `SatelliteClient+IO.sendEncrypted`) uses a
-  compile-time 256-byte stack scratch fast path (zero `_swift_slowAlloc` in
-  Release disassembly), `PadAudioTable`
+- **Zero-lock receive and UDP sends, zero-alloc audio/USB.**
+  `SatelliteClient.sendReport` (via `SatelliteClient+IO.sendEncrypted`) writes
+  into a preallocated slot of the session's send ring, with no lock and no
+  allocation on the pad's thread, `PadAudioTable`
   publishes lock-free handler snapshots, `OpusEncoder`/`OpusDecoder` reuse
   preallocated PCM/packet scratch buffers, `UdpControlTransport` uses atomic
   in-flight tracking with no lock on `Input`/`MoonlightUdp`, and
