@@ -116,7 +116,9 @@ and certificate, and makes new ones: the other Mac is a new device to your
 PCs, and each asks to be paired. The PCs themselves stay in the list, with
 their names, addresses and certificate pins, and so do your settings. The Mac
 you copied from is not touched and stays paired. Installing an update never
-does any of this.
+does any of this. A copy made before Dish kept that record cannot be noticed:
+both Macs stay one device to your PCs until you reset one of the two by hand,
+once ("Reset everything" in section 5).
 
 Nothing else is written, with one exception: if the app crashes, a backtrace
 is appended to `~/Library/Logs/Dish/crash.log` on your Mac (section 3). The

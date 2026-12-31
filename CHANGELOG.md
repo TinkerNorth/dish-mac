@@ -87,7 +87,9 @@ the repos share a version number.
   session, and the two could not be paired side by side. Dish now notices
   that it runs on another Mac and starts over there as a new device. Your
   PCs stay in the list, each asks to be paired once, and the Mac you copied
-  from stays paired. An update changes nothing.
+  from stays paired. An update changes nothing. A copy made before this
+  version cannot be noticed: reset Dish by hand, once, on one of the two Macs
+  (`PRIVACY.md`, "Reset everything").
 - **A PC on your network is reached directly when your Mac uses a proxy.**
   With a web or SOCKS proxy set in macOS, Dish asked the proxy for PCs on
   your network too, which a proxy outside it cannot reach. With a proxy file
