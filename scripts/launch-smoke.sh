@@ -44,6 +44,8 @@ SMOKE_ID="com.tinkernorth.dish.mac.launch-smoke"
 SMOKE_APP="$PREFERENCES_HOME/Dish.app"
 SMOKE_EXECUTABLE="$SMOKE_APP/Contents/MacOS/Dish"
 PAIRING_KEYS="com.tinkernorth.dish.pairing-key"
+DEVICE_NAMES="deviceId moonlight_uniqueid"
+OTHER_MACS="another Mac's name"
 
 if [ "${DISH_SMOKE_AS_SIGNED:-0}" = "1" ] && [ "${CI:-}" != "true" ]; then
     echo "DISH_SMOKE_AS_SIGNED=1 drops this Mac's pairing keys: CI runners only." >&2
@@ -109,12 +111,21 @@ fi
 
 if [ "${DISH_SMOKE_AS_SIGNED:-0}" = "1" ]; then
     preferences write "$DOMAIN" install_mac "another Mac"
+    for name in $DEVICE_NAMES; do
+        preferences write "$DOMAIN" "$name" "$OTHER_MACS"
+    done
     security add-generic-password -s "$PAIRING_KEYS" -a mid:smoke -w "$(printf '1f%.0s' {1..32})" -T "$APP"
     launch
     if [ "$(preferences read "$DOMAIN" install_mac)" != "$INSTALL_MAC" ]; then
         echo "An install copied from another Mac did not take this one as its own." >&2
         exit 1
     fi
+    for name in $DEVICE_NAMES; do
+        if [ "$(preferences read "$DOMAIN" "$name" 2> /dev/null || true)" = "$OTHER_MACS" ]; then
+            echo "An install copied from another Mac still goes by that Mac's $name." >&2
+            exit 1
+        fi
+    done
     if security find-generic-password -s "$PAIRING_KEYS" > /dev/null 2>&1; then
         echo "An install copied from another Mac kept its pairing keys." >&2
         exit 1
