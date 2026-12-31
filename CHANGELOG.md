@@ -108,6 +108,8 @@ the repos share a version number.
   starts. It asks when you connect to a Moonlight PC.
 - Forgetting a PC also removes its pairing key when Dish was renamed since
   it paired.
+- Dish no longer quits when a controller is pulled out just as its microphone
+  is being opened.
 - **The Round 4 clean-up.** Holding Esc in the Play window releases the mouse
   and the keyboard while a menu is open, too, and a new stream no longer
   starts with the sound route and channels of the one before it. A game
