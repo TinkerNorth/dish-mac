@@ -45,6 +45,18 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         XCTAssertEqual(MoonlightIdentityStore.loadOrCreate(keychain: keychain)?.certificateDER, second.certificateDER)
     }
 
+    func testAnIdentityTheKeychainKeepsIsSaidToBeKeptAndGoesTheNextTime() throws {
+        let path = FakeSatelliteThrowawayKeychain.freshPath()
+        let keychain = try XCTUnwrap(FakeSatelliteThrowawayKeychain.another(at: path))
+        let first = try XCTUnwrap(MoonlightIdentityStore.loadOrCreate(keychain: keychain))
+        try FakeSatelliteThrowawayKeychain.shut(at: path) {
+            XCTAssertFalse(MoonlightIdentityStore.removeStored(keychain: keychain))
+        }
+        XCTAssertEqual(MoonlightIdentityStore.loadOrCreate(keychain: keychain)?.certificateDER, first.certificateDER)
+        XCTAssertTrue(MoonlightIdentityStore.removeStored(keychain: keychain))
+        XCTAssertEqual(inventory(of: keychain), [])
+    }
+
     private func addAnotherAppsKeyAndCertificate(to keychain: SecKeychain) throws {
         let keyAttributes: [CFString: Any] = [
             kSecAttrKeyType: kSecAttrKeyTypeRSA,

@@ -67,10 +67,25 @@ final class HostExchangeTests: XCTestCase {
         XCTAssertLessThan(started.duration(to: .now), .seconds(4), "not at the end of its ten seconds")
     }
 
+    func testAnExchangeCancelledBeforeItStartsAsksNobody() async {
+        let asking = Task { await ask("/text") }
+        asking.cancel()
+        let reply = await asking.value
+        XCTAssertEqual(reply, "no answer")
+        XCTAssertEqual(host.requests, [])
+    }
+
     func testMoreThanAHostMaySendIsTooLong() async {
         host.answer("/long", .bytes(Data(count: 65)))
         let reply = await ask("/long", maxBytes: 64)
         XCTAssertEqual(reply, "too long")
+    }
+
+    func testAHostThatBreaksOffIsNoAnswer() async {
+        host.answer("/reset", .reset)
+        let reply = await ask("/reset")
+        XCTAssertEqual(reply, "no answer", "a close would have been an empty one")
+        XCTAssertEqual(host.requests, ["/reset"])
     }
 
     func testAHostThatIsNotThereIsNoAnswer() async {

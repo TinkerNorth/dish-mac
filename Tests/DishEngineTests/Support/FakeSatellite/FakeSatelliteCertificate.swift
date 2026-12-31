@@ -309,4 +309,11 @@ enum FakeSatelliteThrowawayKeychain {
     static func freshPath() -> String {
         ScratchFolder.fresh(".keychain").path
     }
+
+    /// Runs `body` while the keychain's file does not open, so that nothing in it can be deleted.
+    static func shut(at path: String, _ body: () throws -> Void) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path) }
+        try body()
+    }
 }

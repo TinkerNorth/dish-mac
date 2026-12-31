@@ -109,6 +109,18 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertTrue(store.removePairingKey(for: ids[0]), "a key that is not there is not kept")
     }
 
+    func testAKeyTheKeychainKeepsIsSaidToBeKeptAndGoesTheNextTime() throws {
+        let path = FakeSatelliteThrowawayKeychain.freshPath()
+        let store = try KeychainKeyStore(keychain: makeKeychain(at: path))
+        XCTAssertTrue(store.setPairingKeyHex("cafe01", for: "mid:a"))
+        try FakeSatelliteThrowawayKeychain.shut(at: path) {
+            XCTAssertFalse(store.removePairingKey(for: "mid:a"))
+        }
+        XCTAssertEqual(store.pairingKeyIds(), ["mid:a"])
+        XCTAssertTrue(store.removePairingKey(for: "mid:a"))
+        XCTAssertEqual(store.pairingKeyIds(), [])
+    }
+
     /// The `security` tool saves this key, so macOS counts it as another app's: a copy of Dish under
     /// another name is refused the same way.
     func testAKeyThisAppMayNotDeleteLosesItsValueAndMakesRoomForItsOwn() throws {
