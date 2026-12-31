@@ -25,7 +25,8 @@ scripts/ci-local.sh
 order: `scripts/check-format.sh` (the SwiftFormat 0.64.7 and SwiftLint 0.65.1
 release binaries that `scripts/tools.sh` pins, verified by SHA-256 and kept in
 `.build/tools`), `scripts/build-and-test.sh` (the debug build with tests and
-coverage, then `swift test`), `scripts/build-app.sh` (the release build, the
+coverage, then every test class, in eight processes and a sandbox that keeps
+them on this Mac), `scripts/build-app.sh` (the release build, the
 bench's smoke run, `bundle.sh`), `scripts/sign-app.sh -` (the hardened-runtime
 signature, ad hoc) and `scripts/launch-smoke.sh`. A green run there is a green
 `macos-ci.yml` run. `--quick` skips the release build and the bundle,
@@ -219,7 +220,7 @@ shape.
 
 - **No singletons.** A stateless helper is a free function in the file that
   owns it. There is no `static var` and no `.shared` of our own; every
-  collaborator is constructed by `AppModel`, the one composition root, and
+  collaborator is constructed by `AppContainer`, the one composition root, and
   handed to whoever needs it, which is also what makes it replaceable in a
   test. `NSApplication.shared` and `NSWorkspace.shared` are read only in the
   app module, to build the engine's `LifecycleSignals`; `NoSuppressionsTests`
@@ -340,8 +341,9 @@ Build + style:
 - `macos-ci.yml`, on `macos-26` with Xcode 26.6 selected by version, two
   jobs. `Build, test, lint, format` runs `scripts/check-format.sh`,
   `scripts/build-and-test.sh` (the debug build with tests and coverage, then
-  `swift test --parallel`), `scripts/build-app.sh` (the release build, a
-  `DishBench --smoke` run and `./bundle.sh release`), `scripts/sign-app.sh -`
+  every test class, in eight sandboxed processes), `scripts/build-app.sh`
+  (the release build, a `DishBench --smoke` run and
+  `./bundle.sh release`), `scripts/sign-app.sh -`
   (the hardened-runtime signature with an ad-hoc identity, so the signing
   command and the entitlement are exercised on every pull request),
   `scripts/launch-smoke.sh` on the bundle (which first runs

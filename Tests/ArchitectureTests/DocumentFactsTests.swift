@@ -3,9 +3,10 @@
 //
 // Facts a document repeats from code, tied to the code: the crash reporter's
 // version, the protocol number, the pinned tools, the Xcode the workflows
-// select, the components SBOM against THIRD_PARTY.md, and the README's
-// version, links and the family's shared text. A bump that moves one copy
-// fails here, and the message names the file to edit.
+// select, the components SBOM against THIRD_PARTY.md, the README's version,
+// links and the family's shared text, and the types and files the guides
+// name. A bump that moves one copy fails here, and the message names the file
+// to edit.
 
 import XCTest
 
@@ -61,6 +62,43 @@ final class DocumentFactsTests: XCTestCase {
             notice.contains("declares no package dependencies"),
             "Package.swift depends on sentry-cocoa; THIRD_PARTY.md must not say otherwise"
         )
+    }
+
+    // MARK: the names of types and files
+
+    /// The documents that say what is where.
+    private static let guides = [
+        "docs/ARCHITECTURE.md", "docs/UI_CONTRACT.md", "docs/contract.md", "CONTRIBUTING.md", "tools/bench/README.md"
+    ]
+    /// Named on purpose and not ours: macOS's, SDL's, the satellite's and a sibling client's.
+    private static let foreignNames: Set = [
+        "AppShell", "BluetoothLowEnergy", "DefaultOutput", "SecKeychainCreate", "TouchpadReportV2",
+        "WriteSegmentToSteamControllerPacketAssembler"
+    ]
+
+    /// A type or a file that was replaced takes the sentence about it along.
+    func testEveryTypeAndFileTheGuidesNameIsThere() throws {
+        let sources = RepoFiles.swiftFiles(under: "Sources"), tests = RepoFiles.swiftFiles(under: "Tests")
+        let files = Set((sources + tests + ["Package.swift"]).map { ($0 as NSString).lastPathComponent })
+        var names = Self.foreignNames.union(files.map { ($0 as NSString).deletingPathExtension })
+        for file in sources {
+            try names.formUnion(allMatches(#"\b([A-Z]\w+)"#, in: code(of: file)))
+        }
+        for file in tests {
+            try names.formUnion(allMatches(#"\b(?:class|struct|enum|protocol|actor|typealias) (\w+)"#, in: code(of: file)))
+        }
+        for guide in Self.guides {
+            let prose = try RepoFiles.read(guide).replacingOccurrences(of: "(?s)```.*?```", with: "", options: .regularExpression)
+            let quoted = allMatches("`([^`\n]+)`", in: prose)
+            let types = Set(quoted.flatMap { allMatches(#"(?<![\w./<>+-])([A-Z][a-z0-9]+(?:[A-Z][A-Za-z0-9]*)+)\b(?!/)"#, in: $0) })
+            XCTAssertEqual(types.subtracting(names).sorted(), [], "\(guide) names a type that is not there")
+            let named = Set(quoted.flatMap { allMatches(#"(?<![\w+>])([\w+]+\.swift)\b"#, in: $0) })
+            XCTAssertEqual(named.subtracting(files).sorted(), [], "\(guide) names a file that is not there")
+        }
+    }
+
+    private func code(of file: String) throws -> String {
+        try RepoFiles.read(file).replacingOccurrences(of: #"(?m)^\s*//.*$"#, with: "", options: .regularExpression)
     }
 
     // MARK: protocol

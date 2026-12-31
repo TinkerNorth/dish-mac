@@ -140,36 +140,36 @@ lines, with its sections as further `View` types in the same folder.
    engine lookups. Links open through SwiftUI's `openURL`; copies go through
    the scene's `pasteboard` environment value
    ([`Pasteboard.swift`](../Sources/Dish/Services/Pasteboard.swift)).
-3. **Intents only.** A user action is a call on `AppModel` or an event to the
-   `NavigationStore`.
+3. **Intents only.** A user action is a call on one of the six stores or an
+   event to the `NavigationStore`.
 4. **Lifecycle hooks forward.** `onAppear` / `onDisappear` call
-   `model.pageAppeared(…)` / `model.pageDisappeared(…)` and nothing else: the
-   Diagnostics source ticks, the inspector is armed, Settings re-reads the
-   crash log and ticks the update clock, and the crash report reads the log
-   there, not in the view.
+   `settingsStore.pageAppeared(…)` / `settingsStore.pageDisappeared(…)` and
+   nothing else: the Diagnostics source ticks, the inspector is armed,
+   Settings re-reads the crash log and ticks the update clock, and the crash
+   report reads the log there, not in the view.
 5. **Every word is an `L10n` property**, the desktops' words and
    translations where they have one.
 
 ## View purity
 
-A view is layout. The scene root hands the window three objects,
-`AppModel`, `NavigationStore` and `DishNotificationCenter`, and no engine
-object besides; everything else a page draws is a published fact of the
-model (`slots`, `connections`, `micIndicator`, `micPermitted`,
-`pairingTarget`, `moonlightPin`, `shellFacts`, and what the model's
-extensions derive from them), turned into the page's state by its mapper.
-`ShellFacts` carries, beyond the shell's own: the preferences Settings
-draws (`preferences`, with the global switches in `forwarding`), the
+A view is layout. The scene root hands the window six stores
+(`PlaySessionStore`, `ConnectionsStore`, `ControllersStore`, `LibraryStore`,
+`SettingsStore`, `DiagnosticsStore`), `NavigationStore` and
+`DishNotificationCenter`, and no engine object besides; everything else a page
+draws is a fact of one of those stores (`slots`, `connections`,
+`micIndicator`, `micPermitted`, `pairing`, `bindingPageFacts`, …), turned into
+the page's state by its mapper. `SettingsStore` carries the preferences
+Settings draws and, in `pageFacts`, the global switches (`forwarding`) and the
 update clock (`updateClock`, re-read every 60 s while Settings shows, so
-"last checked 5 minutes ago" ticks with no clock in a view), the crash
-log's text, the Diagnostics source's snapshot, the flight recorder's lines,
-the inspector's reading, and each visible slot's input path
-(`inputPaths`: Standard or Direct, the reason, the proof, the "Not
-responding?" check, the picks, a Direct pad's raw rate, the player number;
-the intents `startInputCheck` and `pickInputPath` are in
-`AppModel+InputPath.swift`). Every setter a page reaches is an intent:
-Settings' are in `AppModel+Preferences.swift` (`setThemeMode`,
-`setRumbleForwarded`, `setKeepAwakeMode`, `checkForUpdatesNow`,
+"last checked 5 minutes ago" ticks with no clock in a view).
+`DiagnosticsStore` carries the crash log's text, the Diagnostics source's
+snapshot, the flight recorder's lines and the inspector's reading.
+`ControllersStore` carries each visible slot's input path (`inputPaths`:
+Standard or Direct, the reason, the proof, the "Not responding?" check, the
+picks, a Direct pad's raw rate, the player number) and takes the intents
+`startInputCheck` and `pickInputPath`. Every setter a page reaches is an
+intent: Settings' are the cases of `SettingsMutation` (`themeMode`,
+`rumbleForwarded`, `keepAwakeMode`, `checkForUpdatesNow`,
 `skipAvailableUpdate`, …). A copy goes through the `pasteboard` environment
 value, a link through `openURL`.
 
@@ -388,7 +388,8 @@ now as the privacy policy does.
 
 Set up Dish ([`SetupPage`](../Sources/Dish/UI/Pages/SetupPage.swift),
 [`SetupMappers.swift`](../Sources/Dish/UI/Mappers/SetupMappers.swift)) is the
-guided path to a new binding. It opens as a pushed page. Its state is a pure `SetupWizardMachine`
+guided path to a new binding. It opens as a pushed page. Its state is a pure
+`SetupWizardState`
 ([`SetupWizard.swift`](../Sources/DishCore/Reducers/SetupWizard.swift), in
 DishCore): the step (Input · Destination · Type · Session · Feel · Review),
 the three stages its pips draw, the draft (a `BindingDraft`), the chosen
@@ -396,12 +397,13 @@ host's kind (Session is stepped over, both ways, for a satellite), whether
 that host was ever live, the blocker and whether the apply landed; events in
 (`pickPad`, `pickDestination`, `edit`, `next`, `back`, `padPresent`,
 `hostLive`, `startOver`, `applied`), effects out as data (`scan` as
-Destination comes up, `apply` on Review's next). The model keeps it in
-`ShellFacts.setup` (`AppModel+Setup.swift`: `startSetup(seed:)` on
-`pageAppeared(.setup)`, `pickSetupPad`, `pickSetupDestination`, `editSetup`,
-`setupNext`, `setupBack`, `startSetupOver`, `endSetup` on leaving) and mirrors
-its draft into the binding facts. Review shares `applyBinding` and
-`ApplyOverlay` with Edit Binding. Done sends `setupEnded(.applied)`.
+Destination comes up, `apply` on Review's next). `SetupWizardCoordinator` runs
+it and `ConnectionsStore` shows it (`setupPageFacts`): `startSetup(seed:)` on
+`pageAppeared(.setup)`, then `pickSetupPad`, `pickSetupDestination`,
+`editSetup`, `setupNext`, `setupBack`, `startSetupOver`, and `endSetup` on
+leaving. Its draft is mirrored into the binding facts. Review shares
+`applyBinding` and `ApplyOverlay` with Edit Binding. Done sends
+`setupEnded(.applied)`.
 
 - The pips (`StepPips`) are pinned above, the footer below: ‹ Back, Cancel
   (and Esc), the step's position ("Step 2 of 3 · Destination") and Continue ›
@@ -437,7 +439,7 @@ state. The desktops' C1 to C8, adapted:
 Today's kit: `ShellHeader` (with `StreamingPill` and `MicChip`), `RailItem`,
 `EmptyStateCard` (with an optional hint and actions), `TwoColumnLayout`,
 `PairingCard`, `PinCells`, `ScanHeader`, `StateChip`, `CapabilityChip`,
-`FlowLayout`, `WireLine`, `BindingStrip`, `ApplyOverlay`, `SliderRow`,
+`FlowLayout`, `BindingStrip`, `ApplyOverlay`, `SliderRow`,
 `TelemetryFooter`, `StepPips` (the welcome's dots and the walk's pips),
 `BlockerCard` and `RailAction`.
 

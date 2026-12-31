@@ -14,7 +14,7 @@ woken for it, seals it and calls `sendto`: "What the sender thread costs" below.
 went through the processor's lock, the routing table and the connection's client reference instead of the
 feed, and until #146 the pad's own thread sealed and sent.) The bench drives exactly those objects:
 `FramePathRig` (`Sources/DishEngine/Measurement`) wires the processor, the routing table, a
-`WifiConnection` and its `SatelliteClient` the way `AppModel` wires them, with the client's receive loop,
+`WifiConnection` and its `SatelliteClient` the way `AppContainer` wires them, with the client's receive loop,
 heartbeat and alive tick running, and routes the return paths to counters where a pad would be actuated.
 
 The satellite is `LoopbackSatellite`, a raw UDP socket on 127.0.0.1 and one thread: it opens every uplink
@@ -32,7 +32,7 @@ matched to their send stamps through it, across the sequence's wrap.
 A pad bound to a Moonlight host (S7) leaves its feed for a `MoonlightPadSink`: the host's `MoonlightPadLink`
 turns the report into a CONTROLLER_MULTI frame, `MoonlightControlSession` seals it under the session's next
 control sequence and frames it as an ENet reliable command, and `UdpControlTransport` hands the datagram to
-its `NWConnection`. `MoonlightPathRig` wires that path as the manager and `AppModel` do: a
+its `NWConnection`. `MoonlightPathRig` wires that path as the manager and `AppContainer` do: a
 `MoonlightConnection` with its link, a control session over the real UDP transport with the connection's
 50 ms clock ticking it, and the host's events through `MoonlightFeedbackRouter` to counters. The host is
 `LoopbackMoonlightHost`, one socket and one thread: it answers the ENet handshake, acknowledges every
@@ -46,7 +46,7 @@ as on the input queue.
 | --- | --- |
 | S1 | pad A on the input queue at `--rate` (1000 Hz) |
 | S2 | S1 and pad B at 250 Hz on a queue of its own, as each controller has one (one queue shared by both before the optimisation, as GameController then shared one) |
-| S3 | S2 and the main actor refreshing the routing table every 100 ms, as `AppModel.refreshRouting` does, and reading the tally every second |
+| S3 | S2 and the main actor refreshing the routing table every 100 ms, as `AppContainerObserverBridge` does, and reading the tally every second |
 | S4 | S3 and the satellite sending 100 rumble and 10 light-bar commands a second into the real receive path |
 | S5 | S4 and the 2 s heartbeat and microphone packets from the capture queue at `--mic-hz` (50; also run at 1000) |
 | S6 | a Direct Switch Pro pad at 1000 Hz on a HidReader-role thread, input and motion in every report |

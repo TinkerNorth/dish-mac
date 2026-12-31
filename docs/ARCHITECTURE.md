@@ -28,7 +28,7 @@ frameworks each one may import.
                              │                       ▼
         ┌────────────────────┴─────────────────────────────────────────┐
         │  DishEngine    sockets · REST · stores · the controller bridge │
-        │                the composition root (AppModel)               │
+        │                the composition root (AppContainer)           │
         └────────────────────┬──────────────────────┬──────────────────┘
                              │ built on             │ built on
         ┌────────────────────┴──────────┐ ┌─────────┴──────────────────┐
@@ -47,7 +47,7 @@ frameworks each one may import.
 |---|---|---|---|
 | `DishCore` | The pure protocol core: wire codecs, HKDF and AEAD, the protocol constants, the policy reducers (reconcile, backoff, close-notify, TOFU verdicts, the latency window, REST outcomes, the operator-approval verdicts and the approval poll's next step, the binding draft and its apply, a pad's dead zones), and under `Moonlight/` the Moonlight host protocol's pure half: the wire formats and the control seal, the PIN pairing, the host's XML replies and the RTSP text, and the session's rules: controller numbers, what a pad's arrival declares, the pad table the hot path reads (frames, the click's replay, touches, motion, battery), the session reducer and the telemetry conversions; under `Moonlight/Enet/` the ENet client the control stream rides on, a pure state machine with an injected clock; and under `DirectInput/` the pads Dish reads itself: the Switch report decoders, the generic HID descriptor parser and its per-report decode, the Direct model table, the input-source machine (which path a pad is forwarded from, its proof and the "Not responding?" check), the disconnect-burst rule, the player numbers, the per-model remap with its press-to-assign walk and the fixed table the reader applies, and the support capture's sequence and report | nothing | Foundation, CryptoKit |
 | `DishKernel` | The dataflow primitives (below) | nothing | Foundation, Combine |
-| `DishEngine` | Everything that does IO or owns state: discovery (one `BonjourScan` behind the satellite and Moonlight browsers), pairing, the REST control plane, the UDP data plane, the stores, the GameController bridge, the hot-path routers, under `Moonlight/` the host side's edges (the keychain identity, one-connection HTTP with mutual TLS, the pinning gateway, the host store, the one-connection-per-message RTSP handshake, the UDP control socket and media pinger, the control session that seals input onto the ENet link, the connection object that holds a host's pads and live session, the feedback router, and the host manager that probes, pairs, converges the bindings onto one session per host and forgets), the hub whose rows carry satellites and Moonlight hosts alike, and `AppModel`, the one composition root, which folds the bindings into what each host is asked to carry | `DishCore`, `DishKernel` | Foundation, Combine, CryptoKit, Darwin, Network, dnssd, SystemConfiguration, GameController, CoreHaptics, IOKit, IOUSBHost, Security, os, AudioToolbox, CoreAudio, AVFoundation, CoreWLAN |
+| `DishEngine` | Everything that does IO or owns state: discovery (one `BonjourScan` behind the satellite and Moonlight browsers), pairing, the REST control plane, the UDP data plane, the stores, the GameController bridge, the hot-path routers, under `Moonlight/` the host side's edges (the keychain identity, one-connection HTTP with mutual TLS, the pinning gateway, the host store, the one-connection-per-message RTSP handshake, the UDP control socket and media pinger, the control session that seals input onto the ENet link, the connection object that holds a host's pads and live session, the feedback router, and the host manager that probes, pairs, converges the bindings onto one session per host and forgets), the hub whose rows carry satellites and Moonlight hosts alike, and `AppContainer`, the one composition root: its coordinators run the intents, its six observable stores are all a page sees, and its observer bridge keeps the stores and folds the bindings into what each host is asked to carry | `DishCore`, `DishKernel` | Foundation, Combine, CryptoKit, Darwin, Network, dnssd, SystemConfiguration, GameController, CoreHaptics, IOKit, IOUSBHost, Security, os, AudioToolbox, CoreAudio, AVFoundation, CoreWLAN |
 | `DishCrashUpload` | The Sentry SDK behind the Share crash reports switch, armed only by a build that carries an address; the one third-party import in the tree, kept out of the engine, which sees only the `CrashUploader` seam | `DishEngine`, `DishCore`, `Sentry` | Foundation, Sentry |
 | `Dish` | The shell (the navigation machine and its store, the rail, the header, the pages), the SwiftUI views and kit, the theme, the localized words, the notification queue, and the AppKit lifecycle glue | all three and `DishCrashUpload` | Foundation, Combine, SwiftUI, AppKit, UserNotifications |
 
@@ -55,11 +55,14 @@ frameworks each one may import.
 `PackageGraphTests` fails it when a dependency points the wrong way.
 
 Inside the engine the folders are the contract: `Network/` is the control and
-data planes and the stores, `Input/` is the controller bridge and the hot path,
+data planes and the stores, `Input/` is the controller bridge and the hot
+path, `Coordinators/` runs the intents, `UIState/` is the stores the pages
+observe, `Adapters/` is the parts `AppContainer` is put together from,
 `Models/` is the value types the UI binds, `Audio/` is the pad's own audio
-(the routes, the engine, the codec and the HAL units), `Util/` is leaf helpers with no
-domain state. The engine's UI-facing surface is `package`-visible; everything
-else stays `internal`, and the tests reach it with `@testable import`.
+(the routes, the engine, the codec and the HAL units), `Screen/` is a PC's
+screen and sound, `Util/` is leaf helpers with no domain state. The engine's
+UI-facing surface is `package`-visible; everything else stays `internal`, and
+the tests reach it with `@testable import`.
 
 ## The kernel primitives
 
@@ -80,7 +83,7 @@ main actor; the hot path never routes through the kernel.
 Three more conventions are classes written per feature. A **Coordinator** owns
 imperative, cross-cutting commands over several sources and re-exposes a
 child's state by reference, never as a copy: `WifiConnectionManager` and
-`ConnectionHub` are the coordinators here, and they predate the kernel. A
+`ConnectionHub`, which predate the kernel, and those under `Coordinators/`. A
 **Gateway** is an IO boundary with no domain state: `HTTPClient`,
 `PairingClient`, `SatelliteClient`. A **reducer** is a pure free function in
 `DishCore` for a `(state, event) -> result` decision.
@@ -146,14 +149,16 @@ state and `WifiConnectionManager` performs the effects.
    per-field back channels that can miss a transition.
 5. **Distinct-until-changed everywhere.** Every state value is `Equatable`.
 6. **Commands flow the other way, explicitly.** The UI calls an intent on
-   `AppModel` (`AppModel+<Topic>.swift`; Settings' store setters are
-   `AppModel+Preferences.swift`); the resulting state flows back out as a
-   published fact (`slots`, `connections`, `shellFacts`, …), which a page's
-   mapper turns into its view state. A view holds no engine object: the
-   scene root hands its pages `AppModel`, `NavigationStore` and the toast
-   centre and nothing else, and the preferences, the update clock, the crash
-   log, the Diagnostics source, the flight recorder and the inspector reach
-   a page through `ShellFacts`. `ViewPurityTests` enforces it, rule by rule
+   one of the six stores (`Sources/DishEngine/UIState`), which hands it to the
+   coordinator that runs it; Settings sends each change as a
+   `SettingsMutation`. The resulting state flows back out as a store's fact
+   (`slots`, `connections`, `bindingPageFacts`, …), which a page's mapper
+   turns into its view state. A view holds no engine object: the scene root
+   hands its pages the stores, `NavigationStore` and the toast centre and
+   nothing else, and the preferences, the update clock, the crash log, the
+   Diagnostics source, the flight recorder and the inspector reach a page as
+   facts of `SettingsStore` and `DiagnosticsStore`. `ViewPurityTests`
+   enforces it, rule by rule
    ([UI_CONTRACT.md](UI_CONTRACT.md), "View purity"); the scene
    (`DishApp.swift`) and its seams (`Sources/Dish/Services`) are not views
    and wire the engine's publishers to the notifiers directly.
@@ -184,15 +189,15 @@ state and `WifiConnectionManager` performs the effects.
    refusal of every move that would take it off screen. The window, the
    menu-bar item and the keyboard commands all go through it.
 10. **A page's lifecycle is an intent.** A page's `onAppear` and
-   `onDisappear` forward `pageAppeared` / `pageDisappeared` to `AppModel`
-   (`AppModel+Diagnostics.swift`), which starts and stops the Diagnostics
-   source, arms and disarms the inspector, re-reads the crash log, and
-   ticks the update clock while Settings shows; the view does nothing else
-   there.
+   `onDisappear` forward `pageAppeared` / `pageDisappeared` through
+   `SettingsStore` to `AppLifecycleCoordinator`, which starts and stops the
+   Diagnostics source, arms and disarms the inspector, re-reads the crash
+   log, and ticks the update clock while Settings shows; the view does
+   nothing else there.
 11. **A failure is told in one place.** A pairing attempt's failure is keyed
    to its satellite (`ConnectionEvent.pairingFailed`); while that
-   satellite's pairing card is open the card shows it, and `AppModel` hands
-   only the others to the toast.
+   satellite's pairing card is open the card shows it, and
+   `DiscoveryAndPairingCoordinator` hands only the others to the toast.
 
 ## Threading and the hot path
 
@@ -278,11 +283,11 @@ Every steady-state, startup, idle-power, and UI scaling invariant is pinned by
   `device_name` is already stored.
 - **High-frequency telemetry stays off structural snapshots.** Per-host RTT
   (`latencyMs`) and reconnect countdowns (`retryInSeconds`) live in
-  `HostTelemetryStore` (`AppModel.hostTelemetry`), observed strictly by leaf
+  `HostTelemetryStore` (`ConnectionsStore.hostTelemetry`), observed strictly by leaf
   views (`LiveTelemetryLeaves.swift`). Structural `ConnectionSummary`
   publications, `MenuBarMenu`, `AudioPipeline`, and card grids never rebuild on
-  1 Hz RTT jitter. `AppModel` mutates its granular `@Observable` `*Facts` slices
-  directly rather than copying the aggregate `shellFacts` struct.
+  1 Hz RTT jitter. Each store publishes granular `*Facts` slices; no view reads
+  the aggregate `ShellFacts`.
 - **Zero-lock receive and UDP sends, zero-alloc audio/USB.**
   `SatelliteClient.sendReport` (via `SatelliteClient+IO.sendEncrypted`) writes
   into a preallocated slot of the session's send ring, with no lock and no
@@ -487,13 +492,13 @@ GameController.
   pick (`usb_path_choices`, `UsbPathChoiceStore`), the flight recorder. Its
   per-slot `SlotInputPath` facts (path, reason, proof, check, picks, raw
   rate, layout guessed, whether it can be remapped, rumble carriage, player
-  number, disconnect burst) reach the UI through `ShellFacts.inputPaths`;
-  the intents are `startInputCheck` and `pickInputPath`. The button walk
-  (`ButtonCheck`) and the support capture (`SupportCaptureService`) are the
-  paths' own objects too, so the composition root gains no property: they
-  publish into `ShellFacts.buttonCheck` and `ShellFacts.supportCapture`,
-  start and end with their pages (`pageAppeared`), and take their intents
-  in `AppModel+ControllerSupport.swift`.
+  number, disconnect burst) reach the UI as `inputPaths` in the facts of
+  `ControllersStore`; its intents are `startInputCheck` and `pickInputPath`.
+  The button walk (`ButtonCheck`) and the support capture
+  (`SupportCaptureService`) are the paths' own objects too, so the composition
+  root gains no property: they publish into `DiagnosticsStore`
+  (`buttonCheckFacts`, `supportCaptureFacts`), start and end with their pages
+  (`pageAppeared`), and take their intents from that store.
 - **The hot path never hops per report.** Each pad's `PadGate` is the one
   word its hot path reads: which source is published, and a "tell me" bit
   per source. The main actor raises both bits while the machine needs an
@@ -690,15 +695,15 @@ satellite binding under `wifi_binding_list` (`BindingMemoryStore`, the
 satellite's id and the type picked, nil for the pad's own), a Moonlight one
 under the fleet's `moonlight_binding_list`. A bind and a type change write
 it; the user's Unbind and a Forget of the host drop it; a pad that leaves, or
-that its satellite refuses, keeps it. `AppModel+BindingMemory` follows the
-pads, the satellite pool and the Moonlight records, and asks the hub for the
+that its satellite refuses, keeps it. `BindingCoordinator` follows the pads,
+the satellite pool and the Moonlight records, and asks the hub for the
 bindings due (`takeDueStandingBindings`): a remembered binding whose pad is
-attached and unbound and whose destination is known here, tried once while
-its pad stays attached, then again when it returns. Each is bound through the
-same `bind` intent a page uses, its pick written first.
+attached and unbound and whose destination is known here, tried once while its
+pad stays attached, then again when it returns. Each is bound through the same
+`bind` intent a page uses, its pick written first.
 
 An explicit Apply records the previous choice before asking the PC.
-When a satellite refuses it, `AppModel` restores the saved choice and
+When a satellite refuses it, `BindingCoordinator` restores the saved choice and
 releases the active route. `BindingFacts.rejected` keeps the attempted
 destination and type in memory for each attached pad, independently of
 the editor draft. Home reads that fact for Try again. A retry uses the
@@ -728,7 +733,7 @@ carriers `hardwareId(forPadNamed:)` reads).
 
 ## Project layout
 
-Seven modules and seven test targets, every one built with warnings as errors
+Eight modules and seven test targets, every one built with warnings as errors
 (`Package.swift`; only the test-support `LegacyFileKeychain` target is
 compiled with warnings suppressed, as its header explains):
 
@@ -739,10 +744,12 @@ Sources/DishCore/          the pure core: ProtocolConstants, Wire/ (codecs, cryp
                            Resources/controllers-v1/ (the bundled controller database)
 Sources/DishKernel/        StateSource, Composer, Controller, Repository, AsyncState
 Sources/DishAtomics/       C atomics for the hot paths (macOS 13 has no Synchronization module)
-Sources/DishEngine/        AppModel, the composition root, and Network/, Input/, Audio/, Moonlight/,
-                           ControllerDb/, Diagnostics/, Measurement/, Update/, Models/, Util/
+Sources/DishEngine/        AppContainer, the composition root, with Adapters/, Coordinators/ and UIState/, and
+                           Network/, Input/, Audio/, Moonlight/, Screen/, ControllerDb/, Diagnostics/,
+                           Measurement/, Update/, Models/, Util/
 Sources/DishCrashUpload/   the Sentry SDK behind the crash-reporting switch
-Sources/Dish/              the app: DishApp.swift (@main), L10n/, Navigation/, Notifications/,
+Sources/DishTokens/        the generated design tokens
+Sources/Dish/              the app: DishApp.swift (@main), Scene/, L10n/, Navigation/, Notifications/,
                            Services/, UI/ (Shell/, Pages/, Kit/, Mappers/), Resources/Localizable.xcstrings
 Sources/DishBench/         the frame-path bench (tools/bench/README.md)
 Tests/DishCoreTests/       interop vectors, reducers, decoders
@@ -769,13 +776,14 @@ scripts/                   one script per gate, called by CI and by ci-local.sh
    cross-cutting command. Feed world signals in; expose state out.
 4. **Derive the UI shape in a `Composer`** when more than one upstream
    contributes; a side effect becomes a `Controller`.
-5. **Project it in `AppModel`** as a `package` published property plus the
-   intents, and bind it in SwiftUI with every state rendered: loading, error,
-   empty and content.
+5. **Project it in the store its page observes** (`UIState/`) as a `package`
+   fact that the observer bridge keeps, plus the intent that hands it to a
+   coordinator, and bind it in SwiftUI with every state rendered: loading,
+   error, empty and content.
 6. **Localize at the edge.** A new word is an `L10n` property with its
    catalog entry and five translations; the engine gets a case, not a
    sentence, and the view gets the property, not a literal.
-7. **Wire it once in `AppModel`**, the only composition root, and update
+7. **Wire it once in `AppContainer`**, the only composition root, and update
    [`../Tests/PARITY.md`](../Tests/PARITY.md) in the same change.
 
 ## Known limitations and not yet implemented
