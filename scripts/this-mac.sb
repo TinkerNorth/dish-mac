@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: LGPL-3.0-or-later
 ; What a test may reach: this Mac's loopback, and nothing its user owns.
-; build-and-test.sh runs every test class in it: sandbox-exec -D HOME="$HOME" -f scripts/this-mac.sb <command>
+; scripts/sandboxed.sh runs a command in it.
 (version 1)
 (allow default)
 (deny network-outbound (remote ip "*:*"))

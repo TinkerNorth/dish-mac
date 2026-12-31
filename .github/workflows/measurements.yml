@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           swift build --build-tests -Xswiftc -DLOCK_STATS --scratch-path .build-lockstats --disable-index-store
-          swift test --skip-build --filter LockLawTests --scratch-path .build-lockstats
+          scripts/sandboxed.sh swift test --skip-build --filter LockLawTests --disable-sandbox --scratch-path .build-lockstats
 
       - name: Fetch the previous release's measurements
         env:

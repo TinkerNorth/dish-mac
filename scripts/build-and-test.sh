@@ -5,7 +5,7 @@
 #  Catalog compiled where SwiftPM copied it verbatim, then `swift test`.
 #  ci-local.sh and macos-ci.yml both call it.
 #
-#  The tests run in a sandbox (this-mac.sb) that lets them reach this Mac's
+#  The tests run in a sandbox (sandboxed.sh) that lets them reach this Mac's
 #  loopback alone. DISH_LIVE_NETWORK=1 runs the few classes that ask the mDNS
 #  daemon and the router outside it; anywhere else those tests skip.
 #
@@ -54,9 +54,8 @@ if [ "$RUN_TESTS" -eq 1 ]; then
 
     CLASS_COUNT="$(wc -l < "$WORK_DIR/classes.txt" | tr -d '[:space:]')"
     if [ "$CLASS_COUNT" -eq 0 ]; then
-        echo "No XCTest classes discovered; falling back to swift test." >&2
-        swift test --skip-build --parallel --enable-code-coverage
-        exit 0
+        echo "No XCTest class was listed: the listing is broken." >&2
+        exit 1
     fi
 
     WORKERS="${DISH_TEST_WORKERS:-8}"
@@ -90,7 +89,7 @@ if [ "$RUN_TESTS" -eq 1 ]; then
                 if [ "$i" -eq "$WORKERS" ]; then
                     xcrun xctest "$@"
                 else
-                    sandbox-exec -D HOME="$HOME" -f scripts/this-mac.sb xcrun xctest "$@"
+                    scripts/sandboxed.sh xcrun xctest "$@"
                 fi
             }
             if [ -d "$COMBINED_BUNDLE" ]; then
@@ -114,11 +113,6 @@ if [ "$RUN_TESTS" -eq 1 ]; then
         PIDS+=("$!")
     done
 
-    # Also run any Swift Testing (@Test) suites if present (0.1 s when empty).
-    SWIFT_TESTING_STATUS=0
-    LLVM_PROFILE_FILE="${CODECOV_DIR}/swift-testing-%m.profraw" \
-        swift test --skip-build --disable-xctest > "$WORK_DIR/swift-testing.log" 2>&1 || SWIFT_TESTING_STATUS=$?
-
     FAILED=0
     for ((i = 0; i < ${#PIDS[@]}; i++)); do
         s=0
@@ -132,12 +126,6 @@ if [ "$RUN_TESTS" -eq 1 ]; then
             echo "[shard ${i}] ${summary}"
         fi
     done
-
-    if [ "$SWIFT_TESTING_STATUS" -ne 0 ]; then
-        FAILED=1
-        echo "--- Swift Testing FAILED (exit ${SWIFT_TESTING_STATUS}) ---" >&2
-        cat "$WORK_DIR/swift-testing.log" >&2
-    fi
 
     TOTAL_EXECUTED="$(awk '/Test Suite '\''Selected tests'\''/{getline; if ($1 == "Executed") sum += $2} END {print sum + 0}' "$WORK_DIR"/shard-*.log)"
     TOTAL_SKIPPED="$(awk '/Test Suite '\''Selected tests'\''/{getline; if ($1 == "Executed" && match($0, /with [0-9]+ tests? skipped/)) { s = substr($0, RSTART, RLENGTH); split(s, a, " "); sum += a[2] }} END {print sum + 0}' "$WORK_DIR"/shard-*.log)"

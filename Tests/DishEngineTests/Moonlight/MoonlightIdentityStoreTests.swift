@@ -131,11 +131,11 @@ final class MoonlightIdentityLockLawTests: XCTestCase {
 
     func testTheKeychainIsAskedOnceAndOutsideTheLock() throws {
         let minted = try FakeSatelliteCertificateMint.mint(commonName: "lock law")
-        let identity = MoonlightIdentityStore(
+        let identity = try MoonlightIdentityStore(
             privateKey: minted.privateKey,
             certificateDER: minted.certificateDER,
             certificate: minted.certificate,
-            keychain: nil
+            keychain: XCTUnwrap(FakeSatelliteThrowawayKeychain.another())
         )
         resetLockStats()
         _ = identity.secIdentity()

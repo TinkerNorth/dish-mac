@@ -296,8 +296,8 @@ shape.
   and a test hands in its own: `HostHardware.none` is a Mac with no pad,
   sound, microphone or lid. One that needs the mDNS daemon or the router
   calls `requireLiveNetwork()` and is skipped unless `DISH_LIVE_NETWORK=1`,
-  which CI sets. `scripts/build-and-test.sh` runs the rest in a sandbox
-  (`scripts/this-mac.sb`) that lets them reach loopback alone.
+  which CI sets. Every script runs the rest in a sandbox
+  (`scripts/sandboxed.sh`) that lets them reach loopback alone.
   `TestIsolationTests` pins it, and lists the few suites that try the real
   hardware.
 

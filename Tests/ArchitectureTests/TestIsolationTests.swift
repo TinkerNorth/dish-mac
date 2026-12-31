@@ -11,7 +11,7 @@ final class TestIsolationTests: XCTestCase {
 
     private static let usersOwn = [
         #"UserDefaults\.standard|UserDefaults = \.standard|defaults: \.standard"#,
-        #"KeychainKeyStore\(\)|MoonlightIdentityStore\.(?:loadOrCreate|removeStored)\(\)|\bIOKitMac\(\)"#,
+        #"KeychainKeyStore\(\)|MoonlightIdentityStore\.(?:loadOrCreate|removeStored)\(\)|\bkeychain: nil\b|\bIOKitMac\(\)"#,
         #"CrashLog\.standard\(\)|(?:Cache|Store)(?: =|:|\?\?)? ?\.live\(\)"#,
         #"(?:DiscoveryPaths(?: = )?|discovery: )\.live\b|SystemWakePacketSender\(\)"#,
         #"(?:releaseManifestGateway|controllerDbClient)\(\)|AppContainer\(\s*lifecycle:"#
@@ -115,12 +115,33 @@ final class TestIsolationTests: XCTestCase {
         XCTAssertFalse(try RepoFiles.read("scripts/ci-local.sh").contains("DISH_LIVE_NETWORK"), "a developer's Mac does not")
     }
 
-    /// What no pattern can see is a connection to an address a test names; the suite's script runs it
-    /// where there is no such connection, and the live shard alone outside.
-    func testTheSuiteRunsInASandboxThatKeepsItOnThisMac() throws {
-        let script = try RepoFiles.read("scripts/build-and-test.sh")
-        XCTAssertEqual(Self.matches(of: #"sandbox-exec .*-f scripts/this-mac\.sb xcrun xctest "\$@""#, in: script).count, 1)
-        XCTAssertEqual(Self.matches(of: "xcrun xctest", in: script).count, 2)
+    /// What no pattern can see is a connection to an address a test names; every lane runs its tests where
+    /// there is no such connection, and only the live shard and the satellite driver outside.
+    func testEveryLaneRunsItsTestsInTheSandbox() throws {
+        var outside: [String] = []
+        for folder in ["scripts", ".github/workflows"] {
+            for name in try FileManager.default.contentsOfDirectory(atPath: RepoFiles.url(folder).path) where !name.hasSuffix(".py") {
+                let lines = try RepoFiles.read("\(folder)/\(name)").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                outside += lines.filter { !$0.hasPrefix("#") && Self.runsTests($0) }.map { "\(name): \($0)" }
+            }
+        }
+        XCTAssertEqual(outside.sorted(), [
+            #"build-and-test.sh: xcrun xctest "$@""#,
+            "e2e_local.sh: swift test --filter IntegrationLiveSatelliteE2ETests --disable-index-store"
+        ])
+        XCTAssertTrue(Self.runsTests("swift test --skip-build --filter LockLawTests"))
+        XCTAssertFalse(Self.runsTests("scripts/sandboxed.sh swift test --skip-build --disable-sandbox"))
+    }
+
+    /// The lanes list and run XCTest classes; a Swift Testing suite would be built and never run.
+    func testEveryTestIsOneTheLanesRun() throws {
+        for file in RepoFiles.swiftFiles(under: "Tests") {
+            XCTAssertFalse(try RepoFiles.imports(of: RepoFiles.read(file)).contains("Testing"), file)
+        }
+    }
+
+    func testTheSandboxKeepsATestOnThisMacAndOffWhatItsUserOwns() throws {
+        XCTAssertTrue(try RepoFiles.read("scripts/sandboxed.sh").contains(#"exec sandbox-exec -D HOME="$HOME" -f"#))
         let sandbox = try RepoFiles.read("scripts/this-mac.sb")
         for refused in [#"(deny network-outbound (remote ip "*:*"))"#, "/private/var/run/mDNSResponder", "/Library/Keychains"] {
             XCTAssertTrue(sandbox.contains(refused), refused)
@@ -132,6 +153,7 @@ final class TestIsolationTests: XCTestCase {
             "    init(defaults: UserDefaults = .standard) {",
             "        let store = ConnectionStore(defaults: defaults, keyStore: KeychainKeyStore())",
             "        MoonlightIdentityStore.loadOrCreate()",
+            "            keychain: nil",
             "        discovery: WifiConnectionManager.DiscoveryPaths = .live,",
             "            libraryMetadataStore: .live(),",
             "        AppContainer(\n            lifecycle: .none,"
@@ -172,6 +194,12 @@ final class TestIsolationTests: XCTestCase {
         for text in ["GCController.withExtendedGamepad()", "IOKitWakeInhibitor.assertionType(for: .none)", "HostHardware.none"] {
             XCTAssertEqual(Self.matches(of: Self.hardware, in: text), [], text)
         }
+    }
+
+    /// A line that starts tests outside the sandbox; one that only lists them, or asks where the coverage goes, starts none.
+    private static func runsTests(_ line: String) -> Bool {
+        line.range(of: #"\b(?:swift test|xcrun xctest) (?!list\b)(?!.*--show-codecov-path)"#, options: .regularExpression) != nil
+            && !line.contains("scripts/sandboxed.sh ") && !line.hasPrefix("echo ") && !line.hasPrefix("log ")
     }
 
     private static func unfenced(_ source: String) -> [String] {

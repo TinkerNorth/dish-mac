@@ -107,11 +107,11 @@ enum FakeSatelliteCertificateMint {
         guard let ephemeralKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
             throw FakeSatelliteCertificateError.keyGenerationFailed(describe(error))
         }
-        return try mintCertificate(commonName: commonName, privateKey: ephemeralKey, keychain: nil)
+        return try mintCertificate(commonName: commonName, privateKey: ephemeralKey)
     }
 
     /// Builds + self-signs the certificate for an existing P256 private key.
-    static func mintCertificate(commonName: String, privateKey: SecKey, keychain: SecKeychain?) throws -> FakeSatelliteIdentity {
+    static func mintCertificate(commonName: String, privateKey: SecKey, keychain: SecKeychain? = nil) throws -> FakeSatelliteIdentity {
         var error: Unmanaged<CFError>?
         guard let publicKey = SecKeyCopyPublicKey(privateKey),
               let publicPoint = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else
