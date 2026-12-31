@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -44,17 +45,6 @@ final class AudioPipelineTests: XCTestCase {
     ) -> AudioPipeline {
         let ticker = ManualTicker()
         return AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: preferences, dependencies: dependencies, ticker: ticker)
-    }
-
-    private func waitUntil(timeout: TimeInterval = 3, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     // MARK: - The folds

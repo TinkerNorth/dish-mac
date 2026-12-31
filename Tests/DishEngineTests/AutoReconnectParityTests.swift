@@ -8,6 +8,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 

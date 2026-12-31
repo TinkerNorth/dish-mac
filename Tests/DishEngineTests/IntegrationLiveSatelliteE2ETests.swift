@@ -22,6 +22,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -87,20 +88,6 @@ final class IntegrationLiveSatelliteE2ETests: XCTestCase {
             case .pairingRequired: nil
             }
         }
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 10,
-        _ predicate: () -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     // MARK: - Admin-surface helpers (loopback :9877, no auth by design)

@@ -6,6 +6,7 @@
 import CryptoKit
 import Darwin
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -113,7 +114,7 @@ final class LoopbackMediaHost {
 
 final class ScreenMediaSessionLiveTests: XCTestCase {
 
-    func testLoopbackHandshakeProbeRsRecoveryDecodeAndEnd() throws {
+    func testLoopbackHandshakeProbeRsRecoveryDecodeAndEnd() async throws {
         let keyframe = try XCTUnwrap(AnnexBTestEncoder.encodeFrames(codec: .h264, width: 320, height: 180, count: 1).first)
         let pairingKeyData = Data(repeating: 0x42, count: 32)
         let streamSalt = Data(repeating: 0x11, count: 16)
@@ -158,10 +159,10 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         let clientAddr = try performPingPong(host: host)
         verifyProbeAck(host: host, clientAddr: clientAddr)
         try verifyRsRecoveryAndDecode(host: host, clientAddr: clientAddr, keyframe: keyframe, session: session)
-        verifyIdleAndEnd(host: host, clientAddr: clientAddr, session: session, endedExp: endedExp, endLock: endLock)
+        await verifyIdleAndEnd(host: host, clientAddr: clientAddr, session: session, endedExp: endedExp, endLock: endLock)
     }
 
-    func testDynamicVideoAttachAndDetachOnLiveKeepStreamAndCaptureToDisplayLatency() throws {
+    func testDynamicVideoAttachAndDetachOnLiveKeepStreamAndCaptureToDisplayLatency() async throws {
         let keyframe = try XCTUnwrap(AnnexBTestEncoder.encodeFrames(codec: .h264, width: 320, height: 180, count: 1).first)
         let pairingKeyData = Data(repeating: 0x42, count: 32)
         let streamSalt = Data(repeating: 0x11, count: 16)
@@ -200,7 +201,7 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         let clientAddr = try performZeroOffsetPingPong(host: host)
         XCTAssertNil(session.telemetrySnapshot().latencyMs)
 
-        try verifyDynamicAttachAndLatency(host: host, clientAddr: clientAddr, keyframe: keyframe, session: session)
+        try await verifyDynamicAttachAndLatency(host: host, clientAddr: clientAddr, keyframe: keyframe, session: session)
         verifyDynamicDetachZeroesReport(host: host, session: session)
     }
 
@@ -252,7 +253,7 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         clientAddr: sockaddr_in,
         keyframe: [UInt8],
         session: ScreenMediaSession
-    ) throws {
+    ) async throws {
         session.updateTracks(
             video: ScreenVideoStreamSpec(codec: .h264, width: 320, height: 180, fps: 60),
             audioEnabled: true
@@ -277,10 +278,7 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
             host.sendPlaintext(ScreenWire.encodeVideo(packet), to: clientAddr)
         }
 
-        let deadline = Date().addingTimeInterval(5.0)
-        while !session.telemetrySnapshot().hasFirstPicture, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
+        _ = await waitUntil { session.telemetrySnapshot().hasFirstPicture }
         let snap = session.telemetrySnapshot()
         XCTAssertTrue(snap.hasFirstPicture, "dynamically attached video must decode frames")
         let latencyMs = try XCTUnwrap(snap.latencyMs)
@@ -418,17 +416,14 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         session: ScreenMediaSession,
         endedExp: XCTestExpectation,
         endLock: TestLockedBox<ScreenEndReason?>
-    ) {
+    ) async {
         let idle = ScreenWire.encodeIdle(ScreenIdlePacket(state: .captureBlocked, newestFrame: 1, sendTimeUs: 20000))
         host.sendPlaintext(idle, to: clientAddr)
-        let deadline = Date().addingTimeInterval(2.0)
-        while !session.telemetrySnapshot().isCaptureBlocked, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertTrue(session.telemetrySnapshot().isCaptureBlocked)
+        let blocked = await waitUntil { session.telemetrySnapshot().isCaptureBlocked }
+        XCTAssertTrue(blocked)
 
         host.sendPlaintext(ScreenWire.encodeEnd(reason: ScreenEndReason.takenOver.rawValue), to: clientAddr)
-        wait(for: [endedExp], timeout: 2.0)
+        await fulfillment(of: [endedExp], timeout: 2.0)
         XCTAssertEqual(endLock.get(), .takenOver)
     }
 }

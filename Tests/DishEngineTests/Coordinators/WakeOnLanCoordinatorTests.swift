@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -148,18 +149,11 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         let timers = rig.ticker.activeCount
         rig.coordinator.wakePc(connectionId: "pc-wol")
         for _ in 1 ... 40 where rig.connections.wake.failedIds.isEmpty {
-            await settle { rig.ticker.activeCount > timers || !rig.connections.wake.failedIds.isEmpty }
+            _ = await waitUntil { rig.ticker.activeCount > timers || !rig.connections.wake.failedIds.isEmpty }
             rig.ticker.advance(by: 1)
         }
         XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
         XCTAssertEqual(transport.recorded.count, 6, "five seconds and a pause each, not thirty-five rounds")
-    }
-
-    private func settle(_ predicate: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline, !predicate() {
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
     }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -99,14 +100,6 @@ final class LoopbackMoonlightHostTests: XCTestCase {
             sealed(9, seq: 8, type: MoonlightProtocol.packetTermination),
             Received(command: 0x44, channel: 0xFF, reliableSequence: 0)
         ]
-    }
-
-    /// Polls on the main actor until `predicate` holds or five seconds pass.
-    private func waitUntil(_ predicate: () -> Bool) async -> Bool {
-        for _ in 0 ..< 250 where !predicate() {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 }
 

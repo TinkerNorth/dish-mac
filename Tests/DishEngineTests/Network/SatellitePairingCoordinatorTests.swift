@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 

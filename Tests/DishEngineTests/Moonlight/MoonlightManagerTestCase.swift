@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -107,12 +108,5 @@ class MoonlightManagerTestCase: XCTestCase {
 
     func resumes() -> Int {
         gateway.count(.secure, "/resume")
-    }
-
-    func waitUntil(_ predicate: @escaping @MainActor () -> Bool) async -> Bool {
-        for _ in 0 ..< 200 where !predicate() {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return predicate()
     }
 }

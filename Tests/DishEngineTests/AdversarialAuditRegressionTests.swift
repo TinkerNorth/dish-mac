@@ -6,6 +6,7 @@
 
 import DishAtomics
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine

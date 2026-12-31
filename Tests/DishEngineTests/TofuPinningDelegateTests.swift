@@ -7,6 +7,7 @@
 // server, and the pin survives the abort.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 

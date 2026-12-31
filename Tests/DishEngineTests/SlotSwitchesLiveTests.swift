@@ -10,6 +10,7 @@
 import Combine
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -59,17 +60,6 @@ final class SlotSwitchesLiveTests: XCTestCase {
     private func claimedMotion(ctrlIdx: Int) -> Bool? {
         let applied = satellite.appliedControllers.first { $0["ctrlIdx"] as? Int == ctrlIdx }
         return (applied?["caps"] as? [String: Any])?["motion"] as? Bool
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     /// What the app model does on every change: fold and push.

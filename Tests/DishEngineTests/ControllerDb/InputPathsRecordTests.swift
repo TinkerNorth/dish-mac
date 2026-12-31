@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import IOKit.hid
 import XCTest
 @testable import DishEngine

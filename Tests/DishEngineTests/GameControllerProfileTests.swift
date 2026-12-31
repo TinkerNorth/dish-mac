@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -112,23 +113,17 @@ final class GameControllerProfileTests: XCTestCase {
         XCTAssertEqual(seen.get()?.onMain, false, "the hot path never waits on the main thread")
     }
 
-    func testADisconnectClearsTheProfileHandler() throws {
+    func testADisconnectClearsTheProfileHandler() async throws {
         let news = NotificationCenter()
         let input = controllerInput(news: news)
         let (controller, _) = try microPad()
         news.post(name: .GCControllerDidConnect, object: controller)
-        spinUntil({ !input.slots.isEmpty }, message: "the connect adopts the pad")
+        let adopted = await waitUntil { !input.slots.isEmpty }
+        XCTAssertTrue(adopted, "the connect adopts the pad")
         news.post(name: .GCControllerDidDisconnect, object: controller)
-        spinUntil({ input.slots.isEmpty }, message: "the disconnect drops it")
+        let dropped = await waitUntil { input.slots.isEmpty }
+        XCTAssertTrue(dropped, "the disconnect drops it")
         XCTAssertNil(controller.physicalInputProfile.valueDidChangeHandler)
-    }
-
-    private func spinUntil(_ predicate: () -> Bool, message: String) {
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline, !predicate() {
-            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertTrue(predicate(), message)
     }
 
     // MARK: - The resolved inputs

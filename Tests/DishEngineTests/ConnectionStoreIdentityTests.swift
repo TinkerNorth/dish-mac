@@ -4,6 +4,7 @@
 // G11: machineId identity keying, legacy-ghost collapse, DHCP re-home and
 // pin migration — the dish-linux ConnectionStore semantics, rule for rule.
 
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 

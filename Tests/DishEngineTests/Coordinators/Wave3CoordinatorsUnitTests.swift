@@ -3,6 +3,7 @@
 
 import DishKernel
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishCore
@@ -104,9 +105,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
         )
 
         coordinator.loadAppLibrary(connectionId: "pc-lib")
-        for _ in 0 ..< 400 where libraryStore.scanningConnectionIds.contains("pc-lib") {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        _ = await waitUntil { !libraryStore.scanningConnectionIds.contains("pc-lib") }
         XCTAssertEqual(libraryStore.appsByConnection["pc-lib"]?.map(\.id), ["steam"])
         XCTAssertFalse(libraryStore.scanningConnectionIds.contains("pc-lib"))
 
@@ -203,9 +202,7 @@ final class Wave3CoordinatorsUnitTests: XCTestCase {
             weakStreamSettings = container.coordinators.streamSettings
             container.shutdown()
         }
-        for _ in 0 ..< 50 where weakContainer != nil {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        _ = await waitUntil { weakContainer == nil }
         XCTAssertNil(weakContainer, "AppContainer must deallocate without retain cycles after shutdown()")
         XCTAssertNil(weakScreen, "ScreenCoordinator must deallocate with AppContainer")
         XCTAssertNil(weakPlayInput, "PlayInputCoordinator must deallocate without StreamSettings cycle")

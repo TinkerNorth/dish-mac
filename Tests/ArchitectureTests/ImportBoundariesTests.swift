@@ -40,6 +40,7 @@ final class ImportBoundariesTests: XCTestCase {
             ]
         ),
         Layer(directory: "Tests/Support/DishKernelProbes", allowed: ["Foundation", "Combine", "DishKernel"]),
+        Layer(directory: "Tests/Support/DishTestSupport", allowed: ["Foundation", "XCTest", "DishKernelProbes"]),
         Layer(directory: "Tests/Support/LegacyFileKeychain", allowed: ["Foundation", "Security"])
     ]
 

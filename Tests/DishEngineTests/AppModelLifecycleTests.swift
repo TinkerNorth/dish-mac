@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -83,17 +84,6 @@ final class AppModelLifecycleTests: XCTestCase {
         bag.removeAll()
         model = nil
         try await super.tearDown()
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     /// The pad bound to the Moonlight host, its session streaming and counted.

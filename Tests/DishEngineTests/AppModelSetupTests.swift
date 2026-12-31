@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -251,10 +252,7 @@ final class AppModelSetupTests: XCTestCase {
         model.input.slots = [pad, pad2]
         model.windowAppeared()
         model.bind(slotId: pad2.id, connectionId: host.id)
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, !model.hasLiveStream || model.wifi.isScanning {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { model.hasLiveStream && !model.wifi.isScanning }
         XCTAssertTrue(model.hasLiveStream)
         XCTAssertFalse(model.wifi.isDiscoveryActive)
 

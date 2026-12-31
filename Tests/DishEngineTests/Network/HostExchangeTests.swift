@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishTestSupport
 import Network
 import XCTest
 @testable import DishEngine
@@ -78,13 +79,5 @@ final class HostExchangeTests: XCTestCase {
         let reply = await ask("/text")
         XCTAssertEqual(reply, "no answer")
         XCTAssertLessThan(started.duration(to: .now), .seconds(4), "a refused connect fails at once")
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, !predicate() {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 }

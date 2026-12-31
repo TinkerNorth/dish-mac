@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import GameController
 import XCTest

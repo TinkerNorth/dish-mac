@@ -9,6 +9,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -64,17 +65,6 @@ final class ConcurrentPairingNegotiationTests: XCTestCase {
             case .pairingRequired: nil
             }
         }
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
-        return predicate()
     }
 
     // MARK: - Unit guard on settleOffer

@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -281,10 +282,7 @@ private extension D103ScreenCoordinatorTests {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        let deadline = Date().addingTimeInterval(5.0)
-        while manager.connections[id]?.state != .live, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { manager.connections[id]?.state == .live }
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return (manager, store, id)
     }

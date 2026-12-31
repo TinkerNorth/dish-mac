@@ -3,6 +3,7 @@
 
 import CoreAudio
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -40,7 +41,7 @@ final class AudioUnitsTests: XCTestCase {
         return status == noErr ? transport : 0
     }
 
-    func testTheOutputUnitPullsTheRenderCallbackWhileRunning() throws {
+    func testTheOutputUnitPullsTheRenderCallbackWhileRunning() async throws {
         guard let device = standInOutput() else {
             throw XCTSkip("no USB, built-in or virtual output device on this machine")
         }
@@ -50,10 +51,7 @@ final class AudioUnitsTests: XCTestCase {
             _ = pulls.incrementAndGet()
         })
         XCTAssertTrue(output.start())
-        let deadline = Date().addingTimeInterval(2)
-        while pulls.get() == 0, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.02)
-        }
+        _ = await waitUntil { pulls.get() > 0 }
         output.stop()
         XCTAssertGreaterThan(pulls.get(), 0, "the device's IO thread asked for samples")
     }

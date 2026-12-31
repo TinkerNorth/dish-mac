@@ -4,6 +4,7 @@
 import Combine
 import CryptoKit
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishCore

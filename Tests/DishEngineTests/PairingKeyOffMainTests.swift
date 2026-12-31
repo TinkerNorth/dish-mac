@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -56,17 +57,6 @@ final class PairingKeyOffMainTests: XCTestCase {
         )
     }
 
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
-    }
-
     // MARK: - While macOS asks
 
     func testTheMainActorRunsWhileAnAutoReconnectWaitsOnTheKeychain() async {
@@ -116,7 +106,8 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
     private static let patienceSeconds: TimeInterval = 3
 
     private let keys = InMemoryKeyStore()
-    private let answered = TestLockedBox(false)
+    /// Shut until the user answers; whoever goes through leaves it open for the next.
+    private let answered = DispatchSemaphore(value: 0)
     private let waitingBox = TestLockedBox(0)
     private let readsBox = TestLockedBox(0)
     private let mainThreadReadsBox = TestLockedBox(0)
@@ -136,7 +127,7 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
 
     /// The user answers: this read and every later one go through at once.
     func answer() {
-        answered.set(true)
+        answered.signal()
     }
 
     func pairingKeyHex(for id: String) -> String? {
@@ -171,9 +162,8 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
     private func waitForTheAnswer() {
         waitingBox.mutate { $0 += 1 }
         defer { waitingBox.mutate { $0 -= 1 } }
-        let deadline = Date().addingTimeInterval(Self.patienceSeconds)
-        while !answered.get(), Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
+        if answered.wait(timeout: .now() + Self.patienceSeconds) == .success {
+            answered.signal()
         }
     }
 }

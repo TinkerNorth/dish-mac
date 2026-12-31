@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -153,21 +154,21 @@ final class InputPathsTests: XCTestCase {
 
     // MARK: - Proof and the check
 
-    func testTheFirstRealChangeProvesThePadAndLowersTheBits() throws {
+    func testTheFirstRealChangeProvesThePadAndLowersTheBits() async throws {
         let arrival = try arrive(productId: 0x2019, slotId: Self.n64)
         feedReport(DirectFixtures.n64Idle, to: arrival.lane)
         feedReport(DirectFixtures.n64PressedA, to: arrival.lane)
-        spinMainUntil { paths.state[Self.n64]?.proven == true }
+        _ = await waitUntil { paths.state[Self.n64]?.proven == true }
         XCTAssertEqual(paths.state[Self.n64]?.proven, true)
         XCTAssertFalse(arrival.lane.gate.awaitsEvent(.direct))
         XCTAssertFalse(arrival.lane.gate.awaitsEvent(.standard))
     }
 
-    func testACheckHearsTheDirectSourceOnceAndConcludesThatDishReadsIt() throws {
+    func testACheckHearsTheDirectSourceOnceAndConcludesThatDishReadsIt() async throws {
         let arrival = try arrive(productId: 0x2019, slotId: Self.n64)
         feedReport(DirectFixtures.n64Idle, to: arrival.lane)
         feedReport(DirectFixtures.n64PressedA, to: arrival.lane)
-        spinMainUntil { paths.state[Self.n64]?.proven == true }
+        _ = await waitUntil { paths.state[Self.n64]?.proven == true }
         posts.set([])
         paths.startCheck(slotId: Self.n64)
         XCTAssertEqual(paths.state[Self.n64]?.check, .running(secondsLeft: 5))
@@ -175,7 +176,7 @@ final class InputPathsTests: XCTestCase {
             feedReport(DirectFixtures.n64Idle, to: arrival.lane)
             feedReport(DirectFixtures.n64PressedA, to: arrival.lane)
         }
-        spinMainUntil { paths.state[Self.n64]?.check != .running(secondsLeft: 5) }
+        _ = await waitUntil { paths.state[Self.n64]?.check != .running(secondsLeft: 5) }
         XCTAssertEqual(posts.get(), [.direct], "twenty changes, one event")
         XCTAssertEqual(paths.state[Self.n64]?.check, .concluded(.dishReadsIt, offer: CheckOffer.none))
         XCTAssertEqual(records.last?.note, .verdict(.dishReadsIt))
@@ -206,13 +207,13 @@ final class InputPathsTests: XCTestCase {
         XCTAssertEqual(paths.state["gc:pad"]?.check, .concluded(.noDecoder, offer: .helpSupport))
     }
 
-    func testAGameControllerPadIsStandardAndItsHandlersProveIt() {
+    func testAGameControllerPadIsStandardAndItsHandlersProveIt() async {
         let gate = paths.gameControllerAttached(id: "gc:pad", name: "Pad", category: "MFi", hasRumble: true)
         XCTAssertEqual(gate.routed, .standard)
         XCTAssertEqual(paths.state["gc:pad"]?.reason, .macOSReads)
         XCTAssertEqual(paths.state["gc:pad"]?.rumble, .ownController)
         XCTAssertTrue(gate.pass(.standard, changed: true))
-        spinMainUntil { paths.state["gc:pad"]?.proven == true }
+        _ = await waitUntil { paths.state["gc:pad"]?.proven == true }
         XCTAssertEqual(paths.state["gc:pad"]?.proven, true)
         XCTAssertEqual(records.first, InputPathRecord(subject: "Pad", note: .chosen(.standard, .macOSReads)))
     }

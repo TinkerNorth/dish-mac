@@ -10,6 +10,7 @@
 import Combine
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -62,17 +63,6 @@ final class EmulationLiveTests: XCTestCase {
 
     private var appliedType: Int? {
         satellite.appliedControllers.first?["type"] as? Int
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     /// A DualSense bound through the hub before any session, as the UI does.

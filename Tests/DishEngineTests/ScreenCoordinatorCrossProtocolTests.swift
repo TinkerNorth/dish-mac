@@ -7,6 +7,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -71,7 +72,8 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        try await waitUntil { manager.connections[id]?.state == .live }
+        let live = await waitUntil { manager.connections[id]?.state == .live }
+        XCTAssertTrue(live)
         return (manager, id)
     }
 
@@ -158,13 +160,5 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         let recovered = ScreenMediaTelemetry(lossPercent: 2.5, hasFirstPicture: true)
         coordinator.evaluateLiveDiagnostics(telemetry: recovered, now: start.addingTimeInterval(7.0))
         XCTAssertNil(coordinator.playWindow.activeDiagnostic)
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5.0, condition: @escaping @MainActor () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertTrue(condition(), "Timed out waiting for condition")
     }
 }

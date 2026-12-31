@@ -3,6 +3,7 @@
 
 import Combine
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 

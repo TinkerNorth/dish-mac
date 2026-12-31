@@ -11,6 +11,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -54,20 +55,6 @@ final class WifiConnectionManagerDataPlaneTests: XCTestCase {
             httpPort: Int(ports.rest),
             machineId: satellite.machineId
         )
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 8,
-        _ predicate: () -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     @discardableResult

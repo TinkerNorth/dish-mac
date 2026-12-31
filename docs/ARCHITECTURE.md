@@ -759,7 +759,7 @@ Tests/DishTests/           the funnel, the mappers, the AppKit glue
 Tests/DishCrashUploadTests/ the crash uploader behind its switch
 Tests/DishBenchTests/      the bench's scenarios and reports
 Tests/ArchitectureTests/   the rules a compiler cannot read, and the documents' facts
-Tests/Support/             DishKernelProbes, LegacyFileKeychain
+Tests/Support/             DishKernelProbes, DishTestSupport, LegacyFileKeychain
 Tests/PARITY.md            what the other clients have, and what is confirmed on hardware
 Resources/Dish.svg         the fleet's app mark; Dish.icns is rendered from it
 packaging/                 Dish.entitlements, update-policy.json
@@ -854,7 +854,9 @@ Each entry names the decided shape, so a change lands on it.
   cross-repo interop vectors are hex-exact with the sibling suites.
 - **The kernel is tested as a kernel.** `Tests/DishKernelTests` pins each
   primitive; the probes and `RepositoryContract` under
-  `Tests/Support/DishKernelProbes` are shared by every test target.
+  `Tests/Support/DishKernelProbes` are shared by every test target, and so is
+  what needs XCTest itself, under `Tests/Support/DishTestSupport`: a test's
+  own settings and the one wait.
 - **The engine is tested against a real listener.** `FakeSatellite` is an
   in-process satellite with its own independently written crypto, asserted
   against the same vectors; the control-plane, data-plane and `Integration*`

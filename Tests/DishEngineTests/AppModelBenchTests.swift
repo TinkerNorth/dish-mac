@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -27,17 +28,6 @@ final class AppModelBenchTests: XCTestCase {
     override func tearDown() async throws {
         model = nil
         try await super.tearDown()
-    }
-
-    private func waitUntil(timeout: TimeInterval = 3, _ predicate: @escaping () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     func testAFeedbackTestRunsFromTheModelAndThePageAsksOnceItHasEnded() async {

@@ -4,7 +4,7 @@
 import DishKernelProbes
 import XCTest
 
-extension XCTestCase {
+public extension XCTestCase {
     /// Settings of this test's own, gone when it ends.
     func makeDefaults() -> UserDefaults {
         let scratch = ScratchDefaults()

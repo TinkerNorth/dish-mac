@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -109,11 +110,11 @@ final class GameControllerInputDirectTests: XCTestCase {
         XCTAssertEqual(published.get(), [], "the carrier publishes nothing again")
     }
 
-    func testADirectPadsBatteryReachesItsSlotCard() throws {
+    func testADirectPadsBatteryReachesItsSlotCard() async throws {
         let input = bridge([], category: "MFi")
         let lane = try arrive(input, productId: 0x2019, slotId: "hid:057e:2019")
         feedReport(DirectFixtures.n64Idle, to: lane)
-        spinMainUntil { input.slots.first?.battery != nil }
+        _ = await waitUntil { input.slots.first?.battery != nil }
         XCTAssertEqual(input.slots.first?.battery, BatteryReading(level: 100, state: .charging))
         XCTAssertNotNil(input.batteryTimers["hid:057e:2019"], "the 30 s heartbeat")
         input.paths.hidPadRemoved(slotId: "hid:057e:2019")

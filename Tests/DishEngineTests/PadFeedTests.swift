@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -84,26 +85,23 @@ final class PadFeedTests: XCTestCase {
 
     /// A route posted from the main actor while another thread publishes
     /// reaches that thread with one of its next reports.
-    func testARoutePostedWhileThePadSendsReachesIt() {
+    func testARoutePostedWhileThePadSendsReachesIt() async {
         let processor = GamepadInputProcessor()
         let feed = processor.feed(for: "pad")
         let recorder = InputRecorder()
         let stop = AtomicBool(false)
-        let stopped = DispatchSemaphore(value: 0)
+        let stopped = expectation(description: "the pad stopped sending")
         Thread {
             while !stop.get() {
                 feed.publish(GamepadReport(buttons: 1))
             }
-            stopped.signal()
+            stopped.fulfill()
         }.start()
         processor.route(recorder.route)
-        let deadline = Date().addingTimeInterval(5)
-        while recorder.reports.isEmpty, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.001))
-        }
+        let taken = await waitUntil { !recorder.reports.isEmpty }
+        XCTAssertTrue(taken, "the sending thread took the route")
         stop.set(true)
-        XCTAssertEqual(stopped.wait(timeout: .now() + 5), .success)
-        XCTAssertFalse(recorder.reports.isEmpty, "the sending thread took the route")
+        await fulfillment(of: [stopped], timeout: 5)
     }
 }
 

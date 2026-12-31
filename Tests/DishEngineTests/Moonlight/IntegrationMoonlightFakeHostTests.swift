@@ -9,6 +9,7 @@
 // assertions read what a host would have read. Every wait is bounded.
 
 import Combine
+import DishTestSupport
 import Security
 import XCTest
 @testable import DishCore
@@ -102,7 +103,7 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
         manager.applyDesired([host.id: [MoonlightPadRequest(slotId: "pad-a", announced: xbox)]])
         await manager.awaitQuiet()
         let connection = try XCTUnwrap(manager.get(host.id))
-        let streaming = await eventually { connection.isStreaming }
+        let streaming = await waitUntil { connection.isStreaming }
         XCTAssertTrue(streaming, "the launch, the RTSP handshake and the control handshake all landed")
         try assertLaunchAndHandshake()
         try await assertPadAnnouncedAndInputCarried(connection)
@@ -110,7 +111,7 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
 
         manager.applyDesired([:])
         await manager.awaitQuiet()
-        let ended = await eventually {
+        let ended = await waitUntil {
             let seen = self.fake.control.snapshot()
             return seen.terminations == 1 && seen.disconnects == 1 && self.fake.cancelCount() == 1
         }
@@ -153,7 +154,7 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
     }
 
     private func assertPadAnnouncedAndInputCarried(_ connection: MoonlightConnection) async throws {
-        let announced = await eventually {
+        let announced = await waitUntil {
             let seen = self.fake.control.snapshot()
             return seen.arrivals.count == 1 && !seen.frames.isEmpty
         }
@@ -166,7 +167,7 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
         XCTAssertEqual(seen.frames.first, .init(number: 0, mask: 0x0001, buttons: 0))
 
         connection.link.sendReport("pad-a", GamepadReport(buttons: 0x1000))
-        let pressed = await eventually { self.fake.control.snapshot().frames.contains { $0.buttons == 0x1000 } }
+        let pressed = await waitUntil { self.fake.control.snapshot().frames.contains { $0.buttons == 0x1000 } }
         XCTAssertTrue(pressed, "A reached the host in a frame sealed with the session key")
     }
 
@@ -174,11 +175,11 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
         let feedback = TestLockedBox<[MoonlightEvent]>([])
         connection.setFeedbackHandler { event in feedback.mutate { $0.append(event) } }
         fake.control.sendEvent(Self.rumble(controller: 0, low: 0x1000, high: 0x2000))
-        let rumbled = await eventually { feedback.get().contains(.rumble(controller: 0, low: 0x1000, high: 0x2000)) }
+        let rumbled = await waitUntil { feedback.get().contains(.rumble(controller: 0, low: 0x1000, high: 0x2000)) }
         XCTAssertTrue(rumbled, "the host's event came back through the link")
-        let pinged = await eventually { self.fake.video.count() > 0 && self.fake.audio.count() > 0 }
+        let pinged = await waitUntil { self.fake.video.count() > 0 && self.fake.audio.count() > 0 }
         XCTAssertTrue(pinged, "both media ports are kept alive")
-        let keptAlive = await eventually { self.fake.control.snapshot().keepalives >= 1 }
+        let keptAlive = await waitUntil { self.fake.control.snapshot().keepalives >= 1 }
         XCTAssertTrue(keptAlive, "the protocol's own keepalive flows while no input does")
     }
 
@@ -193,15 +194,5 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
         writer.u16LE(low)
         writer.u16LE(high)
         return writer.data
-    }
-
-    /// Polls on the main actor until `predicate` holds or ten seconds pass:
-    /// loopback TLS handshakes and the RTSP's seven connections take real
-    /// time, and nothing here sleeps for a fixed span.
-    private func eventually(_ predicate: @escaping @MainActor () -> Bool) async -> Bool {
-        for _ in 0 ..< 500 where !predicate() {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 }

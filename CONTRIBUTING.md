@@ -310,7 +310,10 @@ shape.
 - **Tests follow the same shape rules.** A fixture is a named type, not a
   closure that builds one; a helper with a body gets a name; a test that is
   longer than the thing it tests is usually two tests (the journeys under
-  `Integration*` are named steps for that reason).
+  `Integration*` are named steps for that reason). What every test target
+  needs is written once, in `Tests/Support`: a test waits with
+  `await waitUntil { … }`, which is done as soon as the condition holds, and
+  never writes the loop itself (`TestSupportRulesTests`).
 
 ## Branching & PRs
 

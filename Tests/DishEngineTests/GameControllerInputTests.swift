@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -22,14 +23,6 @@ final class GameControllerInputTests: XCTestCase {
     private func snapshotPad() throws -> (GCController, GCExtendedGamepad) {
         let controller = GCController.withExtendedGamepad()
         return try (controller, XCTUnwrap(controller.extendedGamepad))
-    }
-
-    private func spinUntil(_ predicate: () -> Bool, message: String) {
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline, !predicate() {
-            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertTrue(predicate(), message)
     }
 
     func testAStickPushedUpIsSampledUpAndTheHomeButtonIsGuide() throws {
@@ -72,28 +65,32 @@ final class GameControllerInputTests: XCTestCase {
         XCTAssertEqual(input.slots.count, 1)
     }
 
-    func testAConnectTurnsBackgroundInputOnAndHandsThePadTheInputQueue() throws {
+    func testAConnectTurnsBackgroundInputOnAndHandsThePadTheInputQueue() async throws {
         let news = NotificationCenter()
         let input = controllerInput(news: news)
         let (controller, pad) = try snapshotPad()
         news.post(name: .GCControllerDidConnect, object: controller)
-        spinUntil({ !input.slots.isEmpty }, message: "the connect attaches the pad")
+        let attached = await waitUntil { !input.slots.isEmpty }
+        XCTAssertTrue(attached, "the connect attaches the pad")
         XCTAssertTrue(GCController.shouldMonitorBackgroundEvents)
         XCTAssertTrue(controller.handlerQueue === input.handlerQueue(for: input.slotId(for: controller)))
         XCTAssertEqual(controller.handlerQueue.qos, .userInteractive)
         XCTAssertNotNil(pad.valueChangedHandler)
         news.post(name: .GCControllerDidDisconnect, object: controller)
-        spinUntil({ input.slots.isEmpty }, message: "the disconnect detaches it")
+        let detached = await waitUntil { input.slots.isEmpty }
+        XCTAssertTrue(detached, "the disconnect detaches it")
     }
 
-    func testNotificationsPostedOffTheMainThreadReachThePadsOwnerOnIt() throws {
+    func testNotificationsPostedOffTheMainThreadReachThePadsOwnerOnIt() async throws {
         let news = NotificationCenter()
         let input = controllerInput(news: news)
         let pad = try UncheckedTransfer(value: snapshotPad().0)
         DispatchQueue.global().async { news.post(name: .GCControllerDidConnect, object: pad.value) }
-        spinUntil({ !input.slots.isEmpty }, message: "the connect hops to the main actor")
+        let attached = await waitUntil { !input.slots.isEmpty }
+        XCTAssertTrue(attached, "the connect hops to the main actor")
         DispatchQueue.global().async { news.post(name: .GCControllerDidDisconnect, object: pad.value) }
-        spinUntil({ input.slots.isEmpty }, message: "and so does the disconnect")
+        let detached = await waitUntil { input.slots.isEmpty }
+        XCTAssertTrue(detached, "and so does the disconnect")
     }
 
     func testTheReportHandlerPublishesOnTheInputQueueOffTheMainThread() throws {

@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import IOKit
 import XCTest
 @testable import DishEngine

@@ -8,6 +8,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -73,17 +74,6 @@ final class OperatorApprovalPolicyTests: XCTestCase {
             }
             return nil
         }
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     func testPairingWindowClosedStopsWithoutPollingAndLeavesPathAUsable() async {

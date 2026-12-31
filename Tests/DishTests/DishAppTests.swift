@@ -3,6 +3,7 @@
 
 import AppKit
 import DishEngine
+import DishTestSupport
 import XCTest
 @testable import Dish
 

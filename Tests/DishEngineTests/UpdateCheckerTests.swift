@@ -4,6 +4,7 @@
 import Combine
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -67,15 +68,8 @@ final class UpdateCheckerTests: XCTestCase {
         """.utf8)
     }
 
-    private func settle(_ checker: UpdateChecker, timeout: TimeInterval = 4) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if checker.state.phase != .checking {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return checker.state.phase != .checking
+    private func settle(_ checker: UpdateChecker) async -> Bool {
+        await waitUntil { checker.state.phase != .checking }
     }
 
     // MARK: - The startup schedule

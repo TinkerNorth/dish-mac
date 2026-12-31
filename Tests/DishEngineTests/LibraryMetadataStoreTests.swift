@@ -5,6 +5,7 @@
 // stripping, 1,000-app cap, host eviction, and write-through ConnectionStore screen grants cache.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine

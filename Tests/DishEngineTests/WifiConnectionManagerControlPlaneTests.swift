@@ -8,6 +8,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -68,20 +69,6 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
     private func prePair(keyHex: String = String(repeating: "1f", count: 32)) {
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: serverId)
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 5,
-        _ predicate: () -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     private var failures: [ConnectionFailure] {

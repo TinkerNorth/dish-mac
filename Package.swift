@@ -110,7 +110,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DishEngineTests",
-            dependencies: ["DishEngine", "DishKernelProbes", "LegacyFileKeychain"],
+            dependencies: ["DishEngine", "DishKernelProbes", "DishTestSupport", "LegacyFileKeychain"],
             path: "Tests/DishEngineTests",
             // Read by path, byte for byte: a resource copy would only add a bundle.
             exclude: ["ControllerDb/Fixtures"],
@@ -118,7 +118,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DishTests",
-            dependencies: ["Dish", "DishTokens", "DishEngine", "DishKernelProbes"],
+            dependencies: ["Dish", "DishTokens", "DishEngine", "DishKernelProbes", "DishTestSupport"],
             path: "Tests/DishTests",
             swiftSettings: warningsAreErrors
         ),
@@ -157,6 +157,13 @@ let package = Package(
             name: "DishKernelProbes",
             dependencies: ["DishKernel"],
             path: "Tests/Support/DishKernelProbes",
+            swiftSettings: warningsAreErrors
+        ),
+        // What every test target needs of XCTest itself, once: a test's own settings and the one wait.
+        .target(
+            name: "DishTestSupport",
+            dependencies: ["DishKernelProbes"],
+            path: "Tests/Support/DishTestSupport",
             swiftSettings: warningsAreErrors
         ),
         .testTarget(

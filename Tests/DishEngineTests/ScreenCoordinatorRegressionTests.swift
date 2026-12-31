@@ -6,6 +6,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -100,10 +101,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         defer { coordinator.stop() }
 
         await coordinator.playApp(connectionId: id, appId: "steamBigPicture")
-        let deadline = Date().addingTimeInterval(5.0)
-        while sat.screenPosts.isEmpty, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { !sat.screenPosts.isEmpty }
         XCTAssertEqual(sat.screenPosts.first?["app"] as? String, "steamBigPicture")
         XCTAssertGreaterThanOrEqual(sat.screenGets, 1)
 
@@ -141,10 +139,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let viewer = try XCTUnwrap(coordinator.ensureViewer())
         await coordinator.applyState(makeSoundAloneNoPictureState(epoch: 4, streamId: 91, viewerTag: viewer.tagHex), for: id)
         XCTAssertEqual(nowPlaying.states.last, .playing(title: "PC sound"))
-        let listenDeadline = Date().addingTimeInterval(3.0)
-        while !routeMonitor.isListening, Date() < listenDeadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { routeMonitor.isListening }
         XCTAssertTrue(routeMonitor.isListening, "the session starts its audio player after applyState returns")
 
         sat.screenStateJSON = """
@@ -158,10 +153,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
 
         routeMonitor.triggerLost()
         let paused = ScreenNowPlayingState.paused(title: "PC sound")
-        let deadline = Date().addingTimeInterval(3.0)
-        while sat.screenPosts.isEmpty || nowPlaying.states.last != paused, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { !sat.screenPosts.isEmpty && nowPlaying.states.last == paused }
         XCTAssertEqual(sat.screenPosts.last?["audio"] as? String, "none")
         XCTAssertEqual(nowPlaying.states.last, paused)
     }
@@ -358,10 +350,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        let deadline = Date().addingTimeInterval(5.0)
-        while manager.connections[id]?.state != .live, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { manager.connections[id]?.state == .live }
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return (sat, manager, id, {
             sat.stop()

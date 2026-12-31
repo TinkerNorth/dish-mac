@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -10,13 +11,26 @@ import XCTest
 /// lock-free SPSC ring rendering, and RT mic capture/drain.
 final class AudioLanesStressTests: XCTestCase {
 
-    func testLanePlayoutNeverWedgesUnderConcurrentEnqueueAndDecode() throws {
+    func testLanePlayoutNeverWedgesUnderConcurrentEnqueueAndDecode() async throws {
         let playout = LanePlayout()
         playout.setLanes(speaker: true, haptic: true)
         let encoder = try XCTUnwrap(OpusEncoder(channels: 2, bitrate: AudioWire.speakerBitrate))
         let tone = (0 ..< AudioWire.samplesPerChannel * 2).map { 0.2 * sinf(2 * .pi * 440 * Float($0 / 2) / 48000) }
         let packet = try XCTUnwrap(encoder.encode(tone))
+        flood(playout, with: packet)
 
+        let before = playout.counters(.speaker).played
+        playout.restart()
+        for seq in UInt16(0) ..< 5 {
+            playout.enqueue(.speaker, AudioFrame(controllerIndex: 0, seq: seq, opus: packet))
+        }
+        let decoded = await waitUntil { playout.counters(.speaker).played >= before + 5 }
+        XCTAssertTrue(decoded, "playout must continue decoding after heavy burst without pending-counter wedging")
+        playout.clear()
+    }
+
+    /// Two producers at once, far beyond the queue's depth, while a renderer drains it.
+    private func flood(_ playout: LanePlayout, with packet: Data) {
         let stopRender = AtomicBool(false)
         let group = DispatchGroup()
 
@@ -48,25 +62,9 @@ final class AudioLanesStressTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.4)
         stopRender.set(true)
         XCTAssertEqual(group.wait(timeout: .now() + 10), .success)
-
-        let before = playout.counters(.speaker).played
-        playout.restart()
-        for seq in UInt16(0) ..< 5 {
-            playout.enqueue(.speaker, AudioFrame(controllerIndex: 0, seq: seq, opus: packet))
-        }
-        let deadline = Date().addingTimeInterval(3)
-        while playout.counters(.speaker).played < before + 5, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
-        }
-        XCTAssertGreaterThanOrEqual(
-            playout.counters(.speaker).played,
-            before + 5,
-            "playout must continue decoding after heavy burst without pending-counter wedging"
-        )
-        playout.clear()
     }
 
-    func testMicCaptureRingDrainsCleanlyUnderConcurrentPush() {
+    func testMicCaptureRingDrainsCleanlyUnderConcurrentPush() async {
         let capture = MicCapture()
         let encoded = AtomicInt(0)
         capture.onWindow = { opus in
@@ -87,10 +85,7 @@ final class AudioLanesStressTests: XCTestCase {
             }
         }
 
-        let deadline = Date().addingTimeInterval(3)
-        while encoded.get() < 20, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
-        }
+        _ = await waitUntil { encoded.get() >= 20 }
         capture.setDelivering(false)
         XCTAssertGreaterThanOrEqual(encoded.get(), 20, "mic SPSC ring must continuously deliver encoded windows")
     }

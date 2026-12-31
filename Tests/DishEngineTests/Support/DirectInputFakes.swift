@@ -7,6 +7,7 @@
 
 import DishCore
 import DishKernel
+import DishTestSupport
 import Foundation
 import IOKit.hid
 import XCTest
@@ -300,15 +301,6 @@ func feedReport(_ bytes: [UInt8], to lane: HidPadLane) {
         report: lane.buffer,
         length: count
     )
-}
-
-/// Spins the main run loop until `predicate` holds or two seconds pass.
-@MainActor
-func spinMainUntil(_ predicate: () -> Bool) {
-    let deadline = Date().addingTimeInterval(2)
-    while Date() < deadline, !predicate() {
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
-    }
 }
 
 /// Runs everything already queued on the main queue: a post made before

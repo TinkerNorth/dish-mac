@@ -5,6 +5,7 @@
 // Keychain in production, in-memory for tests/CI — with a one-time migration
 // out of UserDefaults.
 
+import DishTestSupport
 import Security
 import XCTest
 @testable import DishEngine

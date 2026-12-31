@@ -5,6 +5,7 @@
 // concurrent wake requests, and clears Moonlight user-disconnected state cleanly.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine

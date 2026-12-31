@@ -5,6 +5,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -113,10 +114,7 @@ final class ScreenCoordinatorTests: XCTestCase {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        let deadline = Date().addingTimeInterval(5.0)
-        while manager.connections[id]?.state != .live, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { manager.connections[id]?.state == .live }
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return (manager, id)
     }
@@ -137,10 +135,7 @@ final class ScreenCoordinatorTests: XCTestCase {
          "ended":null}
         """
         await coordinator.refresh(connectionId: id)
-        let deadline = Date().addingTimeInterval(3.0)
-        while sat.screenPosts.isEmpty, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { !sat.screenPosts.isEmpty }
         XCTAssertEqual(sat.screenPosts.first?["video"] as? String, "none")
         XCTAssertNil(sat.screenPosts.first?["audio"], "route=picture clears video alone")
     }
@@ -175,10 +170,7 @@ final class ScreenCoordinatorTests: XCTestCase {
 
         let beforeCount = sat.screenPosts.count
         nowPlaying.lastPause?()
-        let deadline = Date().addingTimeInterval(3.0)
-        while sat.screenPosts.count == beforeCount, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { sat.screenPosts.count > beforeCount }
         XCTAssertEqual(sat.screenPosts.last?["audio"] as? String, "none")
         XCTAssertNil(sat.screenPosts.last?["video"])
     }

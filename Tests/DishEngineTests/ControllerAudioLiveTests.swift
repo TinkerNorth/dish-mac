@@ -9,6 +9,7 @@
 import Combine
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -90,17 +91,6 @@ final class ControllerAudioLiveTests: XCTestCase {
 
     private var claimedCaps: [String: Any] {
         satellite.appliedControllers.first?["caps"] as? [String: Any] ?? [:]
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     private func tone() -> [Float] {

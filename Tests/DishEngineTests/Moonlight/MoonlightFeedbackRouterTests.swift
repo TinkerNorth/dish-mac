@@ -72,11 +72,9 @@ final class MoonlightFeedbackRouterTests: XCTestCase {
         table.set(snapshot)
     }
 
+    /// Long enough for every event on its way to have landed.
     private func settle() async {
-        for _ in 0 ..< 5 {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-            await Task.yield()
-        }
+        try? await Task.sleep(for: .milliseconds(50))
     }
 
     func testBodyAndTriggerRumbleFoldPerMotorOntoTheBoundPad() async {

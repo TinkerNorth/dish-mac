@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -62,44 +63,44 @@ final class BatteryRuleTests: XCTestCase {
 
     // MARK: - The Direct path
 
-    func testADirectPadAboveTheMacSendsTheMacsBatteryAndItsCardKeepsItsOwn() throws {
+    func testADirectPadAboveTheMacSendsTheMacsBatteryAndItsCardKeepsItsOwn() async throws {
         let input = bridge()
         let lane = try arrive(input, DirectFixtures.nintendoProperties(productId: 0x2019), slotId: Self.n64, shows: true)
         feedReport(DirectFixtures.n64Idle, to: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get().first, PadBattery(level: 30, status: .discharging), "the Mac's 30 % is lower than the pad's full charge")
         XCTAssertEqual(input.slots.first?.battery, BatteryReading(level: 100, state: .charging), "the card shows the pad's own")
     }
 
-    func testADirectPadBelowTheMacSendsItsOwn() throws {
+    func testADirectPadBelowTheMacSendsItsOwn() async throws {
         mac.set(PadBattery(level: 80, status: .discharging))
         let input = bridge()
         let lane = try arrive(input, DirectFixtures.nintendoProperties(productId: 0x2019), slotId: Self.n64, shows: true)
         feedReport(n64Report(batCon: 0x50), to: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get().first, PadBattery(level: 50, status: .charging), "the pad's half charge, with the pad's status")
     }
 
-    func testTheHeartbeatSendsTheLowerOfTheLastPadReadingAndTheMacsNow() throws {
+    func testTheHeartbeatSendsTheLowerOfTheLastPadReadingAndTheMacsNow() async throws {
         let input = bridge()
         let lane = try arrive(input, DirectFixtures.nintendoProperties(productId: 0x2019), slotId: Self.n64, shows: true)
         feedReport(n64Report(batCon: 0x30), to: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         mac.set(PadBattery(level: 10, status: .discharging))
         sent.set([])
         input.beatDirectBattery(Self.n64, lane: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get(), [PadBattery(level: 10, status: .discharging)], "the Mac fell below the pad's 25 %")
     }
 
-    func testADirectPadWithNoBatteryBeatsTheMacsAndShowsNoChip() throws {
+    func testADirectPadWithNoBatteryBeatsTheMacsAndShowsNoChip() async throws {
         let input = bridge()
         _ = try arrive(input, DirectFixtures.gamepadProperties(), slotId: Self.generic, shows: false)
         scheduler.advance(ms: 100)
         XCTAssertEqual(input.slots.map(\.id), [Self.generic])
         XCTAssertNotNil(input.batteryTimers[Self.generic], "every Direct pad beats a battery, its own or the Mac's")
         input.beatDirectBattery(Self.generic, lane: nil)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get(), [PadBattery(level: 30, status: .discharging)])
         XCTAssertNil(input.slots.first?.battery, "a pad that reports none keeps a card with no battery")
     }
@@ -115,12 +116,12 @@ final class BatteryRuleTests: XCTestCase {
 
     // MARK: - The GameController path
 
-    func testAControllerWithNoBatterySendsTheMacsAndShowsIt() throws {
+    func testAControllerWithNoBatterySendsTheMacsAndShowsIt() async throws {
         let controller = GCController.withExtendedGamepad()
         let input = bridge([controller])
         let id = try XCTUnwrap(input.slots.first?.id)
         input.emitBattery(deviceId: id, controller: controller, force: true)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get().first, PadBattery(level: 30, status: .discharging))
         XCTAssertEqual(input.slots.first?.battery, BatteryReading(level: 30, state: .discharging))
     }
