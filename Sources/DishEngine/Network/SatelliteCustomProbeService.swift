@@ -207,8 +207,8 @@ final class SatelliteCustomProbeService {
             manager.sessionCoordinator.typeOverrides.migrateConnection(from: oldId, to: candidate.id)
             manager.sessionCoordinator.motionStatus.migrateConnection(from: oldId, to: candidate.id)
             manager.sessionCoordinator.applyAnswers.migrateConnection(from: oldId, to: candidate.id)
-            manager.clearStale(oldId)
-            manager.clearStale(candidate.id)
+            manager.clearPairingGap(oldId)
+            manager.clearPairingGap(candidate.id)
             manager.reconnectScheduler.clearRetry(oldId)
             manager.removePooled(id: oldId)
             let newConn = manager.pooledConnection(for: candidate)
@@ -224,7 +224,7 @@ final class SatelliteCustomProbeService {
         }
         manager.store.remember(candidate)
         persistProbedPinIfAbsent(presentedPin, host: candidate.ip)
-        manager.clearStale(oldId)
+        manager.clearPairingGap(oldId)
         manager.connections[oldId]?.updateServer(candidate)
         manager.connect(to: candidate, intent: .userInitiated)
     }

@@ -113,7 +113,7 @@ everything above, to another Mac. When Dish starts there it sees that this is
 not the Mac it recorded, and before it uses any of it, it deletes the
 `deviceId`, the `moonlight_uniqueid`, every pairing key and the Moonlight key
 and certificate, and makes new ones: the other Mac is a new device to your
-PCs, and each asks to be paired. The PCs themselves stay in the list, with
+PCs, to be paired with each of them. The PCs themselves stay in the list, with
 their names, addresses and certificate pins, and so do your settings. The Mac
 you copied from is not touched and stays paired. Installing an update never
 does any of this. A copy made before Dish kept that record cannot be noticed:

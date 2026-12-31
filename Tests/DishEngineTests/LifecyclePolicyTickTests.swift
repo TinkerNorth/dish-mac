@@ -428,7 +428,7 @@ final class LifecycleRetryPolicyTests: XCTestCase {
         XCTAssertNil(manager.retry[id], "trust revoked — silent retries must stop")
         XCTAssertNil(manager.retryTasks[id])
         XCTAssertNil(store.sharedKey(for: id), "the key is dropped")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(id), "the row parks on Needs pairing")
+        XCTAssertEqual(manager.pairingGaps[id], .refused, "the row parks on Needs pairing")
     }
 
     func testForgetCancelsArmedRetrySoItCannotResurrectTheRow() {
@@ -472,7 +472,7 @@ final class LifecycleRetryPolicyTests: XCTestCase {
         manager.handleClose(id, reasonByte: CloseReason.unpaired.rawValue)
         XCTAssertEqual(conn.state, .idle)
         XCTAssertNil(store.sharedKey(for: id), "unpaired close revokes trust — key dropped")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(id))
+        XCTAssertEqual(manager.pairingGaps[id], .refused)
         XCTAssertNil(manager.retry[id], "no silent retry against a server that revoked us")
     }
 

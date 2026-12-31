@@ -153,7 +153,7 @@ final class ReconcileDriverLiveTests: XCTestCase {
 
         let keyDropped = await waitUntil { self.store.sharedKey(for: self.server.id) == nil }
         XCTAssertTrue(keyDropped, "a terminal 401 on the reconcile GET drops the key")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(server.id), "row parks on Needs pairing")
+        XCTAssertEqual(manager.pairingGaps[server.id], .refused, "row parks on Needs pairing")
         let reaped = await waitUntil(timeout: 4) { conn.state == .idle }
         XCTAssertTrue(reaped)
         XCTAssertNil(manager.retry[server.id], "terminal auth stops the retry curve")

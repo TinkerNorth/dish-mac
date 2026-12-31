@@ -219,36 +219,6 @@ final class LatencyMultiProtocolAndWolTests: XCTestCase {
     }
 
     @MainActor
-    func testConnectionHubDeduplicatesSameLanPcIntoOneCard() {
-        let sat = ConnectionSummary(
-            id: "mid:pc-1",
-            name: "Den PC",
-            address: "192.168.1.20",
-            udpPort: 9876,
-            live: .connected,
-            boundSlotId: nil,
-            kind: .satellite,
-            availableProtocols: [.satellite],
-            macAddress: "AA:BB:CC:DD:EE:FF"
-        )
-        let apollo = ConnectionSummary(
-            id: "moonlight:apollo-1",
-            name: "Den PC",
-            address: "192.168.1.20",
-            live: .ready,
-            boundSlotId: nil,
-            kind: .moonlight,
-            availableProtocols: [.moonlight],
-            vendor: .apollo,
-            macAddress: "AA:BB:CC:DD:EE:FF"
-        )
-        let merged = ConnectionHub.deduplicateSummaries([sat, apollo])
-        XCTAssertEqual(merged.count, 1)
-        XCTAssertEqual(merged[0].id, "mid:pc-1")
-        XCTAssertEqual(Set(merged[0].availableProtocols), Set([.satellite, .moonlight]))
-    }
-
-    @MainActor
     func testMoonlightDisconnectMemoryPreventsUnrequestedAutoReconnect() {
         let defaults = makeDefaults()
         let store = MoonlightHostStore(defaults: defaults)

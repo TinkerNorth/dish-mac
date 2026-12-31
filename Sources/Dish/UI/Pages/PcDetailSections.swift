@@ -351,7 +351,7 @@ struct PcDetailActionsBar: View {
                 }
             }
             Spacer(minLength: 0)
-            if detail.isPaired {
+            if detail.canForget {
                 Button(detail.forgetLabel, role: .destructive, action: onForget)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.roundedRectangle(radius: DishSize.tileRadius))

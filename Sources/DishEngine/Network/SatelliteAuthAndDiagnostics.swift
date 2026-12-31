@@ -35,11 +35,24 @@ final class SatelliteAuthAndDiagnostics {
     func handleTerminalAuth(_ id: String, loud: Bool) {
         guard let manager else { return }
         manager.store.forgetKey(for: id)
-        manager.markStale(id)
+        manager.notePairingGap(.refused, for: id)
         manager.reconnectScheduler.clearRetry(id)
         manager.connections[id]?.markDisconnected()
         if loud {
             manager.events.send(.failure(.repairNeeded))
+        }
+    }
+
+    /// This Mac holds no key for the PC. Only one that is there can be paired, so it is asked whether it is.
+    func noteMissingKey(for server: DiscoveredServer) async {
+        guard let manager else { return }
+        let id = WifiConnection.idFor(server)
+        if manager.pairingGaps[id] == nil {
+            manager.notePairingGap(.noKey(answered: false), for: id)
+        }
+        let answered = await manager.isSatelliteReachable(host: server.ip, controlPort: server.httpPort)
+        if manager.pairingGaps[id] != nil {
+            manager.notePairingGap(.noKey(answered: answered), for: id)
         }
     }
 

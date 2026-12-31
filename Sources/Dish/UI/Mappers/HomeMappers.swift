@@ -197,7 +197,7 @@ private func homeConnections(_ inputs: HomeInputs, bindings: [HomeBindingCardMod
     let streaming = Dictionary(grouping: bindings.filter(\.isStreaming), by: \.boundConnectionId)
     let ranked = inputs.connections.compactMap { pc -> (pc: ConnectionSummary, rank: Int)? in
         switch pc.live {
-        case .found: return nil
+        case .found: return pc.record == .none ? nil : (pc, -1)
         case .connected:
             guard pc.boundSlotIds.count + pc.otherSlots < pc.maxControllers else { return nil }
             let confirmed = streaming[pc.id]?.count { pc.boundSlotIds.contains($0.id) } ?? 0

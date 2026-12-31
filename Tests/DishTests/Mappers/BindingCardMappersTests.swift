@@ -111,10 +111,12 @@ final class BindingCardMappersTests: XCTestCase {
     }
 
     func testNeedsPairingStoppedRespondingAndPcFullStatusesFollowWorstFirstLadder() {
-        let stale = satellite(live: .stale)
-        let b14 = homeBindingCard(boundPad(to: stale), inputs: HomeInputs(connections: [stale]))
-        XCTAssertEqual(b14.visual.statusText, L10n.app.needsPairing)
-        XCTAssertEqual(b14.commandSpec, BindingCardCommandSpec(fix: .pair))
+        for live in [LinkState.stale, .found] {
+            let unpaired = satellite(live: live)
+            let b14 = homeBindingCard(boundPad(to: unpaired), inputs: HomeInputs(connections: [unpaired]))
+            XCTAssertEqual(b14.visual.statusText, L10n.app.needsPairing)
+            XCTAssertEqual(b14.commandSpec, BindingCardCommandSpec(fix: .pair))
+        }
 
         let unstable = satellite(live: .unstable)
         let b15 = homeBindingCard(boundPad(to: unstable), inputs: HomeInputs(connections: [unstable]))

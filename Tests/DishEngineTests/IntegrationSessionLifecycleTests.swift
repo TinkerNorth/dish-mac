@@ -299,7 +299,7 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
         XCTAssertTrue(imposter.frames.isEmpty)
         XCTAssertNotNil(store.sharedKey(for: id), "an imposter must not cost the stored pairing")
         XCTAssertEqual(store.certPin(host: "127.0.0.1"), pinned, "the original pin stays authoritative")
-        XCTAssertFalse(manager.staleSatelliteIds.contains(id), "no 'Needs pairing' for an imposter")
+        XCTAssertNil(manager.pairingGaps[id], "no 'Needs pairing' for an imposter")
 
         // Pair-time attempt against the imposter: the same handshake abort
         // surfaces the honest "identity changed" message (the recorded
@@ -365,7 +365,7 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
         XCTAssertEqual(failures.count, messagesBefore, "silent intents stay silent")
         XCTAssertNil(manager.retry[id], "an identity mismatch must not enter the backoff curve")
         XCTAssertNil(manager.retryTasks[id], "no one-shot retry may be armed against an imposter")
-        XCTAssertFalse(manager.staleSatelliteIds.contains(id), "no 'Needs pairing' for an imposter")
+        XCTAssertNil(manager.pairingGaps[id], "no 'Needs pairing' for an imposter")
     }
 
     // MARK: - Pair-time protocol-version 409

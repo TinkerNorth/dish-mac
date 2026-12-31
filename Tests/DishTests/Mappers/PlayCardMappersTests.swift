@@ -261,6 +261,34 @@ final class PlayCardMappersTests: XCTestCase {
         XCTAssertTrue(a28.visual.tiles.allSatisfy(\.isDisabled))
     }
 
+    /// The card stays for as long as the PC is remembered, with the fix of its PC card.
+    func testAPcWhoseKeyIsGoneKeepsItsCardAndAMoonlightHostNeedsAPairingToHaveOne() throws {
+        let cards = { (summary: ConnectionSummary) in
+            homePlayCards(
+                connections: [summary],
+                snapshots: [:],
+                rememberedGrants: [summary.id: RememberedScreenGrant(granted: true, apps: [self.desktopApp()])],
+                playWindowOpenConnectionId: nil,
+                heldViewerTagHex: nil
+            )
+        }
+        var den = satellitePc(live: .found)
+        den.record = .unpaired
+        let card = try XCTUnwrap(cards(den).first)
+        XCTAssertEqual(card.visual.statusText, "Found")
+        XCTAssertEqual(card.visual.statusMark, .ring(DishTheme.muted))
+        XCTAssertEqual(card.commandSpec.pcFix, .pair)
+        XCTAssertTrue(card.visual.tiles.allSatisfy(\.isDisabled))
+        den.record = .none
+        XCTAssertEqual(cards(den), [])
+
+        for live in [LinkState.found, .saved, .stale] {
+            var host = ConnectionSummary(id: "moonlight:10.0.0.9", name: "Apollo", live: live, boundSlotId: nil, kind: .moonlight)
+            host.record = .unpaired
+            XCTAssertEqual(cards(host), [], "\(live)")
+        }
+    }
+
     func testA17SoundHereAloneHasActiveSoundButtonAndNoStopButton() throws {
         let offer = ScreenStreamOffer(id: 9, port: 9900, salt: "00", viewerTag: "abcd1234", aead: .chacha20poly1305)
         let state = ScreenStateResponse(

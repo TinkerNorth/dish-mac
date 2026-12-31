@@ -251,29 +251,29 @@ private extension MacContextMenuContractTests {
         case "P0", "P9", "P19", "P27":
             return nil
         case "P1":
-            return PcCardCommandSpec(primary: .pair, canDisconnect: false, isPaired: false)
+            return PcCardCommandSpec(primary: .pair, canDisconnect: false, canForget: false)
         case "P2", "P26":
-            return PcCardCommandSpec(primary: .cancel, canDisconnect: false, isPaired: false)
+            return PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: false)
         case "P3", "P16", "P28":
-            return PcCardCommandSpec(primary: .connect, canDisconnect: false, isPaired: true)
+            return PcCardCommandSpec(primary: .connect, canDisconnect: false, canForget: true)
         case "P4":
-            return PcCardCommandSpec(primary: .cancel, canDisconnect: false, isPaired: true)
+            return PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: true)
         case "P5", "P6", "P7", "P8", "P17", "P18", "P20", "P21", "P22", "P25":
-            return PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
+            return PcCardCommandSpec(primary: nil, canDisconnect: true, canForget: true)
         case "P10":
-            return PcCardCommandSpec(primary: .reconnect, canDisconnect: true, isPaired: true)
+            return PcCardCommandSpec(primary: .reconnect, canDisconnect: true, canForget: true)
         case "P11", "P29":
-            return PcCardCommandSpec(primary: .reconnectNow, canDisconnect: true, isPaired: true)
+            return PcCardCommandSpec(primary: .reconnectNow, canDisconnect: true, canForget: true)
         case "P12":
-            return PcCardCommandSpec(primary: nil, canDisconnect: false, isPaired: true)
+            return PcCardCommandSpec(primary: nil, canDisconnect: false, canForget: true)
         case "P13", "P14":
-            return PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, isPaired: true)
+            return PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, canForget: true)
         case "P15":
-            return PcCardCommandSpec(primary: .howToUpdate, canDisconnect: false, isPaired: true)
+            return PcCardCommandSpec(primary: .howToUpdate, canDisconnect: false, canForget: true)
         case "P23":
-            return PcCardCommandSpec(primary: .updateDish, canDisconnect: false, isPaired: true)
+            return PcCardCommandSpec(primary: .updateDish, canDisconnect: false, canForget: true)
         case "P24":
-            return PcCardCommandSpec(primary: .tryAgain, canDisconnect: false, isPaired: false)
+            return PcCardCommandSpec(primary: .tryAgain, canDisconnect: false, canForget: false)
         default:
             XCTFail("Unhandled PC state \(id)")
             return nil

@@ -198,7 +198,7 @@ private func bindingCriticalDiagnosis(
         )
     }
     guard let bound else { return nil }
-    if bound.live == .stale {
+    if bound.live.needsPairing {
         return makeCriticalDiagnosis(
             mark: .triangle,
             status: words.needsPairing,

@@ -201,7 +201,7 @@ func moonlightRowActions(_ summary: ConnectionSummary, phase: MoonlightSessionPh
          .failed(.unreachable): [.retry]
     case .failed(.trustLost), .failed(.hostReplaced): [.rePair]
     case .failed(.notPaired): [.pair]
-    case .idle, nil: summary.live == .stale ? [.pair] : []
+    case .idle, nil: summary.live.needsPairing ? [.pair] : []
     }
 }
 
@@ -234,7 +234,7 @@ func moonlightStatusLine(_ summary: ConnectionSummary, phase: MoonlightSessionPh
     case .failed(.rtspRejected), .failed(.controlLost): return words.couldNotFinishTheSession(host)
     case .failed(.noApps): return words.noAppsOnThisHost
     case .failed(.appRemoved), .checkingInfo, .launching, .rtsp, .controlConnecting, .streaming: return nil
-    case .idle, nil: return summary.live == .stale ? words.notPairedYet : nil
+    case .idle, nil: return summary.live.needsPairing ? words.notPairedYet : nil
     }
 }
 

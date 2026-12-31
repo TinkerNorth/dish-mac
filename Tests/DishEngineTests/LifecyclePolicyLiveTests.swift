@@ -202,7 +202,7 @@ final class LifecyclePolicyLiveTests: XCTestCase {
 
         let keyDropped = await waitUntil(timeout: 4) { self.store.sharedKey(for: self.server.id) == nil }
         XCTAssertTrue(keyDropped, "close-notify(unpaired) revokes trust — the key must drop")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(server.id))
+        XCTAssertEqual(manager.pairingGaps[server.id], .refused)
         XCTAssertEqual(conn.state, .idle)
         XCTAssertNil(manager.retry[server.id], "no silent retry against a server that revoked us")
         XCTAssertEqual(

@@ -106,21 +106,35 @@ final class HomeMappersTests: XCTestCase {
         let offline = pc("offline", .saved, ["away"], other: 3)
         let full = pc("full", .connected, ["d"], other: 3)
         let ready = pc("ready", .ready, [])
-        let found = pc("found", .found, [])
+        let found = pc("found", .found, [], record: .none)
+        let keyless = pc("keyless", .found, [], record: .unpaired)
         let slots = [one, two, full].flatMap { connection in
             connection.boundSlotIds.map { ControllerSlot(id: $0, name: $0, boundConnectionId: connection.id, boundStatus: connection) }
         }
-        let home = state(slots: slots, connections: [offline, idle, one, ready, found, full, two])
-        XCTAssertEqual(home.connections.map(\.id), ["two", "one", "idle", "ready", "offline"])
+        let home = state(slots: slots, connections: [offline, idle, one, ready, found, keyless, full, two])
+        XCTAssertEqual(home.connections.map(\.id), ["two", "one", "idle", "ready", "offline", "keyless"])
         XCTAssertEqual(home.controllersTitle, "Available controllers")
         XCTAssertEqual(home.connectionsTitle, "Available connections")
         XCTAssertEqual(state(connections: [offline]).addBindingTitle, "Add a binding")
         XCTAssertNil(state(connections: [full, found]).addBindingTitle)
     }
 
-    private func pc(_ id: String, _ live: LinkState, _ slots: [String], other: Int = 0) -> ConnectionSummary {
+    private func pc(
+        _ id: String,
+        _ live: LinkState,
+        _ slots: [String],
+        other: Int = 0,
+        record: PairingRecord = .paired
+    ) -> ConnectionSummary {
         ConnectionSummary(
-            id: id, name: id, live: live, boundSlotId: slots.first, boundSlotIds: slots, maxControllers: 4, otherSlots: other
+            id: id,
+            name: id,
+            live: live,
+            boundSlotId: slots.first,
+            boundSlotIds: slots,
+            maxControllers: 4,
+            otherSlots: other,
+            record: record
         )
     }
 

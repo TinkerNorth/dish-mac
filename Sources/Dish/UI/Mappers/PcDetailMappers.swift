@@ -156,7 +156,7 @@ struct PcDetailLoadedState: Equatable {
     var canDisconnect = false
     var disconnectLabel = ""
     var disconnectNote: String?
-    var isPaired = false
+    var canForget = false
     var forgetLabel = ""
     let forgetConfirm: ForgetPcConfirmation
     let commandSpec: PcCardCommandSpec
@@ -195,7 +195,7 @@ private func buildPcDetailLoadedState(
     let capacity = max(1, summary.maxControllers)
     let total = min(capacity, summary.boundSlotIds.count + max(0, summary.otherSlots))
     let snap = inputs.screenSnapshots[summary.id]
-    let showDetail = summary.live != .found
+    let showDetail = summary.record != .none
     let pairing = pcDetailActivePairing(
         summary: summary,
         openPairing: inputs.openPairing,
@@ -250,7 +250,7 @@ private func applyPcDetailExtras(
     state.primaryLabel = card.visual.action?.title
     state.primaryProminent = card.visual.action?.prominent ?? false
     state.canDisconnect = card.commandSpec.canDisconnect
-    state.isPaired = card.commandSpec.isPaired
+    state.canForget = card.commandSpec.canForget
     state.moonlightCastNote = summary.kind == .moonlight && showDetail ? words.moonlightCastInfoNote : nil
     state.canOpenAppLibrary = summary.kind == .moonlight && showDetail
     state.canCloseMoonlightApp = summary.kind == .moonlight && inputs.playWindowOpenConnectionId == summary.id

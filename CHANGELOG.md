@@ -86,8 +86,8 @@ the repos share a version number.
   too, so a PC took both Macs for one: each connection closed the other's
   session, and the two could not be paired side by side. Dish now notices
   that it runs on another Mac and starts over there as a new device. Your
-  PCs stay in the list, each asks to be paired once, and the Mac you copied
-  from stays paired. An update changes nothing. A copy made before this
+  PCs stay in the list, each to be paired once, and the Mac you copied from
+  stays paired. An update changes nothing. A copy made before this
   version cannot be noticed: reset Dish by hand, once, on one of the two Macs
   (`PRIVACY.md`, "Reset everything").
 - **A PC on your network is reached directly when your Mac uses a proxy.**
@@ -97,6 +97,10 @@ the repos share a version number.
   not be reached. The update and controller database checks still go through
   the proxy, and the update check no longer sends GitHub's cookies back or
   says which language your Mac uses.
+- **A PC no longer reads `The PC forgot this device` when it did not.** Dish
+  said so of every PC on your list it held no key for. Such a PC now reads
+  `Found`, with `Pair`, while it is on the network, and `Offline` while it is
+  not.
 - Waiting for someone to approve this Mac at the PC ends after two minutes,
   and waking a PC after 35 seconds, also when the PC stops answering; either
   could take several minutes.

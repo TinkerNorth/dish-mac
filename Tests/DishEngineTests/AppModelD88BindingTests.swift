@@ -202,7 +202,7 @@ final class AppModelD88BindingTests: XCTestCase {
         model.wifi.typeOverrides.setType(2, for: oldKey)
         model.wifi.motionStatus.setStatus(MotionBackendStatus(sinkSupportedForType: true, backendOk: true), for: oldKey)
         model.wifi.applyAnswers.setAnswer(SlotApplyAnswer(result: "applied", appliedType: 2, backend: "vigem"), for: oldKey)
-        model.wifi.markStale(legacy.id)
+        model.wifi.notePairingGap(.refused, for: legacy.id)
 
         let result = await model.editConnectionAddress(
             connectionId: legacy.id,
@@ -217,7 +217,7 @@ final class AppModelD88BindingTests: XCTestCase {
         XCTAssertEqual(model.wifi.typeOverrides.typeFor(newKey), 2)
         XCTAssertNotNil(model.wifi.motionStatus.statusFor(newKey))
         XCTAssertNotNil(model.wifi.applyAnswers.state[newKey])
-        XCTAssertFalse(model.wifi.staleSatelliteIds.contains(legacy.id))
+        XCTAssertNil(model.wifi.pairingGaps[legacy.id])
         XCTAssertNotNil(store.certPin(host: "127.0.0.1"))
         model.wifi.disconnect(id: migratedId)
     }

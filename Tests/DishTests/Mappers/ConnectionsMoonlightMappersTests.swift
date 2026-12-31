@@ -54,7 +54,7 @@ final class ConnectionsMoonlightMappersTests: XCTestCase {
         let connectedCard = try XCTUnwrap(connectedState.paired?.cards.first)
         XCTAssertEqual(connectedCard.visual.statusText, "Streaming")
         XCTAssertTrue(connectedCard.commandSpec.canDisconnect)
-        XCTAssertTrue(connectedCard.commandSpec.isPaired)
+        XCTAssertTrue(connectedCard.commandSpec.canForget)
 
         let staleState = connectionsPageState(
             ConnectionsInputs(connections: [staleHost], slots: [], facts: facts(), openPairing: nil)

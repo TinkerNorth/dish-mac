@@ -201,8 +201,9 @@ final class InstallIdentityTests: XCTestCase {
         }
     }
 
-    /// Through the app's own start: with the keys gone, nothing in the list goes on saying "paired".
-    func testAfterTheCopyStartsEveryPcAsksToBePaired() async {
+    /// Through the app's own start: with the keys gone, nothing in the list goes on saying "paired", and no
+    /// PC is said to have forgotten a Mac it never met.
+    func testAfterTheCopyStartsEveryPcIsFoundAndCanBePaired() async {
         pairBothHosts()
         store.onboarding.markLocalNetworkPrimed()
         _ = start(on: Self.firstMac)
@@ -218,9 +219,11 @@ final class InstallIdentityTests: XCTestCase {
             ),
             ticker: ManualTicker()
         )
-        let unpaired = expectation(description: "both PCs ask to be paired")
+        container.runtime.wifi.http = HTTPClient(transport: StubHTTPTransport { StubHTTPTransport.json(200, "{}", for: $0) })
+        container.runtime.moonlight.mergeDiscovered(couch)
+        let unpaired = expectation(description: "both PCs are there, and neither is paired")
         let watch = container.hub.connectionsPublisher
-            .first { $0.count == 2 && $0.allSatisfy { $0.live == .stale } }
+            .first { $0.count == 2 && $0.allSatisfy { $0.live == .found && $0.record == .unpaired } }
             .sink { _ in unpaired.fulfill() }
         await fulfillment(of: [unpaired], timeout: 5)
         watch.cancel()

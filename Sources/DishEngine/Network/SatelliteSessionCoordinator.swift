@@ -64,10 +64,10 @@ final class SatelliteSessionCoordinator {
         guard conn.localSessionId == session else { return }
         guard let pairingKey = key else {
             conn.markDisconnected()
-            if intent != .userInitiated {
-                manager.markStale(id)
-            }
             manager.emitFailureIfUserInitiated(intent, .noSharedKey)
+            if intent != .userInitiated {
+                await manager.authAndDiag.noteMissingKey(for: server)
+            }
             return
         }
         await readUnreadMetadata(id: id, server: server, session: session)
@@ -379,7 +379,7 @@ private extension SatelliteSessionCoordinator {
         conn.adoptProtocol(negotiated)
         conn.setMaxControllers(response.maxControllers)
         manager?.store.remember(server)
-        manager?.clearStale(conn.id)
+        manager?.clearPairingGap(conn.id)
         manager?.reconnectScheduler.clearRetry(conn.id)
         recordSlotOutcomes(response, sent: opened.sent, conn: conn)
         conn.applyFeatureGrants(mouse: response.mouseControl, keyboard: response.keyboardControl, clipboard: response.clipboard)

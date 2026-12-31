@@ -69,7 +69,7 @@ func fastTrackOnboardingStep(
     slots: [ControllerSlot],
     words: L10n = .app
 ) -> FastTrackOnboardingStep {
-    if let readyPc = pairedConnections.first(where: { $0.live != .found && $0.live != .stale }) {
+    if let readyPc = pairedConnections.first(where: { $0.record == .paired }) {
         let pcName = connectionTitle(readyPc)
         let hasPad = slots.contains(where: \.isConnected)
         if hasPad {

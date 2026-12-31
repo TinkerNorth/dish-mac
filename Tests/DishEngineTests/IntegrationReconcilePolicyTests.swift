@@ -177,7 +177,7 @@ final class IntegrationReconcilePolicyTests: XCTestCase {
         XCTAssertTrue(surfaced, "the parsed reason must surface")
         let dropped = await waitUntil { self.store.sharedKey(for: self.server.id) == nil }
         XCTAssertTrue(dropped, "unpaired is trust revocation: the key must drop")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(server.id), "row parks on Needs pairing")
+        XCTAssertEqual(manager.pairingGaps[server.id], .refused, "row parks on Needs pairing")
         let loud = await waitUntil {
             self.failures.contains(.repairNeeded)
         }

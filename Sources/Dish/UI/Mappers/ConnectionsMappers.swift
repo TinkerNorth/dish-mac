@@ -102,11 +102,13 @@ func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> Co
 
 private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n) -> ConnectionsPageState {
     let facts = inputs.facts
-    let discovered = unifiedDiscoveredSummaries(inputs)
+    // Paired lists the PCs this Mac holds a key for; one it remembers without one is found, or offline.
+    let unpaired = inputs.connections.filter { $0.live == .found }
+    let discovered = (unpaired + unifiedDiscoveredSummaries(inputs)).sorted { $0.recordName < $1.recordName }
     let query = inputs.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     let slotsById = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     let paired = mappedPcCards(
-        inputs.connections,
+        inputs.connections.filter { $0.live != .found },
         query: query,
         slotsById: slotsById,
         facts: facts,
@@ -282,7 +284,8 @@ private func unifiedDiscoveredSummaries(_ inputs: ConnectionsInputs) -> [Connect
             udpPort: $0.udpPort,
             live: .found,
             boundSlotId: nil,
-            boundSlotIds: []
+            boundSlotIds: [],
+            record: .none
         )
     }
     let moon = inputs.facts.moonlight.discovered
@@ -295,7 +298,8 @@ private func unifiedDiscoveredSummaries(_ inputs: ConnectionsInputs) -> [Connect
                 live: .found,
                 boundSlotId: nil,
                 kind: .moonlight,
-                boundSlotIds: []
+                boundSlotIds: [],
+                record: .none
             )
         }
     return (sat + moon).sorted { $0.recordName < $1.recordName }

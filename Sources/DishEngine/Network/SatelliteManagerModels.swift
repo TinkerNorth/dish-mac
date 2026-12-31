@@ -204,7 +204,7 @@ final class SatelliteManagerPublishers {
     let localNetworkDenied = CurrentValueSubject<Bool, Never>(false)
     let pairingInFlight = CurrentValueSubject<Set<String>, Never>([])
     let anyControllerRegistering = CurrentValueSubject<Bool, Never>(false)
-    let staleSatelliteIds = CurrentValueSubject<Set<String>, Never>([])
+    let pairingGaps = CurrentValueSubject<[String: PairingGap], Never>([:])
 }
 
 func mergeDiscovered(broadcast: [DiscoveredServer], mdns: [DiscoveredServer]) -> [DiscoveredServer] {

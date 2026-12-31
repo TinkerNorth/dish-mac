@@ -163,7 +163,9 @@ final class MultiProtocolAndPlayOverlayTests: XCTestCase {
             )
         )
         let readyPc = ConnectionSummary(id: "mid:1", name: "Den PC", address: "192.168.1.20", live: .connected, boundSlotId: nil)
-        let step2 = fastTrackOnboardingStep(pairedConnections: [readyPc], discoveredConnections: [], slots: [])
+        let unpairedPc = ConnectionSummary(id: "mid:2", name: "Attic PC", live: .saved, boundSlotId: nil, record: .unpaired)
+        XCTAssertEqual(fastTrackOnboardingStep(pairedConnections: [unpairedPc], discoveredConnections: [], slots: []), step1)
+        let step2 = fastTrackOnboardingStep(pairedConnections: [unpairedPc, readyPc], discoveredConnections: [], slots: [])
         XCTAssertEqual(
             step2,
             .readyToGo(title: "Ready to go", primaryAction: "Start playing", secondaryAction: "Add a Controller", pcId: "mid:1")

@@ -3,7 +3,7 @@
 //
 // Manager-level control-plane flows against FakeSatellite: keyed connect →
 // declarative PUT → live session, terminal-401 key drop (row survives,
-// stale marker set), terminal-409 UX, forget → self-unpair ordering, and
+// refusal noted), terminal-409 UX, forget → self-unpair ordering, and
 // the path-B approval loop end-to-end (G5/G6/G8/G11/G16/G17 wiring).
 
 import Combine
@@ -111,12 +111,12 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
         XCTAssertNotNil(row)
         XCTAssertEqual(row?.machineId, satellite.machineId)
         XCTAssertTrue(serverId.hasPrefix("mid:"))
-        XCTAssertFalse(manager.staleSatelliteIds.contains(serverId))
+        XCTAssertNil(manager.pairingGaps[serverId])
     }
 
     // MARK: - Terminal 401 (G6)
 
-    func testTerminalAuthDropsOnlyKeyAndParksRowStale() async {
+    func testTerminalAuthDropsOnlyKeyAndNotesTheRefusal() async {
         // The satellite holds a DIFFERENT key: our proof fails → 401 BAD_PROOF.
         satellite.pairingKeyHex = String(repeating: "2e", count: 32)
         store.setSharedKey(String(repeating: "1f", count: 32), for: serverId)
@@ -126,7 +126,7 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
 
         let dropped = await waitUntil { self.store.sharedKey(for: self.serverId) == nil }
         XCTAssertTrue(dropped, "terminal 401 must drop the pairing key")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(serverId), "row parks on Needs pairing")
+        XCTAssertEqual(manager.pairingGaps[serverId], .refused, "row parks on Needs pairing")
         XCTAssertEqual(
             store.remembered().first { $0.id == self.serverId }?.id,
             serverId,
@@ -148,7 +148,7 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
 
         let dropped = await waitUntil { self.store.sharedKey(for: self.serverId) == nil }
         XCTAssertTrue(dropped)
-        XCTAssertTrue(manager.staleSatelliteIds.contains(serverId))
+        XCTAssertEqual(manager.pairingGaps[serverId], .refused)
         XCTAssertFalse(
             failures.contains(.repairNeeded),
             "background intents never banner"
@@ -169,7 +169,7 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
         XCTAssertTrue(surfaced)
         XCTAssertEqual(manager.get(serverId)?.protocolCompat, .dishUpdateRequired)
         XCTAssertNotNil(store.sharedKey(for: serverId), "version skew is not trust loss")
-        XCTAssertFalse(manager.staleSatelliteIds.contains(serverId))
+        XCTAssertNil(manager.pairingGaps[serverId])
         XCTAssertEqual(manager.get(serverId)?.state, .idle)
     }
 
@@ -185,7 +185,7 @@ final class WifiConnectionManagerControlPlaneTests: XCTestCase {
         let retried = await waitUntil { self.manager.retry[self.serverId] != nil }
         XCTAssertTrue(retried, "503 must re-enter the backoff curve (retry later)")
         XCTAssertNotNil(store.sharedKey(for: serverId), "shutting down is not trust loss")
-        XCTAssertFalse(manager.staleSatelliteIds.contains(serverId), "no Needs-pairing park for a 503")
+        XCTAssertNil(manager.pairingGaps[serverId], "no Needs-pairing park for a 503")
         XCTAssertEqual(manager.get(serverId)?.state, .idle)
 
         // The server comes back: the armed silent retry lands the session.

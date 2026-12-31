@@ -54,7 +54,7 @@ final class SatellitePairingCoordinator {
         }
         if intent != .userInitiated {
             conn.markDisconnected()
-            manager.markStale(id)
+            await manager.authAndDiag.noteMissingKey(for: server)
             return
         }
         await probeAndOpen(conn: conn, server: server)
@@ -108,7 +108,7 @@ final class SatellitePairingCoordinator {
     func adoptPairedKey(_ sharedKey: String, conn: WifiConnection, server: DiscoveredServer) async {
         guard let manager else { return }
         manager.store.setSharedKey(sharedKey, for: conn.id)
-        manager.clearStale(conn.id)
+        manager.clearPairingGap(conn.id)
         await manager.sessionCoordinator.openSession(conn: conn, server: server, intent: .userInitiated)
     }
 

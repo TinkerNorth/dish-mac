@@ -178,8 +178,10 @@ final class ConnectionsMappersTests: XCTestCase {
             [SatelliteActionState(kind: .cancel, title: "Cancel", enabled: true, working: false)],
             "D-84.1: .connecting exposes enabled Cancel"
         )
-        XCTAssertEqual(action(.stale, false), [SatelliteActionState(kind: .pair, title: "Pair", enabled: true, working: false)])
-        XCTAssertEqual(action(.stale, true), [SatelliteActionState(kind: .pair, title: "Pairing…", enabled: false, working: true)])
+        for unpaired in [LinkState.found, .stale] {
+            XCTAssertEqual(action(unpaired, false), [SatelliteActionState(kind: .pair, title: "Pair", enabled: true, working: false)])
+            XCTAssertEqual(action(unpaired, true), [SatelliteActionState(kind: .pair, title: "Pairing…", enabled: false, working: true)])
+        }
         let connect = SatelliteActionState(kind: .connect, title: "Connect", enabled: true, working: false)
         XCTAssertEqual(action(.saved, false), [connect])
         XCTAssertEqual(action(.ready, false), [connect])
@@ -318,6 +320,22 @@ extension ConnectionsMappersTests {
         XCTAssertEqual(found.cards.map(\.id), [discoveredSat.id, discoveredMoon.id])
         XCTAssertEqual(found.cards[0].commandSpec.primary, .pair)
         XCTAssertEqual(found.cards[1].commandSpec.primary, .pair)
+    }
+
+    func testARememberedPcWithoutAKeyIsListedAsFoundWhileItIsThere() throws {
+        var keyless = satellite(.found)
+        keyless.record = .unpaired
+        let stranger = MoonlightHost(name: "Zed", address: "10.0.0.15", uniqueId: "moon-found")
+        let there = connectionsPageState(inputs([keyless, host()], facts: facts(discovered: [desk], moonlightDiscovered: [stranger])))
+        XCTAssertEqual(there.paired?.cards.map(\.id), [host().id])
+        let found = try XCTUnwrap(there.found?.cards)
+        XCTAssertEqual(found.map(\.name), ["Den", "Desk", "Zed"])
+        XCTAssertEqual(found.map(\.commandSpec.canForget), [true, false, false], "a scan's own finds are nothing to forget")
+
+        keyless = satellite(.saved)
+        keyless.record = .unpaired
+        let away = connectionsPageState(inputs([keyless], facts: facts()))
+        XCTAssertEqual(away.paired?.cards.map(\.visual.statusText), ["Offline"])
     }
 
     func testPopulatedPairedWithIdleEmptyFoundShowsCalmMutedLineInsteadOfBox() throws {

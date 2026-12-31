@@ -162,7 +162,7 @@ final class SessionFactsLiveTests: XCTestCase {
 
     func testARememberedSatelliteWithoutAConnectionRestsInTheSnapshot() async {
         store.remember(server)
-        manager.markStale(server.id)
+        manager.notePairingGap(.refused, for: server.id)
         let listed = await waitUntil { self.hub.connections.first?.id == self.server.id }
         XCTAssertTrue(listed, "the remembered row reaches the hub")
         let source = diagnostics(ManualTicker())

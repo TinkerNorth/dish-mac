@@ -87,6 +87,10 @@ extension WifiConnectionManager {
     func publishScan(_ servers: [DiscoveredServer], localNetworkDenied denied: Bool = false, finishSweep: Bool = true) {
         let sorted = servers.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
         if publishers.discoveredServers.value != sorted {
+            let lost = Set(publishers.discoveredServers.value.map(\.id)).subtracting(sorted.map(\.id))
+            for id in lost where pairingGaps[id] == .noKey(answered: true) {
+                notePairingGap(.noKey(answered: false), for: id)
+            }
             publishers.discoveredServers.send(sorted)
         }
         setLocalNetworkDenied(denied)
@@ -115,17 +119,18 @@ extension WifiConnectionManager {
         }
     }
 
-    func markStale(_ id: String) {
-        var set = publishers.staleSatelliteIds.value
-        if set.insert(id).inserted {
-            publishers.staleSatelliteIds.send(set)
-        }
+    /// A refusal stands until the PC is paired again: that this Mac then holds no key only follows from it.
+    func notePairingGap(_ gap: PairingGap, for id: String) {
+        var gaps = publishers.pairingGaps.value
+        guard gaps[id] != gap, gaps[id] != .refused else { return }
+        gaps[id] = gap
+        publishers.pairingGaps.send(gaps)
     }
 
-    func clearStale(_ id: String) {
-        var set = publishers.staleSatelliteIds.value
-        if set.remove(id) != nil {
-            publishers.staleSatelliteIds.send(set)
+    func clearPairingGap(_ id: String) {
+        var gaps = publishers.pairingGaps.value
+        if gaps.removeValue(forKey: id) != nil {
+            publishers.pairingGaps.send(gaps)
         }
     }
 

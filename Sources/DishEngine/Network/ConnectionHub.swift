@@ -96,11 +96,9 @@ final class ConnectionHub {
             .sink { [weak self] _ in self?.rebuild() }
             .store(in: &cancellables)
 
-        // The persistent "Needs pairing" set drives the `.stale` row chip;
-        // mutate-on-failed-silent-retry / clear-on-live-session changes
-        // happen on the manager and must trigger a summary rebuild. Mirrors
-        // dish-android's `combine(..., staleSatelliteIds, ...)`.
-        wifi.staleSatelliteIdsPublisher
+        // A refusal or a missing key is learnt on the manager, between two
+        // changes of the pool, and changes what a resting row says.
+        wifi.pairingGapsPublisher
             .sink { [weak self] _ in self?.rebuild() }
             .store(in: &cancellables)
 
@@ -174,34 +172,17 @@ final class ConnectionHub {
         rebuild()
     }
 
-    /// Derives `LinkState` from the wire-level `SessionState`, the persistent
-    /// `staleSatelliteIds` set, and whether `id` is currently in the
-    /// discovery set:
-    /// - `.live`      → `.connected`
-    /// - `.linking`   → `.connecting`
-    /// - `.faltering` → `.unstable`
-    /// - `SessionState.stale` → `.unstable` while the silent re-handshake is
-    ///   in flight — the row stays on the live-ish chip rather than flicking
-    ///   back to `.saved` between the heartbeat drop and the retry landing.
-    /// - `.idle` / no session:
-    ///     id in staleSatelliteIds → `.stale` ("Needs pairing"), so the row
-    ///       still tells the user that the next tap will prompt for a PIN
-    ///       rather than silently retrying the same broken handshake. This
-    ///       is the persistent counterpart to `SessionState.stale`'s
-    ///       transient one — it survives the `disconnect`+silent-retry tear
-    ///       down/rebuild cycle by living on `WifiConnectionManager` rather
-    ///       than the per-connection state machine.
-    ///     in discoveredIds        → `.ready`
-    ///     not in discoveredIds    → `.saved`
-    ///
-    /// Mirrors the Android `staleSatelliteIds` derivation in
-    /// `SatelliteConnectionManager.kt`.
+    /// Every row's link comes from `satelliteLink`. `SessionState.stale` keeps the
+    /// live-ish chip while the silent re-handshake is in flight, so a row does
+    /// not flick back to `.saved` between the heartbeat drop and the retry; what
+    /// is missing from a pairing lives on `WifiConnectionManager` and outlives
+    /// that cycle.
     func rebuild(pool: [String: WifiConnection]? = nil) {
         PerfSignposts.withInterval("ConnectionHub.rebuild") {
             let pool = pool ?? wifi.connections
             let remembered = Dictionary(uniqueKeysWithValues: store.remembered().map { ($0.id, $0) })
             let discoveredIds = Set(wifi.discoveredServers.map(\.id))
-            let staleIds = wifi.staleSatelliteIds
+            let gaps = wifi.pairingGaps
             // Only paired/remembered satellites (or an already-authenticated live session)
             // belong in `Paired`. An unpaired discovered PC whose connection is merely
             // pooled during pairing stays in `Found on network` until pairing completes.
@@ -210,7 +191,7 @@ final class ConnectionHub {
             let out: [ConnectionSummary] = ids.compactMap { id in
                 let conn = pool[id]
                 guard let server = conn?.server ?? remembered[id]?.toDiscovered() else { return nil }
-                return satelliteSummary(id: id, server: server, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
+                return satelliteSummary(id: id, server: server, conn: conn, gap: gaps[id], discovered: discoveredIds.contains(id))
             }
             let nextConnections = Self.deduplicateSummaries(out + moonlightSummaries())
                 .sorted { $0.recordName < $1.recordName }
@@ -225,28 +206,14 @@ final class ConnectionHub {
         }
     }
 
-    private func satelliteLinkState(
-        _ id: String,
-        conn: WifiConnection?,
-        discoveredIds: Set<String>,
-        staleIds: Set<String>
-    ) -> LinkState {
-        switch conn?.state {
-        case .live: .connected
-        case .linking: .connecting
-        case .faltering, .stale: .unstable
-        default: staleIds.contains(id) ? .stale : (discoveredIds.contains(id) ? .ready : .saved)
-        }
-    }
-
     private func satelliteSummary(
         id: String,
         server: DiscoveredServer,
         conn: WifiConnection?,
-        discoveredIds: Set<String>,
-        staleIds: Set<String>
+        gap: PairingGap?,
+        discovered: Bool
     ) -> ConnectionSummary {
-        let live = satelliteLinkState(id, conn: conn, discoveredIds: discoveredIds, staleIds: staleIds)
+        let live = satelliteLink(session: conn?.state, gap: gap, discovered: discovered)
         let bound = satelliteSlotIds(id, conn: conn)
         let probe = wifi.capabilities[id]
         let capacity = conn?.maxControllers ?? probe?.maxControllers ?? ProtocolConstants.maxControllersPerConnection
@@ -282,7 +249,8 @@ final class ConnectionHub {
             sleepSupported: probe?.sleepSupported ?? false,
             sleepAllowed: probe?.sleepAllowed ?? false,
             keyboardControlGranted: conn?.keyboardControlGranted ?? false,
-            clipboardGranted: conn?.clipboardGranted ?? false
+            clipboardGranted: conn?.clipboardGranted ?? false,
+            record: gap == nil ? .paired : .unpaired
         )
     }
 
@@ -413,7 +381,7 @@ extension ConnectionHub {
         wifi.typeOverrides.migrateConnection(from: oldConnectionId, to: newConnectionId)
         wifi.motionStatus.migrateConnection(from: oldConnectionId, to: newConnectionId)
         wifi.applyAnswers.migrateConnection(from: oldConnectionId, to: newConnectionId)
-        wifi.clearStale(oldConnectionId)
+        wifi.clearPairingGap(oldConnectionId)
         var updatedBindings = bindings
         var migratedLiveSlots: [String] = []
         for (slotId, cid) in bindings where cid == oldConnectionId {
