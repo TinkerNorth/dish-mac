@@ -88,12 +88,10 @@ final class PadAudioOutput {
                 &format,
                 UInt32(MemoryLayout.size(ofValue: format))
             ) == noErr
-        guard bound, installRenderCallback(unit) else {
-            AudioComponentInstanceDispose(unit)
-            return nil
-        }
+        guard bound, installRenderCallback(unit) else { return nil }
     }
 
+    /// Runs for a refused unit too: it was whole by the time it was refused.
     deinit {
         AudioOutputUnitStop(unit)
         AudioUnitUninitialize(unit)
@@ -184,14 +182,10 @@ final class PadAudioInput {
                 &format,
                 UInt32(MemoryLayout.size(ofValue: format))
             ) == noErr
-        guard bound, installInputCallback(unit) else {
-            scratch.deinitialize(count: sampleCount)
-            scratch.deallocate()
-            AudioComponentInstanceDispose(unit)
-            return nil
-        }
+        guard bound, installInputCallback(unit) else { return nil }
     }
 
+    /// Runs for a refused unit too: it was whole by the time it was refused.
     deinit {
         AudioOutputUnitStop(unit)
         AudioUnitUninitialize(unit)

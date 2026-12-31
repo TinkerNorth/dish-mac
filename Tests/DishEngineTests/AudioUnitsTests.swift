@@ -8,7 +8,7 @@ import XCTest
 
 /// The output edge binds to a device and runs; with no pad attached, an
 /// output on a transport whose clock waits on nothing else stands in,
-/// rendering silence. The input edge is never bound here: touching a
+/// rendering silence. The input edge is only ever refused here: touching a
 /// microphone device asks the system for permission, which no test can
 /// answer.
 final class AudioUnitsTests: XCTestCase {
@@ -58,8 +58,10 @@ final class AudioUnitsTests: XCTestCase {
         XCTAssertGreaterThan(pulls.get(), 0, "the device's IO thread asked for samples")
     }
 
+    /// As when the pad is pulled out between its route and its unit. Freed twice, the input ends the process.
     func testAnUnknownDeviceCannotBeBound() {
         XCTAssertNil(PadAudioOutput(device: AudioObjectID(0x7FFF_FFFF), channels: 2) { _, _ in })
+        XCTAssertNil(PadAudioInput(device: AudioObjectID(0x7FFF_FFFF), channels: 1) { _, _ in })
     }
 
     func testTheCatalogReadsTheHALWithoutFailing() {

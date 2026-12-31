@@ -70,13 +70,10 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
         channels = ring.channels
         guard configureStreamFormat(created),
               configureChannelLayout(created),
-              installPodRenderCallback(created, refCon: ringPtr) else
-        {
-            AudioComponentInstanceDispose(created)
-            return nil
-        }
+              installPodRenderCallback(created, refCon: ringPtr) else { return nil }
     }
 
+    /// Runs for a refused unit too: it was whole by the time it was refused.
     deinit {
         stop()
         AudioComponentInstanceDispose(unit)
