@@ -47,8 +47,10 @@ struct InstallIdentity {
 
     let defaults: UserDefaults
     let mac: MacIdentifying
+    /// The ids of the pairing keys the keychain holds; nil when it does not say.
+    let pairingKeyIds: () -> [String]?
     /// Both return false when the keychain kept something.
-    let removePairingKeys: () -> Bool
+    let removePairingKey: (String) -> Bool
     let removeMoonlightIdentity: () -> Bool
 
     /// Runs before anything reads the identity.
@@ -73,11 +75,13 @@ struct InstallIdentity {
 
     /// The names go first, and this Mac is recorded once all of it is gone: whatever stops it on the
     /// way, the old names are never this Mac's and the next start begins again.
+    ///
+    /// The app waits here, before it has a window: a locked keychain answers only once the user has
+    /// answered macOS. So the first refusal ends the questions of this start.
     private func clear() -> Bool {
         ConnectionStore.removeIdentity(from: defaults)
         MoonlightHostStore(defaults: defaults).removeIdentity()
-        let keysGone = removePairingKeys()
-        let moonlightGone = removeMoonlightIdentity()
-        return keysGone && moonlightGone
+        guard let ids = pairingKeyIds() else { return false }
+        return ids.allSatisfy(removePairingKey) && removeMoonlightIdentity()
     }
 }

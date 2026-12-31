@@ -93,17 +93,19 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(store.pairingKeyHex(for: account), "key-beef01")
     }
 
-    func testRemovingEveryPairingKeyLeavesThePins() throws {
+    func testEveryPairingKeyIsListedAndRemovedAndThePinsStay() throws {
         let store = try KeychainKeyStore(keychain: makeKeychain())
         let ids = ["mid:a", "mid:b", "wifi:10.0.0.1:9876"]
         for id in ids {
             XCTAssertTrue(store.setPairingKeyHex("cafe01", for: id))
         }
         XCTAssertTrue(store.setCertPin("pin-cafe01", for: "10.0.0.1"))
-        XCTAssertTrue(store.removeAllPairingKeys())
+        XCTAssertEqual(store.pairingKeyIds()?.sorted(), ids)
+        XCTAssertEqual(ids.map(store.removePairingKey), [true, true, true])
+        XCTAssertEqual(store.pairingKeyIds(), [])
         XCTAssertEqual(ids.compactMap(store.pairingKeyHex), [])
         XCTAssertEqual(store.certPin(for: "10.0.0.1"), "pin-cafe01")
-        XCTAssertTrue(store.removeAllPairingKeys(), "nothing left is nothing kept")
+        XCTAssertTrue(store.removePairingKey(for: ids[0]), "a key that is not there is not kept")
     }
 
     /// The `security` tool saves this key, so macOS counts it as another app's: a copy of Dish under
@@ -114,7 +116,7 @@ final class KeyStoreTests: XCTestCase {
         let key = String(repeating: "1f", count: 32)
         let item = ["-s", KeychainKeyStore.service]
         XCTAssertNotNil(try securityTool(["add-generic-password", "-a", "mid:a"] + item + ["-w", key, path]))
-        XCTAssertTrue(store.removeAllPairingKeys())
+        XCTAssertTrue(store.removePairingKey(for: "mid:a"))
         // Whoever overwrites an item is the one who may read it: hand it back to the tool.
         let phrase = FakeSatelliteThrowawayKeychain.phrase
         XCTAssertNotNil(try securityTool(["set-generic-password-partition-list", "-S", "apple-tool:,apple:"] + item + ["-k", phrase, path]))
@@ -293,7 +295,9 @@ private final class RefusingKeyStore: KeyStore {
         false
     }
 
-    func removePairingKey(for id: String) {}
+    func removePairingKey(for id: String) -> Bool {
+        false
+    }
 
     func certPin(for host: String) -> String? {
         nil

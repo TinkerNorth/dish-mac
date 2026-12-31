@@ -96,7 +96,8 @@ package final class AppContainer {
         let standing = InstallIdentity(
             defaults: defaults,
             mac: IOKitMac(),
-            removePairingKeys: keyStore.removeAllPairingKeys,
+            pairingKeyIds: keyStore.pairingKeyIds,
+            removePairingKey: keyStore.removePairingKey,
             removeMoonlightIdentity: { MoonlightIdentityStore.removeStored(keychain: nil) }
         ).settle()
         let store = ConnectionStore(defaults: defaults, keyStore: keyStore)

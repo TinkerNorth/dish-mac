@@ -152,7 +152,7 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
         keys.setPairingKeyHex(keyHex, for: id)
     }
 
-    func removePairingKey(for id: String) {
+    func removePairingKey(for id: String) -> Bool {
         keys.removePairingKey(for: id)
     }
 

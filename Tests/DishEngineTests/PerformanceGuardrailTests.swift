@@ -427,8 +427,9 @@ private final class CountingKeyStore: KeyStore, Sendable {
         return true
     }
 
-    func removePairingKey(for id: String) {
+    func removePairingKey(for id: String) -> Bool {
         box.mutate { _ = $0.pairingKeys.removeValue(forKey: id) }
+        return true
     }
 
     func certPin(for host: String) -> String? {

@@ -44,8 +44,9 @@ protocol KeyStore: Sendable {
     /// only do so on success.
     @discardableResult
     func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool
-    /// Drop a key. Removing an absent key is a no-op.
-    func removePairingKey(for id: String)
+    /// Drop a key. Returns false when the backing store kept it; an absent key is not kept.
+    @discardableResult
+    func removePairingKey(for id: String) -> Bool
 
     /// The stored TOFU TLS certificate fingerprint (SHA-256 hex), or nil when
     /// absent (or unreadable).
@@ -97,27 +98,27 @@ final class KeychainKeyStore: KeyStore {
         writeValue(keyHex, service: Self.service, account: id)
     }
 
-    func removePairingKey(for id: String) {
+    @discardableResult
+    func removePairingKey(for id: String) -> Bool {
         removeValue(service: Self.service, account: id)
     }
 
-    /// Drops every key, a satellite's that is no longer remembered included.
-    /// Returns false when the keychain kept one.
-    func removeAllPairingKeys() -> Bool {
+    /// The ids a key is stored under, a satellite's that is no longer remembered included;
+    /// nil when the keychain does not say.
+    func pairingKeyIds() -> [String]? {
         var query = searchQuery(service: Self.service, account: nil)
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         var found: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &found)
         if status == errSecItemNotFound {
-            return true
+            return []
         }
         guard status == errSecSuccess, let items = found as? [[String: Any]] else {
             Self.log.error("keychain list failed (\(status, privacy: .public))")
-            return false
+            return nil
         }
-        let kept = items.filter { !removeValue(service: Self.service, account: $0[kSecAttrAccount as String] as? String ?? "") }
-        return kept.isEmpty
+        return items.map { $0[kSecAttrAccount as String] as? String ?? "" }
     }
 
     func certPin(for host: String) -> String? {
@@ -232,8 +233,10 @@ final class InMemoryKeyStore: KeyStore, Sendable {
         return true
     }
 
-    func removePairingKey(for id: String) {
+    @discardableResult
+    func removePairingKey(for id: String) -> Bool {
         box.withLock { _ = $0.pairingKeys.removeValue(forKey: id) }
+        return true
     }
 
     func certPin(for host: String) -> String? {

@@ -44,11 +44,8 @@ final class InstallIdentityTests: XCTestCase {
         InstallIdentity(
             defaults: defaults,
             mac: FakeMac(uuid: uuid),
-            removePairingKeys: { [self] in
-                guard !keychainKeeps.contains("pairing keys") else { return false }
-                keychain.removePairingKey(for: desk.id)
-                return true
-            },
+            pairingKeyIds: { [desk] in [desk.id] },
+            removePairingKey: { [self] id in !keychainKeeps.contains("pairing keys") && keychain.removePairingKey(for: id) },
             removeMoonlightIdentity: { [self] in
                 guard !keychainKeeps.contains("moonlight") else { return false }
                 keychainHoldsMoonlight = false
@@ -169,12 +166,39 @@ final class InstallIdentityTests: XCTestCase {
         let standing = InstallIdentity(
             defaults: defaults,
             mac: FakeMac(uuid: Self.secondMac),
-            removePairingKeys: { note("pairing keys") },
+            pairingKeyIds: { ["desk"] },
+            removePairingKey: note,
             removeMoonlightIdentity: { note("moonlight") }
         ).settle()
         XCTAssertEqual(standing, .own)
-        XCTAssertEqual(steps, ["pairing keys", "moonlight"])
+        XCTAssertEqual(steps, ["desk", "moonlight"])
         XCTAssertNotEqual(defaults.string(forKey: "install_mac"), firstMac)
+    }
+
+    /// Each question may wait for the user to answer macOS, before there is a window to see.
+    func testTheFirstRefusalEndsTheQuestionsOfAStart() {
+        _ = start(on: Self.firstMac)
+        let cases = [
+            ("the list", ["the list"]),
+            ("b", ["the list", "a", "b"]),
+            ("moonlight", ["the list", "a", "b", "c", "moonlight"])
+        ]
+        for (refused, questions) in cases {
+            var asked: [String] = []
+            let ask: (String) -> Bool = { question in
+                asked.append(question)
+                return question != refused
+            }
+            let standing = InstallIdentity(
+                defaults: defaults,
+                mac: FakeMac(uuid: Self.secondMac),
+                pairingKeyIds: { ask("the list") ? ["a", "b", "c"] : nil },
+                removePairingKey: ask,
+                removeMoonlightIdentity: { ask("moonlight") }
+            ).settle()
+            XCTAssertEqual(standing, .mixed, refused)
+            XCTAssertEqual(asked, questions)
+        }
     }
 
     /// Through the app's own start: with the keys gone, nothing in the list goes on saying "paired".
