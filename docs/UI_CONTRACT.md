@@ -241,7 +241,10 @@ from `ShellFacts.connections` (`ConnectionsFacts`), `model.connections`,
   or `No PCs found yet`). When populated, `Paired` and `Found on network`
   render unified `HomePcCard` grids for both Satellites and Moonlight hosts
   (pushing `Page.pcDetail(connectionId:)` on open), alongside inline satellite
-  pairing and Moonlight PIN cards.
+  pairing and Moonlight PIN cards. A PC of this Mac's list that it holds no
+  key for is under `Found on network`, with `Pair`, while it is there, and
+  `Offline` among the others while it is not. `Needs pairing` is for one that
+  turned this Mac away.
 - **PC details** ([`PcDetailMappers.swift`](../Sources/Dish/UI/Mappers/PcDetailMappers.swift)):
   The page shows the PC's identity, Copy address, Edit address, slot use,
   capabilities, lifecycle actions and a Forget confirmation. A bound
