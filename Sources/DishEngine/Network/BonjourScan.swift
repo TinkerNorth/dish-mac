@@ -101,6 +101,7 @@ extension BonjourScan {
     /// hears of it at once, and answers whether the resolve is still wanted.
     static func resolveServiceEndpoint(
         _ endpoint: NWEndpoint,
+        timeoutMs: Int = resolveTimeoutMs,
         register: (NWConnection) -> Bool,
         completion: @escaping @Sendable (_ connection: NWConnection, _ ip: String?, _ refused: Bool) -> Void
     ) {
@@ -117,7 +118,6 @@ extension BonjourScan {
             conn.cancel()
             completion(conn, ip, refused)
         }
-        timer.schedule(deadline: .now() + .milliseconds(resolveTimeoutMs))
         timer.setEventHandler { reportOnce(nil, false) }
         conn.stateUpdateHandler = { state in
             handleResolveState(state, connection: conn, reportOnce: reportOnce)
@@ -127,12 +127,13 @@ extension BonjourScan {
             log.warning("mDNS resolve refused: macOS denies this app the local network")
             reportOnce(nil, true)
         }
-        // Serial with the handlers: nothing is reported before it is registered.
+        // Serial with the handlers: nothing is reported before it is registered, and the deadline starts then.
         queue.sync {
             conn.start(queue: queue)
             if !register(conn) {
                 conn.cancel()
             }
+            timer.schedule(deadline: .now() + .milliseconds(timeoutMs))
             timer.resume()
         }
     }
