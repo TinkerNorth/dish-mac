@@ -5,8 +5,8 @@ import Foundation
 import XCTest
 
 /// A test stays on the machine it runs on and off what that machine's user owns: their settings,
-/// their login keychain, their files, the network they sit on. The product names those in its
-/// composition root alone, so leaving an argument out never reaches them by default.
+/// their login keychain, their files, the network they sit on, the controller in their hand. The product
+/// names those in its composition root alone, so leaving an argument out never reaches them by default.
 final class TestIsolationTests: XCTestCase {
 
     private static let usersOwn = [
@@ -22,6 +22,32 @@ final class TestIsolationTests: XCTestCase {
         "Sources/Dish/DishApp.swift",
         "Sources/DishEngine/AppContainer.swift",
         "Sources/DishEngine/Adapters/AppContainerAdapters.swift"
+    ]
+
+    /// The Mac's own pads, sound, microphone, lid, display and battery, by every name the engine has for them.
+    private static let hardware = [
+        #"\bIOKit(?:HidPadReader|HidReportCapture|HidCensus|UsbDescriptorReader|WakeInhibitor|ClamshellState)\("#,
+        #"\bIOUSBHostXusbBus\(|GCController\.controllers\(\)|(?<!func )\bliveHostBattery\b"#,
+        #"NotificationCenter\.default[^\n]*GCController|(?:news|controllerNews)(?: =|:) \.default"#,
+        #"\bCoreAudio(?:Ports|OutputInfoProvider)\(|\bCoreAudioDeviceCatalog\.|MicPermissionGate\.system\("#,
+        #"\bScreenAudioOutputUnit(?:\(|\.probe|\.current)|\bScreenOutputRouteMonitor\(|ScreenAudioPlayer\.onThisMac"#,
+        #"\bSystemHardwareCapabilitiesProvider\("#
+    ].joined(separator: "|")
+    /// Where macOS announces controllers. The app's windows listen there too; the engine has no other use for it.
+    private static let announcements = #"NotificationCenter(?: = )?\.default"#
+    /// Named by the app's own `init`, and by the adapters of the screen's sound.
+    private static let hardwareRoot = [
+        "Sources/DishEngine/AppContainer.swift",
+        "Sources/DishEngine/Screen/ScreenHardwareAdapters.swift"
+    ]
+    /// The suites that are there to try the real thing: they read it, or hold it for a moment and let go.
+    private static let realEdges = [
+        "Tests/DishEngineTests/AudioUnitsTests.swift",
+        "Tests/DishEngineTests/ClamshellStateTests.swift",
+        "Tests/DishEngineTests/ControllerDb/DescriptorFingerprintTests.swift",
+        "Tests/DishEngineTests/IOKitWakeInhibitorTests.swift",
+        "Tests/DishEngineTests/SwitchProLiveTests.swift",
+        "Tests/DishEngineTests/XusbLiveTests.swift"
     ]
 
     /// The one maker of a test's settings, which also takes them away.
@@ -60,6 +86,25 @@ final class TestIsolationTests: XCTestCase {
             let refused = Self.compositionRoot.contains(file) ? Self.fallback : Self.usersOwn
             XCTAssertEqual(try Self.matches(of: refused, in: RepoFiles.read(file)), [], "\(file): take it as an argument")
         }
+    }
+
+    func testOnlyTheSuitesThatTryTheHardwareNameIt() throws {
+        for file in testFiles where !Self.realEdges.contains(file) {
+            XCTAssertEqual(try Self.matches(of: Self.hardware, in: RepoFiles.read(file)), [], "\(file): start from HostHardware.none")
+        }
+        for file in Self.realEdges {
+            XCTAssertNotEqual(try Self.matches(of: Self.hardware, in: RepoFiles.read(file)), [], "\(file) tries none: take it off the list")
+        }
+    }
+
+    func testTheProductNamesTheHardwareInItsCompositionRootAlone() throws {
+        for file in RepoFiles.swiftFiles(under: "Sources") where !Self.hardwareRoot.contains(file) {
+            let refused = file.hasPrefix("Sources/DishEngine/") ? Self.hardware + "|" + Self.announcements : Self.hardware
+            XCTAssertEqual(try Self.matches(of: refused, in: RepoFiles.read(file)), [], "\(file): take it as an argument")
+        }
+        let root = try RepoFiles.read(Self.hardwareRoot[0])
+        XCTAssertEqual(Self.matches(of: #"HostHardware\.live"#, in: root).count, 1, "the app has its hardware")
+        XCTAssertTrue(root.contains("private extension HostHardware {\n    static var live:"), "and nobody else can ask for it")
     }
 
     func testATestOnTheNetworkRunsOnlyWhereItIsAskedFor() throws {
@@ -103,6 +148,30 @@ final class TestIsolationTests: XCTestCase {
         let bare = "    func testTwo() async {\n        MdnsBrowser.discover()\n    }\n"
         XCTAssertEqual(Self.unfenced(fenced), [])
         XCTAssertEqual(Self.unfenced(fenced + bare).count, 1, "one test's fence is not another's")
+    }
+
+    func testTheHardwareRuleKnowsEverySpelling() {
+        let reaching = [
+            "connected: [GCController] = GCController.controllers(),", "hostBattery: @escaping () -> PadBattery = liveHostBattery,",
+            "NotificationCenter.default.post(name: .GCControllerDidConnect, object: pad)", "controllerInput(news: .default)",
+            "$0.controllerNews = .default", "inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),",
+            "opt.clamshell ?? IOKitClamshellState()", "census: HidCensusReading = IOKitHidCensus(),", "IOKitUsbDescriptorReader(),",
+            "hidPads: IOKitHidPadReader()", "capture: IOKitHidReportCapture()", "XusbPadReader(bus: IOUSBHostXusbBus())",
+            "ports: AudioPortFactory = CoreAudioPorts()", "read: @escaping () -> [AudioDeviceFacts] = CoreAudioDeviceCatalog.devices",
+            "permission: MicPermissionGate.system()", "audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider(),",
+            "hardwareCaps: any HardwareCapabilitiesProviding = SystemHardwareCapabilitiesProvider(),", "ScreenAudioOutputUnit(ring: ring)",
+            "routeMonitor: any ScreenOutputRouteMonitoring = ScreenOutputRouteMonitor(),", "soundPlayer: ScreenAudioPlayer.onThisMac",
+            "ScreenAudioPlayer.onThisMac(channels: 2)", "maxAudioChannels: Int = ScreenAudioOutputUnit.probeMaxOutputChannels()"
+        ]
+        for text in reaching {
+            XCTAssertNotEqual(Self.matches(of: Self.hardware, in: text), [], text)
+        }
+        for text in ["let center = NotificationCenter.default", "news: NotificationCenter = .default,"] {
+            XCTAssertNotEqual(Self.matches(of: Self.announcements, in: text), [], text)
+        }
+        for text in ["GCController.withExtendedGamepad()", "IOKitWakeInhibitor.assertionType(for: .none)", "HostHardware.none"] {
+            XCTAssertEqual(Self.matches(of: Self.hardware, in: text), [], text)
+        }
     }
 
     private static func unfenced(_ source: String) -> [String] {

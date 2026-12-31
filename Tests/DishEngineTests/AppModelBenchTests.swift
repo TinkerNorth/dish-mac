@@ -20,7 +20,6 @@ final class AppModelBenchTests: XCTestCase {
         model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
-            hidCensus: FakeHidCensus(),
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }
         )
     }

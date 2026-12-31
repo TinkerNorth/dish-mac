@@ -25,7 +25,7 @@ final class ScreenDisplayWakeController {
     private(set) var lastChangedFrameAt: Date?
 
     init(
-        inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),
+        inhibitor: any WakeInhibitor,
         now: @escaping () -> Date = Date.init
     ) {
         self.inhibitor = inhibitor

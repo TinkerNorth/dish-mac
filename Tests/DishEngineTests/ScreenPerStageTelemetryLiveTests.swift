@@ -65,9 +65,7 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
-                audioPlayerFactory: { channels in
-                    ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopTelemetryRouteMonitor())
-                }
+                audioPlayerFactory: ScreenAudioPlayer.silent
             )
         )
         return (host, socket, session)
@@ -217,9 +215,7 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
-                audioPlayerFactory: { channels in
-                    ScreenAudioPlayer(channels: channels, routeMonitor: NoopTelemetryRouteMonitor())
-                }
+                audioPlayerFactory: ScreenAudioPlayer.silent
             )
         )
     }
@@ -244,9 +240,4 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
             height: height
         )
     }
-}
-
-private final class NoopTelemetryRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

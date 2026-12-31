@@ -13,7 +13,8 @@ final class ScreenMediaLifecycleHost {
 
     let frameMailbox = ScreenFrameMailbox()
     let displayWake: ScreenDisplayWakeController
-    let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
+    private let soundPlayer: ScreenAudioPlayerFactory
+    private let soundOutput: any AudioOutputInfoProviding
 
     private(set) var activeSession: ScreenMediaSession?
     private(set) var activeMediaConnectionId: String?
@@ -25,12 +26,10 @@ final class ScreenMediaLifecycleHost {
     private var derivedStreamKeys: Set<OpenedStreamKey> = []
     private var openingStreamTasks: [OpenedStreamKey: Task<Void, Never>] = [:]
 
-    init(
-        displayWake: ScreenDisplayWakeController = ScreenDisplayWakeController(),
-        audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil
-    ) {
-        self.displayWake = displayWake
-        self.audioPlayerFactory = audioPlayerFactory
+    init(hardware: HostHardware) {
+        displayWake = ScreenDisplayWakeController(inhibitor: hardware.wakeInhibitor())
+        soundPlayer = hardware.soundPlayer
+        soundOutput = hardware.soundOutput
     }
 
     var heldViewerTagHex: String? {
@@ -65,7 +64,8 @@ final class ScreenMediaLifecycleHost {
             displayHeight: metrics.height,
             refreshHz: metrics.refreshHz,
             displaySupportsHdr10: metrics.supportsHdr10,
-            maxLuminanceNits: metrics.maxLuminanceNits
+            maxLuminanceNits: metrics.maxLuminanceNits,
+            maxAudioChannels: soundOutput.maxOutputChannels()
         )
     }
 
@@ -126,7 +126,7 @@ final class ScreenMediaLifecycleHost {
             viewerSalt: viewer.salt,
             socket: viewer.socket,
             frameMailbox: frameMailbox,
-            audioPlayerFactory: audioPlayerFactory,
+            audioPlayerFactory: soundPlayer,
             callbacks: callbacks
         ) else {
             return nil
@@ -173,7 +173,7 @@ final class ScreenMediaLifecycleHost {
             viewerSalt: viewer.salt,
             socket: viewer.socket,
             frameMailbox: frameMailbox,
-            audioPlayerFactory: audioPlayerFactory,
+            audioPlayerFactory: soundPlayer,
             callbacks: callbacks
         ) else {
             return nil

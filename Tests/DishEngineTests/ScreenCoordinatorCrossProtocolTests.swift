@@ -76,13 +76,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
     }
 
     private func makeTestCoordinator(wifi: WifiConnectionManager) -> ScreenCoordinator {
-        ScreenCoordinator(
-            wifi: wifi,
-            ticker: ManualTicker(),
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopCrossProtocolRouteMonitor())
-            }
-        )
+        ScreenCoordinator(wifi: wifi, hardware: .none, ticker: ManualTicker())
     }
 
     private func makeSelfVideoAndDeviceAudioState(viewerTagHex: String) -> ScreenStateResponse {
@@ -110,7 +104,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let bridge = ClosureScreenHostBridge()
-        let coordinator = ScreenCoordinator(wifi: manager, hostBridge: bridge, ticker: ManualTicker())
+        let coordinator = ScreenCoordinator(wifi: manager, hardware: .none, hostBridge: bridge, ticker: ManualTicker())
 
         var stoppedHosts: [String] = []
         var muteEvents: [(String, Bool)] = []
@@ -144,7 +138,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store), ticker: ManualTicker())
+        let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store), hardware: .none, ticker: ManualTicker())
         let start = Date(timeIntervalSince1970: 1000)
 
         let spike = ScreenMediaTelemetry(lossPercent: 7.5, hasFirstPicture: true)
@@ -173,9 +167,4 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         }
         XCTAssertTrue(condition(), "Timed out waiting for condition")
     }
-}
-
-private final class NoopCrossProtocolRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

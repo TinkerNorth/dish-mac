@@ -257,7 +257,8 @@ final class LatencyMultiProtocolAndWolTests: XCTestCase {
         let manager = MoonlightConnectionManager(
             store: store,
             gateway: ScriptedMoonlightGateway(),
-            identity: nil
+            identity: nil,
+            edges: FakeMoonlightEdges()
         )
 
         // Explicit disconnect records user-disconnect memory

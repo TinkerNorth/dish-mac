@@ -191,8 +191,8 @@ final class ScreenOpusProbeTests: XCTestCase {
         var capturedPort: FakeScreenAudioPort?
         let routeMonitor = FakeOutputRouteMonitor()
         let player = ScreenAudioPlayer(
-            outputFactory: { render in
-                let port = FakeScreenAudioPort(render: render)
+            outputFactory: { ring in
+                let port = FakeScreenAudioPort(render: { ring.read(into: $0, count: $1 * ring.channels) })
                 capturedPort = port
                 return port
             },

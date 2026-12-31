@@ -32,7 +32,14 @@ final class MoonlightHostDiagnosticsTests: XCTestCase {
             discover: { [] }
         )
         hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
-        source = DiagnosticsSource(wifi: wifi, hub: hub, moonlight: moonlight, ticker: ManualTicker())
+        source = DiagnosticsSource(
+            wifi: wifi,
+            hub: hub,
+            moonlight: moonlight,
+            census: InertHidCensus(),
+            descriptors: InertUsbDescriptorReader(),
+            ticker: ManualTicker()
+        )
         var record = RememberedMoonlightHost(host: host, paired: true)
         record.uniqueId = "abc"
         moonlight.store.put(record)

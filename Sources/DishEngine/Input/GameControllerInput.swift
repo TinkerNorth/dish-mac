@@ -52,6 +52,7 @@ final class GameControllerInput {
     let padActuators: PadActuators
     let feedback: PadFeedback
     let batteryMonitor: ControllerBatteryMonitor
+    private let news: NotificationCenter
     private nonisolated let observers = TrackedLock<[UncheckedTransfer<NSObjectProtocol>]>([], "gc.observers")
     var tracking = GameControllerTrackingState()
 
@@ -80,12 +81,14 @@ final class GameControllerInput {
     }
 
     init(
-        connected: [GCController] = GCController.controllers(),
+        connected: [GCController],
+        news: NotificationCenter,
         paths: InputPaths,
         categoryOf: @escaping (GCController) -> String = { $0.productCategory },
-        hostBattery: @escaping @Sendable () -> PadBattery = liveHostBattery,
+        hostBattery: @escaping @Sendable () -> PadBattery,
         ticker: any MainActorTicker
     ) {
+        self.news = news
         self.paths = paths
         self.categoryOf = categoryOf
         let actuators = PadActuators(queue: ThreadRole.feedback.queue(label: "dish.feedback", qos: .userInteractive))
@@ -104,19 +107,18 @@ final class GameControllerInput {
 
     deinit {
         for observer in observers.withLock({ $0 }) {
-            NotificationCenter.default.removeObserver(observer.value)
+            news.removeObserver(observer.value)
         }
     }
 
     private func installNotifications() {
-        let center = NotificationCenter.default
-        let connectToken = center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
+        let connectToken = news.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
             guard let controller = note.object as? GCController else { return }
             let transfer = UncheckedTransfer(value: controller)
             MainActor.assumeIsolated { self?.attach(transfer.value) }
         }
 
-        let disconnectToken = center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
+        let disconnectToken = news.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
             guard let controller = note.object as? GCController else { return }
             let transfer = UncheckedTransfer(value: controller)
             MainActor.assumeIsolated { self?.detach(transfer.value) }

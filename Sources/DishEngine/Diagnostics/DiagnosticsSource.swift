@@ -143,9 +143,9 @@ package final class DiagnosticsSource: StateSource<DiagnosticsSnapshot> {
         wifi: WifiConnectionManager,
         hub: ConnectionHub,
         moonlight: MoonlightConnectionManager? = nil,
-        census: HidCensusReading = IOKitHidCensus(),
+        census: HidCensusReading,
         issueHost: IssueHost = IssueHost(model: "", osMajor: 0),
-        descriptors: UsbDescriptorReading = IOKitUsbDescriptorReader(),
+        descriptors: UsbDescriptorReading,
         ticker: any MainActorTicker
     ) {
         self.ticker = ticker

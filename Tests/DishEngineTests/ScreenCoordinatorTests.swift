@@ -81,13 +81,10 @@ final class ScreenCoordinatorTests: XCTestCase {
         let nowPlaying = RecordingNowPlaying()
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hardware: .none,
             hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
-            displayWake: ScreenDisplayWakeController(inhibitor: RecordingWakeInhibitor()),
             nowPlaying: nowPlaying,
-            ticker: ManualTicker(),
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: DummyRouteMonitor())
-            }
+            ticker: ManualTicker()
         )
         coordinator.start()
         defer { coordinator.stop() }
@@ -185,9 +182,4 @@ final class ScreenCoordinatorTests: XCTestCase {
         XCTAssertEqual(sat.screenPosts.last?["audio"] as? String, "none")
         XCTAssertNil(sat.screenPosts.last?["video"])
     }
-}
-
-private final class DummyRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

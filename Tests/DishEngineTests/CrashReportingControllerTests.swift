@@ -69,11 +69,6 @@ final class CrashReportingControllerTests: XCTestCase {
         let model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
-            audioDependencies: AudioDependencies(
-                ports: FakeAudioPorts(),
-                functions: PadAudioFunctionSource(read: { [] }),
-                permission: MicPermissionGate(read: { false }, ask: { $0(false) })
-            ),
             crashUploader: uploader
         )
         XCTAssertEqual(uploader.flips, [false], "opt-in by default (D-72), and the SDK hears it at construction")

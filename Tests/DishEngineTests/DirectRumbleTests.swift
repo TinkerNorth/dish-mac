@@ -33,13 +33,7 @@ final class DirectRumbleTests: XCTestCase {
         choices.setChoice(.direct, vendorId: 0x28DE, productId: 0x1302)
         choices.setChoice(.direct, vendorId: 0x28DE, productId: 0x1102)
         let paths = InputPaths(choices: choices, remaps: JoystickRemapStore(defaults: defaults), reader: reader, scheduler: scheduler)
-        return GameControllerInput(
-            connected: [],
-            paths: paths,
-            categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) },
-            ticker: ManualTicker()
-        )
+        return controllerInput(paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { PadBattery(level: 50, status: .discharging) })
     }
 
     private func arrive(_ input: GameControllerInput, productId: Int, slotId: String, output: DirectOutput) throws {

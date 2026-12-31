@@ -74,7 +74,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
                 openedEvents += 1
             }
         }
-        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway, hostBridge: bridge, ticker: ManualTicker())
+        let screen = ScreenCoordinator(wifi: wifi, hardware: .none, restGateway: gateway, hostBridge: bridge, ticker: ManualTicker())
         let badReply = makeBadSaltCreatedReply(streamId: 91)
 
         _ = await screen.driver.multiStream.handleCreateReply(badReply, for: "pc-1", route: .withStream, executor: screen.driver)
@@ -167,7 +167,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         let clock = ManualClock()
         let ticker = ManualTicker(clock: clock)
         let watch = ScreenAppCloseAndWatchCoordinator(clock: clock, ticker: ticker)
-        let wake = ScreenDisplayWakeController(inhibitor: StubWakeInhibitor(), now: { clock.now() })
+        let wake = ScreenDisplayWakeController(inhibitor: InertWakeInhibitor(), now: { clock.now() })
         let mailbox = ScreenFrameMailbox()
 
         var snaps: [String: PcScreenSnapshot] = ["pc-1": PcScreenSnapshot(connectionId: "pc-1")]
@@ -304,17 +304,5 @@ private struct StubAudioOutputInfo: AudioOutputInfoProviding, Sendable {
 
     func maxOutputChannels() -> Int {
         info.maxChannels
-    }
-}
-
-private final class StubWakeInhibitor: WakeInhibitor {
-    private(set) var held: KeepAwakeReach = .none
-
-    func hold(_ reach: KeepAwakeReach, reason _: String) {
-        held = reach
-    }
-
-    func release() {
-        held = .none
     }
 }

@@ -25,6 +25,17 @@ protocol AudioPortFactory {
 extension PadAudioOutput: AudioOutputPort {}
 extension PadAudioInput: AudioInputPort {}
 
+/// Opens nothing: the composition root's default outside the app.
+struct InertAudioPorts: AudioPortFactory {
+    func makeOutput(device _: AudioObjectID, channels _: Int, render _: @escaping AudioRender) -> AudioOutputPort? {
+        nil
+    }
+
+    func makeInput(device _: AudioObjectID, channels _: Int, capture _: @escaping AudioCapture) -> AudioInputPort? {
+        nil
+    }
+}
+
 /// The real edges: the HAL output unit bound to the pad's device.
 struct CoreAudioPorts: AudioPortFactory {
     func makeOutput(device: AudioObjectID, channels: Int, render: @escaping AudioRender) -> AudioOutputPort? {

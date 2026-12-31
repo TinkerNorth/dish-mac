@@ -31,13 +31,13 @@ final class AppModelActivationRecoveryTests: XCTestCase {
                 didBecomeActive: activeSubject.eraseToAnyPublisher()
             ),
             defaults: defaults,
+            hardware: .only { $0.hidPads = fakeReader },
             moonlight: MoonlightConnectionManager(
                 store: MoonlightHostStore(defaults: defaults),
                 gateway: ScriptedMoonlightGateway(),
                 identity: nil,
                 edges: FakeMoonlightEdges()
             ),
-            hidPads: fakeReader,
             discovery: WifiConnectionManager.DiscoveryPaths {
                 WifiConnectionManager.ScanResult(broadcast: [], mdns: [])
             }

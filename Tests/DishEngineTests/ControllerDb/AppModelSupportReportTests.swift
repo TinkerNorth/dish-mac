@@ -34,7 +34,6 @@ final class AppModelSupportReportTests: XCTestCase {
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
             appVersion: "1.4.0",
-            hidCensus: FakeHidCensus(),
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) },
             machine: HostMachine(model: "Mac14,2", osMajor: 26, osMinor: 1, arch: "arm64"),
             deviceConditions: DeviceConditionsReading(read: readTheMac)

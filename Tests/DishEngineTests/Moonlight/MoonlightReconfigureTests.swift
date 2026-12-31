@@ -92,6 +92,7 @@ final class MoonlightReconfigureTests: MoonlightManagerTestCase {
             rikey: Data(repeating: 0x42, count: 16),
             rikeyId: 1,
             frameMailbox: mailbox,
+            soundPlayer: ScreenAudioPlayer.silent,
             sendControl: { _ in }
         )
         conn.attachMediaSession(media)

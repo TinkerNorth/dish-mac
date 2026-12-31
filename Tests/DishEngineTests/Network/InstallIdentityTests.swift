@@ -186,7 +186,12 @@ final class InstallIdentityTests: XCTestCase {
         let container = AppContainer(
             store: store,
             defaults: defaults,
-            moonlight: MoonlightConnectionManager(store: hosts, gateway: ScriptedMoonlightGateway(), identity: nil),
+            moonlight: MoonlightConnectionManager(
+                store: hosts,
+                gateway: ScriptedMoonlightGateway(),
+                identity: nil,
+                edges: FakeMoonlightEdges()
+            ),
             ticker: ManualTicker()
         )
         let unpaired = expectation(description: "both PCs ask to be paired")

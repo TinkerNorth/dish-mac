@@ -18,7 +18,7 @@ final class ActiveV8StreamStateTeardownTests: XCTestCase {
         let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
-        let coordinator = ScreenCoordinator(wifi: wifi, ticker: ManualTicker())
+        let coordinator = ScreenCoordinator(wifi: wifi, hardware: .none, ticker: ManualTicker())
         return (coordinator, store, {
             coordinator.stop()
         })

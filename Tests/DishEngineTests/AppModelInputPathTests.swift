@@ -27,13 +27,13 @@ final class AppModelInputPathTests: XCTestCase {
         model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
+            hardware: .only { $0.hidPads = reader },
             moonlight: MoonlightConnectionManager(
                 store: MoonlightHostStore(defaults: defaults),
                 gateway: ScriptedMoonlightGateway(),
                 identity: nil,
                 edges: FakeMoonlightEdges()
             ),
-            hidPads: reader,
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }
         )
     }

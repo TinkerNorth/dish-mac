@@ -179,7 +179,7 @@ final class HidDeviceCensusTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store)
         let ticker = ManualTicker()
         let hub = ConnectionHub(wifi: wifi, store: store, ticker: ticker)
-        let source = DiagnosticsSource(wifi: wifi, hub: hub, census: census, ticker: ticker)
+        let source = DiagnosticsSource(wifi: wifi, hub: hub, census: census, descriptors: InertUsbDescriptorReader(), ticker: ticker)
         let pad = ControllerSlot(id: "pad", name: "DualSense Wireless Controller")
         source.useSlots { [pad] }
         census.present = [device(1, "DualSense Wireless Controller", pid: 0x0CE6), device(2, "Arcade Stick", pid: 0x0001, claimed: false)]

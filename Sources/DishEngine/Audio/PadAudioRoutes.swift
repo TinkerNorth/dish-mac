@@ -78,8 +78,8 @@ package final class PadAudioFunctionSource: StateSource<[PadAudioFunction]> {
     private var listenerBlock: AudioObjectPropertyListenerBlock?
     private var refreshGeneration = 0
 
-    /// Synchronous initializer used by tests injecting fake device lists.
-    package init(read: @escaping () -> [AudioDeviceFacts] = CoreAudioDeviceCatalog.devices) {
+    /// A list the caller keeps: read when asked, and nothing of the HAL is listened to.
+    package init(read: @escaping () -> [AudioDeviceFacts]) {
         syncRead = read
         asyncRead = nil
         super.init(initial: padAudioFunctions(in: read()))
@@ -102,10 +102,9 @@ package final class PadAudioFunctionSource: StateSource<[PadAudioFunction]> {
     }
 
     override package func start() {
+        guard asyncRead != nil else { return }
         listen()
-        if asyncRead != nil {
-            refreshInBackground()
-        }
+        refreshInBackground()
     }
 
     override package func stop() {

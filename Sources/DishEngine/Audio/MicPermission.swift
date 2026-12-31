@@ -15,19 +15,18 @@ package final class MicPermissionGate: StateSource<Bool> {
     private let read: () -> Bool
     private let ask: (@escaping @Sendable (Bool) -> Void) -> Void
 
-    /// The system's own answer by default; tests inject theirs.
-    package init(read: @escaping () -> Bool = systemStatus, ask: @escaping (@escaping @Sendable (Bool) -> Void) -> Void = systemRequest) {
+    package init(read: @escaping () -> Bool, ask: @escaping (@escaping @Sendable (Bool) -> Void) -> Void) {
         self.read = read
         self.ask = ask
         super.init(initial: read())
     }
 
-    private nonisolated static func systemStatus() -> Bool {
-        AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-    }
-
-    private nonisolated static func systemRequest(_ completion: @escaping @Sendable (Bool) -> Void) {
-        AVCaptureDevice.requestAccess(for: .audio, completionHandler: completion)
+    /// macOS's own answer and its own question.
+    static func system() -> MicPermissionGate {
+        MicPermissionGate(
+            read: { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized },
+            ask: { AVCaptureDevice.requestAccess(for: .audio, completionHandler: $0) }
+        )
     }
 
     package func refresh() {

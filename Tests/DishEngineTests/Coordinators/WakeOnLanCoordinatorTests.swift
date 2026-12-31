@@ -55,7 +55,8 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
             gateway: ScriptedMoonlightGateway(),
-            identity: nil
+            identity: nil,
+            edges: FakeMoonlightEdges()
         )
         let clock = ManualClock()
         let ticker = ManualTicker(clock: clock)
@@ -66,7 +67,7 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
             hub: ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker),
             wifi: wifi,
             moonlight: moonlight,
-            screen: ScreenCoordinator(wifi: wifi, restGateway: FakeScreenRestGateway(), clock: clock, ticker: ticker),
+            screen: ScreenCoordinator(wifi: wifi, hardware: .none, restGateway: FakeScreenRestGateway(), clock: clock, ticker: ticker),
             connectionsStore: connections,
             wakeSender: sender,
             clock: clock,

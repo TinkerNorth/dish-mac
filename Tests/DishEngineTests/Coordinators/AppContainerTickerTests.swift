@@ -19,12 +19,10 @@ final class AppContainerTickerTests: XCTestCase {
         let container = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
-            audioDependencies: AudioDependencies(
-                ports: FakeAudioPorts(),
-                functions: PadAudioFunctionSource(read: { [] }),
-                permission: MicPermissionGate(read: { true }, ask: { $0(true) })
-            ),
-            hidCensus: FakeHidCensus(),
+            hardware: .only {
+                $0.padAudio.ports = FakeAudioPorts()
+                $0.padAudio.permission = MicPermissionGate(read: { true }, ask: { $0(true) })
+            },
             discovery: WifiConnectionManager.DiscoveryPaths(scan: { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }),
             ticker: ticker
         )

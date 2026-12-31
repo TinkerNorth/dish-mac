@@ -284,13 +284,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
 private extension ScreenCoordinatorMultiStreamTests {
 
     func makeCoordinator(wifi: WifiConnectionManager) -> ScreenCoordinator {
-        ScreenCoordinator(
-            wifi: wifi,
-            ticker: ManualTicker(),
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopMultiStreamRouteMonitor())
-            }
-        )
+        ScreenCoordinator(wifi: wifi, hardware: .none, ticker: ManualTicker())
     }
 
     struct MultiStreamTestEnv {
@@ -332,9 +326,4 @@ private extension ScreenCoordinatorMultiStreamTests {
             sat.stop()
         }
     }
-}
-
-private final class NoopMultiStreamRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

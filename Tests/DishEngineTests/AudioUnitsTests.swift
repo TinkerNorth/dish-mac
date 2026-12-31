@@ -61,4 +61,42 @@ final class AudioUnitsTests: XCTestCase {
     func testAnUnknownDeviceCannotBeBound() {
         XCTAssertNil(PadAudioOutput(device: AudioObjectID(0x7FFF_FFFF), channels: 2) { _, _ in })
     }
+
+    func testTheCatalogReadsTheHALWithoutFailing() {
+        for facts in CoreAudioDeviceCatalog.devices() {
+            XCTAssertFalse(facts.uid.isEmpty, "every device has a UID")
+        }
+    }
+
+    @MainActor
+    func testTheSourceListensToTheHALWithoutFailing() {
+        let source = PadAudioFunctionSource(asyncRead: CoreAudioDeviceCatalog.devices)
+        source.start()
+        source.stop()
+        source.stop()
+    }
+
+    func testThisMacsPlayerKeepsTheChannelsOfTheSoundAndTakesItsRingFromTheDevice() {
+        let device = CoreAudioOutputInfoProvider().maxOutputChannels()
+        for channels in [2, 6, 8] {
+            let player = ScreenAudioPlayer.onThisMac(channels: channels)
+            XCTAssertEqual(player.channels, channels, "never locked to stereo")
+            XCTAssertEqual(player.primaryRing.channels, device)
+        }
+    }
+
+    func testTheOutputUnitKeepsItsRingForAsLongAsItLives() {
+        weak var weakRing: ScreenAudioRing?
+        var heldUnit: ScreenAudioOutputUnit?
+        autoreleasepool {
+            let ring = ScreenAudioRing(channels: 2)
+            weakRing = ring
+            heldUnit = ScreenAudioOutputUnit(ring: ring)
+        }
+        if heldUnit != nil {
+            XCTAssertNotNil(weakRing, "ScreenAudioOutputUnit must strongly retain its ScreenAudioRing")
+            heldUnit = nil
+        }
+        XCTAssertNil(weakRing, "ScreenAudioRing must deallocate once output unit is released")
+    }
 }

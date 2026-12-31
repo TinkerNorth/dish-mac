@@ -164,6 +164,7 @@ final class PerformanceGuardrailTests: XCTestCase {
             store: MoonlightHostStore(defaults: defaults),
             gateway: ScriptedMoonlightGateway(),
             identity: nil,
+            edges: FakeMoonlightEdges(),
             discover: { [] }
         )
         return (wifi, ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker()))
@@ -275,6 +276,7 @@ final class PerformanceGuardrailTests: XCTestCase {
             store: MoonlightHostStore(defaults: defaults),
             gateway: ScriptedMoonlightGateway(),
             identity: nil,
+            edges: FakeMoonlightEdges(),
             discover: { [] }
         )
         let emptyDiscovery = WifiConnectionManager.DiscoveryPaths {
@@ -368,13 +370,14 @@ final class PerformanceGuardrailTests: XCTestCase {
             store: MoonlightHostStore(defaults: defaults),
             gateway: ScriptedMoonlightGateway(),
             identity: nil,
+            edges: FakeMoonlightEdges(),
             discover: { [] }
         )
         let ticker = ManualTicker()
         let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker)
         let processor = GamepadInputProcessor()
         let keepAwake = KeepAwakePreferenceStore(defaults: defaults)
-        let pipeline = WakePipeline(hub: hub, processor: processor, keepAwake: keepAwake, inhibitor: NoopWakeInhibitor(), ticker: ticker)
+        let pipeline = WakePipeline(hub: hub, processor: processor, keepAwake: keepAwake, inhibitor: InertWakeInhibitor(), ticker: ticker)
 
         pipeline.start()
         XCTAssertEqual(ticker.activeCount, 0)
@@ -388,17 +391,6 @@ final class PerformanceGuardrailTests: XCTestCase {
         XCTAssertGreaterThan(loaded.manifest.dbVersion, 0)
         XCTAssertFalse(loaded.database.records.isEmpty)
         XCTAssertEqual(Set(loaded.strings.tables.keys).subtracting(["en", "de"]), [])
-    }
-}
-
-private final class NoopWakeInhibitor: WakeInhibitor {
-    private(set) var held: KeepAwakeReach = .none
-    func hold(_ reach: KeepAwakeReach, reason _: String) {
-        held = reach
-    }
-
-    func release() {
-        held = .none
     }
 }
 

@@ -20,7 +20,8 @@ protocol ScreenAudioOutputPort: AnyObject {
     func stop()
 }
 
-typealias ScreenAudioOutputFactory = (@escaping AudioRender) -> (any ScreenAudioOutputPort)?
+/// Opens the port that plays a ring; nil when the device refuses it.
+typealias ScreenAudioOutputFactory = (ScreenAudioRing) -> (any ScreenAudioOutputPort)?
 
 /// Pure POD C CoreAudio RT render callback: reads directly from `DishAudioRing*`
 /// with zero Swift object unwrapping, zero ARC, zero locks, and zero exclusivity checks.
@@ -53,44 +54,23 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
     static let targetBufferFrames = UInt32(ScreenMediaConstants.audioFrameSamples)
 
     private let unit: AudioUnit
-    private let render: AudioRender?
-    private let retainedRing: ScreenAudioRing?
-    private let ringRefCon: UnsafeMutableRawPointer?
+    private let retainedRing: ScreenAudioRing
     private let channels: Int
     private let started = AtomicBool(false)
     var savedBufferDeviceId = AudioDeviceID(kAudioObjectUnknown)
     var savedOriginalBufferFrames: UInt32?
     var appliedBufferFrames: UInt32?
 
-    /// Production zero-Swift-exclusivity initializer pulling directly from POD C `ScreenAudioRing`.
+    /// Pulls directly from the POD C `ScreenAudioRing`, with no Swift exclusivity check.
     init?(ring: ScreenAudioRing) {
         guard let ringPtr = ring.rawRingPointer,
               let created = Self.makeDefaultOutputUnit() else { return nil }
         unit = created
-        render = nil
         retainedRing = ring
-        ringRefCon = ringPtr
         channels = ring.channels
         guard configureStreamFormat(created),
               configureChannelLayout(created),
               installPodRenderCallback(created, refCon: ringPtr) else
-        {
-            AudioComponentInstanceDispose(created)
-            return nil
-        }
-    }
-
-    /// Closure-backed initializer retained for tests and custom output factories.
-    init?(channels: Int = ScreenMediaConstants.audioChannels, render: @escaping AudioRender) {
-        guard let created = Self.makeDefaultOutputUnit() else { return nil }
-        unit = created
-        self.render = render
-        retainedRing = nil
-        ringRefCon = nil
-        self.channels = (channels == 6 || channels == 8) ? channels : ScreenMediaConstants.audioChannels
-        guard configureStreamFormat(created),
-              configureChannelLayout(created),
-              installClosureRenderCallback(created) else
         {
             AudioComponentInstanceDispose(created)
             return nil
@@ -201,43 +181,5 @@ final class ScreenAudioOutputUnit: ScreenAudioOutputPort, @unchecked Sendable {
             &callback,
             UInt32(MemoryLayout<AURenderCallbackStruct>.size)
         ) == noErr
-    }
-
-    private func installClosureRenderCallback(_ unit: AudioUnit) -> Bool {
-        var callback = AURenderCallbackStruct(
-            inputProc: Self.closureRenderCallback,
-            inputProcRefCon: Unmanaged.passUnretained(self).toOpaque()
-        )
-        return AudioUnitSetProperty(
-            unit,
-            kAudioUnitProperty_SetRenderCallback,
-            kAudioUnitScope_Input,
-            0,
-            &callback,
-            UInt32(MemoryLayout<AURenderCallbackStruct>.size)
-        ) == noErr
-    }
-
-    fileprivate func fillFromClosure(_ list: UnsafeMutablePointer<AudioBufferList>, frames: UInt32) {
-        ThreadRole.screenAudio.enterThread()
-        guard let render,
-              list.pointee.mNumberBuffers >= 1,
-              let data = list.pointee.mBuffers.mData else
-        {
-            return
-        }
-        let safeFrames = Self.clampedFrameCount(
-            requested: frames,
-            dataByteSize: list.pointee.mBuffers.mDataByteSize,
-            channels: channels
-        )
-        guard safeFrames > 0 else { return }
-        render(data.assumingMemoryBound(to: Float.self), safeFrames)
-    }
-
-    private static let closureRenderCallback: AURenderCallback = { refCon, _, _, _, frames, ioData in
-        guard let ioData else { return noErr }
-        Unmanaged<ScreenAudioOutputUnit>.fromOpaque(refCon).takeUnretainedValue().fillFromClosure(ioData, frames: frames)
-        return noErr
     }
 }

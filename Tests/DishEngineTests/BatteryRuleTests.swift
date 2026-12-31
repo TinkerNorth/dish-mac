@@ -38,13 +38,7 @@ final class BatteryRuleTests: XCTestCase {
             scheduler: scheduler
         )
         let mac = mac
-        let input = GameControllerInput(
-            connected: connected,
-            paths: paths,
-            categoryOf: { _ in "MFi" },
-            hostBattery: { mac.get() },
-            ticker: ManualTicker()
-        )
+        let input = controllerInput(connected: connected, paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { mac.get() })
         let sent = sent
         input.processor.send(batteries: { _, level, status in
             sent.mutate { $0.append(PadBattery(level: level, status: BatteryStatus(rawValue: status) ?? .unknown)) }

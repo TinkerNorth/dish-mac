@@ -174,6 +174,17 @@ protocol HidCensusReading: AnyObject {
     func devices() -> [HidDeviceFacts]
 }
 
+/// Finds no device: the composition root's default outside the app.
+final class InertHidCensus: HidCensusReading {
+    func start(changed _: @escaping () -> Void) {}
+
+    func stop() {}
+
+    func devices() -> [HidDeviceFacts] {
+        []
+    }
+}
+
 /// An IOHIDManager over the game usages, never opened: enumeration needs no
 /// open, so no device is touched and no permission is asked. Scheduled on
 /// the main run loop while started.
@@ -188,9 +199,6 @@ final class IOKitHidCensus: HidCensusReading {
     /// The hardware detail, read once per device: its version, its USB
     /// interfaces and entry do not change while it stays.
     private var details: [UInt64: HidDeviceHardware] = [:]
-
-    /// Nothing is created until `start`, so a default argument may build one.
-    nonisolated init() {}
 
     /// The manager's callbacks hold the census retained until `stop`, so a
     /// callback never reaches a freed one.

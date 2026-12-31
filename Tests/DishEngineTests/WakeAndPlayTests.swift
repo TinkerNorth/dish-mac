@@ -52,7 +52,12 @@ final class WakeAndPlayTests: XCTestCase {
         let hostStore = MoonlightHostStore(defaults: defaults)
         let host = MoonlightHost(name: "Apollo", address: "192.0.2.60", uniqueId: "apollo-wol", vendor: .apollo)
         hostStore.put(RememberedMoonlightHost(host: host, paired: true))
-        let manager = MoonlightConnectionManager(store: hostStore, gateway: ScriptedMoonlightGateway(), identity: nil)
+        let manager = MoonlightConnectionManager(
+            store: hostStore,
+            gateway: ScriptedMoonlightGateway(),
+            identity: nil,
+            edges: FakeMoonlightEdges()
+        )
 
         manager.disconnect(hostId: host.id)
         XCTAssertTrue(manager.userDisconnectedHostIds.contains(host.id))

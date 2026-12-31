@@ -167,6 +167,9 @@ package struct ScreenAudioHealthSnapshot: Equatable, Sendable {
     }
 }
 
+/// A player for a sound of so many channels.
+typealias ScreenAudioPlayerFactory = @Sendable (Int) -> ScreenAudioPlayer
+
 /// Plays protocol-6/7/8 48 kHz 5 ms Opus/PCM16 packets to the Mac's default audio output.
 final class ScreenAudioPlayer: @unchecked Sendable {
 
@@ -196,7 +199,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     let fallbackStereoRing: ScreenAudioRing?
     private let usingFallbackStereoRing = AtomicBool(false)
     let channels: Int
-    private let outputFactory: ScreenAudioOutputFactory?
+    private let outputFactory: ScreenAudioOutputFactory
     private let routeMonitor: any ScreenOutputRouteMonitoring
 
     /// Active immutable output ring selected lock-free.
@@ -249,21 +252,17 @@ final class ScreenAudioPlayer: @unchecked Sendable {
 
     init(
         channels: Int = ScreenMediaConstants.audioChannels,
-        outputFactory: ScreenAudioOutputFactory? = nil,
-        routeMonitor: any ScreenOutputRouteMonitoring = ScreenOutputRouteMonitor(),
+        outputFactory: @escaping ScreenAudioOutputFactory,
+        routeMonitor: any ScreenOutputRouteMonitoring,
         probedHardwareChannels: Int? = nil
     ) {
         let validChannels = Self.normalizeChannels(channels)
-        let probedOut = Self.resolveOutputRingChannels(
-            initialChannels: validChannels,
-            hasCustomFactory: outputFactory != nil,
-            probedHardwareChannels: probedHardwareChannels
-        )
+        let probedOut = Self.normalizeChannels(probedHardwareChannels ?? channels)
         self.channels = validChannels
         activeDecodeChannels = validChannels
         atomics = ScreenAudioAtomics(initialChannels: validChannels, outputChannels: probedOut)
         primaryRing = ScreenAudioRing(channels: probedOut)
-        fallbackStereoRing = (outputFactory == nil && probedOut > ScreenMediaConstants.audioChannels)
+        fallbackStereoRing = probedOut > ScreenMediaConstants.audioChannels
             ? ScreenAudioRing(channels: ScreenMediaConstants.audioChannels)
             : nil
         downmixScratch = [Float](repeating: 0, count: ScreenMediaConstants.audioFrameSamples * ScreenMediaConstants.maxAudioChannels)
@@ -275,20 +274,6 @@ final class ScreenAudioPlayer: @unchecked Sendable {
             self?.drainOnDecodeQueue()
         }
         wakeSource.resume()
-    }
-
-    private static func resolveOutputRingChannels(
-        initialChannels: Int,
-        hasCustomFactory: Bool,
-        probedHardwareChannels: Int?
-    ) -> Int {
-        if let probedHardwareChannels {
-            return normalizeChannels(probedHardwareChannels)
-        }
-        if hasCustomFactory {
-            return initialChannels
-        }
-        return normalizeChannels(ScreenAudioOutputUnit.probeMaxOutputChannels())
     }
 
     deinit {
@@ -453,7 +438,7 @@ final class ScreenAudioPlayer: @unchecked Sendable {
     }
 
     private func openOutputPortWithStereoFallback() -> (any ScreenAudioOutputPort)? {
-        if let port = makeOutputPort(for: primaryRing), port.start() {
+        if let port = outputFactory(primaryRing), port.start() {
             usingFallbackStereoRing.set(false)
             atomics.activeOutputChannelsWord.store(Int64(primaryRing.channels))
             return port
@@ -462,20 +447,10 @@ final class ScreenAudioPlayer: @unchecked Sendable {
         // APP-EDGE-10: surround AudioUnit refused -> fall back to pre-allocated stereo 2.0 ring + BS.775 fold-down!
         guard let stereoRing = fallbackStereoRing else { return nil }
         stereoRing.setLocalMuted(atomics.localMutedFlag.get())
-        guard let fallback = ScreenAudioOutputUnit(ring: stereoRing), fallback.start() else { return nil }
+        guard let fallback = outputFactory(stereoRing), fallback.start() else { return nil }
         usingFallbackStereoRing.set(true)
         atomics.activeOutputChannelsWord.store(Int64(ScreenMediaConstants.audioChannels))
         return fallback
-    }
-
-    private func makeOutputPort(for targetRing: ScreenAudioRing) -> (any ScreenAudioOutputPort)? {
-        let channelCount = targetRing.channels
-        if let outputFactory {
-            return outputFactory { buffer, frames in
-                targetRing.read(into: buffer, count: frames * channelCount)
-            }
-        }
-        return ScreenAudioOutputUnit(ring: targetRing)
     }
 
     private func stopOnLifecycleQueue() {

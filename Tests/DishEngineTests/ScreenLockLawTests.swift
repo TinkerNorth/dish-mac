@@ -105,12 +105,12 @@ final class ScreenLockLawTests: XCTestCase {
     private func makeLockLawAudioPlayer() -> (ScreenAudioPlayer, TestLockedBox<FakeScreenAudioOutputPort?>) {
         let portBox = TestLockedBox<FakeScreenAudioOutputPort?>(nil, name: "test.locklaw.audioPort")
         let player = ScreenAudioPlayer(
-            outputFactory: { render in
-                let fake = FakeScreenAudioOutputPort(render: render)
+            outputFactory: { ring in
+                let fake = FakeScreenAudioOutputPort(render: { ring.read(into: $0, count: $1 * ring.channels) })
                 portBox.set(fake)
                 return fake
             },
-            routeMonitor: ScreenOutputRouteMonitor()
+            routeMonitor: InertOutputRouteMonitor()
         )
         return (player, portBox)
     }

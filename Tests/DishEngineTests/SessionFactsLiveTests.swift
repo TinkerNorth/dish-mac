@@ -133,7 +133,7 @@ final class SessionFactsLiveTests: XCTestCase {
     func testTheSourceComposesHostsAndPadsAndTicksWhileStarted() async throws {
         _ = try await bindAndGoLive()
         let ticker = ManualTicker()
-        let source = DiagnosticsSource(wifi: manager, hub: hub, ticker: ticker)
+        let source = diagnostics(ticker)
         var slots: [ControllerSlot] = []
         source.useSlots { slots }
         source
@@ -165,7 +165,7 @@ final class SessionFactsLiveTests: XCTestCase {
         manager.markStale(server.id)
         let listed = await waitUntil { self.hub.connections.first?.id == self.server.id }
         XCTAssertTrue(listed, "the remembered row reaches the hub")
-        let source = DiagnosticsSource(wifi: manager, hub: hub, ticker: ManualTicker())
+        let source = diagnostics(ManualTicker())
         source.refresh()
         let host = source.state.hosts.first
         XCTAssertEqual(host?.summary.id, server.id)
@@ -174,6 +174,10 @@ final class SessionFactsLiveTests: XCTestCase {
 }
 
 extension SessionFactsLiveTests {
+
+    private func diagnostics(_ ticker: ManualTicker) -> DiagnosticsSource {
+        DiagnosticsSource(wifi: manager, hub: hub, census: InertHidCensus(), descriptors: InertUsbDescriptorReader(), ticker: ticker)
+    }
 
     private func connectIdleAndWaitForAck() async throws -> WifiConnection {
         let conn = WifiConnection(id: server.id, server: server)

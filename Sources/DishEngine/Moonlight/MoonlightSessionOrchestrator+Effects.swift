@@ -116,6 +116,7 @@ extension MoonlightSessionOrchestrator {
             rikey: attempt.rikey,
             rikeyId: attempt.rikeyId,
             frameMailbox: mailbox,
+            soundPlayer: edges.soundPlayer,
             sendControl: { plaintext in controlSession?.sendControlPlaintext(plaintext) }
         )
         conn.attachMediaSession(media)

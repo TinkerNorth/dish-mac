@@ -40,13 +40,7 @@ final class XusbPadReaderTests: XCTestCase {
             reader: reader,
             scheduler: scheduler
         )
-        let input = GameControllerInput(
-            connected: [],
-            paths: paths,
-            categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) },
-            ticker: ManualTicker()
-        )
+        let input = controllerInput(paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { PadBattery(level: 50, status: .discharging) })
         let published = published
         input.processor.send(reports: { _, report in published.set(published.get() + [report]) })
         reader.queue.sync {}
@@ -286,13 +280,7 @@ final class XusbPadReaderTests: XCTestCase {
             scheduler: scheduler,
             controllerIndex: index
         )
-        let input = GameControllerInput(
-            connected: [],
-            paths: paths,
-            categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) },
-            ticker: ManualTicker()
-        )
+        let input = controllerInput(paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { PadBattery(level: 50, status: .discharging) })
         reader.queue.sync {}
         return (paths, input)
     }

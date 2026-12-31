@@ -40,15 +40,13 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
 
     init(
         wifi: WifiConnectionManager,
+        hardware: HostHardware,
         restGateway: (any ScreenRestGateway)? = nil,
         grants: (any ScreenGrantRepository)? = nil,
         hostBridge: (any ScreenHostBridge)? = nil,
-        displayWake: ScreenDisplayWakeController = ScreenDisplayWakeController(),
         nowPlaying: any ScreenNowPlayingGateway = NoopScreenNowPlayingGateway(),
-        audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider(),
         clock: any ClockPort = SystemClock(),
-        ticker: any MainActorTicker,
-        audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil
+        ticker: any MainActorTicker
     ) {
         let resolvedGateway = restGateway ?? WifiScreenRestGateway(wifi: wifi)
         let resolvedBridge = hostBridge ?? ClosureScreenHostBridge()
@@ -56,15 +54,13 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
         self.hostBridge = resolvedBridge
         driver = ScreenSessionDriver(
             wifi: wifi,
+            hardware: hardware,
             restGateway: resolvedGateway,
             grants: grants ?? wifi.store,
             hostBridge: resolvedBridge,
-            displayWake: displayWake,
             nowPlaying: nowPlaying,
-            audioOutputInfo: audioOutputInfo,
             clock: clock,
-            ticker: ticker,
-            audioPlayerFactory: audioPlayerFactory
+            ticker: ticker
         )
         driver.sink = self
     }
@@ -89,10 +85,6 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
 
     var activeMediaConnectionId: String? {
         driver.mediaHost.activeMediaConnectionId
-    }
-
-    var audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? {
-        driver.mediaHost.audioPlayerFactory
     }
 
     var activeV8Streams: [String: ActiveV8StreamState] {

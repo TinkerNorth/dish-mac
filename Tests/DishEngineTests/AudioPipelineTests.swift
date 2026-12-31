@@ -162,7 +162,7 @@ final class AudioPipelineTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
         let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
-        let input = GameControllerInput(paths: inertPaths(), ticker: ManualTicker())
+        let input = controllerInput()
         let preferences = SlotPreferenceStore(defaults: defaults)
         let ports = FakeAudioPorts()
         var asked = 0
@@ -214,7 +214,7 @@ final class AudioPipelineTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
         let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
-        let input = GameControllerInput(paths: inertPaths(), ticker: ManualTicker())
+        let input = controllerInput()
         let preferences = SlotPreferenceStore(defaults: defaults)
         let ports = FakeAudioPorts()
         let dependencies = AudioDependencies(

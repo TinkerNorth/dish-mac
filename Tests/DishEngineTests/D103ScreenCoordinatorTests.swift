@@ -29,11 +29,9 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         )
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hardware: .none,
             hostBridge: bridge,
-            ticker: ManualTicker(),
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
-            }
+            ticker: ManualTicker()
         )
         coordinator.start()
         defer { coordinator.stop() }
@@ -64,13 +62,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         let defaults = makeDefaults()
 
         let (manager, _, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
-        let coordinator = ScreenCoordinator(
-            wifi: manager,
-            ticker: ManualTicker(),
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
-            }
-        )
+        let coordinator = ScreenCoordinator(wifi: manager, hardware: .none, ticker: ManualTicker())
         coordinator.start()
         defer { coordinator.stop() }
 
@@ -93,12 +85,6 @@ final class D103ScreenCoordinatorTests: XCTestCase {
     }
 
     func testScreenMediaSessionMakeAudioPlayerPreservesMultichannel51And71() throws {
-        let defaults = makeDefaults()
-        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let manager = WifiConnectionManager(store: store)
-        let defaultCoordinator = ScreenCoordinator(wifi: manager, ticker: ManualTicker())
-        XCTAssertNil(defaultCoordinator.audioPlayerFactory, "Production ScreenCoordinator must not stereo-lock audioPlayerFactory")
-
         let socket = try XCTUnwrap(MediaUdpSocket())
         defer { socket.close() }
         let offer51 = makeAudioOffer(streamId: 501, port: socket.localPort, channels: 6)
@@ -108,7 +94,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
             pairingKeyData: Data(repeating: 0x11, count: 32),
             viewerSalt: Data(repeating: 0x22, count: 16),
             socket: socket,
-            audioPlayerFactory: nil
+            audioPlayerFactory: ScreenAudioPlayer.silent
         ))
         XCTAssertEqual(session51.audioPlayer.channels, 6)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 6).channels, 6)
@@ -125,7 +111,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
             socket: socket,
             audioPlayerFactory: { channels in
                 receivedChannels.mutate { $0.append(channels) }
-                return ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
+                return .silent(channels: channels)
             }
         ))
         XCTAssertEqual(session71.audioPlayer.channels, 8)
@@ -372,9 +358,4 @@ private extension D103ScreenCoordinatorTests {
             maxFrameAverageLightLevel: maxCll / 2
         )
     }
-}
-
-private final class NoopRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

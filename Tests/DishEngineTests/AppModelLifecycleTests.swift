@@ -46,8 +46,8 @@ final class AppModelLifecycleTests: XCTestCase {
                 willTerminate: willTerminate.eraseToAnyPublisher()
             ),
             defaults: defaults,
+            hardware: .only { $0.clamshell = clamshell },
             moonlight: moonlight,
-            clamshell: clamshell,
             discovery: WifiConnectionManager.DiscoveryPaths { [lan] in lan.scan() }
         )
     }

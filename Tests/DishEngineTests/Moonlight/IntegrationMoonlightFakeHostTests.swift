@@ -55,7 +55,7 @@ final class IntegrationMoonlightFakeHostTests: XCTestCase {
             store: store,
             gateway: MoonlightGateway(identity: client, pins: pins),
             identity: client,
-            edges: LiveMoonlightSessionEdges(),
+            edges: LiveMoonlightSessionEdges(soundPlayer: ScreenAudioPlayer.silent),
             discover: { [] },
             random: { count in Data(repeating: 0x42, count: count) },
             nonce: { "nonce" }

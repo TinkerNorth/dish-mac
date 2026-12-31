@@ -225,11 +225,11 @@ final class MoonlightAudioReceiver: Sendable {
 
     init(
         config: Config,
-        audioPlayer: ScreenAudioPlayer? = nil,
+        audioPlayer: ScreenAudioPlayer,
         onOutputLost: @escaping @Sendable () -> Void = {}
     ) {
         self.config = config
-        self.audioPlayer = audioPlayer ?? ScreenAudioPlayer(channels: config.channels)
+        self.audioPlayer = audioPlayer
         self.onOutputLost = onOutputLost
         let (readFd, writeFd) = openNonBlockingWakePipe()
         wakeReadFd = readFd

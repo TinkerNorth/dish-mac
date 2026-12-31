@@ -133,12 +133,12 @@ final class AdversarialAuditRegressionTests: XCTestCase {
         XCTAssertEqual(recording.relEvents.count, 1)
     }
 
-    // MARK: - P0-3: ScreenAudioPlayer deinit safety + ScreenAudioOutputUnit retains ring
+    // MARK: - P0-3: ScreenAudioPlayer deinit safety
 
-    func testScreenAudioPlayerDeinitAndOutputUnitRetainsRing() {
+    func testScreenAudioPlayerDeinit() {
         weak var weakPlayer: ScreenAudioPlayer?
         autoreleasepool {
-            let player = ScreenAudioPlayer(channels: 2, outputFactory: { _ in nil })
+            let player = ScreenAudioPlayer.silent(channels: 2)
             weakPlayer = player
             let pkt = ScreenAudioPacket(
                 flags: [],
@@ -151,19 +151,6 @@ final class AdversarialAuditRegressionTests: XCTestCase {
             player.enqueue(pkt)
         }
         XCTAssertNil(weakPlayer, "ScreenAudioPlayer must deinit cleanly without resurrection")
-
-        weak var weakRing: ScreenAudioRing?
-        var heldUnit: ScreenAudioOutputUnit?
-        autoreleasepool {
-            let ring = ScreenAudioRing(channels: 2)
-            weakRing = ring
-            heldUnit = ScreenAudioOutputUnit(ring: ring)
-        }
-        if heldUnit != nil {
-            XCTAssertNotNil(weakRing, "ScreenAudioOutputUnit must strongly retain its ScreenAudioRing")
-            heldUnit = nil
-        }
-        XCTAssertNil(weakRing, "ScreenAudioRing must deallocate once output unit is released")
     }
 
     // MARK: - P0-4: Moonlight RTP 16-bit sequence unwrapper crosses 65535 -> 0

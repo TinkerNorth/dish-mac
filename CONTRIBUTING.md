@@ -289,14 +289,17 @@ shape.
   needs the window in the app. A test that reaches two layers down is
   testing the wrong thing.
 
-- **A test stays on this Mac.** It touches nothing its user owns: their
-  settings, their login keychain, their library file, the network they sit
-  on. The product names those in its composition root alone, so an argument
-  left out never reaches them, and a test hands in its own. One that needs
-  the mDNS daemon or the router calls `requireLiveNetwork()` and is skipped
-  unless `DISH_LIVE_NETWORK=1`, which CI sets. `scripts/build-and-test.sh`
-  runs the rest in a sandbox (`scripts/this-mac.sb`) that lets them reach
-  loopback alone. `TestIsolationTests` pins it.
+- **A test stays on this Mac, and off its hardware.** It touches nothing its
+  user owns: their settings, their login keychain, their library file, the
+  network they sit on, the controller in their hand. The product names those
+  in its composition root alone, so an argument left out never reaches them,
+  and a test hands in its own: `HostHardware.none` is a Mac with no pad,
+  sound, microphone or lid. One that needs the mDNS daemon or the router
+  calls `requireLiveNetwork()` and is skipped unless `DISH_LIVE_NETWORK=1`,
+  which CI sets. `scripts/build-and-test.sh` runs the rest in a sandbox
+  (`scripts/this-mac.sb`) that lets them reach loopback alone.
+  `TestIsolationTests` pins it, and lists the few suites that try the real
+  hardware.
 
 - **Knowledge written twice is checked by a test.** When the same fact lives
   in two places (a lint threshold and `CONTRIBUTING.md`, a wire constant and

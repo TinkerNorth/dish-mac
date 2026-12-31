@@ -34,7 +34,7 @@ final class GameControllerInputDirectTests: XCTestCase {
             reader: reader,
             scheduler: ManualPathScheduler()
         )
-        let input = GameControllerInput(connected: connected, paths: paths, categoryOf: { _ in category }, ticker: ManualTicker())
+        let input = controllerInput(connected: connected, paths: paths, categoryOf: { _ in category })
         let published = published
         input.processor.send(reports: { deviceId, _ in published.set(published.get() + [deviceId]) })
         return input

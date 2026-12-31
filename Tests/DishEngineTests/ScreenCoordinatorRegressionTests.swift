@@ -10,17 +10,6 @@ import Foundation
 import XCTest
 @testable import DishEngine
 
-private final class NoopWakeInhibitor: WakeInhibitor {
-    private(set) var held: KeepAwakeReach = .none
-    func hold(_ reach: KeepAwakeReach, reason _: String) {
-        held = reach
-    }
-
-    func release() {
-        held = .none
-    }
-}
-
 @MainActor
 private final class SpyNowPlaying: ScreenNowPlayingGateway {
     private(set) var states: [ScreenNowPlayingState] = []
@@ -137,13 +126,14 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let nowPlaying = SpyNowPlaying()
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hardware: .only { hardware in
+                hardware.soundPlayer = {
+                    ScreenAudioPlayer(channels: $0, outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
+                }
+            },
             hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
-            displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
-            ticker: ManualTicker(),
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
-            }
+            ticker: ManualTicker()
         )
         coordinator.start()
         defer { coordinator.stop() }
@@ -272,13 +262,10 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
     ) -> ScreenCoordinator {
         ScreenCoordinator(
             wifi: wifi,
+            hardware: .none,
             hostBridge: hostBridge,
-            displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
-            ticker: ManualTicker(),
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: StubRouteMonitor())
-            }
+            ticker: ManualTicker()
         )
     }
 

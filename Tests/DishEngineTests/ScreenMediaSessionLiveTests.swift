@@ -230,9 +230,7 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
-                audioPlayerFactory: { channels in
-                    ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopLiveRouteMonitor())
-                }
+                audioPlayerFactory: ScreenAudioPlayer.silent
             )
         )
     }
@@ -335,6 +333,7 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
+                audioPlayerFactory: ScreenAudioPlayer.silent,
                 callbacks: ScreenMediaCallbacks(onEnded: onEnded)
             )
         )
@@ -432,9 +431,4 @@ final class ScreenMediaSessionLiveTests: XCTestCase {
         wait(for: [endedExp], timeout: 2.0)
         XCTAssertEqual(endLock.get(), .takenOver)
     }
-}
-
-private final class NoopLiveRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

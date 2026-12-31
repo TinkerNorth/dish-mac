@@ -143,7 +143,7 @@ package enum ScreenViewerProbe {
         cursor: Bool = true,
         liveCodecSwitch: Bool = true,
         liveAudioSwitch: Bool = true,
-        maxAudioChannels: Int = ScreenAudioOutputUnit.probeMaxOutputChannels()
+        maxAudioChannels: Int
     ) -> ScreenViewerDescriptor {
         let clampedWidth = max(640, displayWidth)
         let clampedHeight = max(360, displayHeight)

@@ -197,7 +197,7 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         let player = ScreenAudioPlayer(
             channels: 2,
             outputFactory: { _ in nil },
-            routeMonitor: NoopRound3AudioRouteMonitor(),
+            routeMonitor: InertOutputRouteMonitor(),
             probedHardwareChannels: 8
         )
         defer { player.stop() }
@@ -209,11 +209,6 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         player.setTargetChannels(8)
         XCTAssertEqual(player.desiredInputChannelsWord.loadRelaxed(), 8)
     }
-}
-
-private final class NoopRound3AudioRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }
 
 private extension Round3AudioVideoEngineTests {

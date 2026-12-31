@@ -64,39 +64,41 @@ final class GameControllerInputTests: XCTestCase {
     }
 
     func testALaunchSweepWithAPadTurnsBackgroundInputOnAndAnEmptyOneLeavesItAlone() throws {
-        let empty = GameControllerInput(connected: [], paths: inertPaths(), ticker: ManualTicker())
+        let empty = controllerInput()
         XCTAssertFalse(empty.monitorsBackgroundEvents, "no pad, no connect, nothing set")
         let (controller, _) = try snapshotPad()
-        let input = GameControllerInput(connected: [controller], paths: inertPaths(), ticker: ManualTicker())
+        let input = controllerInput(connected: [controller])
         XCTAssertTrue(input.monitorsBackgroundEvents)
         XCTAssertEqual(input.slots.count, 1)
     }
 
     func testAConnectTurnsBackgroundInputOnAndHandsThePadTheInputQueue() throws {
-        let input = GameControllerInput(connected: [], paths: inertPaths(), ticker: ManualTicker())
+        let news = NotificationCenter()
+        let input = controllerInput(news: news)
         let (controller, pad) = try snapshotPad()
-        NotificationCenter.default.post(name: .GCControllerDidConnect, object: controller)
+        news.post(name: .GCControllerDidConnect, object: controller)
         spinUntil({ !input.slots.isEmpty }, message: "the connect attaches the pad")
         XCTAssertTrue(GCController.shouldMonitorBackgroundEvents)
         XCTAssertTrue(controller.handlerQueue === input.handlerQueue(for: input.slotId(for: controller)))
         XCTAssertEqual(controller.handlerQueue.qos, .userInteractive)
         XCTAssertNotNil(pad.valueChangedHandler)
-        NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: controller)
+        news.post(name: .GCControllerDidDisconnect, object: controller)
         spinUntil({ input.slots.isEmpty }, message: "the disconnect detaches it")
     }
 
     func testNotificationsPostedOffTheMainThreadReachThePadsOwnerOnIt() throws {
-        let input = GameControllerInput(connected: [], paths: inertPaths(), ticker: ManualTicker())
+        let news = NotificationCenter()
+        let input = controllerInput(news: news)
         let pad = try UncheckedTransfer(value: snapshotPad().0)
-        DispatchQueue.global().async { NotificationCenter.default.post(name: .GCControllerDidConnect, object: pad.value) }
+        DispatchQueue.global().async { news.post(name: .GCControllerDidConnect, object: pad.value) }
         spinUntil({ !input.slots.isEmpty }, message: "the connect hops to the main actor")
-        DispatchQueue.global().async { NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: pad.value) }
+        DispatchQueue.global().async { news.post(name: .GCControllerDidDisconnect, object: pad.value) }
         spinUntil({ input.slots.isEmpty }, message: "and so does the disconnect")
     }
 
     func testTheReportHandlerPublishesOnTheInputQueueOffTheMainThread() throws {
         let (controller, pad) = try snapshotPad()
-        let input = GameControllerInput(connected: [controller], paths: inertPaths(), ticker: ManualTicker())
+        let input = controllerInput(connected: [controller])
         let published = expectation(description: "a report left the processor")
         let seen = TestLockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
         input.processor.send(reports: { _, report in
@@ -117,7 +119,7 @@ final class GameControllerInputTests: XCTestCase {
     /// each change goes out once.
     func testAReplayedHandlerSequencePublishesOnlyTheChanges() throws {
         let (controller, pad) = try snapshotPad()
-        let input = GameControllerInput(connected: [controller], paths: inertPaths(), ticker: ManualTicker())
+        let input = controllerInput(connected: [controller])
         let recorder = InputRecorder()
         input.processor.route(recorder.route)
         let call = FrameworkCall(pad: pad)
@@ -131,7 +133,7 @@ final class GameControllerInputTests: XCTestCase {
     func testEachControllerGetsAQueueOfItsOwnKeptAcrossAReattach() throws {
         let (first, _) = try snapshotPad()
         let (second, _) = try snapshotPad()
-        let input = GameControllerInput(connected: [first, second], paths: inertPaths(), ticker: ManualTicker())
+        let input = controllerInput(connected: [first, second])
         XCTAssertFalse(first.handlerQueue === second.handlerQueue, "two pads, two queues, so neither waits for the other")
         let queue = first.handlerQueue
         input.attach(first)
@@ -142,7 +144,7 @@ final class GameControllerInputTests: XCTestCase {
 
     func testAPadThatIsAwayIsNamedAsTheSlotListNamedIt() throws {
         let (controller, _) = try snapshotPad()
-        let input = GameControllerInput(paths: inertPaths(), ticker: ManualTicker())
+        let input = controllerInput()
         let slotId = input.slotId(for: controller)
         let listed = controller.vendorName ?? controller.productCategory
         XCTAssertEqual(padName(fromSlotId: slotId), listed, "the id carries what the slot list showed")
