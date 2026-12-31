@@ -11,13 +11,14 @@ final class TestIsolationTests: XCTestCase {
 
     private static let usersOwn = [
         #"UserDefaults\.standard|UserDefaults = \.standard|defaults: \.standard"#,
-        #"KeychainKeyStore\(\)|MoonlightIdentityStore\.(?:loadOrCreate|removeStored)\(\)|\bkeychain: nil\b|\bIOKitMac\(\)"#,
+        #"\bkeychain: nil\b|\bIOKitMac\(\)"#,
         #"CrashLog\.standard\(\)|(?:Cache|Store)(?: =|:|\?\?)? ?\.live\(\)"#,
         #"(?:DiscoveryPaths(?: = )?|discovery: )\.live\b|SystemWakePacketSender\(\)"#,
         #"(?:releaseManifestGateway|controllerDbClient)\(\)|AppContainer\(\s*lifecycle:"#
     ].joined(separator: "|")
     /// What not even the composition root may say: a parameter that falls back on the user's own.
-    private static let fallback = #"UserDefaults = \.standard|DiscoveryPaths = \.live|\bKeyStore = Keychain|WakePacketSending = System"#
+    private static let fallback =
+        #"UserDefaults = \.standard|DiscoveryPaths = \.live|\bKeyStore = Keychain|SecKeychain\? = nil|WakePacketSending = System"#
     private static let compositionRoot = [
         "Sources/Dish/DishApp.swift",
         "Sources/DishEngine/AppContainer.swift",
@@ -52,13 +53,15 @@ final class TestIsolationTests: XCTestCase {
 
     /// The one maker of a test's settings, which also takes them away.
     private static let settingsMaker = "Tests/Support/DishKernelProbes/ScratchDefaults.swift"
-    private static let ownSettings = #"UserDefaults(?:\.init)?\("#
+    private static let ownSettings = #"UserDefaults\??(?: = )?(?:\.init)?\(|\.init\(suiteName:"#
+    /// What the app's windows may say, and a test may not: a copy lands in the user's clipboard.
+    private static let clipboard = #"NSPasteboard\.general"#
 
     /// Every spelling that puts a test on the network this Mac is on.
     private static let network = [
         #"NWBrowser\(|NWListener\(service|DNSServiceRegister\(|URLSession\.shared"#,
         #"BonjourScan\.(?:discover|resolveServiceEndpoint)\(|(?:Mdns|Punktfunk|Moonlight)(?:Browser|Discovery)\.\w+\("#,
-        #"LocalNetworkProbe\.defaultGateway|WakeOnLan\.send\("#
+        #"LocalNetworkProbe\.defaultGateway|WakeOnLan\.send\(|LANDiscovery\.defaultPort"#
     ].joined(separator: "|")
     /// The one deliberate exception runs only under `scripts/e2e_local.sh`, against a satellite it starts itself.
     private static let satelliteDriver = "Tests/DishEngineTests/IntegrationLiveSatelliteE2ETests.swift"
@@ -69,7 +72,8 @@ final class TestIsolationTests: XCTestCase {
 
     func testNoTestNamesWhatTheUserOwns() throws {
         for file in testFiles {
-            XCTAssertEqual(try Self.matches(of: Self.usersOwn, in: RepoFiles.read(file)), [], "\(file): hand it one of its own")
+            let owned = Self.usersOwn + "|" + Self.clipboard
+            XCTAssertEqual(try Self.matches(of: owned, in: RepoFiles.read(file)), [], "\(file): hand it one of its own")
         }
     }
 
@@ -83,7 +87,7 @@ final class TestIsolationTests: XCTestCase {
 
     func testTheProductNamesWhatTheUserOwnsInItsCompositionRootAlone() throws {
         for file in RepoFiles.swiftFiles(under: "Sources") {
-            let refused = Self.compositionRoot.contains(file) ? Self.fallback : Self.usersOwn
+            let refused = Self.compositionRoot.contains(file) ? Self.fallback : Self.usersOwn + "|" + Self.fallback
             XCTAssertEqual(try Self.matches(of: refused, in: RepoFiles.read(file)), [], "\(file): take it as an argument")
         }
     }
@@ -141,19 +145,23 @@ final class TestIsolationTests: XCTestCase {
     }
 
     func testTheSandboxKeepsATestOnThisMacAndOffWhatItsUserOwns() throws {
-        XCTAssertTrue(try RepoFiles.read("scripts/sandboxed.sh").contains(#"exec sandbox-exec -D HOME="$HOME" -f"#))
+        let script = try RepoFiles.read("scripts/sandboxed.sh")
+        XCTAssertEqual(Self.matches(of: "(?m)^must_refuse .*", in: script).count, 2, "it proves that it refuses before it runs anything")
         let sandbox = try RepoFiles.read("scripts/this-mac.sb")
-        for refused in [#"(deny network-outbound (remote ip "*:*"))"#, "/private/var/run/mDNSResponder", "/Library/Keychains"] {
-            XCTAssertTrue(sandbox.contains(refused), refused)
+        let refused = [
+            #"(deny network-outbound (remote ip "*:*"))"#, "/private/var/run/mDNSResponder", "/Library/Keychains", "/Library/Logs/Dish",
+            "/Library/Application Support/Dish", "/Library/Application Support/TinkerNorth", "/Library/Caches/AppArt"
+        ]
+        for line in refused {
+            XCTAssertTrue(sandbox.contains(line), line)
         }
     }
 
     func testTheRulesCatchADefaultALiveArgumentAndAnUnfencedBrowse() {
         let reaching = [
             "    init(defaults: UserDefaults = .standard) {",
-            "        let store = ConnectionStore(defaults: defaults, keyStore: KeychainKeyStore())",
-            "        MoonlightIdentityStore.loadOrCreate()",
-            "            keychain: nil",
+            "        let store = ConnectionStore(defaults: defaults, keyStore: KeychainKeyStore(keychain: nil))",
+            "        MoonlightIdentityStore.loadOrCreate(keychain: nil, now: now)",
             "        discovery: WifiConnectionManager.DiscoveryPaths = .live,",
             "            libraryMetadataStore: .live(),",
             "        AppContainer(\n            lifecycle: .none,"
@@ -161,13 +169,18 @@ final class TestIsolationTests: XCTestCase {
         for text in reaching {
             XCTAssertNotEqual(Self.matches(of: Self.usersOwn, in: text), [], text)
         }
-        XCTAssertNotEqual(Self.matches(of: Self.fallback, in: "        defaults: UserDefaults = .standard,"), [])
+        for text in ["        defaults: UserDefaults = .standard,", "    static func remove(keychain: SecKeychain? = nil) -> Bool {"] {
+            XCTAssertNotEqual(Self.matches(of: Self.fallback, in: text), [], text)
+        }
+        for text in ["let own: UserDefaults = .init(suiteName: name)", "UserDefaults(suiteName: name)", "own: UserDefaults? = .init()"] {
+            XCTAssertNotEqual(Self.matches(of: Self.ownSettings, in: text), [], text)
+        }
         XCTAssertEqual(Self.matches(of: Self.fallback, in: "        let defaults = UserDefaults.standard"), [])
         for text in ["KeychainKeyStore(keychain: file)", "MoonlightIdentityStore.loadOrCreate(keychain: file)", "AppContainer(store: s,"] {
             XCTAssertEqual(Self.matches(of: Self.usersOwn, in: text), [], text)
         }
         let fenced = "    func testOne() throws {\n        try requireLiveNetwork()\n        BonjourScan.discover(\n    }\n"
-        let bare = "    func testTwo() async {\n        MdnsBrowser.discover()\n    }\n"
+        let bare = "    func testTwo() async {\n        LANDiscovery.discoverAsync(port: LANDiscovery.defaultPort)\n    }\n"
         XCTAssertEqual(Self.unfenced(fenced), [])
         XCTAssertEqual(Self.unfenced(fenced + bare).count, 1, "one test's fence is not another's")
     }

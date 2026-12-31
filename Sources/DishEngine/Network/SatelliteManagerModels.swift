@@ -177,13 +177,13 @@ struct SatelliteDiscoveryPaths {
 
     static let live = SatelliteDiscoveryPaths(
         scan: {
-            async let broadcast = LANDiscovery.discoverAsync()
+            async let broadcast = LANDiscovery.discoverAsync(port: LANDiscovery.defaultPort)
             async let mdns = MdnsBrowser.discover()
             async let refused = LocalNetworkProbe.isDenied(gateway: LocalNetworkProbe.defaultGateway())
             return await SatelliteScanResult(broadcast: broadcast, mdns: mdns, localNetworkDenied: refused)
         },
         broadcast: {
-            await LANDiscovery.discoverAsync()
+            await LANDiscovery.discoverAsync(port: LANDiscovery.defaultPort)
         },
         startMdns: { onUpdate in
             MdnsBrowser.browseContinuously(onUpdate: onUpdate)

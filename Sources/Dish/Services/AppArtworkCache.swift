@@ -72,8 +72,15 @@ actor AppArtworkCache {
     private var estimatedDiskBytes: Int?
     private var diskDirectoryCreated = false
 
+    /// The one in this user's Caches.
+    static func live() -> AppArtworkCache {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return AppArtworkCache(diskDirectory: caches.appendingPathComponent("AppArt", isDirectory: true))
+    }
+
     init(
-        diskDirectory: URL? = nil,
+        diskDirectory: URL,
         maxMemoryBytes: Int = defaultMaxMemoryBytes,
         maxMemoryCount: Int = defaultMaxMemoryCount,
         maxDiskBytes: Int = defaultMaxDiskBytes,
@@ -87,13 +94,7 @@ actor AppArtworkCache {
         self.maxDiskBytes = maxDiskBytes
         self.nilEtagTtl = max(0, nilEtagTtl)
         self.now = now
-        if let diskDirectory {
-            self.diskDirectory = diskDirectory
-        } else {
-            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-                ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            self.diskDirectory = caches.appendingPathComponent("AppArt", isDirectory: true)
-        }
+        self.diskDirectory = diskDirectory
     }
 
     /// Loads or fetches a Retina-downsampled `CGImage` for `request`, deduplicating

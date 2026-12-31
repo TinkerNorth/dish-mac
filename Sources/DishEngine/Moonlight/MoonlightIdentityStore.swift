@@ -72,9 +72,9 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
     }
 
     /// The stored identity, or a fresh one minted into the keychain; nil when
-    /// the keychain refuses. `keychain` nil means the user's default keychains,
-    /// as the app uses; a test passes its own throwaway file keychain.
-    static func loadOrCreate(keychain: SecKeychain? = nil, now: Date = Date()) -> MoonlightIdentityStore? {
+    /// the keychain refuses. `keychain` nil means the user's own keychains, as
+    /// the app uses; a test hands in a throwaway file keychain.
+    static func loadOrCreate(keychain: SecKeychain?, now: Date = Date()) -> MoonlightIdentityStore? {
         let stored = findKey(keychain: keychain)
         if let stored, let certificate = findCertificate(stored.publicKeyHash, keychain: keychain) {
             return MoonlightIdentityStore(
@@ -98,7 +98,7 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
 
     /// Deletes the stored identity, the certificate first: only its key finds it. Returns false when
     /// the keychain kept a part of it, which the next call finds again.
-    static func removeStored(keychain: SecKeychain? = nil) -> Bool {
+    static func removeStored(keychain: SecKeychain?) -> Bool {
         let certificate = findKey(keychain: keychain).map { certificateQuery($0.publicKeyHash) }
         return certificate.map { remove($0, keychain: keychain) } ?? true
             && remove(keyQuery(kSecAttrKeyClassPrivate), keychain: keychain)

@@ -92,12 +92,12 @@ package final class AppContainer {
         nowPlaying: (any ScreenNowPlayingGateway)? = nil
     ) {
         let defaults = UserDefaults.standard
-        let keyStore = KeychainKeyStore()
+        let keyStore = KeychainKeyStore(keychain: nil)
         let standing = InstallIdentity(
             defaults: defaults,
             mac: IOKitMac(),
             removePairingKeys: keyStore.removeAllPairingKeys,
-            removeMoonlightIdentity: { MoonlightIdentityStore.removeStored() }
+            removeMoonlightIdentity: { MoonlightIdentityStore.removeStored(keychain: nil) }
         ).settle()
         let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)

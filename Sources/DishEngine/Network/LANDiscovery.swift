@@ -56,7 +56,7 @@ enum LANDiscovery {
     /// or when the deadline is reached; each recv has a 100ms timeout so
     /// cancellation and quiet networks close the socket immediately.
     static func discover(
-        port: Int = defaultPort,
+        port: Int,
         timeoutMs: Int = defaultTimeoutMs
     ) -> [DiscoveredServer] {
         guard !Task.isCancelled, let sock = configureReceiveSocket(port: port) else { return [] }
@@ -95,7 +95,7 @@ enum LANDiscovery {
 
     /// Runs `discover` off the cooperative pool while forwarding structured Task cancellation.
     static func discoverAsync(
-        port: Int = defaultPort,
+        port: Int,
         timeoutMs: Int = defaultTimeoutMs
     ) async -> [DiscoveredServer] {
         let task = Task.detached(priority: .utility) {

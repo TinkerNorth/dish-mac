@@ -8,4 +8,7 @@
 (deny network-outbound (literal "/private/var/run/mDNSResponder"))
 (deny file-read-data file-write*
     (subpath (string-append (param "HOME") "/Library/Keychains"))
-    (subpath (string-append (param "HOME") "/Library/Application Support/TinkerNorth")))
+    (subpath (string-append (param "HOME") "/Library/Application Support/Dish"))
+    (subpath (string-append (param "HOME") "/Library/Application Support/TinkerNorth"))
+    (subpath (string-append (param "HOME") "/Library/Caches/AppArt"))
+    (subpath (string-append (param "HOME") "/Library/Logs/Dish")))

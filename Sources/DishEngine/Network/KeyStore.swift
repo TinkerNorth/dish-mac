@@ -83,9 +83,8 @@ final class KeychainKeyStore: KeyStore {
 
     private let keychain: UncheckedTransfer<SecKeychain?>
 
-    /// `keychain` nil means the user's default keychains, as the app uses; a test passes its own
-    /// throwaway file keychain.
-    init(keychain: SecKeychain? = nil) {
+    /// `keychain` nil means the user's own keychains, as the app uses; a test hands in a throwaway file keychain.
+    init(keychain: SecKeychain?) {
         self.keychain = UncheckedTransfer(value: keychain)
     }
 

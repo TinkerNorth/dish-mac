@@ -293,7 +293,7 @@ extension AppContainerFactory {
     @MainActor
     static func mintMoonlightIdentity(into manager: MoonlightConnectionManager, gateway: MoonlightGateway) {
         Task.detached(priority: .utility) {
-            guard let identity = MoonlightIdentityStore.loadOrCreate() else { return }
+            guard let identity = MoonlightIdentityStore.loadOrCreate(keychain: nil) else { return }
             await MainActor.run {
                 gateway.adoptIdentity(identity)
                 manager.adoptIdentity(identity)
