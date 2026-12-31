@@ -28,6 +28,14 @@ final class TestSupportRulesTests: XCTestCase {
         XCTAssertEqual(try Self.waits(in: RepoFiles.read(Self.sharedWait)).count, 1, "the shared wait moved")
     }
 
+    /// A yield promises no order: the task that was to take its turn may not have, and then the test fails now and again.
+    func testNoTestCountsOnAYield() throws {
+        for file in RepoFiles.swiftFiles(under: "Tests") where !file.hasPrefix("Tests/ArchitectureTests/") {
+            let yields = try RepoFiles.offendingLines(in: file) { $0.contains("Task.yield()") }
+            XCTAssertEqual(yields, [], "wait for what the task does")
+        }
+    }
+
     func testTheRuleKnowsAWaitByAnyShape() throws {
         let waits = [
             "while Date() < end {\n if done() {\n return true\n }\n try? await Task.sleep(nanoseconds: 1)\n }",

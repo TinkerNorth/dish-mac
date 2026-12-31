@@ -201,7 +201,8 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         var updates = 0
         cast.setTargetsPolling(connectionId: "pc-1") { _, _ in updates += 1 }
         ticker.advance(by: 2.1)
-        await Task.yield()
+        let polled = await waitUntil { updates == 2 }
+        XCTAssertTrue(polled, "once as the picker opens, once on the tick")
         cast.stop()
 
         var snap = PcScreenSnapshot(
@@ -211,7 +212,6 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         let notice = cast.evictUnknownCastTarget(targetId: "cast:dead", connectionId: "pc-1", snapshot: &snap)
         XCTAssertEqual(notice?.targetName, "Old TV")
         XCTAssertTrue(snap.targets.isEmpty)
-        XCTAssertGreaterThanOrEqual(updates, 0)
     }
 
     func testStreamSettingsReconfiguratorResolvesThreeTierCascadeAndMoonlightFailureNote() async {

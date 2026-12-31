@@ -9,7 +9,7 @@ public nonisolated(nonsending) func waitUntil(timeout: TimeInterval = 10, _ cond
     let start = ContinuousClock.now
     while !condition() {
         guard ContinuousClock.now - start < .seconds(timeout) else { return false }
-        try? await Task.sleep(for: .milliseconds(20))
+        try? await Task.sleep(for: .milliseconds(5))
     }
     return true
 }

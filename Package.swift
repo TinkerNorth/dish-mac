@@ -168,7 +168,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DishKernelTests",
-            dependencies: ["DishKernel", "DishKernelProbes"],
+            dependencies: ["DishKernel", "DishKernelProbes", "DishTestSupport"],
             path: "Tests/DishKernelTests",
             swiftSettings: warningsAreErrors
         )

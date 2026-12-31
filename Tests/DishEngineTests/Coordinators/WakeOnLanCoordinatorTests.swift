@@ -27,6 +27,8 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         let sender: RecordingWakeSender
         let clock: ManualClock
         let ticker: ManualTicker
+        /// What the ticker holds while no PC is being woken.
+        let timers: Int
 
         /// The PC as the hub lists it. With no address the poll probes nothing: it only reads this.
         func list(_ live: LinkState, address: String = "") {
@@ -40,13 +42,18 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
             )]
         }
 
-        /// Moves the ticker `times` over, the wake task taking its turn before and after each move.
-        func poll(_ times: Int, every seconds: TimeInterval) async {
+        /// Moves the ticker `times` over, each time once the wake waits on it, or is `over`.
+        func poll(_ times: Int, every seconds: TimeInterval, over: () -> Bool = { false }) async {
             for _ in 0 ..< times {
-                await Task.yield()
+                await turn(over)
                 ticker.advance(by: seconds)
             }
-            await Task.yield()
+            await turn(over)
+        }
+
+        private func turn(_ over: () -> Bool) async {
+            let taken = await waitUntil { ticker.activeCount > timers || over() }
+            XCTAssertTrue(taken, "the wake waits on the ticker again")
         }
     }
 
@@ -80,7 +87,8 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
             wifi: wifi,
             sender: sender,
             clock: clock,
-            ticker: ticker
+            ticker: ticker,
+            timers: ticker.activeCount
         )
     }
 
@@ -121,7 +129,7 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         XCTAssertEqual(reconnected, ["pc-wol"])
         await rig.poll(49, every: 0.2)
         XCTAssertEqual(launched, [], "the app waits for the link")
-        await rig.poll(2, every: 0.2)
+        await rig.poll(2, every: 0.2) { !launched.isEmpty }
         XCTAssertEqual(launched, ["pc-wol desktop"], "and starts after ten seconds without one")
         rig.coordinator.cancelAll()
     }
@@ -132,7 +140,7 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         rig.coordinator.wakePc(connectionId: "pc-wol")
         await rig.poll(34, every: 1)
         XCTAssertEqual(rig.connections.wake.failedIds, [])
-        await rig.poll(1, every: 1)
+        await rig.poll(1, every: 1) { !rig.connections.wake.failedIds.isEmpty }
         XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
         rig.coordinator.cancelAll()
     }
@@ -146,11 +154,9 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         }
         rig.wifi.http = HTTPClient(transport: transport)
         rig.list(.saved, address: "192.168.1.44")
-        let timers = rig.ticker.activeCount
         rig.coordinator.wakePc(connectionId: "pc-wol")
         for _ in 1 ... 40 where rig.connections.wake.failedIds.isEmpty {
-            _ = await waitUntil { rig.ticker.activeCount > timers || !rig.connections.wake.failedIds.isEmpty }
-            rig.ticker.advance(by: 1)
+            await rig.poll(1, every: 1) { !rig.connections.wake.failedIds.isEmpty }
         }
         XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
         XCTAssertEqual(transport.recorded.count, 6, "five seconds and a pause each, not thirty-five rounds")
