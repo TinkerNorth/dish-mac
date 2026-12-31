@@ -21,7 +21,7 @@ final class OutboundTests: XCTestCase {
 
     /// None at all would be this Mac's own.
     func testAHostsOwnSocketHasAProxyThatServesNobody() {
-        XCTAssertEqual(Outbound.straight().proxyConfigurations.map(\.matchDomains), [["host.invalid"]])
+        XCTAssertEqual(Outbound.straight.proxyConfigurations.map(\.matchDomains), [["host.invalid"]])
     }
 
     func testTheInternetIsAskedThroughTheMacsProxyAndToldNothingOfThePerson() {
