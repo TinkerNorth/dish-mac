@@ -190,6 +190,7 @@ package final class AppLifecycleCoordinator {
     }
 
     func prepareToQuit() {
+        runtime.input.stopAllRumbleBeforeQuit()
         runtime.screen.stopAllForQuit()
         runtime.input.paths.releaseClaimsNow()
     }
@@ -219,6 +220,7 @@ package final class AppLifecycleCoordinator {
         syncScreenAppActive()
         syncUiVisibility()
         if decision.endSessionsForSleep {
+            runtime.input.stopAllRumble()
             runtime.screen.handleSystemSleep()
             runtime.lidWatch.noteSleep(streaming: runtime.wakePipeline.streamingCount.state > 0)
         }

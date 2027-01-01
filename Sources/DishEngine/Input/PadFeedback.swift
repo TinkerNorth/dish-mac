@@ -66,6 +66,18 @@ final class PadFeedback {
     func outputCounts(slotId: String) -> PadOutputCounts {
         pads[slotId]?.tally.counts() ?? PadOutputCounts()
     }
+
+    /// Stops any active rumble motor on `slotId` (`X-21`).
+    func stopRumble(for slotId: String) {
+        pads[slotId]?.stopRumble()
+    }
+
+    /// Stops active rumble motors on every pad that received rumble (`X-21`).
+    func stopAllRumble() {
+        for pad in pads.values {
+            pad.stopRumble()
+        }
+    }
 }
 
 /// One pad's commands on their way to the feedback queue, the newest of each
@@ -85,6 +97,7 @@ final class FeedbackPad: @unchecked Sendable {
     private let lightbarWord = AtomicWord.allocate()
     private let playerWord = AtomicWord.allocate()
     private let triggerMail = Mailbox<TriggerEffectsBox>()
+    private let hasActiveRumble = AtomicBool(false)
     let tally: FeedbackTally
 
     // Owned by the queue: each state surface between the game and the bench.
@@ -108,10 +121,20 @@ final class FeedbackPad: @unchecked Sendable {
     }
 
     func post(rumble command: RumbleCommand) {
+        hasActiveRumble.set(command.strongMagnitude > 0 || command.weakMagnitude > 0)
         let packed = Int64(command.strongMagnitude) << 32 | Int64(command.weakMagnitude) << 16 | Int64(command.durationMs)
         tally.record(.rumble, packed: packed)
         guard rumbleWord.exchange(Self.pending | packed) & Self.pending == 0 else { return }
         queue.async { self.drainRumble() }
+    }
+
+    /// Sends `(0, 0, 0)` to stop active handle and trigger motors when this pad
+    /// had non-zero rumble active (`X-21`). Safe to call repeatedly.
+    func stopRumble() {
+        guard hasActiveRumble.getAndSet(false) else { return }
+        let zero = RumbleCommand(controllerIndex: 0, strongMagnitude: 0, weakMagnitude: 0, durationMs: 0)
+        post(rumble: zero)
+        queue.async { self.actuators.triggerRumble(self.slotId, 0, 0, 0) }
     }
 
     func post(lightbar command: LightbarCommand) {

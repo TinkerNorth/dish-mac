@@ -111,6 +111,18 @@ final class GameControllerInput {
         }
     }
 
+    /// Stops active rumble motors on every pad asynchronously (`X-21`).
+    func stopAllRumble() {
+        feedback.stopAllRumble()
+        padActuators.stopAllRumble()
+    }
+
+    /// Stops and shuts down every active rumble motor before app quit (`X-21`).
+    func stopAllRumbleBeforeQuit() {
+        feedback.stopAllRumble()
+        padActuators.stopAllRumbleBeforeQuit()
+    }
+
     private func installNotifications() {
         let connectToken = news.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
             guard let controller = note.object as? GCController else { return }
