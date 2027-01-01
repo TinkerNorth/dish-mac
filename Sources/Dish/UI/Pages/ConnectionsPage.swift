@@ -29,6 +29,7 @@ struct ConnectionsPage: View {
             pairingOverlayVisible: pairing.pairingOverlayVisible,
             shellOwnsMoonlightOverlay: pairing.moonlightPinOverlayVisible,
             wakingConnectionIds: connections.wake.wakingIds,
+            wakeStillWaitingConnectionIds: connections.wake.stillWaitingIds,
             wakeFailedConnectionIds: connections.wake.failedIds
         )
         return connectionsPageState(inputs, words: words)

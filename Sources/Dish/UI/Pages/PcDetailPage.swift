@@ -36,6 +36,7 @@ struct PcDetailPage: View {
                 openPairing: connections.pairing.openPairing,
                 moonlightPin: connections.pairing.moonlightPin,
                 wakingConnectionIds: connections.wake.wakingIds,
+                wakeStillWaitingConnectionIds: connections.wake.stillWaitingIds,
                 wakeFailedConnectionIds: connections.wake.failedIds,
                 globalStreamSettings: settingsStore.preferences.globalStreamSettings,
                 pcStreamOverride: connections.pcStreamOverride(for: connectionId),
@@ -307,9 +308,7 @@ private extension PcDetailPage {
         case .pair, .pairAgain: connections.perform(.pair(detail.id))
         case .connect, .reconnect, .reconnectNow, .tryAgain: connections.perform(.reconnect(detail.id))
         case .wakePc: connections.perform(.wake(detail.id))
-        case .cancel:
-            connections.perform(.cancelConnectionPairing(detail.id))
-            connections.perform(.disconnect(detail.id))
+        case .cancel: connections.perform(.cancelActive(detail.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case nil: break
         }
@@ -320,9 +319,7 @@ private extension PcDetailPage {
         case .pair, .pairAgain: connections.perform(.pair(detail.id))
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: connections.perform(.reconnect(detail.id))
         case .wakePc: connections.perform(.wake(detail.id))
-        case .cancel:
-            connections.perform(.cancelConnectionPairing(detail.id))
-            connections.perform(.disconnect(detail.id))
+        case .cancel: connections.perform(.cancelActive(detail.id))
         case .disconnect: connections.perform(.disconnect(detail.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case .forget: showingForget = true

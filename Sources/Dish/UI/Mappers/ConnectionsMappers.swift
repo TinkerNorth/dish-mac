@@ -20,8 +20,9 @@ struct ConnectionsInputs {
     var pairingOverlayVisible = false
     /// True while the shell owns the modal-free Moonlight PIN overlay.
     var shellOwnsMoonlightOverlay = false
-    /// D-101 Wake-on-LAN active and failed connection IDs.
+    /// D-101 / D-116 Wake-on-LAN active, still-waiting (>= 15 s), and failed connection IDs.
     var wakingConnectionIds: Set<String> = []
+    var wakeStillWaitingConnectionIds: Set<String> = []
     var wakeFailedConnectionIds: Set<String> = []
 }
 
@@ -111,6 +112,7 @@ private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n)
         slotsById: slotsById,
         facts: facts,
         wakingIds: inputs.wakingConnectionIds,
+        wakeStillWaitingIds: inputs.wakeStillWaitingConnectionIds,
         wakeFailedIds: inputs.wakeFailedConnectionIds,
         words: words
     )
@@ -120,6 +122,7 @@ private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n)
         slotsById: slotsById,
         facts: facts,
         wakingIds: inputs.wakingConnectionIds,
+        wakeStillWaitingIds: inputs.wakeStillWaitingConnectionIds,
         wakeFailedIds: inputs.wakeFailedConnectionIds,
         words: words
     )
@@ -212,6 +215,7 @@ private func mappedPcCards(
     slotsById: [String: String],
     facts: ConnectionsFacts,
     wakingIds: Set<String> = [],
+    wakeStillWaitingIds: Set<String> = [],
     wakeFailedIds: Set<String> = [],
     words: L10n
 ) -> [HomePcCardModel] {
@@ -221,6 +225,7 @@ private func mappedPcCards(
         slotsById: slotsById,
         facts: facts,
         wakingIds: wakingIds,
+        wakeStillWaitingIds: wakeStillWaitingIds,
         wakeFailedIds: wakeFailedIds,
         words: words
     )
@@ -252,6 +257,7 @@ func connectionsPcCards(
     slotsById: [String: String],
     facts: ConnectionsFacts,
     wakingIds: Set<String> = [],
+    wakeStillWaitingIds: Set<String> = [],
     wakeFailedIds: Set<String> = [],
     words: L10n
 ) -> [HomePcCardModel] {
@@ -263,6 +269,7 @@ func connectionsPcCards(
             slotsById: slotsById,
             pairingInFlight: pairing,
             isWaking: wakingIds.contains(summary.id),
+            wakeStillWaiting: wakeStillWaitingIds.contains(summary.id),
             wakeFailed: wakeFailedIds.contains(summary.id),
             words: words
         )

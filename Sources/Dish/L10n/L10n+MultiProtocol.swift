@@ -150,6 +150,10 @@ extension L10n {
         catalog.text("Waking…")
     }
 
+    var stillWaitingForThePc: String {
+        catalog.text("Still waiting for the PC")
+    }
+
     var didNotWake: String {
         catalog.text("Did not wake")
     }

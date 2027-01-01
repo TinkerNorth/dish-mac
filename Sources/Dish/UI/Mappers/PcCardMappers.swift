@@ -35,6 +35,7 @@ func homePcCardModel(
     slots: [ControllerSlot],
     pairingInFlight: Bool = false,
     isWaking: Bool = false,
+    wakeStillWaiting: Bool = false,
     wakeFailed: Bool = false,
     words: L10n = .app
 ) -> HomePcCardModel {
@@ -44,6 +45,7 @@ func homePcCardModel(
         slotsById: slotsById,
         pairingInFlight: pairingInFlight,
         isWaking: isWaking,
+        wakeStillWaiting: wakeStillWaiting,
         wakeFailed: wakeFailed,
         words: words
     )
@@ -56,6 +58,7 @@ func homePcCardModel(
     slotsById: [String: String],
     pairingInFlight: Bool = false,
     isWaking: Bool = false,
+    wakeStillWaiting: Bool = false,
     wakeFailed: Bool = false,
     words: L10n = .app
 ) -> HomePcCardModel {
@@ -66,6 +69,7 @@ func homePcCardModel(
         summary,
         pairingInFlight: pairingInFlight,
         isWaking: isWaking,
+        wakeStillWaiting: wakeStillWaiting,
         wakeFailed: wakeFailed,
         words: words
     )
@@ -222,6 +226,7 @@ private func pcCardDiagnosis(
     _ summary: ConnectionSummary,
     pairingInFlight: Bool,
     isWaking: Bool,
+    wakeStillWaiting: Bool,
     wakeFailed: Bool,
     words: L10n
 ) -> PcCardDiagnosis {
@@ -261,7 +266,7 @@ private func pcCardDiagnosis(
             commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: false)
         )
     }
-    return linkStateDiagnosis(summary, isWaking: isWaking, wakeFailed: wakeFailed, words: words)
+    return linkStateDiagnosis(summary, isWaking: isWaking, wakeStillWaiting: wakeStillWaiting, wakeFailed: wakeFailed, words: words)
 }
 
 private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis? {
@@ -294,6 +299,7 @@ private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) 
 private func linkStateDiagnosis(
     _ summary: ConnectionSummary,
     isWaking: Bool,
+    wakeStillWaiting: Bool,
     wakeFailed: Bool,
     words: L10n
 ) -> PcCardDiagnosis {
@@ -319,7 +325,7 @@ private func linkStateDiagnosis(
             commandSpec: PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, canForget: true)
         )
     case .saved:
-        savedLinkDiagnosis(summary, isWaking: isWaking, wakeFailed: wakeFailed, words: words)
+        savedLinkDiagnosis(summary, isWaking: isWaking, wakeStillWaiting: wakeStillWaiting, wakeFailed: wakeFailed, words: words)
     case .ready:
         readyLinkDiagnosis(summary, words: words)
     case .connecting:
@@ -342,6 +348,7 @@ private func linkStateDiagnosis(
 private func savedLinkDiagnosis(
     _ summary: ConnectionSummary,
     isWaking: Bool,
+    wakeStillWaiting: Bool,
     wakeFailed: Bool,
     words: L10n
 ) -> PcCardDiagnosis {
@@ -360,11 +367,11 @@ private func savedLinkDiagnosis(
         return PcCardDiagnosis(
             statusText: words.wakingEllipsis,
             statusTone: DishTheme.primary,
-            action: nil,
+            action: PcTileVisual.ActionVisual(title: words.cancel, prominent: false),
             secondLabel: words.session,
-            secondValue: words.reachingThePc,
+            secondValue: wakeStillWaiting ? words.stillWaitingForThePc : words.reachingThePc,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: false, canForget: true)
+            commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: true)
         )
     }
     if summary.macAddress != nil {

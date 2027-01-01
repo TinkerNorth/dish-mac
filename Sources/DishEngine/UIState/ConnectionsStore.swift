@@ -17,9 +17,10 @@ package struct ConnectionPairingSlice: Equatable {
     package init() {}
 }
 
-/// Value slice consolidating Wake-on-LAN active and failed connection IDs.
+/// Value slice consolidating Wake-on-LAN active, still-waiting (>= 15 s), and failed connection IDs.
 package struct ConnectionWakeSlice: Equatable {
     package var wakingIds: Set<String> = []
+    package var stillWaitingIds: Set<String> = []
     package var failedIds: Set<String> = []
 
     package init() {}
@@ -46,6 +47,8 @@ package enum ConnectionAction {
     case confirmForget
     case cancelForget
     case wake(String)
+    case cancelWake(String)
+    case cancelActive(String)
     case sleep(String)
     case pickMoonlightApp(hostId: String, appId: String)
     case performSatellite(SatelliteRowAction, connectionId: String)
@@ -158,6 +161,14 @@ package extension ConnectionsStore {
 
     func wakePc(connectionId: String) {
         perform(.wake(connectionId))
+    }
+
+    func cancelWake(connectionId: String) {
+        perform(.cancelWake(connectionId))
+    }
+
+    func cancelActive(_ id: String) {
+        perform(.cancelActive(id))
     }
 
     @discardableResult

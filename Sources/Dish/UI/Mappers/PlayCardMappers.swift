@@ -32,6 +32,7 @@ func homePlayCards(
     pairingInFlight: Set<String> = [],
     moonlightApps: [String: [MoonlightApp]] = [:],
     wakingConnectionIds: Set<String> = [],
+    wakeStillWaitingConnectionIds: Set<String> = [],
     wakeFailedConnectionIds: Set<String> = [],
     selectedPlayDestinations: [String: String] = [:],
     words: L10n = .app
@@ -42,6 +43,7 @@ func homePlayCards(
             isPlayWindowOpen: playWindowOpenConnectionId == summary.id,
             pairingInFlight: pairingInFlight.contains(summary.id),
             isWaking: wakingConnectionIds.contains(summary.id),
+            wakeStillWaiting: wakeStillWaitingConnectionIds.contains(summary.id),
             wakeFailed: wakeFailedConnectionIds.contains(summary.id),
             selectedDestinationId: selectedPlayDestinations[summary.id]
         )
@@ -287,21 +289,21 @@ private func mapUnreachablePlayStatus(
     options: PlayCardBuildOptions,
     words: L10n
 ) -> MappedPlayStatus {
+    if options.isWaking {
+        return wakingPlayStatus(stillWaiting: options.wakeStillWaiting, words: words)
+    }
     let pc = homePcCardModel(
         summary,
         slotsById: [:],
         pairingInFlight: options.pairingInFlight,
-        isWaking: options.isWaking,
+        isWaking: false,
         wakeFailed: options.wakeFailed,
         words: words
     )
-    let mark: PlayStatusMarkVisual = options.isWaking
-        ? .spinner
-        : unreachableMark(status: status, live: summary.live, tone: pc.visual.statusTone)
     return MappedPlayStatus(
         text: pc.visual.statusText,
         tone: pc.visual.statusTone,
-        mark: mark,
+        mark: unreachableMark(status: status, live: summary.live, tone: pc.visual.statusTone),
         pcFix: pc.visual.action,
         pcFixAction: pc.commandSpec.primary
     )

@@ -38,4 +38,27 @@ final class PcCardMappersTests: XCTestCase {
         XCTAssertEqual(refused.visual.action, PcTileVisual.ActionVisual(title: "Pair again", prominent: true))
         XCTAssertEqual(refused.commandSpec, PcCardCommandSpec(primary: .pairAgain, canForget: true))
     }
+
+    func testWakingPcCardShowsTonalCancelAndStillWaitingCopyAt15Seconds() {
+        let sleeping = ConnectionSummary(
+            id: "mid:den",
+            name: "Den",
+            address: "10.0.0.2",
+            live: .saved,
+            boundSlotId: nil,
+            macAddress: "AA:BB:CC:DD:EE:FF",
+            record: .paired
+        )
+        let early = homePcCardModel(sleeping, slots: [], isWaking: true, wakeStillWaiting: false)
+        XCTAssertEqual(early.visual.statusText, "Waking…")
+        XCTAssertEqual(early.visual.sessionValue, "Reaching the PC")
+        XCTAssertEqual(early.visual.action, PcTileVisual.ActionVisual(title: "Cancel", prominent: false))
+        XCTAssertEqual(early.commandSpec, PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: true))
+
+        let prolonged = homePcCardModel(sleeping, slots: [], isWaking: true, wakeStillWaiting: true)
+        XCTAssertEqual(prolonged.visual.statusText, "Waking…")
+        XCTAssertEqual(prolonged.visual.sessionValue, "Still waiting for the PC")
+        XCTAssertEqual(prolonged.visual.action, PcTileVisual.ActionVisual(title: "Cancel", prominent: false))
+        XCTAssertEqual(prolonged.commandSpec, PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: true))
+    }
 }

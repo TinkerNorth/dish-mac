@@ -306,6 +306,7 @@ extension AppContainerObserverBridge {
         let rows = Publishers.Merge(rt.hub.connectionsPublisher.map { _ in () }, rt.moonlight.rememberedHostsPublisher.map { _ in () })
         Publishers.Merge4(sat, moon, active, rows).sink { [weak self, weak container] in
             guard let self, let container else { return }
+            container.coordinators.wakeOnLan.noteConnectionsUpdated(container.runtime.hub.connections)
             refreshConnectionsFacts(rt: container.runtime, conns: container.connections)
         }.store(in: &cancellables)
         rt.wifi.pairingAttempts.statePublisher.sink { [weak disc] attempts in disc?.followPairing(attempts) }.store(in: &cancellables)

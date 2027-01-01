@@ -440,4 +440,61 @@ final class PlayCardMappersRegressionTests: XCTestCase {
         )
         XCTAssertTrue(nextLaunch.isEmpty, "Revoked card must disappear on next Dish launch")
     }
+
+    func testWakingPlayCardsExposeTonalCancelAndStillWaitingStatusAt15Seconds() throws {
+        let sat = ConnectionSummary(
+            id: "mid:den",
+            name: "Den",
+            address: "10.0.0.2",
+            live: .saved,
+            boundSlotId: nil,
+            macAddress: "AA:BB:CC:DD:EE:FF",
+            record: .paired
+        )
+        let moon = ConnectionSummary(
+            id: "moonlight:10.0.0.3",
+            name: "Apollo",
+            address: "10.0.0.3",
+            live: .saved,
+            boundSlotId: nil,
+            kind: .moonlight,
+            macAddress: "11:22:33:44:55:66",
+            record: .paired
+        )
+        let grants = ["mid:den": RememberedScreenGrant(granted: true, apps: [ScreenApp(id: "desktop", kind: .desktop, name: "Desktop")])]
+
+        let early = homePlayCards(
+            connections: [sat, moon],
+            snapshots: [:],
+            rememberedGrants: grants,
+            playWindowOpenConnectionId: nil,
+            heldViewerTagHex: nil,
+            wakingConnectionIds: [sat.id, moon.id],
+            wakeStillWaitingConnectionIds: []
+        )
+        XCTAssertEqual(early.count, 2)
+        for card in early {
+            XCTAssertEqual(card.visual.statusText, "Waking…")
+            XCTAssertEqual(card.visual.statusMark, .spinner)
+            XCTAssertEqual(card.visual.pcFix, PcTileVisual.ActionVisual(title: "Cancel", prominent: false))
+            XCTAssertEqual(card.commandSpec.pcFix, .cancel)
+        }
+
+        let prolonged = homePlayCards(
+            connections: [sat, moon],
+            snapshots: [:],
+            rememberedGrants: grants,
+            playWindowOpenConnectionId: nil,
+            heldViewerTagHex: nil,
+            wakingConnectionIds: [sat.id, moon.id],
+            wakeStillWaitingConnectionIds: [sat.id, moon.id]
+        )
+        XCTAssertEqual(prolonged.count, 2)
+        for card in prolonged {
+            XCTAssertEqual(card.visual.statusText, "Still waiting for the PC")
+            XCTAssertEqual(card.visual.statusMark, .spinner)
+            XCTAssertEqual(card.visual.pcFix, PcTileVisual.ActionVisual(title: "Cancel", prominent: false))
+            XCTAssertEqual(card.commandSpec.pcFix, .cancel)
+        }
+    }
 }

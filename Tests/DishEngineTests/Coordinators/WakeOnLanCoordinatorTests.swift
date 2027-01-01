@@ -134,18 +134,63 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         rig.coordinator.cancelAll()
     }
 
-    func testAWakeNobodyAnswersFailsAfterThirtyFivePolls() async {
+    func testAWakeNobodyAnswersShowsStillWaitingAt15sAndFailsAfterNinetyPolls() async {
         let rig = makeWakeRig()
         rig.list(.saved)
         rig.coordinator.wakePc(connectionId: "pc-wol")
-        await rig.poll(34, every: 1)
-        XCTAssertEqual(rig.connections.wake.failedIds, [])
+        await rig.poll(14, every: 1)
+        XCTAssertEqual(rig.connections.wake.stillWaitingIds, [], "still-waiting line stays quiet before 15 s")
+        await rig.poll(1, every: 1) { rig.connections.wake.stillWaitingIds.contains("pc-wol") }
+        XCTAssertEqual(rig.connections.wake.stillWaitingIds, ["pc-wol"], "D-116: reassures at 15 s")
+
+        await rig.poll(74, every: 1)
+        XCTAssertEqual(rig.connections.wake.failedIds, [], "X-14: still waking at 89 s")
         await rig.poll(1, every: 1) { !rig.connections.wake.failedIds.isEmpty }
         XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
+        XCTAssertEqual(rig.connections.wake.stillWaitingIds, [])
         rig.coordinator.cancelAll()
     }
 
-    /// A PC that is off costs each probe its whole budget, and that is part of the thirty-five seconds.
+    func testCancelWakeStopsPollingClearsStateAndDropsQueuedApp() async {
+        let rig = makeWakeRig()
+        rig.list(.saved)
+        var launched: [String] = []
+        rig.coordinator.onLaunchPlayAppNow = { launched.append("\($0) \($1)") }
+
+        rig.coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "steam-bp")
+        await rig.poll(16, every: 1)
+        XCTAssertEqual(rig.connections.wake.wakingIds, ["pc-wol"])
+        XCTAssertEqual(rig.connections.wake.stillWaitingIds, ["pc-wol"])
+
+        XCTAssertTrue(rig.coordinator.cancelWake(connectionId: "pc-wol"))
+        XCTAssertEqual(rig.connections.wake.wakingIds, [])
+        XCTAssertEqual(rig.connections.wake.stillWaitingIds, [])
+        XCTAssertEqual(rig.connections.wake.failedIds, [])
+        XCTAssertNil(rig.coordinator.pendingWakeAppByConnection["pc-wol"])
+        XCTAssertNil(rig.coordinator.wakeTasks["pc-wol"])
+        XCTAssertTrue(launched.isEmpty)
+        XCTAssertFalse(rig.coordinator.cancelWake(connectionId: "pc-wol"))
+    }
+
+    func testLateAnswerAfterNinetySecondTimeoutClearsFailedWithoutLaunchingExpiredApp() async {
+        let rig = makeWakeRig()
+        rig.list(.saved)
+        var launched: [String] = []
+        rig.coordinator.onLaunchPlayAppNow = { launched.append("\($0) \($1)") }
+
+        rig.coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "desktop")
+        await rig.poll(90, every: 1) { !rig.connections.wake.failedIds.isEmpty }
+        XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
+        XCTAssertNil(rig.coordinator.pendingWakeAppByConnection["pc-wol"])
+
+        // The PC finishes booting after 90 s and answers online.
+        rig.list(.ready)
+        rig.coordinator.noteConnectionsUpdated(rig.connections.connections)
+        XCTAssertEqual(rig.connections.wake.failedIds, [], "D-116: late answer clears Did not wake")
+        XCTAssertTrue(launched.isEmpty, "D-116: expired queued app must not auto-launch after timeout")
+    }
+
+    /// A PC that is off costs each probe its whole budget, and that is part of the ninety seconds.
     func testWhatASilentPcsProbesCostCountsTowardsTheWait() async {
         let rig = makeWakeRig()
         let transport = StubHTTPTransport { [clock = rig.clock] _ in
@@ -155,11 +200,11 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         rig.wifi.http = HTTPClient(transport: transport)
         rig.list(.saved, address: "192.168.1.44")
         rig.coordinator.wakePc(connectionId: "pc-wol")
-        for _ in 1 ... 40 where rig.connections.wake.failedIds.isEmpty {
+        for _ in 1 ... 95 where rig.connections.wake.failedIds.isEmpty {
             await rig.poll(1, every: 1) { !rig.connections.wake.failedIds.isEmpty }
         }
         XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
-        XCTAssertEqual(transport.recorded.count, 6, "five seconds and a pause each, not thirty-five rounds")
+        XCTAssertEqual(transport.recorded.count, 15, "five seconds and a pause each across 90 s, not ninety rounds")
     }
 }
 
