@@ -72,7 +72,8 @@ final class HostExchangeTests: XCTestCase {
         asking.cancel()
         let reply = await asking.value
         XCTAssertEqual(reply, "no answer")
-        XCTAssertEqual(host.requests, [])
+        let asked = await waitUntil(timeout: 0.3) { !self.host.requests.isEmpty }
+        XCTAssertFalse(asked, "a request would take a moment to get there")
     }
 
     func testMoreThanAHostMaySendIsTooLong() async {
