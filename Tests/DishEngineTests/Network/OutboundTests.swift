@@ -24,6 +24,11 @@ final class OutboundTests: XCTestCase {
         XCTAssertEqual(Outbound.straight.proxyConfigurations.map(\.matchDomains), [["host.invalid"]])
     }
 
+    /// A context of its own per connection would be one policy more for macOS to hold each time.
+    func testEveryHostsSocketIsInOneContext() {
+        XCTAssertTrue(Outbound.straight === Outbound.straight)
+    }
+
     func testTheInternetIsAskedThroughTheMacsProxyAndToldNothingOfThePerson() {
         let session = Outbound.internetSession()
         defer { session.invalidateAndCancel() }

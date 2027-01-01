@@ -88,8 +88,8 @@ package final class AppContainer {
         appVersion: String,
         crashLog: CrashLog,
         crashUploader: CrashUploader,
-        loginItem: (any LoginItemGateway)? = nil,
-        nowPlaying: (any ScreenNowPlayingGateway)? = nil
+        loginItem: any LoginItemGateway,
+        nowPlaying: any ScreenNowPlayingGateway
     ) {
         let defaults = UserDefaults.standard
         let keyStore = KeychainKeyStore(keychain: nil)

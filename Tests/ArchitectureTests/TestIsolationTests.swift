@@ -29,7 +29,7 @@ final class TestIsolationTests: XCTestCase {
     private static let hardware = [
         #"\bIOKit(?:HidPadReader|HidReportCapture|HidCensus|UsbDescriptorReader|WakeInhibitor|ClamshellState)\("#,
         #"\bIOUSBHostXusbBus\(|GCController\.controllers\(\)|(?<!func )\bliveHostBattery\b"#,
-        #"NotificationCenter\.default[^\n]*GCController|(?:news|controllerNews)(?: =|:) \.default"#,
+        #"NotificationCenter\.default[^\n]*GCController|(?:news|controllerNews)(?: =|:) (?:NotificationCenter(?: = )?)?\.default"#,
         #"\bCoreAudio(?:Ports|OutputInfoProvider)\(|\bCoreAudioDeviceCatalog\.|MicPermissionGate\.system\("#,
         #"\bScreenAudioOutputUnit(?:\(|\.probe|\.current)|\bScreenOutputRouteMonitor\(|ScreenAudioPlayer\.onThisMac"#,
         #"\bSystemHardwareCapabilitiesProvider\("#
@@ -133,8 +133,12 @@ final class TestIsolationTests: XCTestCase {
             #"build-and-test.sh: xcrun xctest "$@""#,
             "e2e_local.sh: swift test --filter IntegrationLiveSatelliteE2ETests --disable-index-store"
         ])
-        XCTAssertTrue(Self.runsTests("swift test --skip-build --filter LockLawTests"))
-        XCTAssertFalse(Self.runsTests("scripts/sandboxed.sh swift test --skip-build --disable-sandbox"))
+        for line in ["swift test", "swift test --skip-build --filter LockLawTests", "run: swift test && echo green"] {
+            XCTAssertTrue(Self.runsTests(line), line)
+        }
+        for line in ["scripts/sandboxed.sh swift test --skip-build --disable-sandbox", "swift test list --skip-build"] {
+            XCTAssertFalse(Self.runsTests(line), line)
+        }
     }
 
     /// The lanes list and run XCTest classes; a Swift Testing suite would be built and never run.
@@ -189,7 +193,8 @@ final class TestIsolationTests: XCTestCase {
         let reaching = [
             "connected: [GCController] = GCController.controllers(),", "hostBattery: @escaping () -> PadBattery = liveHostBattery,",
             "NotificationCenter.default.post(name: .GCControllerDidConnect, object: pad)", "controllerInput(news: .default)",
-            "$0.controllerNews = .default", "inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),",
+            "$0.controllerNews = .default", "controllerInput(news: NotificationCenter.default)", "news: NotificationCenter = .default) {",
+            "inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),",
             "opt.clamshell ?? IOKitClamshellState()", "census: HidCensusReading = IOKitHidCensus(),", "IOKitUsbDescriptorReader(),",
             "hidPads: IOKitHidPadReader()", "capture: IOKitHidReportCapture()", "XusbPadReader(bus: IOUSBHostXusbBus())",
             "ports: AudioPortFactory = CoreAudioPorts()", "read: @escaping () -> [AudioDeviceFacts] = CoreAudioDeviceCatalog.devices",
@@ -211,7 +216,7 @@ final class TestIsolationTests: XCTestCase {
 
     /// A line that starts tests outside the sandbox; one that only lists them, or asks where the coverage goes, starts none.
     private static func runsTests(_ line: String) -> Bool {
-        line.range(of: #"\b(?:swift test|xcrun xctest) (?!list\b)(?!.*--show-codecov-path)"#, options: .regularExpression) != nil
+        line.range(of: #"\b(?:swift test|xcrun xctest)\b(?! list\b)(?!.*--show-codecov-path)"#, options: .regularExpression) != nil
             && !line.contains("scripts/sandboxed.sh ") && !line.hasPrefix("echo ") && !line.hasPrefix("log ")
     }
 
