@@ -390,6 +390,29 @@ final class PlayCardMappersRegressionTests: XCTestCase {
         )
     }
 
+    /// The card's own Wake PC is for every PC; a tile wakes only one that can then be played on.
+    func testOnlyAPairedPcIsWokenByItsTiles() throws {
+        for (record, disabled) in [(PairingRecord.paired, false), (.unpaired, true)] {
+            let asleep = ConnectionSummary(
+                id: "mid:den",
+                name: "Den",
+                live: .saved,
+                boundSlotId: nil,
+                macAddress: "AA:BB:CC:DD:EE:FF",
+                record: record
+            )
+            let card = try XCTUnwrap(homePlayCards(
+                connections: [asleep],
+                snapshots: [:],
+                rememberedGrants: [asleep.id: RememberedScreenGrant(granted: true)],
+                playWindowOpenConnectionId: nil,
+                heldViewerTagHex: nil
+            ).first)
+            XCTAssertEqual(card.visual.pcFix?.title, "Wake PC")
+            XCTAssertEqual(card.visual.tiles.map(\.isDisabled), [disabled], "\(record)")
+        }
+    }
+
     func testRevokedCardStaysVisibleOnlyViaSessionIds() {
         let desktop = ScreenApp(id: "desktop", kind: .desktop, name: "Desktop", running: false, closing: false)
         var revoked = grantedAccess

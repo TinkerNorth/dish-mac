@@ -118,7 +118,7 @@ private func buildPlayCard(
         localEnding: snapshot?.localEnding
     )
     let mapped = mapPlayStatus(status: controls.status, summary: summary, options: options, words: words)
-    let canWakeAndPlay = controls.status == .offline && summary.macAddress != nil && !options.isWaking
+    let canWakeAndPlay = controls.status == .offline && summary.record == .paired && summary.macAddress != nil && !options.isWaking
     let tiles = buildPlayAppTiles(
         pcName: name,
         state: snapshot?.state,

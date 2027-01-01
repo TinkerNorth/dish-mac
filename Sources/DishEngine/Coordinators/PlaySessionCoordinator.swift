@@ -93,6 +93,7 @@ package final class PlaySessionCoordinator {
     package func playApp(connectionId: String, appId: String) {
         if let summary = connectionsStore.connections.first(where: { $0.id == connectionId }),
            summary.live == .saved,
+           summary.record == .paired,
            normalizeMacAddress(summary.macAddress ?? runtime.store.macAddress(for: connectionId)) != nil
         {
             onWakePcThenPlay(connectionId, appId)

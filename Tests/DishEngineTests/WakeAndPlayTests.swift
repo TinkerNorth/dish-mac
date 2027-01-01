@@ -47,6 +47,23 @@ final class WakeAndPlayTests: XCTestCase {
         model.wakeTasks[id]?.cancel()
     }
 
+    func testOnlyAPairedPcIsWokenToPlayOnIt() {
+        let defaults = makeDefaults()
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let server = DiscoveredServer(name: "Den", ip: "192.0.2.50", machineId: "den-wol")
+        store.remember(server)
+        store.setMacAddress("AA:BB:CC:DD:EE:FF", for: server.id)
+        let model = AppContainer(store: store, defaults: defaults)
+
+        model.wifi.notePairingGap(.noKey(answered: false), for: server.id)
+        model.playApp(connectionId: server.id, appId: "desktop")
+        XCTAssertEqual(model.wakingConnectionIds, [], "without a key the game would start on nothing")
+        model.wifi.clearPairingGap(server.id)
+        model.playApp(connectionId: server.id, appId: "desktop")
+        XCTAssertEqual(model.wakingConnectionIds, [server.id])
+        model.wakeTasks[server.id]?.cancel()
+    }
+
     func testMoonlightClearUserDisconnectedAllowsZeroPadWakeReconnect() {
         let defaults = makeDefaults()
 
