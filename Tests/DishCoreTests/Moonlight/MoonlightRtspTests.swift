@@ -104,4 +104,56 @@ final class MoonlightRtspTests: XCTestCase {
         XCTAssertEqual(MoonlightRtspResponse.parse("RTSP/1.0 404 Not Found\r\n\r\n")?.ok, false)
         XCTAssertEqual(MoonlightRtspResponse.parse("RTSP/1.0 200\r\n\r\n")?.statusMessage, "")
     }
+
+    /// IOS-10 check: Apple Silicon Macs without AV1 hardware decode (M1/M2)
+    /// must still resolve HEVC + 4:4:4 without requiring AV1 on either host or client.
+    func testHevc444WorksWithoutAv1DecodeSupport() {
+        let hostHevc444Only = MoonlightServerInfo(
+            hostname: "PC",
+            uniqueId: "u1",
+            pairStatus: 1,
+            currentGame: 0,
+            state: "SUNSHINE_SERVER_FREE",
+            serverCodecModeSupport: MoonlightCodecSupportFlags.hevc | MoonlightCodecSupportFlags.hevcRext8YUV444
+        )
+        XCTAssertTrue(hostHevc444Only.supportsHevc)
+        XCTAssertFalse(hostHevc444Only.supportsAv1)
+        XCTAssertTrue(hostHevc444Only.supportsChroma444)
+
+        let autoConfig = MoonlightStreamConfig.forScreenStream(
+            displayWidth: 2560,
+            displayHeight: 1600,
+            displayRefreshHz: 120,
+            displaySupportsHdr10: false,
+            supportsAv1Decode: false,
+            serverInfo: hostHevc444Only,
+            quickSettings: StreamQuickSettings(codec: .auto, color: .yuv444)
+        )
+        XCTAssertEqual(autoConfig.codec, .hevc)
+        XCTAssertTrue(autoConfig.chroma444)
+
+        let explicitHevc = MoonlightStreamConfig.forScreenStream(
+            displayWidth: 2560,
+            displayHeight: 1600,
+            displayRefreshHz: 120,
+            displaySupportsHdr10: false,
+            supportsAv1Decode: false,
+            serverInfo: hostHevc444Only,
+            quickSettings: StreamQuickSettings(codec: .hevc, color: .yuv444)
+        )
+        XCTAssertEqual(explicitHevc.codec, .hevc)
+        XCTAssertTrue(explicitHevc.chroma444)
+
+        let gate = StreamHostCapabilityGate(
+            supportsAv1: false,
+            supportsHevc: true,
+            supportsPyroWave: false,
+            supportsChroma444: true,
+            supportsHdr10: false,
+            supportsVirtualDisplay: false,
+            maxAudioChannels: 2,
+            isMoonlight: true
+        )
+        XCTAssertTrue(gate.supports(color: .yuv444))
+    }
 }
