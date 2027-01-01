@@ -160,7 +160,7 @@ final class PadAudioInput {
 
     /// Nil when the unit cannot be bound to the device in the wire's shape.
     init?(device: AudioObjectID, channels: Int, render capture: @escaping AudioCapture) {
-        guard let unit = HALUnit.make(), channels > 0 else { return nil }
+        guard channels > 0, let unit = HALUnit.make() else { return nil }
         self.unit = unit
         self.capture = capture
         self.channels = channels

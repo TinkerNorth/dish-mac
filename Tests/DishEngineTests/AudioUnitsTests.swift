@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import CoreAudio
+import Darwin
 import DishCore
 import DishTestSupport
 import XCTest
@@ -60,6 +61,20 @@ final class AudioUnitsTests: XCTestCase {
     func testAnUnknownDeviceCannotBeBound() {
         XCTAssertNil(PadAudioOutput(device: AudioObjectID(0x7FFF_FFFF), channels: 2) { _, _ in })
         XCTAssertNil(PadAudioInput(device: AudioObjectID(0x7FFF_FFFF), channels: 1) { _, _ in })
+    }
+
+    /// A unit made before the refusal has no owner to dispose of it.
+    func testASoundWithoutChannelsLeavesNoUnitBehind() {
+        let blocks = { () -> Int in
+            var heap = malloc_statistics_t()
+            malloc_zone_statistics(nil, &heap)
+            return Int(heap.blocks_in_use)
+        }
+        let before = blocks()
+        for _ in 0 ..< 200 {
+            XCTAssertNil(PadAudioInput(device: AudioObjectID(0x7FFF_FFFF), channels: 0) { _, _ in })
+        }
+        XCTAssertLessThan(blocks() - before, 200, "less than one block each")
     }
 
     func testTheCatalogReadsTheHALWithoutFailing() {
