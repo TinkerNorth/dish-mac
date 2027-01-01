@@ -265,6 +265,10 @@ extension WifiConnectionManager {
         SatelliteReconnectScheduler.nowMs()
     }
 
+    func monotonicNowMs() -> Int64 {
+        reconnectScheduler.nowMs()
+    }
+
     func isRetryScheduled(for id: String) -> Bool {
         reconnectScheduler.isRetryScheduled(for: id)
     }

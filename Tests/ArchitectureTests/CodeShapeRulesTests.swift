@@ -172,6 +172,19 @@ final class CodeShapeRulesTests: XCTestCase {
         XCTAssertTrue(displaySleepBlock.contains("applyPowerFact(.displaysDidSleep)"))
     }
 
+    /// MAC-19: retry backoff and telemetry countdowns must use monotonic uptime (`ClockPort.uptimeSeconds`),
+    /// never wall-clock `Date()` / `timeIntervalSince1970` that can step backwards on NTP or timezone/clock edits.
+    func testReconnectCountdownNeverUsesWallClockDate() throws {
+        let targets = [
+            "Sources/DishEngine/Network/SatelliteReconnectScheduler.swift",
+            "Sources/DishEngine/Network/HostTelemetryStore.swift"
+        ]
+        for file in targets {
+            let offenders = try codeLines(in: file, matching: #"\bDate\(\)|timeIntervalSince1970"#)
+            XCTAssertEqual(offenders, [], "\(file) must use monotonic clock, never wall-clock Date()")
+        }
+    }
+
     /// Every spelling of a main-actor timer that `file` may not hold: the ticker is made by the
     /// composition root alone, and only the picture's host may delay a block on the main queue.
     private static func ownTimer(in file: String) -> String {

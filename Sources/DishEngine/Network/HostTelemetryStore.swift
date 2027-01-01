@@ -86,7 +86,7 @@ final class HostTelemetryStore: StateSource<[String: HostLiveTelemetry]> {
 
     func refresh() {
         var next: [String: HostLiveTelemetry] = [:]
-        let now = WifiConnectionManager.nowMs()
+        let now = wifi.monotonicNowMs()
         var needsPolling = false
 
         for (id, conn) in wifi.connections {
