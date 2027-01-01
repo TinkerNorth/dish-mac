@@ -99,11 +99,55 @@ final class Round3CoreReducersTests: XCTestCase {
             sessionMode: .game,
             hasPhysicalController: true
         ))
-        XCTAssertEqual(displaySleep.padFeedMode, .suppressedForUi)
-        XCTAssertTrue(displaySleep.shouldFlushNeutralGamepad)
+        XCTAssertEqual(displaySleep.padFeedMode, .playGameWithChords, "D-117: display sleep keeps controller forwarding running")
+        XCTAssertFalse(displaySleep.shouldFlushNeutralGamepad, "D-117: display sleep must never zero held inputs")
+        XCTAssertFalse(displaySleep.hardwareKbmForwardingEnabled)
+
+        let bridgeDisplaySleep = resolveInputOwnership(InputOwnershipFacts(
+            isPlaySurfaceActive: false,
+            displaysAsleep: true,
+            hasPhysicalController: true
+        ))
+        XCTAssertEqual(bridgeDisplaySleep.padFeedMode, .bridgePassThrough)
+        XCTAssertFalse(bridgeDisplaySleep.shouldFlushNeutralGamepad)
     }
 
     // MARK: - AppLifecycleState
+
+    func testHostPowerTransitionOnlySuspendsAndZerosInputsOnSystemWillSleep() {
+        for systemAsleep in [false, true] {
+            for displaysAsleep in [false, true] {
+                for fact in HostPowerFact.allCases {
+                    let decision = decideHostPowerTransition(
+                        currentSystemAsleep: systemAsleep,
+                        currentDisplaysAsleep: displaysAsleep,
+                        fact: fact
+                    )
+                    let isRealSuspend = fact == .systemWillSleep
+                    XCTAssertEqual(decision.zeroHeldInputs, isRealSuspend, "\(fact)")
+                    XCTAssertEqual(decision.endSessionsForSleep, isRealSuspend, "\(fact)")
+                    XCTAssertEqual(decision.resumeSessionsAfterWake, fact == .systemDidWake, "\(fact)")
+                    switch fact {
+                    case .systemWillSleep:
+                        XCTAssertTrue(decision.systemAsleep)
+                        XCTAssertEqual(decision.displaysAsleep, displaysAsleep)
+                    case .systemDidWake:
+                        XCTAssertFalse(decision.systemAsleep)
+                        XCTAssertFalse(decision.displaysAsleep)
+                    case .displaysDidSleep:
+                        XCTAssertEqual(decision.systemAsleep, systemAsleep)
+                        XCTAssertTrue(decision.displaysAsleep)
+                    case .displaysDidWake:
+                        XCTAssertEqual(decision.systemAsleep, systemAsleep)
+                        XCTAssertFalse(decision.displaysAsleep)
+                    case .sessionDidResignActive, .sessionDidBecomeActive:
+                        XCTAssertEqual(decision.systemAsleep, systemAsleep)
+                        XCTAssertEqual(decision.displaysAsleep, displaysAsleep)
+                    }
+                }
+            }
+        }
+    }
 
     func testAppLifecycleDecouplesMainFromPlayAndPausesOnOcclusionOrDisplaySleep() {
         var state = AppLifecycleState(

@@ -80,3 +80,88 @@ public struct AppLifecycleState: Equatable, Sendable {
         isMainWindowLive
     }
 }
+
+/// Typed macOS power and display facts delivered from `NSWorkspace` (D-117).
+public enum HostPowerFact: Equatable, Hashable, Sendable, CaseIterable {
+    case systemWillSleep
+    case systemDidWake
+    case displaysDidSleep
+    case displaysDidWake
+    case sessionDidResignActive
+    case sessionDidBecomeActive
+}
+
+/// Pure effects of a host power or display fact (D-117): only real system sleep
+/// ends sessions or sends neutral frames; a dark display or locked screen keeps
+/// controller forwarding, held inputs, and background audio running.
+public struct HostPowerDecision: Equatable, Sendable {
+    public let systemAsleep: Bool
+    public let displaysAsleep: Bool
+    public let zeroHeldInputs: Bool
+    public let endSessionsForSleep: Bool
+    public let resumeSessionsAfterWake: Bool
+
+    public init(
+        systemAsleep: Bool,
+        displaysAsleep: Bool,
+        zeroHeldInputs: Bool,
+        endSessionsForSleep: Bool,
+        resumeSessionsAfterWake: Bool
+    ) {
+        self.systemAsleep = systemAsleep
+        self.displaysAsleep = displaysAsleep
+        self.zeroHeldInputs = zeroHeldInputs
+        self.endSessionsForSleep = endSessionsForSleep
+        self.resumeSessionsAfterWake = resumeSessionsAfterWake
+    }
+}
+
+/// Decides what a power, display, or session-lock fact means for Dish sessions and held inputs (D-117).
+public func decideHostPowerTransition(
+    currentSystemAsleep: Bool,
+    currentDisplaysAsleep: Bool,
+    fact: HostPowerFact
+) -> HostPowerDecision {
+    switch fact {
+    case .systemWillSleep:
+        HostPowerDecision(
+            systemAsleep: true,
+            displaysAsleep: currentDisplaysAsleep,
+            zeroHeldInputs: true,
+            endSessionsForSleep: true,
+            resumeSessionsAfterWake: false
+        )
+    case .systemDidWake:
+        HostPowerDecision(
+            systemAsleep: false,
+            displaysAsleep: false,
+            zeroHeldInputs: false,
+            endSessionsForSleep: false,
+            resumeSessionsAfterWake: true
+        )
+    case .displaysDidSleep:
+        HostPowerDecision(
+            systemAsleep: currentSystemAsleep,
+            displaysAsleep: true,
+            zeroHeldInputs: false,
+            endSessionsForSleep: false,
+            resumeSessionsAfterWake: false
+        )
+    case .displaysDidWake:
+        HostPowerDecision(
+            systemAsleep: currentSystemAsleep,
+            displaysAsleep: false,
+            zeroHeldInputs: false,
+            endSessionsForSleep: false,
+            resumeSessionsAfterWake: false
+        )
+    case .sessionDidResignActive, .sessionDidBecomeActive:
+        HostPowerDecision(
+            systemAsleep: currentSystemAsleep,
+            displaysAsleep: currentDisplaysAsleep,
+            zeroHeldInputs: false,
+            endSessionsForSleep: false,
+            resumeSessionsAfterWake: false
+        )
+    }
+}

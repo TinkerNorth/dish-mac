@@ -68,15 +68,9 @@ public struct InputOwnershipPlan: Equatable, Sendable {
 /// Resolves macOS Play vs Controller Bridge input ownership deterministically.
 /// Note (`ERR-UX-09`, `D-113` Tier 1): macOS Play overlays never accept Gamepad B UI dismissal;
 /// opening any overlay/popover/OSK pauses `DesktopVirtualMouseDriver` and suppresses remote forwarding.
+/// Per `D-117`, display sleep (`displaysAsleep`) never suppresses controller forwarding or zeroes held inputs;
+/// only hardware keyboard/mouse forwarding to a dark Play window pauses while the display sleeps.
 public func resolveInputOwnership(_ facts: InputOwnershipFacts) -> InputOwnershipPlan {
-    if facts.displaysAsleep {
-        return InputOwnershipPlan(
-            padFeedMode: .suppressedForUi,
-            desktopVirtualMouseEnabled: false,
-            hardwareKbmForwardingEnabled: false,
-            shouldFlushNeutralGamepad: true
-        )
-    }
     guard facts.isPlaySurfaceActive else {
         return InputOwnershipPlan(
             padFeedMode: .bridgePassThrough,
@@ -97,7 +91,7 @@ public func resolveInputOwnership(_ facts: InputOwnershipFacts) -> InputOwnershi
     return InputOwnershipPlan(
         padFeedMode: isDesktop ? .playDesktopVirtualMouse : .playGameWithChords,
         desktopVirtualMouseEnabled: isDesktop && facts.hasPhysicalController,
-        hardwareKbmForwardingEnabled: facts.isPlayKeyWindow,
+        hardwareKbmForwardingEnabled: facts.isPlayKeyWindow && !facts.displaysAsleep,
         shouldFlushNeutralGamepad: false
     )
 }
