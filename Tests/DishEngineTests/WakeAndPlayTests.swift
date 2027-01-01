@@ -58,6 +58,8 @@ final class WakeAndPlayTests: XCTestCase {
         model.wifi.notePairingGap(.noKey(answered: false), for: server.id)
         model.playApp(connectionId: server.id, appId: "desktop")
         XCTAssertEqual(model.wakingConnectionIds, [], "without a key the game would start on nothing")
+        XCTAssertEqual(model.connections.pairing.openPairing?.server.id, server.id, "MAC-28: no-key play offers Pair")
+        model.coordinators.discovery.cancelPairing(server.id)
         model.wifi.clearPairingGap(server.id)
         model.playApp(connectionId: server.id, appId: "desktop")
         XCTAssertEqual(model.wakingConnectionIds, [server.id])

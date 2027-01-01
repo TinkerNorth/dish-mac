@@ -87,6 +87,9 @@ final class AppContainerObserverBridge {
         coords.playInput.onOverlayToggle = { [weak self] in self?.playOverlayToggleEvents.send(()) }
         coords.playInput.onVirtualKeyboardToggle = { [weak self] in self?.playVirtualKeyboardToggleEvents.send(()) }
         coords.playInput.configureDesktopVirtualMouseCallbacks()
+        coords.playSession.onPairConnection = { [weak d = coords.discovery] cid in
+            d?.pairConnection(cid)
+        }
         coords.playSession.onWakePcThenPlay = { [weak w = coords.wakeOnLan] cid, appId in
             w?.wakePc(connectionId: cid, thenPlayAppId: appId)
         }
