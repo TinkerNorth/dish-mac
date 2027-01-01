@@ -40,6 +40,30 @@ final class SatelliteCustomProbeServiceTests: XCTestCase {
         answered.signal()
     }
 
+    func testAnEditedAddressKeepsWhatIsKnownOfThePairing() async throws {
+        let satellite = try FakeSatellite()
+        defer { satellite.stop() }
+        let ports = try satellite.start()
+        try satellite.requireHTTPSTransport()
+        for server in [DiscoveredServer(ip: "192.0.2.10", machineId: "den"), DiscoveredServer(ip: "192.0.2.11")] {
+            for (gap, kept) in [(PairingGap.refused, PairingGap.refused), (.noKey(answered: false), .noKey(answered: true))] {
+                let manager = WifiConnectionManager(store: ConnectionStore(defaults: makeDefaults(), keyStore: InMemoryKeyStore()))
+                manager.store.remember(server)
+                manager.notePairingGap(gap, for: server.id)
+                let edit = await manager.editRememberedAddress(
+                    connectionId: server.id,
+                    host: "127.0.0.1",
+                    controlPort: Int(ports.rest),
+                    udpPort: Int(ports.udp),
+                    isIpv6: false
+                )
+                let id = try XCTUnwrap(edit.migratedId)
+                XCTAssertEqual(manager.pairingGaps, [id: kept])
+                manager.disconnect(id: id)
+            }
+        }
+    }
+
     func testANamedPcIsAskedAtTheAddressBehindItsName() async {
         let service = SatelliteCustomProbeService { name in name == "den.local" ? "10.0.0.5" : nil }
         let transport = StubHTTPTransport { StubHTTPTransport.json(200, "{}", for: $0) }

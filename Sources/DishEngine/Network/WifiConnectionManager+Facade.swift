@@ -139,6 +139,14 @@ extension WifiConnectionManager {
         publishers.pairingGaps.send(gaps)
     }
 
+    /// An edited address was answered: a PC without a key is there to be paired, under the id it has now.
+    func movePairingGap(from oldId: String, to id: String) {
+        var gaps = publishers.pairingGaps.value
+        guard gaps.removeValue(forKey: oldId) != nil else { return }
+        gaps[id] = .noKey(answered: true)
+        publishers.pairingGaps.send(gaps)
+    }
+
     func emitFailureIfUserInitiated(_ intent: ConnectIntent, _ failure: ConnectionFailure) {
         if intent == .userInitiated {
             events.send(.failure(failure))
