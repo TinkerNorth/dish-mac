@@ -17,6 +17,7 @@ extension MoonlightRtspClient: MoonlightRtspStepping {}
 /// The stream's sound leaves through the same seam.
 protocol MoonlightSessionEdges: AnyObject, Sendable {
     var soundPlayer: ScreenAudioPlayerFactory { get }
+    func resolveAddress(_ host: String) async -> String?
     func rtspClient(address: String, port: UInt16) -> MoonlightRtspStepping
     func mediaPinger(address: String, ports: MoonlightStreamPorts) -> MoonlightMediaPinger
     func connectControl(
@@ -34,6 +35,10 @@ final class LiveMoonlightSessionEdges: MoonlightSessionEdges {
 
     init(soundPlayer: @escaping ScreenAudioPlayerFactory) {
         self.soundPlayer = soundPlayer
+    }
+
+    func resolveAddress(_ host: String) async -> String? {
+        await HostAddressResolver.resolveIPv4(host)
     }
 
     func rtspClient(address: String, port: UInt16) -> MoonlightRtspStepping {

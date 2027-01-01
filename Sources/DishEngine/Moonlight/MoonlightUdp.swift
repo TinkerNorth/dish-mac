@@ -146,11 +146,12 @@ final class UdpControlTransport: MoonlightControlTransport, Sendable {
         handlerMail.post(DatagramHandlerBox(handle))
     }
 
-    /// Resolves the host address off-main and opens a connected non-blocking
-    /// UDP socket tagged `NET_SERVICE_TYPE_VO`.
+    /// Resolves the host address off-main (bounded + cancellable via
+    /// `HostAddressResolver`) and opens a connected non-blocking UDP socket
+    /// tagged `NET_SERVICE_TYPE_VO`.
     func start() async -> Bool {
         guard !closing.get(),
-              let target = await Self.resolveIPv4Async(host: address, port: port),
+              let target = await HostAddressResolver.resolveIPv4SocketAddress(address, port: port),
               !closing.get(),
               let fd = Self.openConnectedUdpSocket(target: target, serviceType: DISH_NET_SERVICE_VO) else { return false }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
@@ -228,31 +229,6 @@ final class UdpControlTransport: MoonlightControlTransport, Sendable {
             handler.replace(with: fresh)
         }
         handler.current?.handle(data)
-    }
-
-    static func resolveIPv4Async(host: String, port: UInt16) async -> sockaddr_in? {
-        if let fast = MediaUdpSocket.resolveIPv4(host: host, port: port) {
-            return fast
-        }
-        return await Task.detached(priority: .userInitiated) {
-            resolveIPv4Sync(host: host, port: port)
-        }.value
-    }
-
-    static func resolveIPv4Sync(host: String, port: UInt16) -> sockaddr_in? {
-        if let fast = MediaUdpSocket.resolveIPv4(host: host, port: port) {
-            return fast
-        }
-        var hints = addrinfo()
-        hints.ai_family = AF_INET
-        hints.ai_socktype = SOCK_DGRAM
-        var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, "\(port)", &hints, &result) == 0, let first = result else {
-            return nil
-        }
-        defer { freeaddrinfo(first) }
-        guard let sa = first.pointee.ai_addr else { return nil }
-        return sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
     }
 
     static func openConnectedUdpSocket(
@@ -367,7 +343,7 @@ final class MoonlightMediaPinger: Sendable {
         var createdLanes: [Lane] = []
         createdLanes.reserveCapacity(ports.count)
         for port in ports {
-            guard let target = UdpControlTransport.resolveIPv4Sync(host: address, port: port),
+            guard let target = MediaUdpSocket.resolveIPv4(host: address, port: port),
                   let fd = UdpControlTransport.openConnectedUdpSocket(
                       target: target,
                       serviceType: DISH_NET_SERVICE_VI

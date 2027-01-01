@@ -110,7 +110,7 @@ extension MoonlightSessionOrchestrator {
         let controlSession = attempt.session
         let media = MoonlightMediaSession(
             hostId: conn.id,
-            address: conn.host.address,
+            address: attempt.resolvedAddress ?? conn.host.address,
             ports: ports,
             config: config,
             rikey: attempt.rikey,
@@ -262,11 +262,19 @@ extension MoonlightSessionOrchestrator {
     private func connectControl(_ conn: MoonlightConnection) async -> MoonlightSessionEvent {
         let host = conn.host
         guard let attempt = state.attempts[host.id], let ports = attempt.rtsp?.negotiated else { return .controlLost }
-        let pinger = edges.mediaPinger(address: host.address, ports: ports)
+        let resolvedAddress: String
+        if let cached = attempt.resolvedAddress {
+            resolvedAddress = cached
+        } else {
+            guard let ip = await edges.resolveAddress(host.address) else { return .controlLost }
+            attempt.resolvedAddress = ip
+            resolvedAddress = ip
+        }
+        let pinger = edges.mediaPinger(address: resolvedAddress, ports: ports)
         pinger.start()
         attempt.pinger = pinger
         let session = await edges.connectControl(
-            address: host.address,
+            address: resolvedAddress,
             ports: ports,
             rikey: attempt.rikey,
             onEvent: { event in conn.receive(event) },
