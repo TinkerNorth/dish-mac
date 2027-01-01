@@ -131,8 +131,32 @@ final class MoonlightManagerTrustTests: MoonlightManagerTestCase {
         XCTAssertTrue(found, "one forgotten while it was asked is not found either")
     }
 
-    /// A typed-in address is one no browse finds, so its answer stands; a host the browse finds goes when the browse loses it.
-    func testAnAnswerStandsUntilTheBrowseFindsTheHost() async {
+    func testAHostThatIsNotPairedIsListedWhileItAnswers() async {
+        rememberPaired(paired: false)
+        let steps: [(reply: MoonlightHttpReply, listed: [String])] = [
+            (.init(status: 200, body: Self.unpairedInfo), [host.id]),
+            (.unreachable, [])
+        ]
+        for step in steps {
+            gateway.answerPlain("/serverinfo", step.reply)
+            manager.startDiscovery()
+            let followed = await waitUntil { [weak self] in
+                self?.manager.isScanning == false && self?.manager.discoveredHosts.map(\.id) == step.listed
+            }
+            XCTAssertTrue(followed, "\(step.listed)")
+        }
+        let hold = gateway.holdPlain("/serverinfo")
+        discovered = [host]
+        manager.startDiscovery()
+        let found = await waitUntil { [weak self] in hold.asked && self?.manager.isScanning == false }
+        XCTAssertTrue(found)
+        hold.answer(.unreachable)
+        let lost = await waitUntil(timeout: 0.2) { [weak self] in self?.manager.discoveredHosts.isEmpty == true }
+        XCTAssertFalse(lost, "a browse found it, so its silence says nothing")
+    }
+
+    /// No browse finds an address that was typed in, so none can say that it is gone.
+    func testABrowseTakesOffOnlyWhatItFound() async {
         let update = TestLockedBox<(@Sendable ([MoonlightHost], Bool) -> Void)?>(nil)
         rememberPaired(paired: false)
         manager = MoonlightConnectionManager(

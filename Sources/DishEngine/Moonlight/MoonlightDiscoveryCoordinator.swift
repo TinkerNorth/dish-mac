@@ -110,19 +110,23 @@ final class MoonlightDiscoveryCoordinator {
         manager.memory.keepFirstUniqueId(host.id, info)
     }
 
-    /// No browse finds a host whose address was typed in, and nothing else asks for one that is not paired.
-    /// It is kept as such a host until a browse does find it.
+    /// No browse finds a host whose address was typed in, and nothing else asks for one that is not paired. Its
+    /// answer lists it and its silence takes it off again, unless a browse finds it: then the browse decides.
     private func lookForUnpairedHosts() {
         guard let manager else { return }
         for record in manager.store.hosts() where !record.paired {
             Task { @MainActor [weak manager] in
-                guard let manager,
-                      await manager.prober.plainServerInfo(record.host.endpoint) != nil,
-                      manager.store.host(id: record.id)?.paired == false,
-                      !manager.discoveredHosts.contains(where: { $0.id == record.id }) else { return }
-                var host = record.host
-                host.manual = true
-                manager.mergeDiscovered(host)
+                guard let manager else { return }
+                let answered = await manager.prober.plainServerInfo(record.host.endpoint) != nil
+                guard manager.store.host(id: record.id)?.paired == false else { return }
+                let listed = manager.discoveredHosts.first { $0.id == record.id }
+                if answered, listed == nil {
+                    var host = record.host
+                    host.manual = true
+                    manager.mergeDiscovered(host)
+                } else if !answered, listed?.manual == true {
+                    manager.discoveredHosts.removeAll { $0.id == record.id }
+                }
             }
         }
     }
