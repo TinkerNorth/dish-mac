@@ -190,8 +190,8 @@ final class SatelliteDiscoveryCoordinator {
                 + " localNetworkDenied=\(scan.localNetworkDenied)"
             WifiConnectionManager.discoveryLog.info("discovery scan: \(summary, privacy: .public)")
         }
-        manager.publishScan(merged, localNetworkDenied: scan.localNetworkDenied, finishSweep: finishSweep)
         manager.store.refreshFromDiscovery(merged)
+        manager.publishScan(merged, localNetworkDenied: scan.localNetworkDenied, finishSweep: finishSweep)
         for server in merged {
             guard let conn = manager.connections[server.id], conn.state == .idle else { continue }
             conn.updateServer(server)

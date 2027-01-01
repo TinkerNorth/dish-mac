@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishKernelProbes
 import DishTestSupport
 import XCTest
 @testable import DishEngine
@@ -54,6 +55,19 @@ final class DiscoveryScanTests: XCTestCase {
         XCTAssertEqual(manager.discoveredServers.map(\.id), [basement.id])
         XCTAssertEqual(events, [])
         XCTAssertEqual(lan.scans, 1)
+    }
+
+    /// A PC typed in by address takes its stable id from the scan that first hears it, and is never there twice.
+    func testAPcWhoseIdAScanLearnsStaysOneRowAsItWas() async {
+        let manager = makeManager(lan: ScriptedLAN([.init(broadcast: [basement], mdns: [])]))
+        let typed = DiscoveredServer(name: basement.name, ip: basement.ip)
+        manager.store.remember(typed)
+        manager.notePairingGap(.refused, for: typed.id)
+        let hub = ConnectionHub(wifi: manager, store: manager.store, ticker: ManualTicker())
+        await scanToTheEnd(manager)
+        XCTAssertEqual(hub.connections.map(\.id), [basement.id])
+        XCTAssertEqual(hub.connections.map(\.live), [.stale])
+        XCTAssertEqual(hub.discoveredConnections, [])
     }
 
     func testAnEmptyScanSaysNoServersFound() async {
