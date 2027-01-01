@@ -65,14 +65,8 @@ func homePcCardModel(
     let name = connectionTitle(summary)
     let isMoonlight = summary.kind == .moonlight
     let kindLabel = isMoonlight ? (summary.vendor?.displayName ?? words.moonlightHost) : words.satellite
-    let diagnosis = pcCardDiagnosis(
-        summary,
-        pairingInFlight: pairingInFlight,
-        isWaking: isWaking,
-        wakeStillWaiting: wakeStillWaiting,
-        wakeFailed: wakeFailed,
-        words: words
-    )
+    let wake = PcWakeFlags(isWaking: isWaking, stillWaiting: wakeStillWaiting, failed: wakeFailed)
+    let diagnosis = pcCardDiagnosis(summary, pairingInFlight: pairingInFlight, wake: wake, words: words)
     let boundNames = summary.boundSlotIds.map { slotsById[$0] ?? padName(fromSlotId: $0) }
     let slotsLine = pcSlotsLine(summary, words: words)
     let visual = PcTileVisual(
@@ -191,6 +185,12 @@ private func linkStateStatusText(_ summary: ConnectionSummary, words: L10n) -> S
     }
 }
 
+private struct PcWakeFlags {
+    let isWaking: Bool
+    let stillWaiting: Bool
+    let failed: Bool
+}
+
 private struct PcCardDiagnosis {
     let statusText: String
     let statusTone: Color
@@ -222,14 +222,7 @@ private struct PcCardDiagnosis {
     }
 }
 
-private func pcCardDiagnosis(
-    _ summary: ConnectionSummary,
-    pairingInFlight: Bool,
-    isWaking: Bool,
-    wakeStillWaiting: Bool,
-    wakeFailed: Bool,
-    words: L10n
-) -> PcCardDiagnosis {
+private func pcCardDiagnosis(_ summary: ConnectionSummary, pairingInFlight: Bool, wake: PcWakeFlags, words: L10n) -> PcCardDiagnosis {
     if summary.identityChanged {
         return PcCardDiagnosis(
             statusText: words.securityIdentityChanged,
@@ -266,7 +259,7 @@ private func pcCardDiagnosis(
             commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: false)
         )
     }
-    return linkStateDiagnosis(summary, isWaking: isWaking, wakeStillWaiting: wakeStillWaiting, wakeFailed: wakeFailed, words: words)
+    return linkStateDiagnosis(summary, wake: wake, words: words)
 }
 
 private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) -> PcCardDiagnosis? {
@@ -296,13 +289,7 @@ private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) 
     }
 }
 
-private func linkStateDiagnosis(
-    _ summary: ConnectionSummary,
-    isWaking: Bool,
-    wakeStillWaiting: Bool,
-    wakeFailed: Bool,
-    words: L10n
-) -> PcCardDiagnosis {
+private func linkStateDiagnosis(_ summary: ConnectionSummary, wake: PcWakeFlags, words: L10n) -> PcCardDiagnosis {
     switch summary.live {
     case .found:
         PcCardDiagnosis(
@@ -325,7 +312,7 @@ private func linkStateDiagnosis(
             commandSpec: PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, canForget: true)
         )
     case .saved:
-        savedLinkDiagnosis(summary, isWaking: isWaking, wakeStillWaiting: wakeStillWaiting, wakeFailed: wakeFailed, words: words)
+        savedLinkDiagnosis(summary, wake: wake, words: words)
     case .ready:
         readyLinkDiagnosis(summary, words: words)
     case .connecting:
@@ -345,13 +332,7 @@ private func linkStateDiagnosis(
     }
 }
 
-private func savedLinkDiagnosis(
-    _ summary: ConnectionSummary,
-    isWaking: Bool,
-    wakeStillWaiting: Bool,
-    wakeFailed: Bool,
-    words: L10n
-) -> PcCardDiagnosis {
+private func savedLinkDiagnosis(_ summary: ConnectionSummary, wake: PcWakeFlags, words: L10n) -> PcCardDiagnosis {
     if summary.lastCloseReason == .replaced {
         return PcCardDiagnosis(
             statusText: words.sessionEndedTitle,
@@ -363,21 +344,21 @@ private func savedLinkDiagnosis(
             commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, canForget: true)
         )
     }
-    if isWaking {
+    if wake.isWaking {
         return PcCardDiagnosis(
             statusText: words.wakingEllipsis,
             statusTone: DishTheme.primary,
             action: PcTileVisual.ActionVisual(title: words.cancel, prominent: false),
             secondLabel: words.session,
-            secondValue: wakeStillWaiting ? words.stillWaitingForThePc : words.reachingThePc,
+            secondValue: wake.stillWaiting ? words.stillWaitingForThePc : words.reachingThePc,
             secondTone: DishTheme.muted,
             commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: true)
         )
     }
     if summary.macAddress != nil {
         return PcCardDiagnosis(
-            statusText: wakeFailed ? words.didNotWake : words.offline,
-            statusTone: wakeFailed ? DishTheme.warning : DishTheme.muted,
+            statusText: wake.failed ? words.didNotWake : words.offline,
+            statusTone: wake.failed ? DishTheme.warning : DishTheme.muted,
             action: PcTileVisual.ActionVisual(title: words.wakePc, prominent: true),
             secondLabel: words.session,
             secondValue: words.asleepOrOffTheNetwork,

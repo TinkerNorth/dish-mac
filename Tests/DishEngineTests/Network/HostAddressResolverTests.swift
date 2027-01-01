@@ -70,44 +70,18 @@ final class HostAddressResolverTests: XCTestCase {
         let host = MoonlightHost(name: "Den", address: "den.local", uniqueId: "den-uid")
         hostStore.put(RememberedMoonlightHost(host: host, paired: true))
 
-        let gateway = ScriptedMoonlightGateway()
-        let serverInfoXml = """
-        <root status_code="200"><hostname>Den</hostname><uniqueid>den-uid</uniqueid><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state></root>
-        """
-        let appListXml = """
-        <root status_code="200"><App><ID>1</ID><AppTitle>Desktop</AppTitle></App></root>
-        """
-        let launchXml = """
-        <root status_code="200"><gamesession>1</gamesession><sessionUrl0>rtsp://den.local:48010</sessionUrl0></root>
-        """
-        gateway.answerPlain("/serverinfo", ScriptedMoonlightGateway.reply(serverInfoXml))
-        gateway.answerSecure("/serverinfo", ScriptedMoonlightGateway.reply(serverInfoXml))
-        gateway.answerSecure("/applist", ScriptedMoonlightGateway.reply(appListXml))
-        gateway.answerSecure("/launch", ScriptedMoonlightGateway.reply(launchXml))
-
+        let gateway = Self.makeStreamGateway()
         let edges = FakeMoonlightEdges()
-        edges.ports = MoonlightStreamPorts(
-            controlPort: 47999,
-            videoPort: 47998,
-            audioPort: 48000,
-            connectData: 1,
-            pingPayload: ""
-        )
+        edges.ports = MoonlightStreamPorts(controlPort: 47999, videoPort: 47998, audioPort: 48000, connectData: 1, pingPayload: "")
         edges.resolveHandler = { _ in "192.0.2.88" }
 
-        let manager = MoonlightConnectionManager(
-            store: hostStore,
-            gateway: gateway,
-            identity: nil,
-            edges: edges
-        )
-        let mailbox = ScreenFrameMailbox()
+        let manager = MoonlightConnectionManager(store: hostStore, gateway: gateway, identity: nil, edges: edges)
         manager.startScreenStream(
             hostId: host.id,
             appId: "1",
             appName: "Desktop",
             config: MoonlightStreamConfig(),
-            frameMailbox: mailbox
+            frameMailbox: ScreenFrameMailbox()
         )
         await manager.awaitQuiet()
 
@@ -120,5 +94,18 @@ final class HostAddressResolverTests: XCTestCase {
 
         manager.stopScreenStream(hostId: host.id)
         await manager.awaitQuiet()
+    }
+
+    private static func makeStreamGateway() -> ScriptedMoonlightGateway {
+        let gateway = ScriptedMoonlightGateway()
+        let infoXml = "<root status_code=\"200\"><hostname>Den</hostname><uniqueid>den-uid</uniqueid>"
+            + "<PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state></root>"
+        let appsXml = "<root status_code=\"200\"><App><ID>1</ID><AppTitle>Desktop</AppTitle></App></root>"
+        let launchXml = "<root status_code=\"200\"><gamesession>1</gamesession><sessionUrl0>rtsp://den.local:48010</sessionUrl0></root>"
+        gateway.answerPlain("/serverinfo", ScriptedMoonlightGateway.reply(infoXml))
+        gateway.answerSecure("/serverinfo", ScriptedMoonlightGateway.reply(infoXml))
+        gateway.answerSecure("/applist", ScriptedMoonlightGateway.reply(appsXml))
+        gateway.answerSecure("/launch", ScriptedMoonlightGateway.reply(launchXml))
+        return gateway
     }
 }

@@ -61,12 +61,7 @@ enum AppContainerFactory {
 
     @MainActor
     static func makeRuntime(_ opt: AppContainerOptions) -> EngineRuntime {
-        let wifi = WifiConnectionManager(
-            store: opt.store,
-            approvalPolling: opt.approvalPolling,
-            discovery: opt.discovery,
-            clock: opt.clock
-        )
+        let wifi = WifiConnectionManager(store: opt.store, approvalPolling: opt.approvalPolling, discovery: opt.discovery, clock: opt.clock)
         let moon = opt.moonlight ?? defaultMoonlight(opt)
         let hub = ConnectionHub(wifi: wifi, store: opt.store, moonlight: moon, ticker: opt.ticker)
         let prefs = AppPreferenceStores(defaults: opt.defaults)

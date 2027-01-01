@@ -39,7 +39,7 @@ enum PersistedJsonStore {
             return .unreadable(error)
         }
         do {
-            return .loaded(try JSONDecoder().decode(type, from: data))
+            return try .loaded(JSONDecoder().decode(type, from: data))
         } catch {
             log.error("failed to decode \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return .unreadable(error)
@@ -62,7 +62,7 @@ enum PersistedJsonStore {
             return .unreadable(error)
         }
         do {
-            return .loaded(try JSONDecoder().decode(type, from: data))
+            return try .loaded(JSONDecoder().decode(type, from: data))
         } catch {
             log.error("failed to decode \(key, privacy: .public): \(error.localizedDescription, privacy: .public); preserving stored data")
             return .unreadable(error)

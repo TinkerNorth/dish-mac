@@ -81,7 +81,7 @@ final class RumbleAndBindingIdentityTests: XCTestCase {
         XCTAssertEqual(bySlot["gc:microsoft:xbox"], moonB.id, "Xbox must restore to Moonlight B regardless of attach order")
     }
 
-    func testSatelliteRumbleStopsOnUnbindAndOnSessionEnd() async {
+    func testSatelliteRumbleStopsOnUnbindAndOnSessionEnd() {
         let recorded = TestLockedBox<[RumbleCall]>([], name: "test.x21.satRumble")
         let queue = DispatchQueue(label: "test.x21.sat.feedback")
         let actuators = FeedbackActuators(
@@ -101,53 +101,46 @@ final class RumbleAndBindingIdentityTests: XCTestCase {
         conn.markConnected(client: SatelliteClient(), connectionId: "c-1", epoch: 1, hooks: SessionHooks())
         router.wire([conn.id: conn])
 
-        let routeEntry = Route(sink: NullInputSink(), flags: ForwardingFlags(rumble: true))
+        let padKey = SatellitePadKey(connectionId: conn.id, controllerIndex: 0)
+        let boundPad = BoundSlotRoute(slotId: "pad-1", flags: ForwardingFlags(rumble: true))
         let boundSnap = RoutingSnapshot(
-            bySlot: ["pad-1": routeEntry],
-            bySatellitePad: [SatellitePadKey(connectionId: conn.id, controllerIndex: 0): BoundSlotRoute(slotId: "pad-1", flags: ForwardingFlags(rumble: true))]
+            bySlot: ["pad-1": Route(sink: NullInputSink(), flags: ForwardingFlags(rumble: true))],
+            bySatellitePad: [padKey: boundPad]
         )
         router.route(boundSnap, global: ForwardingFlags())
 
         // 1. Active rumble -> unbind stops motor with (0, 0, 0).
-        feedback.pad(for: "pad-1").post(rumble: RumbleCommand(controllerIndex: 0, strongMagnitude: 40000, weakMagnitude: 20000, durationMs: 1200))
+        let buzz = RumbleCommand(controllerIndex: 0, strongMagnitude: 40000, weakMagnitude: 20000, durationMs: 1200)
+        feedback.pad(for: "pad-1").post(rumble: buzz)
         queue.sync {}
         XCTAssertEqual(recorded.get().last, RumbleCall(slotId: "pad-1", strong: 40000, weak: 20000, durationMs: 1200))
 
         router.route(RoutingSnapshot(), global: ForwardingFlags())
         queue.sync {}
-        XCTAssertEqual(
-            recorded.get().last,
-            RumbleCall(slotId: "pad-1", strong: 0, weak: 0, durationMs: 0),
-            "X-21: unbinding a rumbling Satellite pad must stop rumble with (0, 0, 0)"
-        )
+        XCTAssertEqual(recorded.get().last, RumbleCall(slotId: "pad-1", strong: 0, weak: 0, durationMs: 0))
 
         // 2. Rebind, start rumble again -> session end stops motor with (0, 0, 0).
         router.route(boundSnap, global: ForwardingFlags())
-        feedback.pad(for: "pad-1").post(rumble: RumbleCommand(controllerIndex: 0, strongMagnitude: 50000, weakMagnitude: 0, durationMs: 1500))
+        let buzz2 = RumbleCommand(controllerIndex: 0, strongMagnitude: 50000, weakMagnitude: 0, durationMs: 1500)
+        feedback.pad(for: "pad-1").post(rumble: buzz2)
         queue.sync {}
         XCTAssertEqual(recorded.get().last?.strong, 50000)
 
         conn.markDisconnected()
         queue.sync {}
-        XCTAssertEqual(
-            recorded.get().last,
-            RumbleCall(slotId: "pad-1", strong: 0, weak: 0, durationMs: 0),
-            "X-21: Satellite session end must stop active rumble with (0, 0, 0)"
-        )
+        XCTAssertEqual(recorded.get().last, RumbleCall(slotId: "pad-1", strong: 0, weak: 0, durationMs: 0))
     }
 
     func testMoonlightRumbleStopsOnUnbindAndOnSessionEndAndClearsMix() async {
         let recorded = TestLockedBox<[RumbleCall]>([], name: "test.x21.moonRumble")
         let table = RoutingTable()
-        let gate = ForwardingGate()
         let actuators = MoonlightFeedbackActuators(
             rumble: { slotId, strong, weak, durationMs in
                 recorded.mutate { $0.append(RumbleCall(slotId: slotId, strong: strong, weak: weak, durationMs: durationMs)) }
             },
             lightbar: { _, _, _, _ in }
         )
-        let router = MoonlightFeedbackRouter(actuators: actuators, gate: gate, table: table)
-
+        let router = MoonlightFeedbackRouter(actuators: actuators, gate: ForwardingGate(), table: table)
         let conn = MoonlightConnection(id: "moonlight:192.0.2.40", host: MoonlightHost(name: "PC", address: "192.0.2.40"))
         let ps = MoonlightAnnouncedPad(type: MoonlightControllerType.playStation, capabilities: 0xFF, supportedButtons: 0x10F7FF)
         _ = conn.acquirePad("pad-m", as: ps)
@@ -164,22 +157,11 @@ final class RumbleAndBindingIdentityTests: XCTestCase {
 
         _ = conn.releasePad("pad-m")
         try? await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(
-            recorded.get().last,
-            RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0),
-            "X-21: Moonlight unbind must stop rumble and clear mix"
-        )
+        XCTAssertEqual(recorded.get().last, RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0))
 
         // 2. Re-acquire + enter streaming, rumble, then end session (.stopRequested) -> stops with (0, 0, 0).
         _ = conn.acquirePad("pad-m", as: ps)
-        _ = conn.apply(.startRequested)
-        _ = conn.apply(.serverInfoOk(paired: true, remembered: true, identityChanged: false))
-        _ = conn.apply(.launchOk)
-        _ = conn.apply(.rtspReady)
-        while case .rtsp = conn.phase {
-            _ = conn.apply(.rtspStepOk)
-        }
-        _ = conn.apply(.controlConnected)
+        Self.enterStreaming(conn)
         XCTAssertTrue(conn.isStreaming)
 
         conn.receive(.rumble(controller: 0, low: 30000, high: 15000))
@@ -188,11 +170,18 @@ final class RumbleAndBindingIdentityTests: XCTestCase {
 
         _ = conn.apply(.stopRequested)
         try? await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(
-            recorded.get().last,
-            RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0),
-            "X-21: Moonlight session end must stop active rumble with (0, 0, 0)"
-        )
+        XCTAssertEqual(recorded.get().last, RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0))
+    }
+
+    private static func enterStreaming(_ conn: MoonlightConnection) {
+        _ = conn.apply(.startRequested)
+        _ = conn.apply(.serverInfoOk(paired: true, remembered: true, identityChanged: false))
+        _ = conn.apply(.launchOk)
+        _ = conn.apply(.rtspReady)
+        while case .rtsp = conn.phase {
+            _ = conn.apply(.rtspStepOk)
+        }
+        _ = conn.apply(.controlConnected)
     }
 
     func testPrepareToQuitStopsActiveDirectAndFeedbackRumble() {

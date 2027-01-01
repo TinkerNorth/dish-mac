@@ -34,12 +34,12 @@ final class ConnectionStore {
     let pinVault: CertPinVault
     /// The pads' standing satellite bindings, beside the satellites they name.
     let bindingMemory: BindingMemoryStore
+    /// Single owner of per-PC persisted preferences (MAC-29 / X-18).
+    let pcPrefs: PcPreferencesStore
     private var rememberedCache: [RememberedWifi]?
     private var wifiListUnreadable = false
     var screenGrantsCache: [String: RememberedScreenGrant]?
     var screenGrantsUnreadable = false
-    var pcOverridesUnreadable = false
-    var appOverridesUnreadable = false
     private static let deviceIdKey = "deviceId"
     private let wifiListKey = "wifi_list"
     private let legacyMigrationSentinel = "wifi_legacy_migrated_v1"
@@ -56,6 +56,7 @@ final class ConnectionStore {
         keyReader = PairingKeyReader(keyStore: keyStore)
         pinVault = CertPinVault(keyStore: keyStore)
         bindingMemory = BindingMemoryStore(defaults: defaults)
+        pcPrefs = PcPreferencesStore(defaults: defaults)
         migrateLegacyKeys()
     }
 

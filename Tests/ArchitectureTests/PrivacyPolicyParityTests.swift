@@ -53,18 +53,22 @@ final class PrivacyPolicyParityTests: XCTestCase {
     }
 
     func testPerPcDefaultsRegistryCoversEveryKeyInConnectionStorePreferences() throws {
-        let source = try RepoFiles.read("Sources/DishEngine/Network/ConnectionStore+Preferences.swift")
-        let allConstants = Self.extractStaticStringConstants(from: source)
-        let migrationOnly: Set<String> = [
+        let pcPrefsSource = try RepoFiles.read("Sources/DishEngine/Network/PcPreferencesStore.swift")
+        let connPrefsSource = try RepoFiles.read("Sources/DishEngine/Network/ConnectionStore+Preferences.swift")
+        let combined = pcPrefsSource + "\n" + connPrefsSource
+        let allConstants = Self.extractStaticStringConstants(from: combined)
+        let migrationOnly: Set = [
             "dish_pc_quick_settings_v1",
             "dish_pc_stream_overrides_v2_migrated"
         ]
         let expected = Set(allConstants.values.flatMap(\.self)).subtracting(migrationOnly)
-        guard let registryMatch = source.firstMatch(of: #/static let perPcDefaultsKeys:\s*\[String\]\s*=\s*\[([\s\S]*?)\]/#) else {
-            XCTFail("ConnectionStore.perPcDefaultsKeys must exist")
+        guard let prefsRegistry = pcPrefsSource.firstMatch(of: #/static let defaultsKeys:\s*\[String\]\s*=\s*\[([\s\S]*?)\]/#),
+              let connRegistry = connPrefsSource.firstMatch(of: #/static let perPcDefaultsKeys:\s*\[String\]\s*=([\s\S]*?)\]/#) else
+        {
+            XCTFail("PcPreferencesStore.defaultsKeys and ConnectionStore.perPcDefaultsKeys must exist")
             return
         }
-        let body = String(registryMatch.1)
+        let body = String(prefsRegistry.1) + "\n" + String(connRegistry.1)
         var registered: Set<String> = []
         for match in body.matches(of: #/(?:DefaultsName\.)?([A-Za-z_][A-Za-z0-9_]*)/#) {
             let name = String(match.1)
@@ -76,7 +80,7 @@ final class PrivacyPolicyParityTests: XCTestCase {
         XCTAssertEqual(
             missing,
             [],
-            "Per-PC preference keys missing from ConnectionStore.perPcDefaultsKeys: \(missing.joined(separator: ", "))"
+            "Per-PC preference keys missing from per-PC defaults registry: \(missing.joined(separator: ", "))"
         )
     }
 

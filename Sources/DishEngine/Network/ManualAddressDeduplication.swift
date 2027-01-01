@@ -29,14 +29,13 @@ enum ManualAddressDeduplication {
         let allMatches = rememberedMatches.map { $0.toDiscovered() } + discoveredMatches + pooledMatches
         let canonical = allMatches.first { !isBlank($0.machineId) } ?? allMatches.first
 
-        let name = [
+        let nameCandidates = [
             canonical?.name,
             rememberedMatches.first?.name,
             discoveredMatches.first?.name,
             pooledMatches.first?.name
         ]
-            .compactMap(\.self)
-            .first { !isBlank($0) } ?? host
+        let name = nameCandidates.compactMap(\.self).first { !isBlank($0) } ?? host
         let machineId = canonical?.machineId ?? ""
         let macAddress = allMatches.compactMap { normalizeMacAddress($0.macAddress) }.first
 
@@ -68,46 +67,32 @@ enum ManualAddressDeduplication {
         remembered: [RememberedMoonlightHost],
         discovered: [MoonlightHost]
     ) -> ResolvedMoonlightHost {
-        let typedId = MoonlightHostStore.hostId(address: typedAddress)
-        let infoMac = normalizeMacAddress(info.mac)
-        let infoLocalIp = trimmedNonEmpty(info.localIp)
-        let infoUniqueId = trimmedNonEmpty(info.uniqueId)
-
-        let existingRemembered = findMatchingRemembered(
+        let keys = MoonlightMatchKeys(
             typedAddress: typedAddress,
-            typedId: typedId,
-            uniqueId: infoUniqueId,
-            localIp: infoLocalIp,
-            mac: infoMac,
-            in: remembered
+            typedId: MoonlightHostStore.hostId(address: typedAddress),
+            uniqueId: trimmedNonEmpty(info.uniqueId),
+            localIp: trimmedNonEmpty(info.localIp),
+            mac: normalizeMacAddress(info.mac)
         )
-        let existingDiscovered = findMatchingDiscovered(
-            typedAddress: typedAddress,
-            typedId: typedId,
-            uniqueId: infoUniqueId,
-            localIp: infoLocalIp,
-            mac: infoMac,
-            in: discovered
-        )
-
+        let existingRemembered = findMatchingRemembered(keys, in: remembered)
+        let existingDiscovered = findMatchingDiscovered(keys, in: discovered)
         let canonicalAddress = chooseCanonicalAddress(
             typedAddress: typedAddress,
-            infoLocalIp: infoLocalIp,
+            infoLocalIp: keys.localIp,
             remembered: existingRemembered,
             discovered: existingDiscovered
         )
-        let resolvedName = [
+        let nameCandidates = [
             trimmedNonEmpty(info.hostname),
             trimmedNonEmpty(existingRemembered?.name),
             trimmedNonEmpty(existingDiscovered?.name)
         ]
-            .compactMap(\.self)
-            .first ?? canonicalAddress
-        let resolvedUniqueId = infoUniqueId
+        let resolvedName = nameCandidates.compactMap(\.self).first ?? canonicalAddress
+        let resolvedUniqueId = keys.uniqueId
             ?? trimmedNonEmpty(existingRemembered?.uniqueId)
             ?? trimmedNonEmpty(existingDiscovered?.uniqueId)
             ?? ""
-        let resolvedMac = infoMac
+        let resolvedMac = keys.mac
             ?? normalizeMacAddress(existingRemembered?.macAddress)
             ?? normalizeMacAddress(existingDiscovered?.macAddress)
 
@@ -145,50 +130,50 @@ enum ManualAddressDeduplication {
         return false
     }
 
+    private struct MoonlightMatchKeys {
+        let typedAddress: String
+        let typedId: String
+        let uniqueId: String?
+        let localIp: String?
+        let mac: String?
+    }
+
     private static func findMatchingRemembered(
-        typedAddress: String,
-        typedId: String,
-        uniqueId: String?,
-        localIp: String?,
-        mac: String?,
+        _ keys: MoonlightMatchKeys,
         in remembered: [RememberedMoonlightHost]
     ) -> RememberedMoonlightHost? {
-        if let byId = remembered.first(where: { $0.id == typedId }) {
+        if let byId = remembered.first(where: { $0.id == keys.typedId }) {
             return byId
         }
-        if let uniqueId, let byUid = remembered.first(where: { !$0.uniqueId.isEmpty && $0.uniqueId == uniqueId }) {
+        if let uniqueId = keys.uniqueId, let byUid = remembered.first(where: { !$0.uniqueId.isEmpty && $0.uniqueId == uniqueId }) {
             return byUid
         }
-        if let localIp, let byIp = remembered.first(where: { $0.address.caseInsensitiveCompare(localIp) == .orderedSame }) {
+        if let localIp = keys.localIp, let byIp = remembered.first(where: { $0.address.caseInsensitiveCompare(localIp) == .orderedSame }) {
             return byIp
         }
-        if let mac, let byMac = remembered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
+        if let mac = keys.mac, let byMac = remembered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
             return byMac
         }
-        return remembered.first { $0.address.caseInsensitiveCompare(typedAddress) == .orderedSame }
+        return remembered.first { $0.address.caseInsensitiveCompare(keys.typedAddress) == .orderedSame }
     }
 
     private static func findMatchingDiscovered(
-        typedAddress: String,
-        typedId: String,
-        uniqueId: String?,
-        localIp: String?,
-        mac: String?,
+        _ keys: MoonlightMatchKeys,
         in discovered: [MoonlightHost]
     ) -> MoonlightHost? {
-        if let byId = discovered.first(where: { $0.id == typedId }) {
+        if let byId = discovered.first(where: { $0.id == keys.typedId }) {
             return byId
         }
-        if let uniqueId, let byUid = discovered.first(where: { !$0.uniqueId.isEmpty && $0.uniqueId == uniqueId }) {
+        if let uniqueId = keys.uniqueId, let byUid = discovered.first(where: { !$0.uniqueId.isEmpty && $0.uniqueId == uniqueId }) {
             return byUid
         }
-        if let localIp, let byIp = discovered.first(where: { $0.address.caseInsensitiveCompare(localIp) == .orderedSame }) {
+        if let localIp = keys.localIp, let byIp = discovered.first(where: { $0.address.caseInsensitiveCompare(localIp) == .orderedSame }) {
             return byIp
         }
-        if let mac, let byMac = discovered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
+        if let mac = keys.mac, let byMac = discovered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
             return byMac
         }
-        return discovered.first { $0.address.caseInsensitiveCompare(typedAddress) == .orderedSame }
+        return discovered.first { $0.address.caseInsensitiveCompare(keys.typedAddress) == .orderedSame }
     }
 
     private static func chooseCanonicalAddress(

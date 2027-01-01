@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -179,7 +180,7 @@ final class MoonlightHttpFramingTests: XCTestCase {
         XCTAssertEqual(reply, .malformed)
         XCTAssertFalse(reply.ok)
 
-        let defaults = UserDefaults(suiteName: "dish.test.\(UUID().uuidString)") ?? .standard
+        let defaults = makeDefaults()
         let store = MoonlightHostStore(defaults: defaults)
         let host = MoonlightHost(name: "Den", address: "192.0.2.50", uniqueId: "den-art")
         let gateway = ScriptedMoonlightGateway()

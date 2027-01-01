@@ -136,23 +136,32 @@ final class SatelliteLinkTests: XCTestCase {
         }
     }
 
+    private struct MoonlightLinkCase {
+        let paired: Bool
+        let refused: Bool
+        let verified: Bool
+        let discovered: Bool
+        let live: LinkState
+        let record: PairingRecord
+    }
+
     /// Exhaustive table over the pure Moonlight link-state owner (MAC-25 R1).
     func testMoonlightHostLinkTableCoversEveryTrustAndPresenceCombination() {
-        let resting: [(paired: Bool, refused: Bool, verified: Bool, discovered: Bool, live: LinkState, record: PairingRecord)] = [
-            (false, false, false, false, .saved, .unpaired),
-            (false, false, false, true, .found, .unpaired),
-            (false, false, true, false, .found, .unpaired),
-            (false, false, true, true, .found, .unpaired),
-            (true, false, false, false, .saved, .paired),
-            (true, false, false, true, .ready, .paired),
-            (true, false, true, false, .ready, .paired),
-            (true, false, true, true, .ready, .paired),
-            (false, true, false, false, .stale, .refused),
-            (false, true, false, true, .stale, .refused),
-            (false, true, true, false, .stale, .refused),
-            (false, true, true, true, .stale, .refused),
-            (true, true, false, false, .stale, .refused),
-            (true, true, true, true, .stale, .refused)
+        let resting: [MoonlightLinkCase] = [
+            .init(paired: false, refused: false, verified: false, discovered: false, live: .saved, record: .unpaired),
+            .init(paired: false, refused: false, verified: false, discovered: true, live: .found, record: .unpaired),
+            .init(paired: false, refused: false, verified: true, discovered: false, live: .found, record: .unpaired),
+            .init(paired: false, refused: false, verified: true, discovered: true, live: .found, record: .unpaired),
+            .init(paired: true, refused: false, verified: false, discovered: false, live: .saved, record: .paired),
+            .init(paired: true, refused: false, verified: false, discovered: true, live: .ready, record: .paired),
+            .init(paired: true, refused: false, verified: true, discovered: false, live: .ready, record: .paired),
+            .init(paired: true, refused: false, verified: true, discovered: true, live: .ready, record: .paired),
+            .init(paired: false, refused: true, verified: false, discovered: false, live: .stale, record: .refused),
+            .init(paired: false, refused: true, verified: false, discovered: true, live: .stale, record: .refused),
+            .init(paired: false, refused: true, verified: true, discovered: false, live: .stale, record: .refused),
+            .init(paired: false, refused: true, verified: true, discovered: true, live: .stale, record: .refused),
+            .init(paired: true, refused: true, verified: false, discovered: false, live: .stale, record: .refused),
+            .init(paired: true, refused: true, verified: true, discovered: true, live: .stale, record: .refused)
         ]
         for row in resting {
             let verdict = HostLinkState.moonlight(
@@ -185,7 +194,9 @@ final class SatelliteLinkTests: XCTestCase {
         let hub = ConnectionHub(wifi: wifi, store: wifi.store, ticker: ManualTicker())
         var askedToPair = false
         let sub = wifi.events.sink { event in
-            if case .pairingRequired = event { askedToPair = true }
+            if case .pairingRequired = event {
+                askedToPair = true
+            }
         }
         defer { sub.cancel() }
 
