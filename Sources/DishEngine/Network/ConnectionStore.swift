@@ -35,7 +35,11 @@ final class ConnectionStore {
     /// The pads' standing satellite bindings, beside the satellites they name.
     let bindingMemory: BindingMemoryStore
     private var rememberedCache: [RememberedWifi]?
+    private var wifiListUnreadable = false
     var screenGrantsCache: [String: RememberedScreenGrant]?
+    var screenGrantsUnreadable = false
+    var pcOverridesUnreadable = false
+    var appOverridesUnreadable = false
     private static let deviceIdKey = "deviceId"
     private let wifiListKey = "wifi_list"
     private let legacyMigrationSentinel = "wifi_legacy_migrated_v1"
@@ -91,12 +95,17 @@ final class ConnectionStore {
         if let cached = rememberedCache {
             return cached
         }
-        let list: [RememberedWifi] = if let data = defaults.data(forKey: wifiListKey),
-                                        let decoded = try? JSONDecoder().decode([RememberedWifi].self, from: data)
-        {
-            decoded
-        } else {
-            []
+        let list: [RememberedWifi]
+        switch PersistedJsonStore.loadDefaults([RememberedWifi].self, from: defaults, key: wifiListKey) {
+        case .absent:
+            wifiListUnreadable = false
+            list = []
+        case let .loaded(decoded):
+            wifiListUnreadable = false
+            list = decoded
+        case .unreadable:
+            wifiListUnreadable = true
+            list = []
         }
         rememberedCache = list
         return list
@@ -220,6 +229,7 @@ final class ConnectionStore {
 
     private func persist(_ list: [RememberedWifi]) {
         rememberedCache = list
+        guard !wifiListUnreadable else { return }
         if let data = try? JSONEncoder().encode(list) {
             defaults.set(data, forKey: wifiListKey)
         }

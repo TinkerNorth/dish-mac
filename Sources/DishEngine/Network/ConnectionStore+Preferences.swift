@@ -277,23 +277,43 @@ extension ConnectionStore {
     /// are never heuristically stripped on subsequent reloads.
     private func readPcOverrideMap() -> [String: StreamSettingsOverride] {
         if defaults.bool(forKey: DefaultsName.pcStreamOverridesMigrated)
-            || defaults.data(forKey: DefaultsName.pcStreamOverridesV2) != nil
+            || defaults.object(forKey: DefaultsName.pcStreamOverridesV2) != nil
         {
-            guard let data = defaults.data(forKey: DefaultsName.pcStreamOverridesV2),
-                  let decoded = try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data) else
-            {
+            switch PersistedJsonStore.loadDefaults(
+                [String: StreamSettingsOverride].self,
+                from: defaults,
+                key: DefaultsName.pcStreamOverridesV2
+            ) {
+            case .absent:
+                pcOverridesUnreadable = false
+                return [:]
+            case let .loaded(decoded):
+                pcOverridesUnreadable = false
+                return decoded
+            case .unreadable:
+                pcOverridesUnreadable = true
                 return [:]
             }
-            return decoded
         }
-        guard let legacyData = defaults.data(forKey: DefaultsName.pcQuickSettingsLegacy) else {
+        switch PersistedJsonStore.loadDefaults(
+            [String: LegacyPcSettingEntry].self,
+            from: defaults,
+            key: DefaultsName.pcQuickSettingsLegacy
+        ) {
+        case .absent:
+            pcOverridesUnreadable = false
+            return [:]
+        case let .loaded(decoded):
+            pcOverridesUnreadable = false
+            let migrated = decoded.compactMapValues(\.override)
+            writeOverrideMap(migrated, named: DefaultsName.pcStreamOverridesV2)
+            defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
+            defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+            return migrated
+        case .unreadable:
+            pcOverridesUnreadable = true
             return [:]
         }
-        let migrated = migrateLegacyPcSettings(from: legacyData)
-        writeOverrideMap(migrated, named: DefaultsName.pcStreamOverridesV2)
-        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
-        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
-        return migrated
     }
 
     private struct LegacyPcSettingEntry: Decodable {
@@ -311,21 +331,27 @@ extension ConnectionStore {
         }
     }
 
-    private func migrateLegacyPcSettings(from data: Data) -> [String: StreamSettingsOverride] {
-        let decoded = (try? JSONDecoder().decode([String: LegacyPcSettingEntry].self, from: data)) ?? [:]
-        return decoded.compactMapValues(\.override)
-    }
-
     private func readAppOverrideMap() -> [String: StreamSettingsOverride] {
-        guard let data = defaults.data(forKey: DefaultsName.appQuickSettings),
-              let decoded = try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data) else
-        {
+        switch PersistedJsonStore.loadDefaults(
+            [String: StreamSettingsOverride].self,
+            from: defaults,
+            key: DefaultsName.appQuickSettings
+        ) {
+        case .absent:
+            appOverridesUnreadable = false
+            return [:]
+        case let .loaded(decoded):
+            appOverridesUnreadable = false
+            return decoded
+        case .unreadable:
+            appOverridesUnreadable = true
             return [:]
         }
-        return decoded
     }
 
     private func writeOverrideMap(_ map: [String: StreamSettingsOverride], named name: String) {
+        if name == DefaultsName.pcStreamOverridesV2, pcOverridesUnreadable { return }
+        if name == DefaultsName.appQuickSettings, appOverridesUnreadable { return }
         if map.isEmpty {
             defaults.removeObject(forKey: name)
             return
@@ -346,15 +372,17 @@ extension ConnectionStore: ScreenGrantRepository {
         if let cached = screenGrantsCache {
             return cached
         }
-        let decoded: [String: RememberedScreenGrant] = if let data = defaults.data(forKey: Self.screenGrantsKey),
-                                                          let parsed = try? JSONDecoder().decode(
-                                                              [String: RememberedScreenGrant].self,
-                                                              from: data
-                                                          )
-        {
-            parsed
-        } else {
-            [:]
+        let decoded: [String: RememberedScreenGrant]
+        switch PersistedJsonStore.loadDefaults([String: RememberedScreenGrant].self, from: defaults, key: Self.screenGrantsKey) {
+        case .absent:
+            screenGrantsUnreadable = false
+            decoded = [:]
+        case let .loaded(parsed):
+            screenGrantsUnreadable = false
+            decoded = parsed
+        case .unreadable:
+            screenGrantsUnreadable = true
+            decoded = [:]
         }
         screenGrantsCache = decoded
         return decoded
@@ -412,6 +440,7 @@ extension ConnectionStore: ScreenGrantRepository {
 
     private func persistScreenGrants(_ map: [String: RememberedScreenGrant]) {
         screenGrantsCache = map
+        guard !screenGrantsUnreadable else { return }
         if map.isEmpty {
             defaults.removeObject(forKey: Self.screenGrantsKey)
             return

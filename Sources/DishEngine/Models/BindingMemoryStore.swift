@@ -20,6 +20,7 @@ final class BindingMemoryStore {
 
     private let defaults: UserDefaults
     private var cachedBindings: [RememberedSatelliteBinding]?
+    private var backingUnreadable = false
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -29,12 +30,17 @@ final class BindingMemoryStore {
         if let cachedBindings {
             return cachedBindings
         }
-        let decoded: [RememberedSatelliteBinding] = if let raw = defaults.data(forKey: Self.bindingsKey),
-                                                       let list = try? JSONDecoder().decode([RememberedSatelliteBinding].self, from: raw)
-        {
-            list
-        } else {
-            []
+        let decoded: [RememberedSatelliteBinding]
+        switch PersistedJsonStore.loadDefaults([RememberedSatelliteBinding].self, from: defaults, key: Self.bindingsKey) {
+        case .absent:
+            backingUnreadable = false
+            decoded = []
+        case let .loaded(list):
+            backingUnreadable = false
+            decoded = list
+        case .unreadable:
+            backingUnreadable = true
+            decoded = []
         }
         cachedBindings = decoded
         return decoded
@@ -76,6 +82,7 @@ final class BindingMemoryStore {
 
     private func write(_ bindings: [RememberedSatelliteBinding]) {
         cachedBindings = bindings
+        guard !backingUnreadable else { return }
         defaults.set(try? JSONEncoder().encode(bindings), forKey: Self.bindingsKey)
     }
 }

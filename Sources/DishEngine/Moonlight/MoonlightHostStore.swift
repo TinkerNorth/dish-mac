@@ -132,6 +132,8 @@ final class MoonlightHostStore {
 
     private let defaults: UserDefaults
     private let lock = TrackedLock("moonlight.hostStore")
+    private var hostsUnreadable = false
+    private var bindingsUnreadable = false
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -213,20 +215,40 @@ final class MoonlightHostStore {
     }
 
     private func readHosts() -> [RememberedMoonlightHost] {
-        guard let raw = defaults.data(forKey: Self.hostsKey) else { return [] }
-        return (try? JSONDecoder().decode([RememberedMoonlightHost].self, from: raw)) ?? []
+        switch PersistedJsonStore.loadDefaults([RememberedMoonlightHost].self, from: defaults, key: Self.hostsKey) {
+        case .absent:
+            hostsUnreadable = false
+            return []
+        case let .loaded(hosts):
+            hostsUnreadable = false
+            return hosts
+        case .unreadable:
+            hostsUnreadable = true
+            return []
+        }
     }
 
     private func writeHosts(_ hosts: [RememberedMoonlightHost]) {
+        guard !hostsUnreadable else { return }
         defaults.set(try? JSONEncoder().encode(hosts), forKey: Self.hostsKey)
     }
 
     private func readBindings() -> [RememberedMoonlightBinding] {
-        guard let raw = defaults.data(forKey: Self.bindingsKey) else { return [] }
-        return (try? JSONDecoder().decode([RememberedMoonlightBinding].self, from: raw)) ?? []
+        switch PersistedJsonStore.loadDefaults([RememberedMoonlightBinding].self, from: defaults, key: Self.bindingsKey) {
+        case .absent:
+            bindingsUnreadable = false
+            return []
+        case let .loaded(bindings):
+            bindingsUnreadable = false
+            return bindings
+        case .unreadable:
+            bindingsUnreadable = true
+            return []
+        }
     }
 
     private func writeBindings(_ bindings: [RememberedMoonlightBinding]) {
+        guard !bindingsUnreadable else { return }
         defaults.set(try? JSONEncoder().encode(bindings), forKey: Self.bindingsKey)
     }
 }

@@ -14,6 +14,7 @@ package actor LibraryMetadataStore {
 
     private let fileURL: URL
     private var cache: [String: [ScreenApp]]?
+    private(set) var backingUnreadable = false
 
     package init(fileURL: URL) {
         self.fileURL = fileURL
@@ -32,18 +33,26 @@ package actor LibraryMetadataStore {
     }
 
     /// Loads the full offline catalog dictionary from disk once (or returns in-memory cache).
+    /// On permission/IO/JSON error, marks `backingUnreadable` so subsequent saves never
+    /// overwrite the unreadable file (`X-15`).
     package func loadAll() -> [String: [ScreenApp]] {
         if let cache {
             return cache
         }
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([String: [ScreenApp]].self, from: data) else
-        {
+        switch PersistedJsonStore.loadFile([String: [ScreenApp]].self, from: fileURL) {
+        case .absent:
+            backingUnreadable = false
+            cache = [:]
+            return [:]
+        case let .loaded(decoded):
+            backingUnreadable = false
+            cache = decoded
+            return decoded
+        case .unreadable:
+            backingUnreadable = true
             cache = [:]
             return [:]
         }
-        cache = decoded
-        return decoded
     }
 
     /// Returns cached offline apps for one PC.
@@ -90,6 +99,7 @@ package actor LibraryMetadataStore {
     }
 
     private func persist(_ all: [String: [ScreenApp]]) {
+        guard !backingUnreadable else { return }
         let directory = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let data = try? JSONEncoder().encode(all) else { return }
