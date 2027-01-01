@@ -44,18 +44,21 @@ final class HostAddressResolverTests: XCTestCase {
     }
 
     func testStuckLookupReturnsNilPromptlyOnTaskCancellation() async {
-        let entered = DispatchSemaphore(value: 0)
+        let entered = AsyncStream<Void>.makeStream()
         let release = DispatchSemaphore(value: 0)
         defer { release.signal() }
 
         let task = Task<String?, Never> {
             await HostAddressResolver.resolveIPv4("cancelled.local", deadline: 5.0) { _ in
-                entered.signal()
+                entered.continuation.yield(())
+                entered.continuation.finish()
                 _ = release.wait(timeout: .now() + 2.0)
                 return "192.0.2.11"
             }
         }
-        _ = entered.wait(timeout: .now() + 1.0)
+        for await _ in entered.stream {
+            break
+        }
         let cancelStart = Date()
         task.cancel()
         let result = await task.value
