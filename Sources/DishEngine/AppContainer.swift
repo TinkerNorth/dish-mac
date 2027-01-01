@@ -100,7 +100,8 @@ package final class AppContainer {
             removePairingKey: keyStore.removePairingKey,
             removeMoonlightIdentity: { MoonlightIdentityStore.removeStored(keychain: nil) }
         ).settle()
-        let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
+        let activeKeyStore = InstallIdentity.effectiveKeyStore(standing: standing, backing: keyStore)
+        let store = ConnectionStore(defaults: defaults, keyStore: activeKeyStore)
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
         let hardware = HostHardware.live
         let moonlight = MoonlightConnectionManager(

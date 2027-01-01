@@ -57,6 +57,33 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         XCTAssertEqual(inventory(of: keychain), [])
     }
 
+    func testRemovingStoredIdentityDeletesDuplicateDishKeypairsAndCertificates() throws {
+        let keychain = try XCTUnwrap(FakeSatelliteThrowawayKeychain.another())
+        try addAnotherAppsKeyAndCertificate(to: keychain)
+        let before = inventory(of: keychain)
+
+        // Mint two separate Dish Moonlight keypairs + certificates under the same tag
+        // (simulating an interrupted mint or Time Machine keychain merge).
+        for _ in 0 ..< 2 {
+            let keyAttrs: [CFString: Any] = [
+                kSecAttrKeyType: kSecAttrKeyTypeRSA,
+                kSecAttrKeySizeInBits: MoonlightIdentityStore.keyBits,
+                kSecAttrIsPermanent: true,
+                kSecAttrApplicationTag: MoonlightIdentityStore.keyTag,
+                kSecAttrLabel: MoonlightIdentityStore.keyLabel,
+                kSecUseKeychain: keychain
+            ]
+            let key = try XCTUnwrap(SecKeyCreateRandomKey(keyAttrs as CFDictionary, nil))
+            let der = try XCTUnwrap(MoonlightCertificateMint.selfSigned(privateKey: key))
+            let cert = try XCTUnwrap(SecCertificateCreateWithData(nil, der as CFData))
+            XCTAssertEqual(SecItemAdd([kSecValueRef: cert, kSecUseKeychain: keychain] as CFDictionary, nil), errSecSuccess)
+        }
+        XCTAssertEqual(inventory(of: keychain).count, before.count + 6, "two Dish identities (2 certs + 4 key halves)")
+
+        XCTAssertTrue(MoonlightIdentityStore.removeStored(keychain: keychain))
+        XCTAssertEqual(inventory(of: keychain), before, "kSecMatchLimitAll must delete every duplicate Dish identity")
+    }
+
     private func addAnotherAppsKeyAndCertificate(to keychain: SecKeychain) throws {
         let keyAttributes: [CFString: Any] = [
             kSecAttrKeyType: kSecAttrKeyTypeRSA,

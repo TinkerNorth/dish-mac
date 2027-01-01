@@ -231,4 +231,20 @@ final class InstallIdentityTests: XCTestCase {
         watch.cancel()
         container.shutdown()
     }
+
+    func testMixedStandingBlocksSatellitePairingKeyReadsInConnectionStore() {
+        pairBothHosts()
+        _ = start(on: Self.firstMac)
+        keychainKeeps = ["pairing keys"]
+        let standing = start(on: Self.secondMac)
+        XCTAssertEqual(standing, .mixed)
+
+        // The underlying keychain still holds the copied Mac's key,
+        // but ConnectionStore wired through effectiveKeyStore must hide it during `.mixed`.
+        XCTAssertEqual(keychain.pairingKeyHex(for: desk.id), Self.key)
+        let effective = InstallIdentity.effectiveKeyStore(standing: standing, backing: keychain)
+        let guardedStore = ConnectionStore(defaults: defaults, keyStore: effective)
+        XCTAssertNil(guardedStore.sharedKey(for: desk.id), ".mixed standing must not present kept Satellite pairing keys")
+        XCTAssertEqual(guardedStore.certPin(host: desk.ip), "aa11", "host cert pin remains intact")
+    }
 }

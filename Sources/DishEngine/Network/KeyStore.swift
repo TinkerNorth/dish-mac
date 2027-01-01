@@ -79,6 +79,15 @@ final class KeychainKeyStore: KeyStore {
     static let service = "com.tinkernorth.dish.pairing-key"
     /// `kSecAttrService` value for TOFU TLS certificate pins.
     static let certPinService = "com.tinkernorth.dish.cert-pin"
+    /// Account prefix left behind when macOS refuses delete (`errSecInvalidOwnerEdit`)
+    /// and Dish overwrites the item with a blank placeholder.
+    static let erasedAccountPrefix = "erased:"
+
+    /// Filters out empty accounts and `"erased:"` tombstones so `InstallIdentity`
+    /// never loops trying to re-delete already-erased items (`#158`).
+    static func livePairingKeyIds(fromAccounts accounts: [String]) -> [String] {
+        accounts.filter { !$0.isEmpty && !$0.hasPrefix(erasedAccountPrefix) }
+    }
 
     private static let log = Logger(subsystem: "com.tinkernorth.dish", category: "keystore")
 
@@ -118,7 +127,7 @@ final class KeychainKeyStore: KeyStore {
             Self.log.error("keychain list failed (\(status, privacy: .public))")
             return nil
         }
-        return items.map { $0[kSecAttrAccount as String] as? String ?? "" }
+        return Self.livePairingKeyIds(fromAccounts: items.compactMap { $0[kSecAttrAccount as String] as? String })
     }
 
     func certPin(for host: String) -> String? {
@@ -190,7 +199,10 @@ final class KeychainKeyStore: KeyStore {
         let query = searchQuery(service: service, account: account) as CFDictionary
         var status = SecItemDelete(query)
         if status == errSecInvalidOwnerEdit {
-            let emptied: [CFString: Any] = [kSecValueData: Data("-".utf8), kSecAttrAccount: "erased:\(UUID().uuidString)"]
+            let emptied: [CFString: Any] = [
+                kSecValueData: Data("-".utf8),
+                kSecAttrAccount: "\(Self.erasedAccountPrefix)\(UUID().uuidString)"
+            ]
             status = SecItemUpdate(query, emptied as CFDictionary)
         }
         let gone = status == errSecSuccess || status == errSecItemNotFound
@@ -210,6 +222,48 @@ final class KeychainKeyStore: KeyStore {
         var query = itemQuery(service: service, account: account)
         query[kSecMatchSearchList as String] = keychain.value.map { [$0] }
         return query
+    }
+}
+
+/// KeyStore wrapper used when `InstallIdentity.settle()` returns `.mixed`:
+/// blocks reading or mixing Satellite pairing keys from another Mac while still
+/// allowing TOFU host cert pin reads/writes and key removals (`#158`).
+final class MixedStandingKeyStore: KeyStore, Sendable {
+    private let backing: KeyStore
+
+    init(wrapping backing: KeyStore) {
+        self.backing = backing
+    }
+
+    func pairingKeyHex(for _: String) -> String? {
+        nil
+    }
+
+    @discardableResult
+    func setPairingKeyHex(_: String, for _: String) -> Bool {
+        false
+    }
+
+    @discardableResult
+    func removePairingKey(for id: String) -> Bool {
+        backing.removePairingKey(for: id)
+    }
+
+    func certPin(for host: String) -> String? {
+        backing.certPin(for: host)
+    }
+
+    func certPinResult(for host: String) -> KeyStoreReadResult {
+        backing.certPinResult(for: host)
+    }
+
+    @discardableResult
+    func setCertPin(_ fingerprintHex: String, for host: String) -> Bool {
+        backing.setCertPin(fingerprintHex, for: host)
+    }
+
+    func removeCertPin(for host: String) {
+        backing.removeCertPin(for: host)
     }
 }
 

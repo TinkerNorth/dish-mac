@@ -45,6 +45,12 @@ struct InstallIdentity {
     static let macKey = "install_mac"
     private static let log = Logger(subsystem: "com.tinkernorth.dish", category: "identity")
 
+    /// Returns a `KeyStore` safe for `standing`: `.own` uses the backing store
+    /// directly; `.mixed` blocks reading kept Satellite pairing keys from another Mac.
+    static func effectiveKeyStore(standing: Standing, backing: KeyStore) -> KeyStore {
+        standing == .own ? backing : MixedStandingKeyStore(wrapping: backing)
+    }
+
     let defaults: UserDefaults
     let mac: MacIdentifying
     /// The ids of the pairing keys the keychain holds; nil when it does not say.
