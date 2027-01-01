@@ -212,7 +212,6 @@ final class SatelliteCustomProbeService {
                 manager.sendClose(close, proof: closeProof)
             }
             manager.store.replaceLegacyRow(oldId: oldId, with: candidate)
-            manager.store.migrateScreenGrant(from: oldId, to: candidate.id)
             persistProbedPinIfAbsent(presentedPin, host: candidate.ip)
             manager.sessionCoordinator.typeOverrides.migrateConnection(from: oldId, to: candidate.id)
             manager.sessionCoordinator.motionStatus.migrateConnection(from: oldId, to: candidate.id)

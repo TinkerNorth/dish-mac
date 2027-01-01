@@ -200,8 +200,8 @@ final class ConnectionStore {
         updated.append(entry)
         persist(updated)
         keyStore.removePairingKey(for: oldId)
-        migrateScreenGrant(from: oldId, to: server.id)
-        migrateRefusal(from: oldId, to: server.id)
+        migratePerPcState(from: oldId, to: server.id)
+        bindingMemory.migrateSatellite(from: oldId, to: server.id)
     }
 
     /// The row and its pin; the key stays until the satellite has been told
@@ -214,8 +214,8 @@ final class ConnectionStore {
         }
         list.removeAll { $0.id == id }
         persist(list)
-        forgetScreenGrant(for: id)
-        clearRefusal(of: id)
+        forgetPerPcState(for: id)
+        bindingMemory.forgetSatellite(id)
     }
 
     private func persist(_ list: [RememberedWifi]) {
@@ -264,8 +264,8 @@ extension ConnectionStore {
                 setSharedKey(ghostKey, for: stableId)
             }
             keyStore.removePairingKey(for: row.id)
-            migrateScreenGrant(from: row.id, to: stableId)
-            migrateRefusal(from: row.id, to: stableId)
+            migratePerPcState(from: row.id, to: stableId)
+            bindingMemory.migrateSatellite(from: row.id, to: stableId)
             changed = true
         }
         if changed {

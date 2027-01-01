@@ -76,6 +76,19 @@ package actor LibraryMetadataStore {
         persist(all)
     }
 
+    /// Moves a PC's offline catalog when its connection id changes, without
+    /// overwriting a catalog already cached under `newId`.
+    package func migrate(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        var all = loadAll()
+        guard let oldApps = all.removeValue(forKey: oldId) else { return }
+        if all[newId] == nil {
+            all[newId] = oldApps
+        }
+        cache = all
+        persist(all)
+    }
+
     private func persist(_ all: [String: [ScreenApp]]) {
         let directory = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

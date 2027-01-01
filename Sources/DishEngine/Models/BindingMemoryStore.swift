@@ -53,6 +53,19 @@ final class BindingMemoryStore {
         write(bindings().filter { $0.satelliteId != satelliteId })
     }
 
+    func migrateSatellite(from oldSatelliteId: String, to newSatelliteId: String) {
+        guard oldSatelliteId != newSatelliteId else { return }
+        let existing = bindings()
+        guard existing.contains(where: { $0.satelliteId == oldSatelliteId }) else { return }
+        write(existing.map { binding in
+            var copy = binding
+            if copy.satelliteId == oldSatelliteId {
+                copy.satelliteId = newSatelliteId
+            }
+            return copy
+        })
+    }
+
     func migrate(from oldSlotId: String, to newSlotId: String) {
         guard oldSlotId != newSlotId else { return }
         let existing = bindings()

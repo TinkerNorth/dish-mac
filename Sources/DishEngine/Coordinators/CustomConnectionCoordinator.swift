@@ -18,6 +18,7 @@ package final class CustomConnectionCoordinator {
     var customConnectionTask: Task<CustomConnectionOutcome, Never>?
     private var editAddressTask: Task<EditAddressResult, Never>?
     private var attemptId: UUID?
+    var onMigrateHost: (String, String) -> Void = { _, _ in }
 
     init(
         runtime: EngineRuntime,
@@ -197,7 +198,9 @@ private extension CustomConnectionCoordinator {
             )
             guard !Task.isCancelled, self.attemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
+                runtime.store.migratePerPcState(from: connectionId, to: migratedId)
                 runtime.hub.updateBindingTarget(from: connectionId, to: migratedId, slotMetadata: slotMetadata)
+                onMigrateHost(connectionId, migratedId)
             }
             runtime.hub.rebuild()
             return EditAddressResult(
@@ -209,7 +212,9 @@ private extension CustomConnectionCoordinator {
             let result = await runtime.moonlight.editRememberedAddress(hostId: connectionId, address: parsed.host, httpPort: port)
             guard !Task.isCancelled, self.attemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
+                runtime.store.migratePerPcState(from: connectionId, to: migratedId)
                 runtime.hub.updateBindingTarget(from: connectionId, to: migratedId, slotMetadata: slotMetadata)
+                onMigrateHost(connectionId, migratedId)
             }
             runtime.hub.rebuild()
             return EditAddressResult(

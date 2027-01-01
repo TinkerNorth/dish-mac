@@ -280,6 +280,15 @@ package final class PlaySessionCoordinator {
     func clearHost(_ connectionId: String) {
         playSessionStore.overlay.selectedDestinations.removeValue(forKey: connectionId)
     }
+
+    func migrateHost(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        if let dest = playSessionStore.overlay.selectedDestinations.removeValue(forKey: oldId),
+           playSessionStore.overlay.selectedDestinations[newId] == nil
+        {
+            playSessionStore.overlay.selectedDestinations[newId] = dest
+        }
+    }
 }
 
 package extension PlaySessionCoordinator {

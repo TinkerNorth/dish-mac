@@ -219,6 +219,21 @@ package final class StreamSettingsCoordinator {
         screen.updateDesktopPreferences(connectionId: connectionId, swapCommandControl: swap)
     }
 
+    func clearHost(_ connectionId: String) {
+        cachedSwapCommandControlByPc.removeValue(forKey: connectionId)
+        bumpOverrideRevisions()
+    }
+
+    func migrateHost(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        if let cached = cachedSwapCommandControlByPc.removeValue(forKey: oldId),
+           cachedSwapCommandControlByPc[newId] == nil
+        {
+            cachedSwapCommandControlByPc[newId] = cached
+        }
+        bumpOverrideRevisions()
+    }
+
     package func makeMoonlightStreamConfig(hostId: String, settings: StreamQuickSettings) -> MoonlightStreamConfig {
         let metrics = screen.hostBridge.displayMetrics()
         return MoonlightStreamConfig.forScreenStream(

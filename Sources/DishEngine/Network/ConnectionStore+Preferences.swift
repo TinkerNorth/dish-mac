@@ -23,6 +23,49 @@ extension ConnectionStore {
         static let swapCmdCtrl = "dish_pc_swap_cmd_ctrl_v1"
     }
 
+    /// Every `UserDefaults` key that stores per-PC state (MAC-29 / X-18).
+    /// `forgetPerPcState` and `migratePerPcState` own every entry in this list.
+    static let perPcDefaultsKeys: [String] = [
+        DefaultsName.macAddresses,
+        DefaultsName.preferredProtocols,
+        DefaultsName.pcStreamOverridesV2,
+        DefaultsName.appQuickSettings,
+        DefaultsName.clipboardSync,
+        DefaultsName.swapCmdCtrl,
+        screenGrantsKey,
+        refusalsKey
+    ]
+
+    // MARK: - Single owner of per-PC stored state (MAC-29 / X-18)
+
+    /// Removes every per-PC preference, override, desktop-mode toggle, screen
+    /// grant, and refusal stored under `connectionId` (Satellite and Moonlight).
+    func forgetPerPcState(for connectionId: String) {
+        setMacAddress(nil, for: connectionId)
+        setPreferredProtocol(nil, for: connectionId)
+        removePcStreamOverride(for: connectionId)
+        removeAllAppStreamOverrides(for: connectionId)
+        removeBoolMapEntry(named: DefaultsName.clipboardSync, for: connectionId)
+        removeBoolMapEntry(named: DefaultsName.swapCmdCtrl, for: connectionId)
+        forgetScreenGrant(for: connectionId)
+        clearRefusal(of: connectionId)
+    }
+
+    /// Moves every per-PC preference, override, desktop-mode toggle, screen
+    /// grant, and refusal from `oldId` to `newId` without overwriting existing
+    /// settings on `newId`. Always removes the `oldId` entries.
+    func migratePerPcState(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        migrateStringMapEntry(named: DefaultsName.macAddresses, from: oldId, to: newId)
+        migrateStringMapEntry(named: DefaultsName.preferredProtocols, from: oldId, to: newId)
+        migratePcStreamOverride(from: oldId, to: newId)
+        migrateAppStreamOverrides(from: oldId, to: newId)
+        migrateBoolMapEntry(named: DefaultsName.clipboardSync, from: oldId, to: newId)
+        migrateBoolMapEntry(named: DefaultsName.swapCmdCtrl, from: oldId, to: newId)
+        migrateScreenGrant(from: oldId, to: newId)
+        migrateRefusal(from: oldId, to: newId)
+    }
+
     // MARK: - Wake-on-LAN MAC address
 
     func macAddress(for connectionId: String) -> String? {
@@ -140,6 +183,10 @@ extension ConnectionStore {
     }
 
     private func writeStringMap(_ map: [String: String], named name: String) {
+        if map.isEmpty {
+            defaults.removeObject(forKey: name)
+            return
+        }
         defaults.set(map, forKey: name)
     }
 
@@ -148,7 +195,81 @@ extension ConnectionStore {
     }
 
     private func writeBoolMap(_ map: [String: Bool], named name: String) {
+        if map.isEmpty {
+            defaults.removeObject(forKey: name)
+            return
+        }
         defaults.set(map, forKey: name)
+    }
+
+    private func removeBoolMapEntry(named name: String, for connectionId: String) {
+        var map = readBoolMap(named: name)
+        guard map.removeValue(forKey: connectionId) != nil else { return }
+        writeBoolMap(map, named: name)
+    }
+
+    private func migrateStringMapEntry(named name: String, from oldId: String, to newId: String) {
+        var map = readStringMap(named: name)
+        guard let old = map.removeValue(forKey: oldId) else { return }
+        if map[newId] == nil {
+            map[newId] = old
+        }
+        writeStringMap(map, named: name)
+    }
+
+    private func migrateBoolMapEntry(named name: String, from oldId: String, to newId: String) {
+        var map = readBoolMap(named: name)
+        guard let old = map.removeValue(forKey: oldId) else { return }
+        if map[newId] == nil {
+            map[newId] = old
+        }
+        writeBoolMap(map, named: name)
+    }
+
+    private func removePcStreamOverride(for connectionId: String) {
+        guard defaults.data(forKey: DefaultsName.pcStreamOverridesV2) != nil
+            || defaults.data(forKey: DefaultsName.pcQuickSettingsLegacy) != nil else { return }
+        var map = readPcOverrideMap()
+        guard map.removeValue(forKey: connectionId) != nil else { return }
+        writeOverrideMap(map, named: DefaultsName.pcStreamOverridesV2)
+        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
+        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+    }
+
+    private func migratePcStreamOverride(from oldId: String, to newId: String) {
+        var map = readPcOverrideMap()
+        guard let old = map.removeValue(forKey: oldId) else { return }
+        if map[newId] == nil {
+            map[newId] = old
+        }
+        writeOverrideMap(map, named: DefaultsName.pcStreamOverridesV2)
+        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
+        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+    }
+
+    private func removeAllAppStreamOverrides(for connectionId: String) {
+        let prefix = "\(connectionId)::"
+        var map = readAppOverrideMap()
+        let before = map.count
+        map = map.filter { !$0.key.hasPrefix(prefix) }
+        guard map.count != before else { return }
+        writeOverrideMap(map, named: DefaultsName.appQuickSettings)
+    }
+
+    private func migrateAppStreamOverrides(from oldId: String, to newId: String) {
+        let oldPrefix = "\(oldId)::"
+        var map = readAppOverrideMap()
+        let matching = map.filter { $0.key.hasPrefix(oldPrefix) }
+        guard !matching.isEmpty else { return }
+        for (oldKey, value) in matching {
+            map.removeValue(forKey: oldKey)
+            let appId = String(oldKey.dropFirst(oldPrefix.count))
+            let newKey = StreamSettingsCascade.appOverrideKey(connectionId: newId, appId: appId)
+            if map[newKey] == nil {
+                map[newKey] = value
+            }
+        }
+        writeOverrideMap(map, named: DefaultsName.appQuickSettings)
     }
 
     /// Reads versioned D-103 sparse Per-PC overrides (`v2`), running a one-time migration
@@ -291,6 +412,10 @@ extension ConnectionStore: ScreenGrantRepository {
 
     private func persistScreenGrants(_ map: [String: RememberedScreenGrant]) {
         screenGrantsCache = map
+        if map.isEmpty {
+            defaults.removeObject(forKey: Self.screenGrantsKey)
+            return
+        }
         if let data = try? JSONEncoder().encode(map) {
             defaults.set(data, forKey: Self.screenGrantsKey)
         }
@@ -331,7 +456,11 @@ extension ConnectionStore {
 
     private func persistRefusals(_ ids: Set<String>) {
         if ids != refusals {
-            defaults.set(ids.sorted(), forKey: Self.refusalsKey)
+            if ids.isEmpty {
+                defaults.removeObject(forKey: Self.refusalsKey)
+            } else {
+                defaults.set(ids.sorted(), forKey: Self.refusalsKey)
+            }
         }
     }
 }

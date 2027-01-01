@@ -464,6 +464,7 @@ package extension DiscoveryAndPairingCoordinator {
 
     func forget(_ id: String) {
         runtime.hub.forgetBindings(of: id)
+        runtime.store.forgetPerPcState(for: id)
         onClearForgottenHost(id)
         if ConnectionHub.isMoonlight(id) {
             runtime.moonlight.forget(hostId: id)
