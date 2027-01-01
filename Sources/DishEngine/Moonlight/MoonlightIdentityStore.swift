@@ -105,8 +105,9 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
             && remove(keyQuery(kSecAttrKeyClassPublic), keychain: keychain)
     }
 
-    /// By reference, never by query: macOS ignores an attribute it does not know in a delete query,
-    /// and would then take the first item of the class it meets.
+    /// By reference, never by query: in the file-based keychain macOS ignores an attribute it does not
+    /// support (developer.apple.com/forums/thread/724013), and a delete would then take another app's item.
+    /// For these queries macOS 26.7 took the right one; nothing promises that the next does.
     private static func remove(_ query: [CFString: Any], keychain: SecKeychain?) -> Bool {
         let (item, status) = lookUp(query, keychain: keychain)
         guard let item else { return status == errSecItemNotFound }
