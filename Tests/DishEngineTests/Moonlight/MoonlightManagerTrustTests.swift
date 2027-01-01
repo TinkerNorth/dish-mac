@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -104,6 +105,85 @@ final class MoonlightManagerTrustTests: MoonlightManagerTestCase {
         XCTAssertEqual(seen, [.noHostAnswered(address: "10.0.0.9")])
         XCTAssertNil(store.host(id: MoonlightHostStore.hostId(address: "10.0.0.9")))
         XCTAssertEqual(manager.discoveredHosts.count, 1)
+    }
+
+    func testAHostThatIsNotPairedIsAskedForAsAScanStarts() async {
+        rememberPaired(paired: false)
+        store.put(RememberedMoonlightHost(host: MoonlightHost(name: "Paired", address: "10.0.0.8"), paired: true))
+        gateway.answerPlain("/serverinfo", .unreachable)
+        manager.startDiscovery()
+        let asked = await waitUntil { [weak self] in self?.gateway.calls.count == 1 && self?.manager.isScanning == false }
+        XCTAssertTrue(asked, "it alone")
+        XCTAssertEqual(manager.discoveredHosts, [], "one that is not there is not found")
+
+        let hold = gateway.holdPlain("/serverinfo")
+        manager.startDiscovery()
+        let waiting = await waitUntil { [weak self] in hold.asked && self?.manager.isScanning == false }
+        XCTAssertTrue(waiting)
+        manager.forget(hostId: host.id)
+        let other = MoonlightHost(name: "Other", address: "10.0.0.9")
+        store.put(RememberedMoonlightHost(host: other, paired: false))
+        for _ in 1 ... 2 {
+            hold.answer(.init(status: 200, body: Self.unpairedInfo))
+        }
+        manager.startDiscovery()
+        let found = await waitUntil { [weak self] in self?.manager.discoveredHosts.map(\.id) == [other.id] }
+        XCTAssertTrue(found, "one forgotten while it was asked is not found either")
+    }
+
+    func testAHostThatIsNotPairedIsListedWhileItAnswers() async {
+        rememberPaired(paired: false)
+        let steps: [(reply: MoonlightHttpReply, listed: [String])] = [
+            (.init(status: 200, body: Self.unpairedInfo), [host.id]),
+            (.unreachable, [])
+        ]
+        for step in steps {
+            gateway.answerPlain("/serverinfo", step.reply)
+            manager.startDiscovery()
+            let followed = await waitUntil { [weak self] in
+                self?.manager.isScanning == false && self?.manager.discoveredHosts.map(\.id) == step.listed
+            }
+            XCTAssertTrue(followed, "\(step.listed)")
+        }
+        let hold = gateway.holdPlain("/serverinfo")
+        discovered = [host]
+        manager.startDiscovery()
+        let found = await waitUntil { [weak self] in hold.asked && self?.manager.isScanning == false }
+        XCTAssertTrue(found)
+        hold.answer(.unreachable)
+        let lost = await waitUntil(timeout: 0.2) { [weak self] in self?.manager.discoveredHosts.isEmpty == true }
+        XCTAssertFalse(lost, "a browse found it, so its silence says nothing")
+    }
+
+    /// No browse finds an address that was typed in, so none can say that it is gone.
+    func testABrowseTakesOffOnlyWhatItFound() async {
+        let update = TestLockedBox<(@Sendable ([MoonlightHost], Bool) -> Void)?>(nil)
+        rememberPaired(paired: false)
+        manager = MoonlightConnectionManager(
+            store: store,
+            gateway: gateway,
+            identity: nil,
+            edges: edges,
+            startContinuousBrowse: { onUpdate in
+                update.set(onUpdate)
+                return DiscoveryBrowseHandle {}
+            }
+        )
+        let other = MoonlightHost(name: "Other", address: "10.0.0.9")
+        let steps: [(browse: [MoonlightHost], discovered: [MoonlightHost])] = [
+            ([other], [other, host]),
+            ([other, host], [other, host]),
+            ([other], [other])
+        ]
+        manager.startContinuousDiscovery()
+        let answered = await waitUntil { [weak self, host] in self?.manager.discoveredHosts.map(\.id) == [host.id] }
+        XCTAssertTrue(answered)
+        for step in steps {
+            update.get()?(step.browse, false)
+            let followed = await waitUntil { [weak self] in self?.manager.discoveredHosts.map(\.id) == step.discovered.map(\.id) }
+            XCTAssertTrue(followed, "\(step.browse.map(\.name))")
+        }
+        manager.stopContinuousDiscovery()
     }
 
     func testInterestNeverPromotesOrDemotesAndAPickOnAHostWithNoRecordIsKept() {

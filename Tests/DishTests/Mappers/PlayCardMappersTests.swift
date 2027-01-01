@@ -261,6 +261,34 @@ final class PlayCardMappersTests: XCTestCase {
         XCTAssertTrue(a28.visual.tiles.allSatisfy(\.isDisabled))
     }
 
+    /// The card stays for as long as the PC is remembered, with the fix of its PC card.
+    func testAPcWhoseKeyIsGoneKeepsItsCardAndAMoonlightHostNeedsAPairingToHaveOne() throws {
+        let cards = { (summary: ConnectionSummary) in
+            homePlayCards(
+                connections: [summary],
+                snapshots: [:],
+                rememberedGrants: [summary.id: RememberedScreenGrant(granted: true, apps: [self.desktopApp()])],
+                playWindowOpenConnectionId: nil,
+                heldViewerTagHex: nil
+            )
+        }
+        var den = satellitePc(live: .found)
+        den.record = .unpaired
+        let card = try XCTUnwrap(cards(den).first)
+        XCTAssertEqual(card.visual.statusText, "Found")
+        XCTAssertEqual(card.visual.statusMark, .ring(DishTheme.muted))
+        XCTAssertEqual(card.commandSpec.pcFix, .pair)
+        XCTAssertTrue(card.visual.tiles.allSatisfy(\.isDisabled))
+        den.record = .none
+        XCTAssertEqual(cards(den), [])
+
+        for (live, record) in [(LinkState.found, PairingRecord.unpaired), (.saved, .unpaired), (.stale, .refused)] {
+            var host = ConnectionSummary(id: "moonlight:10.0.0.9", name: "Apollo", live: live, boundSlotId: nil, kind: .moonlight)
+            host.record = record
+            XCTAssertEqual(cards(host), [], "\(live)")
+        }
+    }
+
     func testA17SoundHereAloneHasActiveSoundButtonAndNoStopButton() throws {
         let offer = ScreenStreamOffer(id: 9, port: 9900, salt: "00", viewerTag: "abcd1234", aead: .chacha20poly1305)
         let state = ScreenStateResponse(
@@ -360,6 +388,29 @@ final class PlayCardMappersRegressionTests: XCTestCase {
             playCardCommandGroups(otherCard.commandSpec).flatMap(\.items).map(\.title),
             ["Open", "Show Here", "Sound Here", "Stop"]
         )
+    }
+
+    /// The card's own Wake PC is for every PC; a tile wakes only one that can then be played on.
+    func testOnlyAPairedPcIsWokenByItsTiles() throws {
+        for (record, disabled) in [(PairingRecord.paired, false), (.unpaired, true)] {
+            let asleep = ConnectionSummary(
+                id: "mid:den",
+                name: "Den",
+                live: .saved,
+                boundSlotId: nil,
+                macAddress: "AA:BB:CC:DD:EE:FF",
+                record: record
+            )
+            let card = try XCTUnwrap(homePlayCards(
+                connections: [asleep],
+                snapshots: [:],
+                rememberedGrants: [asleep.id: RememberedScreenGrant(granted: true)],
+                playWindowOpenConnectionId: nil,
+                heldViewerTagHex: nil
+            ).first)
+            XCTAssertEqual(card.visual.pcFix?.title, "Wake PC")
+            XCTAssertEqual(card.visual.tiles.map(\.isDisabled), [disabled], "\(record)")
+        }
     }
 
     func testRevokedCardStaysVisibleOnlyViaSessionIds() {

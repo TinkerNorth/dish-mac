@@ -5,20 +5,11 @@
 // Now Playing, revocation, closing timeout, and quit-flush guarantees.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
-
-private final class NoopWakeInhibitor: WakeInhibitor {
-    private(set) var held: KeepAwakeReach = .none
-    func hold(_ reach: KeepAwakeReach, reason _: String) {
-        held = reach
-    }
-
-    func release() {
-        held = .none
-    }
-}
 
 @MainActor
 private final class SpyNowPlaying: ScreenNowPlayingGateway {
@@ -110,10 +101,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         defer { coordinator.stop() }
 
         await coordinator.playApp(connectionId: id, appId: "steamBigPicture")
-        let deadline = Date().addingTimeInterval(5.0)
-        while sat.screenPosts.isEmpty, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { !sat.screenPosts.isEmpty }
         XCTAssertEqual(sat.screenPosts.first?["app"] as? String, "steamBigPicture")
         XCTAssertGreaterThanOrEqual(sat.screenGets, 1)
 
@@ -136,12 +124,14 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let nowPlaying = SpyNowPlaying()
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hardware: .only { hardware in
+                hardware.soundPlayer = {
+                    ScreenAudioPlayer(channels: $0, outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
+                }
+            },
             hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
-            displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in StubAudioPort() }, routeMonitor: routeMonitor)
-            }
+            ticker: ManualTicker()
         )
         coordinator.start()
         defer { coordinator.stop() }
@@ -149,10 +139,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let viewer = try XCTUnwrap(coordinator.ensureViewer())
         await coordinator.applyState(makeSoundAloneNoPictureState(epoch: 4, streamId: 91, viewerTag: viewer.tagHex), for: id)
         XCTAssertEqual(nowPlaying.states.last, .playing(title: "PC sound"))
-        let listenDeadline = Date().addingTimeInterval(3.0)
-        while !routeMonitor.isListening, Date() < listenDeadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { routeMonitor.isListening }
         XCTAssertTrue(routeMonitor.isListening, "the session starts its audio player after applyState returns")
 
         sat.screenStateJSON = """
@@ -166,10 +153,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
 
         routeMonitor.triggerLost()
         let paused = ScreenNowPlayingState.paused(title: "PC sound")
-        let deadline = Date().addingTimeInterval(3.0)
-        while sat.screenPosts.isEmpty || nowPlaying.states.last != paused, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { !sat.screenPosts.isEmpty && nowPlaying.states.last == paused }
         XCTAssertEqual(sat.screenPosts.last?["audio"] as? String, "none")
         XCTAssertEqual(nowPlaying.states.last, paused)
     }
@@ -270,12 +254,10 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
     ) -> ScreenCoordinator {
         ScreenCoordinator(
             wifi: wifi,
+            hardware: .none,
             hostBridge: hostBridge,
-            displayWake: ScreenDisplayWakeController(inhibitor: NoopWakeInhibitor()),
             nowPlaying: nowPlaying,
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: StubRouteMonitor())
-            }
+            ticker: ManualTicker()
         )
     }
 
@@ -322,8 +304,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         let ports = try sat.start()
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
-        let suite = "ScreenCoordinatorRegression.Links.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let server = DiscoveredServer(
@@ -344,7 +325,6 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         manager.register(conn)
         return (sat, manager, conn, {
             sat.stop()
-            defaults.removePersistentDomain(forName: suite)
         })
     }
 
@@ -354,8 +334,7 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "ScreenCoordinatorRegression.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let server = DiscoveredServer(
@@ -371,14 +350,10 @@ final class ScreenCoordinatorRegressionTests: XCTestCase {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        let deadline = Date().addingTimeInterval(5.0)
-        while manager.connections[id]?.state != .live, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { manager.connections[id]?.state == .live }
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return (sat, manager, id, {
             sat.stop()
-            defaults.removePersistentDomain(forName: suite)
         })
     }
 }

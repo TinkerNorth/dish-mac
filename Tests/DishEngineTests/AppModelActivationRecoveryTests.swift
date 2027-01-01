@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -12,19 +13,12 @@ import XCTest
 final class AppModelActivationRecoveryTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName = ""
     private var store: ConnectionStore!
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: defaultsName)
-        try await super.tearDown()
     }
 
     func testDidBecomeActiveRechecksInputMonitoringAndClaimsGrantedPad() async throws {
@@ -38,13 +32,13 @@ final class AppModelActivationRecoveryTests: XCTestCase {
                 didBecomeActive: activeSubject.eraseToAnyPublisher()
             ),
             defaults: defaults,
+            hardware: .only { $0.hidPads = fakeReader },
             moonlight: MoonlightConnectionManager(
                 store: MoonlightHostStore(defaults: defaults),
                 gateway: ScriptedMoonlightGateway(),
                 identity: nil,
                 edges: FakeMoonlightEdges()
             ),
-            hidPads: fakeReader,
             discovery: WifiConnectionManager.DiscoveryPaths {
                 WifiConnectionManager.ScanResult(broadcast: [], mdns: [])
             }
@@ -112,16 +106,5 @@ final class AppModelActivationRecoveryTests: XCTestCase {
         activeSubject.send(())
         let recovered = await waitUntil { !model.wifi.localNetworkDenied && model.wifi.isDiscoveryActive }
         XCTAssertTrue(recovered)
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 }

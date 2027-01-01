@@ -9,6 +9,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -18,7 +19,6 @@ final class ConcurrentPairingNegotiationTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var events: [ConnectionEvent] = []
@@ -31,8 +31,7 @@ final class ConcurrentPairingNegotiationTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store, approvalPolling: Self.fastPolling)
         events = []
@@ -44,7 +43,6 @@ final class ConcurrentPairingNegotiationTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }
@@ -67,17 +65,6 @@ final class ConcurrentPairingNegotiationTests: XCTestCase {
             case .pairingRequired: nil
             }
         }
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
-        return predicate()
     }
 
     // MARK: - Unit guard on settleOffer

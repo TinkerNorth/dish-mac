@@ -32,6 +32,13 @@ final class ConnectionsMappersTests: XCTestCase {
         )
     }
 
+    /// A PC of this Mac's list that it holds no key for.
+    private func keyless(_ live: LinkState) -> ConnectionSummary {
+        var den = satellite(live)
+        den.record = .unpaired
+        return den
+    }
+
     private func host(live: LinkState = .ready, bound: [String] = []) -> ConnectionSummary {
         ConnectionSummary(
             id: "moonlight:10.0.0.9",
@@ -178,8 +185,10 @@ final class ConnectionsMappersTests: XCTestCase {
             [SatelliteActionState(kind: .cancel, title: "Cancel", enabled: true, working: false)],
             "D-84.1: .connecting exposes enabled Cancel"
         )
-        XCTAssertEqual(action(.stale, false), [SatelliteActionState(kind: .pair, title: "Pair", enabled: true, working: false)])
-        XCTAssertEqual(action(.stale, true), [SatelliteActionState(kind: .pair, title: "Pairing…", enabled: false, working: true)])
+        for unpaired in [LinkState.found, .stale] {
+            XCTAssertEqual(action(unpaired, false), [SatelliteActionState(kind: .pair, title: "Pair", enabled: true, working: false)])
+            XCTAssertEqual(action(unpaired, true), [SatelliteActionState(kind: .pair, title: "Pairing…", enabled: false, working: true)])
+        }
         let connect = SatelliteActionState(kind: .connect, title: "Connect", enabled: true, working: false)
         XCTAssertEqual(action(.saved, false), [connect])
         XCTAssertEqual(action(.ready, false), [connect])
@@ -318,6 +327,44 @@ extension ConnectionsMappersTests {
         XCTAssertEqual(found.cards.map(\.id), [discoveredSat.id, discoveredMoon.id])
         XCTAssertEqual(found.cards[0].commandSpec.primary, .pair)
         XCTAssertEqual(found.cards[1].commandSpec.primary, .pair)
+    }
+
+    /// Pairing, cancelling it and every reconnect change a card's chip, and none of them may move the card.
+    func testACardsSectionFollowsWhatThisMacHoldsAndNeverTheChip() {
+        for live in [LinkState.found, .stale, .saved, .ready, .connecting, .connected, .unstable] {
+            for (record, section) in [(PairingRecord.unpaired, "Found"), (.refused, "Paired"), (.paired, "Paired")] {
+                var den = satellite(live)
+                den.record = record
+                let state = connectionsPageState(inputs([den], facts: facts(pairing: [den.id])))
+                XCTAssertEqual(state.found?.cards.map(\.id) ?? [], section == "Found" ? [den.id] : [], "\(live), \(record)")
+                XCTAssertEqual(state.paired?.cards.map(\.id) ?? [], section == "Paired" ? [den.id] : [], "\(live), \(record)")
+            }
+        }
+    }
+
+    func testAPcWithoutAKeyStandsAfterWhatOnlyAScanKnowsWhetherOrNotItIsThere() throws {
+        let stranger = MoonlightHost(name: "Zed", address: "10.0.0.15", uniqueId: "moon-found")
+        for (live, text) in [(LinkState.found, "Found"), (.saved, "Offline")] {
+            let scan = facts(discovered: [desk], moonlightDiscovered: [stranger])
+            let state = connectionsPageState(inputs([keyless(live), host()], facts: scan))
+            XCTAssertEqual(state.paired?.cards.map(\.id), [host().id])
+            let found = try XCTUnwrap(state.found?.cards)
+            XCTAssertEqual(found.map(\.name), ["Desk", "Zed", "Den"])
+            XCTAssertEqual(found.last?.visual.statusText, text)
+            XCTAssertEqual(found.map(\.commandSpec.canForget), [false, false, true], "a scan's own finds are nothing to forget")
+        }
+    }
+
+    func testAPcWithoutAKeyIsSeenToWakeWhereItStands() {
+        var waking = inputs([keyless(.saved)], facts: facts())
+        waking.wakingConnectionIds = [keyless(.saved).id]
+        XCTAssertEqual(connectionsPageState(waking).found?.cards.map(\.visual.statusText), ["Waking…"])
+    }
+
+    func testAPcWithoutAKeyIsNoSignThatTheNetworkIsOpen() {
+        let denied = connectionsPageState(inputs([keyless(.saved)], facts: facts(denied: true)))
+        XCTAssertEqual(denied.found?.cards.map(\.id), [keyless(.saved).id])
+        XCTAssertEqual(denied.blocker?.tone, DishTheme.warning, "macOS keeps Dish off the network")
     }
 
     func testPopulatedPairedWithIdleEmptyFoundShowsCalmMutedLineInsteadOfBox() throws {

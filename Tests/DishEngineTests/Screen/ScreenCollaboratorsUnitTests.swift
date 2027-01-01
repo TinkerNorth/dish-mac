@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -50,9 +51,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
     }
 
     func testHttp201FailedDirectMediaOpenDoesNotOpenPlayWindow() async {
-        let suite = "dish.test.screen.http201fail.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(
             store: store,
@@ -76,7 +75,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
                 openedEvents += 1
             }
         }
-        let screen = ScreenCoordinator(wifi: wifi, restGateway: gateway, hostBridge: bridge)
+        let screen = ScreenCoordinator(wifi: wifi, hardware: .none, restGateway: gateway, hostBridge: bridge, ticker: ManualTicker())
         let badReply = makeBadSaltCreatedReply(streamId: 91)
 
         _ = await screen.driver.multiStream.handleCreateReply(badReply, for: "pc-1", route: .withStream, executor: screen.driver)
@@ -169,7 +168,7 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         let clock = ManualClock()
         let ticker = ManualTicker(clock: clock)
         let watch = ScreenAppCloseAndWatchCoordinator(clock: clock, ticker: ticker)
-        let wake = ScreenDisplayWakeController(inhibitor: StubWakeInhibitor(), now: { clock.now() })
+        let wake = ScreenDisplayWakeController(inhibitor: InertWakeInhibitor(), now: { clock.now() })
         let mailbox = ScreenFrameMailbox()
 
         var snaps: [String: PcScreenSnapshot] = ["pc-1": PcScreenSnapshot(connectionId: "pc-1")]
@@ -202,7 +201,8 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         var updates = 0
         cast.setTargetsPolling(connectionId: "pc-1") { _, _ in updates += 1 }
         ticker.advance(by: 2.1)
-        await Task.yield()
+        let polled = await waitUntil { updates == 2 }
+        XCTAssertTrue(polled, "once as the picker opens, once on the tick")
         cast.stop()
 
         var snap = PcScreenSnapshot(
@@ -212,7 +212,6 @@ final class ScreenCollaboratorsUnitTests: XCTestCase {
         let notice = cast.evictUnknownCastTarget(targetId: "cast:dead", connectionId: "pc-1", snapshot: &snap)
         XCTAssertEqual(notice?.targetName, "Old TV")
         XCTAssertTrue(snap.targets.isEmpty)
-        XCTAssertGreaterThanOrEqual(updates, 0)
     }
 
     func testStreamSettingsReconfiguratorResolvesThreeTierCascadeAndMoonlightFailureNote() async {
@@ -306,17 +305,5 @@ private struct StubAudioOutputInfo: AudioOutputInfoProviding, Sendable {
 
     func maxOutputChannels() -> Int {
         info.maxChannels
-    }
-}
-
-private final class StubWakeInhibitor: WakeInhibitor {
-    private(set) var held: KeepAwakeReach = .none
-
-    func hold(_ reach: KeepAwakeReach, reason _: String) {
-        held = reach
-    }
-
-    func release() {
-        held = .none
     }
 }

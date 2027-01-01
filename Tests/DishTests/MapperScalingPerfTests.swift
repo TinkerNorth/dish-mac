@@ -197,7 +197,7 @@ final class MapperScalingPerfTests: XCTestCase {
         XCTAssertEqual(connectingCard.visual.action?.title, L10n.app.reconnectNow, "P11 retrying card offers Reconnect now")
         XCTAssertEqual(
             connectingCard.commandSpec,
-            PcCardCommandSpec(primary: .reconnectNow, canDisconnect: true, isPaired: true)
+            PcCardCommandSpec(primary: .reconnectNow, canDisconnect: true, canForget: true)
         )
         XCTAssertEqual(pcCardStatusText(connecting), L10n.app.connectionLost)
 

@@ -35,7 +35,7 @@ final class SatelliteAuthAndDiagnostics {
     func handleTerminalAuth(_ id: String, loud: Bool) {
         guard let manager else { return }
         manager.store.forgetKey(for: id)
-        manager.markStale(id)
+        manager.notePairingGap(.refused, for: id)
         manager.reconnectScheduler.clearRetry(id)
         manager.connections[id]?.markDisconnected()
         if loud {
@@ -43,7 +43,20 @@ final class SatelliteAuthAndDiagnostics {
         }
     }
 
-    func connectionSnapshots(timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
+    /// This Mac holds no key for the PC. Only one that is there can be paired, so it is asked whether it is.
+    func noteMissingKey(for server: DiscoveredServer) async {
+        guard let manager else { return }
+        let id = WifiConnection.idFor(server)
+        if manager.pairingGaps[id] == nil {
+            manager.notePairingGap(.noKey(answered: false), for: id)
+        }
+        let answered = await manager.isSatelliteReachable(host: server.ip, controlPort: server.httpPort)
+        if manager.pairingGaps[id] != nil {
+            manager.notePairingGap(.noKey(answered: answered), for: id)
+        }
+    }
+
+    func connectionSnapshots(budget: TimeInterval) async -> [String: HostSnapshotVerdict] {
         guard let manager else { return [:] }
         var targets: [SnapshotTarget] = []
         let currentDeviceId = manager.deviceId
@@ -63,7 +76,7 @@ final class SatelliteAuthAndDiagnostics {
                 )
             )
         }
-        let client = manager.http
+        let client = HTTPClient(pinVerifier: manager.makePinVerifier(), budget: budget)
         return await withTaskGroup(of: (String, HostSnapshotVerdict).self) { group in
             for target in targets {
                 group.addTask {
@@ -73,8 +86,7 @@ final class SatelliteAuthAndDiagnostics {
                         port: target.httpPort,
                         connectionId: target.connectionId,
                         deviceId: target.deviceId,
-                        hmacProof: target.proof,
-                        timeout: timeout
+                        hmacProof: target.proof
                     )
                     return (target.id, hostSnapshotVerdict(reply))
                 }

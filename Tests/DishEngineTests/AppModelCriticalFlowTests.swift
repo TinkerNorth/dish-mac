@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -17,7 +18,6 @@ final class AppModelCriticalFlowTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var model: AppContainer!
 
@@ -26,8 +26,7 @@ final class AppModelCriticalFlowTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.critical.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         model = AppContainer(
             store: store,
@@ -44,7 +43,6 @@ final class AppModelCriticalFlowTests: XCTestCase {
         model.screen.stop()
         model = nil
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -57,17 +55,6 @@ final class AppModelCriticalFlowTests: XCTestCase {
             httpPort: Int(ports.rest),
             machineId: satellite.machineId
         )
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     // MARK: - Pairing continuity regressions

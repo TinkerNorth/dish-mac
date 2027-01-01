@@ -6,6 +6,8 @@
 // teardown, Moonlight local mute isolation, and 5 s sustained congestion hysteresis.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -20,9 +22,7 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "CrossProtocolSatToMl.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, id) = try await connectFakeSatellite(sat: sat, ports: ports, defaults: defaults)
         let coordinator = makeTestCoordinator(wifi: manager)
@@ -72,17 +72,13 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        try await waitUntil { manager.connections[id]?.state == .live }
+        let live = await waitUntil { manager.connections[id]?.state == .live }
+        XCTAssertTrue(live)
         return (manager, id)
     }
 
     private func makeTestCoordinator(wifi: WifiConnectionManager) -> ScreenCoordinator {
-        ScreenCoordinator(
-            wifi: wifi,
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopCrossProtocolRouteMonitor())
-            }
-        )
+        ScreenCoordinator(wifi: wifi, hardware: .none, ticker: ManualTicker())
     }
 
     private func makeSelfVideoAndDeviceAudioState(viewerTagHex: String) -> ScreenStateResponse {
@@ -104,15 +100,13 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         )
     }
 
-    func testSleepAndQuitTeardownStopActiveMoonlightSessionAndPropagateMute() throws {
-        let suite = "CrossProtocolSleepQuit.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testSleepAndQuitTeardownStopActiveMoonlightSessionAndPropagateMute() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let bridge = ClosureScreenHostBridge()
-        let coordinator = ScreenCoordinator(wifi: manager, hostBridge: bridge)
+        let coordinator = ScreenCoordinator(wifi: manager, hardware: .none, hostBridge: bridge, ticker: ManualTicker())
 
         var stoppedHosts: [String] = []
         var muteEvents: [(String, Bool)] = []
@@ -142,13 +136,11 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         XCTAssertFalse(coordinator.playWindow.isOpen)
     }
 
-    func testSustainedCongestionHysteresisRequiresFiveSecondsAndClearsAtThreePercent() throws {
-        let suite = "DiagnosticsHysteresis.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testSustainedCongestionHysteresisRequiresFiveSecondsAndClearsAtThreePercent() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store))
+        let coordinator = ScreenCoordinator(wifi: WifiConnectionManager(store: store), hardware: .none, ticker: ManualTicker())
         let start = Date(timeIntervalSince1970: 1000)
 
         let spike = ScreenMediaTelemetry(lossPercent: 7.5, hasFirstPicture: true)
@@ -169,17 +161,4 @@ final class ScreenCoordinatorCrossProtocolTests: XCTestCase {
         coordinator.evaluateLiveDiagnostics(telemetry: recovered, now: start.addingTimeInterval(7.0))
         XCTAssertNil(coordinator.playWindow.activeDiagnostic)
     }
-
-    private func waitUntil(timeout: TimeInterval = 5.0, condition: @escaping @MainActor () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition(), Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertTrue(condition(), "Timed out waiting for condition")
-    }
-}
-
-private final class NoopCrossProtocolRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

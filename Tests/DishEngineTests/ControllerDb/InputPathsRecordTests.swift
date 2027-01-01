@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import IOKit.hid
 import XCTest
 @testable import DishEngine
@@ -12,7 +13,6 @@ import XCTest
 @MainActor
 final class InputPathsRecordTests: XCTestCase {
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -21,16 +21,10 @@ final class InputPathsRecordTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
         host = FakePathHost()
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     /// The bundled data: the N64 pad expects an OUT endpoint.
@@ -38,6 +32,7 @@ final class InputPathsRecordTests: XCTestCase {
         let bundled = try XCTUnwrap(BundledControllerDb.load())
         let paths = InputPaths(
             choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
             reader: reader,
             scheduler: scheduler,
             controllerIndex: index ?? ControllerIndex(bundled, source: .bundled)

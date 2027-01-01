@@ -6,13 +6,15 @@ release and attaches the record to the release. This file is the method and the 
 
 ## What is timed
 
-A pad's report travels, on one thread, from its controller's own handler queue
+A pad's report travels on its controller's own handler queue
 (`com.tinkernorth.dish.input.<slot id>`) through the pad's gate, its `PadFeed` (latch, dead zones, record,
-the route it holds) and `SatelliteClient.sendEncrypted` to `sendto`; a Direct pad's report makes the same
-trip from IOKit's input-report callback on the reader's thread. (Before the optimisation it went through the
-processor's lock, the routing table and the connection's client reference instead of the feed.) The bench drives exactly those objects:
+the route it holds) and `SatelliteClient.sendEncrypted` into its session's send ring; a Direct pad's report
+makes the same trip from IOKit's input-report callback on the reader's thread. The session's sender thread,
+woken for it, seals it and calls `sendto`: "What the sender thread costs" below. (Before the optimisation it
+went through the processor's lock, the routing table and the connection's client reference instead of the
+feed, and until #146 the pad's own thread sealed and sent.) The bench drives exactly those objects:
 `FramePathRig` (`Sources/DishEngine/Measurement`) wires the processor, the routing table, a
-`WifiConnection` and its `SatelliteClient` the way `AppModel` wires them, with the client's receive loop,
+`WifiConnection` and its `SatelliteClient` the way `AppContainer` wires them, with the client's receive loop,
 heartbeat and alive tick running, and routes the return paths to counters where a pad would be actuated.
 
 The satellite is `LoopbackSatellite`, a raw UDP socket on 127.0.0.1 and one thread: it opens every uplink
@@ -30,7 +32,7 @@ matched to their send stamps through it, across the sequence's wrap.
 A pad bound to a Moonlight host (S7) leaves its feed for a `MoonlightPadSink`: the host's `MoonlightPadLink`
 turns the report into a CONTROLLER_MULTI frame, `MoonlightControlSession` seals it under the session's next
 control sequence and frames it as an ENet reliable command, and `UdpControlTransport` hands the datagram to
-its `NWConnection`. `MoonlightPathRig` wires that path as the manager and `AppModel` do: a
+its `NWConnection`. `MoonlightPathRig` wires that path as the manager and `AppContainer` do: a
 `MoonlightConnection` with its link, a control session over the real UDP transport with the connection's
 50 ms clock ticking it, and the host's events through `MoonlightFeedbackRouter` to counters. The host is
 `LoopbackMoonlightHost`, one socket and one thread: it answers the ENet handshake, acknowledges every
@@ -44,7 +46,7 @@ as on the input queue.
 | --- | --- |
 | S1 | pad A on the input queue at `--rate` (1000 Hz) |
 | S2 | S1 and pad B at 250 Hz on a queue of its own, as each controller has one (one queue shared by both before the optimisation, as GameController then shared one) |
-| S3 | S2 and the main actor refreshing the routing table every 100 ms, as `AppModel.refreshRouting` does, and reading the tally every second |
+| S3 | S2 and the main actor refreshing the routing table every 100 ms, as `AppContainerObserverBridge` does, and reading the tally every second |
 | S4 | S3 and the satellite sending 100 rumble and 10 light-bar commands a second into the real receive path |
 | S5 | S4 and the 2 s heartbeat and microphone packets from the capture queue at `--mic-hz` (50; also run at 1000) |
 | S6 | a Direct Switch Pro pad at 1000 Hz on a HidReader-role thread, input and motion in every report |
@@ -132,10 +134,48 @@ summary) and `measurements-<version>.json`; both are the `measurements` artifact
   run (`--enforce-lock-gate`) of S1 to S6. A lock-stats run that recorded no lock at all cannot pass either.
   S7 is measured and not gated: the Moonlight send takes its session's lock for the ENet bookkeeping, and
   the Moonlight lock laws pin what that path takes instead.
-- **Trend (warnings only).** A pad's p99.9 or max more than twice the previous release's and over 100 us
-  above it is a `::warning::`; no earlier release carrying measurements skips it.
+- **Trend (a table in the summary).** A pad's p99.9 or max more than twice the previous release's and over
+  100 us above it is listed; no earlier release carrying measurements skips it. It was a `::warning::` until
+  29 of 30 pull requests carried some: the runner is a virtual machine that stalls for up to 150 ms, so one
+  run's tail says little about a change. It was not all noise: S6's p99.9 was named in 28 of 76 runs before
+  #146 and in all 19 after it, and nothing told the one from the other. Builds that take turns on one runner
+  do, as below.
 
 `gh workflow run measurements.yml` dispatches it once the workflow is on main.
+
+## What the sender thread costs
+
+Until #146 the thread that read a pad sealed its report and sent it. Since then it leaves the report in the
+session's ring and wakes the session's sender thread, and at a pad's rate that thread is nearly always asleep:
+**every report of every pad on a Satellite waits for the wake-up**, whichever way the pad is read. The medians
+of all 97 successful runs of `measurements.yml` between the optimisation and 2026-12-31, from the publish to
+the satellite's stamp:
+
+| scenario | 76 runs before #146 | 21 runs since | change | p (rank test) |
+| --- | ---: | ---: | ---: | ---: |
+| S1 | 86.3 us | 101.4 us | +15 us | 0.070 |
+| S2 | 93.3 us | 115.0 us | +22 us | 0.029 |
+| S3 | 92.7 us | 114.3 us | +22 us | 0.011 |
+| S4 | 91.7 us | 108.7 us | +17 us | 0.015 |
+| S5 | 86.8 us | 109.1 us | +22 us | 0.0014 |
+| S6 | 93.2 us | 133.0 us | +40 us | 0.0006 |
+| S7, which has no sender thread | 125.0 us | 109.7 us | -15 us | 0.15 |
+
+Those runs differ in more than #146. For S6 three builds took turns on one `macos-26` runner, once timed from
+the publish as the bench does (18 reps of 3000 reports each) and once from when each report was due (24 reps
+each); S1 to S5 have not been measured that way.
+
+| build | p99 from the publish | over 1 ms from the publish | p50 from when it was due | p99 from when it was due | over 1 ms from when it was due |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| before the sender thread (`52111d1`) | 1.3 ms | 5.3 % | 94 us | 39 ms | 5.0 % |
+| #146 (`8c41642`) | 4.6 ms | 5.6 % | 122 us | 70 ms | 4.2 % |
+| the round 4 clean-up | 4.8 ms | 4.5 % | 123 us | 81 ms | 4.6 % |
+
+The wake-up is 28 us of the median. As many reports are over a millisecond late as before, and the latest of
+them are later (p = 0.025 for the two newer builds together), on a virtual machine that stalls for up to
+150 ms. Part of the p99 from the publish is only seen now: after a stall the pacer publishes the backlog at
+once and it waits in the ring, where the reader's own `sendto` used to hold the next stamp back. Of 543 reports
+that took over 2 ms, 529 were part of such a burst. Nobody has measured this on a real Mac.
 
 ## Before: the 2.5.0 baseline
 

@@ -122,12 +122,12 @@ struct PcCardCommandSpec: Equatable {
 
     let primary: PrimaryAction?
     let canDisconnect: Bool
-    let isPaired: Bool
+    let canForget: Bool
 
-    init(primary: PrimaryAction? = nil, canDisconnect: Bool = false, isPaired: Bool = false) {
+    init(primary: PrimaryAction? = nil, canDisconnect: Bool = false, canForget: Bool = false) {
         self.primary = primary
         self.canDisconnect = canDisconnect
-        self.isPaired = isPaired
+        self.canForget = canForget
     }
 }
 
@@ -210,7 +210,7 @@ func pcCardCommandGroups(_ spec: PcCardCommandSpec, words: L10n = .app) -> [Card
     if !middle.isEmpty {
         groups.append(CardCommandGroup(id: 1, items: middle))
     }
-    if spec.isPaired {
+    if spec.canForget {
         groups.append(CardCommandGroup(id: 2, items: [CardCommandItem(kind: .forget, title: words.forgetMenu, destructive: true)]))
     }
     return groups

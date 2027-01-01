@@ -129,7 +129,7 @@ enum HostBattery {
     }
 }
 
-/// The Mac's battery, read through IOKit: the bridge's default.
+/// The Mac's battery, read through IOKit.
 @Sendable
 func liveHostBattery() -> PadBattery {
     HostBattery.reading(from: HostBattery.snapshot())

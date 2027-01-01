@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -15,7 +17,6 @@ final class BatteryRuleTests: XCTestCase {
     private static let n64 = "hid:057e:2019"
     private static let generic = "hid:1234:5678"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -25,21 +26,20 @@ final class BatteryRuleTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
     }
 
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
-    }
-
     private func bridge(_ connected: [GCController] = []) -> GameControllerInput {
-        let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: scheduler)
+        let paths = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: scheduler
+        )
         let mac = mac
-        let input = GameControllerInput(connected: connected, paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { mac.get() })
+        let input = controllerInput(connected: connected, paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { mac.get() })
         let sent = sent
         input.processor.send(batteries: { _, level, status in
             sent.mutate { $0.append(PadBattery(level: level, status: BatteryStatus(rawValue: status) ?? .unknown)) }
@@ -63,44 +63,44 @@ final class BatteryRuleTests: XCTestCase {
 
     // MARK: - The Direct path
 
-    func testADirectPadAboveTheMacSendsTheMacsBatteryAndItsCardKeepsItsOwn() throws {
+    func testADirectPadAboveTheMacSendsTheMacsBatteryAndItsCardKeepsItsOwn() async throws {
         let input = bridge()
         let lane = try arrive(input, DirectFixtures.nintendoProperties(productId: 0x2019), slotId: Self.n64, shows: true)
         feedReport(DirectFixtures.n64Idle, to: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get().first, PadBattery(level: 30, status: .discharging), "the Mac's 30 % is lower than the pad's full charge")
         XCTAssertEqual(input.slots.first?.battery, BatteryReading(level: 100, state: .charging), "the card shows the pad's own")
     }
 
-    func testADirectPadBelowTheMacSendsItsOwn() throws {
+    func testADirectPadBelowTheMacSendsItsOwn() async throws {
         mac.set(PadBattery(level: 80, status: .discharging))
         let input = bridge()
         let lane = try arrive(input, DirectFixtures.nintendoProperties(productId: 0x2019), slotId: Self.n64, shows: true)
         feedReport(n64Report(batCon: 0x50), to: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get().first, PadBattery(level: 50, status: .charging), "the pad's half charge, with the pad's status")
     }
 
-    func testTheHeartbeatSendsTheLowerOfTheLastPadReadingAndTheMacsNow() throws {
+    func testTheHeartbeatSendsTheLowerOfTheLastPadReadingAndTheMacsNow() async throws {
         let input = bridge()
         let lane = try arrive(input, DirectFixtures.nintendoProperties(productId: 0x2019), slotId: Self.n64, shows: true)
         feedReport(n64Report(batCon: 0x30), to: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         mac.set(PadBattery(level: 10, status: .discharging))
         sent.set([])
         input.beatDirectBattery(Self.n64, lane: lane)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get(), [PadBattery(level: 10, status: .discharging)], "the Mac fell below the pad's 25 %")
     }
 
-    func testADirectPadWithNoBatteryBeatsTheMacsAndShowsNoChip() throws {
+    func testADirectPadWithNoBatteryBeatsTheMacsAndShowsNoChip() async throws {
         let input = bridge()
         _ = try arrive(input, DirectFixtures.gamepadProperties(), slotId: Self.generic, shows: false)
         scheduler.advance(ms: 100)
         XCTAssertEqual(input.slots.map(\.id), [Self.generic])
         XCTAssertNotNil(input.batteryTimers[Self.generic], "every Direct pad beats a battery, its own or the Mac's")
         input.beatDirectBattery(Self.generic, lane: nil)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get(), [PadBattery(level: 30, status: .discharging)])
         XCTAssertNil(input.slots.first?.battery, "a pad that reports none keeps a card with no battery")
     }
@@ -116,12 +116,12 @@ final class BatteryRuleTests: XCTestCase {
 
     // MARK: - The GameController path
 
-    func testAControllerWithNoBatterySendsTheMacsAndShowsIt() throws {
+    func testAControllerWithNoBatterySendsTheMacsAndShowsIt() async throws {
         let controller = GCController.withExtendedGamepad()
         let input = bridge([controller])
         let id = try XCTUnwrap(input.slots.first?.id)
         input.emitBattery(deviceId: id, controller: controller, force: true)
-        spinMainUntil { !sent.get().isEmpty }
+        _ = await waitUntil { !sent.get().isEmpty }
         XCTAssertEqual(sent.get().first, PadBattery(level: 30, status: .discharging))
         XCTAssertEqual(input.slots.first?.battery, BatteryReading(level: 30, state: .discharging))
     }

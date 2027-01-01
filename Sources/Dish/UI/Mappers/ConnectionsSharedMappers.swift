@@ -201,9 +201,9 @@ func satelliteActions(_ summary: ConnectionSummary, pairing: Bool, words: L10n =
         [SatelliteActionState(kind: .disconnect, title: words.disconnect, enabled: true, working: false)]
     case .connecting:
         [SatelliteActionState(kind: .cancel, title: words.cancel, enabled: true, working: false)]
-    case .stale:
+    case .found, .stale:
         [SatelliteActionState(kind: .pair, title: pairing ? words.pairing : words.pair, enabled: !pairing, working: pairing)]
-    case .found, .saved, .ready:
+    case .saved, .ready:
         [SatelliteActionState(kind: .connect, title: pairing ? words.pairing : words.connect, enabled: !pairing, working: pairing)]
     }
 }

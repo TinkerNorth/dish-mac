@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -11,7 +13,6 @@ import XCTest
 final class DiscoveryScanTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName = ""
     private var events: [ConnectionEvent] = []
     private var bag = Set<AnyCancellable>()
 
@@ -19,13 +20,11 @@ final class DiscoveryScanTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         events = []
     }
 
     override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: defaultsName)
         bag = []
         try await super.tearDown()
     }
@@ -47,17 +46,6 @@ final class DiscoveryScanTests: XCTestCase {
         XCTAssertTrue(settled, "the scan never finished")
     }
 
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
-    }
-
     // MARK: - What a scan says
 
     func testAScanThatHeardAServerPublishesItAndSaysNothing() async {
@@ -67,6 +55,19 @@ final class DiscoveryScanTests: XCTestCase {
         XCTAssertEqual(manager.discoveredServers.map(\.id), [basement.id])
         XCTAssertEqual(events, [])
         XCTAssertEqual(lan.scans, 1)
+    }
+
+    /// A PC typed in by address takes its stable id from the scan that first hears it, and is never there twice.
+    func testAPcWhoseIdAScanLearnsStaysOneRowAsItWas() async {
+        let manager = makeManager(lan: ScriptedLAN([.init(broadcast: [basement], mdns: [])]))
+        let typed = DiscoveredServer(name: basement.name, ip: basement.ip)
+        manager.store.remember(typed)
+        manager.notePairingGap(.refused, for: typed.id)
+        let hub = ConnectionHub(wifi: manager, store: manager.store, ticker: ManualTicker())
+        await scanToTheEnd(manager)
+        XCTAssertEqual(hub.connections.map(\.id), [basement.id])
+        XCTAssertEqual(hub.connections.map(\.live), [.stale])
+        XCTAssertEqual(hub.discoveredConnections, [])
     }
 
     func testAnEmptyScanSaysNoServersFound() async {

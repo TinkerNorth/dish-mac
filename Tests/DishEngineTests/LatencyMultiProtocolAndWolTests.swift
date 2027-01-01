@@ -3,6 +3,7 @@
 
 import DishAtomics
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -219,47 +220,16 @@ final class LatencyMultiProtocolAndWolTests: XCTestCase {
     }
 
     @MainActor
-    func testConnectionHubDeduplicatesSameLanPcIntoOneCard() {
-        let sat = ConnectionSummary(
-            id: "mid:pc-1",
-            name: "Den PC",
-            address: "192.168.1.20",
-            udpPort: 9876,
-            live: .connected,
-            boundSlotId: nil,
-            kind: .satellite,
-            availableProtocols: [.satellite],
-            macAddress: "AA:BB:CC:DD:EE:FF"
-        )
-        let apollo = ConnectionSummary(
-            id: "moonlight:apollo-1",
-            name: "Den PC",
-            address: "192.168.1.20",
-            live: .ready,
-            boundSlotId: nil,
-            kind: .moonlight,
-            availableProtocols: [.moonlight],
-            vendor: .apollo,
-            macAddress: "AA:BB:CC:DD:EE:FF"
-        )
-        let merged = ConnectionHub.deduplicateSummaries([sat, apollo])
-        XCTAssertEqual(merged.count, 1)
-        XCTAssertEqual(merged[0].id, "mid:pc-1")
-        XCTAssertEqual(Set(merged[0].availableProtocols), Set([.satellite, .moonlight]))
-    }
-
-    @MainActor
-    func testMoonlightDisconnectMemoryPreventsUnrequestedAutoReconnect() throws {
-        let suite = "dish.test.moonlight.disconnect.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testMoonlightDisconnectMemoryPreventsUnrequestedAutoReconnect() {
+        let defaults = makeDefaults()
         let store = MoonlightHostStore(defaults: defaults)
         let host = MoonlightHost(name: "Den PC", address: "10.0.0.5", uniqueId: "test-1")
         store.put(RememberedMoonlightHost(host: host, paired: true))
         let manager = MoonlightConnectionManager(
             store: store,
-            gateway: MoonlightGateway(identity: nil, pins: ConnectionStore(defaults: defaults).pinVault),
-            identity: nil
+            gateway: ScriptedMoonlightGateway(),
+            identity: nil,
+            edges: FakeMoonlightEdges()
         )
 
         // Explicit disconnect records user-disconnect memory

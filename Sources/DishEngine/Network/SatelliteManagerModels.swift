@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernel
 import Foundation
 
 /// What `WifiConnectionManager` tells the app: a satellite that wants a PIN,
@@ -45,7 +46,9 @@ struct SatelliteEndpoint {
 
 struct SatelliteApprovalPolling {
     let intervalMs: Int
+    /// By `clock`: what each question costs counts too.
     let timeoutMs: Int
+    var clock: any ClockPort = SystemClock()
 
     static let standard = SatelliteApprovalPolling(intervalMs: 2000, timeoutMs: 120_000)
 }
@@ -169,21 +172,24 @@ struct SatelliteDiscoveryPaths {
         self.probeIntervalNs = probeIntervalNs
     }
 
+    /// Asks nobody and hears nothing: a manager built outside the app.
+    static let none = SatelliteDiscoveryPaths { SatelliteScanResult(broadcast: [], mdns: []) }
+
     static let live = SatelliteDiscoveryPaths(
         scan: {
-            async let broadcast = LANDiscovery.discoverAsync()
+            async let broadcast = LANDiscovery.discoverAsync(port: LANDiscovery.defaultPort)
             async let mdns = MdnsBrowser.discover()
-            async let refused = LocalNetworkProbe.isDenied()
+            async let refused = LocalNetworkProbe.isDenied(gateway: LocalNetworkProbe.defaultGateway())
             return await SatelliteScanResult(broadcast: broadcast, mdns: mdns, localNetworkDenied: refused)
         },
         broadcast: {
-            await LANDiscovery.discoverAsync()
+            await LANDiscovery.discoverAsync(port: LANDiscovery.defaultPort)
         },
         startMdns: { onUpdate in
             MdnsBrowser.browseContinuously(onUpdate: onUpdate)
         },
         checkDenied: {
-            await LocalNetworkProbe.isDenied()
+            await LocalNetworkProbe.isDenied(gateway: LocalNetworkProbe.defaultGateway())
         }
     )
 }
@@ -198,7 +204,7 @@ final class SatelliteManagerPublishers {
     let localNetworkDenied = CurrentValueSubject<Bool, Never>(false)
     let pairingInFlight = CurrentValueSubject<Set<String>, Never>([])
     let anyControllerRegistering = CurrentValueSubject<Bool, Never>(false)
-    let staleSatelliteIds = CurrentValueSubject<Set<String>, Never>([])
+    let pairingGaps = CurrentValueSubject<[String: PairingGap], Never>([:])
 }
 
 func mergeDiscovered(broadcast: [DiscoveredServer], mdns: [DiscoveredServer]) -> [DiscoveredServer] {

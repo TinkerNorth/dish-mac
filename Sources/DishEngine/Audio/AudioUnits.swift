@@ -88,12 +88,10 @@ final class PadAudioOutput {
                 &format,
                 UInt32(MemoryLayout.size(ofValue: format))
             ) == noErr
-        guard bound, installRenderCallback(unit) else {
-            AudioComponentInstanceDispose(unit)
-            return nil
-        }
+        guard bound, installRenderCallback(unit) else { return nil }
     }
 
+    /// Runs for a refused unit too: it was whole by the time it was refused.
     deinit {
         AudioOutputUnitStop(unit)
         AudioUnitUninitialize(unit)
@@ -162,7 +160,7 @@ final class PadAudioInput {
 
     /// Nil when the unit cannot be bound to the device in the wire's shape.
     init?(device: AudioObjectID, channels: Int, render capture: @escaping AudioCapture) {
-        guard let unit = HALUnit.make(), channels > 0 else { return nil }
+        guard channels > 0, let unit = HALUnit.make() else { return nil }
         self.unit = unit
         self.capture = capture
         self.channels = channels
@@ -184,14 +182,10 @@ final class PadAudioInput {
                 &format,
                 UInt32(MemoryLayout.size(ofValue: format))
             ) == noErr
-        guard bound, installInputCallback(unit) else {
-            scratch.deinitialize(count: sampleCount)
-            scratch.deallocate()
-            AudioComponentInstanceDispose(unit)
-            return nil
-        }
+        guard bound, installInputCallback(unit) else { return nil }
     }
 
+    /// Runs for a refused unit too: it was whole by the time it was refused.
     deinit {
         AudioOutputUnitStop(unit)
         AudioUnitUninitialize(unit)

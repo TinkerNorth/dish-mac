@@ -47,7 +47,7 @@ package final class WifiConnectionManager {
 
     private var perConnCancellables: [String: Set<AnyCancellable>] = [:]
 
-    init(store: ConnectionStore, approvalPolling: ApprovalPolling = .standard, discovery: DiscoveryPaths = .live) {
+    init(store: ConnectionStore, approvalPolling: ApprovalPolling = .standard, discovery: DiscoveryPaths = .none) {
         self.store = store
         discoveryCoordinator = SatelliteDiscoveryCoordinator(paths: discovery)
         pairingCoordinator = SatellitePairingCoordinator(approvalPolling: approvalPolling)
@@ -89,8 +89,8 @@ package final class WifiConnectionManager {
         publishers.anyControllerRegistering.value
     }
 
-    package var staleSatelliteIds: Set<String> {
-        publishers.staleSatelliteIds.value
+    package var pairingGaps: [String: PairingGap] {
+        store.withRefusals(publishers.pairingGaps.value)
     }
 
     var connectionsPublisher: AnyPublisher<[String: WifiConnection], Never> {
@@ -121,8 +121,8 @@ package final class WifiConnectionManager {
         publishers.anyControllerRegistering.eraseToAnyPublisher()
     }
 
-    var staleSatelliteIdsPublisher: AnyPublisher<Set<String>, Never> {
-        publishers.staleSatelliteIds.eraseToAnyPublisher()
+    var pairingGapsPublisher: AnyPublisher<[String: PairingGap], Never> {
+        publishers.pairingGaps.map(store.withRefusals).eraseToAnyPublisher()
     }
 
     // MARK: - Trust, Pool & Lifecycle
@@ -240,7 +240,7 @@ package final class WifiConnectionManager {
         publishers.connections.send(map)
         perConnCancellables.removeValue(forKey: id)
         sessionCoordinator.clearConnection(id, dropOverrides: true)
-        clearStale(id)
+        clearPairingGap(id)
         reconnectScheduler.clearRetry(id)
         reconnectScheduler.userDisconnectedIds.remove(id)
         recomputeAnyRegistering()

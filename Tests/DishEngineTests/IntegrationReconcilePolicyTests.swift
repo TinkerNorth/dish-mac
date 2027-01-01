@@ -17,6 +17,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -26,7 +27,6 @@ final class IntegrationReconcilePolicyTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var events: [ConnectionEvent] = []
@@ -39,8 +39,7 @@ final class IntegrationReconcilePolicyTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
         events = []
@@ -56,7 +55,6 @@ final class IntegrationReconcilePolicyTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }
@@ -79,20 +77,6 @@ final class IntegrationReconcilePolicyTests: XCTestCase {
             }
             return nil
         }
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 8,
-        _ predicate: () -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     @discardableResult
@@ -180,7 +164,7 @@ final class IntegrationReconcilePolicyTests: XCTestCase {
         XCTAssertTrue(surfaced, "the parsed reason must surface")
         let dropped = await waitUntil { self.store.sharedKey(for: self.server.id) == nil }
         XCTAssertTrue(dropped, "unpaired is trust revocation: the key must drop")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(server.id), "row parks on Needs pairing")
+        XCTAssertEqual(manager.pairingGaps[server.id], .refused, "row parks on Needs pairing")
         let loud = await waitUntil {
             self.failures.contains(.repairNeeded)
         }

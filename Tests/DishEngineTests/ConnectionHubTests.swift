@@ -9,6 +9,8 @@
 // it owns a pad the binding table gave away.
 
 import Combine
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -16,23 +18,16 @@ import XCTest
 final class ConnectionHubTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var wifi: WifiConnectionManager!
     private var hub: ConnectionHub!
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         wifi = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: wifi, store: store)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: defaultsName)
-        try await super.tearDown()
+        hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
     }
 
     private func server(_ suffix: String) -> DiscoveredServer {

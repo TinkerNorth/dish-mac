@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           swift build --build-tests -Xswiftc -DLOCK_STATS --scratch-path .build-lockstats --disable-index-store
-          swift test --skip-build --filter LockLawTests --scratch-path .build-lockstats
+          scripts/sandboxed.sh swift test --skip-build --filter LockLawTests --disable-sandbox --scratch-path .build-lockstats
 
       - name: Fetch the previous release's measurements
         env:
@@ -186,7 +186,7 @@ jobs:
           fi
 
       # The lock gate fails the job: a lock on a hot role, or a lock-stats run that
-      # recorded no lock at all. The trend against the last release only warns.
+      # recorded no lock at all. What doubled since the last release is in the summary.
       - name: Build the report and check the gates
         id: report
         if: ${{ !cancelled() && steps.bench.outcome != 'skipped' }}

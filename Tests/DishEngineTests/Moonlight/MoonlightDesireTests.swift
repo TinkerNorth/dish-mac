@@ -97,11 +97,9 @@ final class MoonlightDesireTests: XCTestCase {
         XCTAssertEqual(MoonlightDesire.linkState(phase: .failed(.dropped), paired: true, verified: true, discovered: true), .unstable)
         XCTAssertEqual(MoonlightDesire.linkState(phase: .failed(.trustLost), paired: true, verified: true, discovered: true), .stale)
         XCTAssertEqual(MoonlightDesire.linkState(phase: .failed(.hostReplaced), paired: true, verified: false, discovered: true), .stale)
-        XCTAssertEqual(
-            MoonlightDesire.linkState(phase: .idle, paired: false, verified: false, discovered: true),
-            .stale,
-            "no pairing: Needs pairing"
-        )
+        XCTAssertEqual(MoonlightDesire.linkState(phase: .failed(.notPaired), paired: false, verified: false, discovered: false), .found)
+        XCTAssertEqual(MoonlightDesire.linkState(phase: .idle, paired: false, verified: false, discovered: true), .found)
+        XCTAssertEqual(MoonlightDesire.linkState(phase: .idle, paired: false, verified: false, discovered: false), .saved)
         XCTAssertEqual(MoonlightDesire.linkState(phase: .idle, paired: true, verified: false, discovered: true), .ready)
         XCTAssertEqual(
             MoonlightDesire.linkState(phase: .idle, paired: true, verified: true, discovered: false),
@@ -111,6 +109,24 @@ final class MoonlightDesireTests: XCTestCase {
         XCTAssertEqual(MoonlightDesire.linkState(phase: .idle, paired: true, verified: false, discovered: false), .saved)
         XCTAssertEqual(MoonlightDesire.linkState(phase: .failed(.unreachable), paired: true, verified: false, discovered: false), .saved)
         XCTAssertEqual(MoonlightDesire.linkState(phase: .failed(.launchRejected), paired: true, verified: true, discovered: true), .ready)
+    }
+
+    func testTheRowSaysWhetherThePairingWorks() {
+        let record = { (paired: Bool, phase: MoonlightSessionPhase) in
+            MoonlightDesire.summary(
+                host: MoonlightHost(name: "PC", address: "10.0.0.5"),
+                phase: phase,
+                paired: paired,
+                verified: false,
+                discovered: false,
+                boundSlotIds: []
+            ).record
+        }
+        XCTAssertEqual(record(true, .idle), .paired)
+        XCTAssertEqual(record(true, .failed(.unreachable)), .paired)
+        XCTAssertEqual(record(false, .idle), .unpaired, "out of sight, it reads Offline like a paired one")
+        XCTAssertEqual(record(true, .failed(.trustLost)), .refused)
+        XCTAssertEqual(record(true, .failed(.hostReplaced)), .refused)
     }
 
     func testTheSummaryCarriesTheHostsNameAddressAndEveryBoundSlot() {

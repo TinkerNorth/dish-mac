@@ -11,6 +11,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -20,7 +21,6 @@ final class IntegrationHostSnapshotTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
 
@@ -32,8 +32,7 @@ final class IntegrationHostSnapshotTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
         satellite.pairingKeyHex = keyHex
@@ -45,7 +44,6 @@ final class IntegrationHostSnapshotTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -58,17 +56,6 @@ final class IntegrationHostSnapshotTests: XCTestCase {
             httpPort: Int(ports.rest),
             machineId: satellite.machineId
         )
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     @discardableResult
@@ -120,11 +107,21 @@ final class IntegrationHostSnapshotTests: XCTestCase {
 
     func testAHostThatNeverAnswersTimesOutWithinTheWindow() async throws {
         try await connectAndAwaitLive()
-        satellite.stallConnectionDiagnostics = true
+        satellite.diagnosticsPace = .never
         let started = Date()
-        let verdicts = await manager.connectionSnapshots(timeout: 0.5)
+        let verdicts = await manager.connectionSnapshots(budget: 0.5)
         XCTAssertEqual(verdicts[server.id], .failed(.timeout))
         XCTAssertLessThan(Date().timeIntervalSince(started), 4)
+    }
+
+    /// A byte now and then is no reason to wait longer: the budget is the whole answer's.
+    func testAHostThatTricklesItsAnswerTimesOutWithinTheWindow() async throws {
+        try await connectAndAwaitLive()
+        satellite.diagnosticsPace = .trickle
+        let started = Date()
+        let verdicts = await manager.connectionSnapshots(budget: 0.5)
+        XCTAssertEqual(verdicts[server.id], .failed(.timeout))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4, "a session's own five seconds are not a report's")
     }
 
     func testAHostWithNoLiveLinkIsNotAsked() async {

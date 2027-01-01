@@ -4,6 +4,7 @@
 import Combine
 import CryptoKit
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishCore
@@ -23,19 +24,16 @@ import XCTest
 @MainActor
 final class PerformanceGuardrailTests: XCTestCase {
 
-    private var defaultsName: String!
     private var defaults: UserDefaults!
     private var bag = Set<AnyCancellable>()
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.perf.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
     }
 
     override func tearDown() async throws {
         bag.removeAll()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -165,11 +163,12 @@ final class PerformanceGuardrailTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store, discovery: emptyDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
+            edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        return (wifi, ConnectionHub(wifi: wifi, store: store, moonlight: moonlight))
+        return (wifi, ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker()))
     }
 
     // MARK: - 3. Sub-50 ms wake-pipe socket teardown
@@ -276,8 +275,9 @@ final class PerformanceGuardrailTests: XCTestCase {
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
+            edges: FakeMoonlightEdges(),
             discover: { [] }
         )
         let emptyDiscovery = WifiConnectionManager.DiscoveryPaths {
@@ -369,15 +369,16 @@ final class PerformanceGuardrailTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store, discovery: emptyDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
+            edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
+        let ticker = ManualTicker()
+        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker)
         let processor = GamepadInputProcessor()
         let keepAwake = KeepAwakePreferenceStore(defaults: defaults)
-        let ticker = ManualTicker()
-        let pipeline = WakePipeline(hub: hub, processor: processor, keepAwake: keepAwake, inhibitor: NoopWakeInhibitor(), ticker: ticker)
+        let pipeline = WakePipeline(hub: hub, processor: processor, keepAwake: keepAwake, inhibitor: InertWakeInhibitor(), ticker: ticker)
 
         pipeline.start()
         XCTAssertEqual(ticker.activeCount, 0)
@@ -391,17 +392,6 @@ final class PerformanceGuardrailTests: XCTestCase {
         XCTAssertGreaterThan(loaded.manifest.dbVersion, 0)
         XCTAssertFalse(loaded.database.records.isEmpty)
         XCTAssertEqual(Set(loaded.strings.tables.keys).subtracting(["en", "de"]), [])
-    }
-}
-
-private final class NoopWakeInhibitor: WakeInhibitor {
-    private(set) var held: KeepAwakeReach = .none
-    func hold(_ reach: KeepAwakeReach, reason _: String) {
-        held = reach
-    }
-
-    func release() {
-        held = .none
     }
 }
 
@@ -438,8 +428,9 @@ private final class CountingKeyStore: KeyStore, Sendable {
         return true
     }
 
-    func removePairingKey(for id: String) {
+    func removePairingKey(for id: String) -> Bool {
         box.mutate { _ = $0.pairingKeys.removeValue(forKey: id) }
+        return true
     }
 
     func certPin(for host: String) -> String? {

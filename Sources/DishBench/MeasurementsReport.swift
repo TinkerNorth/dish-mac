@@ -60,7 +60,7 @@ struct LockGate: Codable, Equatable {
 }
 
 /// A figure more than twice the previous release's and more than 100 us
-/// above it. Shared runners are noisy, so a trend only ever warns.
+/// above it. Shared runners are noisy, so the report lists it and judges nothing by it.
 struct TrendWarning: Codable, Equatable {
     let run: String
     let scenario: String

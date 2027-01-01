@@ -16,7 +16,7 @@ extension BindingCoordinator {
         {
             return
         }
-        if destination.live == .stale {
+        if destination.live.needsPairing {
             hooks.onPairConnection(connectionId)
             return
         }

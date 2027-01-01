@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -15,7 +16,6 @@ import XCTest
 final class AppModelConnectionsTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: ConnectionStore!
     private var gateway: ScriptedMoonlightGateway!
     private var moonlight: MoonlightConnectionManager!
@@ -29,8 +29,7 @@ final class AppModelConnectionsTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         gateway = ScriptedMoonlightGateway()
         moonlight = MoonlightConnectionManager(
@@ -46,6 +45,7 @@ final class AppModelConnectionsTests: XCTestCase {
             moonlight: moonlight,
             discovery: WifiConnectionManager.DiscoveryPaths(scan: Self.aQuietLAN)
         )
+        model.wifi.pairing = PairingClient(transport: StubHTTPTransport.nobody)
         toasted = []
         hostEvents = []
         model.failures
@@ -65,19 +65,7 @@ final class AppModelConnectionsTests: XCTestCase {
     override func tearDown() async throws {
         bag.removeAll()
         model = nil
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     private func rememberDen() {

@@ -63,23 +63,21 @@ final class ScreenSessionDriver {
 
     init(
         wifi: WifiConnectionManager,
+        hardware: HostHardware,
         restGateway: any ScreenRestGateway,
         grants: any ScreenGrantRepository,
         hostBridge: any ScreenHostBridge,
-        displayWake: ScreenDisplayWakeController,
         nowPlaying: any ScreenNowPlayingGateway,
-        audioOutputInfo: any AudioOutputInfoProviding,
         clock: any ClockPort,
-        ticker: any MainActorTicker,
-        audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
+        ticker: any MainActorTicker
     ) {
         self.wifi = wifi
         self.restGateway = restGateway
         self.grants = grants
         self.hostBridge = hostBridge
-        mediaHost = ScreenMediaLifecycleHost(displayWake: displayWake, audioPlayerFactory: audioPlayerFactory)
+        mediaHost = ScreenMediaLifecycleHost(hardware: hardware)
         multiStream = ScreenMultiStreamCoordinator(restGateway: restGateway)
-        audioRoute = ScreenAudioRouteController(nowPlaying: nowPlaying, audioOutputInfo: audioOutputInfo, clock: clock)
+        audioRoute = ScreenAudioRouteController(nowPlaying: nowPlaying, audioOutputInfo: hardware.soundOutput, clock: clock)
         castController = ScreenCastController(restGateway: restGateway, ticker: ticker)
         closeAndWatch = ScreenAppCloseAndWatchCoordinator(clock: clock, ticker: ticker)
         reconfigurator = StreamSettingsReconfigurator(restGateway: restGateway, grants: grants)

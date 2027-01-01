@@ -153,7 +153,7 @@ final class PcDetailMappersTests: XCTestCase {
             return XCTFail("expected loaded Moonlight PC detail while streaming")
         }
         XCTAssertTrue(streamingDetail.canDisconnect)
-        XCTAssertTrue(streamingDetail.isPaired)
+        XCTAssertTrue(streamingDetail.canForget)
         XCTAssertEqual(streamingDetail.boundPads.map(\.name), ["DualSense"])
         XCTAssertTrue(streamingDetail.forgetConfirm.message.contains("DualSense"))
     }
@@ -209,13 +209,14 @@ final class PcDetailMappersTests: XCTestCase {
 
     func testFoundUnpairedPcDisablesBindControllerAndEditAddress() {
         let pad = ControllerSlot(id: "pad-1", name: "DualSense")
-        let discovered = ConnectionSummary(
+        var discovered = ConnectionSummary(
             id: "mid:new-pc",
             name: "New PC",
             address: "192.0.2.50",
             live: .found,
             boundSlotId: nil,
-            kind: .satellite
+            kind: .satellite,
+            record: .none
         )
         let state = pcDetailPageState(
             PcDetailInputs(connectionId: discovered.id, connections: [discovered], slots: [pad], connectionsFacts: ConnectionsFacts())
@@ -225,6 +226,20 @@ final class PcDetailMappersTests: XCTestCase {
         }
         XCTAssertFalse(detail.canBindController, "unpaired .found PCs must not expose + Bind a controller")
         XCTAssertFalse(detail.canEditAddress)
+        XCTAssertFalse(detail.canForget)
+        XCTAssertNil(detail.screen)
+
+        discovered.record = .unpaired
+        let remembered = pcDetailPageState(
+            PcDetailInputs(connectionId: discovered.id, connections: [discovered], slots: [pad], connectionsFacts: ConnectionsFacts())
+        )
+        guard case let .loaded(kept) = remembered else {
+            return XCTFail("expected loaded PC detail")
+        }
+        XCTAssertTrue(kept.canEditAddress, "a PC of this Mac's list keeps its page")
+        XCTAssertTrue(kept.canForget)
+        XCTAssertNotNil(kept.screen)
+        XCTAssertEqual(kept.primaryAction, .pair)
     }
 
     func testBackendUnavailableSurfacesWarningOnPcCardAndPcDetailWhileHealthyIdleStaysCalm() {

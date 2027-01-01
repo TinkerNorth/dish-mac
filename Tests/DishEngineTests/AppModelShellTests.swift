@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -13,15 +14,13 @@ import XCTest
 final class AppModelShellTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var directory: URL!
     private var crashLog: CrashLog!
     private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         crashLog = CrashLog(url: directory.appendingPathComponent("crash.log"))
@@ -37,7 +36,6 @@ final class AppModelShellTests: XCTestCase {
     override func tearDown() async throws {
         model = nil
         try? FileManager.default.removeItem(at: directory)
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

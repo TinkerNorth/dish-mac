@@ -87,6 +87,10 @@ extension WifiConnectionManager {
     func publishScan(_ servers: [DiscoveredServer], localNetworkDenied denied: Bool = false, finishSweep: Bool = true) {
         let sorted = servers.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
         if publishers.discoveredServers.value != sorted {
+            let lost = Set(publishers.discoveredServers.value.map(\.id)).subtracting(sorted.map(\.id))
+            for id in lost where pairingGaps[id] == .noKey(answered: true) {
+                notePairingGap(.noKey(answered: false), for: id)
+            }
             publishers.discoveredServers.send(sorted)
         }
         setLocalNetworkDenied(denied)
@@ -115,18 +119,32 @@ extension WifiConnectionManager {
         }
     }
 
-    func markStale(_ id: String) {
-        var set = publishers.staleSatelliteIds.value
-        if set.insert(id).inserted {
-            publishers.staleSatelliteIds.send(set)
+    /// A refusal stands until the PC is paired again: that this Mac then holds no key only follows from it.
+    func notePairingGap(_ gap: PairingGap, for id: String) {
+        let known = pairingGaps[id]
+        guard known != gap, known != .refused else { return }
+        var gaps = publishers.pairingGaps.value
+        gaps[id] = gap == .refused ? nil : gap
+        if gap == .refused {
+            store.noteRefusal(of: id)
         }
+        publishers.pairingGaps.send(gaps)
     }
 
-    func clearStale(_ id: String) {
-        var set = publishers.staleSatelliteIds.value
-        if set.remove(id) != nil {
-            publishers.staleSatelliteIds.send(set)
-        }
+    func clearPairingGap(_ id: String) {
+        guard pairingGaps[id] != nil else { return }
+        store.clearRefusal(of: id)
+        var gaps = publishers.pairingGaps.value
+        gaps.removeValue(forKey: id)
+        publishers.pairingGaps.send(gaps)
+    }
+
+    /// An edited address was answered: a PC without a key is there to be paired, under the id it has now.
+    func movePairingGap(from oldId: String, to id: String) {
+        var gaps = publishers.pairingGaps.value
+        guard gaps.removeValue(forKey: oldId) != nil else { return }
+        gaps[id] = .noKey(answered: true)
+        publishers.pairingGaps.send(gaps)
     }
 
     func emitFailureIfUserInitiated(_ intent: ConnectIntent, _ failure: ConnectionFailure) {
@@ -299,8 +317,8 @@ extension WifiConnectionManager {
         authAndDiag.handleTerminalAuth(id, loud: loud)
     }
 
-    func connectionSnapshots(timeout: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
-        await authAndDiag.connectionSnapshots(timeout: timeout)
+    func connectionSnapshots(budget: TimeInterval = HostSnapshotPolicy.timeoutSeconds) async -> [String: HostSnapshotVerdict] {
+        await authAndDiag.connectionSnapshots(budget: budget)
     }
 
     func capabilitiesFacts(_ id: String) -> SatelliteCapabilitiesFacts? {

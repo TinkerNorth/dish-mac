@@ -14,7 +14,7 @@ package final class GlobalStreamSettingsStore: StateSource<StreamQuickSettings> 
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         let initial: StreamQuickSettings = if let data = defaults.data(forKey: Self.storageKey),
                                               let decoded = try? JSONDecoder().decode(StreamQuickSettings.self, from: data)

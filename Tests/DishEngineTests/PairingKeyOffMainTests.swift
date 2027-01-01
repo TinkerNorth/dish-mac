@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -17,7 +18,6 @@ final class PairingKeyOffMainTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var keys: AskingKeyStore!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
@@ -29,8 +29,7 @@ final class PairingKeyOffMainTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         keys = AskingKeyStore()
         store = ConnectionStore(defaults: defaults, keyStore: keys)
         manager = WifiConnectionManager(store: store)
@@ -44,7 +43,6 @@ final class PairingKeyOffMainTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -57,17 +55,6 @@ final class PairingKeyOffMainTests: XCTestCase {
             httpPort: Int(ports.rest),
             machineId: satellite.machineId
         )
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     // MARK: - While macOS asks
@@ -119,7 +106,8 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
     private static let patienceSeconds: TimeInterval = 3
 
     private let keys = InMemoryKeyStore()
-    private let answered = TestLockedBox(false)
+    /// Shut until the user answers; whoever goes through leaves it open for the next.
+    private let answered = DispatchSemaphore(value: 0)
     private let waitingBox = TestLockedBox(0)
     private let readsBox = TestLockedBox(0)
     private let mainThreadReadsBox = TestLockedBox(0)
@@ -139,7 +127,7 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
 
     /// The user answers: this read and every later one go through at once.
     func answer() {
-        answered.set(true)
+        answered.signal()
     }
 
     func pairingKeyHex(for id: String) -> String? {
@@ -155,7 +143,7 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
         keys.setPairingKeyHex(keyHex, for: id)
     }
 
-    func removePairingKey(for id: String) {
+    func removePairingKey(for id: String) -> Bool {
         keys.removePairingKey(for: id)
     }
 
@@ -174,9 +162,8 @@ private final class AskingKeyStore: KeyStore, @unchecked Sendable {
     private func waitForTheAnswer() {
         waitingBox.mutate { $0 += 1 }
         defer { waitingBox.mutate { $0 -= 1 } }
-        let deadline = Date().addingTimeInterval(Self.patienceSeconds)
-        while !answered.get(), Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
+        if answered.wait(timeout: .now() + Self.patienceSeconds) == .success {
+            answered.signal()
         }
     }
 }

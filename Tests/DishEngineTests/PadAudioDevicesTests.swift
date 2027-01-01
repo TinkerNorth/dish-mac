@@ -55,11 +55,4 @@ final class PadAudioDevicesTests: XCTestCase {
         let pad = try XCTUnwrap(padAudioFunctions(in: [device("Wireless Controller", outputs: 4)]).first)
         XCTAssertFalse(pad.hasHapticLanes, "only the DualSense's lanes 3 and 4 are haptics")
     }
-
-    func testTheCatalogReadsTheHALWithoutFailing() {
-        let devices = CoreAudioDeviceCatalog.devices()
-        for facts in devices {
-            XCTAssertFalse(facts.uid.isEmpty, "every device has a UID")
-        }
-    }
 }

@@ -10,6 +10,8 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -19,7 +21,6 @@ final class LifecyclePolicyLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
@@ -31,11 +32,10 @@ final class LifecyclePolicyLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         events = []
         manager.events
             .sink { [weak self] event in self?.events.append(event) }
@@ -51,7 +51,6 @@ final class LifecyclePolicyLiveTests: XCTestCase {
             manager.disconnect(id: id) // also clears armed retries
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }
@@ -74,20 +73,6 @@ final class LifecyclePolicyLiveTests: XCTestCase {
             }
             return nil
         }
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 8,
-        _ predicate: () -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     @discardableResult
@@ -204,7 +189,7 @@ final class LifecyclePolicyLiveTests: XCTestCase {
 
         let keyDropped = await waitUntil(timeout: 4) { self.store.sharedKey(for: self.server.id) == nil }
         XCTAssertTrue(keyDropped, "close-notify(unpaired) revokes trust — the key must drop")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(server.id))
+        XCTAssertEqual(manager.pairingGaps[server.id], .refused)
         XCTAssertEqual(conn.state, .idle)
         XCTAssertNil(manager.retry[server.id], "no silent retry against a server that revoked us")
         XCTAssertEqual(

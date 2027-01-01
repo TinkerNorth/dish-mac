@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -11,27 +12,13 @@ import XCTest
 ///     and the `flags` snapshot it hands to the gate.
 ///   * `ForwardingGate` — the thread-safe mirror the hot-path senders read.
 ///   * `GamepadInputProcessor.publishTouchpad` — sender forwarding.
-///
-/// Each `FeatureSettings` test uses an isolated `UserDefaults` suite so the
-/// developer's real preferences are never touched and tests don't cross-talk.
 @MainActor
 final class FeatureSettingsTests: XCTestCase {
-
-    /// A throwaway `UserDefaults` suite, wiped on teardown.
-    private func makeSuite() -> (UserDefaults, String) {
-        let name = "dish.test.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: name) else {
-            preconditionFailure("could not create isolated UserDefaults test suite")
-        }
-        return (defaults, name)
-    }
 
     // MARK: - Defaults
 
     func testFreshInstallDefaultsEverythingOn() {
-        let (defaults, name) = makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let defaults = makeDefaults()
         let settings = FeatureSettings(defaults: defaults)
         XCTAssertTrue(settings.motionEnabled)
         XCTAssertTrue(settings.rumbleEnabled)
@@ -42,9 +29,7 @@ final class FeatureSettingsTests: XCTestCase {
     // MARK: - Persistence round-trip
 
     func testMotionTogglePersistsAcrossInstances() {
-        let (defaults, name) = makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let defaults = makeDefaults()
         let first = FeatureSettings(defaults: defaults)
         first.motionEnabled = false
 
@@ -55,9 +40,7 @@ final class FeatureSettingsTests: XCTestCase {
     }
 
     func testEveryTogglePersistsIndependently() {
-        let (defaults, name) = makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let defaults = makeDefaults()
         let first = FeatureSettings(defaults: defaults)
         first.motionEnabled = false
         first.rumbleEnabled = false
@@ -70,9 +53,7 @@ final class FeatureSettingsTests: XCTestCase {
     }
 
     func testLightbarModePersists() {
-        let (defaults, name) = makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let defaults = makeDefaults()
         let first = FeatureSettings(defaults: defaults)
         first.lightbarMode = .off
 
@@ -83,9 +64,7 @@ final class FeatureSettingsTests: XCTestCase {
     // MARK: - flags snapshot
 
     func testFlagsMirrorAllOn() {
-        let (defaults, name) = makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let defaults = makeDefaults()
         let settings = FeatureSettings(defaults: defaults)
         let flags = settings.flags
         XCTAssertTrue(flags.motion)
@@ -95,9 +74,7 @@ final class FeatureSettingsTests: XCTestCase {
     }
 
     func testFlagsReflectDisabledToggles() {
-        let (defaults, name) = makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let defaults = makeDefaults()
         let settings = FeatureSettings(defaults: defaults)
         settings.motionEnabled = false
         settings.touchpadEnabled = false
@@ -109,9 +86,7 @@ final class FeatureSettingsTests: XCTestCase {
     }
 
     func testFlagsLightbarFalseWhenModeOff() {
-        let (defaults, name) = makeSuite()
-        defer { defaults.removePersistentDomain(forName: name) }
-
+        let defaults = makeDefaults()
         let settings = FeatureSettings(defaults: defaults)
         settings.lightbarMode = .off
         XCTAssertFalse(settings.flags.lightbar)

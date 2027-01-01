@@ -41,7 +41,8 @@ enum ConnectionSummaryMerger {
                 boundSlotId: nil,
                 boundSlotIds: [],
                 availableProtocols: [.satellite],
-                macAddress: normalizeMacAddress($0.macAddress)
+                macAddress: normalizeMacAddress($0.macAddress),
+                record: .none
             )
         }
         let moon = moonlightHosts.filter { !knownIds.contains($0.id) }.map {
@@ -55,7 +56,8 @@ enum ConnectionSummaryMerger {
                 boundSlotIds: [],
                 availableProtocols: [$0.vendor == .punktfunk ? .punktfunk : .moonlight],
                 vendor: $0.vendor,
-                macAddress: normalizeMacAddress($0.macAddress)
+                macAddress: normalizeMacAddress($0.macAddress),
+                record: .none
             )
         }
         let knownMachines = Set(existingConnections.compactMap(machineIdentityKey))
@@ -107,8 +109,7 @@ enum ConnectionSummaryMerger {
     }
 
     private static func priorityRank(_ item: ConnectionSummary) -> Int {
-        let isPaired = item.live != .found
-        let pairedOffset = isPaired ? 0 : 100
+        let pairedOffset = item.record == .none ? 100 : 0
         if let preferred = item.preferredProtocol {
             let matchesPreferred = (preferred == .satellite && item.kind == .satellite)
                 || (preferred == .punktfunk && item.vendor == .punktfunk)

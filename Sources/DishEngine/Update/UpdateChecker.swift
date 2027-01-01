@@ -14,18 +14,28 @@ protocol ManifestGateway: AnyObject, Sendable {
 
 /// GET of the release permalink; any transport failure or non-200 is `.http`.
 final class URLSessionManifestGateway: ManifestGateway {
-    private let session: URLSession
+    private let session = Outbound.internetSession()
     private let url: URL
 
-    init(session: URLSession = .shared, url: URL) {
-        self.session = session
+    init(url: URL) {
         self.url = url
+    }
+
+    deinit {
+        session.finishTasksAndInvalidate()
     }
 
     func fetchManifest() async -> Result<Data, UpdateError> {
         guard let (data, response) = try? await session.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return .failure(.http) }
         return .success(data)
+    }
+}
+
+/// Answers nothing and sends nothing: a composition root built outside the app.
+final class OfflineManifestGateway: ManifestGateway {
+    func fetchManifest() async -> Result<Data, UpdateError> {
+        .failure(.http)
     }
 }
 
@@ -60,11 +70,11 @@ package final class UpdateChecker: StateSource<UpdateStatus> {
 
     private let preferences: UpdatePreferenceStore
     private let gateway: ManifestGateway
+    private let ticker: any MainActorTicker
     private let now: () -> Int64
     private var prefsSubscription: AnyCancellable?
-    private var pendingCheck: Task<Void, Never>?
+    private var pendingCheck: (any TickerHandle)?
     private(set) var pendingCheckDelayMs: Int?
-    private var pendingTrigger = UpdateTrigger.startup
     private var fetch: Task<Void, Never>?
     private var lastManualMs: Int64 = 0
     private var announced: Set<String> = []
@@ -79,6 +89,7 @@ package final class UpdateChecker: StateSource<UpdateStatus> {
     ) {
         self.preferences = preferences
         self.gateway = gateway
+        self.ticker = ticker
         self.now = now
         clock = UpdateCheckClock(lastCheckMs: { preferences.lastCheckMs }, now: now, ticker: ticker)
         super.init(initial: UpdateStatus(phase: .idle, currentVersion: currentVersion, checksEnabled: preferences.state.checksEnabled))
@@ -111,9 +122,7 @@ package final class UpdateChecker: StateSource<UpdateStatus> {
     }
 
     private func stopOnMain() {
-        pendingCheck?.cancel()
-        pendingCheck = nil
-        pendingCheckDelayMs = nil
+        disarm()
         fetch?.cancel()
         fetch = nil
         prefsSubscription = nil
@@ -140,14 +149,6 @@ package final class UpdateChecker: StateSource<UpdateStatus> {
         dispatch(.reachabilityChanged(online: online))
     }
 
-    /// Runs the armed check now; the seam the schedule tests drive.
-    func firePendingCheck() {
-        pendingCheck?.cancel()
-        pendingCheck = nil
-        pendingCheckDelayMs = nil
-        dispatch(.checkRequested(pendingTrigger))
-    }
-
     // MARK: - The loop
 
     private func dispatch(_ event: UpdateEvent) {
@@ -155,6 +156,9 @@ package final class UpdateChecker: StateSource<UpdateStatus> {
         setState(reduction.next)
         for effect in reduction.effects {
             execute(effect)
+        }
+        if !state.checksEnabled {
+            disarm()
         }
     }
 
@@ -194,19 +198,17 @@ package final class UpdateChecker: StateSource<UpdateStatus> {
         }
     }
 
-    /// Re-scheduling supersedes the armed check. Checks are off: nothing is
-    /// armed, so no timer survives a disable.
-    private func schedule(delayMs: Int, trigger: UpdateTrigger) {
+    private func disarm() {
         pendingCheck?.cancel()
-        guard state.checksEnabled else {
-            pendingCheckDelayMs = nil
-            return
-        }
+        pendingCheckDelayMs = nil
+    }
+
+    /// Re-scheduling supersedes the armed check.
+    private func schedule(delayMs: Int, trigger: UpdateTrigger) {
+        disarm()
         pendingCheckDelayMs = delayMs
-        pendingTrigger = trigger
-        pendingCheck = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(max(delayMs, 0)) * 1_000_000)
-            guard !Task.isCancelled, let self else { return }
+        pendingCheck = ticker.scheduleOnce(after: Double(delayMs) / 1000) { [weak self] in
+            guard let self else { return }
             pendingCheckDelayMs = nil
             dispatch(.checkRequested(trigger))
         }

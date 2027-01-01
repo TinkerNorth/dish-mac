@@ -37,6 +37,7 @@ final class MoonlightDiscoveryCoordinator {
     func startDiscovery(onUserDenied: (@MainActor () -> Void)? = nil) {
         guard let manager, !manager.isScanning else { return }
         manager.setDiscoveryScanning(true)
+        lookForUnpairedHosts()
         let discoverOutcome = discoverOutcome
         scanTask?.cancel()
         scanTask = Task { @MainActor [weak self] in
@@ -57,6 +58,7 @@ final class MoonlightDiscoveryCoordinator {
         continuousActive = true
         manager.setDiscoveryActiveState(true)
         manager.setDiscoveryScanning(true)
+        lookForUnpairedHosts()
         if let startBrowse = startContinuousBrowse {
             continuousHandle = startBrowse { [weak self] hosts, denied in
                 Task { @MainActor [weak self] in self?.handleLiveBrowseUpdate(hosts, denied: denied) }
@@ -106,6 +108,27 @@ final class MoonlightDiscoveryCoordinator {
         manager.mergeDiscovered(host)
         manager.memory.rememberInterest(host)
         manager.memory.keepFirstUniqueId(host.id, info)
+    }
+
+    /// No browse finds a host whose address was typed in, and nothing else asks for one that is not paired. Its
+    /// answer lists it and its silence takes it off again, unless a browse finds it: then the browse decides.
+    private func lookForUnpairedHosts() {
+        guard let manager else { return }
+        for record in manager.store.hosts() where !record.paired {
+            Task { @MainActor [weak manager] in
+                guard let manager else { return }
+                let answered = await manager.prober.plainServerInfo(record.host.endpoint) != nil
+                guard manager.store.host(id: record.id)?.paired == false else { return }
+                let listed = manager.discoveredHosts.first { $0.id == record.id }
+                if answered, listed == nil {
+                    var host = record.host
+                    host.manual = true
+                    manager.mergeDiscovered(host)
+                } else if !answered, listed?.manual == true {
+                    manager.discoveredHosts.removeAll { $0.id == record.id }
+                }
+            }
+        }
     }
 
     private func startFallbackPollingDiscovery() {

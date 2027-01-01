@@ -4,27 +4,21 @@
 // G11: machineId identity keying, legacy-ghost collapse, DHCP re-home and
 // pin migration — the dish-linux ConnectionStore semantics, rule for rule.
 
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
 final class ConnectionStoreIdentityTests: XCTestCase {
 
-    private var suiteName: String!
     private var defaults: UserDefaults!
     private var keyStore: InMemoryKeyStore!
     private var store: ConnectionStore!
 
     override func setUp() {
         super.setUp()
-        suiteName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = makeDefaults()
         keyStore = InMemoryKeyStore()
         store = ConnectionStore(defaults: defaults, keyStore: keyStore)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
-        super.tearDown()
     }
 
     private func server(
@@ -206,6 +200,52 @@ final class ConnectionStoreIdentityTests: XCTestCase {
         XCTAssertEqual(store.remembered().count, 1)
         XCTAssertNil(store.sharedKey(for: "mid:m-1"))
         XCTAssertEqual(store.certPin(host: "10.0.0.1"), "cccc")
+    }
+
+    // MARK: - A refusal belongs to its row
+
+    func testARefusalIsOnRecordUntilItIsClearedOrItsRowIsForgotten() {
+        let box = server(machineId: "m-1")
+        let attic = server(ip: "10.0.0.2")
+        for end in [store.clearRefusal, store.forget] {
+            for refused in [box, attic] {
+                store.remember(refused)
+                store.noteRefusal(of: refused.id)
+            }
+            XCTAssertEqual(ConnectionStore(defaults: defaults, keyStore: keyStore).refusals, [box.id, attic.id])
+            end(box.id)
+            XCTAssertEqual(ConnectionStore(defaults: defaults, keyStore: keyStore).refusals, [attic.id])
+        }
+    }
+
+    func testOnlyAPcOnTheListCanHaveRefused() {
+        store.noteRefusal(of: "mid:m-1")
+        XCTAssertEqual(store.refusals, [], "its answer came after it was forgotten")
+    }
+
+    func testARefusalFollowsItsRowToAnotherId() {
+        store.remember(server())
+        store.noteRefusal(of: server().id)
+        store.replaceLegacyRow(oldId: server().id, with: server(ip: "10.0.0.9"))
+        XCTAssertEqual(store.refusals, ["wifi:10.0.0.9:9876"], "the address was edited")
+        store.refreshFromDiscovery([server(ip: "10.0.0.9", machineId: "m-1")])
+        XCTAssertEqual(store.refusals, ["mid:m-1"], "a scan learnt the machine id")
+    }
+
+    func testARefusalEndsWhereTheNewIdHoldsAKey() {
+        store.remember(server())
+        store.noteRefusal(of: server().id)
+        store.setSharedKey("stable-key", for: "mid:m-1")
+        store.remember(server(machineId: "m-1"))
+        XCTAssertEqual(store.refusals, [], "it has a key of its own")
+
+        store.forgetKey(for: "mid:m-1")
+        store.noteRefusal(of: "mid:m-1")
+        store.remember(server(ip: "10.0.0.9"))
+        store.setSharedKey("ghost-key", for: "wifi:10.0.0.9:9876")
+        store.remember(server(ip: "10.0.0.9", machineId: "m-1"))
+        XCTAssertEqual(store.sharedKey(for: "mid:m-1"), "ghost-key")
+        XCTAssertEqual(store.refusals, [], "it was paired again under its address")
     }
 
     // MARK: - Pin store basics

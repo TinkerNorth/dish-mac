@@ -7,7 +7,7 @@ import XCTest
 
 final class DiscoveryCancellationTests: XCTestCase {
 
-    func testLanDiscoveryAndBonjourScanCancelCooperativelyWithoutWaitingForTimeout() async throws {
+    func testLanDiscoveryCancelsCooperativelyWithoutWaitingForTimeout() async throws {
         let port = try reserveEphemeralUdpPort()
         let lanTask = Task { await LANDiscovery.discoverAsync(port: port, timeoutMs: 4000) }
         try? await Task.sleep(nanoseconds: 50_000_000)
@@ -18,7 +18,10 @@ final class DiscoveryCancellationTests: XCTestCase {
         XCTAssertEqual(lanResult, [])
         XCTAssertLessThan(lanElapsed, 1.0, "LANDiscovery must wake via 100ms SO_RCVTIMEO and close socket on cancel")
         XCTAssertTrue(canBindUdpPortExclusively(port), "cancelled LANDiscovery must release socket fd immediately")
+    }
 
+    func testABonjourScanCancelsCooperativelyWithoutWaitingForTimeout() async throws {
+        try requireLiveNetwork()
         let bonjourTask = Task {
             await BonjourScan.discover(serviceType: "_dish-cancel-test._udp.", txtKeys: [], timeoutMs: 4000) { name, host, _ in
                 (id: name, found: host)

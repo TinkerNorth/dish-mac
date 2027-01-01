@@ -5,6 +5,7 @@ import Combine
 import DishCore
 import DishKernel
 import Foundation
+import GameController
 
 /// Headless non-observable composition root owning the Layer-2 engine runtime,
 /// Layer-3 domain coordinators, and the 6 thin UI stores (`ERR-R4-17`).
@@ -24,21 +25,16 @@ package final class AppContainer {
     let observerBridge: AppContainerObserverBridge
 
     init(
-        inhibitor: WakeInhibitor? = nil,
-        store: ConnectionStore = ConnectionStore(),
+        store: ConnectionStore,
         lifecycle: LifecycleSignals = .none,
-        defaults: UserDefaults = .standard,
+        defaults: UserDefaults,
+        hardware: HostHardware = .none,
         manifestGateway: ManifestGateway? = nil,
         appVersion: String = "0.0.0",
         crashLog: CrashLog = CrashLog(url: URL(fileURLWithPath: "/dev/null")),
-        audioDependencies: AudioDependencies? = nil,
         crashUploader: CrashUploader? = nil,
         moonlight: MoonlightConnectionManager? = nil,
-        clamshell: ClamshellStateReading? = nil,
-        hidCensus: HidCensusReading? = nil,
-        hidPads: HidPadReading? = nil,
-        hidCapture: HidReportCapturing? = nil,
-        discovery: WifiConnectionManager.DiscoveryPaths = .live,
+        discovery: WifiConnectionManager.DiscoveryPaths = .none,
         approvalPolling: WifiConnectionManager.ApprovalPolling = .standard,
         controllerDbGateway: ControllerDbGateway? = nil,
         controllerDbCache: ControllerDbCache? = nil,
@@ -47,26 +43,17 @@ package final class AppContainer {
         loginItem: (any LoginItemGateway)? = nil,
         nowPlaying: (any ScreenNowPlayingGateway)? = nil,
         libraryMetadataStore: LibraryMetadataStore? = nil,
-        hardwareCaps: any HardwareCapabilitiesProviding = SystemHardwareCapabilitiesProvider(),
-        audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider(),
-        wakeSender: any WakePacketSending = SystemWakePacketSender(),
+        wakeSender: any WakePacketSending = InertWakePacketSender(),
         clock: any ClockPort = SystemClock(),
         ticker: any MainActorTicker = TimerTicker()
     ) {
-        var options = AppContainerOptions()
-        options.inhibitor = inhibitor
-        options.store = store
-        options.defaults = defaults
+        var options = AppContainerOptions(store: store, defaults: defaults)
+        options.hardware = hardware
         options.manifestGateway = manifestGateway
         options.appVersion = appVersion
         options.crashLog = crashLog
-        options.audioDependencies = audioDependencies
         options.crashUploader = crashUploader
         options.moonlight = moonlight
-        options.clamshell = clamshell
-        options.hidCensus = hidCensus
-        options.hidPads = hidPads
-        options.hidCapture = hidCapture
         options.discovery = discovery
         options.approvalPolling = approvalPolling
         options.controllerDbGateway = controllerDbGateway
@@ -76,8 +63,6 @@ package final class AppContainer {
         options.loginItem = loginItem
         options.nowPlaying = nowPlaying
         options.libraryMetadataStore = libraryMetadataStore
-        options.hardwareCaps = hardwareCaps
-        options.audioOutputInfo = audioOutputInfo
         options.wakeSender = wakeSender
         options.clock = clock
         options.ticker = ticker
@@ -103,33 +88,75 @@ package final class AppContainer {
         appVersion: String,
         crashLog: CrashLog,
         crashUploader: CrashUploader,
-        loginItem: (any LoginItemGateway)? = nil,
-        nowPlaying: (any ScreenNowPlayingGateway)? = nil
+        loginItem: any LoginItemGateway,
+        nowPlaying: any ScreenNowPlayingGateway
     ) {
-        let store = ConnectionStore()
+        let defaults = UserDefaults.standard
+        let keyStore = KeychainKeyStore(keychain: nil)
+        let standing = InstallIdentity(
+            defaults: defaults,
+            mac: IOKitMac(),
+            pairingKeyIds: keyStore.pairingKeyIds,
+            removePairingKey: keyStore.removePairingKey,
+            removeMoonlightIdentity: { MoonlightIdentityStore.removeStored(keychain: nil) }
+        ).settle()
+        let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
+        let hardware = HostHardware.live
         let moonlight = MoonlightConnectionManager(
-            store: MoonlightHostStore(),
+            store: MoonlightHostStore(defaults: defaults),
             gateway: gateway,
             identity: nil,
+            edges: LiveMoonlightSessionEdges(soundPlayer: hardware.soundPlayer),
+            discoverOutcome: { await MoonlightDiscovery.discoverOutcome() },
             startContinuousBrowse: { MoonlightDiscovery.browseContinuously(onUpdate: $0) }
         )
         self.init(
             store: store,
             lifecycle: lifecycle,
+            defaults: defaults,
+            hardware: hardware,
+            manifestGateway: AppContainerFactory.releaseManifestGateway(),
             appVersion: appVersion,
             crashLog: crashLog,
             crashUploader: crashUploader,
             moonlight: moonlight,
-            hidPads: DirectPadReaders([IOKitHidPadReader(), XusbPadReader(bus: IOUSBHostXusbBus())]),
-            hidCapture: IOKitHidReportCapture(),
+            discovery: .live,
             controllerDbGateway: AppContainerFactory.controllerDbClient(),
             controllerDbCache: .live(),
             deviceConditions: .live,
             loginItem: loginItem,
-            nowPlaying: nowPlaying
+            nowPlaying: nowPlaying,
+            libraryMetadataStore: .live(),
+            wakeSender: SystemWakePacketSender()
         )
-        AppContainerFactory.mintMoonlightIdentity(into: moonlight, gateway: gateway)
+        if standing == .own {
+            AppContainerFactory.mintMoonlightIdentity(into: moonlight, gateway: gateway)
+        }
+    }
+}
+
+private extension HostHardware {
+    static var live: HostHardware {
+        HostHardware(
+            controllers: GCController.controllers(),
+            controllerNews: .default,
+            hidPads: DirectPadReaders([IOKitHidPadReader(), XusbPadReader(bus: IOUSBHostXusbBus())]),
+            hidCapture: IOKitHidReportCapture(),
+            hidCensus: IOKitHidCensus(),
+            usbDescriptors: IOKitUsbDescriptorReader(),
+            battery: liveHostBattery,
+            wakeInhibitor: { IOKitWakeInhibitor() },
+            clamshell: IOKitClamshellState(),
+            padAudio: AudioDependencies(
+                ports: CoreAudioPorts(),
+                functions: PadAudioFunctionSource(asyncRead: CoreAudioDeviceCatalog.devices),
+                permission: .system()
+            ),
+            decoders: SystemHardwareCapabilitiesProvider(),
+            soundOutput: CoreAudioOutputInfoProvider(),
+            soundPlayer: ScreenAudioPlayer.onThisMac
+        )
     }
 }
 

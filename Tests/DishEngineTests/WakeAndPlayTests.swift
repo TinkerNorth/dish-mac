@@ -5,6 +5,7 @@
 // concurrent wake requests, and clears Moonlight user-disconnected state cleanly.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -12,10 +13,8 @@ import XCTest
 @MainActor
 final class WakeAndPlayTests: XCTestCase {
 
-    func testWakePcDeduplicatesConcurrentRequestsAndNeverRecurses() throws {
-        let suite = "WakeAndPlayTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testWakePcDeduplicatesConcurrentRequestsAndNeverRecurses() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let server = DiscoveredServer(
@@ -48,17 +47,35 @@ final class WakeAndPlayTests: XCTestCase {
         model.wakeTasks[id]?.cancel()
     }
 
-    func testMoonlightClearUserDisconnectedAllowsZeroPadWakeReconnect() throws {
-        let suite = "WakeMoonlightTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-
+    func testOnlyAPairedPcIsWokenToPlayOnIt() {
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let server = DiscoveredServer(name: "Den", ip: "192.0.2.50", machineId: "den-wol")
+        store.remember(server)
+        store.setMacAddress("AA:BB:CC:DD:EE:FF", for: server.id)
+        let model = AppContainer(store: store, defaults: defaults)
+
+        model.wifi.notePairingGap(.noKey(answered: false), for: server.id)
+        model.playApp(connectionId: server.id, appId: "desktop")
+        XCTAssertEqual(model.wakingConnectionIds, [], "without a key the game would start on nothing")
+        model.wifi.clearPairingGap(server.id)
+        model.playApp(connectionId: server.id, appId: "desktop")
+        XCTAssertEqual(model.wakingConnectionIds, [server.id])
+        model.wakeTasks[server.id]?.cancel()
+    }
+
+    func testMoonlightClearUserDisconnectedAllowsZeroPadWakeReconnect() {
+        let defaults = makeDefaults()
+
         let hostStore = MoonlightHostStore(defaults: defaults)
         let host = MoonlightHost(name: "Apollo", address: "192.0.2.60", uniqueId: "apollo-wol", vendor: .apollo)
         hostStore.put(RememberedMoonlightHost(host: host, paired: true))
-        let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
-        let manager = MoonlightConnectionManager(store: hostStore, gateway: gateway, identity: nil)
+        let manager = MoonlightConnectionManager(
+            store: hostStore,
+            gateway: ScriptedMoonlightGateway(),
+            identity: nil,
+            edges: FakeMoonlightEdges()
+        )
 
         manager.disconnect(hostId: host.id)
         XCTAssertTrue(manager.userDisconnectedHostIds.contains(host.id))

@@ -24,7 +24,7 @@ package final class ScreenAudioRouteController {
 
     package init(
         nowPlaying: any ScreenNowPlayingGateway = NoopScreenNowPlayingGateway(),
-        audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider(),
+        audioOutputInfo: any AudioOutputInfoProviding,
         clock: any ClockPort = SystemClock()
     ) {
         self.nowPlaying = nowPlaying

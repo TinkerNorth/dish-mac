@@ -5,18 +5,12 @@
 // Keychain in production, in-memory for tests/CI — with a one-time migration
 // out of UserDefaults.
 
+import DishTestSupport
+import Security
 import XCTest
 @testable import DishEngine
 
 final class KeyStoreTests: XCTestCase {
-
-    private func makeDefaults() -> (UserDefaults, String) {
-        let name = "dish.test.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: name) else {
-            preconditionFailure("could not create isolated UserDefaults test suite")
-        }
-        return (defaults, name)
-    }
 
     // MARK: - InMemoryKeyStore contract
 
@@ -65,37 +59,28 @@ final class KeyStoreTests: XCTestCase {
         store.removeCertPin(for: "moonlight:10.0.0.1")
     }
 
-    // MARK: - KeychainKeyStore (skips when the environment refuses Keychain writes)
+    // MARK: - KeychainKeyStore, in a keychain file of the test's own
 
-    func testKeychainRoundTripWhenAvailable() throws {
-        let store = KeychainKeyStore()
-        // Unique account so parallel/repeated runs never collide; always
-        // cleaned up.
-        let id = "dish-test:\(UUID().uuidString)"
-        defer { store.removePairingKey(for: id) }
-
-        guard store.setPairingKeyHex("cafe01", for: id) else {
-            throw XCTSkip("Keychain refused the write in this environment (headless CI?)")
-        }
-        XCTAssertEqual(store.pairingKeyHex(for: id), "cafe01")
-        // Second write must replace, not duplicate.
-        XCTAssertTrue(store.setPairingKeyHex("cafe02", for: id))
-        XCTAssertEqual(store.pairingKeyHex(for: id), "cafe02")
-        store.removePairingKey(for: id)
-        XCTAssertNil(store.pairingKeyHex(for: id))
+    private func makeKeychain(at path: String = FakeSatelliteThrowawayKeychain.freshPath()) throws -> SecKeychain {
+        guard let keychain = FakeSatelliteThrowawayKeychain.another(at: path) else { throw XCTSkip("no throwaway keychain on this runner") }
+        return keychain
     }
 
-    func testKeychainCertPinRoundTripAndServiceIsolationWhenAvailable() throws {
-        let store = KeychainKeyStore()
-        let account = "dish-test-host:\(UUID().uuidString)"
-        defer {
-            store.removeCertPin(for: account)
-            store.removePairingKey(for: account)
-        }
+    func testKeychainRoundTrip() throws {
+        let store = try KeychainKeyStore(keychain: makeKeychain())
+        XCTAssertTrue(store.setPairingKeyHex("cafe01", for: "mid:a"))
+        XCTAssertEqual(store.pairingKeyHex(for: "mid:a"), "cafe01")
+        // Second write must replace, not duplicate.
+        XCTAssertTrue(store.setPairingKeyHex("cafe02", for: "mid:a"))
+        XCTAssertEqual(store.pairingKeyHex(for: "mid:a"), "cafe02")
+        store.removePairingKey(for: "mid:a")
+        XCTAssertNil(store.pairingKeyHex(for: "mid:a"))
+    }
 
-        guard store.setCertPin("pin-cafe01", for: account) else {
-            throw XCTSkip("Keychain refused the write in this environment (headless CI?)")
-        }
+    func testKeychainCertPinRoundTripAndServiceIsolation() throws {
+        let store = try KeychainKeyStore(keychain: makeKeychain())
+        let account = "10.0.0.1"
+        XCTAssertTrue(store.setCertPin("pin-cafe01", for: account))
         XCTAssertEqual(store.certPin(for: account), "pin-cafe01")
         XCTAssertNil(store.pairingKeyHex(for: account), "cert pin service must stay isolated from pairing keys")
 
@@ -109,11 +94,56 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(store.pairingKeyHex(for: account), "key-beef01")
     }
 
+    func testEveryPairingKeyIsListedAndRemovedAndThePinsStay() throws {
+        let store = try KeychainKeyStore(keychain: makeKeychain())
+        let ids = ["mid:a", "mid:b", "wifi:10.0.0.1:9876"]
+        for id in ids {
+            XCTAssertTrue(store.setPairingKeyHex("cafe01", for: id))
+        }
+        XCTAssertTrue(store.setCertPin("pin-cafe01", for: "10.0.0.1"))
+        XCTAssertEqual(store.pairingKeyIds()?.sorted(), ids)
+        XCTAssertEqual(ids.map(store.removePairingKey), [true, true, true])
+        XCTAssertEqual(store.pairingKeyIds(), [])
+        XCTAssertEqual(ids.compactMap(store.pairingKeyHex), [])
+        XCTAssertEqual(store.certPin(for: "10.0.0.1"), "pin-cafe01")
+        XCTAssertTrue(store.removePairingKey(for: ids[0]), "a key that is not there is not kept")
+    }
+
+    func testAKeyTheKeychainKeepsIsSaidToBeKeptAndGoesTheNextTime() throws {
+        let path = FakeSatelliteThrowawayKeychain.freshPath()
+        let store = try KeychainKeyStore(keychain: makeKeychain(at: path))
+        XCTAssertTrue(store.setPairingKeyHex("cafe01", for: "mid:a"))
+        try FakeSatelliteThrowawayKeychain.shut(at: path) {
+            XCTAssertFalse(store.removePairingKey(for: "mid:a"))
+        }
+        XCTAssertEqual(store.pairingKeyIds(), ["mid:a"])
+        XCTAssertTrue(store.removePairingKey(for: "mid:a"))
+        XCTAssertEqual(store.pairingKeyIds(), [])
+    }
+
+    /// The `security` tool saves this key, so macOS counts it as another app's: a copy of Dish under
+    /// another name is refused the same way.
+    func testAKeyThisAppMayNotDeleteLosesItsValueAndMakesRoomForItsOwn() throws {
+        let path = FakeSatelliteThrowawayKeychain.freshPath()
+        let store = try KeychainKeyStore(keychain: makeKeychain(at: path))
+        let key = String(repeating: "1f", count: 32)
+        let item = ["-s", KeychainKeyStore.service]
+        XCTAssertNotNil(try securityTool(["add-generic-password", "-a", "mid:a"] + item + ["-w", key, path]))
+        XCTAssertTrue(store.removePairingKey(for: "mid:a"))
+        // Whoever overwrites an item is the one who may read it: hand it back to the tool.
+        let phrase = FakeSatelliteThrowawayKeychain.phrase
+        XCTAssertNotNil(try securityTool(["set-generic-password-partition-list", "-S", "apple-tool:,apple:"] + item + ["-k", phrase, path]))
+        let left = try XCTUnwrap(securityTool(["find-generic-password"] + item + ["-w", path]))
+        XCTAssertNotEqual(left, key)
+
+        XCTAssertTrue(store.setPairingKeyHex("cafe01", for: "mid:a"))
+        XCTAssertEqual(withoutAPrompt { store.pairingKeyHex(for: "mid:a") }, "cafe01")
+    }
+
     // MARK: - UserDefaults → KeyStore migration (ConnectionStore.init)
 
     func testLegacyDefaultsKeysMigrateIntoKeyStore() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("11aa", forKey: "wifi_shared_key:wifi:1.2.3.4:9876")
         defaults.set("22bb", forKey: "wifi_shared_key:mid:m-1")
 
@@ -128,8 +158,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testMigrationNeverDowngradesExistingKeyStoreEntry() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("stale-old", forKey: "wifi_shared_key:mid:m-2")
 
         let keyStore = InMemoryKeyStore()
@@ -142,8 +171,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testMigrationIsIdempotentAcrossRelaunches() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("11aa", forKey: "wifi_shared_key:mid:m-3")
 
         let keyStore = InMemoryKeyStore()
@@ -156,8 +184,7 @@ final class KeyStoreTests: XCTestCase {
 
     /// A refused KeyStore write must NOT delete the only copy of the key.
     func testMigrationKeepsDefaultsCopyWhenKeyStoreRefuses() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("11aa", forKey: "wifi_shared_key:mid:m-4")
 
         _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())
@@ -167,8 +194,7 @@ final class KeyStoreTests: XCTestCase {
     // MARK: - UserDefaults → KeyStore cert pin migration (ConnectionStore.init)
 
     func testLegacyDefaultsCertPinsMigrateIntoKeyStore() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("aabbcc", forKey: "cert_pin:10.0.0.1")
         defaults.set("ddeeff", forKey: "cert_pin:moonlight:10.0.0.2")
 
@@ -184,8 +210,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationNeverDowngradesExistingKeyStoreEntry() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("stale-pin", forKey: "cert_pin:10.0.0.2")
 
         let keyStore = InMemoryKeyStore()
@@ -197,8 +222,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationDropsEmptyOrInvalidLegacyEntries() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("", forKey: "cert_pin:10.0.0.3")
         defaults.set(42, forKey: "cert_pin:10.0.0.4")
         defaults.set("orphan", forKey: "cert_pin:")
@@ -215,8 +239,7 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationIsIdempotentAcrossRelaunches() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("112233", forKey: "cert_pin:10.0.0.5")
 
         let keyStore = InMemoryKeyStore()
@@ -228,12 +251,51 @@ final class KeyStoreTests: XCTestCase {
     }
 
     func testCertPinMigrationKeepsDefaultsCopyWhenKeyStoreRefuses() {
-        let (defaults, name) = makeDefaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = makeDefaults()
         defaults.set("445566", forKey: "cert_pin:10.0.0.6")
 
         _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())
         XCTAssertEqual(defaults.string(forKey: "cert_pin:10.0.0.6"), "445566")
+    }
+}
+
+private extension XCTestCase {
+
+    private static var promptSeconds: TimeInterval {
+        20
+    }
+
+    /// What macOS's `security` tool printed; nil when it failed, or waited on a prompt nobody answers.
+    func securityTool(_ arguments: [String]) throws -> String? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let ended = expectation(description: "security \(arguments[0])")
+        process.terminationHandler = { _ in ended.fulfill() }
+        try process.run()
+        wait(for: [ended], timeout: Self.promptSeconds)
+        guard !process.isRunning else {
+            process.terminate()
+            return nil
+        }
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
+        return process.terminationStatus == 0 ? String(bytes: printed.dropLast(), encoding: .utf8) : nil
+    }
+
+    /// What `body` answered. A prompt nobody answers ends the run: every keychain call after it would wait too.
+    func withoutAPrompt<Answer: Sendable>(_ body: @escaping @Sendable () -> Answer) -> Answer {
+        let answer = TestLockedBox<Answer?>(nil)
+        let answered = expectation(description: "no prompt")
+        DispatchQueue.global().async {
+            answer.set(body())
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: Self.promptSeconds)
+        guard let given = answer.get() else { fatalError("macOS is asking for the keychain at the screen") }
+        return given
     }
 }
 
@@ -246,7 +308,9 @@ private final class RefusingKeyStore: KeyStore {
         false
     }
 
-    func removePairingKey(for id: String) {}
+    func removePairingKey(for id: String) -> Bool {
+        false
+    }
 
     func certPin(for host: String) -> String? {
         nil

@@ -7,6 +7,7 @@
 
 import AudioToolbox
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -184,15 +185,15 @@ final class ScreenOpusProbeTests: XCTestCase {
         XCTAssertGreaterThan(peakRms, 0.15, "440 Hz tone survives 5 ms Opus round trip")
     }
 
-    func testScreenAudioPlayerRecoversRedundantPacketAndSignalsUnplug() throws {
+    func testScreenAudioPlayerRecoversRedundantPacketAndSignalsUnplug() async throws {
         let encoder = try XCTUnwrap(FiveMsOpusTestEncoder())
         let packets = try (0 ..< 6).map { _ in try XCTUnwrap(encoder.nextTonePacket()) }
 
         var capturedPort: FakeScreenAudioPort?
         let routeMonitor = FakeOutputRouteMonitor()
         let player = ScreenAudioPlayer(
-            outputFactory: { render in
-                let port = FakeScreenAudioPort(render: render)
+            outputFactory: { ring in
+                let port = FakeScreenAudioPort(render: { ring.read(into: $0, count: $1 * ring.channels) })
                 capturedPort = port
                 return port
             },
@@ -203,10 +204,7 @@ final class ScreenOpusProbeTests: XCTestCase {
         defer { player.stop() }
 
         enqueueRedundantSequence(packets, onto: player)
-        let deadline = Date().addingTimeInterval(2.0)
-        while player.counters.decoded < 5, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
+        _ = await waitUntil { player.counters.decoded >= 5 }
         XCTAssertEqual(player.counters.decoded, 5)
         XCTAssertEqual(player.counters.redundantRecovered, 1)
         XCTAssertEqual(player.counters.concealed, 0)
@@ -217,7 +215,7 @@ final class ScreenOpusProbeTests: XCTestCase {
         XCTAssertGreaterThan(rms, 0.05, "audio ring plays decoded 5 ms stereo PCM")
 
         routeMonitor.simulateUnplug()
-        wait(for: [unplugExpectation], timeout: 1.0)
+        await fulfillment(of: [unplugExpectation], timeout: 1.0)
     }
 
     private func enqueueRedundantSequence(_ packets: [Data], onto player: ScreenAudioPlayer) {

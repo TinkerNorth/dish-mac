@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -13,7 +15,6 @@ import XCTest
 final class ConnectionHubMoonlightTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: ConnectionStore!
     private var wifi: WifiConnectionManager!
     private var moonlight: MoonlightConnectionManager!
@@ -22,8 +23,7 @@ final class ConnectionHubMoonlightTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         wifi = WifiConnectionManager(store: store)
         moonlight = MoonlightConnectionManager(
@@ -33,12 +33,7 @@ final class ConnectionHubMoonlightTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
     }
 
     private func remember(paired: Bool) {
@@ -57,12 +52,14 @@ final class ConnectionHubMoonlightTests: XCTestCase {
         remember(paired: false)
         XCTAssertEqual(hub.connections.map(\.id), [host.id])
         XCTAssertEqual(hub.connections.first?.kind, .moonlight)
-        XCTAssertEqual(hub.connections.first?.live, .stale, "no pairing: Needs pairing")
         XCTAssertEqual(hub.connections.first?.name, "PC")
-        remember(paired: true)
-        XCTAssertEqual(hub.connections.first?.live, .saved, "paired and out of sight")
+        XCTAssertEqual(hub.connections.first?.live, .saved, "out of sight")
+        XCTAssertEqual(hub.connections.first?.record, .unpaired)
         moonlight.mergeDiscovered(host)
+        XCTAssertEqual(hub.connections.first?.live, .found, "there, and it never refused this Mac")
+        remember(paired: true)
         XCTAssertEqual(hub.connections.first?.live, .ready)
+        XCTAssertEqual(hub.connections.first?.record, .paired)
         let sat = satellite("10")
         store.remember(sat)
         wifi.register(WifiConnection(id: sat.id, server: sat, tickIntervalNs: .max))

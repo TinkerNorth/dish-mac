@@ -9,6 +9,8 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -18,7 +20,6 @@ final class SlotSwitchesLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
@@ -28,11 +29,10 @@ final class SlotSwitchesLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: server.id)
@@ -43,7 +43,6 @@ final class SlotSwitchesLiveTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -61,17 +60,6 @@ final class SlotSwitchesLiveTests: XCTestCase {
     private func claimedMotion(ctrlIdx: Int) -> Bool? {
         let applied = satellite.appliedControllers.first { $0["ctrlIdx"] as? Int == ctrlIdx }
         return (applied?["caps"] as? [String: Any])?["motion"] as? Bool
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     /// What the app model does on every change: fold and push.

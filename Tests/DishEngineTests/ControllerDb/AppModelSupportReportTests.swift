@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -25,18 +26,15 @@ private func readTheMac() -> BundleDeviceConditions {
 final class AppModelSupportReportTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
             appVersion: "1.4.0",
-            hidCensus: FakeHidCensus(),
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) },
             machine: HostMachine(model: "Mac14,2", osMajor: 26, osMinor: 1, arch: "arm64"),
             deviceConditions: DeviceConditionsReading(read: readTheMac)
@@ -46,7 +44,6 @@ final class AppModelSupportReportTests: XCTestCase {
     override func tearDown() async throws {
         model.pageDisappeared(.supportReport)
         model = nil
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 

@@ -11,15 +11,6 @@ struct AudioDependencies {
     var ports: AudioPortFactory
     var functions: PadAudioFunctionSource
     var permission: MicPermissionGate
-
-    @MainActor
-    static func live() -> AudioDependencies {
-        AudioDependencies(
-            ports: CoreAudioPorts(),
-            functions: PadAudioFunctionSource(asyncRead: CoreAudioDeviceCatalog.devices),
-            permission: MicPermissionGate()
-        )
-    }
 }
 
 /// Controller audio wired to the app, built once by `AppContainer`: the pads'
@@ -52,7 +43,7 @@ final class AudioPipeline {
         input: GameControllerInput,
         slotPreferences: SlotPreferenceStore,
         dependencies: AudioDependencies,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.hub = hub
         self.input = input

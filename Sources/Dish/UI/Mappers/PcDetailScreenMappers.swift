@@ -114,7 +114,7 @@ func pcDetailScreenState(
     heldViewerTagHex: String?,
     words: L10n = .app
 ) -> PcDetailScreenState? {
-    guard summary.kind == .satellite, summary.live != .found else { return nil }
+    guard summary.kind == .satellite, summary.record != .none else { return nil }
     let access = snapshot?.access ?? ScreenAccessFacts()
     let state = snapshot?.state
     let row = screenAccessRow(

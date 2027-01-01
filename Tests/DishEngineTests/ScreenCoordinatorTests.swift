@@ -4,6 +4,8 @@
 // Tests for `ScreenDisplayWakeController`, `ScreenNowPlaying`, and `ScreenCoordinator`.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -74,20 +76,16 @@ final class ScreenCoordinatorTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "ScreenCoordinatorTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
         let nowPlaying = RecordingNowPlaying()
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hardware: .none,
             hostBridge: ClosureScreenHostBridge(nowPlayingTitleProvider: { "PC sound" }),
-            displayWake: ScreenDisplayWakeController(inhibitor: RecordingWakeInhibitor()),
             nowPlaying: nowPlaying,
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: DummyRouteMonitor())
-            }
+            ticker: ManualTicker()
         )
         coordinator.start()
         defer { coordinator.stop() }
@@ -116,10 +114,7 @@ final class ScreenCoordinatorTests: XCTestCase {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        let deadline = Date().addingTimeInterval(5.0)
-        while manager.connections[id]?.state != .live, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { manager.connections[id]?.state == .live }
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return (manager, id)
     }
@@ -140,10 +135,7 @@ final class ScreenCoordinatorTests: XCTestCase {
          "ended":null}
         """
         await coordinator.refresh(connectionId: id)
-        let deadline = Date().addingTimeInterval(3.0)
-        while sat.screenPosts.isEmpty, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { !sat.screenPosts.isEmpty }
         XCTAssertEqual(sat.screenPosts.first?["video"] as? String, "none")
         XCTAssertNil(sat.screenPosts.first?["audio"], "route=picture clears video alone")
     }
@@ -178,16 +170,8 @@ final class ScreenCoordinatorTests: XCTestCase {
 
         let beforeCount = sat.screenPosts.count
         nowPlaying.lastPause?()
-        let deadline = Date().addingTimeInterval(3.0)
-        while sat.screenPosts.count == beforeCount, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { sat.screenPosts.count > beforeCount }
         XCTAssertEqual(sat.screenPosts.last?["audio"] as? String, "none")
         XCTAssertNil(sat.screenPosts.last?["video"])
     }
-}
-
-private final class DummyRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

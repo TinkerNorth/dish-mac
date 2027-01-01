@@ -10,6 +10,7 @@
 import CoreAudio
 import DishAtomics
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -168,7 +169,7 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         XCTAssertFalse(mailbox.isRenderPaused)
     }
 
-    func testDesktopVirtualMouseScansPastIdlePadZeroToDeflectedPadOne() {
+    func testDesktopVirtualMouseScansPastIdlePadZeroToDeflectedPadOne() async {
         let sink = StubDesktopMouseSink()
         let driver = DesktopVirtualMouseDriver()
         defer { driver.stop() }
@@ -185,11 +186,8 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         driver.configure(active: true, desktopMode: true, sink: sink, feeds: [pad0, pad1])
         driver.wakeRelay.signal()
 
-        let deadline = Date().addingTimeInterval(2.0)
-        while sink.relCount.current() == 0, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertGreaterThan(sink.relCount.current(), 0, "non-neutral pad 1 must drive desktop mouse even when pad 0 is idle")
+        let moved = await waitUntil { sink.relCount.current() > 0 }
+        XCTAssertTrue(moved, "non-neutral pad 1 must drive desktop mouse even when pad 0 is idle")
     }
 
     func testStereoStartOnSurroundHardwarePreserves8ChRingAndPayloadHeadroom() {
@@ -197,7 +195,7 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         let player = ScreenAudioPlayer(
             channels: 2,
             outputFactory: { _ in nil },
-            routeMonitor: NoopRound3AudioRouteMonitor(),
+            routeMonitor: InertOutputRouteMonitor(),
             probedHardwareChannels: 8
         )
         defer { player.stop() }
@@ -209,11 +207,6 @@ final class Round3AudioVideoEngineTests: XCTestCase {
         player.setTargetChannels(8)
         XCTAssertEqual(player.desiredInputChannelsWord.loadRelaxed(), 8)
     }
-}
-
-private final class NoopRound3AudioRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }
 
 private extension Round3AudioVideoEngineTests {

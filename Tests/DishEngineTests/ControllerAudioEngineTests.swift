@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -66,17 +67,6 @@ final class ControllerAudioEngineTests: XCTestCase {
     private func encodedTone(channels: Int, bitrate: Int) throws -> Data {
         let encoder = try XCTUnwrap(OpusEncoder(channels: channels, bitrate: bitrate))
         return try XCTUnwrap(encoder.encode(tone(channels: channels)))
-    }
-
-    func waitUntil(timeout: TimeInterval = 3, _ predicate: @escaping () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     func rms(_ samples: [Float], stride channels: Int, offset: Int) -> Float {

@@ -54,7 +54,7 @@ final class SatellitePairingCoordinator {
         }
         if intent != .userInitiated {
             conn.markDisconnected()
-            manager.markStale(id)
+            await manager.authAndDiag.noteMissingKey(for: server)
             return
         }
         await probeAndOpen(conn: conn, server: server)
@@ -108,7 +108,7 @@ final class SatellitePairingCoordinator {
     func adoptPairedKey(_ sharedKey: String, conn: WifiConnection, server: DiscoveredServer) async {
         guard let manager else { return }
         manager.store.setSharedKey(sharedKey, for: conn.id)
-        manager.clearStale(conn.id)
+        manager.clearPairingGap(conn.id)
         await manager.sessionCoordinator.openSession(conn: conn, server: server, intent: .userInitiated)
     }
 
@@ -294,13 +294,13 @@ private extension SatellitePairingCoordinator {
 
     func pollApproval(conn: WifiConnection, server: DiscoveredServer) async {
         guard let manager else { return }
-        var elapsedMs = 0
+        let started = approvalPolling.clock.uptimeSeconds()
         while await waitOneInterval() {
-            elapsedMs += approvalPolling.intervalMs
             let status = await manager.pairing.pairStatus(ip: server.ip, port: server.httpPort, deviceId: manager.deviceId)
             if Task.isCancelled || conn.state == .live {
                 return
             }
+            let elapsedMs = Int((approvalPolling.clock.uptimeSeconds() - started) * 1000)
             if await applyApprovalReply(status, elapsedMs: elapsedMs, conn: conn, server: server) == .finished {
                 return
             }

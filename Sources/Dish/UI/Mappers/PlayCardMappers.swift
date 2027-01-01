@@ -37,7 +37,7 @@ func homePlayCards(
     words: L10n = .app
 ) -> [HomePlayCardModel] {
     connections.compactMap { summary in
-        guard summary.live != .found else { return nil }
+        guard summary.record != .none else { return nil }
         let options = PlayCardBuildOptions(
             isPlayWindowOpen: playWindowOpenConnectionId == summary.id,
             pairingInFlight: pairingInFlight.contains(summary.id),
@@ -46,7 +46,7 @@ func homePlayCards(
             selectedDestinationId: selectedPlayDestinations[summary.id]
         )
         if summary.kind == .moonlight {
-            guard summary.live != .stale else { return nil }
+            guard summary.record == .paired else { return nil }
             return buildMoonlightPlayCard(
                 summary: summary,
                 apps: moonlightApps[summary.id] ?? [],
@@ -118,7 +118,7 @@ private func buildPlayCard(
         localEnding: snapshot?.localEnding
     )
     let mapped = mapPlayStatus(status: controls.status, summary: summary, options: options, words: words)
-    let canWakeAndPlay = controls.status == .offline && summary.macAddress != nil && !options.isWaking
+    let canWakeAndPlay = controls.status == .offline && summary.record == .paired && summary.macAddress != nil && !options.isWaking
     let tiles = buildPlayAppTiles(
         pcName: name,
         state: snapshot?.state,
@@ -295,7 +295,9 @@ private func mapUnreachablePlayStatus(
         wakeFailed: options.wakeFailed,
         words: words
     )
-    let mark: PlayStatusMarkVisual = options.isWaking ? .spinner : unreachableMark(status: status, tone: pc.visual.statusTone)
+    let mark: PlayStatusMarkVisual = options.isWaking
+        ? .spinner
+        : unreachableMark(status: status, live: summary.live, tone: pc.visual.statusTone)
     return MappedPlayStatus(
         text: pc.visual.statusText,
         tone: pc.visual.statusTone,
@@ -305,10 +307,11 @@ private func mapUnreachablePlayStatus(
     )
 }
 
-private func unreachableMark(status: PlayCardStatus, tone: Color) -> PlayStatusMarkVisual {
+private func unreachableMark(status: PlayCardStatus, live: LinkState, tone: Color) -> PlayStatusMarkVisual {
     switch status {
     case .identityChanged: .cross(DishTheme.error)
     case .offline: .ring(DishTheme.muted)
+    case .needsPairing where live == .found: .ring(DishTheme.muted)
     default: .triangle(tone)
     }
 }

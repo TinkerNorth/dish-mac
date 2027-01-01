@@ -118,8 +118,9 @@ final class SatelliteReconnectScheduler {
     func autoReconnectAll() {
         guard let manager else { return }
         let now = Self.nowMs()
+        let leftAlone = userDisconnectedIds.union(manager.store.refusals)
         for remembered in manager.store.remembered() where isResting(remembered.id) {
-            if userDisconnectedIds.contains(remembered.id) {
+            if leftAlone.contains(remembered.id) {
                 continue
             }
             if let throttle = retry[remembered.id], throttle.suppressed || now < throttle.nextRetryAtMs {

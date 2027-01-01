@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishEngine
+import DishTestSupport
 import SwiftUI
 import XCTest
 @testable import Dish
@@ -14,19 +15,12 @@ import XCTest
 final class NavigationStoreTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var activations = 0
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         activations = 0
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func makeStore() -> NavigationStore {

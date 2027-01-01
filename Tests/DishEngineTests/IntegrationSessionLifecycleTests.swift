@@ -18,6 +18,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -27,7 +28,6 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var events: [ConnectionEvent] = []
@@ -38,8 +38,7 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(
             store: store,
@@ -56,7 +55,6 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }
@@ -83,20 +81,6 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
             case .pairingRequired: nil
             }
         }
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 8,
-        _ predicate: () -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     // MARK: - Journey: operator PIN (path A)
@@ -302,7 +286,7 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
         XCTAssertTrue(imposter.frames.isEmpty)
         XCTAssertNotNil(store.sharedKey(for: id), "an imposter must not cost the stored pairing")
         XCTAssertEqual(store.certPin(host: "127.0.0.1"), pinned, "the original pin stays authoritative")
-        XCTAssertFalse(manager.staleSatelliteIds.contains(id), "no 'Needs pairing' for an imposter")
+        XCTAssertNil(manager.pairingGaps[id], "no 'Needs pairing' for an imposter")
 
         // Pair-time attempt against the imposter: the same handshake abort
         // surfaces the honest "identity changed" message (the recorded
@@ -368,7 +352,7 @@ final class IntegrationSessionLifecycleTests: XCTestCase {
         XCTAssertEqual(failures.count, messagesBefore, "silent intents stay silent")
         XCTAssertNil(manager.retry[id], "an identity mismatch must not enter the backoff curve")
         XCTAssertNil(manager.retryTasks[id], "no one-shot retry may be armed against an imposter")
-        XCTAssertFalse(manager.staleSatelliteIds.contains(id), "no 'Needs pairing' for an imposter")
+        XCTAssertNil(manager.pairingGaps[id], "no 'Needs pairing' for an imposter")
     }
 
     // MARK: - Pair-time protocol-version 409

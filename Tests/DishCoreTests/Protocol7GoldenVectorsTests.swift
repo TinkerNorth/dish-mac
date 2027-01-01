@@ -217,19 +217,8 @@ final class Protocol7GoldenVectorsTests: XCTestCase {
     }
 
     func testFallbackMonogramGoldenVectorsMatchCanonicalSpec() {
-        let vectors: [(title: String, expected: String)] = [
-            ("The Witcher 3", "W3"),
-            ("Half-Life 2", "H2"),
-            ("A Plague Tale", "PT"),
-            ("An Untitled Game", "UG"),
-            ("Cyberpunk", "CY"),
-            ("The Matrix", "MA"),
-            ("X", "X"),
-            ("The", "TH"),
-            ("   ", "?"),
-            ("Über", "ÜB")
-        ]
-        for vector in vectors {
+        XCTAssertEqual(Self.monogramVectors.count, 34)
+        for vector in Self.monogramVectors {
             XCTAssertEqual(AppFallbackPalette.monogram(for: vector.title), vector.expected, "Monogram mismatch for '\(vector.title)'")
         }
     }
@@ -315,6 +304,44 @@ final class Protocol7GoldenVectorsTests: XCTestCase {
 }
 
 private extension Protocol7GoldenVectorsTests {
+    /// The one list of the five clients, in its order.
+    static let monogramVectors: [(title: String, expected: String)] = [
+        ("The Witcher 3", "W3"),
+        ("Half-Life 2", "H2"),
+        ("A Plague Tale", "PT"),
+        ("Cyberpunk", "CY"),
+        ("Hades", "HA"),
+        ("Portal", "PO"),
+        ("The Matrix", "MA"),
+        ("X", "X"),
+        ("Cyberpunk 2077", "C2"),
+        ("The", "TH"),
+        ("An Untitled Game", "UG"),
+        ("An Elder Scrolls Legend", "ES"),
+        ("Hades II", "HI"),
+        ("Balatro", "BA"),
+        ("NieR:Automata", "NI"),
+        ("Fate/stay night", "FN"),
+        ("Half_Life", "HA"),
+        ("Red Dead Redemption 2", "RD"),
+        ("portal 2", "P2"),
+        ("the witcher", "WI"),
+        ("  Hades  ", "HA"),
+        ("a b", "B"),
+        ("", "?"),
+        ("   ", "?"),
+        ("Über", "ÜB"),
+        ("日本語", "日本"),
+        ("Final\u{00A0}Fantasy", "FF"),
+        ("日本\u{3000}語", "日語"),
+        ("Half\tLife", "HL"),
+        ("e\u{0301}clair", "E\u{0301}C"),
+        ("\u{1F600} Game", "\u{1F600}G"),
+        ("ßeta", "SS"),
+        ("inside", "IN"),
+        ("über", "ÜB")
+    ]
+
     static let liveSatelliteScreenStateJson = """
     {
       "epoch": 12,

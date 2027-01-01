@@ -7,6 +7,8 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -16,7 +18,6 @@ final class SessionFactsLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
@@ -26,11 +27,10 @@ final class SessionFactsLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: server.id)
@@ -41,7 +41,6 @@ final class SessionFactsLiveTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -54,17 +53,6 @@ final class SessionFactsLiveTests: XCTestCase {
             httpPort: Int(ports.rest),
             machineId: satellite.machineId
         )
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     private func bindAndGoLive() async throws -> WifiConnection {
@@ -134,7 +122,8 @@ final class SessionFactsLiveTests: XCTestCase {
 
     func testTheSourceComposesHostsAndPadsAndTicksWhileStarted() async throws {
         _ = try await bindAndGoLive()
-        let source = DiagnosticsSource(wifi: manager, hub: hub)
+        let ticker = ManualTicker()
+        let source = diagnostics(ticker)
         var slots: [ControllerSlot] = []
         source.useSlots { slots }
         source
@@ -150,23 +139,23 @@ final class SessionFactsLiveTests: XCTestCase {
 
         var slot = ControllerSlot(id: "slot-a", name: "DualSense")
         slot.boundConnectionId = server.id
-        slots = [slot]
         source.start()
-        let ticked = await waitUntil(timeout: 3) { source.state.pads.first?.wire?.confirmed == true }
-        XCTAssertTrue(ticked, "the tick re-reads the slot list and the wire")
+        slots = [slot]
+        ticker.advance(by: 1)
+        XCTAssertEqual(source.state.pads.first?.wire?.confirmed, true, "the tick re-reads the slot list and the wire")
         XCTAssertEqual(source.state.pads.first?.audio?.counters?.micSent, 1, "and each pad's audio by its id")
         source.stop()
         slots = []
-        try await Task.sleep(nanoseconds: 1_200_000_000)
+        ticker.advance(by: 2)
         XCTAssertEqual(source.state.pads.count, 1, "a stopped source no longer ticks")
     }
 
     func testARememberedSatelliteWithoutAConnectionRestsInTheSnapshot() async {
         store.remember(server)
-        manager.markStale(server.id)
+        manager.notePairingGap(.refused, for: server.id)
         let listed = await waitUntil { self.hub.connections.first?.id == self.server.id }
         XCTAssertTrue(listed, "the remembered row reaches the hub")
-        let source = DiagnosticsSource(wifi: manager, hub: hub)
+        let source = diagnostics(ManualTicker())
         source.refresh()
         let host = source.state.hosts.first
         XCTAssertEqual(host?.summary.id, server.id)
@@ -175,6 +164,10 @@ final class SessionFactsLiveTests: XCTestCase {
 }
 
 extension SessionFactsLiveTests {
+
+    private func diagnostics(_ ticker: ManualTicker) -> DiagnosticsSource {
+        DiagnosticsSource(wifi: manager, hub: hub, census: InertHidCensus(), descriptors: InertUsbDescriptorReader(), ticker: ticker)
+    }
 
     private func connectIdleAndWaitForAck() async throws -> WifiConnection {
         let conn = WifiConnection(id: server.id, server: server)

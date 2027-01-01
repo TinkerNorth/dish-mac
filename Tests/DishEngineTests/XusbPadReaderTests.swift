@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -16,7 +18,6 @@ final class XusbPadReaderTests: XCTestCase {
     private static let slotId = "hid:2dc8:310b"
     private static let level: [UInt8] = [0x00, 0x08, 0x00, 0x80, 0x10, 0x00, 0x00, 0x00]
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var bus: FakeXusbBus!
     private var reader: XusbPadReader!
@@ -26,27 +27,21 @@ final class XusbPadReaderTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         bus = FakeXusbBus()
         reader = XusbPadReader(bus: bus, quitBoundMs: XusbFixtures.quitBoundPastAnyStallMs)
         scheduler = ManualPathScheduler()
     }
 
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
-    }
-
     /// The bridge with the reader started and the bus watching.
     private func bridge() -> GameControllerInput {
-        let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: scheduler)
-        let input = GameControllerInput(
-            connected: [],
-            paths: paths,
-            categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) }
+        let paths = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: scheduler
         )
+        let input = controllerInput(paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { PadBattery(level: 50, status: .discharging) })
         let published = published
         input.processor.send(reports: { _, report in published.set(published.get() + [report]) })
         reader.queue.sync {}
@@ -281,16 +276,12 @@ final class XusbPadReaderTests: XCTestCase {
     private func pathsAndBridge(index: ControllerIndex) -> (InputPaths, GameControllerInput) {
         let paths = InputPaths(
             choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
             reader: reader,
             scheduler: scheduler,
             controllerIndex: index
         )
-        let input = GameControllerInput(
-            connected: [],
-            paths: paths,
-            categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) }
-        )
+        let input = controllerInput(paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { PadBattery(level: 50, status: .discharging) })
         reader.queue.sync {}
         return (paths, input)
     }

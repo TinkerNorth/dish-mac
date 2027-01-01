@@ -130,7 +130,7 @@ final class MoonlightHostStore {
     private let defaults: UserDefaults
     private let lock = TrackedLock("moonlight.hostStore")
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults) {
         self.defaults = defaults
     }
 
@@ -183,7 +183,8 @@ final class MoonlightHostStore {
     // MARK: - The client id
 
     /// Sixteen hex characters of a random UUID, minted once and kept: the
-    /// `uniqueid` a host files this device under.
+    /// `uniqueid` on every request. A host tells pairings in progress apart by
+    /// it, and knows a paired device by the client certificate.
     func uniqueId() -> String {
         lock.withLock {
             if let stored = defaults.string(forKey: Self.uniqueIdKey), stored.count == Self.uniqueIdLength {
@@ -192,6 +193,18 @@ final class MoonlightHostStore {
             let fresh = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(Self.uniqueIdLength))
             defaults.set(fresh, forKey: Self.uniqueIdKey)
             return fresh
+        }
+    }
+
+    /// Removes the client id, and with it every host's word that it accepted this device.
+    func removeIdentity() {
+        lock.withLock {
+            defaults.removeObject(forKey: Self.uniqueIdKey)
+            writeHosts(readHosts().map { host in
+                var unpaired = host
+                unpaired.paired = false
+                return unpaired
+            })
         }
     }
 

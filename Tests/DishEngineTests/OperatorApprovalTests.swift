@@ -8,6 +8,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -17,7 +18,6 @@ final class OperatorApprovalTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var events: [ConnectionEvent] = []
@@ -30,8 +30,7 @@ final class OperatorApprovalTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         makeManager(polling: Self.fastPolling)
     }
@@ -50,7 +49,6 @@ final class OperatorApprovalTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }
@@ -81,17 +79,6 @@ final class OperatorApprovalTests: XCTestCase {
             }
             return nil
         }
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     /// The request is filed and at least one poll has read "pending".
@@ -156,12 +143,13 @@ final class OperatorApprovalTests: XCTestCase {
         XCTAssertNil(manager.approvalPolls[id])
     }
 
-    func testNoAnswerTimesOutAtTheInclusiveDeadline() async {
+    /// `SatellitePairingCoordinatorTests` and `ReversePairingTests` hold how many questions fit the wait.
+    func testNoAnswerTimesOutAndTheQuestionsStop() async {
         makeManager(polling: WifiConnectionManager.ApprovalPolling(intervalMs: 50, timeoutMs: 150))
         manager.pairWithClientPin(server, clientPin: "5555")
         let timedOut = await waitUntil { self.attempt?.phase == .timedOut }
         XCTAssertTrue(timedOut)
-        XCTAssertEqual(satellite.pairStatusPolls, 3, "polls at 50, 100 and 150 ms; the third spends the budget")
+        XCTAssertGreaterThan(satellite.pairStatusPolls, 0)
         XCTAssertEqual(pairingFailures, [.approvalTimedOut])
         let stopped = await pollsHaveStopped()
         XCTAssertTrue(stopped)

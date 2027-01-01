@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Darwin
+import DishTestSupport
 import dnssd
 import Foundation
 
@@ -33,6 +34,7 @@ final class ProxiedDualStackHost {
     }
 
     init() throws {
+        try requireLiveNetwork()
         let suffix = UInt32.random(in: 1000 ... 9999)
         let type = "_dish\(suffix)._udp"
         serviceType = type + "."
@@ -62,16 +64,7 @@ final class ProxiedDualStackHost {
     /// True once the daemon has confirmed the service and both records, so a
     /// browse that follows resolves against records that are on the air.
     func advertised(within timeout: TimeInterval) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if replies.confirmed >= Self.confirmations {
-                return true
-            }
-            if replies.failed {
-                return false
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
+        _ = await waitUntil(timeout: timeout) { replies.failed || replies.confirmed >= Self.confirmations }
         return replies.confirmed >= Self.confirmations
     }
 

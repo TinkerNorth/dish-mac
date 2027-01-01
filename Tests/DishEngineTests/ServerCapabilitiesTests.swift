@@ -209,7 +209,8 @@ final class ServerCapabilitiesTests: XCTestCase {
             displayHeight: 1440,
             refreshHz: 120,
             displaySupportsHdr10: true,
-            maxLuminanceNits: 1000
+            maxLuminanceNits: 1000,
+            maxAudioChannels: 2
         )
         XCTAssertEqual(hdrDesc.display.hdr10, hwHdr)
         XCTAssertEqual(hdrDesc.display.maxLuminanceNits, hwHdr ? 1000 : nil)
@@ -221,7 +222,8 @@ final class ServerCapabilitiesTests: XCTestCase {
             displayHeight: 1080,
             refreshHz: 60,
             displaySupportsHdr10: false,
-            maxLuminanceNits: 1000
+            maxLuminanceNits: 1000,
+            maxAudioChannels: 2
         )
         XCTAssertFalse(sdrDesc.display.hdr10)
         XCTAssertNil(sdrDesc.display.maxLuminanceNits)

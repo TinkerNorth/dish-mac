@@ -5,6 +5,7 @@
 // stripping, 1,000-app cap, host eviction, and write-through ConnectionStore screen grants cache.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -45,10 +46,8 @@ final class LibraryMetadataStoreTests: XCTestCase {
         XCTAssertNil(evicted)
     }
 
-    func testConnectionStoreAllScreenGrantsUsesWriteThroughCache() throws {
-        let suite = "ScreenGrantsCacheTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testConnectionStoreAllScreenGrantsUsesWriteThroughCache() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let grant = RememberedScreenGrant(granted: true, apps: [ScreenApp(id: "desktop", kind: .desktop, name: "Desktop")])

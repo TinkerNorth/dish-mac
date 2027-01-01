@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import Combine
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -10,7 +11,6 @@ import XCTest
 final class ContinuousDiscoveryLifecycleTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName = ""
     private var store: ConnectionStore!
     private var willSleep: PassthroughSubject<Void, Never>!
     private var didWake: PassthroughSubject<Void, Never>!
@@ -25,8 +25,7 @@ final class ContinuousDiscoveryLifecycleTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         willSleep = PassthroughSubject()
         didWake = PassthroughSubject()
@@ -38,7 +37,6 @@ final class ContinuousDiscoveryLifecycleTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -461,16 +459,5 @@ extension ContinuousDiscoveryLifecycleTests {
             checkDenied: deniedFn,
             probeIntervalNs: probeIntervalNs
         )
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 }

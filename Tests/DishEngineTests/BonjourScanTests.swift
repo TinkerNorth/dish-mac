@@ -17,8 +17,10 @@ final class BonjourScanTests: XCTestCase {
         XCTAssertEqual(ip?.version, .v4)
     }
 
-    func testAResolveItsCallerNoLongerWantsReportsBeforeTheDeadline() {
-        let nobody = NWEndpoint.service(name: "nobody", type: "_dish-unwanted._udp", domain: "local.", interface: nil)
+    private let nobody = NWEndpoint.service(name: "nobody", type: "_dish-unwanted._udp", domain: "local.", interface: nil)
+
+    func testAResolveItsCallerNoLongerWantsReportsBeforeTheDeadline() throws {
+        try requireLiveNetwork()
         let reported = expectation(description: "the cancel reported")
         let started = ContinuousClock.now
         BonjourScan.resolveServiceEndpoint(
@@ -33,7 +35,31 @@ final class BonjourScanTests: XCTestCase {
         XCTAssertLessThan(started.duration(to: .now), .milliseconds(BonjourScan.resolveTimeoutMs))
     }
 
+    /// Registering waits for the scan's lock. That time is not the host's, and no report overtakes it.
+    func testTheDeadlineStartsOnceTheResolveIsRegistered() throws {
+        try requireLiveNetwork()
+        let reported = expectation(description: "the deadline reported")
+        let registered = TestLockedBox<ContinuousClock.Instant?>(nil)
+        let answered = TestLockedBox<Duration?>(nil)
+        BonjourScan.resolveServiceEndpoint(
+            nobody,
+            timeoutMs: 100,
+            register: { _ in
+                Thread.sleep(forTimeInterval: 0.15)
+                registered.set(.now)
+                return true
+            },
+            completion: { _, _, _ in
+                answered.set(registered.get().map { $0.duration(to: .now) })
+                reported.fulfill()
+            }
+        )
+        wait(for: [reported], timeout: 10)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(answered.get(), "reported before it was registered"), .milliseconds(100))
+    }
+
     func testADualStackHostIsHandedBackByItsIPv4Address() async throws {
+        try requireLiveNetwork()
         let host = try ProxiedDualStackHost()
         defer { host.stop() }
         guard await host.advertised(within: 5) else { throw XCTSkip("the mDNS daemon did not confirm the proxied host") }

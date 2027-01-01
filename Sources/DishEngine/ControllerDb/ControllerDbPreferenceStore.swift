@@ -18,7 +18,7 @@ package final class ControllerDbPreferenceStore: StateSource<Bool> {
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: defaults.object(forKey: Self.checksEnabledKey) as? Bool ?? true)
     }

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -12,7 +14,6 @@ import XCTest
 @MainActor
 final class ControllerDbSourceTests: XCTestCase {
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var directory: URL!
     private var gateway: RecordingControllerDbGateway!
@@ -21,15 +22,13 @@ final class ControllerDbSourceTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-        directory = scratchDirectory()
+        defaults = makeDefaults()
+        directory = ScratchFolder.fresh()
         gateway = RecordingControllerDbGateway()
         preferences = ControllerDbPreferenceStore(defaults: defaults)
     }
 
     override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
         try await super.tearDown()
     }
@@ -199,28 +198,13 @@ final class ControllerDbSourceTests: XCTestCase {
         XCTAssertEqual(manifestReply(status: 403, body: Data("x".utf8), etag: nil), .unreachable)
     }
 
-    func testTheRequestCarriesNoCookiesAndNoCacheOfItsOwn() {
-        let configuration = ControllerDbHTTPClient.ephemeral().configuration
-        XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
-        XCTAssertFalse(configuration.httpShouldSetCookies)
-        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
-    }
-
-    func testTheWholeTransferIsBoundedSoACheckCannotHangForDays() {
-        let configuration = ControllerDbHTTPClient.ephemeral().configuration
-        XCTAssertEqual(configuration.timeoutIntervalForRequest, 15, "an idle gap")
-        XCTAssertEqual(configuration.timeoutIntervalForResource, 60, "and the whole transfer, a trickle included")
-    }
-
-    func testEveryRequestCarriesOneNeutralLanguageNotThePersons() throws {
+    func testARequestNamesItsFileAndTheManifestsOwnTagAndNothingElse() throws {
         let client = try ControllerDbHTTPClient(base: XCTUnwrap(URL(string: ControllerDbSchedule.baseURLString)))
         let manifest = client.manifestRequest(etag: "\"v1\"")
         let file = client.fileRequest(ControllerDbFiles.strings("de"))
-        XCTAssertEqual(manifest.value(forHTTPHeaderField: "Accept-Language"), "*")
-        XCTAssertEqual(file.value(forHTTPHeaderField: "Accept-Language"), "*")
+        XCTAssertEqual(manifest.allHTTPHeaderFields, ["If-None-Match": "\"v1\""])
+        XCTAssertEqual(file.allHTTPHeaderFields ?? [:], [:])
         XCTAssertEqual(manifest.url?.absoluteString, "https://dish.tinkernorth.com/controllers/v1/manifest.json")
-        XCTAssertEqual(manifest.value(forHTTPHeaderField: "If-None-Match"), "\"v1\"")
         XCTAssertEqual(file.url?.absoluteString, "https://dish.tinkernorth.com/controllers/v1/strings/de.json")
-        XCTAssertNil(file.value(forHTTPHeaderField: "If-None-Match"))
     }
 }

@@ -109,7 +109,7 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
 
     private let defaults: UserDefaults
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults) {
         self.defaults = defaults
         super.init(initial: Self.read(defaults))
     }

@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -14,18 +15,11 @@ import XCTest
 final class DeadzonePreferenceStoreTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private let tuned = DeadzoneSetting(stickFlat: 6554, triggerFlat: 26)
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
+        defaults = makeDefaults()
     }
 
     func testAPadNeverTunedReadsTheDefaults() {

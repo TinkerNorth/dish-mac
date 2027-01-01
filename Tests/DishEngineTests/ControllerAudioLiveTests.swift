@@ -8,6 +8,8 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -17,7 +19,6 @@ final class ControllerAudioLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var hub: ConnectionHub!
@@ -29,13 +30,12 @@ final class ControllerAudioLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
-        hub = ConnectionHub(wifi: manager, store: store)
+        hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         audioPorts = FakeAudioPorts()
-        engine = ControllerAudioEngine(ports: audioPorts)
+        engine = ControllerAudioEngine(ports: audioPorts, ticker: ManualTicker())
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: server.id)
@@ -47,7 +47,6 @@ final class ControllerAudioLiveTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -92,17 +91,6 @@ final class ControllerAudioLiveTests: XCTestCase {
 
     private var claimedCaps: [String: Any] {
         satellite.appliedControllers.first?["caps"] as? [String: Any] ?? [:]
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     private func tone() -> [Float] {
@@ -192,12 +180,19 @@ final class ControllerAudioLiveTests: XCTestCase {
     /// the word goes with the session.
     func testThePipelineArmsTheMicrophoneOnceLiveAndTheChipMutesIt() async throws {
         satellite.controllerAudioEnabled = true
-        let input = GameControllerInput()
+        let input = controllerInput()
         let preferences = SlotPreferenceStore(defaults: defaults)
         let functions = PadAudioFunctionSource(read: { [self.dualSense.device] })
         let permission = MicPermissionGate(read: { true }, ask: { $0(true) })
         let dependencies = AudioDependencies(ports: audioPorts, functions: functions, permission: permission)
-        let pipeline = AudioPipeline(hub: hub, wifi: manager, input: input, slotPreferences: preferences, dependencies: dependencies)
+        let pipeline = AudioPipeline(
+            hub: hub,
+            wifi: manager,
+            input: input,
+            slotPreferences: preferences,
+            dependencies: dependencies,
+            ticker: ManualTicker()
+        )
         pipeline.start()
         input.slots = [GameControllerInput.Slot(
             id: "slot-a",

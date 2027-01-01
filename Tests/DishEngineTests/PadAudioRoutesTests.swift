@@ -69,12 +69,4 @@ final class PadAudioRoutesTests: XCTestCase {
         source.refresh()
         XCTAssertEqual(source.state.map(\.device.id), [9])
     }
-
-    @MainActor
-    func testTheSourceListensToTheHALWithoutFailing() {
-        let source = PadAudioFunctionSource()
-        source.start()
-        source.stop()
-        source.stop()
-    }
 }

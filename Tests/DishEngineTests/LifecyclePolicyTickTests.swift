@@ -9,6 +9,7 @@
 
 import CryptoKit
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -331,7 +332,6 @@ final class LifecyclePolicyTickTests: XCTestCase {
 final class LifecycleRetryPolicyTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
 
@@ -348,15 +348,14 @@ final class LifecycleRetryPolicyTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
+        manager.pairing = PairingClient(transport: StubHTTPTransport.nobody)
     }
 
     override func tearDown() async throws {
         manager.clearRetry(id)
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
     }
 
@@ -422,6 +421,7 @@ final class LifecycleRetryPolicyTests: XCTestCase {
     }
 
     func testTerminalAuthStopsTheRetryCurve() {
+        store.remember(Self.server)
         store.setSharedKey(String(repeating: "1f", count: 32), for: id)
         manager.scheduleRetry(id)
         XCTAssertNotNil(manager.retryTasks[id])
@@ -430,7 +430,7 @@ final class LifecycleRetryPolicyTests: XCTestCase {
         XCTAssertNil(manager.retry[id], "trust revoked — silent retries must stop")
         XCTAssertNil(manager.retryTasks[id])
         XCTAssertNil(store.sharedKey(for: id), "the key is dropped")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(id), "the row parks on Needs pairing")
+        XCTAssertEqual(manager.pairingGaps[id], .refused, "the row parks on Needs pairing")
     }
 
     func testForgetCancelsArmedRetrySoItCannotResurrectTheRow() {
@@ -469,12 +469,13 @@ final class LifecycleRetryPolicyTests: XCTestCase {
     }
 
     func testCloseUnpairedFunnelsToTerminalAuth() {
+        store.remember(Self.server)
         store.setSharedKey(String(repeating: "1f", count: 32), for: id)
         let conn = pooledConnection()
         manager.handleClose(id, reasonByte: CloseReason.unpaired.rawValue)
         XCTAssertEqual(conn.state, .idle)
         XCTAssertNil(store.sharedKey(for: id), "unpaired close revokes trust — key dropped")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(id))
+        XCTAssertEqual(manager.pairingGaps[id], .refused)
         XCTAssertNil(manager.retry[id], "no silent retry against a server that revoked us")
     }
 

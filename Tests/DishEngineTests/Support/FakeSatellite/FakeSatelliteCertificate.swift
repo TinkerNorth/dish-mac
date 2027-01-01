@@ -18,6 +18,7 @@
 // plain HTTP, and TOFU tests still exercise fingerprints via `certificateDER`.
 
 import CryptoKit
+import DishKernelProbes
 import Foundation
 import LegacyFileKeychain
 import Security
@@ -106,11 +107,11 @@ enum FakeSatelliteCertificateMint {
         guard let ephemeralKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
             throw FakeSatelliteCertificateError.keyGenerationFailed(describe(error))
         }
-        return try mintCertificate(commonName: commonName, privateKey: ephemeralKey, keychain: nil)
+        return try mintCertificate(commonName: commonName, privateKey: ephemeralKey)
     }
 
     /// Builds + self-signs the certificate for an existing P256 private key.
-    static func mintCertificate(commonName: String, privateKey: SecKey, keychain: SecKeychain?) throws -> FakeSatelliteIdentity {
+    static func mintCertificate(commonName: String, privateKey: SecKey, keychain: SecKeychain? = nil) throws -> FakeSatelliteIdentity {
         var error: Unmanaged<CFError>?
         guard let publicKey = SecKeyCopyPublicKey(privateKey),
               let publicPoint = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else
@@ -278,10 +279,13 @@ private enum Asn1 {
 }
 
 /// One throwaway file keychain per test process, shared by every
-/// FakeSatellite identity minted in that process. The file sits in the
-/// per-boot temporary directory and is discarded with it; the deprecated
-/// constructor lives in the `LegacyFileKeychain` target.
+/// FakeSatellite identity minted in that process. The file goes when the
+/// process ends; the deprecated constructor lives in the
+/// `LegacyFileKeychain` target.
 enum FakeSatelliteThrowawayKeychain {
+
+    /// Throwaway unlock phrase for a throwaway file — deliberately not a secret.
+    static let phrase = "fake-satellite-throwaway"
 
     static var shared: SecKeychain? {
         state.mutate { box in
@@ -289,7 +293,7 @@ enum FakeSatelliteThrowawayKeychain {
                 return box.keychain
             }
             box.resolved = true
-            box.keychain = create()
+            box.keychain = another()
             return box.keychain
         }
     }
@@ -298,17 +302,18 @@ enum FakeSatelliteThrowawayKeychain {
 
     /// A keychain of its own, for a test that needs two identities at once:
     /// a host's beside the dish's, each found under the one label.
-    static func another() -> SecKeychain? {
-        create()
+    static func another(at path: String = freshPath()) -> SecKeychain? {
+        createLegacyFileKeychain(at: path, phrase: phrase)
     }
 
-    private static func create() -> SecKeychain? {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fake-satellite-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let path = directory.appendingPathComponent("throwaway.keychain").path
-        // Throwaway unlock phrase for a throwaway file — deliberately not a secret.
-        let phrase = "fake-satellite-throwaway"
-        return createLegacyFileKeychain(at: path, phrase: phrase)
+    static func freshPath() -> String {
+        ScratchFolder.fresh(".keychain").path
+    }
+
+    /// Runs `body` while the keychain's file does not open, so that nothing in it can be deleted.
+    static func shut(at path: String, _ body: () throws -> Void) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path) }
+        try body()
     }
 }

@@ -23,8 +23,8 @@ struct DuplicateRunError: Error, Equatable, CustomStringConvertible {
 }
 
 /// Reads every bench JSON in the input directory, writes
-/// `measurements-<version>.md` and `.json`, prints the gates as workflow
-/// annotations, and fails only on a missing run or an enforced gate.
+/// `measurements-<version>.md` and `.json`, prints a failed gate as a workflow
+/// annotation, and fails only on a missing run or an enforced gate.
 func runReport(_ options: ReportOptions) -> Int32 {
     do {
         let runs = try loadRuns(from: options.inputDir)
@@ -75,21 +75,15 @@ private func jsonFiles(in directory: String) throws -> [URL] {
     return names.filter { $0.hasSuffix(".json") }.sorted().map { url.appendingPathComponent($0) }
 }
 
-/// The gates as GitHub annotations: a trend is a warning, the unenforced lock
-/// gate a notice, the enforced one an error.
+/// A failed lock gate as a GitHub annotation: a notice when it is not enforced, an error when it is.
+/// The trend stays in the report, since a shared runner doubles some figure on almost every run.
 func annotations(_ report: MeasurementsReport) -> [String] {
-    let previous = report.trend.previous ?? "the previous release"
-    let trend = report.trend.warnings.map { warning in
-        let figure = "\(warning.run) \(warning.scenario) pad \(warning.pad) \(warning.figure)"
-        let change = "\(fixed(warning.currentUs)) us, was \(fixed(warning.previousUs)) us in \(previous)"
-        return "::warning title=Trend::\(figure) \(change)"
-    }
-    guard !report.lockGate.passed else { return trend }
+    guard !report.lockGate.passed else { return [] }
     let count = report.lockGate.violations.count
     let summary = report.lockGate.sawLocks
         ? "\(count) lock and role pairs on the Input, HidReader and Receive roles"
         : "the lock-stats runs recorded no lock at all"
     let level = report.lockGate.enforced ? "error" : "notice"
     let note = report.lockGate.enforced ? "" : " (reported, not enforced without --enforce-lock-gate)"
-    return trend + ["::\(level) title=Lock gate::\(summary)\(note)"]
+    return ["::\(level) title=Lock gate::\(summary)\(note)"]
 }

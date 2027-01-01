@@ -38,7 +38,7 @@ private func gateSection(_ report: MeasurementsReport) -> [String] {
         lines.append("")
     }
     if !report.trend.warnings.isEmpty {
-        lines += ["### Trend warnings", ""]
+        lines += ["### Figures that doubled", ""]
         lines += markdownHeader(["run", "scenario", "pad", "figure", "previous us", "now us"], textColumns: 4)
         lines += report.trend.warnings.map { warning in
             let cells = [warning.run, warning.scenario, warning.pad, warning.figure, fixed(warning.previousUs), fixed(warning.currentUs)]
@@ -68,11 +68,12 @@ private func lockGateLine(_ gate: LockGate) -> String {
 }
 
 private func trendLine(_ trend: Trend) -> String {
-    let rule = "a p99.9 or a max more than twice the previous release's and over 100 us above it warns; it never fails"
+    let rule = "a p99.9 or a max more than twice the previous release's and over 100 us above it is listed;"
+        + " most runs on a shared runner list some"
     guard let previous = trend.previous else {
         return "- **Trend**: \(rule). Skipped: no earlier release carries measurements."
     }
-    let verdict = trend.warnings.isEmpty ? "no figure doubled" : "\(trend.warnings.count) warnings, listed below"
+    let verdict = trend.warnings.isEmpty ? "no figure doubled" : "\(trend.warnings.count) figures, listed below"
     return "- **Trend** against \(previous): \(rule). Today: \(verdict)."
 }
 

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -12,21 +14,18 @@ import XCTest
 @MainActor
 final class FutureReaderTests: XCTestCase {
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var directory: URL!
     private var gateway: RecordingControllerDbGateway!
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-        directory = scratchDirectory()
+        defaults = makeDefaults()
+        directory = ScratchFolder.fresh()
         gateway = RecordingControllerDbGateway()
     }
 
     override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
         try await super.tearDown()
     }

@@ -204,6 +204,7 @@ final class FakeMoonlightRtsp: MoonlightRtspStepping, @unchecked Sendable {
 /// Session edges with no sockets: the RTSP handshake and the control link
 /// answer as told, and the live session records what the connection sends.
 final class FakeMoonlightEdges: MoonlightSessionEdges, @unchecked Sendable {
+    let soundPlayer: ScreenAudioPlayerFactory = ScreenAudioPlayer.silent
     var rtspOk = true
     var controlConnects = true
     var ports = MoonlightStreamPorts(controlPort: 47999, videoPort: nil, audioPort: nil, connectData: 1, pingPayload: "")

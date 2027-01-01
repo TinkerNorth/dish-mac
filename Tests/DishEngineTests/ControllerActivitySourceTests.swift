@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -82,12 +83,7 @@ final class ControllerActivitySourceTests: XCTestCase {
     }
 
     func testWakePipelineStaysIdleOnFreshBootBeforeAnyPadInput() {
-        let suiteName = "dish.wake.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            return XCTFail("could not create isolated defaults")
-        }
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let emptyDiscovery = WifiConnectionManager.DiscoveryPaths {
             WifiConnectionManager.ScanResult(broadcast: [], mdns: [], localNetworkDenied: false)
@@ -95,11 +91,12 @@ final class ControllerActivitySourceTests: XCTestCase {
         let wifi = WifiConnectionManager(store: store, discovery: emptyDiscovery)
         let moonlight = MoonlightConnectionManager(
             store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
+            gateway: ScriptedMoonlightGateway(),
             identity: nil,
+            edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
+        let hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ticker)
         let processor = GamepadInputProcessor()
         let keepAwake = KeepAwakePreferenceStore(defaults: defaults)
         var nowMs: Int64 = 60000
@@ -107,7 +104,7 @@ final class ControllerActivitySourceTests: XCTestCase {
             hub: hub,
             processor: processor,
             keepAwake: keepAwake,
-            inhibitor: TestWakeInhibitor(),
+            inhibitor: InertWakeInhibitor(),
             ticker: ticker,
             now: { nowMs }
         )
@@ -123,17 +120,5 @@ final class ControllerActivitySourceTests: XCTestCase {
         nowMs += Int64(keepAwake.state.idleTimeoutMinutes) * 60000
         pipeline.activity.tick()
         XCTAssertFalse(pipeline.activity.state, "window expires after idleTimeoutMinutes without input")
-    }
-}
-
-private final class TestWakeInhibitor: WakeInhibitor {
-    private(set) var held: KeepAwakeReach = .none
-
-    func hold(_ reach: KeepAwakeReach, reason _: String) {
-        held = reach
-    }
-
-    func release() {
-        held = .none
     }
 }

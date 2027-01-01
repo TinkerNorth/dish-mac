@@ -1,0 +1,14 @@
+; SPDX-License-Identifier: LGPL-3.0-or-later
+; What a test may reach: this Mac's loopback, and nothing its user owns.
+; scripts/sandboxed.sh runs a command in it.
+(version 1)
+(allow default)
+(deny network-outbound (remote ip "*:*"))
+(allow network-outbound (remote ip "localhost:*"))
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))
+(deny file-read-data file-write*
+    (subpath (string-append (param "HOME") "/Library/Keychains"))
+    (subpath (string-append (param "HOME") "/Library/Application Support/Dish"))
+    (subpath (string-append (param "HOME") "/Library/Application Support/TinkerNorth"))
+    (subpath (string-append (param "HOME") "/Library/Caches/AppArt"))
+    (subpath (string-append (param "HOME") "/Library/Logs/Dish")))

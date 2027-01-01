@@ -14,8 +14,12 @@ import Security
 final class MoonlightLoopbackServer: @unchecked Sendable {
     enum Answer {
         case bytes(Data)
+        /// A byte every 50 ms, for as long as the client stays.
+        case trickle
         case slow
         case closeWithoutAnswer
+        /// The connection breaks off, with no close.
+        case reset
     }
 
     private let lock = NSLock()
@@ -133,8 +137,12 @@ final class MoonlightLoopbackServer: @unchecked Sendable {
             switch answer {
             case let .bytes(bytes):
                 connection.send(content: bytes, completion: .contentProcessed { _ in connection.cancel() })
+            case .trickle:
+                FakeSatelliteNet.trickle(Data("HTTP/1.1 200 OK\r\n\r\n".utf8), on: connection, queue: queue)
             case .closeWithoutAnswer, nil:
                 connection.cancel()
+            case .reset:
+                connection.forceCancel()
             case .slow:
                 break
             }

@@ -57,7 +57,3 @@ struct ServedVersion {
         return verifiedControllerDbSet(manifest: manifest, files: files)
     }
 }
-
-func scratchDirectory() -> URL {
-    FileManager.default.temporaryDirectory.appendingPathComponent("dish-test-\(UUID().uuidString)")
-}

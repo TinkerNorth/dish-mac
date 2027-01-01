@@ -83,7 +83,7 @@ final class MeasurementsReportTests: XCTestCase {
         XCTAssertEqual(NamedRun(record(lockStats: false, micHz: 1000)).name, "plain-mic1000")
     }
 
-    func testAFigureMoreThanTwiceThePreviousAndOver100UsAboveWarns() {
+    func testAFigureMoreThanTwiceThePreviousAndOver100UsAboveIsListed() {
         let warnings = trendWarnings([entry(p999: 250, max: 1500)], previous: [entry(p999: 100, max: 1000)])
         XCTAssertEqual(warnings, [TrendWarning(run: "plain", scenario: "S1", pad: "A", figure: "p99.9", previousUs: 100, currentUs: 250)])
     }
@@ -112,7 +112,8 @@ final class MeasurementsReportTests: XCTestCase {
         XCTAssertTrue(markdown.contains("| input.gate | Input | 3000 | 0 |"))
     }
 
-    func testAnnotationsWarnOnATrendAndOnlyNoticeAnUnenforcedGate() throws {
+    /// It was an annotation once: 29 of 30 pull requests carried some, and nobody could act on them.
+    func testADoubledFigureIsInTheReportAndOnlyTheGateIsAnnotated() throws {
         let previous = try buildReport(
             runs: [plain(p999: 50), lockStats([])],
             previous: nil,
@@ -127,10 +128,10 @@ final class MeasurementsReportTests: XCTestCase {
             commit: nil,
             enforceLockGate: false
         )
+        XCTAssertTrue(renderReport(report).contains("| plain | S1 | A | p99.9 | 50.0 | 400.0 |"))
         let lines = annotations(report)
-        XCTAssertEqual(lines.count, 2)
-        XCTAssertTrue(lines[0].hasPrefix("::warning title=Trend::plain S1 pad A p99.9 400.0 us, was 50.0 us in 1.1.0"))
-        XCTAssertTrue(lines[1].hasPrefix("::notice title=Lock gate::"))
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(lines[0].hasPrefix("::notice title=Lock gate::"))
     }
 
     func testTheReportWritesBothFilesAndFailsOnlyAnEnforcedGate() throws {

@@ -13,7 +13,7 @@ final class ControllerDbCacheTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        directory = scratchDirectory()
+        directory = ScratchFolder.fresh()
     }
 
     override func tearDown() {
@@ -21,9 +21,10 @@ final class ControllerDbCacheTests: XCTestCase {
         super.tearDown()
     }
 
-    func testTheCacheHonoursTheRepositoryContract() {
+    func testTheCacheHonoursTheRepositoryContract() throws {
+        let folder = try XCTUnwrap(directory)
         let contract = RepositoryContract(
-            makeEmpty: { ControllerDbCache(directory: scratchDirectory()) },
+            makeEmpty: { ControllerDbCache(directory: folder.appendingPathComponent(UUID().uuidString)) },
             keyA: "controllers.json",
             valueA: Data("a".utf8),
             keyB: "strings/en.json",

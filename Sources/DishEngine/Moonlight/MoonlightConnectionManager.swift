@@ -31,7 +31,7 @@ package final class MoonlightConnectionManager {
         store: MoonlightHostStore,
         gateway: MoonlightHostGateway,
         identity: MoonlightPairingIdentity?,
-        edges: MoonlightSessionEdges = LiveMoonlightSessionEdges(),
+        edges: MoonlightSessionEdges,
         discover: (() async -> [MoonlightHost])? = nil,
         discoverOutcome: (() async -> BonjourScan.Outcome<MoonlightHost>)? = nil,
         startContinuousBrowse: ((@escaping @Sendable ([MoonlightHost], Bool) -> Void) -> DiscoveryBrowseHandle)? = nil,
@@ -50,7 +50,7 @@ package final class MoonlightConnectionManager {
                 return BonjourScan.Outcome(found: hosts, localNetworkDenied: false)
             }
         } else {
-            { await MoonlightDiscovery.discoverOutcome() }
+            { BonjourScan.Outcome(found: [], localNetworkDenied: false) }
         }
         discovery = MoonlightDiscoveryCoordinator(
             discoverOutcome: resolvedDiscover,

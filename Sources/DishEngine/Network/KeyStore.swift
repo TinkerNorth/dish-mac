@@ -44,8 +44,9 @@ protocol KeyStore: Sendable {
     /// only do so on success.
     @discardableResult
     func setPairingKeyHex(_ keyHex: String, for id: String) -> Bool
-    /// Drop a key. Removing an absent key is a no-op.
-    func removePairingKey(for id: String)
+    /// Drop a key. Returns false when the backing store kept it; an absent key is not kept.
+    @discardableResult
+    func removePairingKey(for id: String) -> Bool
 
     /// The stored TOFU TLS certificate fingerprint (SHA-256 hex), or nil when
     /// absent (or unreadable).
@@ -81,6 +82,13 @@ final class KeychainKeyStore: KeyStore {
 
     private static let log = Logger(subsystem: "com.tinkernorth.dish", category: "keystore")
 
+    private let keychain: UncheckedTransfer<SecKeychain?>
+
+    /// `keychain` nil means the user's own keychains, as the app uses; a test hands in a throwaway file keychain.
+    init(keychain: SecKeychain?) {
+        self.keychain = UncheckedTransfer(value: keychain)
+    }
+
     func pairingKeyHex(for id: String) -> String? {
         readValue(service: Self.service, account: id)
     }
@@ -90,8 +98,27 @@ final class KeychainKeyStore: KeyStore {
         writeValue(keyHex, service: Self.service, account: id)
     }
 
-    func removePairingKey(for id: String) {
+    @discardableResult
+    func removePairingKey(for id: String) -> Bool {
         removeValue(service: Self.service, account: id)
+    }
+
+    /// The ids a key is stored under, a satellite's that is no longer remembered included;
+    /// nil when the keychain does not say.
+    func pairingKeyIds() -> [String]? {
+        var query = searchQuery(service: Self.service, account: nil)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound {
+            return []
+        }
+        guard status == errSecSuccess, let items = found as? [[String: Any]] else {
+            Self.log.error("keychain list failed (\(status, privacy: .public))")
+            return nil
+        }
+        return items.map { $0[kSecAttrAccount as String] as? String ?? "" }
     }
 
     func certPin(for host: String) -> String? {
@@ -120,7 +147,7 @@ final class KeychainKeyStore: KeyStore {
     }
 
     private func readResult(service: String, account: String) -> KeyStoreReadResult {
-        var query = baseQuery(service: service, account: account)
+        var query = searchQuery(service: service, account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -132,21 +159,20 @@ final class KeychainKeyStore: KeyStore {
             Self.log.error("keychain read failed (\(status, privacy: .public))")
             return .transientError
         }
-        guard let data = item as? Data, let value = String(data: data, encoding: .utf8),
-              !value.isEmpty else { return .notFound }
+        guard let data = item as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty else { return .notFound }
         return .found(value)
     }
 
     @discardableResult
     private func writeValue(_ value: String, service: String, account: String) -> Bool {
         let payload = Data(value.utf8)
-        let query = baseQuery(service: service, account: account)
-        var add = query
+        var add = itemQuery(service: service, account: account)
+        add[kSecUseKeychain as String] = keychain.value
         add[kSecValueData as String] = payload
         var status = SecItemAdd(add as CFDictionary, nil)
         if status == errSecDuplicateItem {
             status = SecItemUpdate(
-                query as CFDictionary,
+                searchQuery(service: service, account: account) as CFDictionary,
                 [kSecValueData as String: payload] as CFDictionary
             )
         }
@@ -156,19 +182,34 @@ final class KeychainKeyStore: KeyStore {
         return status == errSecSuccess
     }
 
-    private func removeValue(service: String, account: String) {
-        let status = SecItemDelete(baseQuery(service: service, account: account) as CFDictionary)
-        if status != errSecSuccess, status != errSecItemNotFound {
+    /// macOS lets an app delete only a password saved under the app's own name ("Dish 2.app" may
+    /// not delete what "Dish.app" saved) but change any: the secret goes, and what is left moves
+    /// aside for a key of this app's own, which it reads without a prompt.
+    @discardableResult
+    private func removeValue(service: String, account: String) -> Bool {
+        let query = searchQuery(service: service, account: account) as CFDictionary
+        var status = SecItemDelete(query)
+        if status == errSecInvalidOwnerEdit {
+            let emptied: [CFString: Any] = [kSecValueData: Data("-".utf8), kSecAttrAccount: "erased:\(UUID().uuidString)"]
+            status = SecItemUpdate(query, emptied as CFDictionary)
+        }
+        let gone = status == errSecSuccess || status == errSecItemNotFound
+        if !gone {
             Self.log.error("keychain delete failed (\(status, privacy: .public))")
         }
+        return gone
     }
 
-    private func baseQuery(service: String, account: String) -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
+    private func itemQuery(service: String, account: String?) -> [String: Any] {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        query[kSecAttrAccount as String] = account
+        return query
+    }
+
+    private func searchQuery(service: String, account: String?) -> [String: Any] {
+        var query = itemQuery(service: service, account: account)
+        query[kSecMatchSearchList as String] = keychain.value.map { [$0] }
+        return query
     }
 }
 
@@ -192,8 +233,10 @@ final class InMemoryKeyStore: KeyStore, Sendable {
         return true
     }
 
-    func removePairingKey(for id: String) {
+    @discardableResult
+    func removePairingKey(for id: String) -> Bool {
         box.withLock { _ = $0.pairingKeys.removeValue(forKey: id) }
+        return true
     }
 
     func certPin(for host: String) -> String? {

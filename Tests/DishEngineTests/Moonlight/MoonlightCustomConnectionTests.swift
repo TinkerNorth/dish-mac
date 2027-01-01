@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -13,7 +14,6 @@ import XCTest
 final class MoonlightCustomConnectionTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite = ""
     private var store: ConnectionStore!
     private var gateway: ScriptedMoonlightGateway!
     private var moonlight: MoonlightConnectionManager!
@@ -21,8 +21,7 @@ final class MoonlightCustomConnectionTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         gateway = ScriptedMoonlightGateway()
         moonlight = MoonlightConnectionManager(
@@ -38,19 +37,7 @@ final class MoonlightCustomConnectionTests: XCTestCase {
     override func tearDown() async throws {
         model = nil
         moonlight = nil
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
-    }
-
-    private func waitUntil(timeout: TimeInterval = 5, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     func testCustomConnectionCancelImmediatelyCancelsMoonlightPairingTaskAndClearsState() async throws {

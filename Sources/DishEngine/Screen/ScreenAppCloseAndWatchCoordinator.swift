@@ -147,7 +147,7 @@ final class ScreenAppCloseAndWatchCoordinator {
 
     init(
         clock: any ClockPort = SystemClock(),
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.clock = clock
         self.ticker = ticker

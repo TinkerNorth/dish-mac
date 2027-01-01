@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -19,7 +20,6 @@ final class InputPathsFallbackTests: XCTestCase {
     private static let n64 = "hid:057e:2019"
     private static let n64Carrier = "gc:Nintendo:Switch N64 Controller"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -31,8 +31,7 @@ final class InputPathsFallbackTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
         host = FakePathHost()
@@ -41,12 +40,16 @@ final class InputPathsFallbackTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 
     private func makePaths() -> InputPaths {
-        let made = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: scheduler) { 0 }
+        let made = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: scheduler
+        ) { 0 }
         made.host = host
         made.start(processor: processor)
         made.records.sink { [weak self] record in self?.records.append(record) }.store(in: &bag)

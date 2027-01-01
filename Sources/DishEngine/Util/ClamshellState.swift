@@ -12,6 +12,13 @@ protocol ClamshellStateReading: AnyObject {
     func lidIsClosed() -> Bool
 }
 
+/// A Mac without a lid: the composition root's default outside the app.
+final class InertClamshellState: ClamshellStateReading {
+    func lidIsClosed() -> Bool {
+        false
+    }
+}
+
 /// `AppleClamshellState` on `IOPMrootDomain`, the flag `ioreg` and `pmset`
 /// show. A desktop Mac has no such property, and reads open.
 final class IOKitClamshellState: ClamshellStateReading {

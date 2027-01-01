@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -72,7 +74,7 @@ final class GameControllerProfileTests: XCTestCase {
 
     func testAPadWithoutAnExtendedProfileIsAdoptedThroughItsProfile() throws {
         let (controller, _) = try microPad()
-        let input = GameControllerInput(connected: [controller])
+        let input = controllerInput(connected: [controller])
         XCTAssertEqual(input.slots.count, 1)
         XCTAssertEqual(input.slots.first?.family, .other)
         XCTAssertEqual(input.slots.first?.capabilities.hasTouchpad, false)
@@ -94,7 +96,7 @@ final class GameControllerProfileTests: XCTestCase {
 
     func testTheProfileHandlerPublishesTheWholePadOnTheInputQueue() throws {
         let (controller, micro) = try microPad()
-        let input = GameControllerInput(connected: [controller])
+        let input = controllerInput(connected: [controller])
         let published = expectation(description: "a report left the processor")
         let seen = TestLockedBox<(report: GamepadReport, onMain: Bool)?>(nil)
         input.processor.send(reports: { _, report in
@@ -111,22 +113,17 @@ final class GameControllerProfileTests: XCTestCase {
         XCTAssertEqual(seen.get()?.onMain, false, "the hot path never waits on the main thread")
     }
 
-    func testADisconnectClearsTheProfileHandler() throws {
-        let input = GameControllerInput(connected: [])
+    func testADisconnectClearsTheProfileHandler() async throws {
+        let news = NotificationCenter()
+        let input = controllerInput(news: news)
         let (controller, _) = try microPad()
-        NotificationCenter.default.post(name: .GCControllerDidConnect, object: controller)
-        spinUntil({ !input.slots.isEmpty }, message: "the connect adopts the pad")
-        NotificationCenter.default.post(name: .GCControllerDidDisconnect, object: controller)
-        spinUntil({ input.slots.isEmpty }, message: "the disconnect drops it")
+        news.post(name: .GCControllerDidConnect, object: controller)
+        let adopted = await waitUntil { !input.slots.isEmpty }
+        XCTAssertTrue(adopted, "the connect adopts the pad")
+        news.post(name: .GCControllerDidDisconnect, object: controller)
+        let dropped = await waitUntil { input.slots.isEmpty }
+        XCTAssertTrue(dropped, "the disconnect drops it")
         XCTAssertNil(controller.physicalInputProfile.valueDidChangeHandler)
-    }
-
-    private func spinUntil(_ predicate: () -> Bool, message: String) {
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline, !predicate() {
-            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertTrue(predicate(), message)
     }
 
     // MARK: - The resolved inputs

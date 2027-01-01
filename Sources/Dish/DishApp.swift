@@ -27,7 +27,7 @@ struct DishApp: App {
     private let swipeBack = SwipeBackMonitor()
     private let displayMetricsMonitor = DisplayMetricsMonitor()
     private let deepLinkHydration = DeepLinkHydrationBox()
-    private let artworkCache = AppArtworkCache()
+    private let artworkCache = AppArtworkCache.live()
     private let intentContext: DishIntentContext
     @State private var navigation: NavigationStore
     @NSApplicationDelegateAdaptor private var delegate: DishAppDelegate

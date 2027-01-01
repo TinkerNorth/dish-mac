@@ -13,23 +13,25 @@ struct SystemWakePacketSender: WakePacketSending, Sendable {
     }
 }
 
+/// Wakes nobody: a composition root built outside the app.
+struct InertWakePacketSender: WakePacketSending {
+    func sendMagicPacket(macAddress _: String, ipAddress _: String) -> Bool {
+        false
+    }
+}
+
 /// Consolidated construction options for `AppContainer` so runtime factories stay concise.
 @MainActor
 struct AppContainerOptions {
-    var inhibitor: WakeInhibitor?
-    var store = ConnectionStore()
-    var defaults: UserDefaults = .standard
+    var store: ConnectionStore
+    var defaults: UserDefaults
+    var hardware = HostHardware.none
     var manifestGateway: ManifestGateway?
     var appVersion = "0.0.0"
     var crashLog = CrashLog(url: URL(fileURLWithPath: "/dev/null"))
-    var audioDependencies: AudioDependencies?
     var crashUploader: CrashUploader?
     var moonlight: MoonlightConnectionManager?
-    var clamshell: ClamshellStateReading?
-    var hidCensus: HidCensusReading?
-    var hidPads: HidPadReading?
-    var hidCapture: HidReportCapturing?
-    var discovery: WifiConnectionManager.DiscoveryPaths = .live
+    var discovery: WifiConnectionManager.DiscoveryPaths = .none
     var approvalPolling: WifiConnectionManager.ApprovalPolling = .standard
     var controllerDbGateway: ControllerDbGateway?
     var controllerDbCache: ControllerDbCache?
@@ -38,9 +40,7 @@ struct AppContainerOptions {
     var loginItem: (any LoginItemGateway)?
     var nowPlaying: (any ScreenNowPlayingGateway)?
     var libraryMetadataStore: LibraryMetadataStore?
-    var hardwareCaps: any HardwareCapabilitiesProviding = SystemHardwareCapabilitiesProvider()
-    var audioOutputInfo: any AudioOutputInfoProviding = CoreAudioOutputInfoProvider()
-    var wakeSender: any WakePacketSending = SystemWakePacketSender()
+    var wakeSender: any WakePacketSending = InertWakePacketSender()
     var clock: any ClockPort = SystemClock()
     var ticker: any MainActorTicker = TimerTicker()
 }
@@ -62,28 +62,26 @@ enum AppContainerFactory {
     @MainActor
     static func makeRuntime(_ opt: AppContainerOptions) -> EngineRuntime {
         let wifi = WifiConnectionManager(store: opt.store, approvalPolling: opt.approvalPolling, discovery: opt.discovery)
-        let moon = opt.moonlight ?? defaultMoonlight(defaults: opt.defaults, store: opt.store)
+        let moon = opt.moonlight ?? defaultMoonlight(opt)
         let hub = ConnectionHub(wifi: wifi, store: opt.store, moonlight: moon, ticker: opt.ticker)
         let prefs = AppPreferenceStores(defaults: opt.defaults)
         let controllerDb = PerfSignposts.withInterval("Startup.ControllerDb") {
             controllerDbSource(prefs.controllerDb, gateway: opt.controllerDbGateway, cache: opt.controllerDbCache)
         }
-        let paths = inputPaths(prefs, options: opt, index: controllerDb.index.state)
-        let input = GameControllerInput(paths: paths, ticker: opt.ticker)
+        let input = controllerInput(prefs, options: opt, index: controllerDb.index.state)
         let pipeline = WakePipeline(
             hub: hub,
             processor: input.processor,
             keepAwake: prefs.keepAwake,
-            inhibitor: opt.inhibitor ?? IOKitWakeInhibitor(),
+            inhibitor: opt.hardware.wakeInhibitor(),
             ticker: opt.ticker
         )
-        let audio = opt.audioDependencies ?? .live()
         let screenBridge = ClosureScreenHostBridge()
         let screen = ScreenCoordinator(
             wifi: wifi,
+            hardware: opt.hardware,
             hostBridge: screenBridge,
             nowPlaying: opt.nowPlaying ?? NoopScreenNowPlayingGateway(),
-            audioOutputInfo: opt.audioOutputInfo,
             clock: opt.clock,
             ticker: opt.ticker
         )
@@ -96,7 +94,14 @@ enum AppContainerFactory {
             prefs: prefs,
             controllerDb: controllerDb,
             wakePipeline: pipeline,
-            audio: AudioPipeline(hub: hub, wifi: wifi, input: input, slotPreferences: prefs.slots, dependencies: audio, ticker: opt.ticker),
+            audio: AudioPipeline(
+                hub: hub,
+                wifi: wifi,
+                input: input,
+                slotPreferences: prefs.slots,
+                dependencies: opt.hardware.padAudio,
+                ticker: opt.ticker
+            ),
             screen: screen,
             screenBridge: screenBridge
         )
@@ -117,15 +122,15 @@ enum AppContainerFactory {
             routing: routing,
             returnPaths: ReturnPathRouter(feedback: core.input.feedback),
             moonlightFeedback: MoonlightFeedbackRouter(actuators: .live(core.input), gate: gate, table: routing.table),
-            lidWatch: LidWatch(clamshell: opt.clamshell ?? IOKitClamshellState()),
-            libraryMetadataStore: opt.libraryMetadataStore ?? LibraryMetadataStore()
+            lidWatch: LidWatch(clamshell: opt.hardware.clamshell),
+            libraryMetadataStore: opt.libraryMetadataStore ?? LibraryMetadataStore(fileURL: scratchPath("dish-library"))
         )
         let env = EnvironmentPorts(
             machine: opt.machine,
             appVersion: opt.appVersion,
             loginItem: opt.loginItem ?? NoopLoginItemGateway(),
-            hardwareCaps: opt.hardwareCaps,
-            audioOutputInfo: opt.audioOutputInfo,
+            hardwareCaps: opt.hardware.decoders,
+            audioOutputInfo: opt.hardware.soundOutput,
             wakeSender: opt.wakeSender,
             clock: opt.clock,
             ticker: opt.ticker
@@ -143,7 +148,7 @@ enum AppContainerFactory {
         DiagnosticsSubsystems(
             updates: UpdateChecker(
                 preferences: core.prefs.updates,
-                gateway: opt.manifestGateway ?? releaseManifestGateway(),
+                gateway: opt.manifestGateway ?? OfflineManifestGateway(),
                 currentVersion: opt.appVersion,
                 ticker: opt.ticker
             ),
@@ -151,8 +156,9 @@ enum AppContainerFactory {
                 wifi: core.wifi,
                 hub: core.hub,
                 moonlight: core.moonlight,
-                census: opt.hidCensus ?? IOKitHidCensus(),
+                census: opt.hardware.hidCensus,
                 issueHost: IssueHost(model: opt.machine.model, osMajor: opt.machine.osMajor),
+                descriptors: opt.hardware.usbDescriptors,
                 ticker: opt.ticker
             ),
             diagnosticsLog: diagLog,
@@ -287,7 +293,7 @@ extension AppContainerFactory {
     @MainActor
     static func mintMoonlightIdentity(into manager: MoonlightConnectionManager, gateway: MoonlightGateway) {
         Task.detached(priority: .utility) {
-            guard let identity = MoonlightIdentityStore.loadOrCreate() else { return }
+            guard let identity = MoonlightIdentityStore.loadOrCreate(keychain: nil) else { return }
             await MainActor.run {
                 gateway.adoptIdentity(identity)
                 manager.adoptIdentity(identity)
@@ -296,11 +302,12 @@ extension AppContainerFactory {
     }
 
     @MainActor
-    static func defaultMoonlight(defaults: UserDefaults, store: ConnectionStore) -> MoonlightConnectionManager {
+    static func defaultMoonlight(_ opt: AppContainerOptions) -> MoonlightConnectionManager {
         MoonlightConnectionManager(
-            store: MoonlightHostStore(defaults: defaults),
-            gateway: MoonlightGateway(identity: nil, pins: store.pinVault),
-            identity: nil
+            store: MoonlightHostStore(defaults: opt.defaults),
+            gateway: MoonlightGateway(identity: nil, pins: opt.store.pinVault),
+            identity: nil,
+            edges: LiveMoonlightSessionEdges(soundPlayer: opt.hardware.soundPlayer)
         )
     }
 
@@ -315,14 +322,25 @@ extension AppContainerFactory {
     }
 
     @MainActor
-    static func inputPaths(_ prefs: AppPreferenceStores, options opt: AppContainerOptions, index: ControllerIndex) -> InputPaths {
-        InputPaths(
+    static func controllerInput(
+        _ prefs: AppPreferenceStores,
+        options opt: AppContainerOptions,
+        index: ControllerIndex
+    ) -> GameControllerInput {
+        let paths = InputPaths(
             choices: prefs.usbPaths,
             remaps: prefs.remaps,
-            reader: opt.hidPads ?? InertHidPadReader(),
-            capture: opt.hidCapture ?? InertHidReportCapture(),
+            reader: opt.hardware.hidPads,
+            capture: opt.hardware.hidCapture,
             scheduler: LiveInputPathScheduler(ticker: opt.ticker),
             controllerIndex: index
+        )
+        return GameControllerInput(
+            connected: opt.hardware.controllers,
+            news: opt.hardware.controllerNews,
+            paths: paths,
+            hostBattery: opt.hardware.battery,
+            ticker: opt.ticker
         )
     }
 
@@ -334,7 +352,7 @@ extension AppContainerFactory {
     ) -> ControllerDbSource {
         ControllerDbSource(
             bundledBundle: CoreResourceBundle.core,
-            cache: cache ?? ControllerDbCache(directory: scratchCacheDirectory()),
+            cache: cache ?? ControllerDbCache(directory: scratchPath("dish-controller-db")),
             gateway: gateway ?? OfflineControllerDbGateway(),
             preferences: preferences
         )
@@ -346,13 +364,11 @@ extension AppContainerFactory {
     }
 
     static func releaseManifestGateway() -> ManifestGateway {
-        guard let url = URL(string: UpdateManifest.latestManifestURLString) else {
-            return URLSessionManifestGateway(url: URL(fileURLWithPath: "/dev/null"))
-        }
+        guard let url = URL(string: UpdateManifest.latestManifestURLString) else { return OfflineManifestGateway() }
         return URLSessionManifestGateway(url: url)
     }
 
-    private static func scratchCacheDirectory() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("dish-controller-db-\(UUID().uuidString)")
+    private static func scratchPath(_ name: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString)")
     }
 }

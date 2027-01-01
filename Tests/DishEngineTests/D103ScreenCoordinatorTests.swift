@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -16,9 +18,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "D103ScreenCoordinatorTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, store, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
         store.setPcStreamOverride(StreamSettingsOverride(refresh: .hz144), for: id)
@@ -30,10 +30,9 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         )
         let coordinator = ScreenCoordinator(
             wifi: manager,
+            hardware: .none,
             hostBridge: bridge,
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
-            }
+            ticker: ManualTicker()
         )
         coordinator.start()
         defer { coordinator.stop() }
@@ -61,17 +60,10 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "D103SessionModeTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let (manager, _, id) = try await connectPairedSatellite(sat: sat, ports: ports, defaults: defaults)
-        let coordinator = ScreenCoordinator(
-            wifi: manager,
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
-            }
-        )
+        let coordinator = ScreenCoordinator(wifi: manager, hardware: .none, ticker: ManualTicker())
         coordinator.start()
         defer { coordinator.stop() }
 
@@ -94,14 +86,6 @@ final class D103ScreenCoordinatorTests: XCTestCase {
     }
 
     func testScreenMediaSessionMakeAudioPlayerPreservesMultichannel51And71() throws {
-        let suite = "D103MultichannelTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
-        let manager = WifiConnectionManager(store: store)
-        let defaultCoordinator = ScreenCoordinator(wifi: manager)
-        XCTAssertNil(defaultCoordinator.audioPlayerFactory, "Production ScreenCoordinator must not stereo-lock audioPlayerFactory")
-
         let socket = try XCTUnwrap(MediaUdpSocket())
         defer { socket.close() }
         let offer51 = makeAudioOffer(streamId: 501, port: socket.localPort, channels: 6)
@@ -111,7 +95,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
             pairingKeyData: Data(repeating: 0x11, count: 32),
             viewerSalt: Data(repeating: 0x22, count: 16),
             socket: socket,
-            audioPlayerFactory: nil
+            audioPlayerFactory: ScreenAudioPlayer.silent
         ))
         XCTAssertEqual(session51.audioPlayer.channels, 6)
         XCTAssertEqual(session51.makeAudioPlayer(channels: 6).channels, 6)
@@ -128,17 +112,15 @@ final class D103ScreenCoordinatorTests: XCTestCase {
             socket: socket,
             audioPlayerFactory: { channels in
                 receivedChannels.mutate { $0.append(channels) }
-                return ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopRouteMonitor())
+                return .silent(channels: channels)
             }
         ))
         XCTAssertEqual(session71.audioPlayer.channels, 8)
         XCTAssertEqual(receivedChannels.get(), [8])
     }
 
-    func testSatelliteHostCapabilityGateNeverOffersUnsupportedPyroWaveOnMacOs() throws {
-        let suite = "D103PyroWaveGateTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testSatelliteHostCapabilityGateNeverOffersUnsupportedPyroWaveOnMacOs() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let model = AppContainer(store: store, defaults: defaults)
@@ -221,10 +203,8 @@ final class D103ScreenCoordinatorTests: XCTestCase {
         XCTAssertFalse(torn.get(), "Wait-free HDR metadata ring must never return torn values")
     }
 
-    func testPcStreamOverrideRoundTripPreservesAllSevenLegacyKeysAndZeroBitrate() throws {
-        let suite = "D103StoresTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testPcStreamOverrideRoundTripPreservesAllSevenLegacyKeysAndZeroBitrate() {
+        let defaults = makeDefaults()
 
         let globalStore = GlobalStreamSettingsStore(defaults: defaults)
         XCTAssertTrue(globalStore.state.isAllAuto)
@@ -259,9 +239,7 @@ final class D103ScreenCoordinatorTests: XCTestCase {
     }
 
     func testLegacyV1PcQuickSettingsMigratesOnceToV2AndPreservesSubsequentSparseEdits() throws {
-        let suite = "D103LegacyMigrateTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeDefaults()
 
         let legacyPayload: [String: [String: Any]] = [
             "mid:legacy": [
@@ -304,10 +282,7 @@ private extension D103ScreenCoordinatorTests {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        let deadline = Date().addingTimeInterval(5.0)
-        while manager.connections[id]?.state != .live, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { manager.connections[id]?.state == .live }
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return (manager, store, id)
     }
@@ -381,9 +356,4 @@ private extension D103ScreenCoordinatorTests {
             maxFrameAverageLightLevel: maxCll / 2
         )
     }
-}
-
-private final class NoopRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

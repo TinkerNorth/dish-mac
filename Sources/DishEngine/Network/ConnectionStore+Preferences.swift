@@ -219,7 +219,7 @@ extension ConnectionStore {
 /// so Play cards stay visible with live tiles while Not connected / Connecting.
 extension ConnectionStore: ScreenGrantRepository {
 
-    private static let screenGrantsKey = "wifi_screen_grants_v1"
+    static let screenGrantsKey = "wifi_screen_grants_v1"
 
     func allScreenGrants() -> [String: RememberedScreenGrant] {
         if let cached = screenGrantsCache {
@@ -293,6 +293,45 @@ extension ConnectionStore: ScreenGrantRepository {
         screenGrantsCache = map
         if let data = try? JSONEncoder().encode(map) {
             defaults.set(data, forKey: Self.screenGrantsKey)
+        }
+    }
+}
+
+/// The satellites that turned this Mac away, until they are paired again or forgotten. Their keys went with the
+/// refusal, so nothing else tells them from one this Mac never had a key for.
+extension ConnectionStore {
+
+    static let refusalsKey = "wifi_refusals_v1"
+
+    var refusals: Set<String> {
+        Set(defaults.stringArray(forKey: Self.refusalsKey) ?? [])
+    }
+
+    /// What this run learnt of the pairings, under what is on record.
+    func withRefusals(_ gaps: [String: PairingGap]) -> [String: PairingGap] {
+        refusals.reduce(into: gaps) { $0[$1] = .refused }
+    }
+
+    /// Only of a PC on the list: a refusal can arrive after its PC was forgotten.
+    func noteRefusal(of id: String) {
+        guard remembered().contains(where: { $0.id == id }) else { return }
+        persistRefusals(refusals.union([id]))
+    }
+
+    func clearRefusal(of id: String) {
+        persistRefusals(refusals.subtracting([id]))
+    }
+
+    /// The refusal follows its PC to another id, and ends where that one holds a key.
+    func migrateRefusal(from oldId: String, to newId: String) {
+        let others = refusals.subtracting([oldId, newId])
+        let stands = others != refusals && sharedKey(for: newId) == nil
+        persistRefusals(stands ? others.union([newId]) : others)
+    }
+
+    private func persistRefusals(_ ids: Set<String>) {
+        if ids != refusals {
+            defaults.set(ids.sorted(), forKey: Self.refusalsKey)
         }
     }
 }

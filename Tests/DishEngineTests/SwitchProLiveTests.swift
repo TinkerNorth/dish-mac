@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import GameController
 import IOKit.hid
 import XCTest
@@ -48,16 +49,16 @@ final class SwitchProLiveTests: XCTestCase {
         try SwitchProUsbLink.restorePluggedInState()
     }
 
-    func testTheReaderBringsAQuietProToStreamItsFullReports() throws {
-        let lane = try streamingLane()
+    func testTheReaderBringsAQuietProToStreamItsFullReports() async throws {
+        let lane = try await streamingLane()
         XCTAssertGreaterThanOrEqual(reportsInOneSecond(lane), Self.leastReportsPerSecond, "the stream keeps coming")
     }
 
     /// The Pro's IMU is off until subcommand 0x40 turns it on: every IMU
     /// word of its full reports reads zero, however the pad lies.
-    func testAProAtRestReadsGravityOnItsAccelerometerOnceItStreams() throws {
-        _ = try streamingLane()
-        let readsGravity = waitUntil(Self.motionDeadline) { latestAccelG().map(Self.restingG.contains) ?? false }
+    func testAProAtRestReadsGravityOnItsAccelerometerOnceItStreams() async throws {
+        _ = try await streamingLane()
+        let readsGravity = await waitUntil(timeout: Self.motionDeadline) { latestAccelG().map(Self.restingG.contains) ?? false }
         let samples = processor.tallySnapshot().motion[Self.slotId] ?? 0
         let last = String(describing: processor.latestInput(Self.slotId)?.motion)
         XCTAssertTrue(readsGravity, "about 1 g within \(Self.motionDeadline) s; the last of \(samples) motion samples read \(last)")
@@ -66,20 +67,21 @@ final class SwitchProLiveTests: XCTestCase {
     /// The Capture button is bit 0x20 of the shared byte, read as `misc1`; a
     /// pad nobody touches holds none of the extended buttons. This harness
     /// cannot press the button, so the set bit stays with the byte fixture.
-    func testAProAtRestHoldsNoExtendedButtonOnceItStreams() throws {
-        _ = try streamingLane()
-        let reported = waitUntil(Self.motionDeadline) { processor.latestInput(Self.slotId)?.raw != nil }
+    func testAProAtRestHoldsNoExtendedButtonOnceItStreams() async throws {
+        _ = try await streamingLane()
+        let reported = await waitUntil(timeout: Self.motionDeadline) { processor.latestInput(Self.slotId)?.raw != nil }
         XCTAssertTrue(reported, "a full report reached the pad's record")
         XCTAssertEqual(processor.latestInput(Self.slotId)?.raw?.extButtons, 0)
     }
 
     /// The reader opens the Pro, the lane is routed Direct, and its first
     /// full report has arrived.
-    private func streamingLane() throws -> HidPadLane {
+    private func streamingLane() async throws -> HidPadLane {
         reader.start(wiring: LiveWiring.into(processor), events: HidPadEvents(arrived: arrivals.recorder(), removed: ignoreRemoval))
-        let lane = try XCTUnwrap(waitForLane(), "the reader opened the Pro")
+        _ = await waitUntil(timeout: 2) { arrivals.lane(Self.slotId) != nil }
+        let lane = try XCTUnwrap(arrivals.lane(Self.slotId), "the reader opened the Pro")
         lane.gate.route(.direct)
-        let streamed = waitUntil(Self.streamDeadline) { lane.latestBattery != nil }
+        let streamed = await waitUntil(timeout: Self.streamDeadline) { lane.latestBattery != nil }
         let reports = lane.tally.snapshot().reports
         XCTAssertTrue(streamed, "a full report within \(Self.streamDeadline) s; the pad sent \(reports) reports in all")
         return lane
@@ -98,19 +100,6 @@ final class SwitchProLiveTests: XCTestCase {
         let before = lane.tally.snapshot().reports
         Thread.sleep(forTimeInterval: 1)
         return lane.tally.snapshot().reports - before
-    }
-
-    private func waitForLane() -> HidPadLane? {
-        let arrived = waitUntil(2) { arrivals.lane(Self.slotId) != nil }
-        return arrived ? arrivals.lane(Self.slotId) : nil
-    }
-
-    private func waitUntil(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        return condition()
     }
 }
 

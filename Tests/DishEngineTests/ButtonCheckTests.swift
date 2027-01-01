@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -17,7 +18,6 @@ final class ButtonCheckTests: XCTestCase {
     private static let rest: [UInt8] = [0x7F, 0x7F, 0x7F, 0x7F, 0x08, 0x00, 0x00]
     private static let button9: [UInt8] = [0x7F, 0x7F, 0x7F, 0x7F, 0x08, 0x00, 0x02]
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -28,19 +28,13 @@ final class ButtonCheckTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
         remaps = JoystickRemapStore(defaults: defaults)
         paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), remaps: remaps, reader: reader, scheduler: scheduler) { 0 }
         paths.host = host
         paths.start(processor: processor)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     /// A generic pad GameController does not show, on the reader's own wiring.

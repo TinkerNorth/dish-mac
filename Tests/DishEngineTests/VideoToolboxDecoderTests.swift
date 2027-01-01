@@ -370,8 +370,10 @@ final class VideoToolboxDecoderTests: XCTestCase {
                     width: 320,
                     height: 180
                 )
-            while !ring.push(event) {
+            var taken = ring.push(event)
+            while !taken {
                 Thread.sleep(forTimeInterval: 0.0001)
+                taken = ring.push(event)
             }
             pushedCount.increment()
         }

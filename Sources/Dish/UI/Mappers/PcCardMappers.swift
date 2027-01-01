@@ -233,7 +233,7 @@ private func pcCardDiagnosis(
             secondLabel: words.session,
             secondValue: words.itsKeyNoLongerMatches,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, canForget: true)
         )
     }
     if summary.pcBusy {
@@ -244,7 +244,7 @@ private func pcCardDiagnosis(
             secondLabel: words.session,
             secondValue: words.tryAgainInAMoment,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .tryAgain, canDisconnect: false, isPaired: false)
+            commandSpec: PcCardCommandSpec(primary: .tryAgain, canDisconnect: false, canForget: false)
         )
     }
     if let compat = protocolCompatDiagnosis(summary, words: words) {
@@ -258,7 +258,7 @@ private func pcCardDiagnosis(
             secondLabel: words.session,
             secondValue: words.confirmCodeOnThePc,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, isPaired: false)
+            commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: false)
         )
     }
     return linkStateDiagnosis(summary, isWaking: isWaking, wakeFailed: wakeFailed, words: words)
@@ -274,7 +274,7 @@ private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) 
             secondLabel: words.session,
             secondValue: words.needsSatelliteVOrLater("2.5"),
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .howToUpdate, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .howToUpdate, canDisconnect: false, canForget: true)
         )
     case .dishUpdateRequired:
         PcCardDiagnosis(
@@ -284,7 +284,7 @@ private func protocolCompatDiagnosis(_ summary: ConnectionSummary, words: L10n) 
             secondLabel: words.session,
             secondValue: words.needsDishVOrLater("1.0"),
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .updateDish, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .updateDish, canDisconnect: false, canForget: true)
         )
     case .current, .satelliteUpdateAvailable, .unknown:
         nil
@@ -306,7 +306,7 @@ private func linkStateDiagnosis(
             secondLabel: words.session,
             secondValue: words.notPairedYet,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .pair, canDisconnect: false, isPaired: false)
+            commandSpec: PcCardCommandSpec(primary: .pair, canDisconnect: false, canForget: summary.record != .none)
         )
     case .stale:
         PcCardDiagnosis(
@@ -316,7 +316,7 @@ private func linkStateDiagnosis(
             secondLabel: words.session,
             secondValue: words.thePcForgotThisDevice,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .pairAgain, canDisconnect: false, canForget: true)
         )
     case .saved:
         savedLinkDiagnosis(summary, isWaking: isWaking, wakeFailed: wakeFailed, words: words)
@@ -332,7 +332,7 @@ private func linkStateDiagnosis(
             secondLabel: words.session,
             secondValue: words.notResponding,
             secondTone: DishTheme.warning,
-            commandSpec: PcCardCommandSpec(primary: .reconnect, canDisconnect: true, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .reconnect, canDisconnect: true, canForget: true)
         )
     case .connected:
         connectedLinkDiagnosis(summary, words: words)
@@ -353,7 +353,7 @@ private func savedLinkDiagnosis(
             secondLabel: words.session,
             secondValue: words.replacedByANewerSession,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, canForget: true)
         )
     }
     if isWaking {
@@ -364,7 +364,7 @@ private func savedLinkDiagnosis(
             secondLabel: words.session,
             secondValue: words.reachingThePc,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: false, canForget: true)
         )
     }
     if summary.macAddress != nil {
@@ -375,7 +375,7 @@ private func savedLinkDiagnosis(
             secondLabel: words.session,
             secondValue: words.asleepOrOffTheNetwork,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .wakePc, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .wakePc, canDisconnect: false, canForget: true)
         )
     }
     return PcCardDiagnosis(
@@ -385,7 +385,7 @@ private func savedLinkDiagnosis(
         secondLabel: words.session,
         secondValue: words.asleepOrOffTheNetwork,
         secondTone: DishTheme.muted,
-        commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: false, isPaired: true)
+        commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: false, canForget: true)
     )
 }
 
@@ -398,7 +398,7 @@ private func readyLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> Pc
             secondLabel: words.session,
             secondValue: words.replacedByANewerSession,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, canForget: true)
         )
     }
     return PcCardDiagnosis(
@@ -408,7 +408,7 @@ private func readyLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -> Pc
         secondLabel: words.session,
         secondValue: words.pairedNotConnected,
         secondTone: DishTheme.muted,
-        commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, isPaired: true)
+        commandSpec: PcCardCommandSpec(primary: .connect, canDisconnect: false, canForget: true)
     )
 }
 
@@ -422,7 +422,7 @@ private func connectingLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) 
             secondLabel: words.session,
             secondValue: detail,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: .reconnectNow, canDisconnect: true, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: .reconnectNow, canDisconnect: true, canForget: true)
         )
     }
     return PcCardDiagnosis(
@@ -432,7 +432,7 @@ private func connectingLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) 
         secondLabel: words.session,
         secondValue: words.reachingThePc,
         secondTone: DishTheme.muted,
-        commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, isPaired: true)
+        commandSpec: PcCardCommandSpec(primary: .cancel, canDisconnect: false, canForget: true)
     )
 }
 
@@ -446,7 +446,7 @@ private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -
             secondLabel: words.virtualControllers,
             secondValue: words.unavailableLabel,
             secondTone: DishTheme.warning,
-            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, canForget: true)
         )
     }
     if summary.mouseControlDenyReason == ProtocolConstants.hostDenyDisabledByHost {
@@ -457,7 +457,7 @@ private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -
             secondLabel: words.pointerLabel,
             secondValue: words.mouseControlIsOff,
             secondTone: DishTheme.warning,
-            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, canForget: true)
         )
     }
     if summary.mouseControlDenyReason == ProtocolConstants.hostDenyNotSupported {
@@ -468,7 +468,7 @@ private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -
             secondLabel: words.pointerLabel,
             secondValue: words.mouseControlNotSupported,
             secondTone: DishTheme.muted,
-            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
+            commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, canForget: true)
         )
     }
     return PcCardDiagnosis(
@@ -479,6 +479,6 @@ private func connectedLinkDiagnosis(_ summary: ConnectionSummary, words: L10n) -
         secondValue: status,
         secondTone: DishTheme.onSurface,
         showsLatency: true,
-        commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, isPaired: true)
+        commandSpec: PcCardCommandSpec(primary: nil, canDisconnect: true, canForget: true)
     )
 }

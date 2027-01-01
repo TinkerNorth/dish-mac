@@ -17,12 +17,15 @@
 #  own domain, which is deleted however the launch ends. The login keychain
 #  is not redirected: the launch reads, or on a Mac without one mints, the
 #  Moonlight identity there, as any launch does. First it checks the controller database the app ships
-#  (check-bundled-db.sh), which a broken copy would otherwise pass silently.
+#  (check-bundled-db.sh), which a broken copy would otherwise pass silently, and
+#  last that the start recorded which Mac the install is on.
 #
 #  DISH_SMOKE_AS_SIGNED=1 launches the app in place instead, with its own
 #  signature and bundle identifier: how release.yml checks the final, signed
-#  bundle (a re-signed copy would drop the hardened runtime). That writes the
-#  app's real preferences, so it is for CI runners only, never a developer's Mac.
+#  bundle (a re-signed copy would drop the hardened runtime). It then makes the
+#  install look copied from another Mac and launches once more, which must
+#  start over as a new device. That writes the app's real preferences and drops
+#  its pairing keys, so it runs on a CI runner only, never on a developer's Mac.
 #
 #  Usage: scripts/launch-smoke.sh [path/to/Dish.app]
 # ============================================================================
@@ -40,6 +43,14 @@ LAUNCH_LOG="$PREFERENCES_HOME/launch.log"
 SMOKE_ID="com.tinkernorth.dish.mac.launch-smoke"
 SMOKE_APP="$PREFERENCES_HOME/Dish.app"
 SMOKE_EXECUTABLE="$SMOKE_APP/Contents/MacOS/Dish"
+PAIRING_KEYS="com.tinkernorth.dish.pairing-key"
+DEVICE_NAMES="deviceId moonlight_uniqueid"
+OTHER_MACS="another Mac's name"
+
+if [ "${DISH_SMOKE_AS_SIGNED:-0}" = "1" ] && [ "${CI:-}" != "true" ]; then
+    echo "DISH_SMOKE_AS_SIGNED=1 drops this Mac's pairing keys: CI runners only." >&2
+    exit 1
+fi
 
 if [ ! -x "$EXECUTABLE" ]; then
     echo "No app at $EXECUTABLE — run ./bundle.sh first." >&2
@@ -59,7 +70,9 @@ trap restore_build EXIT
 
 if [ "${DISH_SMOKE_AS_SIGNED:-0}" = "1" ]; then
     SMOKE_EXECUTABLE="$EXECUTABLE"
+    DOMAIN="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")"
 else
+    DOMAIN="$SMOKE_ID"
     cp -R "$APP" "$SMOKE_APP"
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $SMOKE_ID" "$SMOKE_APP/Contents/Info.plist"
     codesign --force --sign - "$SMOKE_APP" 2> /dev/null
@@ -69,18 +82,53 @@ if [ -d .build ]; then
     mv .build "$HIDDEN_BUILD"
 fi
 
-CFFIXED_USER_HOME="$PREFERENCES_HOME" "$SMOKE_EXECUTABLE" > "$LAUNCH_LOG" 2>&1 &
-APP_PID=$!
-sleep "$ALIVE_SECONDS"
+launch() {
+    CFFIXED_USER_HOME="$PREFERENCES_HOME" "$SMOKE_EXECUTABLE" > "$LAUNCH_LOG" 2>&1 &
+    local app_pid=$! status=0
+    sleep "$ALIVE_SECONDS"
+    if ! kill -0 "$app_pid" 2> /dev/null; then
+        wait "$app_pid" || status=$?
+        echo "Dish quit within ${ALIVE_SECONDS}s of launch (status $status):" >&2
+        cat "$LAUNCH_LOG" >&2
+        exit 1
+    fi
+    kill "$app_pid" 2> /dev/null || true
+    wait "$app_pid" 2> /dev/null || true
+}
 
-if ! kill -0 "$APP_PID" 2> /dev/null; then
-    STATUS=0
-    wait "$APP_PID" || STATUS=$?
-    echo "Dish quit within ${ALIVE_SECONDS}s of launch (status $STATUS):" >&2
-    cat "$LAUNCH_LOG" >&2
+preferences() {
+    CFFIXED_USER_HOME="$PREFERENCES_HOME" defaults "$@"
+}
+
+launch
+echo "Dish stayed up for ${ALIVE_SECONDS}s with no build tree beside it."
+
+INSTALL_MAC="$(preferences read "$DOMAIN" install_mac || true)"
+if ! [[ "$INSTALL_MAC" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "The launch did not record which Mac this install is on: '$INSTALL_MAC'" >&2
     exit 1
 fi
 
-kill "$APP_PID" 2> /dev/null || true
-wait "$APP_PID" 2> /dev/null || true
-echo "Dish stayed up for ${ALIVE_SECONDS}s with no build tree beside it."
+if [ "${DISH_SMOKE_AS_SIGNED:-0}" = "1" ]; then
+    preferences write "$DOMAIN" install_mac "another Mac"
+    for name in $DEVICE_NAMES; do
+        preferences write "$DOMAIN" "$name" "$OTHER_MACS"
+    done
+    security add-generic-password -s "$PAIRING_KEYS" -a mid:smoke -w "$(printf '1f%.0s' {1..32})" -T "$APP"
+    launch
+    if [ "$(preferences read "$DOMAIN" install_mac)" != "$INSTALL_MAC" ]; then
+        echo "An install copied from another Mac did not take this one as its own." >&2
+        exit 1
+    fi
+    for name in $DEVICE_NAMES; do
+        if [ "$(preferences read "$DOMAIN" "$name" 2> /dev/null || true)" = "$OTHER_MACS" ]; then
+            echo "An install copied from another Mac still goes by that Mac's $name." >&2
+            exit 1
+        fi
+    done
+    if security find-generic-password -s "$PAIRING_KEYS" > /dev/null 2>&1; then
+        echo "An install copied from another Mac kept its pairing keys." >&2
+        exit 1
+    fi
+    echo "An install copied from another Mac starts over as a new device."
+fi

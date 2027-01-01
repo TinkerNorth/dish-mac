@@ -181,33 +181,53 @@ struct PairResponse: Codable {
 // MARK: - UI-level aggregation (matches ConnectionHub.kt shapes)
 
 /// UI-facing link state for one connection. This is the chip a row renders;
-/// combines the persistent "Pairing" axis (have we paired?) and the live
-/// "Presence" axis (do we see it / is the session up?).
+/// combines the "Pairing" axis (do we hold a key, and did the PC refuse it?)
+/// and the live "Presence" axis (do we see it / is the session up?).
 ///
 /// Internally a Satellite session also has `SessionState` (the wire-level
-/// presence axis only); `LinkState` is derived from that plus discovery /
-/// remembered presence in `ConnectionHub.rebuild`.
+/// presence axis only); `LinkState` is derived from that, the `PairingGap`
+/// and discovery by `satelliteLink`, and a Moonlight host's by
+/// `MoonlightDesire.linkState`.
 ///
 /// | LinkState   | Pairing axis    | Presence axis    | User-facing chip |
 /// |-------------|-----------------|------------------|------------------|
-/// | `.found`    | unpaired        | seen             | "Found"          |
-/// | `.stale`    | broken (lost)   | any              | "Needs pairing"  |
-/// | `.saved`    | paired          | absent           | "Offline"        |
+/// | `.found`    | no key          | seen             | "Found"          |
+/// | `.stale`    | refused         | any              | "Needs pairing"  |
+/// | `.saved`    | any but refused | absent           | "Offline"        |
 /// | `.ready`    | paired          | seen, no session | "Ready"          |
-/// | `.connecting` | paired        | linking          | "Connecting…"    |
+/// | `.connecting` | any           | linking, pairing | "Connecting…"    |
 /// | `.connected`  | paired        | live             | "Online"         |
 /// | `.unstable`   | paired        | faltering/stale  | "Unsteady"       |
 ///
-/// **`.stale`** enters when the satellite revokes trust: a terminal 401
-/// (NOT_PAIRED / BAD_PROOF) on any authed route or an authenticated
-/// close-notify(unpaired) — both funnel through the manager's
-/// `handleTerminalAuth`, which drops only the key and parks the row in the
-/// persistent `staleSatelliteIds` set (gaps G6/G15).
+/// **`.stale`** enters when the PC turns this Mac away, and then only: a
+/// terminal 401 (NOT_PAIRED / BAD_PROOF) on any authed route or an
+/// authenticated close-notify(unpaired) — both funnel through
+/// `handleTerminalAuth`, which drops only the key (gaps G6/G15). A PC whose
+/// key this Mac lost, or never had, is `.found`.
 ///
 /// **`.unstable`** enters from `SessionState.faltering` (2 consecutive
 /// missed heartbeat acks — contract §Liveness) and from
 /// `SessionState.stale`, the death→silent-retry backoff window (gap G15).
 package enum LinkState { case found, stale, saved, ready, connecting, connected, unstable }
+
+package extension LinkState {
+    /// Nothing runs over it until the person pairs.
+    var needsPairing: Bool {
+        self == .found || self == .stale
+    }
+}
+
+/// What this Mac holds of a PC. The chip does not say: one out of reach reads "Offline" and one on its way
+/// "Connecting…", paired or not.
+package enum PairingRecord: Sendable {
+    /// Only a scan knows it, so there is nothing to forget.
+    case none
+    /// On the list without a key: it was never paired, or the key is lost.
+    case unpaired
+    /// It was paired, and the PC has turned this Mac away since.
+    case refused
+    case paired
+}
 
 /// A connection as data: who it is, where it lives, and how its link stands.
 /// The words a row shows (its title and its address line) are the app's.
@@ -275,6 +295,7 @@ package struct ConnectionSummary: Identifiable, Hashable {
     /// Protocol 7 Desktop Mode keyboard & clipboard grants.
     package var keyboardControlGranted: Bool
     package var clipboardGranted: Bool
+    package var record: PairingRecord
 
     package init(
         id: String,
@@ -309,7 +330,8 @@ package struct ConnectionSummary: Identifiable, Hashable {
         sleepSupported: Bool = false,
         sleepAllowed: Bool = false,
         keyboardControlGranted: Bool = false,
-        clipboardGranted: Bool = false
+        clipboardGranted: Bool = false,
+        record: PairingRecord = .paired
     ) {
         self.id = id
         self.name = name
@@ -352,6 +374,7 @@ package struct ConnectionSummary: Identifiable, Hashable {
         self.sleepAllowed = sleepAllowed
         self.keyboardControlGranted = keyboardControlGranted
         self.clipboardGranted = clipboardGranted
+        self.record = record
     }
 
     /// Whether one more slot may bind here: honours the receiver's dynamic

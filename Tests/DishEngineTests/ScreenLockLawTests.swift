@@ -6,6 +6,7 @@
 
 import CryptoKit
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -13,7 +14,7 @@ import XCTest
 final class ScreenLockLawTests: XCTestCase {
 
     #if LOCK_STATS
-    func testMediaReceiveScreenAudioAndVideoDecodeThreadsTakeZeroTrackedLocks() throws {
+    func testMediaReceiveScreenAudioAndVideoDecodeThreadsTakeZeroTrackedLocks() async throws {
         let opusPacket = try XCTUnwrap(XCTUnwrap(FiveMsOpusTestEncoder()).nextTonePacket())
         let keyframe = try XCTUnwrap(AnnexBTestEncoder.encodeFrames(codec: .h264, width: 320, height: 180, count: 2).first)
         let pairingKeyData = Data(repeating: 0x33, count: 32)
@@ -44,7 +45,7 @@ final class ScreenLockLawTests: XCTestCase {
         let fakePort = try XCTUnwrap(portBox.get())
 
         resetLockStats()
-        try pumpAndToggleLiveTracks(
+        try await pumpAndToggleLiveTracks(
             socket: socket,
             opusPacket: opusPacket,
             keyframe: keyframe,
@@ -105,12 +106,12 @@ final class ScreenLockLawTests: XCTestCase {
     private func makeLockLawAudioPlayer() -> (ScreenAudioPlayer, TestLockedBox<FakeScreenAudioOutputPort?>) {
         let portBox = TestLockedBox<FakeScreenAudioOutputPort?>(nil, name: "test.locklaw.audioPort")
         let player = ScreenAudioPlayer(
-            outputFactory: { render in
-                let fake = FakeScreenAudioOutputPort(render: render)
+            outputFactory: { ring in
+                let fake = FakeScreenAudioOutputPort(render: { ring.read(into: $0, count: $1 * ring.channels) })
                 portBox.set(fake)
                 return fake
             },
-            routeMonitor: ScreenOutputRouteMonitor()
+            routeMonitor: InertOutputRouteMonitor()
         )
         return (player, portBox)
     }
@@ -124,34 +125,29 @@ final class ScreenLockLawTests: XCTestCase {
         player: ScreenAudioPlayer,
         fakePort: FakeScreenAudioOutputPort,
         session: ScreenMediaSession
-    ) throws {
+    ) async throws {
         let nextPkt = try pumpAudioDatagrams(socket: socket, opusPacket: opusPacket, downKey: downKey, streamId: streamId)
         try pumpVideoKeyframe(socket: socket, keyframe: keyframe, downKey: downKey, streamId: streamId, startPacket: nextPkt)
-        awaitMediaHotPath(player: player, fakePort: fakePort, session: session)
+        await awaitMediaHotPath(player: player, fakePort: fakePort, session: session)
         XCTAssertEqual(session.perStageTelemetrySnapshot().captureUs, 620)
         XCTAssertEqual(session.perStageTelemetrySnapshot().encodeUs, 1150)
         session.updateTracks(video: nil, audioEnabled: false)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        try await Task.sleep(for: .milliseconds(50))
         session.updateTracks(
             video: ScreenVideoStreamSpec(codec: .h264, width: 320, height: 180, fps: 60),
             audioEnabled: true,
             captureStrategy: .virtual
         )
-        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        try await Task.sleep(for: .milliseconds(50))
     }
 
     private func awaitMediaHotPath(
         player: ScreenAudioPlayer,
         fakePort: FakeScreenAudioOutputPort,
         session: ScreenMediaSession
-    ) {
-        let deadline = Date().addingTimeInterval(5.0)
-        while player.counters.decoded < 10
-            || !session.telemetrySnapshot().hasFirstPicture
-            || fakePort.pulledCallbacks < 2,
-            Date() < deadline
-        {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    ) async {
+        _ = await waitUntil {
+            player.counters.decoded >= 10 && fakePort.pulledCallbacks >= 2 && session.telemetrySnapshot().hasFirstPicture
         }
         XCTAssertGreaterThanOrEqual(player.counters.decoded, 10, "ScreenAudioPlayer must decode packets on screenAudio")
         XCTAssertGreaterThanOrEqual(fakePort.pulledCallbacks, 2, "audio render callback must pull PCM on screenAudio")

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -15,7 +17,6 @@ final class DirectRumbleTests: XCTestCase {
     private static let triton = "hid:28de:1302"
     private static let original = "hid:28de:1102"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private var scheduler: ManualPathScheduler!
@@ -23,28 +24,17 @@ final class DirectRumbleTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
         scheduler = ManualPathScheduler()
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func bridge() -> GameControllerInput {
         let choices = UsbPathChoiceStore(defaults: defaults)
         choices.setChoice(.direct, vendorId: 0x28DE, productId: 0x1302)
         choices.setChoice(.direct, vendorId: 0x28DE, productId: 0x1102)
-        let paths = InputPaths(choices: choices, reader: reader, scheduler: scheduler)
-        return GameControllerInput(
-            connected: [],
-            paths: paths,
-            categoryOf: { _ in "MFi" },
-            hostBattery: { PadBattery(level: 50, status: .discharging) }
-        )
+        let paths = InputPaths(choices: choices, remaps: JoystickRemapStore(defaults: defaults), reader: reader, scheduler: scheduler)
+        return controllerInput(paths: paths, categoryOf: { _ in "MFi" }, hostBattery: { PadBattery(level: 50, status: .discharging) })
     }
 
     private func arrive(_ input: GameControllerInput, productId: Int, slotId: String, output: DirectOutput) throws {

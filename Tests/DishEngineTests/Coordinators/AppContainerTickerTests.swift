@@ -3,6 +3,7 @@
 
 import DishCore
 import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -12,20 +13,17 @@ import XCTest
 @MainActor
 final class AppContainerTickerTests: XCTestCase {
 
-    func testEveryMainActorTimerRunsOnTheContainersTicker() throws {
-        let suite = "dish.test.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testEveryMainActorTimerRunsOnTheContainersTicker() {
+        let defaults = makeDefaults()
+        UpdatePreferenceStore(defaults: defaults).setChecksEnabled(false)
         let ticker = ManualTicker()
         let container = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
-            audioDependencies: AudioDependencies(
-                ports: FakeAudioPorts(),
-                functions: PadAudioFunctionSource(read: { [] }),
-                permission: MicPermissionGate(read: { true }, ask: { $0(true) })
-            ),
-            hidCensus: FakeHidCensus(),
+            hardware: .only {
+                $0.padAudio.ports = FakeAudioPorts()
+                $0.padAudio.permission = MicPermissionGate(read: { true }, ask: { $0(true) })
+            },
             discovery: WifiConnectionManager.DiscoveryPaths(scan: { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }),
             ticker: ticker
         )
@@ -48,6 +46,7 @@ final class AppContainerTickerTests: XCTestCase {
             ("the diagnostics", { runtime.diagnostics.start() }),
             ("the inspector", { runtime.inspector.arm("pad") }),
             ("the update clock", { runtime.updates.clock.show() }),
+            ("the scheduled update check", { runtime.prefs.updates.setChecksEnabled(true) }),
             ("the activity", { runtime.wakePipeline.activity.start() }),
             ("the battery", { runtime.input.batteryMonitor.startBatteryTimer(deviceId: "pad", controller: controller, showsSlot: true) }),
             ("the host telemetry", {

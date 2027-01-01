@@ -81,6 +81,47 @@ the repos share a version number.
 
 ### Fixed
 
+- **A Mac set up from another one is a device of its own.** Migration
+  Assistant, a Time Machine restore and a cloned disk copied Dish's identity
+  too, so a PC took both Macs for one: each connection closed the other's
+  session, and the two could not be paired side by side. Dish now notices
+  that it runs on another Mac and starts over there as a new device. Your
+  PCs stay in the list, each to be paired once, and the Mac you copied from
+  stays paired. An update changes nothing. A copy made before this
+  version cannot be noticed: reset Dish by hand, once, on one of the two Macs
+  (`PRIVACY.md`, "Reset everything").
+- **A PC on your network is reached directly when your Mac uses a proxy.**
+  With a web or SOCKS proxy set in macOS, Dish asked the proxy for PCs on
+  your network too, which a proxy outside it cannot reach. With a proxy file
+  that could not be fetched, as on a work Mac at home, a Moonlight PC could
+  not be reached. The update and controller database checks still go through
+  the proxy, and the update check no longer sends GitHub's cookies back or
+  says which language your Mac uses.
+- **A PC no longer reads `The PC forgot this device` when it did not.** Dish
+  said so of every PC on your list it held no key for. Such a PC now stands
+  under `Found on network`, with `Pair` while it is there and `Offline` while
+  it is not. One that did turn this Mac away stays under `Paired` until you
+  pair it again, and Dish no longer tries to reconnect to it by itself.
+- Waiting for someone to approve this Mac at the PC ends after two minutes,
+  and waking a PC after 35 seconds, also when the PC stops answering; either
+  could take several minutes.
+- After an update macOS no longer asks about Dish's Moonlight key when Dish
+  starts. It asks when you connect to a Moonlight PC.
+- Forgetting a PC also removes its pairing key when Dish was renamed since
+  it paired.
+- Dish no longer quits when a controller is pulled out just as its microphone
+  is being opened.
+- **The Round 4 clean-up.** Holding Esc in the Play window releases the mouse
+  and the keyboard while a menu is open, too, and a new stream no longer
+  starts with the sound route and channels of the one before it. A game
+  without artwork shows two letters at most, leaves out a leading The, An or
+  A, and no longer takes a hyphen or a colon for the start of a second word;
+  an install smaller than 1 MB reads `512 kB`, as macOS writes it. An address
+  with a number above 255, such as `192.168.1.300`, is refused before Dish
+  tries it, and a Moonlight host that announces an oversized answer fails at
+  once, not after five seconds. Saving a diagnostics file over an older one
+  keeps the older one when the new one cannot be written, and reading this
+  Mac's name no longer holds up the window on a slow network.
 - Home keeps a paused binding card when a PC refuses a controller.
   Try again sends the same PC and controller type. A refusal leaves the
   last saved binding intact.

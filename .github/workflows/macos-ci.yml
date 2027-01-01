@@ -89,7 +89,11 @@ jobs:
       - name: SwiftFormat (check only) and SwiftLint
         run: scripts/check-format.sh
 
+      # A runner is nobody's home network, so the few tests that ask the mDNS
+      # daemon and the router run here and nowhere else.
       - name: Build (debug, with tests) and run the tests
+        env:
+          DISH_LIVE_NETWORK: "1"
         run: scripts/build-and-test.sh
 
       # Every scenario of the bench for 0.2 s against the release build, then

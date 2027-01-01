@@ -14,6 +14,13 @@ protocol ScreenOutputRouteMonitoring: AnyObject {
     func stop()
 }
 
+/// Watches nothing: the composition root's default outside the app.
+final class InertOutputRouteMonitor: ScreenOutputRouteMonitoring {
+    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
+
+    func stop() {}
+}
+
 /// Queue-confined CoreAudio listener handles owned independently of the outer
 /// `ScreenOutputRouteMonitor` so `stop()` and `deinit` always remove every
 /// registered listener block even if the monitor deallocates immediately.

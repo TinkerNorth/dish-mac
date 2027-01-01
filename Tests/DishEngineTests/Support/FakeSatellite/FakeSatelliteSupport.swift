@@ -270,9 +270,9 @@ final class FakeSatelliteStore {
         /// Version 3: the probe grants the mic, the speaker and the haptics lanes.
         var controllerAudioEnabled = false
         /// 2.3.0's connection diagnostics: nil answers 404 as an older
-        /// satellite does; `stallConnectionDiagnostics` never answers.
+        /// satellite does.
         var connectionDiagnostics: String?
-        var stallConnectionDiagnostics = false
+        var diagnosticsPace = FakeAnswerPace.whole
         /// What the capabilities probe names as the satellite's version.
         var serverVersion = "1.6.0"
         /// Optional raw JSON override for `GET /api/server/capabilities`.
@@ -329,11 +329,29 @@ enum FakeSatelliteRandom {
     }
 }
 
+/// How an answer comes: at once, not at all, or a byte at a time.
+enum FakeAnswerPace {
+    case whole
+    case never
+    case trickle
+}
+
 /// Small shared helper: start an NWListener and block (bounded) until it is
 /// ready, returning the bound port.
 enum FakeSatelliteNet {
     enum Failure: Error {
         case notReady(String)
+    }
+
+    /// `head`, then a byte every 50 ms for ten seconds, then the hang-up.
+    static func trickle(_ head: Data, on connection: NWConnection, queue: DispatchQueue, bytes: Int = 200) {
+        guard bytes > 0 else { return connection.cancel() }
+        connection.send(content: head, completion: .contentProcessed { error in
+            guard error == nil else { return }
+            queue.asyncAfter(deadline: .now() + .milliseconds(50)) {
+                trickle(Data([0x20]), on: connection, queue: queue, bytes: bytes - 1)
+            }
+        })
     }
 
     static func startAndAwaitReady(_ listener: NWListener, queue: DispatchQueue, timeout: TimeInterval = 5) throws -> UInt16 {

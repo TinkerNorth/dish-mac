@@ -10,6 +10,8 @@
 // and APP-EDGE-26..28 Spaces occlusion & display sleep.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -164,10 +166,8 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
         XCTAssertEqual(malformed?.code, "DECODE_ERROR", "ERR-WIRE-05: malformed 2xx JSON must fail cleanly")
     }
 
-    func testIsolatedVideoAudioSaveAndOcclusionDisplaySleepLifecycle() throws {
-        let suite = "Round3IsolatedSaveAndLifecycle.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testIsolatedVideoAudioSaveAndOcclusionDisplaySleepLifecycle() {
+        let defaults = makeDefaults()
 
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let model = AppContainer(
@@ -285,12 +285,7 @@ final class ScreenCoordinatorMultiStreamTests: XCTestCase {
 private extension ScreenCoordinatorMultiStreamTests {
 
     func makeCoordinator(wifi: WifiConnectionManager) -> ScreenCoordinator {
-        ScreenCoordinator(
-            wifi: wifi,
-            audioPlayerFactory: { channels in
-                ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopMultiStreamRouteMonitor())
-            }
-        )
+        ScreenCoordinator(wifi: wifi, hardware: .none, ticker: ManualTicker())
     }
 
     struct MultiStreamTestEnv {
@@ -307,8 +302,7 @@ private extension ScreenCoordinatorMultiStreamTests {
         try sat.requireHTTPSTransport()
         sat.allowScreen = true
 
-        let suite = "ScreenCoordinatorMultiStream.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let manager = WifiConnectionManager(store: store)
         let server = DiscoveredServer(
@@ -324,19 +318,10 @@ private extension ScreenCoordinatorMultiStreamTests {
         sat.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: id)
         manager.connect(to: server, intent: .userInitiated)
-        let deadline = Date().addingTimeInterval(5.0)
-        while manager.connections[id]?.state != .live, Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { manager.connections[id]?.state == .live }
         XCTAssertEqual(manager.connections[id]?.state, .live)
         return MultiStreamTestEnv(sat: sat, ports: ports, manager: manager, id: id) {
             sat.stop()
-            defaults.removePersistentDomain(forName: suite)
         }
     }
-}
-
-private final class NoopMultiStreamRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
@@ -43,7 +44,7 @@ final class XusbLiveTests: XCTestCase {
         }
     }
 
-    func testTheReaderOpensAnAttachedUltimate2AndDecodesItsReports() throws {
+    func testTheReaderOpensAnAttachedUltimate2AndDecodesItsReports() async throws {
         try XCTSkipUnless(Self.padAttached, "runs only with an 8BitDo Ultimate 2 in X-input mode on USB and DISH_LIVE_XUSB=1")
         let processor = GamepadInputProcessor()
         let lanes = TestLockedBox<[HidPadLane]>([])
@@ -55,22 +56,14 @@ final class XusbLiveTests: XCTestCase {
         )
         let reader = XusbPadReader(bus: IOUSBHostXusbBus())
         reader.start(wiring: HidPadWiring(processor: processor, notify: ignoreGateEvent, battery: { _, _ in }), events: events)
-        let opened = waitUntil(Self.reportDeadline) { !lanes.get().isEmpty }
+        let opened = await waitUntil(timeout: Self.reportDeadline) { !lanes.get().isEmpty }
         XCTAssertTrue(opened, "the reader opened the pad's XUSB interface")
         XCTAssertEqual(refusals.get(), [], "no other client holds it")
         let lane = try XCTUnwrap(lanes.get().first { $0.slotId == Self.slotId })
         lane.gate.route(.direct)
-        let reported = waitUntil(Self.reportDeadline) { processor.latestInput(Self.slotId)?.raw != nil }
+        let reported = await waitUntil(timeout: Self.reportDeadline) { processor.latestInput(Self.slotId)?.raw != nil }
         XCTAssertTrue(reported, "an input report decoded; the pipe read \(lane.tally.snapshot().reports) reports in all")
         XCTAssertEqual(processor.latestInput(Self.slotId)?.raw?.extButtons, 0)
-    }
-
-    private func waitUntil(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        return condition()
     }
 }
 

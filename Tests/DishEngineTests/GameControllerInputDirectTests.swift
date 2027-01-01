@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import GameController
 import XCTest
 @testable import DishEngine
@@ -15,7 +17,6 @@ final class GameControllerInputDirectTests: XCTestCase {
 
     private static let pro = "hid:057e:2009"
 
-    private var suite: String!
     private var defaults: UserDefaults!
     private var reader: FakeHidPadReader!
     private let published = TestLockedBox<[String]>([])
@@ -23,19 +24,18 @@ final class GameControllerInputDirectTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         GCController.shouldMonitorBackgroundEvents = false
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         reader = FakeHidPadReader()
     }
 
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
-    }
-
     private func bridge(_ connected: [GCController], category: String) -> GameControllerInput {
-        let paths = InputPaths(choices: UsbPathChoiceStore(defaults: defaults), reader: reader, scheduler: ManualPathScheduler())
-        let input = GameControllerInput(connected: connected, paths: paths) { _ in category }
+        let paths = InputPaths(
+            choices: UsbPathChoiceStore(defaults: defaults),
+            remaps: JoystickRemapStore(defaults: defaults),
+            reader: reader,
+            scheduler: ManualPathScheduler()
+        )
+        let input = controllerInput(connected: connected, paths: paths, categoryOf: { _ in category })
         let published = published
         input.processor.send(reports: { deviceId, _ in published.set(published.get() + [deviceId]) })
         return input
@@ -110,11 +110,11 @@ final class GameControllerInputDirectTests: XCTestCase {
         XCTAssertEqual(published.get(), [], "the carrier publishes nothing again")
     }
 
-    func testADirectPadsBatteryReachesItsSlotCard() throws {
+    func testADirectPadsBatteryReachesItsSlotCard() async throws {
         let input = bridge([], category: "MFi")
         let lane = try arrive(input, productId: 0x2019, slotId: "hid:057e:2019")
         feedReport(DirectFixtures.n64Idle, to: lane)
-        spinMainUntil { input.slots.first?.battery != nil }
+        _ = await waitUntil { input.slots.first?.battery != nil }
         XCTAssertEqual(input.slots.first?.battery, BatteryReading(level: 100, state: .charging))
         XCTAssertNotNil(input.batteryTimers["hid:057e:2019"], "the 30 s heartbeat")
         input.paths.hidPadRemoved(slotId: "hid:057e:2019")

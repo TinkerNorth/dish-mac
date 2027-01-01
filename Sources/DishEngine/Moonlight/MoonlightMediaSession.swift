@@ -26,6 +26,7 @@ final class MoonlightMediaSession: Sendable {
         rikey: Data,
         rikeyId: Int32,
         frameMailbox: ScreenFrameMailbox,
+        soundPlayer: ScreenAudioPlayerFactory,
         sendControl: @escaping @Sendable (Data) -> Void,
         onAudioOutputLost: @escaping @Sendable () -> Void = {}
     ) {
@@ -66,6 +67,7 @@ final class MoonlightMediaSession: Sendable {
                     rikeyId: rikeyId,
                     encrypted: (config.encryptionFlags & MoonlightEncryptionFlags.audio) != 0
                 ),
+                audioPlayer: soundPlayer(config.audioChannels),
                 onOutputLost: onAudioOutputLost
             )
         } else {

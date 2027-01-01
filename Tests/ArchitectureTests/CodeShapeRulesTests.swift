@@ -16,6 +16,12 @@ final class CodeShapeRulesTests: XCTestCase {
     ]
     private static let maxInlineActionStatements = 4
     private static let actionTriggers = ["Button {", "RowButton {", ".onAppear {", ".onDisappear {", ".onChange("]
+    private static let compositionRoot = [
+        "Sources/DishEngine/AppContainer.swift",
+        "Sources/DishEngine/Adapters/AppContainerAdapters.swift"
+    ]
+    private static let pictureHost = "Sources/Dish/Services/PictureMetalHostView.swift"
+    private static let delayedBlock = #"DispatchQueue\.main\.asyncAfter"#
 
     private var productionSwiftFiles: [String] {
         RepoFiles.swiftFiles(under: "Sources")
@@ -56,11 +62,26 @@ final class CodeShapeRulesTests: XCTestCase {
 
     /// One ticker, the composition root's, drives every main-actor timer, so a test can drive them all.
     func testMainActorTimersRunOnTheInjectedTicker() throws {
-        let ownTimer = #"makeTimerSource\([^)]*\.main\)|\bTimer(?:\.scheduledTimer|\.publish)?\("#
-        let ownTicker = #"(?<!any MainActorTicker = )TimerTicker\(\)"#
-        for file in productionSwiftFiles where file != "Sources/DishKernel/ClockPort.swift" {
-            let offenders = try codeLines(in: file, matching: "\(ownTimer)|\(ownTicker)")
+        for file in productionSwiftFiles {
+            let offenders = try codeLines(in: file, matching: Self.ownTimer(in: file))
             XCTAssertEqual(offenders, [], "schedule on the MainActorTicker the composition root hands down")
+        }
+        let excepted = try codeLines(in: Self.pictureHost, matching: Self.delayedBlock)
+        XCTAssertNotEqual(excepted, [], "\(Self.pictureHost) no longer needs its exception: drop it")
+    }
+
+    func testTheTimerRuleCatchesADefaultTickerAndADelayedBlock() {
+        let defaultTicker = "        ticker: any MainActorTicker = TimerTicker()"
+        let delayedBlock = "        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)"
+        let hub = "Sources/DishEngine/Network/ConnectionHub.swift"
+        let root = Self.compositionRoot
+        let caught = [(defaultTicker, hub), (defaultTicker, Self.pictureHost), (delayedBlock, hub), (delayedBlock, root[0])]
+        let allowed = [(defaultTicker, root[0]), (defaultTicker, root[1]), (delayedBlock, Self.pictureHost)]
+        for (line, file) in caught {
+            XCTAssertNotNil(line.range(of: Self.ownTimer(in: file), options: .regularExpression), "\(file): \(line)")
+        }
+        for (line, file) in allowed {
+            XCTAssertNil(line.range(of: Self.ownTimer(in: file), options: .regularExpression), "\(file): \(line)")
         }
     }
 
@@ -134,6 +155,20 @@ final class CodeShapeRulesTests: XCTestCase {
             offenders.append(contentsOf: lines)
         }
         XCTAssertEqual(offenders, [], "Sources/Dish/UI/Kit must use structured .task(id:) or caller actions, never raw Task {")
+    }
+
+    /// Every spelling of a main-actor timer that `file` may not hold: the ticker is made by the
+    /// composition root alone, and only the picture's host may delay a block on the main queue.
+    private static func ownTimer(in file: String) -> String {
+        guard file != "Sources/DishKernel/ClockPort.swift" else { return "(?!)" }
+        var spellings = [#"makeTimerSource\([^)]*\.main\)"#, #"\bTimer(?:\.scheduledTimer|\.publish)?\("#]
+        if !compositionRoot.contains(file) {
+            spellings.append(#"TimerTicker(?:\.init)?\("#)
+        }
+        if file != pictureHost {
+            spellings.append(delayedBlock)
+        }
+        return spellings.joined(separator: "|")
     }
 
     /// The lines of `file`, comments aside, that `pattern` matches.

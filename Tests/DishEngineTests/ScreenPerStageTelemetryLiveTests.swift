@@ -8,13 +8,14 @@
 import CryptoKit
 import Darwin
 import DishCore
+import DishTestSupport
 import Foundation
 import XCTest
 @testable import DishEngine
 
 final class ScreenPerStageTelemetryLiveTests: XCTestCase {
 
-    func testPerStageTelemetryPopulatesFromWireCaptureEncodeHdr10AndPong() throws {
+    func testPerStageTelemetryPopulatesFromWireCaptureEncodeHdr10AndPong() async throws {
         let keyframe = try XCTUnwrap(AnnexBTestEncoder.encodeFrames(codec: .h264, width: 320, height: 180, count: 1).first)
         let (host, socket, session) = try makeTelemetryRig()
         defer {
@@ -29,10 +30,7 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
         host.sendPlaintext(ScreenWire.encodeCursor(cursor), to: clientAddr)
         try sendTelemetryKeyframe(host: host, clientAddr: clientAddr, keyframe: keyframe)
 
-        let deadline = Date().addingTimeInterval(5.0)
-        while !session.telemetrySnapshot().hasFirstPicture, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
+        _ = await waitUntil { session.telemetrySnapshot().hasFirstPicture }
         assertPerStageTelemetry(session.perStageTelemetrySnapshot(encoderName: "Test NVENC"))
     }
 
@@ -65,9 +63,7 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
-                audioPlayerFactory: { channels in
-                    ScreenAudioPlayer(channels: channels, outputFactory: { _ in nil }, routeMonitor: NoopTelemetryRouteMonitor())
-                }
+                audioPlayerFactory: ScreenAudioPlayer.silent
             )
         )
         return (host, socket, session)
@@ -217,9 +213,7 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
                 pairingKeyData: pairingKeyData,
                 viewerSalt: viewerSalt,
                 socket: socket,
-                audioPlayerFactory: { channels in
-                    ScreenAudioPlayer(channels: channels, routeMonitor: NoopTelemetryRouteMonitor())
-                }
+                audioPlayerFactory: ScreenAudioPlayer.silent
             )
         )
     }
@@ -244,9 +238,4 @@ final class ScreenPerStageTelemetryLiveTests: XCTestCase {
             height: height
         )
     }
-}
-
-private final class NoopTelemetryRouteMonitor: ScreenOutputRouteMonitoring {
-    func start(onOutputLost _: @escaping @Sendable () -> Void) {}
-    func stop() {}
 }

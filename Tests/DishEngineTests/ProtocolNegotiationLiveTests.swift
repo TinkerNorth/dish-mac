@@ -8,6 +8,8 @@
 
 import Combine
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -17,7 +19,6 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var events: [ConnectionEvent] = []
@@ -28,8 +29,7 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
         events = []
@@ -41,7 +41,6 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }
@@ -71,17 +70,6 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
         let keyHex = String(repeating: "1f", count: 32)
         satellite.pairingKeyHex = keyHex
         store.setSharedKey(keyHex, for: server.id)
-    }
-
-    private func waitUntil(timeout: TimeInterval = 8, _ predicate: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     private func connectAndAwaitLive() async throws -> WifiConnection {
@@ -234,7 +222,7 @@ final class ProtocolNegotiationLiveTests: XCTestCase {
 
     func testTheSummaryCarriesTheChip() async throws {
         prePair()
-        let hub = ConnectionHub(wifi: manager, store: store)
+        let hub = ConnectionHub(wifi: manager, store: store, ticker: ManualTicker())
         satellite.protocolRange = 1 ... 1
         _ = try await connectAndAwaitLive()
         let hinted = await waitUntil { hub.connections.first?.compat == .satelliteUpdateAvailable }

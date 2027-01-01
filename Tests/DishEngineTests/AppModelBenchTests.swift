@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -12,36 +13,21 @@ import XCTest
 final class AppModelBenchTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var model: AppContainer!
 
     override func setUp() async throws {
         try await super.setUp()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         model = AppContainer(
             store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()),
             defaults: defaults,
-            hidCensus: FakeHidCensus(),
             discovery: WifiConnectionManager.DiscoveryPaths { WifiConnectionManager.ScanResult(broadcast: [], mdns: []) }
         )
     }
 
     override func tearDown() async throws {
         model = nil
-        defaults.removePersistentDomain(forName: defaultsName)
         try await super.tearDown()
-    }
-
-    private func waitUntil(timeout: TimeInterval = 3, _ predicate: @escaping () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return predicate()
     }
 
     func testAFeedbackTestRunsFromTheModelAndThePageAsksOnceItHasEnded() async {

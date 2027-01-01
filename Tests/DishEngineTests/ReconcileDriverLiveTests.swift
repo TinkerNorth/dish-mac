@@ -10,6 +10,7 @@
 
 import Combine
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -19,7 +20,6 @@ final class ReconcileDriverLiveTests: XCTestCase {
     private var satellite: FakeSatellite!
     private var ports: FakeSatellite.Ports!
     private var defaults: UserDefaults!
-    private var defaultsName: String!
     private var store: ConnectionStore!
     private var manager: WifiConnectionManager!
     private var events: [ConnectionEvent] = []
@@ -31,8 +31,7 @@ final class ReconcileDriverLiveTests: XCTestCase {
         satellite = try FakeSatellite()
         ports = try satellite.start()
         try satellite.requireHTTPSTransport()
-        defaultsName = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsName)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         manager = WifiConnectionManager(store: store)
         events = []
@@ -48,7 +47,6 @@ final class ReconcileDriverLiveTests: XCTestCase {
             manager.disconnect(id: id)
         }
         satellite.stop()
-        defaults.removePersistentDomain(forName: defaultsName)
         bag.removeAll()
         try await super.tearDown()
     }
@@ -62,20 +60,6 @@ final class ReconcileDriverLiveTests: XCTestCase {
             httpPort: Int(ports.rest),
             machineId: satellite.machineId
         )
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 8,
-        _ predicate: () -> Bool
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if predicate() {
-                return true
-            }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return predicate()
     }
 
     @discardableResult
@@ -156,7 +140,7 @@ final class ReconcileDriverLiveTests: XCTestCase {
 
         let keyDropped = await waitUntil { self.store.sharedKey(for: self.server.id) == nil }
         XCTAssertTrue(keyDropped, "a terminal 401 on the reconcile GET drops the key")
-        XCTAssertTrue(manager.staleSatelliteIds.contains(server.id), "row parks on Needs pairing")
+        XCTAssertEqual(manager.pairingGaps[server.id], .refused, "row parks on Needs pairing")
         let reaped = await waitUntil(timeout: 4) { conn.state == .idle }
         XCTAssertTrue(reaped)
         XCTAssertNil(manager.retry[server.id], "terminal auth stops the retry curve")

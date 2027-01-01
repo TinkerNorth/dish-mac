@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
+import DishTestSupport
 import IOKit
 import XCTest
 @testable import DishEngine
@@ -17,22 +19,21 @@ final class DescriptorFingerprintTests: XCTestCase {
     private var reader: FakeUsbDescriptorReader!
     private var census: FakeHidCensus!
     private var source: DiagnosticsSource!
-    private var suite: String!
 
     override func setUp() async throws {
         try await super.setUp()
         reader = FakeUsbDescriptorReader()
         census = FakeHidCensus()
-        suite = "dish.test.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        let defaults = makeDefaults()
         let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         let wifi = WifiConnectionManager(store: store)
-        source = DiagnosticsSource(wifi: wifi, hub: ConnectionHub(wifi: wifi, store: store), census: census, descriptors: reader)
+        let ticker = ManualTicker()
+        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ticker)
+        source = DiagnosticsSource(wifi: wifi, hub: hub, census: census, descriptors: reader, ticker: ticker)
     }
 
     override func tearDown() async throws {
         source.stop()
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 

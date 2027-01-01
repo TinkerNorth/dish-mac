@@ -12,10 +12,13 @@ package protocol WakePacketSending: Sendable {
 }
 
 /// Layer-3 non-`@Observable` coordinator owning Wake-on-LAN magic packets,
-/// 35 s wake polling via injected `ClockPort` + `MainActorTicker`, Wake-and-Play
+/// wake polling via injected `ClockPort` + `MainActorTicker`, Wake-and-Play
 /// handoff (`MAC-P0-2`), remote sleep, and MAC / protocol preferences (D-101).
 @MainActor
 package final class WakeOnLanCoordinator {
+
+    /// How long a PC gets to wake, the time each probe of it waits included.
+    private static let wakeSeconds: TimeInterval = 35
 
     private let store: ConnectionStore
     private let hub: ConnectionHub
@@ -134,8 +137,8 @@ package final class WakeOnLanCoordinator {
     }
 
     private func awaitSatelliteReadyForPlay(connectionId: String, timeoutSeconds: TimeInterval) async {
-        let deadline = clock.now().addingTimeInterval(timeoutSeconds)
-        while clock.now() < deadline, !Task.isCancelled {
+        let deadline = clock.uptimeSeconds() + timeoutSeconds
+        while clock.uptimeSeconds() < deadline, !Task.isCancelled {
             if let conn = wifi.connections[connectionId], conn.state == .live || conn.state == .stale {
                 return
             }
@@ -144,10 +147,8 @@ package final class WakeOnLanCoordinator {
     }
 
     private func pollUntilAwake(connectionId: String, address: String, isMoonlight: Bool) async -> Bool {
-        for _ in 0 ..< 35 {
-            if Task.isCancelled {
-                return false
-            }
+        let deadline = clock.uptimeSeconds() + Self.wakeSeconds
+        while clock.uptimeSeconds() < deadline, !Task.isCancelled {
             if let current = connectionsStore.connections.first(where: { $0.id == connectionId }),
                current.live == .connected || current.live == .ready
             {

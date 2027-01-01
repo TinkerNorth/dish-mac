@@ -253,6 +253,14 @@ executable, its resource bundles and the icon.
 
 ## Known gaps
 
+- **dish-mac's keys travel with the login keychain.** The pairing keys and
+  the Moonlight client key are ordinary login-keychain items: an item that
+  stays behind when a Mac is migrated or backed up needs an entitlement that
+  a build without a Developer ID cannot carry. Whoever holds a copy of the
+  keychain and its password therefore holds the keys. A copied Dish does not
+  use them: it keeps a hash of its Mac's hardware UUID, and on another Mac it
+  deletes them and starts over as a new device
+  ([`InstallIdentity.swift`](Sources/DishEngine/Network/InstallIdentity.swift)).
 - **Vendored-header scanners.** `satellite/lib/` and
   `satellite/vigem/include/` are not understood by ecosystem scanners.
   We feed OSV-Scanner a synthetic `osv-scanner.toml` derived from

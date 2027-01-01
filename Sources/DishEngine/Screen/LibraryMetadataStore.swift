@@ -15,17 +15,20 @@ package actor LibraryMetadataStore {
     private let fileURL: URL
     private var cache: [String: [ScreenApp]]?
 
-    package init(fileURL: URL? = nil) {
-        if let fileURL {
-            self.fileURL = fileURL
-        } else {
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? FileManager.default.temporaryDirectory
-            self.fileURL = support
+    package init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    /// The one in this user's Application Support.
+    static func live() -> LibraryMetadataStore {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return LibraryMetadataStore(
+            fileURL: support
                 .appendingPathComponent("TinkerNorth", isDirectory: true)
                 .appendingPathComponent("Dish", isDirectory: true)
                 .appendingPathComponent("library-metadata.json", isDirectory: false)
-        }
+        )
     }
 
     /// Loads the full offline catalog dictionary from disk once (or returns in-memory cache).

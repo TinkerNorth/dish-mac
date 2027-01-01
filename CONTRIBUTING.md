@@ -25,7 +25,8 @@ scripts/ci-local.sh
 order: `scripts/check-format.sh` (the SwiftFormat 0.64.7 and SwiftLint 0.65.1
 release binaries that `scripts/tools.sh` pins, verified by SHA-256 and kept in
 `.build/tools`), `scripts/build-and-test.sh` (the debug build with tests and
-coverage, then `swift test`), `scripts/build-app.sh` (the release build, the
+coverage, then every test class, in eight processes and a sandbox that keeps
+them on this Mac), `scripts/build-app.sh` (the release build, the
 bench's smoke run, `bundle.sh`), `scripts/sign-app.sh -` (the hardened-runtime
 signature, ad hoc) and `scripts/launch-smoke.sh`. A green run there is a green
 `macos-ci.yml` run. `--quick` skips the release build and the bundle,
@@ -219,12 +220,18 @@ shape.
 
 - **No singletons.** A stateless helper is a free function in the file that
   owns it. There is no `static var` and no `.shared` of our own; every
-  collaborator is constructed by `AppModel`, the one composition root, and
+  collaborator is constructed by `AppContainer`, the one composition root, and
   handed to whoever needs it, which is also what makes it replaceable in a
   test. `NSApplication.shared` and `NSWorkspace.shared` are read only in the
   app module, to build the engine's `LifecycleSignals`; `NoSuppressionsTests`
   pins both rules. A `static let` of an immutable value (a `Logger`, a table,
   a constant) is a constant, not a singleton.
+
+- **A request leaves by a door of `Outbound`.** No other file makes an
+  `NWConnection` or a `URLSession`. A host on the local network is reached
+  straight, past the proxies set in macOS, and one budget covers the whole
+  request; a request to the internet says nothing about the person who sends
+  it. `OutboundRulesTests` pins it.
 
 - **No discarded results.** A value is either used or not produced. `_ =` is
   for a result the code deliberately ignores, and the line beside it says why
@@ -283,6 +290,18 @@ shape.
   needs the window in the app. A test that reaches two layers down is
   testing the wrong thing.
 
+- **A test stays on this Mac, and off its hardware.** It touches nothing its
+  user owns: their settings, their login keychain, their library file, the
+  network they sit on, the controller in their hand. The product names those
+  in its composition root alone, so an argument left out never reaches them,
+  and a test hands in its own: `HostHardware.none` is a Mac with no pad,
+  sound, microphone or lid. One that needs the mDNS daemon or the router
+  calls `requireLiveNetwork()` and is skipped unless `DISH_LIVE_NETWORK=1`,
+  which CI sets. Every script runs the rest in a sandbox
+  (`scripts/sandboxed.sh`) that lets them reach loopback alone.
+  `TestIsolationTests` pins it, and lists the few suites that try the real
+  hardware.
+
 - **Knowledge written twice is checked by a test.** When the same fact lives
   in two places (a lint threshold and `CONTRIBUTING.md`, a wire constant and
   the contract, a catalog key and a translation), a test walks one and
@@ -291,7 +310,10 @@ shape.
 - **Tests follow the same shape rules.** A fixture is a named type, not a
   closure that builds one; a helper with a body gets a name; a test that is
   longer than the thing it tests is usually two tests (the journeys under
-  `Integration*` are named steps for that reason).
+  `Integration*` are named steps for that reason). What every test target
+  needs is written once, in `Tests/Support`: a test waits with
+  `await waitUntil { … }`, which is done as soon as the condition holds, and
+  never writes the loop itself (`TestSupportRulesTests`).
 
 ## Branching & PRs
 
@@ -322,8 +344,9 @@ Build + style:
 - `macos-ci.yml`, on `macos-26` with Xcode 26.6 selected by version, two
   jobs. `Build, test, lint, format` runs `scripts/check-format.sh`,
   `scripts/build-and-test.sh` (the debug build with tests and coverage, then
-  `swift test --parallel`), `scripts/build-app.sh` (the release build, a
-  `DishBench --smoke` run and `./bundle.sh release`), `scripts/sign-app.sh -`
+  every test class, in eight sandboxed processes), `scripts/build-app.sh`
+  (the release build, a `DishBench --smoke` run and
+  `./bundle.sh release`), `scripts/sign-app.sh -`
   (the hardened-runtime signature with an ad-hoc identity, so the signing
   command and the entitlement are exercised on every pull request),
   `scripts/launch-smoke.sh` on the bundle (which first runs
@@ -475,12 +498,16 @@ rate and must never block. If you're modifying `GameControllerInput`,
 - No Combine on the per-event chain; direct calls only.
 - No lock on the Input, HidReader or Receive thread. What they share with
   the main actor travels in atomic words, mailboxes and seqlocked records,
-  and senders meet only at the session's send gate. `LockLawTests` runs the
-  production objects in their roles and fails on any lock those roles take,
-  and `measurements.yml` fails a release whose lock-statistics bench shows
-  one.
+  and senders meet only in the session's send ring, which its sender thread
+  empties. `LockLawTests` runs the production objects in their roles and
+  fails on any lock those roles take, and `measurements.yml` fails a release
+  whose lock-statistics bench shows one.
 - A new lock is a `TrackedLock` with an `area.thing` name, and a new queue or
   thread on the hot path takes its `ThreadRole` where it is made.
+- A main-actor timer is scheduled on the `MainActorTicker` the composition
+  root hands down, never on one of its own and never as a delayed block on
+  the main queue, so a test moves it without waiting. `CodeShapeRulesTests`
+  holds this rule and the lock's.
 - Preserve `IP_TOS = 0xB8` (DSCP EF) and `SO_NOSIGPIPE` on every send.
 - Where a shape rule and the hot path disagree, the hot path wins and the
   reason goes in a test name, not a comment.

@@ -95,7 +95,7 @@ struct MediaSessionTransportConfig: Sendable {
     let reportEveryFrames: Int
     let maxFrameBytes: Int
     let callbacks: ScreenMediaCallbacks
-    let audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)?
+    let audioPlayerFactory: ScreenAudioPlayerFactory
 
     static func deriveKeyPair(
         pairingKeyData: Data,
@@ -187,7 +187,7 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
         viewerSalt: Data,
         socket: MediaUdpSocket,
         frameMailbox: ScreenFrameMailbox = ScreenFrameMailbox(),
-        audioPlayerFactory: (@Sendable (Int) -> ScreenAudioPlayer)? = nil,
+        audioPlayerFactory: @escaping ScreenAudioPlayerFactory,
         callbacks: ScreenMediaCallbacks = ScreenMediaCallbacks()
     ) {
         guard let dest = MediaUdpSocket.resolveIPv4(host: hostAddress, port: offer.port),
@@ -249,10 +249,10 @@ final class ScreenMediaSession: MediaSocketDelegate, @unchecked Sendable {
 
     private static func makeAudioPlayer(
         channels: Int,
-        factory: (@Sendable (Int) -> ScreenAudioPlayer)?,
+        factory: ScreenAudioPlayerFactory,
         localMuted: Bool
     ) -> ScreenAudioPlayer {
-        let player = factory?(channels) ?? ScreenAudioPlayer(channels: channels)
+        let player = factory(channels)
         player.setLocalMuted(localMuted)
         return player
     }

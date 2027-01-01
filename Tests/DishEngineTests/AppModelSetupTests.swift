@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -15,7 +16,6 @@ import XCTest
 final class AppModelSetupTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: ConnectionStore!
     private var moonlight: MoonlightConnectionManager!
     private var model: AppContainer!
@@ -25,8 +25,7 @@ final class AppModelSetupTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         model = makeModel()
         model.input.slots = [pad]
@@ -34,7 +33,6 @@ final class AppModelSetupTests: XCTestCase {
 
     override func tearDown() async throws {
         model = nil
-        defaults.removePersistentDomain(forName: suite)
         try await super.tearDown()
     }
 
@@ -254,10 +252,7 @@ final class AppModelSetupTests: XCTestCase {
         model.input.slots = [pad, pad2]
         model.windowAppeared()
         model.bind(slotId: pad2.id, connectionId: host.id)
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, !model.hasLiveStream || model.wifi.isScanning {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
+        _ = await waitUntil { model.hasLiveStream && !model.wifi.isScanning }
         XCTAssertTrue(model.hasLiveStream)
         XCTAssertFalse(model.wifi.isDiscoveryActive)
 

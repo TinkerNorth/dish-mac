@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishKernelProbes
+import DishTestSupport
 import XCTest
 
 /// The test ticker keeps the real one's promises on a clock only the test moves.
@@ -16,10 +17,10 @@ final class ManualTickerTests: XCTestCase {
             await ticker.sleep(seconds: 5)
             awake = true
         }
-        await Task.yield()
-        XCTAssertEqual(ticker.activeCount, 1, "the sleeper waits on this ticker, not on real time")
+        let asleep = await waitUntil { ticker.activeCount == 1 }
+        XCTAssertTrue(asleep, "the sleeper waits on this ticker, not on real time")
         ticker.advance(by: 4.9)
-        await Task.yield()
+        XCTAssertEqual(ticker.activeCount, 1)
         XCTAssertFalse(awake)
         ticker.advance(by: 0.1)
         await sleeper.value
@@ -28,8 +29,8 @@ final class ManualTickerTests: XCTestCase {
 
     func testASleepEndsAtOnceWhenItsTaskIsCancelled() async {
         let sleeper = Task { await ticker.sleep(seconds: 5) }
-        await Task.yield()
-        XCTAssertEqual(ticker.activeCount, 1)
+        let asleep = await waitUntil { ticker.activeCount == 1 }
+        XCTAssertTrue(asleep)
         sleeper.cancel()
         await sleeper.value
         XCTAssertEqual(ticker.activeCount, 0)

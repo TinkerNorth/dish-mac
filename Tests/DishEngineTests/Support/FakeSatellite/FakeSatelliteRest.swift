@@ -22,7 +22,7 @@ final class FakeSatelliteRest: @unchecked Sendable {
     let udp: FakeSatelliteUdp
     let operatorPin: String
     let connectionId: String
-    private let queue = DispatchQueue(label: "fake-satellite.rest")
+    let queue = DispatchQueue(label: "fake-satellite.rest")
     private var listener: NWListener?
     private let connectionsLock = NSLock()
     private var connections: [NWConnection] = []
@@ -192,7 +192,7 @@ extension FakeSatelliteRest {
                 return deleteScreenApp(request)
             }
             if request.method == "GET", request.plainPath.hasSuffix("/diagnostics") {
-                return connectionDiagnostics(request)
+                return connectionDiagnostics(request, on: connection)
             }
             if request.plainPath.hasPrefix("/api/connections/") {
                 return connectionSubroute(request, on: connection)

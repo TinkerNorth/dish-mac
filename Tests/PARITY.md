@@ -45,6 +45,7 @@
 | App-wide microphone chip with mute-all | ✅ | ✅ | ✅ | ✅ header chip: live, muted or hidden; one click mutes or unmutes every armed mic |
 | Capability verdict word "Supported" | ✅ | ✅ | ✅ | ✅ "What carries" on every bound slot: pad ∩ Mac ∩ type ∩ host, Off and Pending distinct |
 | Pairing secrets stored encrypted | ✅ Moonlight key · ❌ Satellite key | ✅ DPAPI | ✅ Secret Service | ✅ Keychain |
+| An install copied to another device gets an identity of its own | ✅ the ids stay out of backups and transfers (#347) | 🔜 | 🔜 | ✅ tied to the Mac's hardware UUID (stored as a hash): on another Mac a new device id, `uniqueid`, Moonlight certificate and pairing, with the PCs and their pins kept (`InstallIdentityTests`) |
 | Six languages (en, bs, de, es, fr, pt-BR) | ✅ | ✅ | ✅ | ✅ every word, plural forms included |
 | Per-controller motion, rumble, touchpad and light bar | ✅ | ✅ | ✅ | ✅ Controller settings apply immediately. The global and per-controller choices must both allow forwarding. See `AppModelD88BindingTests`. |
 | Home and session controls (D-89) | – | ✅ | ✅ Live and paused cards show both feature directions and applicable rates. The body opens Edit binding. Available hardware and PC grids reuse their cards. Home contributes Add a binding to the native toolbar alongside the session controls (D-90). Compact controls keep recovery and mic actions. See `HomeMappersTests`, `BindingCardMappersTests`, `ShellMappersTests` and `TwoColumnLayoutTests`. |

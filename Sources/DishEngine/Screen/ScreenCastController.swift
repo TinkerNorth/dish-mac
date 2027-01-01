@@ -19,7 +19,7 @@ package final class ScreenCastController {
 
     package init(
         restGateway: any ScreenRestGateway,
-        ticker: any MainActorTicker = TimerTicker()
+        ticker: any MainActorTicker
     ) {
         self.restGateway = restGateway
         self.ticker = ticker

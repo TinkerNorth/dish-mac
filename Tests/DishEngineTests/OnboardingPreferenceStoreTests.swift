@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -10,17 +11,10 @@ import XCTest
 final class OnboardingPreferenceStoreTests: XCTestCase {
 
     private var defaults: UserDefaults!
-    private var suite: String!
 
     override func setUp() {
         super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
+        defaults = makeDefaults()
     }
 
     private var store: OnboardingPreferenceStore {

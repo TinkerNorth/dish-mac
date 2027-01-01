@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishKernelProbes
+import DishTestSupport
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -10,7 +12,6 @@ import XCTest
 @MainActor
 final class MoonlightHostDiagnosticsTests: XCTestCase {
     private var defaults: UserDefaults!
-    private var suite: String!
     private var store: ConnectionStore!
     private var wifi: WifiConnectionManager!
     private var moonlight: MoonlightConnectionManager!
@@ -21,8 +22,7 @@ final class MoonlightHostDiagnosticsTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "dish.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = makeDefaults()
         store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
         wifi = WifiConnectionManager(store: store)
         moonlight = MoonlightConnectionManager(
@@ -32,17 +32,19 @@ final class MoonlightHostDiagnosticsTests: XCTestCase {
             edges: FakeMoonlightEdges(),
             discover: { [] }
         )
-        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight)
-        source = DiagnosticsSource(wifi: wifi, hub: hub, moonlight: moonlight)
+        hub = ConnectionHub(wifi: wifi, store: store, moonlight: moonlight, ticker: ManualTicker())
+        source = DiagnosticsSource(
+            wifi: wifi,
+            hub: hub,
+            moonlight: moonlight,
+            census: InertHidCensus(),
+            descriptors: InertUsbDescriptorReader(),
+            ticker: ManualTicker()
+        )
         var record = RememberedMoonlightHost(host: host, paired: true)
         record.uniqueId = "abc"
         moonlight.store.put(record)
         moonlight.publishRemembered()
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
     }
 
     private func serverInfo(currentGame: Int) throws -> MoonlightServerInfo {
