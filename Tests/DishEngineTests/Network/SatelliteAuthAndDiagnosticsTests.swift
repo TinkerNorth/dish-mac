@@ -44,6 +44,16 @@ final class SatelliteAuthAndDiagnosticsTests: XCTestCase {
         XCTAssertEqual(manager.pairingGaps, [:])
     }
 
+    func testARefusalIsOverWhenThePcIsPairedAgain() async {
+        manager.store.remember(desk)
+        manager.handleTerminalAuth(desk.id, loud: false)
+        XCTAssertEqual(manager.pairingGaps, [desk.id: .refused])
+        let key = String(repeating: "1f", count: 32)
+        await manager.pairingCoordinator.adoptPairedKey(key, conn: manager.pooledConnection(for: desk), server: desk)
+        XCTAssertEqual(manager.pairingGaps, [:])
+        XCTAssertEqual(manager.store.refusals, [])
+    }
+
     func testAReconnectNobodyAskedForNotesTheMissingKey() async {
         let noted = expectation(description: "noted, and the PC answered")
         let watch = manager.pairingGapsPublisher

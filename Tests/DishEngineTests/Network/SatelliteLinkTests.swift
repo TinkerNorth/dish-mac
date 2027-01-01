@@ -13,13 +13,20 @@ final class SatelliteLinkTests: XCTestCase {
 
     private let den = DiscoveredServer(name: "Den", ip: "192.0.2.42", udpPort: 9876)
     private let loft = DiscoveredServer(name: "Loft", ip: "192.0.2.43", udpPort: 9876)
-    private var store: ConnectionStore!
+    private var defaults: UserDefaults!
     private var wifi: WifiConnectionManager!
 
     override func setUp() async throws {
         try await super.setUp()
-        store = ConnectionStore(defaults: makeDefaults(), keyStore: InMemoryKeyStore())
-        wifi = WifiConnectionManager(store: store)
+        defaults = makeDefaults()
+        wifi = start()
+        wifi.store.remember(den)
+        wifi.store.remember(loft)
+    }
+
+    /// Dish as it starts over what is stored.
+    private func start() -> WifiConnectionManager {
+        WifiConnectionManager(store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()))
     }
 
     func testOnlyARefusalNeedsPairingAndAMissingKeyIsFoundOrOffline() {
@@ -60,6 +67,19 @@ final class SatelliteLinkTests: XCTestCase {
         XCTAssertEqual(wifi.pairingGaps, [:])
     }
 
+    /// A key that is missing is looked for anew; a refusal took the key with it, so only the record tells.
+    func testTheNextStartKnowsARefusalAtOnce() {
+        wifi.notePairingGap(.refused, for: den.id)
+        wifi.notePairingGap(.noKey(answered: true), for: loft.id)
+        let next = start()
+        XCTAssertEqual(next.pairingGaps, [den.id: .refused])
+        let hub = ConnectionHub(wifi: next, store: next.store, ticker: ManualTicker())
+        XCTAssertEqual(hub.summary(den.id)?.live, .stale)
+        next.clearPairingGap(den.id)
+        XCTAssertEqual(hub.summary(den.id)?.live, .saved)
+        XCTAssertEqual(start().pairingGaps, [:], "paired again, for good")
+    }
+
     func testARefusalOutlivesTheKeyItCost() {
         wifi.notePairingGap(.noKey(answered: true), for: den.id)
         wifi.notePairingGap(.refused, for: den.id)
@@ -92,8 +112,7 @@ final class SatelliteLinkTests: XCTestCase {
     // MARK: - On the row
 
     func testTheRowFollowsEveryChange() {
-        store.remember(den)
-        let hub = ConnectionHub(wifi: wifi, store: store, ticker: ManualTicker())
+        let hub = ConnectionHub(wifi: wifi, store: wifi.store, ticker: ManualTicker())
         let steps: [(change: () -> Void, live: LinkState, record: PairingRecord)] = [
             ({}, .saved, .paired),
             ({ self.wifi.notePairingGap(.noKey(answered: false), for: self.den.id) }, .saved, .unpaired),

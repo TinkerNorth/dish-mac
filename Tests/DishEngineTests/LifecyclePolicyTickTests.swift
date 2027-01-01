@@ -421,6 +421,7 @@ final class LifecycleRetryPolicyTests: XCTestCase {
     }
 
     func testTerminalAuthStopsTheRetryCurve() {
+        store.remember(Self.server)
         store.setSharedKey(String(repeating: "1f", count: 32), for: id)
         manager.scheduleRetry(id)
         XCTAssertNotNil(manager.retryTasks[id])
@@ -468,6 +469,7 @@ final class LifecycleRetryPolicyTests: XCTestCase {
     }
 
     func testCloseUnpairedFunnelsToTerminalAuth() {
+        store.remember(Self.server)
         store.setSharedKey(String(repeating: "1f", count: 32), for: id)
         let conn = pooledConnection()
         manager.handleClose(id, reasonByte: CloseReason.unpaired.rawValue)

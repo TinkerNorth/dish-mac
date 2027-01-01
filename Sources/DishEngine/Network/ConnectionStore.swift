@@ -75,11 +75,12 @@ final class ConnectionStore {
         return fresh
     }
 
-    /// Removes the device id and all that satellites gave that device: their
-    /// screen grants, and the pairing keys an old build left in preferences.
+    /// Removes the device id and all that satellites said to that device: their
+    /// screen grants and refusals, and the pairing keys an old build left in
+    /// preferences.
     static func removeIdentity(from defaults: UserDefaults) {
         let legacyKeys = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(legacySharedKeyPrefix) }
-        for key in legacyKeys + [deviceIdKey, screenGrantsKey] {
+        for key in legacyKeys + [deviceIdKey, screenGrantsKey, refusalsKey] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -200,6 +201,7 @@ final class ConnectionStore {
         persist(updated)
         keyStore.removePairingKey(for: oldId)
         migrateScreenGrant(from: oldId, to: server.id)
+        migrateRefusal(from: oldId, to: server.id)
     }
 
     /// The row and its pin; the key stays until the satellite has been told
@@ -213,6 +215,7 @@ final class ConnectionStore {
         list.removeAll { $0.id == id }
         persist(list)
         forgetScreenGrant(for: id)
+        clearRefusal(of: id)
     }
 
     private func persist(_ list: [RememberedWifi]) {
@@ -262,6 +265,7 @@ extension ConnectionStore {
             }
             keyStore.removePairingKey(for: row.id)
             migrateScreenGrant(from: row.id, to: stableId)
+            migrateRefusal(from: row.id, to: stableId)
             changed = true
         }
         if changed {

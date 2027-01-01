@@ -1,6 +1,6 @@
 # Dish for macOS: Privacy Policy
 
-**Effective date:** 2026-12-30.
+**Effective date:** 2026-12-31.
 **Canonical copy:** this file, at
 [`https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md`](https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md).
 
@@ -70,6 +70,7 @@ Preferences are stored with `UserDefaults` in the app's preferences domain
 | Nothing stored: "Help support this controller" | While its page shows, the controller's USB vendor and product id, name, maker, connection, HID report descriptor and the raw reports it sends as you press each control, held in memory | Showing you a plain-text report. Nothing leaves your Mac unless you copy it and paste it somewhere yourself; "Open a GitHub issue" opens the issue page in your browser with only a title, and the report is not attached |
 | `wifi_binding_list` | Which controller is bound to which satellite, by the controller's vendor and kind and the satellite's machine id (both already kept above), and the controller type picked for it | Binding a controller to its satellite again after a restart or a replug |
 | `wifi_screen_grants_v1` | Whether a paired satellite last granted its screen and the app list it last reported | Keeping Play cards and their tiles ready while a paired PC is not connected or reconnecting |
+| `wifi_refusals_v1` | Which remembered satellites turned this Mac away, by the id `wifi_list` keeps them under | Listing such a PC as `Needs pairing`, also after a restart, until you pair it again or forget it |
 | Nothing stored: screen viewer salt | A random 16-byte salt (32 hex characters) generated in memory per launch for protocol-6 screen and sound streams; never written to disk, preferences, keychain, diagnostics, or logs | Deriving per-stream AEAD media keys together with the pairing key and the satellite's stream salt |
 | `theme_mode` | `system`, `light` or `dark` | Drawing the window in the appearance you chose |
 | `background_run_enabled`, `background_notice_shown` | Whether closing the window keeps Dish running, and whether the one-time notice about it was shown | The close-to-background rule |
@@ -86,10 +87,11 @@ Preferences are stored with `UserDefaults` in the app's preferences domain
 Pairing keys are the long-lived trust root of the protocol and are not kept
 in preferences. Each one is a login-keychain item with the service name
 `com.tinkernorth.dish.pairing-key` and the satellite's id as its account name.
-Forgetting a satellite deletes its key, its pin, its row and the bindings
-remembered for it. macOS lets an app delete only what an app of the same name
-saved: a key that a Dish under another name saved is erased instead, and an
-empty item with the account name `erased:<random id>` stays.
+Forgetting a satellite deletes its key, its pin, its row, its screen grant, its
+refusal and the bindings remembered for it. macOS lets an app delete only what
+an app of the same name saved: a key that a Dish under another name saved is
+erased instead, and an empty item with the account name `erased:<random id>`
+stays.
 
 Certificate pins are login-keychain items too, with the service name
 `com.tinkernorth.dish.cert-pin` and the host's address as their account name
@@ -113,12 +115,13 @@ everything above, to another Mac. When Dish starts there it sees that this is
 not the Mac it recorded, and before it uses any of it, it deletes the
 `deviceId`, the `moonlight_uniqueid`, every pairing key and the Moonlight key
 and certificate, and makes new ones: the other Mac is a new device to your
-PCs, to be paired with each of them. The PCs themselves stay in the list, with
-their names, addresses and certificate pins, and so do your settings. The Mac
-you copied from is not touched and stays paired. Installing an update never
-does any of this. A copy made before Dish kept that record cannot be noticed:
-both Macs stay one device to your PCs until you reset one of the two by hand,
-once ("Reset everything" in section 5).
+PCs, to be paired with each of them. What the PCs had said to the first Mac,
+their screen grants and refusals, goes too. The PCs themselves stay in the
+list, with their names, addresses and certificate pins, and so do your
+settings. The Mac you copied from is not touched and stays paired. Installing
+an update never does any of this. A copy made before Dish kept that record
+cannot be noticed: both Macs stay one device to your PCs until you reset one of
+the two by hand, once ("Reset everything" in section 5).
 
 Nothing else is written, with one exception: if the app crashes, a backtrace
 is appended to `~/Library/Logs/Dish/crash.log` on your Mac (section 3). The

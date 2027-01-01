@@ -202,6 +202,52 @@ final class ConnectionStoreIdentityTests: XCTestCase {
         XCTAssertEqual(store.certPin(host: "10.0.0.1"), "cccc")
     }
 
+    // MARK: - A refusal belongs to its row
+
+    func testARefusalIsOnRecordUntilItIsClearedOrItsRowIsForgotten() {
+        let box = server(machineId: "m-1")
+        let attic = server(ip: "10.0.0.2")
+        for end in [store.clearRefusal, store.forget] {
+            for refused in [box, attic] {
+                store.remember(refused)
+                store.noteRefusal(of: refused.id)
+            }
+            XCTAssertEqual(ConnectionStore(defaults: defaults, keyStore: keyStore).refusals, [box.id, attic.id])
+            end(box.id)
+            XCTAssertEqual(ConnectionStore(defaults: defaults, keyStore: keyStore).refusals, [attic.id])
+        }
+    }
+
+    func testOnlyAPcOnTheListCanHaveRefused() {
+        store.noteRefusal(of: "mid:m-1")
+        XCTAssertEqual(store.refusals, [], "its answer came after it was forgotten")
+    }
+
+    func testARefusalFollowsItsRowToAnotherId() {
+        store.remember(server())
+        store.noteRefusal(of: server().id)
+        store.replaceLegacyRow(oldId: server().id, with: server(ip: "10.0.0.9"))
+        XCTAssertEqual(store.refusals, ["wifi:10.0.0.9:9876"], "the address was edited")
+        store.refreshFromDiscovery([server(ip: "10.0.0.9", machineId: "m-1")])
+        XCTAssertEqual(store.refusals, ["mid:m-1"], "a scan learnt the machine id")
+    }
+
+    func testARefusalEndsWhereTheNewIdHoldsAKey() {
+        store.remember(server())
+        store.noteRefusal(of: server().id)
+        store.setSharedKey("stable-key", for: "mid:m-1")
+        store.remember(server(machineId: "m-1"))
+        XCTAssertEqual(store.refusals, [], "it has a key of its own")
+
+        store.forgetKey(for: "mid:m-1")
+        store.noteRefusal(of: "mid:m-1")
+        store.remember(server(ip: "10.0.0.9"))
+        store.setSharedKey("ghost-key", for: "wifi:10.0.0.9:9876")
+        store.remember(server(ip: "10.0.0.9", machineId: "m-1"))
+        XCTAssertEqual(store.sharedKey(for: "mid:m-1"), "ghost-key")
+        XCTAssertEqual(store.refusals, [], "it was paired again under its address")
+    }
+
     // MARK: - Pin store basics
 
     func testCertPinRoundTripAndClear() {

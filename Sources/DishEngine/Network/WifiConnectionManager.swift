@@ -90,7 +90,7 @@ package final class WifiConnectionManager {
     }
 
     package var pairingGaps: [String: PairingGap] {
-        publishers.pairingGaps.value
+        store.withRefusals(publishers.pairingGaps.value)
     }
 
     var connectionsPublisher: AnyPublisher<[String: WifiConnection], Never> {
@@ -122,7 +122,7 @@ package final class WifiConnectionManager {
     }
 
     var pairingGapsPublisher: AnyPublisher<[String: PairingGap], Never> {
-        publishers.pairingGaps.eraseToAnyPublisher()
+        publishers.pairingGaps.map(store.withRefusals).eraseToAnyPublisher()
     }
 
     // MARK: - Trust, Pool & Lifecycle

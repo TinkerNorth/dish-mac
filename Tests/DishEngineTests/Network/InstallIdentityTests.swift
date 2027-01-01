@@ -206,6 +206,7 @@ final class InstallIdentityTests: XCTestCase {
     /// PC is said to have forgotten a Mac it never met.
     func testAfterTheCopyStartsEveryPcIsFoundAndCanBePaired() async {
         pairBothHosts()
+        store.noteRefusal(of: desk.id)
         store.onboarding.markLocalNetworkPrimed()
         _ = start(on: Self.firstMac)
         _ = start(on: Self.secondMac)

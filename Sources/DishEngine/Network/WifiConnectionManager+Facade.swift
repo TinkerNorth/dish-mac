@@ -121,17 +121,22 @@ extension WifiConnectionManager {
 
     /// A refusal stands until the PC is paired again: that this Mac then holds no key only follows from it.
     func notePairingGap(_ gap: PairingGap, for id: String) {
+        let known = pairingGaps[id]
+        guard known != gap, known != .refused else { return }
         var gaps = publishers.pairingGaps.value
-        guard gaps[id] != gap, gaps[id] != .refused else { return }
-        gaps[id] = gap
+        gaps[id] = gap == .refused ? nil : gap
+        if gap == .refused {
+            store.noteRefusal(of: id)
+        }
         publishers.pairingGaps.send(gaps)
     }
 
     func clearPairingGap(_ id: String) {
+        guard pairingGaps[id] != nil else { return }
+        store.clearRefusal(of: id)
         var gaps = publishers.pairingGaps.value
-        if gaps.removeValue(forKey: id) != nil {
-            publishers.pairingGaps.send(gaps)
-        }
+        gaps.removeValue(forKey: id)
+        publishers.pairingGaps.send(gaps)
     }
 
     func emitFailureIfUserInitiated(_ intent: ConnectIntent, _ failure: ConnectionFailure) {
