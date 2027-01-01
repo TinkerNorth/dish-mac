@@ -146,76 +146,7 @@ func moonlightHostTitle(_ host: MoonlightHost) -> String {
     host.name.isEmpty ? host.address : host.name
 }
 
-/// The trust word beside a host, never a liveness light: paired and seen,
-/// paired and out of sight, or not paired (the records hold no pairing, or
-/// the host refused the one they held).
-func moonlightTrustText(_ state: LinkState, words: L10n = .app) -> String {
-    switch moonlightTrust(state) {
-    case .paired: words.pairedTitle
-    case .remembered: words.remembered
-    case .notPaired: words.notPaired
-    }
-}
-
-/// Amber is the problem colour, never the resting one: a remembered host is
-/// one switched off, not a fault.
-func moonlightTrustColor(_ state: LinkState) -> Color {
-    switch moonlightTrust(state) {
-    case .paired: DishTheme.success
-    case .remembered, .notPaired: DishTheme.muted
-    }
-}
-
-enum MoonlightTrust: Equatable {
-    case paired
-    case remembered
-    case notPaired
-}
-
-func moonlightTrust(_ state: LinkState) -> MoonlightTrust {
-    switch state {
-    case .ready, .connecting, .connected, .unstable: .paired
-    case .saved: .remembered
-    case .found, .stale: .notPaired
-    }
-}
-
-/// How many controllers the host carries; nothing while none is bound.
-func moonlightControllersText(_ summary: ConnectionSummary, words: L10n = .app) -> String? {
-    summary.boundSlotIds.isEmpty ? nil : words.controllersOnHost(summary.boundSlotIds.count)
-}
-
-// MARK: - A host's actions and status
-
-/// Pairing while trust is missing (again when the records held one), the
-/// session's way out of where it stands, and nothing while the bindings
-/// drive it or a session is coming up.
-func moonlightRowActions(_ summary: ConnectionSummary, phase: MoonlightSessionPhase?) -> [MoonlightRowAction] {
-    switch phase {
-    case .streaming: [.disconnect]
-    case .checkingInfo, .launching, .rtsp, .controlConnecting: []
-    case .failed(.dropped): [.reconnect]
-    case .failed(.hostEnded): [.startSession]
-    case .failed(.appAlreadyRunning), .failed(.resumeFailed): [.quitApp, .retry]
-    case .failed(.launchRejected), .failed(.rtspRejected), .failed(.controlLost), .failed(.noApps), .failed(.appRemoved),
-         .failed(.unreachable): [.retry]
-    case .failed(.trustLost), .failed(.hostReplaced): [.rePair]
-    case .failed(.notPaired): [.pair]
-    case .idle, nil: summary.live.needsPairing ? [.pair] : []
-    }
-}
-
-func moonlightActionText(_ action: MoonlightRowAction, host: String, words: L10n = .app) -> String {
-    switch action {
-    case .pair: words.pair
-    case .rePair: words.rePair
-    case .disconnect: words.disconnect
-    case .reconnect: words.reconnect
-    case .startSession: words.startASession
-    case .retry: words.retry
-    case .quitApp: words.closeTheAppOn(host)
-    }
-}
+// MARK: - A host's status
 
 /// The line under the chip: why the session is not up, when the chip alone
 /// does not say; nil while the chip says it all.

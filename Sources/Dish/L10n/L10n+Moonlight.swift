@@ -11,10 +11,6 @@ extension L10n {
         catalog.text("Moonlight host (Sunshine, Apollo or Wolf)")
     }
 
-    var remembered: String {
-        catalog.text("Remembered")
-    }
-
     var pairedTitle: String {
         catalog.text("Paired")
     }
@@ -23,28 +19,12 @@ extension L10n {
         catalog.text("Not paired")
     }
 
-    var rePair: String {
-        catalog.text("Re-pair")
-    }
-
     func closeTheAppOn(_ host: String) -> String {
         catalog.format("Close the app on %@", host)
     }
 
     var reconnect: String {
         catalog.text("Reconnect")
-    }
-
-    var retry: String {
-        catalog.text("Retry")
-    }
-
-    var startASession: String {
-        catalog.text("Start a session")
-    }
-
-    func controllersOnHost(_ count: Int) -> String {
-        catalog.format("%lld controllers", count)
     }
 
     func forgetMoonlightHelp(_ host: String) -> String {

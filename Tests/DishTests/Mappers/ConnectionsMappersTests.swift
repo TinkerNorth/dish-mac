@@ -174,25 +174,6 @@ final class ConnectionsMappersTests: XCTestCase {
         XCTAssertFalse(row.pairEnabled)
         XCTAssertEqual(row.pairing, open)
     }
-
-    func testSatelliteActionsExposeEnabledCancelWhileConnecting() {
-        let action = { (live: LinkState, pairing: Bool) in satelliteActions(self.satellite(live), pairing: pairing) }
-        let disconnect = SatelliteActionState(kind: .disconnect, title: "Disconnect", enabled: true, working: false)
-        XCTAssertEqual(action(.connected, false), [disconnect])
-        XCTAssertEqual(action(.unstable, false), [disconnect])
-        XCTAssertEqual(
-            action(.connecting, false),
-            [SatelliteActionState(kind: .cancel, title: "Cancel", enabled: true, working: false)],
-            "D-84.1: .connecting exposes enabled Cancel"
-        )
-        for unpaired in [LinkState.found, .stale] {
-            XCTAssertEqual(action(unpaired, false), [SatelliteActionState(kind: .pair, title: "Pair", enabled: true, working: false)])
-            XCTAssertEqual(action(unpaired, true), [SatelliteActionState(kind: .pair, title: "Pairing…", enabled: false, working: true)])
-        }
-        let connect = SatelliteActionState(kind: .connect, title: "Connect", enabled: true, working: false)
-        XCTAssertEqual(action(.saved, false), [connect])
-        XCTAssertEqual(action(.ready, false), [connect])
-    }
 }
 
 // MARK: - D-84.4 Unified Connections page

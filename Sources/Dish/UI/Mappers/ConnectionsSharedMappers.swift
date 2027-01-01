@@ -143,17 +143,6 @@ struct FoundRowState: Equatable, Identifiable {
     let pairing: OpenPairing?
 }
 
-struct SatelliteActionState: Equatable, Identifiable {
-    let kind: SatelliteRowAction
-    let title: String
-    let enabled: Bool
-    let working: Bool
-
-    var id: String {
-        title
-    }
-}
-
 /// The row's ⋯ menu: its accessible name and the one destructive item.
 struct RowMenuState: Equatable {
     let label: String
@@ -192,20 +181,6 @@ func foundRow(_ server: DiscoveredServer, _ inputs: ConnectionsInputs, words: L1
 
 private func openCard(on id: String, _ open: OpenPairing?) -> OpenPairing? {
     open?.server.id == id ? open : nil
-}
-
-/// Primary actions by Satellite link state (shared unit contract for `.connecting` -> enabled Cancel).
-func satelliteActions(_ summary: ConnectionSummary, pairing: Bool, words: L10n = .app) -> [SatelliteActionState] {
-    switch summary.live {
-    case .connected, .unstable:
-        [SatelliteActionState(kind: .disconnect, title: words.disconnect, enabled: true, working: false)]
-    case .connecting:
-        [SatelliteActionState(kind: .cancel, title: words.cancel, enabled: true, working: false)]
-    case .found, .stale:
-        [SatelliteActionState(kind: .pair, title: pairing ? words.pairing : words.pair, enabled: !pairing, working: pairing)]
-    case .saved, .ready:
-        [SatelliteActionState(kind: .connect, title: pairing ? words.pairing : words.connect, enabled: !pairing, working: pairing)]
-    }
 }
 
 /// The confirmation a Forget raises; hidden while nothing waits on it.
