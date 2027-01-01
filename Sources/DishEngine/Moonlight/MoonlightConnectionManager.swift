@@ -241,7 +241,9 @@ package final class MoonlightConnectionManager {
     }
 
     func mergeDiscovered(_ host: MoonlightHost) {
-        setDiscoveredIfChanged(discoveredHosts.filter { $0.id != host.id } + [host])
+        setDiscoveredIfChanged(
+            discoveredHosts.filter { !ManualAddressDeduplication.sameMoonlightHost($0, host) } + [host]
+        )
     }
 
     func markVerified(_ hostId: String) {

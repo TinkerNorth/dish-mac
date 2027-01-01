@@ -49,16 +49,17 @@ final class SatelliteCustomProbeService {
             return Task.isCancelled ? .cancelled : .unreachable(detail: "Could not resolve \(host)")
         }
         guard !Task.isCancelled else { return .cancelled }
-        let existing = manager.store.remembered().first { $0.ip == resolvedIp && $0.udpPort == udpPort }
-        let candidate = DiscoveredServer(
-            name: existing?.name.isEmpty == false ? (existing?.name ?? host) : host,
-            ip: resolvedIp,
+        let candidate = ManualAddressDeduplication.resolveSatelliteCandidate(
+            host: host,
+            resolvedIp: resolvedIp,
+            controlPort: controlPort,
             udpPort: udpPort,
-            pairPort: controlPort,
-            httpPort: controlPort,
-            machineId: existing?.machineId ?? "",
-            source: .manual
+            remembered: manager.store.remembered(),
+            discovered: manager.discoveredServers,
+            pooled: manager.connections.values.map(\.server)
         )
+        let existing = manager.store.remembered().first { $0.id == candidate.id }
+            ?? manager.store.remembered().first { $0.ip == resolvedIp && $0.udpPort == udpPort }
         if let existing {
             let keyCount = await manager.store.keyReader.pairingKeyHex(for: existing.id)?.count ?? 0
             guard !Task.isCancelled else { return .cancelled }

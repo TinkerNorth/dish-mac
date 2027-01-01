@@ -98,27 +98,32 @@ final class MoonlightHostProber {
             return Task.isCancelled ? .cancelled : .unreachable(address: address)
         }
         guard !Task.isCancelled else { return .cancelled }
-        let host = MoonlightHost(
-            name: info.hostname.isEmpty ? address : info.hostname,
-            address: address,
-            httpPort: info.externalPort ?? httpPort,
-            httpsPort: info.httpsPort ?? httpsPort,
-            uniqueId: info.uniqueId,
-            manual: true
+        let resolved = ManualAddressDeduplication.resolveMoonlightHost(
+            typedAddress: address,
+            httpPort: httpPort,
+            httpsPort: httpsPort,
+            info: info,
+            remembered: store.hosts(),
+            discovered: manager.discoveredHosts
         )
-        if let existing = matchingPairedRecord(id: host.id, uniqueId: info.uniqueId) {
-            let updated = MoonlightHost(
-                name: host.name,
-                address: existing.address == address ? existing.address : address,
-                httpPort: host.httpPort,
-                httpsPort: host.httpsPort,
-                uniqueId: info.uniqueId.isEmpty ? existing.uniqueId : info.uniqueId,
-                manual: true
-            )
-            manager.memory.rememberPaired(updated, paired: true, answeredUniqueId: updated.uniqueId)
-            manager.markVerified(updated.id)
-            manager.mergeDiscovered(updated)
+        let host = resolved.host
+        if let existing = resolved.existingRemembered, existing.paired {
+            if existing.id != host.id {
+                var moved = RememberedMoonlightHost(host: host, paired: true, refused: false)
+                moved.lastAppId = existing.lastAppId
+                moved.lastAppName = existing.lastAppName
+                moved.emulatedType = existing.emulatedType
+                commitEditedHost(from: existing.id, updatedHost: host, record: moved)
+            } else {
+                manager.memory.rememberPaired(host, paired: true, answeredUniqueId: host.uniqueId)
+                manager.markVerified(host.id)
+                manager.mergeDiscovered(host)
+            }
             return .connectedOrUpdated
+        }
+        if let existing = resolved.existingRemembered, existing.id != host.id {
+            store.removeHost(id: existing.id)
+            manager.discoveredHosts.removeAll { $0.id == existing.id }
         }
         manager.mergeDiscovered(host)
         manager.memory.rememberInterest(host)
@@ -239,15 +244,5 @@ final class MoonlightHostProber {
             manager.markVerified(newHostId)
         }
         manager.sessions.retrySessions()
-    }
-
-    private func matchingPairedRecord(id: String, uniqueId: String) -> RememberedMoonlightHost? {
-        if let byId = store.host(id: id), byId.paired {
-            return byId
-        }
-        if !uniqueId.isEmpty {
-            return store.hosts().first { $0.paired && $0.uniqueId == uniqueId }
-        }
-        return nil
     }
 }

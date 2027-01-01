@@ -198,7 +198,7 @@ final class ConnectionHub {
             if connections != nextConnections {
                 connections = nextConnections
             }
-            let knownIds = Set(nextConnections.map(\.id))
+            let knownIds = Set(nextConnections.flatMap { [$0.id] + $0.alternateIds })
             let nextDiscovered = buildDiscoveredSummaries(excluding: knownIds)
             if discoveredConnections != nextDiscovered {
                 discoveredConnections = nextDiscovered
