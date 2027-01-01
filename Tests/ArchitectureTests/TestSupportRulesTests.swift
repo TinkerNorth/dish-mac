@@ -16,7 +16,7 @@ final class TestSupportRulesTests: XCTestCase {
     /// A loop that only pauses, and may return once it has looked. One that asks with `await` is not:
     /// its question takes a round trip, which `waitUntil` does not make.
     private static let wait = [
-        #"\b(?:while|for|repeat)\b[^\n]*\{\s*"#,
+        #"(?:\b(?:while|for|repeat)\b[^\n]*|(?m:^)[ \t]*(?:while|for)\b(?:[^{}]|\{[^{}\n]*\}(?![ \t]*\n))*)\{\s*"#,
         #"(?:(?:if|guard)\b(?![^\n]*\bawait\b)[^\n]*\{\s*return[^\n}]*\s*\}\s*)*"#,
         "(?:\(pause)\\s*)+\\}"
     ].joined()
@@ -43,12 +43,14 @@ final class TestSupportRulesTests: XCTestCase {
             "while !boxes.contains { $0.isFull }, Date() < end {\n Thread.sleep(forTimeInterval: 0.05)\n }",
             "for _ in 0 ..< 200 where !done() {\n try await Task.sleep(for: .milliseconds(10))\n await Task.yield()\n }",
             "while !done() {\n RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))\n }",
-            "repeat {\n CFRunLoopRunInMode(.defaultMode, 0.01, false)\n } while !done()"
+            "repeat {\n CFRunLoopRunInMode(.defaultMode, 0.01, false)\n } while !done()",
+            "while decoded < 10\n || !boxes.contains { $0.isFull },\n Date() < end\n {\n usleep(100)\n }"
         ]
         let others = [
             "while Date() < end {\n if try await answers() {\n return true\n }\n try? await Task.sleep(nanoseconds: 1)\n }",
             "for tick in 0 ..< 3 {\n send(tick)\n Thread.sleep(forTimeInterval: 0.005)\n }",
-            "while !taken {\n Thread.sleep(forTimeInterval: 0.0001)\n taken = ring.push(event)\n }"
+            "while !taken {\n Thread.sleep(forTimeInterval: 0.0001)\n taken = ring.push(event)\n }",
+            "for pad in pads { pad.start() }\n queue.async {\n Thread.sleep(forTimeInterval: 0.1)\n }"
         ]
         for wait in waits {
             XCTAssertEqual(try Self.waits(in: wait), [1], wait)
