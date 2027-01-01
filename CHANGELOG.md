@@ -98,9 +98,10 @@ the repos share a version number.
   the proxy, and the update check no longer sends GitHub's cookies back or
   says which language your Mac uses.
 - **A PC no longer reads `The PC forgot this device` when it did not.** Dish
-  said so of every PC on your list it held no key for. Such a PC now reads
-  `Found`, with `Pair`, while it is on the network, and `Offline` while it is
-  not.
+  said so of every PC on your list it held no key for. Such a PC now stands
+  under `Found on network`, with `Pair` while it is there and `Offline` while
+  it is not. One that did turn this Mac away stays under `Paired` until you
+  pair it again, and Dish no longer tries to reconnect to it by itself.
 - Waiting for someone to approve this Mac at the PC ends after two minutes,
   and waking a PC after 35 seconds, also when the PC stops answering; either
   could take several minutes.
