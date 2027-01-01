@@ -4,10 +4,12 @@
 // Auto-reconnect parity rules (dish-design/docs/patterns/live-sessions.md):
 // explicit user Disconnect suppresses automatic reconnects (foreground, wake,
 // network recovery) until the user asks to connect again or Dish restarts,
-// while system sleep does NOT suppress wake reconnect.
+// while system sleep does NOT suppress wake reconnect. A PC that turned this
+// Mac away is not tried again by itself, not after a restart either.
 
 import Combine
 import DishCore
+import DishKernelProbes
 import DishTestSupport
 import XCTest
 @testable import DishEngine
@@ -65,6 +67,28 @@ final class AutoReconnectParityTests: XCTestCase {
         restarted.autoReconnectAll()
         XCTAssertNotNil(restarted.connections[id], "restarting Dish reconnects previously disconnected paired PCs")
         restarted.clearRetry(id)
+    }
+
+    func testAPcThatRefusedIsLeftAloneUntilTheUserPairsIt() async {
+        store.remember(Self.server)
+        manager.handleTerminalAuth(id, loud: false)
+        let restarted = WifiConnectionManager(store: store)
+        let pc = StubHTTPTransport { StubHTTPTransport.json(200, "{}", for: $0) }
+        restarted.http = HTTPClient(transport: pc)
+        restarted.pairing = PairingClient(transport: StubHTTPTransport.nobody)
+        let hub = ConnectionHub(wifi: restarted, store: store, ticker: ManualTicker())
+        var links: [LinkState] = []
+        let watch = hub.connectionsPublisher.sink { links += $0.map(\.live) }
+
+        restarted.autoReconnectAll()
+        restarted.resumeAfterWake()
+        let asked = await waitUntil(timeout: 0.2) { !pc.recorded.isEmpty }
+        XCTAssertFalse(asked, "nothing is sent to it")
+        XCTAssertEqual(links, [.stale], "and its row does not blink")
+
+        restarted.connect(to: Self.server, intent: .userInitiated)
+        XCTAssertEqual(links, [.stale, .connecting])
+        watch.cancel()
     }
 
     func testSleepCloseDoesNotMarkPcUserDisconnected() {
