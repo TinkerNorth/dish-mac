@@ -14,7 +14,7 @@ struct StandingBinding: Equatable {
 extension ConnectionHub {
 
     func summary(_ id: String) -> ConnectionSummary? {
-        connections.first { $0.id == id }
+        connections.first { $0.id == id || $0.alternateIds.contains(id) }
     }
 
     static func isMoonlight(_ connectionId: String) -> Bool {
@@ -38,6 +38,7 @@ extension ConnectionHub {
                 host: host,
                 phase: conn?.phase ?? .idle,
                 paired: records[id]?.paired ?? false,
+                refused: records[id]?.refused ?? false,
                 verified: hosts.verifiedIds.contains(id),
                 discovered: hosts.discoveredIds.contains(id),
                 boundSlotIds: bindings.filter { $0.value == id }.keys.sorted()

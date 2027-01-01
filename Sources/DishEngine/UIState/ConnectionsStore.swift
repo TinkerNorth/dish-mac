@@ -160,6 +160,11 @@ package extension ConnectionsStore {
         perform(.wake(connectionId))
     }
 
+    @discardableResult
+    func setPreferredProtocol(_ proto: HostProtocolKind?, for connectionId: String) -> String {
+        container?.coordinators.wakeOnLan.setPreferredProtocol(proto, for: connectionId) ?? connectionId
+    }
+
     func pickMoonlightApp(_ hostId: String, appId: String) {
         perform(.pickMoonlightApp(hostId: hostId, appId: appId))
     }

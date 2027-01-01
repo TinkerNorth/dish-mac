@@ -114,7 +114,7 @@ final class MoonlightDiscoveryCoordinator {
     /// answer lists it and its silence takes it off again, unless a browse finds it: then the browse decides.
     private func lookForUnpairedHosts() {
         guard let manager else { return }
-        for record in manager.store.hosts() where !record.paired {
+        for record in manager.store.hosts() where !record.paired && !record.refused {
             Task { @MainActor [weak manager] in
                 guard let manager else { return }
                 let answered = await manager.prober.plainServerInfo(record.host.endpoint) != nil

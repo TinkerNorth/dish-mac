@@ -170,7 +170,9 @@ enum PcDetailPageState: Equatable {
 }
 
 func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetailPageState {
-    guard let summary = inputs.connections.first(where: { $0.id == inputs.connectionId }) else {
+    guard let summary = inputs.connections.first(where: {
+        $0.id == inputs.connectionId || $0.alternateIds.contains(inputs.connectionId)
+    }) else {
         return .missing(title: words.noPcsYet, message: words.installSatelliteOrAddMoonlight)
     }
     let pairingInFlight = inputs.connectionsFacts.pairingInFlight.contains(summary.id)

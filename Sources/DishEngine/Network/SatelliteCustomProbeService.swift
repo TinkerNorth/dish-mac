@@ -18,11 +18,21 @@ final class SatelliteCustomProbeService {
         self.lookup = lookup
     }
 
-    func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {
+    func probeReachability(host: String, controlPort: Int) async -> HostReachability {
         guard let manager, let resolvedIp = await resolveAddressForSatellite(host: host, isIpv6: false) else {
-            return false
+            return .unreachable
         }
-        return await manager.http.probeHostReachable(ip: resolvedIp, port: controlPort)
+        if await manager.http.probeHostReachable(ip: resolvedIp, port: controlPort) {
+            return .reachable
+        }
+        if manager.pinMismatches.consume(resolvedIp) {
+            return .identityChanged
+        }
+        return .unreachable
+    }
+
+    func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {
+        await probeReachability(host: host, controlPort: controlPort) == .reachable
     }
 
     func probeAndConnectCustom(

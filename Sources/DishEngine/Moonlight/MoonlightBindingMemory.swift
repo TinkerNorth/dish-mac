@@ -76,11 +76,23 @@ final class MoonlightBindingMemory {
         answeredUniqueId: String = ""
     ) {
         let known = store.host(id: host.id)
-        var record = RememberedMoonlightHost(host: host, paired: paired || known?.paired == true)
+        let isPaired = paired || known?.paired == true
+        let isRefused = paired ? false : (known?.refused ?? false)
+        var record = RememberedMoonlightHost(host: host, paired: isPaired, refused: isRefused)
         record.uniqueId = answeredUniqueId.isEmpty ? (known?.uniqueId ?? "") : answeredUniqueId
         record.lastAppId = appId ?? known?.lastAppId ?? ""
         record.lastAppName = appName ?? known?.lastAppName ?? ""
         record.emulatedType = known?.emulatedType ?? Int(MoonlightControllerType.auto)
+        store.put(record)
+        publishRemembered()
+    }
+
+    /// Persists that a previously paired host stopped trusting this Mac (or was replaced)
+    /// so restarts keep the row on `Needs pairing` instead of `Ready` or `Offline` (R1).
+    func noteTrustRevoked(hostId: String) {
+        guard var record = store.host(id: hostId), record.paired || !record.refused else { return }
+        record.paired = false
+        record.refused = true
         store.put(record)
         publishRemembered()
     }

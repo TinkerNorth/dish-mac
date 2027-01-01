@@ -213,7 +213,8 @@ final class ConnectionHub {
         gap: PairingGap?,
         discovered: Bool
     ) -> ConnectionSummary {
-        let live = satelliteLink(session: conn?.state, gap: gap, discovered: discovered)
+        let verdict = HostLinkState.satellite(session: conn?.state, gap: gap, discovered: discovered)
+        let live = verdict.live
         let bound = satelliteSlotIds(id, conn: conn)
         let probe = wifi.capabilities[id]
         let capacity = conn?.maxControllers ?? probe?.maxControllers ?? ProtocolConstants.maxControllersPerConnection
@@ -250,7 +251,7 @@ final class ConnectionHub {
             sleepAllowed: probe?.sleepAllowed ?? false,
             keyboardControlGranted: conn?.keyboardControlGranted ?? false,
             clipboardGranted: conn?.clipboardGranted ?? false,
-            record: gap?.record ?? .paired
+            record: verdict.record
         )
     }
 
@@ -413,6 +414,19 @@ extension ConnectionHub {
 
     func boundConnection(slotId: String) -> ConnectionSummary? {
         guard let cid = bindings[slotId] else { return nil }
-        return connections.first { $0.id == cid }
+        return connections.first { $0.id == cid || $0.alternateIds.contains(cid) }
+    }
+
+    /// All member IDs (Satellite + Moonlight) merged into the unified physical PC row for `connectionId`.
+    func machineMemberIds(for connectionId: String) -> [String] {
+        guard let row = connections.first(where: { $0.id == connectionId || $0.alternateIds.contains(connectionId) }) else {
+            return [connectionId]
+        }
+        return [row.id] + row.alternateIds
+    }
+
+    /// Returns the currently winning connection ID of the physical PC matching `connectionId`.
+    func resolvedConnectionId(for connectionId: String) -> String {
+        connections.first(where: { $0.id == connectionId || $0.alternateIds.contains(connectionId) })?.id ?? connectionId
     }
 }

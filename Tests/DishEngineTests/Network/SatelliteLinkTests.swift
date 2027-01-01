@@ -135,4 +135,81 @@ final class SatelliteLinkTests: XCTestCase {
             XCTAssertEqual(hub.summary(den.id)?.record, step.record, "step \(index)")
         }
     }
+
+    /// Exhaustive table over the pure Moonlight link-state owner (MAC-25 R1).
+    func testMoonlightHostLinkTableCoversEveryTrustAndPresenceCombination() {
+        let resting: [(paired: Bool, refused: Bool, verified: Bool, discovered: Bool, live: LinkState, record: PairingRecord)] = [
+            (false, false, false, false, .saved, .unpaired),
+            (false, false, false, true, .found, .unpaired),
+            (false, false, true, false, .found, .unpaired),
+            (false, false, true, true, .found, .unpaired),
+            (true, false, false, false, .saved, .paired),
+            (true, false, false, true, .ready, .paired),
+            (true, false, true, false, .ready, .paired),
+            (true, false, true, true, .ready, .paired),
+            (false, true, false, false, .stale, .refused),
+            (false, true, false, true, .stale, .refused),
+            (false, true, true, false, .stale, .refused),
+            (false, true, true, true, .stale, .refused),
+            (true, true, false, false, .stale, .refused),
+            (true, true, true, true, .stale, .refused)
+        ]
+        for row in resting {
+            let verdict = HostLinkState.moonlight(
+                phase: .idle,
+                paired: row.paired,
+                refused: row.refused,
+                verified: row.verified,
+                discovered: row.discovered
+            )
+            XCTAssertEqual(verdict, HostLinkVerdict(live: row.live, record: row.record), "\(row)")
+        }
+        XCTAssertEqual(
+            HostLinkState.moonlight(phase: .launching, paired: false, refused: true, verified: false, discovered: true),
+            HostLinkVerdict(live: .connecting, record: .refused)
+        )
+        XCTAssertEqual(
+            HostLinkState.moonlight(phase: .launching, paired: false, refused: false, verified: false, discovered: true),
+            HostLinkVerdict(live: .connecting, record: .unpaired)
+        )
+    }
+
+    /// MAC-25 R3: Connecting to a PC without a key (e.g. after editing its address) notes the missing-key gap
+    /// so cancelling the pairing prompt leaves it `Found` / `.unpaired`, never `Ready` / `.paired`.
+    func testUserConnectWithoutKeyNotesMissingKeySoCancelledPairingNeverReadsReady() async {
+        let authRequired = StubHTTPTransport { request in
+            StubHTTPTransport.json(401, #"{"ok":false,"error":"PIN required"}"#, for: request)
+        }
+        wifi.pairing = PairingClient(transport: authRequired)
+        wifi.publishScan([den])
+        let hub = ConnectionHub(wifi: wifi, store: wifi.store, ticker: ManualTicker())
+        var askedToPair = false
+        let sub = wifi.events.sink { event in
+            if case .pairingRequired = event { askedToPair = true }
+        }
+        defer { sub.cancel() }
+
+        wifi.connect(to: den, intent: .userInitiated)
+        let prompted = await waitUntil { askedToPair }
+        XCTAssertTrue(prompted)
+        XCTAssertEqual(wifi.pairingGaps[den.id], .noKey(answered: true))
+        XCTAssertEqual(hub.summary(den.id)?.live, .found)
+        XCTAssertEqual(hub.summary(den.id)?.record, .unpaired)
+    }
+
+    /// MAC-25 R4: A PC without a key whose TLS certificate changed and that no scan sees must surface
+    /// `identityChanged == true` (offering "Pair again") rather than reading `Offline` with no action.
+    func testMissingKeyProbeWithChangedCertificateSetsIdentityChangedOnSummary() async {
+        let ip = den.ip
+        let mismatches = wifi.pinMismatches
+        wifi.http = HTTPClient(transport: StubHTTPTransport { _ in
+            mismatches.record(ip)
+            throw URLError(.serverCertificateUntrusted)
+        })
+        let hub = ConnectionHub(wifi: wifi, store: wifi.store, ticker: ManualTicker())
+
+        await wifi.authAndDiag.noteMissingKey(for: den)
+
+        XCTAssertEqual(hub.summary(den.id)?.identityChanged, true)
+    }
 }

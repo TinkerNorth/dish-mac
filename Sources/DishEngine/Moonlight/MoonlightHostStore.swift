@@ -68,6 +68,7 @@ struct RememberedMoonlightHost: Equatable, Codable {
     /// The emulated-type pick, a CONTROLLER_ARRIVAL type or the Auto sentinel.
     var emulatedType = Int(MoonlightControllerType.auto)
     var paired = true
+    var refused = false
     var vendor: MoonlightVendorKind = .sunshine
     var macAddress: String?
 
@@ -95,11 +96,12 @@ struct RememberedMoonlightHost: Equatable, Codable {
         lastAppName = try values.decodeIfPresent(String.self, forKey: .lastAppName) ?? ""
         emulatedType = try values.decodeIfPresent(Int.self, forKey: .emulatedType) ?? Int(MoonlightControllerType.auto)
         paired = try values.decodeIfPresent(Bool.self, forKey: .paired) ?? true
+        refused = try values.decodeIfPresent(Bool.self, forKey: .refused) ?? false
         vendor = try values.decodeIfPresent(MoonlightVendorKind.self, forKey: .vendor) ?? .sunshine
         macAddress = try values.decodeIfPresent(String.self, forKey: .macAddress)
     }
 
-    init(host: MoonlightHost, paired: Bool) {
+    init(host: MoonlightHost, paired: Bool, refused: Bool = false) {
         id = host.id
         name = host.name
         address = host.address
@@ -109,6 +111,7 @@ struct RememberedMoonlightHost: Equatable, Codable {
         vendor = host.vendor
         macAddress = host.macAddress
         self.paired = paired
+        self.refused = refused
     }
 }
 
@@ -203,6 +206,7 @@ final class MoonlightHostStore {
             writeHosts(readHosts().map { host in
                 var unpaired = host
                 unpaired.paired = false
+                unpaired.refused = false
                 return unpaired
             })
         }

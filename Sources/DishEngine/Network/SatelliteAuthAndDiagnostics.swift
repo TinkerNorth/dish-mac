@@ -43,16 +43,30 @@ final class SatelliteAuthAndDiagnostics {
         }
     }
 
-    /// This Mac holds no key for the PC. Only one that is there can be paired, so it is asked whether it is.
+    /// This Mac holds no key for the PC. Only one that is there can be paired, so it is asked whether it is;
+    /// a refused TLS pin surfaces as `identityChanged` rather than `Offline` with no action (R4).
     func noteMissingKey(for server: DiscoveredServer) async {
         guard let manager else { return }
         let id = WifiConnection.idFor(server)
         if manager.pairingGaps[id] == nil {
             manager.notePairingGap(.noKey(answered: false), for: id)
         }
-        let answered = await manager.isSatelliteReachable(host: server.ip, controlPort: server.httpPort)
-        if manager.pairingGaps[id] != nil {
-            manager.notePairingGap(.noKey(answered: answered), for: id)
+        switch await manager.probeReachability(host: server.ip, controlPort: server.httpPort) {
+        case .reachable:
+            manager.connections[id]?.setIdentityChanged(false)
+            if manager.pairingGaps[id] != nil {
+                manager.notePairingGap(.noKey(answered: true), for: id)
+            }
+        case .identityChanged:
+            let conn = manager.pooledConnection(for: server)
+            conn.setIdentityChanged(true)
+            if manager.pairingGaps[id] != nil {
+                manager.notePairingGap(.noKey(answered: false), for: id)
+            }
+        case .unreachable:
+            if manager.pairingGaps[id] != nil {
+                manager.notePairingGap(.noKey(answered: false), for: id)
+            }
         }
     }
 

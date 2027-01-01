@@ -165,7 +165,7 @@ extension MoonlightSessionOrchestrator {
         let host = conn.host
         let probe = await manager.prober.probe(host)
         state.attempts[host.id]?.probe = probe
-        let remembered = store.host(id: host.id)?.paired == true
+        let remembered = store.host(id: host.id).map { $0.paired || $0.refused } ?? false
         switch probe.trust {
         case .paired: return .serverInfoOk(paired: true, remembered: remembered, identityChanged: false)
         case .replaced: return .serverInfoOk(paired: true, remembered: true, identityChanged: true)

@@ -53,22 +53,21 @@ enum MoonlightDesire {
         return out
     }
 
-    /// The chip a host's row wears: the live phase first, then the trust the
-    /// records hold. Needs pairing is for a host that no longer knows this Mac;
-    /// one it never paired with reads Found while it is there and Offline
-    /// while it is not, as a paired one reads Ready or Offline; a drop reads
-    /// Unsteady, as a satellite's faltering link does.
-    static func linkState(phase: MoonlightSessionPhase, paired: Bool, verified: Bool, discovered: Bool) -> LinkState {
-        switch phase {
-        case .streaming: return .connected
-        case .checkingInfo, .launching, .rtsp, .controlConnecting: return .connecting
-        case .failed(.dropped): return .unstable
-        case .failed(.trustLost), .failed(.hostReplaced): return .stale
-        case .failed(.notPaired): return .found
-        case .idle, .failed: break
-        }
-        guard discovered || verified else { return .saved }
-        return paired ? .ready : .found
+    /// The chip a host's row wears, delegated to `HostLinkState.moonlight`.
+    static func linkState(
+        phase: MoonlightSessionPhase,
+        paired: Bool,
+        refused: Bool = false,
+        verified: Bool,
+        discovered: Bool
+    ) -> LinkState {
+        HostLinkState.moonlight(
+            phase: phase,
+            paired: paired,
+            refused: refused,
+            verified: verified,
+            discovered: discovered
+        ).live
     }
 
     /// A host's row: its name and address as data, the chip, and every slot
@@ -77,16 +76,23 @@ enum MoonlightDesire {
         host: MoonlightHost,
         phase: MoonlightSessionPhase,
         paired: Bool,
+        refused: Bool = false,
         verified: Bool,
         discovered: Bool,
         boundSlotIds: [String]
     ) -> ConnectionSummary {
-        let live = linkState(phase: phase, paired: paired, verified: verified, discovered: discovered)
+        let verdict = HostLinkState.moonlight(
+            phase: phase,
+            paired: paired,
+            refused: refused,
+            verified: verified,
+            discovered: discovered
+        )
         return ConnectionSummary(
             id: host.id,
             name: host.name,
             address: host.address,
-            live: live,
+            live: verdict.live,
             boundSlotId: boundSlotIds.first,
             compat: .unknown,
             kind: .moonlight,
@@ -94,7 +100,7 @@ enum MoonlightDesire {
             availableProtocols: [host.vendor == .punktfunk ? .punktfunk : .moonlight],
             vendor: host.vendor,
             macAddress: host.macAddress,
-            record: live == .stale ? .refused : paired ? .paired : .unpaired
+            record: verdict.record
         )
     }
 }

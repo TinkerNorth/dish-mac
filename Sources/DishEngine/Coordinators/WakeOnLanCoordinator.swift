@@ -114,9 +114,13 @@ package final class WakeOnLanCoordinator {
         hub.rebuild()
     }
 
-    package func setPreferredProtocol(_ proto: HostProtocolKind?, for connectionId: String) {
-        store.setPreferredProtocol(proto, for: connectionId)
+    @discardableResult
+    package func setPreferredProtocol(_ proto: HostProtocolKind?, for connectionId: String) -> String {
+        for memberId in hub.machineMemberIds(for: connectionId) {
+            store.setPreferredProtocol(proto, for: memberId)
+        }
         hub.rebuild()
+        return hub.resolvedConnectionId(for: connectionId)
     }
 
     private func completeWake(connectionId: String, isMoonlight: Bool, appId: String?) async {

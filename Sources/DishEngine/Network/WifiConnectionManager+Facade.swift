@@ -329,6 +329,10 @@ extension WifiConnectionManager {
         authAndDiag.sessionFacts(id, records: records)
     }
 
+    func probeReachability(host: String, controlPort: Int) async -> HostReachability {
+        await customProbeService.probeReachability(host: host, controlPort: controlPort)
+    }
+
     func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {
         await customProbeService.isSatelliteReachable(host: host, controlPort: controlPort)
     }

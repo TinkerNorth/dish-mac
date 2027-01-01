@@ -169,7 +169,7 @@ struct PcDetailPage: View {
         if let advanced = detail.advanced {
             PcDetailPowerAndAdvancedCard(
                 state: advanced,
-                onSelectProtocol: { connections.perform(.setPreferredProtocol($0, connectionId: detail.id)) },
+                onSelectProtocol: { selectProtocol($0, from: detail.id) },
                 onSaveMacAddress: { connections.perform(.setMacAddress($0, connectionId: detail.id)) },
                 onToggleClipboardSync: { connections.perform(.setClipboardSync($0, connectionId: detail.id)) },
                 onToggleSwapCmdCtrl: { connections.perform(.setSwapCommandControl($0, connectionId: detail.id)) },
@@ -277,6 +277,11 @@ private extension PcDetailPage {
             RoundedRectangle(cornerRadius: DishSize.cardRadius, style: .continuous)
                 .strokeBorder(DishTheme.cardStroke, lineWidth: DishSize.hairline)
         )
+    }
+
+    func selectProtocol(_ proto: HostProtocolKind?, from currentId: String) {
+        let resolvedId = connections.setPreferredProtocol(proto, for: currentId)
+        navigation.send(.rebindConnectionId(from: currentId, to: resolvedId))
     }
 
     func copyAddress(_ address: String) {

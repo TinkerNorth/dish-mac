@@ -31,10 +31,11 @@ final class MoonlightHostProber {
             manager.memory.keepFirstUniqueId(host.id, plain)
             manager.memory.updateLearnedMetadata(hostId: host.id, info: plain)
         }
-        let record = store.host(id: host.id).flatMap { $0.paired ? $0 : nil }
+        let record = store.host(id: host.id).flatMap { ($0.paired || $0.refused) ? $0 : nil }
         guard let plain else { return MoonlightProbe(trust: record == nil ? .unreachable : .remembered) }
         let storedId = record?.uniqueId ?? ""
         if !storedId.isEmpty, !plain.uniqueId.isEmpty, plain.uniqueId != storedId {
+            manager.memory.noteTrustRevoked(hostId: host.id)
             return MoonlightProbe(trust: .replaced)
         }
         return await probeOverMutualTls(host, holdsAPairing: record != nil, epoch: epoch)
@@ -153,7 +154,11 @@ final class MoonlightHostProber {
             uniqueId: info.uniqueId.isEmpty ? (existing?.uniqueId ?? "") : info.uniqueId,
             manual: true
         )
-        var record = RememberedMoonlightHost(host: updatedHost, paired: existing?.paired ?? false)
+        var record = RememberedMoonlightHost(
+            host: updatedHost,
+            paired: existing?.paired ?? false,
+            refused: existing?.refused ?? false
+        )
         record.lastAppId = existing?.lastAppId ?? ""
         record.lastAppName = existing?.lastAppName ?? ""
         record.emulatedType = existing?.emulatedType ?? Int(MoonlightControllerType.auto)
@@ -171,9 +176,19 @@ final class MoonlightHostProber {
             return .forgotten
         }
         let untrusted: MoonlightTrustState = holdsAPairing ? .trustLost : .notPaired
-        guard secure.ok, let info = MoonlightXml.serverInfo(secure.body) else { return MoonlightProbe(trust: untrusted) }
+        guard secure.ok, let info = MoonlightXml.serverInfo(secure.body) else {
+            if holdsAPairing {
+                manager.memory.noteTrustRevoked(hostId: host.id)
+            }
+            return MoonlightProbe(trust: untrusted)
+        }
         manager.noteFacts(host.id, info)
-        guard info.paired else { return MoonlightProbe(trust: untrusted) }
+        guard info.paired else {
+            if holdsAPairing {
+                manager.memory.noteTrustRevoked(hostId: host.id)
+            }
+            return MoonlightProbe(trust: untrusted)
+        }
         let apps = await fetchAppList(host)
         if manager.forgottenSince(host.id, epoch) {
             return .forgotten
