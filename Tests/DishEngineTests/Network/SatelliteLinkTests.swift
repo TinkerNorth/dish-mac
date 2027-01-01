@@ -111,13 +111,21 @@ final class SatelliteLinkTests: XCTestCase {
 
     // MARK: - On the row
 
+    /// A press of Pair and its end change the chip, and not what this Mac holds of the PC.
     func testTheRowFollowsEveryChange() {
+        wifi.pairing = PairingClient(transport: StubHTTPTransport.nobody)
         let hub = ConnectionHub(wifi: wifi, store: wifi.store, ticker: ManualTicker())
+        let press = { self.wifi.connect(to: self.den, intent: .userInitiated) }
+        let cancel = { self.wifi.disconnect(id: self.den.id) }
         let steps: [(change: () -> Void, live: LinkState, record: PairingRecord)] = [
             ({}, .saved, .paired),
             ({ self.wifi.notePairingGap(.noKey(answered: false), for: self.den.id) }, .saved, .unpaired),
             ({ self.wifi.notePairingGap(.noKey(answered: true), for: self.den.id) }, .found, .unpaired),
+            (press, .connecting, .unpaired),
+            (cancel, .found, .unpaired),
             ({ self.wifi.notePairingGap(.refused, for: self.den.id) }, .stale, .refused),
+            (press, .connecting, .refused),
+            (cancel, .stale, .refused),
             ({ self.wifi.clearPairingGap(self.den.id) }, .saved, .paired),
             ({ self.wifi.publishScan([self.den]) }, .ready, .paired)
         ]
