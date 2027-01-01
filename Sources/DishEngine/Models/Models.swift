@@ -195,7 +195,7 @@ struct PairResponse: Codable {
 /// | `.stale`    | refused         | any              | "Needs pairing"  |
 /// | `.saved`    | any but refused | absent           | "Offline"        |
 /// | `.ready`    | paired          | seen, no session | "Ready"          |
-/// | `.connecting` | paired        | linking          | "Connecting…"    |
+/// | `.connecting` | any           | linking, pairing | "Connecting…"    |
 /// | `.connected`  | paired        | live             | "Online"         |
 /// | `.unstable`   | paired        | faltering/stale  | "Unsteady"       |
 ///
@@ -217,12 +217,15 @@ package extension LinkState {
     }
 }
 
-/// What this Mac holds of a PC. The chip does not say: one out of reach reads "Offline", paired or not.
+/// What this Mac holds of a PC. The chip does not say: one out of reach reads "Offline" and one on its way
+/// "Connecting…", paired or not.
 package enum PairingRecord: Sendable {
     /// Only a scan knows it, so there is nothing to forget.
     case none
-    /// A row without a pairing that works: never paired, its key lost, or refused by the PC.
+    /// On the list without a key: it was never paired, or the key is lost.
     case unpaired
+    /// It was paired, and the PC has turned this Mac away since.
+    case refused
     case paired
 }
 

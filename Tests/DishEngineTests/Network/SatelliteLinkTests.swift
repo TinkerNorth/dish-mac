@@ -117,7 +117,7 @@ final class SatelliteLinkTests: XCTestCase {
             ({}, .saved, .paired),
             ({ self.wifi.notePairingGap(.noKey(answered: false), for: self.den.id) }, .saved, .unpaired),
             ({ self.wifi.notePairingGap(.noKey(answered: true), for: self.den.id) }, .found, .unpaired),
-            ({ self.wifi.notePairingGap(.refused, for: self.den.id) }, .stale, .unpaired),
+            ({ self.wifi.notePairingGap(.refused, for: self.den.id) }, .stale, .refused),
             ({ self.wifi.clearPairingGap(self.den.id) }, .saved, .paired),
             ({ self.wifi.publishScan([self.den]) }, .ready, .paired)
         ]

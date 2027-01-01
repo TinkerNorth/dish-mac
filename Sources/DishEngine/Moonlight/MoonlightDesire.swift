@@ -94,7 +94,7 @@ enum MoonlightDesire {
             availableProtocols: [host.vendor == .punktfunk ? .punktfunk : .moonlight],
             vendor: host.vendor,
             macAddress: host.macAddress,
-            record: paired && live != .stale ? .paired : .unpaired
+            record: live == .stale ? .refused : paired ? .paired : .unpaired
         )
     }
 }

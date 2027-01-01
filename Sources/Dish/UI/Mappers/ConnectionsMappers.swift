@@ -102,13 +102,11 @@ func connectionsPageState(_ inputs: ConnectionsInputs, words: L10n = .app) -> Co
 
 private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n) -> ConnectionsPageState {
     let facts = inputs.facts
-    // Paired lists the PCs this Mac holds a key for; one it remembers without one is found, or offline.
-    let unpaired = inputs.connections.filter { $0.live == .found }
-    let discovered = (unpaired + unifiedDiscoveredSummaries(inputs)).sorted { $0.recordName < $1.recordName }
+    let discovered = unifiedDiscoveredSummaries(inputs)
     let query = inputs.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     let slotsById = Dictionary(inputs.slots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     let paired = mappedPcCards(
-        inputs.connections.filter { $0.live != .found },
+        inputs.connections.filter { $0.record != .unpaired },
         query: query,
         slotsById: slotsById,
         facts: facts,
@@ -117,12 +115,12 @@ private func buildConnectionsPageState(_ inputs: ConnectionsInputs, words: L10n)
         words: words
     )
     let found = mappedPcCards(
-        discovered,
+        discovered + inputs.connections.filter { $0.record == .unpaired },
         query: query,
         slotsById: slotsById,
         facts: facts,
-        wakingIds: [],
-        wakeFailedIds: [],
+        wakingIds: inputs.wakingConnectionIds,
+        wakeFailedIds: inputs.wakeFailedConnectionIds,
         words: words
     )
     return assembleConnectionsPageState(

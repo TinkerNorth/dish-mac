@@ -9,6 +9,13 @@ package enum PairingGap: Equatable, Sendable {
     /// This Mac holds no key for it, and the PC never had a say in that. `answered` when it was there as it
     /// was last asked, which is how one that no scan reaches is found.
     case noKey(answered: Bool)
+
+    var record: PairingRecord {
+        switch self {
+        case .refused: .refused
+        case .noKey: .unpaired
+        }
+    }
 }
 
 /// How a remembered satellite stands, from its session, what is missing for one, and whether a scan sees it.

@@ -125,8 +125,8 @@ final class MoonlightDesireTests: XCTestCase {
         XCTAssertEqual(record(true, .idle), .paired)
         XCTAssertEqual(record(true, .failed(.unreachable)), .paired)
         XCTAssertEqual(record(false, .idle), .unpaired, "out of sight, it reads Offline like a paired one")
-        XCTAssertEqual(record(true, .failed(.trustLost)), .unpaired)
-        XCTAssertEqual(record(true, .failed(.hostReplaced)), .unpaired)
+        XCTAssertEqual(record(true, .failed(.trustLost)), .refused)
+        XCTAssertEqual(record(true, .failed(.hostReplaced)), .refused)
     }
 
     func testTheSummaryCarriesTheHostsNameAddressAndEveryBoundSlot() {

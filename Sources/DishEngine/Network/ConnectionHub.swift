@@ -250,7 +250,7 @@ final class ConnectionHub {
             sleepAllowed: probe?.sleepAllowed ?? false,
             keyboardControlGranted: conn?.keyboardControlGranted ?? false,
             clipboardGranted: conn?.clipboardGranted ?? false,
-            record: gap == nil ? .paired : .unpaired
+            record: gap?.record ?? .paired
         )
     }
 

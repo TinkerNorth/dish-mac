@@ -32,6 +32,13 @@ final class ConnectionsMappersTests: XCTestCase {
         )
     }
 
+    /// A PC of this Mac's list that it holds no key for.
+    private func keyless(_ live: LinkState) -> ConnectionSummary {
+        var den = satellite(live)
+        den.record = .unpaired
+        return den
+    }
+
     private func host(live: LinkState = .ready, bound: [String] = []) -> ConnectionSummary {
         ConnectionSummary(
             id: "moonlight:10.0.0.9",
@@ -322,20 +329,42 @@ extension ConnectionsMappersTests {
         XCTAssertEqual(found.cards[1].commandSpec.primary, .pair)
     }
 
-    func testARememberedPcWithoutAKeyIsListedAsFoundWhileItIsThere() throws {
-        var keyless = satellite(.found)
-        keyless.record = .unpaired
-        let stranger = MoonlightHost(name: "Zed", address: "10.0.0.15", uniqueId: "moon-found")
-        let there = connectionsPageState(inputs([keyless, host()], facts: facts(discovered: [desk], moonlightDiscovered: [stranger])))
-        XCTAssertEqual(there.paired?.cards.map(\.id), [host().id])
-        let found = try XCTUnwrap(there.found?.cards)
-        XCTAssertEqual(found.map(\.name), ["Den", "Desk", "Zed"])
-        XCTAssertEqual(found.map(\.commandSpec.canForget), [true, false, false], "a scan's own finds are nothing to forget")
+    /// Pairing, cancelling it and every reconnect change a card's chip, and none of them may move the card.
+    func testACardsSectionFollowsWhatThisMacHoldsAndNeverTheChip() {
+        for live in [LinkState.found, .stale, .saved, .ready, .connecting, .connected, .unstable] {
+            for (record, section) in [(PairingRecord.unpaired, "Found"), (.refused, "Paired"), (.paired, "Paired")] {
+                var den = satellite(live)
+                den.record = record
+                let state = connectionsPageState(inputs([den], facts: facts(pairing: [den.id])))
+                XCTAssertEqual(state.found?.cards.map(\.id) ?? [], section == "Found" ? [den.id] : [], "\(live), \(record)")
+                XCTAssertEqual(state.paired?.cards.map(\.id) ?? [], section == "Paired" ? [den.id] : [], "\(live), \(record)")
+            }
+        }
+    }
 
-        keyless = satellite(.saved)
-        keyless.record = .unpaired
-        let away = connectionsPageState(inputs([keyless], facts: facts()))
-        XCTAssertEqual(away.paired?.cards.map(\.visual.statusText), ["Offline"])
+    func testAPcWithoutAKeyStandsAfterWhatOnlyAScanKnowsWhetherOrNotItIsThere() throws {
+        let stranger = MoonlightHost(name: "Zed", address: "10.0.0.15", uniqueId: "moon-found")
+        for (live, text) in [(LinkState.found, "Found"), (.saved, "Offline")] {
+            let scan = facts(discovered: [desk], moonlightDiscovered: [stranger])
+            let state = connectionsPageState(inputs([keyless(live), host()], facts: scan))
+            XCTAssertEqual(state.paired?.cards.map(\.id), [host().id])
+            let found = try XCTUnwrap(state.found?.cards)
+            XCTAssertEqual(found.map(\.name), ["Desk", "Zed", "Den"])
+            XCTAssertEqual(found.last?.visual.statusText, text)
+            XCTAssertEqual(found.map(\.commandSpec.canForget), [false, false, true], "a scan's own finds are nothing to forget")
+        }
+    }
+
+    func testAPcWithoutAKeyIsSeenToWakeWhereItStands() {
+        var waking = inputs([keyless(.saved)], facts: facts())
+        waking.wakingConnectionIds = [keyless(.saved).id]
+        XCTAssertEqual(connectionsPageState(waking).found?.cards.map(\.visual.statusText), ["Waking…"])
+    }
+
+    func testAPcWithoutAKeyIsNoSignThatTheNetworkIsOpen() {
+        let denied = connectionsPageState(inputs([keyless(.saved)], facts: facts(denied: true)))
+        XCTAssertEqual(denied.found?.cards.map(\.id), [keyless(.saved).id])
+        XCTAssertEqual(denied.blocker?.tone, DishTheme.warning, "macOS keeps Dish off the network")
     }
 
     func testPopulatedPairedWithIdleEmptyFoundShowsCalmMutedLineInsteadOfBox() throws {

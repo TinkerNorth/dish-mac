@@ -32,7 +32,7 @@ final class PcCardMappersTests: XCTestCase {
         XCTAssertNil(away.visual.action)
         XCTAssertEqual(away.commandSpec, PcCardCommandSpec(canForget: true))
 
-        let refused = card(.stale, .unpaired)
+        let refused = card(.stale, .refused)
         XCTAssertEqual(refused.visual.statusText, "Needs pairing")
         XCTAssertEqual(refused.visual.sessionValue, "The PC forgot this device")
         XCTAssertEqual(refused.visual.action, PcTileVisual.ActionVisual(title: "Pair again", prominent: true))

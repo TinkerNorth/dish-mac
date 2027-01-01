@@ -282,9 +282,9 @@ final class PlayCardMappersTests: XCTestCase {
         den.record = .none
         XCTAssertEqual(cards(den), [])
 
-        for live in [LinkState.found, .saved, .stale] {
+        for (live, record) in [(LinkState.found, PairingRecord.unpaired), (.saved, .unpaired), (.stale, .refused)] {
             var host = ConnectionSummary(id: "moonlight:10.0.0.9", name: "Apollo", live: live, boundSlotId: nil, kind: .moonlight)
-            host.record = .unpaired
+            host.record = record
             XCTAssertEqual(cards(host), [], "\(live)")
         }
     }
