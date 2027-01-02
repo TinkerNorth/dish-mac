@@ -222,9 +222,16 @@ final class DishAtomicsTests: XCTestCase {
 private extension DishAtomicsTests {
 
     func sampleShards(count: Int, size: Int) -> [[UInt8]] {
-        (0 ..< count).map { idx in
-            (0 ..< size).map { UInt8((idx * 37 + $0 * 11 + 3) & 0xFF) }
+        var shards: [[UInt8]] = []
+        shards.reserveCapacity(count)
+        for idx in 0 ..< count {
+            var shard = [UInt8](repeating: 0, count: size)
+            for pos in 0 ..< size {
+                shard[pos] = UInt8((idx * 37 + pos * 11 + 3) & 0xFF)
+            }
+            shards.append(shard)
         }
+        return shards
     }
 
     func makeCauchyParity(originals: [[UInt8]], rows: Int) -> [[UInt8]] {
@@ -252,12 +259,16 @@ private extension DishAtomicsTests {
         addr.sin_port = 0
         addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
         let bindRc = withUnsafePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
         }
         XCTAssertEqual(bindRc, 0)
         var boundLen = socklen_t(MemoryLayout<sockaddr_in>.size)
         let nameRc = withUnsafeMutablePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &boundLen) }
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.getsockname(fd, $0, &boundLen)
+            }
         }
         XCTAssertEqual(nameRc, 0)
         return addr
