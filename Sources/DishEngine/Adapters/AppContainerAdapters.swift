@@ -13,19 +13,12 @@ struct SystemWakePacketSender: WakePacketSending, Sendable {
     }
 }
 
-/// Wakes nobody: a composition root built outside the app.
-struct InertWakePacketSender: WakePacketSending {
-    func sendMagicPacket(macAddress _: String, ipAddress _: String) -> Bool {
-        false
-    }
-}
-
 /// Consolidated construction options for `AppContainer` so runtime factories stay concise.
 @MainActor
 struct AppContainerOptions {
     var store: ConnectionStore
     var defaults: UserDefaults
-    var hardware = HostHardware.none
+    var hardware: HostHardware
     var manifestGateway: ManifestGateway?
     var appVersion = "0.0.0"
     var crashLog = CrashLog(url: URL(fileURLWithPath: "/dev/null"))
@@ -40,7 +33,7 @@ struct AppContainerOptions {
     var loginItem: (any LoginItemGateway)?
     var nowPlaying: (any ScreenNowPlayingGateway)?
     var libraryMetadataStore: LibraryMetadataStore?
-    var wakeSender: any WakePacketSending = InertWakePacketSender()
+    var wakeSender: any WakePacketSending
     var clock: any ClockPort = SystemClock()
     var ticker: any MainActorTicker = TimerTicker()
 }
@@ -79,7 +72,7 @@ enum AppContainerFactory {
         let screenBridge = ClosureScreenHostBridge()
         let screen = ScreenCoordinator(
             wifi: wifi,
-            hardware: opt.hardware,
+            hardware: opt.hardware.screen,
             hostBridge: screenBridge,
             nowPlaying: opt.nowPlaying ?? NoopScreenNowPlayingGateway(),
             clock: opt.clock,

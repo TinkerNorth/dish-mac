@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Copyright (C) 2026 Dish contributors.
+
+import DishCore
+import DishTestSupport
+import Foundation
+import XCTest
+
+/// Deterministic stateful model-checking suite for `ScreenSessionReducer`
+/// verifying v8 ownership, Guest immunity, 403 granularity, and idempotent teardown.
+final class ScreenSessionReducerPropertyTests: XCTestCase {
+
+    func testScreenSessionReducerInvariantsAcrossTwoThousandRandomSequences() {
+        let seed = PropGen.defaultSeed() ^ 0x5C8E_E401
+        var gen = PropGen(seed: seed)
+        let offers = [
+            makeOffer(id: 10),
+            makeOffer(id: 20),
+            makeOffer(id: 30)
+        ]
+
+        for seq in 0 ..< 2000 {
+            var state = ScreenPcState(
+                speaksProtocol8: gen.nextBool(),
+                screenGranted: gen.nextBool(),
+                maxVirtualDisplays: gen.nextInt(in: 0 ... 2)
+            )
+            var trace: [String] = []
+            let steps = gen.nextInt(in: 6 ... 24)
+            for _ in 0 ..< steps {
+                let (event, label) = randomEvent(&gen, offers: offers)
+                trace.append(label)
+                let before = state
+                let reduced = reduceScreenSession(before, event)
+                state = reduced.state
+                assertStepInvariants(
+                    before: before,
+                    event: event,
+                    after: state,
+                    effects: reduced.effects,
+                    ctx: { PropGen.failureContext(seed: seed, sequence: seq, trace: trace, message: $0) }
+                )
+            }
+            let drop1 = reduceScreenSession(state, .connectionDropped)
+            XCTAssertEqual(drop1.state.ownership, .none)
+            let drop2 = reduceScreenSession(drop1.state, .connectionDropped)
+            XCTAssertEqual(drop2.effects, [], "second connectionDropped must be idempotent")
+        }
+    }
+
+    private func assertStepInvariants(
+        before: ScreenPcState,
+        event: ScreenSessionEvent,
+        after: ScreenPcState,
+        effects: [ScreenSessionEffect],
+        ctx: (String) -> String
+    ) {
+        XCTAssertGreaterThanOrEqual(after.activeViewerCount, 0, ctx("activeViewerCount negative"))
+        XCTAssertEqual(after.canStartSeparateScreen, after.resolvedSeparateScreenReason == nil, ctx("separate screen reason mismatch"))
+        switch event {
+        case let .http201StreamCreated(offer, _, _):
+            XCTAssertTrue(after.isSelfStreaming, ctx("201 must mark self streaming"))
+            XCTAssertNil(after.joinConflict, ctx("201 must clear joinConflict"))
+            XCTAssertEqual(after.playCta, .returnToStream, ctx("201 CTA must be returnToStream"))
+            XCTAssertEqual(effects, [.openMediaLane(offer), .openPlaySurface, .autoBindControllers], ctx("201 effects"))
+        case .serverStateRefreshed:
+            if case .v8 = before.ownership {
+                XCTAssertEqual(after.ownership, before.ownership, ctx("Guest snapshot must never tear down active v8 stream"))
+            }
+            XCTAssertEqual(effects, [], ctx("serverStateRefreshed emits no direct teardown effects"))
+        case let .httpError(payload):
+            if payload.status == 403, payload.code == ProtocolConstants.screenNotGrantedCode {
+                XCTAssertFalse(after.screenGranted, ctx("SCREEN_NOT_GRANTED must revoke grant"))
+                XCTAssertEqual(after.ownership, .none, ctx("SCREEN_NOT_GRANTED must clear ownership"))
+                XCTAssertEqual(effects, [.revokeScreenGrant, .teardownMediaLane, .closePlaySurface], ctx("SCREEN_NOT_GRANTED effects"))
+            } else if payload.status == 403 {
+                XCTAssertEqual(after.screenGranted, before.screenGranted, ctx("role-scoped 403 must never revoke grant"))
+                XCTAssertEqual(after.ownership, before.ownership, ctx("role-scoped 403 must preserve ownership"))
+            }
+        case .connectionDropped, .quitRequested:
+            XCTAssertEqual(after.ownership, .none, ctx("drop/quit must clear ownership"))
+        default:
+            break
+        }
+    }
+
+    private func randomEvent(_ gen: inout PropGen, offers: [ScreenStreamOffer]) -> (ScreenSessionEvent, String) {
+        switch gen.nextInt(in: 0 ... 11) {
+        case 0:
+            let offer = gen.pick(from: offers)
+            let route: MultiStreamAudioRoute = gen.pick(from: [.withStream, .deviceOnly, .pcOnly, .off])
+            return (.http201StreamCreated(offer: offer, displayId: "disp-1", audioRoute: route), "create(\(offer.id))")
+        case 1:
+            let route: MultiStreamAudioRoute = gen.pick(from: [.withStream, .deviceOnly, .off])
+            return (.httpPatchSucceeded(stream: nil, displayId: "disp-2", audioRoute: route), "patch")
+        case 2:
+            let id = gen.pick(from: offers).id
+            return (.httpDeleteSucceeded(streamId: id), "delete(\(id))")
+        case 3:
+            let p = ScreenHttpErrorPayload(operation: .createStream, status: 403, code: ProtocolConstants.forbiddenCode)
+            return (.httpError(p), "err403Forbidden")
+        case 4:
+            let p = ScreenHttpErrorPayload(operation: .fetchState, status: 403, code: ProtocolConstants.screenNotGrantedCode)
+            return (.httpError(p), "err403NotGranted")
+        case 5:
+            let p = ScreenHttpErrorPayload(
+                operation: .createStream,
+                status: 409,
+                code: ProtocolConstants.virtualDisplayLimitReachedCode,
+                fallbackAttachDisplayId: "disp-1"
+            )
+            return (.httpError(p), "err409")
+        case 6:
+            let castPlace = ScreenVideoPlace.cast(target: "tv1", name: "Living Room TV", sentBy: .other)
+            let video: ScreenVideoPlace = gen.pick(from: [.none, .other, .selfDevice, castPlace])
+            let snap = ScreenStateResponse(epoch: UInt32(gen.nextInt(in: 1 ... 99)), video: video, stream: nil)
+            return (.serverStateRefreshed(snap), "refresh(\(video))")
+        case 7:
+            let keep = gen.nextBool()
+            return (.leaveRequested(keepSoundAlone: keep), "leave(keep=\(keep))")
+        case 8:
+            return (.quitRequested, "quit")
+        case 9:
+            let id = gen.pick(from: offers).id
+            let reason: ScreenEndReason = gen.pick(from: [.adminStopped, .stopped, .shutdown])
+            return (.mediaStreamEnded(streamId: id, reason: reason), "end(\(id),\(reason))")
+        case 10:
+            return (.connectionDropped, "drop")
+        default:
+            let granted = gen.nextBool()
+            return (.grantChanged(granted: granted), "grant(\(granted))")
+        }
+    }
+
+    private func makeOffer(id: UInt32) -> ScreenStreamOffer {
+        ScreenStreamOffer(
+            id: id,
+            port: 9880,
+            salt: String(repeating: "aa", count: 16),
+            viewerTag: "1e79070dc43a730d",
+            aead: .aes256gcm
+        )
+    }
+}

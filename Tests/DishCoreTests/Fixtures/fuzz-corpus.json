@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "description": "Deterministic seed corpus for dish-mac parser fuzz regression tests.",
+  "screen_wire_hex": [
+    "",
+    "01",
+    "0101003e0000000100000000000000040001000000000073000186a0000007d0deadbeef",
+    "02010004000000010000138800000000aabbccdd1122",
+    "0300000100000001000000020000000300000004",
+    "04000001000000000000000100000000000000020000000000000003",
+    "0501000000000001000003e8",
+    "06010000",
+    "0701000303c0021c00000000",
+    "07050004fff600140004000802",
+    "07030005006400c8000000000001000100014fe3ffff",
+    "080101010000000100000003000000050000000a00000009000001000000012000100002002000050000000100000100000400020000000101",
+    "ff000000"
+  ],
+  "protocol7_wire_hex": [
+    "",
+    "0019000a060001012a0004030201",
+    "001a0006070002004869",
+    "001f000c112233440000000100004f4b",
+    "00200008010200030000002a",
+    "1122334400000001000102030405060708090a0b0c0d0e0f101112131415",
+    "ffffffffffffffff"
+  ],
+  "hid_descriptor_hex": [
+    "",
+    "05010905a10105010930093109320935150026ff0075089504810209391500250775049501814275049501810105091901290a150025017501950a8102750195068101c0",
+    "fe040100112233",
+    "fe",
+    "850105091901291075ff95ff8102"
+  ],
+  "moonlight_der_hex": [
+    "",
+    "3000",
+    "300d3002050030020500030300aabb",
+    "3080300030000301000000",
+    "3084ffffffff",
+    "3006020101030100"
+  ],
+  "moonlight_rtp_hex": [
+    "",
+    "80600001000003e811223344000100000100000005001000004040000102030405060708aabbccdd",
+    "90600001000003e811223344beef000100000000",
+    "807f0002000007d01122334400610001000003e811223344deadbeef",
+    "c0000000"
+  ],
+  "enet_hex": [
+    "",
+    "8fff000182ff0001",
+    "c0000001",
+    "0001860000010004deadbeef",
+    "ffff"
+  ],
+  "moonlight_rtsp": [
+    "",
+    "RTSP/1.0 200 OK\r\nCSeq: 3\r\nSession: ABC123;timeout=60\r\nTransport: unicast;server_port=48010\r\nX-SS-Connect-Data: 4270471497\r\n\r\n",
+    "RTSP/1.0 200 OK\nCSeq: 4\nTransport: unicast;SERVER_PORT=47998\nContent-length: 5\n\nhello",
+    "RTSP/1.0 400 Bad Request\r\n\r\n",
+    "HTTP/1.1 200 OK\r\n\r\n",
+    "RTSP/1.0 abc\r\n:broken\r\nContent-length: -999999999999999999999\r\n\r\n"
+  ],
+  "moonlight_xml": [
+    "",
+    "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>abc</uniqueid><PairStatus>1</PairStatus></root>",
+    "<root status_code=\"400\" status_message=\"An app is already running\"><resume>1</resume></root>",
+    "<root><App><ID>101</ID><AppTitle>Hades II</AppTitle><IsHdrSupported>1</IsHdrSupported></App></root>",
+    "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><root>&xxe;</root>",
+    "<root><unclosed>"
+  ],
+  "host_addresses": [
+    "",
+    "192.168.1.20",
+    "192.168.1.20:9443",
+    "100.64.0.1",
+    "den-pc.local:47989",
+    "[::1]:9876",
+    "[fe80::1%eth0]:9443",
+    "0177.0.0.1",
+    "0x7f000001",
+    "192.168.1.1:0",
+    "192.168.1.1:65536",
+    "192.168.1.1:-1",
+    "192.168.1.1\r\nX-Inject: 1",
+    "user@192.168.1.1/path?q=1#frag"
+  ],
+  "moonlight_http": [
+    "",
+    "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest",
+    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\ntest\r\n0\r\n\r\n",
+    "HTTP/1.1 200 OK\r\nContent-Length: 999999999999999999999999999\r\n\r\n",
+    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\n",
+    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nabc"
+  ],
+  "lan_beacon": [
+    "",
+    "{\"dish_satellite\":true,\"name\":\"Den\",\"udp_port\":9876,\"pair_port\":9443,\"http_port\":9443,\"machine_id\":\"m1\"}",
+    "{\"dish_satellite\":false}",
+    "{{{not json"
+  ],
+  "deep_links": [
+    "dish://home",
+    "dish://controllers/slot-1",
+    "dish://connections/pc-1",
+    "dish://custom-connection?host=192.168.1.20&protocol=moonlight&port=9876",
+    "dish://custom-connection?host=a&host=b&protocol=auto",
+    "dish://custom-connection?host=%ZZ&port=-1",
+    "https://evil.example/home",
+    "dish://unknown/a/b/c"
+  ]
+}

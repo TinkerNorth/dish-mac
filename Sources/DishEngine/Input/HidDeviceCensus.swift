@@ -174,17 +174,6 @@ protocol HidCensusReading: AnyObject {
     func devices() -> [HidDeviceFacts]
 }
 
-/// Finds no device: the composition root's default outside the app.
-final class InertHidCensus: HidCensusReading {
-    func start(changed _: @escaping () -> Void) {}
-
-    func stop() {}
-
-    func devices() -> [HidDeviceFacts] {
-        []
-    }
-}
-
 /// An IOHIDManager over the game usages, never opened: enumeration needs no
 /// open, so no device is touched and no permission is asked. Scheduled on
 /// the main run loop while started.

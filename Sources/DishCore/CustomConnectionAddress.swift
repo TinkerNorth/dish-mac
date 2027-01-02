@@ -179,7 +179,9 @@ public enum CustomConnectionAddressParser {
     private static func isValidIpv4OrHostname(_ host: String) -> Bool {
         guard !host.isEmpty, host.count <= 253, !host.hasSuffix(".") else { return false }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        if labels.allSatisfy({ $0.wholeMatch(of: #/^[0-9]+$/#) != nil }) {
+        // Reject decimal/octal/hex numeric IPv4 spellings (e.g. `0177.0.0.1`, `0x7f000001`, `0x7f.0.0.1`)
+        // that `inet_aton`/`getaddrinfo` would interpret as alternate IPv4 literals.
+        if labels.allSatisfy({ $0.wholeMatch(of: #/^(?:0[xX][0-9A-Fa-f]+|[0-9]+)$/#) != nil }) {
             return isValidIpv4(host[...])
         }
         return !labels.isEmpty && labels.allSatisfy { $0.wholeMatch(of: #/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/#) != nil }

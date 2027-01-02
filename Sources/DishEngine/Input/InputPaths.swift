@@ -62,8 +62,8 @@ final class InputPaths: StateSource<[String: SlotInputPath]> {
     init(
         choices: UsbPathChoiceStore,
         remaps: JoystickRemapStore,
-        reader: HidPadReading = InertHidPadReader(),
-        capture: HidReportCapturing = InertHidReportCapture(),
+        reader: HidPadReading,
+        capture: HidReportCapturing,
         scheduler: InputPathScheduler,
         clockMs: @escaping () -> Int64 = uptimeMs,
         controllerIndex: ControllerIndex = ControllerIndex(BundledControllerDb.empty, source: .bundled)

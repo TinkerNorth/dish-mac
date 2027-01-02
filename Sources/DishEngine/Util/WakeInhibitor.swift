@@ -16,15 +16,6 @@ protocol WakeInhibitor: AnyObject {
     var held: KeepAwakeReach { get }
 }
 
-/// Holds nothing awake: the composition root's default outside the app.
-final class InertWakeInhibitor: WakeInhibitor {
-    let held = KeepAwakeReach.none
-
-    func hold(_: KeepAwakeReach, reason _: String) {}
-
-    func release() {}
-}
-
 /// One `IOPMAssertion` at a time: preventing idle system sleep for
 /// `system`, preventing idle display sleep for `systemAndDisplay` (which the
 /// kernel treats as implying the system). The assertion's lifetime is tied

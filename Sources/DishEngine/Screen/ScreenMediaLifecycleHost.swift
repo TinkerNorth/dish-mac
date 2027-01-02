@@ -26,7 +26,7 @@ final class ScreenMediaLifecycleHost {
     private var derivedStreamKeys: Set<OpenedStreamKey> = []
     private var openingStreamTasks: [OpenedStreamKey: Task<Void, Never>] = [:]
 
-    init(hardware: HostHardware) {
+    init(hardware: ScreenHardware) {
         displayWake = ScreenDisplayWakeController(inhibitor: hardware.wakeInhibitor())
         soundPlayer = hardware.soundPlayer
         soundOutput = hardware.soundOutput

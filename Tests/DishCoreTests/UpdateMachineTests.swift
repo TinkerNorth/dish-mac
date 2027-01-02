@@ -167,6 +167,19 @@ final class UpdateMachineTests: XCTestCase {
         XCTAssertEqual(reduction.effects, [])
     }
 
+    func testSkippingWhileDisabledNeverLeavesDisabledOrReEnablesChecks() {
+        let available = reduceUpdate(checking(), .manifestArrived(manifest("0.2.0"))).next
+        let disabled = reduceUpdate(available, .prefsChanged(checksEnabled: false, skippedVersion: "")).next
+        XCTAssertEqual(disabled.phase, .disabled)
+        XCTAssertEqual(disabled.availableVersion, "")
+        let skipped = reduceUpdate(disabled, .skipRequested(version: "0.2.0")).next
+        XCTAssertEqual(skipped.phase, .disabled)
+        XCTAssertEqual(skipped.skippedVersion, "0.2.0")
+        let requested = reduceUpdate(skipped, .checkRequested(.periodic))
+        XCTAssertEqual(requested.next.phase, .disabled)
+        XCTAssertEqual(requested.effects, [])
+    }
+
     func testARequiredUpdateOrAnEmptyVersionCannotBeSkipped() {
         let required = reduceUpdate(checking(), .manifestArrived(manifest("0.3.0", minimum: "0.2.0"))).next
         XCTAssertEqual(reduceUpdate(required, .skipRequested(version: "0.3.0")), UpdateReduction(next: required))

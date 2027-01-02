@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import Foundation
 import PackageDescription
 
 /// Every first-party target treats warnings as errors (CONTRIBUTING.md, "Zero
 /// warnings"). The one exception, `LegacyFileKeychain`, is explained below.
 let warningsAreErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+/// Optional Clang MC/DC flags for `DishAtomics` during coverage builds only.
+let cCoverageFlags: [String] = ProcessInfo.processInfo.environment["DISH_COVERAGE_MCDC"] == "1"
+    ? ["-fcoverage-mcdc", "-fmcdc-max-conditions=12", "-Wno-error=mcdc-too-many-conditions"]
+    : []
 /// The same rule for the one C target, in clang's words.
-let cWarningsAreErrors: [CSetting] = [.unsafeFlags(["-Wall", "-Wextra", "-Werror"])]
+let cWarningsAreErrors: [CSetting] = [.unsafeFlags(["-Wall", "-Wextra", "-Werror"] + cCoverageFlags)]
 
 let package = Package(
     name: "Dish",
@@ -110,7 +115,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DishEngineTests",
-            dependencies: ["DishEngine", "DishKernelProbes", "DishTestSupport", "LegacyFileKeychain"],
+            dependencies: ["DishEngine", "DishAtomics", "DishKernelProbes", "DishTestSupport", "LegacyFileKeychain"],
             path: "Tests/DishEngineTests",
             // Read by path, byte for byte: a resource copy would only add a bundle.
             exclude: ["ControllerDb/Fixtures"],
@@ -146,7 +151,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DishCoreTests",
-            dependencies: ["DishCore"],
+            dependencies: ["DishCore", "DishTestSupport"],
             path: "Tests/DishCoreTests",
             exclude: ["Fixtures"],
             swiftSettings: warningsAreErrors

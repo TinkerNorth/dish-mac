@@ -1,0 +1,757 @@
+{
+  "schema_version": 1,
+  "max_exemptions": 21,
+  "layers": [
+    {
+      "name": "DishCore",
+      "source_dir": "Sources/DishCore",
+      "extensions": [".swift"],
+      "test_dir": "Tests/DishCoreTests",
+      "tier": "tier0_pure_core"
+    },
+    {
+      "name": "DishKernel",
+      "source_dir": "Sources/DishKernel",
+      "extensions": [".swift"],
+      "test_dir": "Tests/DishKernelTests",
+      "tier": "tier0_pure_core"
+    },
+    {
+      "name": "DishAtomics",
+      "source_dir": "Sources/DishAtomics",
+      "extensions": [".c"],
+      "test_dir": "Tests/DishEngineTests",
+      "tier": "tier0_pure_core"
+    },
+    {
+      "name": "DishEngine",
+      "source_dir": "Sources/DishEngine",
+      "extensions": [".swift"],
+      "test_dir": "Tests/DishEngineTests",
+      "tier": "tier1_domain_engine"
+    },
+    {
+      "name": "DishCrashUpload",
+      "source_dir": "Sources/DishCrashUpload",
+      "extensions": [".swift"],
+      "test_dir": "Tests/DishCrashUploadTests",
+      "tier": "tier1_domain_engine"
+    },
+    {
+      "name": "Dish/Navigation",
+      "source_dir": "Sources/Dish/Navigation",
+      "extensions": [".swift"],
+      "test_dir": "Tests/DishTests/Navigation",
+      "tier": "tier2_ui_logic"
+    },
+    {
+      "name": "Dish/UI/Mappers",
+      "source_dir": "Sources/Dish/UI/Mappers",
+      "extensions": [".swift"],
+      "test_dir": "Tests/DishTests/Mappers",
+      "tier": "tier2_ui_logic"
+    }
+  ],
+  "suite_overrides": {
+    "Sources/Dish/Navigation/CardFocusCommands.swift": [
+      "Tests/DishTests/MacContextMenuContractTests.swift"
+    ],
+    "Sources/Dish/Navigation/ShellCommands.swift": [
+      "Tests/DishTests/Mappers/PlayWindowMappersTests.swift"
+    ],
+    "Sources/Dish/Navigation/UiPreferenceStore.swift": [
+      "Tests/DishTests/Navigation/NavigationStoreTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/ArtworkContrastMappers.swift": [
+      "Tests/DishTests/Mappers/PlayAudioStreamMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/BindingFeatures.swift": [
+      "Tests/DishTests/Mappers/BindingCardMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/CastCompanionMappers.swift": [
+      "Tests/DishTests/Mappers/MultiStreamAndCastMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/ConnectionsSharedMappers.swift": [
+      "Tests/DishTests/Mappers/ConnectionsMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/DiagnosticsEventsMappers.swift": [
+      "Tests/DishTests/Mappers/DiagnosticsPageMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/DockMenuMappers.swift": [
+      "Tests/DishTests/Mappers/PlayWindowMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/FailureText.swift": [
+      "Tests/DishTests/FailureNotifierTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/FeatureMatrixMappers.swift": [
+      "Tests/DishTests/Mappers/EditBindingMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/MenuBarMappers.swift": [
+      "Tests/DishTests/MacContextMenuContractTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/MultiStreamMappers.swift": [
+      "Tests/DishTests/Mappers/MultiStreamAndCastMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/NotificationMappers.swift": [
+      "Tests/DishTests/Mappers/WordMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/PcDetailHostPipelineMappers.swift": [
+      "Tests/DishTests/Mappers/PcDetailScreenMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/PcDetailTelemetryMappers.swift": [
+      "Tests/DishTests/Mappers/PcDetailMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/PlayDestinationMappers.swift": [
+      "Tests/DishTests/Mappers/MultiStreamAndCastMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/PlayTelemetryMappers.swift": [
+      "Tests/DishTests/MacCriticalFlowTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/PlayVirtualKeyboardMappers.swift": [
+      "Tests/DishTests/Mappers/MultiStreamAndCastMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/SetupStepMappers.swift": [
+      "Tests/DishTests/Mappers/SetupMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/StreamBitrateMappers.swift": [
+      "Tests/DishTests/Mappers/MultiStreamAndCastMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/StreamDiagnosticMappers.swift": [
+      "Tests/DishTests/MultiProtocolAndPlayOverlayTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/StreamSettingsLabels.swift": [
+      "Tests/DishTests/Mappers/MultiStreamAndCastMappersTests.swift"
+    ],
+    "Sources/Dish/UI/Mappers/StreamSettingsMappers.swift": [
+      "Tests/DishTests/Mappers/MultiStreamAndCastMappersTests.swift"
+    ],
+    "Sources/DishCore/ControllerDb/ControllerRecord.swift": [
+      "Tests/DishCoreTests/ControllerDb/ControllerDbDecoderTests.swift"
+    ],
+    "Sources/DishCore/ControllerDb/DiagnosticsBundleFile.swift": [
+      "Tests/DishCoreTests/ControllerDb/DiagnosticsBundleTests.swift"
+    ],
+    "Sources/DishCore/ControllerDb/HostAliases.swift": [
+      "Tests/DishCoreTests/ControllerDb/DiagnosticsBundleTests.swift"
+    ],
+    "Sources/DishCore/Moonlight/Enet/EnetProtocol.swift": [
+      "Tests/DishCoreTests/Moonlight/EnetClientTests.swift",
+      "Tests/DishCoreTests/ParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishCore/Moonlight/MoonlightBytes.swift": [
+      "Tests/DishCoreTests/Moonlight/EnetClientTests.swift"
+    ],
+    "Sources/DishCore/Moonlight/MoonlightRtp.swift": [
+      "Tests/DishCoreTests/Protocol7AndMultiProtocolTests.swift",
+      "Tests/DishCoreTests/ParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishCore/Moonlight/MoonlightVendor.swift": [
+      "Tests/DishCoreTests/Protocol7AndMultiProtocolTests.swift"
+    ],
+    "Sources/DishCore/Reducers/AppLifecycleState.swift": [
+      "Tests/DishCoreTests/Round3CoreReducersTests.swift"
+    ],
+    "Sources/DishCore/Reducers/SetupWizard.swift": [
+      "Tests/DishCoreTests/SetupWizardMachineTests.swift"
+    ],
+    "Sources/DishCore/Screen/AppFallbackPalette.swift": [
+      "Tests/DishCoreTests/CrossClientGoldenVectorsTests.swift",
+      "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift"
+    ],
+    "Sources/DishCore/Screen/DecoderLoad.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Screen/FrameStore.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift",
+      "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift"
+    ],
+    "Sources/DishCore/Screen/GF256.swift": [
+      "Tests/DishCoreTests/ScreenMediaVectorTests.swift"
+    ],
+    "Sources/DishCore/Screen/HostCapabilitiesModels.swift": [
+      "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift"
+    ],
+    "Sources/DishCore/Screen/HostPipelineModels.swift": [
+      "Tests/DishCoreTests/Protocol7AndMultiProtocolTests.swift"
+    ],
+    "Sources/DishCore/Screen/MediaCrypto.swift": [
+      "Tests/DishCoreTests/ScreenMediaVectorTests.swift",
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Screen/MultiStreamModels.swift": [
+      "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift"
+    ],
+    "Sources/DishCore/Screen/MultiStreamRequestModels.swift": [
+      "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift"
+    ],
+    "Sources/DishCore/Screen/MultiStreamSessionModels.swift": [
+      "Tests/DishCoreTests/Round3CoreReducersTests.swift"
+    ],
+    "Sources/DishCore/Screen/PartialVideoFrame.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenAppModels.swift": [
+      "Tests/DishCoreTests/StreamSettingsCascadeTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenConstants.swift": [
+      "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenDecisions.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenModels.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenRequestModels.swift": [
+      "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenStateModels.swift": [
+      "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenTelemetrySnapshot.swift": [
+      "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift"
+    ],
+    "Sources/DishCore/Screen/ScreenWire.swift": [
+      "Tests/DishCoreTests/ScreenMediaVectorTests.swift",
+      "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift",
+      "Tests/DishCoreTests/ParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishCore/Screen/ShardPlan.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift",
+      "Tests/DishCoreTests/ScreenMediaVectorTests.swift"
+    ],
+    "Sources/DishCore/Screen/ShardRebuild.swift": [
+      "Tests/DishCoreTests/ScreenMediaVectorTests.swift",
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Screen/StreamClock.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Screen/StreamQuickSettings.swift": [
+      "Tests/DishCoreTests/StreamSettingsCascadeTests.swift",
+      "Tests/DishCoreTests/Screen/StreamSettingsDomainPropertyTests.swift"
+    ],
+    "Sources/DishCore/Screen/WindowedMinimum.swift": [
+      "Tests/DishCoreTests/ScreenCoreTests.swift"
+    ],
+    "Sources/DishCore/Wire/GamepadReport.swift": [
+      "Tests/DishCoreTests/WireReportTests.swift"
+    ],
+    "Sources/DishCore/Wire/MacKeyCodeMap.swift": [
+      "Tests/DishCoreTests/Protocol7AndMultiProtocolTests.swift"
+    ],
+    "Sources/DishCore/Wire/MotionSample.swift": [
+      "Tests/DishCoreTests/EncodersTests.swift"
+    ],
+    "Sources/DishCore/Wire/PadSample.swift": [
+      "Tests/DishCoreTests/WireReportTests.swift"
+    ],
+    "Sources/DishCore/Wire/PlayGamepadChordLogic.swift": [
+      "Tests/DishEngineTests/PlayChordZeroLeakTests.swift"
+    ],
+    "Sources/DishCore/Wire/Protocol7Wire.swift": [
+      "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift",
+      "Tests/DishCoreTests/Protocol7AndMultiProtocolTests.swift",
+      "Tests/DishCoreTests/ParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishCore/Wire/SessionCrypto.swift": [
+      "Tests/DishCoreTests/SessionCryptoVectorTests.swift",
+      "Tests/DishCoreTests/InPlaceCodecTests.swift"
+    ],
+    "Sources/DishCore/Wire/TouchpadSample.swift": [
+      "Tests/DishCoreTests/EncodersTests.swift"
+    ],
+    "Sources/DishEngine/AppContainer.swift": [
+      "Tests/DishEngineTests/Coordinators/AppContainerTickerTests.swift",
+      "Tests/DishEngineTests/Adapters/HostHardwareTests.swift"
+    ],
+    "Sources/DishEngine/Audio/AudioLanes.swift": [
+      "Tests/DishEngineTests/AudioLanesStressTests.swift",
+      "Tests/DishEngineTests/HotPathAllocationTests.swift"
+    ],
+    "Sources/DishEngine/Audio/ControllerAudioTypes.swift": [
+      "Tests/DishEngineTests/AudioPipelineTests.swift"
+    ],
+    "Sources/DishEngine/Audio/MicMuteStore.swift": [
+      "Tests/DishEngineTests/AudioPipelineTests.swift"
+    ],
+    "Sources/DishEngine/Audio/MicPermission.swift": [
+      "Tests/DishEngineTests/AppModelCriticalFlowTests.swift"
+    ],
+    "Sources/DishEngine/ControllerDb/ControllerDbGateway.swift": [
+      "Tests/DishEngineTests/ControllerDb/ControllerDbSourceTests.swift"
+    ],
+    "Sources/DishEngine/ControllerDb/ControllerDbPreferenceStore.swift": [
+      "Tests/DishEngineTests/ControllerDb/ControllerDbSourceTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/BindingCoordinator.swift": [
+      "Tests/DishEngineTests/AppModelBindingTests.swift",
+      "Tests/DishEngineTests/AppModelD88BindingTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/CustomConnectionCoordinator.swift": [
+      "Tests/DishEngineTests/AppModelConnectionsTests.swift",
+      "Tests/DishEngineTests/Moonlight/MoonlightCustomConnectionTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/DiagnosticsCoordinator.swift": [
+      "Tests/DishEngineTests/AppModelBenchTests.swift",
+      "Tests/DishEngineTests/AppModelShellTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/DiscoveryAndPairingCoordinator.swift": [
+      "Tests/DishEngineTests/ContinuousDiscoveryLifecycleTests.swift",
+      "Tests/DishEngineTests/AppModelSetupTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/GameLibraryCoordinator.swift": [
+      "Tests/DishEngineTests/Coordinators/Wave3CoordinatorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/PlayInputCoordinator.swift": [
+      "Tests/DishEngineTests/Coordinators/Wave3CoordinatorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/SetupWizardCoordinator.swift": [
+      "Tests/DishEngineTests/Coordinators/Wave3CoordinatorsUnitTests.swift",
+      "Tests/DishEngineTests/AppModelSetupTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/SlotCompositionCoordinator.swift": [
+      "Tests/DishEngineTests/AppModelD88BindingTests.swift"
+    ],
+    "Sources/DishEngine/Coordinators/StreamSettingsCoordinator.swift": [
+      "Tests/DishEngineTests/Coordinators/Wave3CoordinatorsUnitTests.swift",
+      "Tests/DishEngineTests/D103ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Diagnostics/DiagnosticsLogStore.swift": [
+      "Tests/DishEngineTests/DiagnosticsLogTests.swift"
+    ],
+    "Sources/DishEngine/Diagnostics/DiagnosticsSource.swift": [
+      "Tests/DishEngineTests/SessionFactsLiveTests.swift"
+    ],
+    "Sources/DishEngine/Diagnostics/SessionFacts.swift": [
+      "Tests/DishEngineTests/SessionFactsLiveTests.swift"
+    ],
+    "Sources/DishEngine/Diagnostics/TelemetrySource.swift": [
+      "Tests/DishEngineTests/InputTelemetryTests.swift"
+    ],
+    "Sources/DishEngine/Input/HidPadReaderTypes.swift": [
+      "Tests/DishEngineTests/AppModelInputPathTests.swift"
+    ],
+    "Sources/DishEngine/Input/HidReportCapture.swift": [
+      "Tests/DishEngineTests/SupportCaptureServiceTests.swift"
+    ],
+    "Sources/DishEngine/Input/HidReportRing.swift": [
+      "Tests/DishEngineTests/HotPathAllocationTests.swift",
+      "Tests/DishEngineTests/SupportCaptureServiceTests.swift"
+    ],
+    "Sources/DishEngine/Input/InputPathFactsProjector.swift": [
+      "Tests/DishEngineTests/InputPathsTests.swift"
+    ],
+    "Sources/DishEngine/Input/InputPathModels.swift": [
+      "Tests/DishEngineTests/ControllerDb/SupportReportFactsTests.swift"
+    ],
+    "Sources/DishEngine/Input/InputRouting.swift": [
+      "Tests/DishEngineTests/RoutingSnapshotTests.swift",
+      "Tests/DishEngineTests/Input/RumbleAndBindingIdentityTests.swift"
+    ],
+    "Sources/DishEngine/Input/InputSink.swift": [
+      "Tests/DishEngineTests/RoutingSnapshotTests.swift",
+      "Tests/DishEngineTests/Moonlight/MoonlightPadLinkTests.swift"
+    ],
+    "Sources/DishEngine/Input/NintendoCarrierArbitrator.swift": [
+      "Tests/DishEngineTests/InputPathsTests.swift"
+    ],
+    "Sources/DishEngine/Input/PadActuators.swift": [
+      "Tests/DishEngineTests/DirectRumbleTests.swift",
+      "Tests/DishEngineTests/GameControllerInputTests.swift"
+    ],
+    "Sources/DishEngine/Input/PadRecord.swift": [
+      "Tests/DishEngineTests/PadFeedTests.swift"
+    ],
+    "Sources/DishEngine/Input/ReturnPathRouter.swift": [
+      "Tests/DishEngineTests/Input/RumbleAndBindingIdentityTests.swift"
+    ],
+    "Sources/DishEngine/Input/RumbleActuator.swift": [
+      "Tests/DishEngineTests/RumbleActuatorDecouplingTests.swift",
+      "Tests/DishEngineTests/FeedbackActuationTests.swift"
+    ],
+    "Sources/DishEngine/Input/UsbDescriptors.swift": [
+      "Tests/DishEngineTests/ControllerDb/DescriptorFingerprintTests.swift"
+    ],
+    "Sources/DishEngine/LifecycleSignals.swift": [
+      "Tests/DishEngineTests/AppModelLifecycleTests.swift"
+    ],
+    "Sources/DishEngine/Measurement/FramePathRig.swift": [
+      "Tests/DishEngineTests/LockLawTests.swift"
+    ],
+    "Sources/DishEngine/Measurement/LoopbackSatellite.swift": [
+      "Tests/DishEngineTests/LockLawTests.swift",
+      "Tests/DishEngineTests/AudioLockLawTests.swift"
+    ],
+    "Sources/DishEngine/Measurement/MoonlightPathRig.swift": [
+      "Tests/DishEngineTests/LockLawTests.swift"
+    ],
+    "Sources/DishEngine/Models/ConnectionAndPlayModels.swift": [
+      "Tests/DishEngineTests/AppModelConnectionsTests.swift"
+    ],
+    "Sources/DishEngine/Models/ControllerSlot.swift": [
+      "Tests/DishEngineTests/SessionFactsLiveTests.swift"
+    ],
+    "Sources/DishEngine/Models/ControllerTypeStore.swift": [
+      "Tests/DishEngineTests/SlotStoresTests.swift"
+    ],
+    "Sources/DishEngine/Models/GlobalStreamSettingsStore.swift": [
+      "Tests/DishEngineTests/D103ScreenCoordinatorTests.swift",
+      "Tests/DishEngineTests/Coordinators/Wave3CoordinatorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Models/MotionBackendStatusStore.swift": [
+      "Tests/DishEngineTests/SlotStoresTests.swift"
+    ],
+    "Sources/DishEngine/Models/SlotApplyStore.swift": [
+      "Tests/DishEngineTests/SlotStoresTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightAsn1.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightIdentityStoreTests.swift",
+      "Tests/DishEngineTests/Moonlight/MoonlightParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightAudioReceiver.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightReconfigureTests.swift",
+      "Tests/DishEngineTests/Round3AudioVideoEngineTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightBindingMemory.swift": [
+      "Tests/DishEngineTests/Moonlight/AppModelMoonlightTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightConnectionManager.swift": [
+      "Tests/DishEngineTests/Moonlight/AppModelMoonlightTests.swift",
+      "Tests/DishEngineTests/Moonlight/IntegrationMoonlightFakeHostTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightConnectionModels.swift": [
+      "Tests/DishEngineTests/Moonlight/IntegrationMoonlightFakeHostTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightControlTypes.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightControlSessionLockTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightDiscoveryCoordinator.swift": [
+      "Tests/DishEngineTests/Moonlight/AppModelMoonlightTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightHostGateway.swift": [
+      "Tests/DishEngineTests/Moonlight/IntegrationMoonlightFakeHostTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightHostProber.swift": [
+      "Tests/DishEngineTests/Moonlight/IntegrationMoonlightFakeHostTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightMediaSession.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightReconfigureTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightOutboundRing.swift": [
+      "Tests/DishEngineTests/TurnQueueTests.swift",
+      "Tests/DishEngineTests/LockLawTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightPadLane.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightPadLinkTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightPairingCoordinator.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightManagerPairingTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightProtocolState.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightControlSessionLockTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightSessionEdges.swift": [
+      "Tests/DishEngineTests/Moonlight/IntegrationMoonlightFakeHostTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightSessionOrchestrator.swift": [
+      "Tests/DishEngineTests/Moonlight/IntegrationMoonlightFakeHostTests.swift"
+    ],
+    "Sources/DishEngine/Moonlight/MoonlightVideoReceiver.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightReconfigureTests.swift",
+      "Tests/DishEngineTests/AdversarialAuditRegressionTests.swift"
+    ],
+    "Sources/DishEngine/Network/AppArtValidation.swift": [
+      "Tests/DishEngineTests/LatencyMultiProtocolAndWolTests.swift"
+    ],
+    "Sources/DishEngine/Network/CatalogModels.swift": [
+      "Tests/DishEngineTests/SlotFactsTests.swift"
+    ],
+    "Sources/DishEngine/Network/CertPinVault.swift": [
+      "Tests/DishEngineTests/PerformanceGuardrailTests.swift"
+    ],
+    "Sources/DishEngine/Network/ConnectionFailure.swift": [
+      "Tests/DishEngineTests/AppModelConnectionsTests.swift"
+    ],
+    "Sources/DishEngine/Network/ConnectionStore.swift": [
+      "Tests/DishEngineTests/Network/ConnectionStorePreferencesTests.swift"
+    ],
+    "Sources/DishEngine/Network/CustomConnectionProber.swift": [
+      "Tests/DishEngineTests/LatencyMultiProtocolAndWolTests.swift"
+    ],
+    "Sources/DishEngine/Network/DatagramRing.swift": [
+      "Tests/DishEngineTests/TurnQueueTests.swift"
+    ],
+    "Sources/DishEngine/Network/HostProtocolAdapter.swift": [
+      "Tests/DishEngineTests/D103ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Network/LANDiscovery.swift": [
+      "Tests/DishEngineTests/BeaconParserTests.swift",
+      "Tests/DishEngineTests/Moonlight/MoonlightParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishEngine/Network/PairingAttempts.swift": [
+      "Tests/DishEngineTests/OperatorApprovalPolicyTests.swift"
+    ],
+    "Sources/DishEngine/Network/PairingClient.swift": [
+      "Tests/DishEngineTests/AppModelConnectionsTests.swift"
+    ],
+    "Sources/DishEngine/Network/PairingKeyReader.swift": [
+      "Tests/DishEngineTests/Network/KeyStoreTests.swift"
+    ],
+    "Sources/DishEngine/Network/PcPreferencesStore.swift": [
+      "Tests/DishEngineTests/Util/PersistedJsonStoreTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteClient.swift": [
+      "Tests/DishEngineTests/SatelliteClientSendGateTests.swift",
+      "Tests/DishEngineTests/LockLawTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteControlHTTPClient.swift": [
+      "Tests/DishEngineTests/Network/HTTPClientTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteDiscoveryCoordinator.swift": [
+      "Tests/DishEngineTests/DiscoveryScanTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteHTTPTransport.swift": [
+      "Tests/DishEngineTests/Network/HTTPClientTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteManagerModels.swift": [
+      "Tests/DishEngineTests/DiscoveryScanTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteMultiStreamHTTPClient.swift": [
+      "Tests/DishEngineTests/Network/HTTPClientTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteReconnectScheduler.swift": [
+      "Tests/DishEngineTests/Network/SatelliteReconnectClockTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteScreenHTTPClient.swift": [
+      "Tests/DishEngineTests/Network/HTTPClientTests.swift"
+    ],
+    "Sources/DishEngine/Network/SatelliteSessionCoordinator.swift": [
+      "Tests/DishEngineTests/ConcurrentPairingNegotiationTests.swift"
+    ],
+    "Sources/DishEngine/Network/SendGate.swift": [
+      "Tests/DishEngineTests/SatelliteSenderTests.swift",
+      "Tests/DishEngineTests/SatelliteSenderLifecycleTests.swift"
+    ],
+    "Sources/DishEngine/Network/SessionGeneration.swift": [
+      "Tests/DishEngineTests/SatelliteSenderLifecycleTests.swift"
+    ],
+    "Sources/DishEngine/Network/TofuTrustDelegate.swift": [
+      "Tests/DishEngineTests/TofuPinningDelegateTests.swift"
+    ],
+    "Sources/DishEngine/Network/WakeOnLan.swift": [
+      "Tests/DishEngineTests/LatencyMultiProtocolAndWolTests.swift"
+    ],
+    "Sources/DishEngine/Network/WifiConnection.swift": [
+      "Tests/DishEngineTests/AppModelConnectionsTests.swift"
+    ],
+    "Sources/DishEngine/Network/WifiConnectionManager.swift": [
+      "Tests/DishEngineTests/AppModelConnectionsTests.swift",
+      "Tests/DishEngineTests/ContinuousDiscoveryLifecycleTests.swift"
+    ],
+    "Sources/DishEngine/Network/WifiConnectionModels.swift": [
+      "Tests/DishEngineTests/LifecyclePolicyTickTests.swift"
+    ],
+    "Sources/DishEngine/Network/WifiReturnPathTypes.swift": [
+      "Tests/DishEngineTests/AudioLockLawTests.swift",
+      "Tests/DishEngineTests/PerformanceGuardrailTests.swift"
+    ],
+    "Sources/DishEngine/Network/WifiScreenRestGateway.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/AnnexBParser.swift": [
+      "Tests/DishEngineTests/Moonlight/MoonlightParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishEngine/Screen/DesktopVirtualMouseDriver.swift": [
+      "Tests/DishEngineTests/Round3AudioVideoEngineTests.swift",
+      "Tests/DishEngineTests/PlayChordZeroLeakTests.swift"
+    ],
+    "Sources/DishEngine/Screen/FrameSlabPool.swift": [
+      "Tests/DishEngineTests/Round3AudioVideoEngineTests.swift"
+    ],
+    "Sources/DishEngine/Screen/HardwareAesProbe.swift": [
+      "Tests/DishEngineTests/D103ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/MediaUdpSocket.swift": [
+      "Tests/DishEngineTests/ScreenLockLawTests.swift",
+      "Tests/DishEngineTests/ScreenMediaSessionLiveTests.swift"
+    ],
+    "Sources/DishEngine/Screen/MediaWireState.swift": [
+      "Tests/DishEngineTests/Round3HotPathAllocationTests.swift",
+      "Tests/DishEngineTests/Screen/MediaTelemetryAccumulatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/PlayInputController.swift": [
+      "Tests/DishEngineTests/LatencyMultiProtocolAndWolTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenAppCloseAndWatchCoordinator.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenAudioOutputUnit.swift": [
+      "Tests/DishEngineTests/AudioUnitsTests.swift",
+      "Tests/DishEngineTests/Screen/ScreenAudioPlayerTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenAudioRing.swift": [
+      "Tests/DishEngineTests/HotPathAllocationTests.swift",
+      "Tests/DishEngineTests/AudioUnitsTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenAudioRouteController.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenCastController.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenCleanAperture.swift": [
+      "Tests/DishEngineTests/VideoToolboxDecoderTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenConnectionBridge.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenCoordinatorModels.swift": [
+      "Tests/DishEngineTests/Screen/ActiveV8StreamStateTeardownTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenCursorAssembler.swift": [
+      "Tests/DishEngineTests/ScreenMediaSessionLiveTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenDisplayWakeController.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenFrameMailbox.swift": [
+      "Tests/DishEngineTests/VideoToolboxDecoderTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenMediaLifecycleHost.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenMediaSession.swift": [
+      "Tests/DishEngineTests/ScreenMediaSessionLiveTests.swift",
+      "Tests/DishEngineTests/ScreenLockLawTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenMediaTrackConfig.swift": [
+      "Tests/DishEngineTests/ScreenMediaSessionLiveTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenMultiStreamCoordinator.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenNowPlaying.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenOpusDecoder.swift": [
+      "Tests/DishEngineTests/ScreenOpusProbeTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenOpusMultistreamBank.swift": [
+      "Tests/DishEngineTests/AdversarialAuditP1RegressionTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenPlayWindowProjector.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenPorts.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenRenderThread.swift": [
+      "Tests/DishEngineTests/AdversarialAuditRegressionTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenRestGateway.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenSessionDriver.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenSessionMediaOrchestrator.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenSessionWriteHandler.swift": [
+      "Tests/DishEngineTests/ScreenCoordinatorTests.swift"
+    ],
+    "Sources/DishEngine/Screen/ScreenTelemetryStore.swift": [
+      "Tests/DishEngineTests/ScreenLockLawTests.swift"
+    ],
+    "Sources/DishEngine/Screen/SimdFrameReassembler.swift": [
+      "Tests/DishEngineTests/ScreenMediaSessionLiveTests.swift"
+    ],
+    "Sources/DishEngine/Screen/SlabPartialFrame.swift": [
+      "Tests/DishEngineTests/ScreenMediaSessionLiveTests.swift"
+    ],
+    "Sources/DishEngine/Screen/SpsVuiValidator.swift": [
+      "Tests/DishEngineTests/Round3AudioVideoEngineTests.swift",
+      "Tests/DishEngineTests/Moonlight/MoonlightParserFuzzCorpusTests.swift"
+    ],
+    "Sources/DishEngine/Screen/StreamSettingsReconfigurator.swift": [
+      "Tests/DishEngineTests/Screen/ScreenCollaboratorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/SlotComposition.swift": [
+      "Tests/DishEngineTests/SlotFactsTests.swift"
+    ],
+    "Sources/DishEngine/UIState/ConnectionsStore.swift": [
+      "Tests/DishEngineTests/Coordinators/Wave3CoordinatorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/UIState/ControllersStore.swift": [
+      "Tests/DishEngineTests/AppModelBindingTests.swift"
+    ],
+    "Sources/DishEngine/UIState/DiagnosticsStore.swift": [
+      "Tests/DishEngineTests/AppModelBenchTests.swift"
+    ],
+    "Sources/DishEngine/UIState/LibraryStore.swift": [
+      "Tests/DishEngineTests/Coordinators/Wave3CoordinatorsUnitTests.swift"
+    ],
+    "Sources/DishEngine/UIState/PlaySessionStore.swift": [
+      "Tests/DishEngineTests/AppModelPlayTests.swift"
+    ],
+    "Sources/DishEngine/UIState/SettingsStore.swift": [
+      "Tests/DishEngineTests/AppModelPreferencesTests.swift"
+    ],
+    "Sources/DishEngine/Util/CrashLog.swift": [
+      "Tests/DishEngineTests/CrashHandlerTests.swift"
+    ],
+    "Sources/DishEngine/Util/CrashReporting.swift": [
+      "Tests/DishEngineTests/CrashReportingControllerTests.swift"
+    ],
+    "Sources/DishEngine/Util/DeviceConditions.swift": [
+      "Tests/DishEngineTests/ControllerDb/ReportPreparationSourceTests.swift"
+    ],
+    "Sources/DishEngine/Util/HostMachine.swift": [
+      "Tests/DishEngineTests/ControllerDb/PadHardwareFactsTests.swift"
+    ],
+    "Sources/DishEngine/Util/LockStats.swift": [
+      "Tests/DishEngineTests/TrackedLockStatsTests.swift",
+      "Tests/DishEngineTests/LockLawTests.swift"
+    ],
+    "Sources/DishEngine/Util/ThreadRole.swift": [
+      "Tests/DishEngineTests/TrackedLockStatsTests.swift"
+    ],
+    "Sources/DishEngine/Util/WakeInhibitor.swift": [
+      "Tests/DishEngineTests/IOKitWakeInhibitorTests.swift"
+    ],
+    "Sources/DishEngine/Util/WakePipeline.swift": [
+      "Tests/DishEngineTests/ControllerActivitySourceTests.swift"
+    ],
+    "Sources/DishKernel/ClockPort.swift": [
+      "Tests/DishKernelTests/TimerTickerTests.swift",
+      "Tests/DishKernelTests/ManualTickerTests.swift"
+    ],
+    "Sources/DishKernel/Repository.swift": [
+      "Tests/DishKernelTests/InMemoryRepositoryTests.swift"
+    ]
+  },
+  "exemptions": {
+    "Sources/DishEngine/Adapters/AppContainerAdapters.swift": "Live OS composition-root assembly (HostHardware.live and SystemWakePacketSender); guarded by CompositionRootTests and TestIsolationTests.",
+    "Sources/DishEngine/Adapters/AppContainerObserverBridge.swift": "Combine subscription fan-out wiring between DishEngine sources and UIState stores with no domain branching.",
+    "Sources/DishEngine/Adapters/AppContainerRuntimeTypes.swift": "Value-only internal dependency-injection container structs bundling AppContainer subsystems.",
+    "Sources/DishEngine/Audio/AudioPorts.swift": "Live CoreAudio HAL AudioUnit hardware adapter protocols and CoreAudioPorts wrapper; requires physical audio hardware.",
+    "Sources/DishEngine/Input/GameControllerProfileMapper.swift": "Live Apple GameController GCController hardware adapter; cannot instantiate physical GCController hardware in headless CI.",
+    "Sources/DishEngine/Input/HidPadReader.swift": "Live IOHIDManager HID report reader hardware adapter; guarded by TestIsolationTests hardware allowlist.",
+    "Sources/DishEngine/Input/IOUSBHostXusbBus.swift": "Live IOUSBHost USB bus and pipe hardware adapter for Xbox XUSB controllers; requires physical USB hardware.",
+    "Sources/DishEngine/Input/UsbRegistry.swift": "Live IOKit / IOUSBHost USB registry enumeration helper; requires physical USB registry entries.",
+    "Sources/DishEngine/Measurement/LoopbackSocket.swift": "Minimal Darwin POSIX UDP loopback socket helper used exclusively by LoopbackSatellite and LoopbackMoonlightHost.",
+    "Sources/DishEngine/Models/AppPreferenceStores.swift": "Pure dependency-injection container struct bundling the four preference stores for AppContainer.",
+    "Sources/DishEngine/Models/ShellFactsModels.swift": "Pure value-type snapshot structs projected from DishEngine to Dish UI.",
+    "Sources/DishEngine/Models/ThemeMode.swift": "Small raw-value preference enums (ThemeMode, TextSizeMode) persisted via AppPreferenceStores.",
+    "Sources/DishEngine/Moonlight/MoonlightDiscovery.swift": "Live Network.framework NWBrowser mDNS discovery adapter for Moonlight hosts; real LAN multicast forbidden in unit tests.",
+    "Sources/DishEngine/Moonlight/PunktfunkDiscovery.swift": "Live Network.framework NWBrowser mDNS discovery adapter for Punktfunk hosts; real LAN multicast forbidden in unit tests.",
+    "Sources/DishEngine/Network/MdnsBrowser.swift": "Live Network.framework NWBrowser wrapper; real LAN multicast forbidden in unit tests by TestIsolationTests.",
+    "Sources/DishEngine/Network/ReceiveHandlers.swift": "Pure callback closure container box passed from SatelliteClient to its UDP receive loop.",
+    "Sources/DishEngine/Screen/ScreenHardwareAdapters.swift": "Live CoreAudio output info and VideoToolbox hardware capability probe adapters; requires real host hardware.",
+    "Sources/DishEngine/Util/LoginItemGateway.swift": "Live SMAppService login-item registration wrapper and NoopLoginItemGateway protocol.",
+    "Sources/DishEngine/Util/PerfSignposts.swift": "Thin os_signpost / OSSignposter tracing wrapper with no domain logic.",
+    "Sources/DishEngine/Util/PublisherAfterMutation.swift": "Tiny Combine helper publishing after MainActor state mutation with no branching logic.",
+    "Sources/DishEngine/Util/QueueTicker.swift": "Thin DispatchSourceTimer wrapper implementing QueueTicker for real-time HID output queues."
+  }
+}

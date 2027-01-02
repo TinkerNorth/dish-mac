@@ -63,7 +63,7 @@ final class ScreenSessionDriver {
 
     init(
         wifi: WifiConnectionManager,
-        hardware: HostHardware,
+        hardware: ScreenHardware,
         restGateway: any ScreenRestGateway,
         grants: any ScreenGrantRepository,
         hostBridge: any ScreenHostBridge,
