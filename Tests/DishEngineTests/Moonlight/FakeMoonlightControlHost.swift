@@ -48,6 +48,7 @@ final class FakeMoonlightControlHost: @unchecked Sendable {
     private var key: SymmetricKey?
     private var sealer: MoonlightControlSealer?
     private var outgoingReliable: UInt16 = 0
+    private var receivedReliable: Set<UInt32> = []
     private var seen = Seen()
     private(set) var port: UInt16 = 0
 
@@ -158,10 +159,14 @@ final class FakeMoonlightControlHost: @unchecked Sendable {
         defer { lock.unlock() }
         switch command.number {
         case EnetProtocol.commandConnect:
+            receivedReliable.removeAll()
             seen.connects += 1
             return verifyConnect(echoing: body)
         case EnetProtocol.commandSendReliable:
-            record(payload)
+            let seqKey = (UInt32(command.channel) << 16) | UInt32(command.reliableSequence)
+            if receivedReliable.insert(seqKey).inserted {
+                record(payload)
+            }
         case EnetProtocol.commandPing:
             seen.pings += 1
         case EnetProtocol.commandDisconnect:
