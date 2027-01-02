@@ -152,12 +152,14 @@ final class RumbleAndBindingIdentityTests: XCTestCase {
         // 1. Start both body + trigger rumble, then unbind -> stops with (0, 0, 0) and clears mix.
         conn.receive(.rumble(controller: 0, low: 12000, high: 8000))
         conn.receive(.rumbleTriggers(controller: 0, left: 25000, right: 0))
-        try? await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(recorded.get().last?.strong, 25000)
+        let peaked = await waitUntil { recorded.get().last?.strong == 25000 }
+        XCTAssertTrue(peaked)
 
         _ = conn.releasePad("pad-m")
-        try? await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(recorded.get().last, RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0))
+        let stoppedOnUnbind = await waitUntil {
+            recorded.get().last == RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0)
+        }
+        XCTAssertTrue(stoppedOnUnbind)
 
         // 2. Re-acquire + enter streaming, rumble, then end session (.stopRequested) -> stops with (0, 0, 0).
         _ = conn.acquirePad("pad-m", as: ps)
@@ -165,12 +167,14 @@ final class RumbleAndBindingIdentityTests: XCTestCase {
         XCTAssertTrue(conn.isStreaming)
 
         conn.receive(.rumble(controller: 0, low: 30000, high: 15000))
-        try? await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(recorded.get().last?.strong, 30000)
+        let buzzed = await waitUntil { recorded.get().last?.strong == 30000 }
+        XCTAssertTrue(buzzed)
 
         _ = conn.apply(.stopRequested)
-        try? await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(recorded.get().last, RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0))
+        let stoppedOnEnd = await waitUntil {
+            recorded.get().last == RumbleCall(slotId: "pad-m", strong: 0, weak: 0, durationMs: 0)
+        }
+        XCTAssertTrue(stoppedOnEnd)
     }
 
     private static func enterStreaming(_ conn: MoonlightConnection) {

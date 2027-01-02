@@ -94,8 +94,8 @@ package func effectiveFlags(global: ForwardingFlags, slot: SlotPreferences) -> F
 /// each row `{"slotId": …, "enabled": …}`, and the touchpad's pick under
 /// `touchpad_mode_preferences`, each row `{"slotId": …, "mode": …}` in the
 /// wire's words. A pick never written reads the older on/off row, so an
-/// upgrade keeps every switch. A garbled blob reads as an empty list: losing
-/// the switches beats bricking startup.
+/// upgrade keeps every switch. A garbled blob reads as empty in memory while
+/// preserving its stored defaults key so toggling another switch never overwrites it (X-15).
 @MainActor
 package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> {
 
@@ -108,10 +108,13 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
     static let lightbarKey = "lightbar_preferences"
 
     private let defaults: UserDefaults
+    private var unreadableKeys: Set<String>
 
     package init(defaults: UserDefaults) {
         self.defaults = defaults
-        super.init(initial: Self.read(defaults))
+        let loaded = Self.read(defaults)
+        unreadableKeys = loaded.unreadableKeys
+        super.init(initial: loaded.preferences)
     }
 
     /// A controller never switched reads as all on.
@@ -189,15 +192,21 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
     }
 
     /// The on/off touchpad row is written beside the pick, so an older
-    /// build of this app still reads a switch.
+    /// build of this app still reads a switch. Keys that failed to decode at
+    /// startup are skipped so corrupt blobs are preserved instead of wiped (X-15).
     private func write(_ all: [String: SlotPreferences]) {
-        defaults.set(Self.rows(all) { $0.motion }, forKey: Self.motionKey)
-        defaults.set(Self.rows(all) { $0.rumble }, forKey: Self.rumbleKey)
-        defaults.set(Self.rows(all) { $0.touchpad.carriesSurface }, forKey: Self.touchpadKey)
-        defaults.set(Self.modeRows(all), forKey: Self.touchpadModeKey)
-        defaults.set(Self.rows(all) { $0.mic }, forKey: Self.micKey)
-        defaults.set(Self.rows(all) { $0.speaker }, forKey: Self.speakerKey)
-        defaults.set(Self.rows(all) { $0.lightbar }, forKey: Self.lightbarKey)
+        writeIfReadable(Self.rows(all) { $0.motion }, forKey: Self.motionKey)
+        writeIfReadable(Self.rows(all) { $0.rumble }, forKey: Self.rumbleKey)
+        writeIfReadable(Self.rows(all) { $0.touchpad.carriesSurface }, forKey: Self.touchpadKey)
+        writeIfReadable(Self.modeRows(all), forKey: Self.touchpadModeKey)
+        writeIfReadable(Self.rows(all) { $0.mic }, forKey: Self.micKey)
+        writeIfReadable(Self.rows(all) { $0.speaker }, forKey: Self.speakerKey)
+        writeIfReadable(Self.rows(all) { $0.lightbar }, forKey: Self.lightbarKey)
+    }
+
+    private func writeIfReadable(_ value: String, forKey key: String) {
+        guard !unreadableKeys.contains(key) else { return }
+        defaults.set(value, forKey: key)
     }
 
     private struct EnabledRow: Codable {
@@ -236,39 +245,85 @@ package final class SlotPreferenceStore: StateSource<[String: SlotPreferences]> 
         return (try? encoder.encode(rows)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
-    private static func read(_ defaults: UserDefaults) -> [String: SlotPreferences] {
+    private static func read(_ defaults: UserDefaults) -> (preferences: [String: SlotPreferences], unreadableKeys: Set<String>) {
         var all: [String: SlotPreferences] = [:]
+        var unreadable: Set<String> = []
         let toggles: [(String, WritableKeyPath<SlotPreferences, Bool>)] = [
             (motionKey, \.motion), (rumbleKey, \.rumble), (micKey, \.mic), (speakerKey, \.speaker), (lightbarKey, \.lightbar)
         ]
         for (key, path) in toggles {
-            for (slotId, enabled) in parse(defaults.string(forKey: key)) {
-                all[slotId, default: SlotPreferences()][keyPath: path] = enabled
+            switch loadEnabledRows(from: defaults, key: key) {
+            case .absent:
+                break
+            case let .loaded(rows):
+                for (slotId, enabled) in rows {
+                    all[slotId, default: SlotPreferences()][keyPath: path] = enabled
+                }
+            case .unreadable:
+                unreadable.insert(key)
             }
         }
-        for (slotId, enabled) in parse(defaults.string(forKey: touchpadKey)) {
-            all[slotId, default: SlotPreferences()].touchpad = enabled ? .pad : .off
+        switch loadEnabledRows(from: defaults, key: touchpadKey) {
+        case .absent:
+            break
+        case let .loaded(rows):
+            for (slotId, enabled) in rows {
+                all[slotId, default: SlotPreferences()].touchpad = enabled ? .pad : .off
+            }
+        case .unreadable:
+            unreadable.insert(touchpadKey)
         }
-        for (slotId, mode) in parseModes(defaults.string(forKey: touchpadModeKey)) {
-            all[slotId, default: SlotPreferences()].touchpad = mode
-            all[slotId, default: SlotPreferences()].touchpadStored = true
+        switch loadModeRows(from: defaults, key: touchpadModeKey) {
+        case .absent:
+            break
+        case let .loaded(rows):
+            for (slotId, mode) in rows {
+                all[slotId, default: SlotPreferences()].touchpad = mode
+                all[slotId, default: SlotPreferences()].touchpadStored = true
+            }
+        case .unreadable:
+            unreadable.insert(touchpadModeKey)
         }
-        return all
+        return (all, unreadable)
+    }
+
+    private static func loadEnabledRows(from defaults: UserDefaults, key: String) -> PersistedLoad<[(String, Bool)]> {
+        switch PersistedJsonStore.loadDefaultsString([LossyRow<EnabledRow>].self, from: defaults, key: key) {
+        case .absent: .absent
+        case let .loaded(decoded): .loaded(filterEnabledRows(decoded))
+        case let .unreadable(error): .unreadable(error)
+        }
+    }
+
+    private static func loadModeRows(from defaults: UserDefaults, key: String) -> PersistedLoad<[(String, TouchpadPick)]> {
+        switch PersistedJsonStore.loadDefaultsString([LossyRow<ModeRow>].self, from: defaults, key: key) {
+        case .absent: .absent
+        case let .loaded(decoded): .loaded(filterModeRows(decoded))
+        case let .unreadable(error): .unreadable(error)
+        }
+    }
+
+    private static func filterEnabledRows(_ decoded: [LossyRow<EnabledRow>]) -> [(String, Bool)] {
+        decoded.compactMap(\.value).filter { !$0.slotId.isEmpty }.map { ($0.slotId, $0.enabled) }
+    }
+
+    private static func filterModeRows(_ decoded: [LossyRow<ModeRow>]) -> [(String, TouchpadPick)] {
+        decoded.compactMap(\.value)
+            .filter { !$0.slotId.isEmpty && isValidTouchpadPickName($0.mode) }
+            .map { ($0.slotId, TouchpadPick(wireName: $0.mode)) }
     }
 
     /// The rows of one feature's list; anything but a list of
     /// `{slotId, enabled}` rows reads as nothing written.
     static func parse(_ json: String?) -> [(String, Bool)] {
         guard let json, let decoded = try? JSONDecoder().decode([LossyRow<EnabledRow>].self, from: Data(json.utf8)) else { return [] }
-        return decoded.compactMap(\.value).filter { !$0.slotId.isEmpty }.map { ($0.slotId, $0.enabled) }
+        return filterEnabledRows(decoded)
     }
 
     /// The rows of the pick list; a row whose mode is not a wire word is
     /// skipped, so the on/off row beneath it still speaks.
     static func parseModes(_ json: String?) -> [(String, TouchpadPick)] {
         guard let json, let decoded = try? JSONDecoder().decode([LossyRow<ModeRow>].self, from: Data(json.utf8)) else { return [] }
-        return decoded.compactMap(\.value)
-            .filter { !$0.slotId.isEmpty && isValidTouchpadPickName($0.mode) }
-            .map { ($0.slotId, TouchpadPick(wireName: $0.mode)) }
+        return filterModeRows(decoded)
     }
 }

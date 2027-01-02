@@ -114,11 +114,11 @@ final class MoonlightHostProber {
                 moved.lastAppName = existing.lastAppName
                 moved.emulatedType = existing.emulatedType
                 commitEditedHost(from: existing.id, updatedHost: host, record: moved)
-            } else {
-                manager.memory.rememberPaired(host, paired: true, answeredUniqueId: host.uniqueId)
-                manager.markVerified(host.id)
-                manager.mergeDiscovered(host)
+                return .migrated(from: existing.id, to: host.id)
             }
+            manager.memory.rememberPaired(host, paired: true, answeredUniqueId: host.uniqueId)
+            manager.markVerified(host.id)
+            manager.mergeDiscovered(host)
             return .connectedOrUpdated
         }
         if let existing = resolved.existingRemembered, existing.id != host.id {

@@ -101,10 +101,10 @@ final class ManualAddressDeduplicationTests: XCTestCase {
 
         // Scan arrives with stable machineId: collapses both ConnectionStore row and idle pooled ghost.
         wifi.startDiscovery()
-        try? await Task.sleep(nanoseconds: 150_000_000)
-
-        XCTAssertNil(wifi.connections[legacy.id], "idle legacy wifi: ghost must be evicted from pool")
-        XCTAssertEqual(store.remembered().map(\.id), [scanned.id])
+        let collapsed = await waitUntil {
+            wifi.connections[legacy.id] == nil && store.remembered().map(\.id) == [scanned.id]
+        }
+        XCTAssertTrue(collapsed, "idle legacy wifi: ghost must be evicted and remembered row upgraded")
     }
 
     func testManualMoonlightHostnameMatchingScannedIpReusesCanonicalIdentity() {
@@ -151,5 +151,52 @@ final class ManualAddressDeduplicationTests: XCTestCase {
         manager.mergeDiscovered(resolved.host)
         XCTAssertEqual(manager.discoveredHosts.count, 1)
         XCTAssertEqual(manager.discoveredHosts.first?.id, scanned.id)
+    }
+
+    func testManualMoonlightAddressMatchMigratesPerPcPreferencesAndNotifiesCoordinator() async {
+        let defaults = makeDefaults()
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let hostStore = MoonlightHostStore(defaults: defaults)
+        let oldHost = MoonlightHost(name: "Apollo", address: "apollo.local", uniqueId: "apollo-uuid-90")
+        hostStore.put(RememberedMoonlightHost(host: oldHost, paired: true))
+
+        let gateway = ScriptedMoonlightGateway()
+        let infoXml = "<root status_code=\"200\"><hostname>Apollo</hostname><uniqueid>apollo-uuid-90</uniqueid>"
+            + "<PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state></root>"
+        gateway.answerPlain("/serverinfo", ScriptedMoonlightGateway.reply(infoXml))
+
+        let moonlight = MoonlightConnectionManager(
+            store: hostStore,
+            gateway: gateway,
+            identity: nil,
+            edges: FakeMoonlightEdges()
+        )
+        let container = AppContainer(store: store, defaults: defaults, moonlight: moonlight, ticker: ManualTicker())
+        defer { container.shutdown() }
+
+        store.setMacAddress("AA:BB:CC:DD:EE:90", for: oldHost.id)
+        store.setPcStreamOverride(StreamSettingsOverride(resolution: .r1440p), for: oldHost.id)
+        store.setSwapCommandControl(true, for: oldHost.id)
+
+        var migratedPairs: [(String, String)] = []
+        let priorMigrate = container.coordinators.customConnection.onMigrateHost
+        container.coordinators.customConnection.onMigrateHost = { from, to in
+            migratedPairs.append((from, to))
+            priorMigrate(from, to)
+        }
+
+        let outcome = await container.coordinators.customConnection.connectCustomConnection(
+            CustomConnectionRequest(proto: .moonlight, rawAddress: "192.0.2.90", rawUdpPort: "")
+        )
+        XCTAssertEqual(outcome, .connectedOrUpdated)
+
+        let newId = "moonlight:192.0.2.90"
+        XCTAssertEqual(migratedPairs.count, 1)
+        XCTAssertEqual(migratedPairs.first?.0, oldHost.id)
+        XCTAssertEqual(migratedPairs.first?.1, newId)
+        XCTAssertNil(store.macAddress(for: oldHost.id))
+        XCTAssertEqual(store.macAddress(for: newId), "AA:BB:CC:DD:EE:90")
+        XCTAssertEqual(store.pcStreamOverride(for: newId).resolution, .r1440p)
+        XCTAssertTrue(store.swapCommandControl(for: newId))
     }
 }

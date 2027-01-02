@@ -399,10 +399,15 @@ package extension PlaySessionCoordinator {
 private extension PlaySessionCoordinator {
 
     func playLaunchDecision(for connectionId: String) -> PlayLaunchDecision {
-        guard let summary = connectionsStore.connections.first(where: { $0.id == connectionId }) else {
+        let all = connectionsStore.connections + connectionsStore.discoveredConnections
+        guard let summary = all.first(where: { $0.id == connectionId || $0.alternateIds.contains(connectionId) }) else {
             return .launchNow
         }
-        let hasMac = normalizeMacAddress(summary.macAddress ?? runtime.store.macAddress(for: connectionId)) != nil
+        let hasMac = normalizeMacAddress(
+            summary.macAddress
+                ?? runtime.store.macAddress(for: connectionId)
+                ?? runtime.store.macAddress(for: summary.id)
+        ) != nil
         return PlayLaunchDecision.decide(
             record: summary.record,
             live: summary.live,

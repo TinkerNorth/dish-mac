@@ -3,6 +3,7 @@
 
 import DishKernelProbes
 import DishTestSupport
+import Foundation
 import XCTest
 @testable import DishCore
 @testable import DishEngine
@@ -205,6 +206,72 @@ final class WakeOnLanCoordinatorTests: XCTestCase {
         }
         XCTAssertEqual(rig.connections.wake.failedIds, ["pc-wol"])
         XCTAssertEqual(transport.recorded.count, 15, "five seconds and a pause each across 90 s, not ninety rounds")
+    }
+
+    func testCancellingInFlightWakeAndImmediatelyRestartingIsNotClobberedByUnwindingTask() async throws {
+        let rig = makeWakeRig()
+        let transport = GatedHTTPTransport()
+        rig.wifi.http = HTTPClient(transport: transport)
+        rig.list(.saved, address: "192.168.1.44")
+
+        // Start attempt 1 and wait until its network probe is suspended in flight.
+        rig.coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "app-1")
+        let firstTask = try XCTUnwrap(rig.coordinator.wakeTasks["pc-wol"])
+        let enteredFirst = await waitUntil { transport.waitingCount >= 1 }
+        XCTAssertTrue(enteredFirst)
+
+        // Cancel attempt 1 and immediately start attempt 2 with a new queued app before attempt 1 unwinds.
+        XCTAssertTrue(rig.coordinator.cancelWake(connectionId: "pc-wol"))
+        rig.coordinator.wakePc(connectionId: "pc-wol", thenPlayAppId: "app-2")
+        let enteredSecond = await waitUntil { transport.waitingCount >= 2 }
+        XCTAssertTrue(enteredSecond)
+
+        // Unblock attempt 1's in-flight probe and await full unwind before checking attempt 2's state.
+        transport.releaseOne()
+        await firstTask.value
+
+        XCTAssertEqual(rig.connections.wake.wakingIds, ["pc-wol"], "unwinding cancelled task must not clear restarted wake")
+        XCTAssertNotNil(rig.coordinator.wakeTasks["pc-wol"], "restarted wake task must remain tracked and cancellable")
+        XCTAssertEqual(rig.coordinator.pendingWakeAppByConnection["pc-wol"], "app-2", "restarted queued app must survive")
+        XCTAssertTrue(rig.connections.wake.failedIds.isEmpty)
+
+        rig.coordinator.cancelAll()
+        transport.releaseAll()
+    }
+}
+
+private final class GatedHTTPTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private var entered = 0
+
+    var waitingCount: Int {
+        lock.withLock { entered }
+    }
+
+    func data(for _: URLRequest) async throws -> (Data, URLResponse) {
+        await withCheckedContinuation { cont in
+            lock.withLock {
+                entered += 1
+                continuations.append(cont)
+            }
+        }
+        throw URLError(.timedOut)
+    }
+
+    func releaseOne() {
+        let next: CheckedContinuation<Void, Never>? = lock.withLock {
+            continuations.isEmpty ? nil : continuations.removeFirst()
+        }
+        next?.resume()
+    }
+
+    func releaseAll() {
+        let all: [CheckedContinuation<Void, Never>] = lock.withLock {
+            defer { continuations.removeAll() }
+            return continuations
+        }
+        all.forEach { $0.resume() }
     }
 }
 

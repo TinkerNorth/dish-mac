@@ -3,7 +3,7 @@
 //
 // Pure Play input-ownership reducer (arch/03 Phase 0, APP-EDGE-06, LH-XPLAT-13).
 // Decides whether PadFeed forwards directly, feeds DesktopVirtualMouseDriver,
-// or pauses behind Play overlays/popovers/OSK/sleep — written as one atomic word.
+// or pauses behind Play overlays/popovers/OSK — written as one atomic word.
 
 import Foundation
 
@@ -15,7 +15,7 @@ public enum PadFeedOwnershipMode: Equatable, Hashable, Sendable {
     case playGameWithChords
     /// Unobstructed live Play in Desktop Mode: suppresses raw host pad/motion/touchpad and drives virtual mouse.
     case playDesktopVirtualMouse
-    /// Play overlay/popover/dialog/OSK open or displays asleep: suppresses host pad/motion/touchpad and pauses virtual mouse.
+    /// Play overlay/popover/dialog/OSK open: suppresses host pad/motion/touchpad and pauses virtual mouse.
     case suppressedForUi
 }
 

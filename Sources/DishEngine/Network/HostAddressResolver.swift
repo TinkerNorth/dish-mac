@@ -20,6 +20,52 @@ enum HostAddressResolver {
         return host.withCString { inet_pton(AF_INET, $0, &addr) } == 1
     }
 
+    private final class LookupGate: Sendable {
+        private struct State {
+            var continuation: CheckedContinuation<String?, Never>?
+            var timeoutTask: Task<Void, Never>?
+            var finished = false
+            var result: String?
+        }
+
+        private let lock = TrackedLock<State>(State(), "network.hostLookup")
+
+        func install(_ continuation: CheckedContinuation<String?, Never>) -> (alreadyFinished: Bool, result: String?) {
+            lock.withLock { state in
+                if state.finished {
+                    return (true, state.result)
+                }
+                state.continuation = continuation
+                return (false, nil)
+            }
+        }
+
+        func attachTimeout(_ task: Task<Void, Never>) -> Bool {
+            lock.withLock { state in
+                if state.finished {
+                    return false
+                }
+                state.timeoutTask = task
+                return true
+            }
+        }
+
+        func finish(_ resolved: String?) {
+            let (continuation, timer) = lock.withLock { state -> (CheckedContinuation<String?, Never>?, Task<Void, Never>?) in
+                guard !state.finished else { return (nil, nil) }
+                state.finished = true
+                state.result = resolved
+                let cont = state.continuation
+                let task = state.timeoutTask
+                state.continuation = nil
+                state.timeoutTask = nil
+                return (cont, task)
+            }
+            timer?.cancel()
+            continuation?.resume(returning: resolved)
+        }
+    }
+
     /// Resolves `host` to an IPv4 dotted-quad address string, respecting task
     /// cancellation and `deadline` (seconds).
     static func resolveIPv4(
@@ -30,36 +76,32 @@ enum HostAddressResolver {
         if isIPv4Literal(host) {
             return host
         }
-        guard !Task.isCancelled else { return nil }
-        let waiting = TrackedLock<CheckedContinuation<String?, Never>?>(nil, "network.hostLookup")
-        let answer: @Sendable (String?) -> Void = { resolved in
-            let continuation = waiting.withLock { state in
-                defer { state = nil }
-                return state
-            }
-            continuation?.resume(returning: resolved)
-        }
-        let deadlineNs = UInt64(max(0, deadline) * 1_000_000_000)
-        let timeoutTask: Task<Void, Never>? = deadline > 0
-            ? Task.detached(priority: .utility) {
-                try? await Task.sleep(nanoseconds: deadlineNs)
-                answer(nil)
-            }
-            : nil
-        defer { timeoutTask?.cancel() }
+        guard deadline > 0, !Task.isCancelled else { return nil }
+        let gate = LookupGate()
+        let maxSeconds: TimeInterval = 24 * 3600
+        let deadlineNs = UInt64((deadline.isFinite ? min(deadline, maxSeconds) : maxSeconds) * 1_000_000_000)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                waiting.withLock { $0 = continuation }
-                DispatchQueue.global(qos: .userInitiated).async {
-                    answer(lookup(host))
+                let installed = gate.install(continuation)
+                if installed.alreadyFinished {
+                    continuation.resume(returning: installed.result)
+                    return
                 }
-                if Task.isCancelled {
-                    answer(nil)
+                let timer = Task.detached(priority: .utility) {
+                    try? await Task.sleep(nanoseconds: deadlineNs)
+                    gate.finish(nil)
+                }
+                guard gate.attachTimeout(timer), !Task.isCancelled else {
+                    timer.cancel()
+                    gate.finish(nil)
+                    return
+                }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    gate.finish(lookup(host))
                 }
             }
         } onCancel: {
-            timeoutTask?.cancel()
-            answer(nil)
+            gate.finish(nil)
         }
     }
 

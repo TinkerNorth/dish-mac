@@ -99,14 +99,13 @@ final class PcPreferencesStore {
 
     func setPcStreamOverride(_ override: StreamSettingsOverride, for connectionId: String) {
         var map = readPcOverrideMap()
+        guard !pcOverridesUnreadable else { return }
         if override.isEmpty {
             map.removeValue(forKey: connectionId)
         } else {
             map[connectionId] = override
         }
-        writeOverrideMap(map, named: DefaultsName.pcStreamOverridesV2)
-        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
-        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+        commitPcOverrideMap(map)
     }
 
     func appStreamOverride(for connectionId: String, appId: String) -> StreamSettingsOverride {
@@ -208,21 +207,24 @@ final class PcPreferencesStore {
     }
 
     private func removePcStreamOverride(for connectionId: String) {
-        guard defaults.data(forKey: DefaultsName.pcStreamOverridesV2) != nil
-            || defaults.data(forKey: DefaultsName.pcQuickSettingsLegacy) != nil else { return }
+        guard defaults.object(forKey: DefaultsName.pcStreamOverridesV2) != nil
+            || defaults.object(forKey: DefaultsName.pcQuickSettingsLegacy) != nil else { return }
         var map = readPcOverrideMap()
-        guard map.removeValue(forKey: connectionId) != nil else { return }
-        writeOverrideMap(map, named: DefaultsName.pcStreamOverridesV2)
-        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
-        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+        guard !pcOverridesUnreadable, map.removeValue(forKey: connectionId) != nil else { return }
+        commitPcOverrideMap(map)
     }
 
     private func migratePcStreamOverride(from oldId: String, to newId: String) {
         var map = readPcOverrideMap()
-        guard let old = map.removeValue(forKey: oldId) else { return }
+        guard !pcOverridesUnreadable, let old = map.removeValue(forKey: oldId) else { return }
         if map[newId] == nil {
             map[newId] = old
         }
+        commitPcOverrideMap(map)
+    }
+
+    private func commitPcOverrideMap(_ map: [String: StreamSettingsOverride]) {
+        guard !pcOverridesUnreadable else { return }
         writeOverrideMap(map, named: DefaultsName.pcStreamOverridesV2)
         defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
         defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
@@ -292,9 +294,7 @@ final class PcPreferencesStore {
         case let .loaded(decoded):
             pcOverridesUnreadable = false
             let migrated = decoded.compactMapValues(\.override)
-            writeOverrideMap(migrated, named: DefaultsName.pcStreamOverridesV2)
-            defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
-            defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+            commitPcOverrideMap(migrated)
             return migrated
         case .unreadable:
             pcOverridesUnreadable = true

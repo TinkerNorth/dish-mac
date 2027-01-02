@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernelProbes
 import DishTestSupport
 import Foundation
 import XCTest
@@ -71,7 +72,7 @@ final class ConnectionStorePreferencesTests: XCTestCase {
             identity: nil,
             edges: FakeMoonlightEdges()
         )
-        let container = AppContainer(store: store, defaults: defaults, moonlight: moonlight)
+        let container = AppContainer(store: store, defaults: defaults, moonlight: moonlight, ticker: ManualTicker())
         defer { container.shutdown() }
 
         populateAllPerPcPreferences(store: store, id: host.id, mac: "11:22:33:44:55:66", proto: .moonlight)

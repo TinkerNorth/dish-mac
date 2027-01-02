@@ -69,6 +69,29 @@ enum PersistedJsonStore {
         }
     }
 
+    /// Loads and decodes a UTF-8 JSON string stored under `key` in `UserDefaults`.
+    /// Returns `.absent` ONLY when `defaults.object(forKey: key) == nil`.
+    static func loadDefaultsString<Value: Decodable>(
+        _ type: Value.Type,
+        from defaults: UserDefaults,
+        key: String
+    ) -> PersistedLoad<Value> {
+        guard let raw = defaults.object(forKey: key) else {
+            return .absent
+        }
+        guard let string = raw as? String else {
+            let error = CocoaError(.propertyListReadCorrupt)
+            log.error("unexpected non-String value for \(key, privacy: .public); preserving stored data")
+            return .unreadable(error)
+        }
+        do {
+            return try .loaded(JSONDecoder().decode(type, from: Data(string.utf8)))
+        } catch {
+            log.error("failed to decode \(key, privacy: .public): \(error.localizedDescription, privacy: .public); preserving stored data")
+            return .unreadable(error)
+        }
+    }
+
     private static func isMissingFileError(_ error: Error) -> Bool {
         let nsError = error as NSError
         if nsError.domain == NSCocoaErrorDomain, nsError.code == NSFileReadNoSuchFileError {

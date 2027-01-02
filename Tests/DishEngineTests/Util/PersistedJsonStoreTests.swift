@@ -95,4 +95,54 @@ final class PersistedJsonStoreTests: XCTestCase {
         global.setSettings(StreamQuickSettings(resolution: .r1440p))
         XCTAssertEqual(defaults.data(forKey: GlobalStreamSettingsStore.storageKey), corrupt)
     }
+
+    @MainActor
+    func testCorruptLegacyPcOverridesArePreservedAndMigrationFlagStaysFalse() {
+        let defaults = makeDefaults()
+        let corruptLegacy = Data("{not valid legacy json".utf8)
+        defaults.set(corruptLegacy, forKey: PcPreferencesStore.DefaultsName.pcQuickSettingsLegacy)
+        XCTAssertFalse(defaults.bool(forKey: PcPreferencesStore.DefaultsName.pcStreamOverridesMigrated))
+
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        XCTAssertTrue(store.pcStreamOverride(for: "mid:existing").isEmpty)
+
+        // Writing an override for another PC must NOT delete the corrupt legacy blob or mark migration complete.
+        store.setPcStreamOverride(StreamSettingsOverride(resolution: .r1440p), for: "mid:other")
+        XCTAssertEqual(
+            defaults.data(forKey: PcPreferencesStore.DefaultsName.pcQuickSettingsLegacy),
+            corruptLegacy,
+            "X-15: corrupt legacy pc quick settings blob must never be deleted on a subsequent write"
+        )
+        XCTAssertFalse(
+            defaults.bool(forKey: PcPreferencesStore.DefaultsName.pcStreamOverridesMigrated),
+            "X-15: migration sentinel must remain false while legacy overrides are unreadable"
+        )
+        XCTAssertNil(defaults.object(forKey: PcPreferencesStore.DefaultsName.pcStreamOverridesV2))
+    }
+
+    @MainActor
+    func testSlotPreferenceStorePreservesCorruptKeyWhenTogglingOtherSwitches() {
+        let defaults = makeDefaults()
+        let corruptMotion = "{not valid json"
+        let corruptModes = "{also broken"
+        defaults.set(corruptMotion, forKey: SlotPreferenceStore.motionKey)
+        defaults.set(corruptModes, forKey: SlotPreferenceStore.touchpadModeKey)
+
+        let store = SlotPreferenceStore(defaults: defaults)
+        XCTAssertTrue(store.state.isEmpty)
+
+        // Toggling an unrelated switch writes the healthy keys while leaving corrupt sibling keys untouched.
+        store.setMic(true, for: "pad-1")
+        XCTAssertEqual(
+            defaults.string(forKey: SlotPreferenceStore.motionKey),
+            corruptMotion,
+            "X-15: corrupt motion_preferences must stay intact when toggling mic"
+        )
+        XCTAssertEqual(
+            defaults.string(forKey: SlotPreferenceStore.touchpadModeKey),
+            corruptModes,
+            "X-15: corrupt touchpad_mode_preferences must stay intact when toggling mic"
+        )
+        XCTAssertEqual(SlotPreferenceStore(defaults: defaults).preferences(for: "pad-1").mic, true)
+    }
 }

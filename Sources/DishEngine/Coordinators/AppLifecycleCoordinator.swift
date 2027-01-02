@@ -191,6 +191,7 @@ package final class AppLifecycleCoordinator {
 
     func prepareToQuit() {
         runtime.input.stopAllRumbleBeforeQuit()
+        runtime.input.processor.zeroAndSendAll()
         runtime.screen.stopAllForQuit()
         runtime.input.paths.releaseClaimsNow()
     }

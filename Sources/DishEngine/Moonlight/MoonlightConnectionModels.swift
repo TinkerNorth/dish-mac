@@ -75,6 +75,7 @@ struct MoonlightPadRequest: Equatable {
 
 enum MoonlightCustomProbeOutcome: Equatable {
     case connectedOrUpdated
+    case migrated(from: String, to: String)
     case pairingStarted
     case unreachable(address: String)
     case cancelled

@@ -34,6 +34,7 @@ package final class WakeOnLanCoordinator {
 
     var wakeTasks: [String: Task<Void, Never>] = [:]
     var pendingWakeAppByConnection: [String: String] = [:]
+    private var wakeAttemptIds: [String: UUID] = [:]
     var onReconnect: (String) -> Void = { _ in }
     var onLaunchPlayAppNow: (String, String) -> Void = { _, _ in }
 
@@ -60,6 +61,7 @@ package final class WakeOnLanCoordinator {
     }
 
     func cancelAll() {
+        wakeAttemptIds.removeAll()
         for task in wakeTasks.values {
             task.cancel()
         }
@@ -71,6 +73,7 @@ package final class WakeOnLanCoordinator {
 
     @discardableResult
     package func cancelWake(connectionId: String) -> Bool {
+        wakeAttemptIds.removeValue(forKey: connectionId)
         let wasWaking = connectionsStore.wake.wakingIds.remove(connectionId) != nil
             || wakeTasks[connectionId] != nil
         wakeTasks.removeValue(forKey: connectionId)?.cancel()
@@ -109,19 +112,23 @@ package final class WakeOnLanCoordinator {
         connectionsStore.wake.wakingIds.insert(connectionId)
         _ = wakeSender.sendMagicPacket(macAddress: mac, ipAddress: summary.address)
 
+        let attemptId = UUID()
+        wakeAttemptIds[connectionId] = attemptId
         wakeTasks[connectionId]?.cancel()
         wakeTasks[connectionId] = Task { @MainActor [weak self] in
             guard let self else { return }
             let woke = await pollUntilAwake(
                 connectionId: connectionId,
                 address: summary.address,
-                isMoonlight: summary.kind == .moonlight
+                isMoonlight: summary.kind == .moonlight,
+                attemptId: attemptId
             )
+            guard !Task.isCancelled, wakeAttemptIds[connectionId] == attemptId else { return }
+            wakeAttemptIds.removeValue(forKey: connectionId)
             connectionsStore.wake.wakingIds.remove(connectionId)
             connectionsStore.wake.stillWaitingIds.remove(connectionId)
             wakeTasks.removeValue(forKey: connectionId)
             let queuedAppId = pendingWakeAppByConnection.removeValue(forKey: connectionId)
-            guard !Task.isCancelled else { return }
             if woke {
                 await completeWake(connectionId: connectionId, isMoonlight: summary.kind == .moonlight, appId: queuedAppId)
             } else {
@@ -179,10 +186,15 @@ package final class WakeOnLanCoordinator {
         }
     }
 
-    private func pollUntilAwake(connectionId: String, address: String, isMoonlight: Bool) async -> Bool {
+    private func pollUntilAwake(
+        connectionId: String,
+        address: String,
+        isMoonlight: Bool,
+        attemptId: UUID
+    ) async -> Bool {
         let start = clock.uptimeSeconds()
         let deadline = start + Self.wakeSeconds
-        while clock.uptimeSeconds() < deadline, !Task.isCancelled {
+        while clock.uptimeSeconds() < deadline, !Task.isCancelled, wakeAttemptIds[connectionId] == attemptId {
             if clock.uptimeSeconds() - start >= Self.stillWaitingAfterSeconds,
                !connectionsStore.wake.stillWaitingIds.contains(connectionId)
             {

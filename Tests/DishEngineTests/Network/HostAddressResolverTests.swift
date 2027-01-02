@@ -31,6 +31,53 @@ final class HostAddressResolverTests: XCTestCase {
         XCTAssertEqual(calls.get(), ["living-room.local"])
     }
 
+    func testNonPositiveDeadlineReturnsNilImmediatelyWithoutCallingLookup() async {
+        let calls = TestLockedBox(0, name: "test.resolver.nonPositive")
+        for badDeadline: TimeInterval in [0, -0.5, -.infinity, .nan] {
+            let result = await HostAddressResolver.resolveIPv4("nonpositive.local", deadline: badDeadline) { _ in
+                calls.mutate { $0 += 1 }
+                return "192.0.2.12"
+            }
+            XCTAssertNil(result, "deadline \(badDeadline) must expire immediately")
+        }
+        XCTAssertEqual(calls.get(), 0, "lookup must never run when deadline <= 0 or NaN")
+    }
+
+    func testAlreadyCancelledTaskReturnsNilWithoutCallingLookup() async {
+        let calls = TestLockedBox(0, name: "test.resolver.preCancelled")
+        let gate = AsyncStream<Void>.makeStream()
+        let task = Task<String?, Never> {
+            for await _ in gate.stream {}
+            return await HostAddressResolver.resolveIPv4("precancelled.local", deadline: 5.0) { _ in
+                calls.mutate { $0 += 1 }
+                return "192.0.2.13"
+            }
+        }
+        task.cancel()
+        gate.continuation.finish()
+        let result = await task.value
+        XCTAssertNil(result)
+        XCTAssertEqual(calls.get(), 0)
+    }
+
+    func testNearZeroDeadlineNeverHangsStuckLookup() async {
+        let release = DispatchSemaphore(value: 0)
+        defer {
+            for _ in 0 ..< 20 {
+                release.signal()
+            }
+        }
+        let start = Date()
+        for index in 0 ..< 20 {
+            let result = await HostAddressResolver.resolveIPv4("tiny-\(index).local", deadline: 1e-6) { _ in
+                _ = release.wait(timeout: .now() + 2.0)
+                return "192.0.2.14"
+            }
+            XCTAssertNil(result, "tiny deadline must never lose timeout race (iteration \(index))")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2.0, "20 near-zero deadlines must finish promptly without hanging")
+    }
+
     func testStuckLookupReturnsNilWhenDeadlineExpires() async {
         let release = DispatchSemaphore(value: 0)
         defer { release.signal() }

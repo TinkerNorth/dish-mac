@@ -41,15 +41,31 @@ final class PrivacyPolicyParityTests: XCTestCase {
         final class ExampleStore {
             private let defaults: UserDefaults
             static let secretFlag = "secret_undocumented_flag"
+            @AppStorage("appstorage_undocumented_key") var storedFlag = false
+            @AppStorage(ExternalKeys.crossFileKey) var crossFileFlag = false
             func save() {
                 defaults.set(true, forKey: Self.secretFlag)
                 defaults.set("x", forKey: "inline_undocumented_key")
+                _ = PersistedJsonStore.loadDefaults(
+                    [String].self,
+                    from: defaults,
+                    key: "persisted_blob_key"
+                )
+                _ = PersistedJsonStore.loadDefaultsString([String].self, from: defaults, key: ExternalKeys.crossFileBlobKey)
             }
         }
         """
-        let extracted = Self.extractUserDefaultsKeys(from: synthetic, externalConstants: [:])
+        let external: [String: Set<String>] = [
+            "ExternalKeys.crossFileKey": ["cross_file_appstorage_key"],
+            "ExternalKeys.crossFileBlobKey": ["cross_file_blob_key"]
+        ]
+        let extracted = Self.extractUserDefaultsKeys(from: synthetic, externalConstants: external)
         XCTAssertTrue(extracted.contains("secret_undocumented_flag"))
         XCTAssertTrue(extracted.contains("inline_undocumented_key"))
+        XCTAssertTrue(extracted.contains("appstorage_undocumented_key"))
+        XCTAssertTrue(extracted.contains("cross_file_appstorage_key"))
+        XCTAssertTrue(extracted.contains("persisted_blob_key"))
+        XCTAssertTrue(extracted.contains("cross_file_blob_key"))
     }
 
     func testPerPcDefaultsRegistryCoversEveryKeyInConnectionStorePreferences() throws {
@@ -89,18 +105,22 @@ final class PrivacyPolicyParityTests: XCTestCase {
     private func extractUserDefaultsKeysFromSources() throws -> Set<String> {
         let files = RepoFiles.swiftFiles(under: "Sources")
         var externalConstants: [String: Set<String>] = [:]
-        for file in files where file.hasSuffix("CrashUploadPolicy.swift") {
+        var fileTexts: [(path: String, text: String)] = []
+        for file in files {
             let text = try RepoFiles.read(file)
-            for (name, values) in Self.extractStringConstants(from: text) {
-                externalConstants["CrashUploadPolicy.\(name)", default: []].formUnion(values)
+            fileTexts.append((file, text))
+            for (qualified, values) in Self.extractQualifiedStringConstants(from: text) {
+                externalConstants[qualified, default: []].formUnion(values)
             }
         }
         var found: Set<String> = []
-        for file in files {
-            let text = try RepoFiles.read(file)
-            guard text.contains("UserDefaults") || text.contains("defaults.") || file.hasSuffix("ConnectionStore+Preferences.swift") else {
-                continue
-            }
+        for (file, text) in fileTexts {
+            let touchesStorage = text.contains("UserDefaults")
+                || text.contains("defaults.")
+                || text.contains("PersistedJsonStore")
+                || text.contains("@AppStorage")
+                || file.hasSuffix("ConnectionStore+Preferences.swift")
+            guard touchesStorage else { continue }
             found.formUnion(Self.extractUserDefaultsKeys(from: text, externalConstants: externalConstants))
         }
         return found
@@ -110,27 +130,85 @@ final class PrivacyPolicyParityTests: XCTestCase {
         let constants = extractStringConstants(from: source)
         let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var keys: Set<String> = []
+        var strippedLines: [String] = []
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard !trimmed.hasPrefix("//") else { continue }
+            strippedLines.append(line)
             // Direct `defaults.*(forKey: ...)` or map helper `named: ...`
             for match in line.matches(of: #/(?:forKey|named):\s*("([^"]+)"|([A-Za-z_][A-Za-z0-9_.]*))/#) {
-                if let literal = match.2 {
-                    let value = String(literal)
-                    if !value.contains(#"\("#) {
-                        keys.insert(value)
-                    }
-                } else if let ref = match.3 {
-                    let token = String(ref)
-                    keys.formUnion(resolveConstants(token, local: constants, external: externalConstants))
-                }
+                insertMatchedKey(literal: match.2, ref: match.3, local: constants, external: externalConstants, into: &keys)
+            }
+            // SwiftUI `@AppStorage(...)`
+            for match in line.matches(of: #/@AppStorage\(\s*(?:wrappedValue:[^,]+,\s*)?("([^"]+)"|([A-Za-z_][A-Za-z0-9_.]*))/#) {
+                insertMatchedKey(literal: match.2, ref: match.3, local: constants, external: externalConstants, into: &keys)
             }
             // Prefix-based dynamic keys (e.g. `deadzone:` via `keyPrefix` + `key(for:)`)
             if line.contains("keyPrefix"), let prefixes = constants["keyPrefix"] {
                 keys.formUnion(prefixes)
             }
         }
+        // Single-line and multi-line `PersistedJsonStore.loadDefaults[String](..., key: ...)`
+        let joined = strippedLines.joined(separator: "\n")
+        let persistedKeyPattern = #/PersistedJsonStore\.loadDefaults(?:String)?\([^)]*\bkey:\s*("([^"]+)"|([A-Za-z_][A-Za-z0-9_.]*))/#
+        for match in joined.matches(of: persistedKeyPattern) {
+            insertMatchedKey(literal: match.2, ref: match.3, local: constants, external: externalConstants, into: &keys)
+        }
         return keys
+    }
+
+    private static func insertMatchedKey(
+        literal: Substring?,
+        ref: Substring?,
+        local: [String: Set<String>],
+        external: [String: Set<String>],
+        into keys: inout Set<String>
+    ) {
+        if let literal {
+            let value = String(literal)
+            if !value.contains(#"\("#) {
+                keys.insert(value)
+            }
+        } else if let ref {
+            keys.formUnion(resolveConstants(String(ref), local: local, external: external))
+        }
+    }
+
+    private static func extractQualifiedStringConstants(from source: String) -> [String: Set<String>] {
+        var result: [String: Set<String>] = [:]
+        var typeStack: [(name: String, depth: Int)] = []
+        var braceDepth = 0
+        for rawLine in source.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.hasPrefix("//") else { continue }
+            if let typeMatch = line.firstMatch(of: #/\b(?:enum|struct|class|actor|extension)\s+([A-Za-z_][A-Za-z0-9_]*)/#),
+               line.contains("{")
+            {
+                typeStack.append((String(typeMatch.1), braceDepth + 1))
+            }
+            if let match = line.firstMatch(of: #/\blet\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"([^"]+)"/#) {
+                let name = String(match.1)
+                let value = String(match.2)
+                if !value.contains(#"\("#), !typeStack.isEmpty {
+                    let full = typeStack.map(\.name).joined(separator: ".") + ".\(name)"
+                    result[full, default: []].insert(value)
+                    if let inner = typeStack.last?.name {
+                        result["\(inner).\(name)", default: []].insert(value)
+                    }
+                }
+            }
+            for ch in line {
+                if ch == "{" {
+                    braceDepth += 1
+                } else if ch == "}" {
+                    braceDepth = max(0, braceDepth - 1)
+                    while let top = typeStack.last, top.depth > braceDepth {
+                        typeStack.removeLast()
+                    }
+                }
+            }
+        }
+        return result
     }
 
     static func extractDocumentedPreferenceKeys(from markdown: String) -> Set<String> {

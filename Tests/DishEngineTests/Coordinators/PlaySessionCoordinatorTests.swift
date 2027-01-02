@@ -113,4 +113,49 @@ final class PlaySessionCoordinatorTests: XCTestCase {
         XCTAssertTrue(boundCalls.isEmpty, "must never bind free controllers on an unpaired/refused Moonlight PC")
         XCTAssertFalse(container.runtime.screen.playWindow.isOpen)
     }
+
+    func testPlayingOnDiscoveredOnlyOrAlternateIdUnpairedPcOffersPairWithoutBinding() {
+        let defaults = makeDefaults()
+        let store = ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore())
+        let container = AppContainer(store: store, defaults: defaults, ticker: ManualTicker())
+        defer { container.shutdown() }
+
+        container.controllers.slots = [
+            ControllerSlot(id: "pad-1", name: "DualSense", family: .dualSense, isConnected: true)
+        ]
+        var pairedIds: [String] = []
+        var boundCalls: [(String, String)] = []
+        container.coordinators.playSession.onPairConnection = { pairedIds.append($0) }
+        container.coordinators.playSession.onBindController = { boundCalls.append(($0, $1)) }
+
+        // 1. Discovered-only PC (only in discoveredConnections, record == .none) -> must offer Pair.
+        let discovered = ConnectionSummary(
+            id: "mid:nearby-only",
+            name: "Nearby",
+            address: "192.0.2.81",
+            live: .found,
+            boundSlotId: nil,
+            record: .none
+        )
+        container.connections.discoveredConnections = [discovered]
+        container.coordinators.playSession.playApp(connectionId: discovered.id, appId: "desktop")
+        XCTAssertEqual(pairedIds, [discovered.id])
+        XCTAssertTrue(boundCalls.isEmpty)
+
+        // 2. Alternate ID of an unpaired dual-protocol PC -> must also offer Pair.
+        pairedIds.removeAll()
+        let dualUnpaired = ConnectionSummary(
+            id: "mid:dual-unpaired",
+            name: "Dual",
+            address: "192.0.2.82",
+            live: .found,
+            boundSlotId: nil,
+            record: .unpaired,
+            alternateIds: ["moonlight:192.0.2.82"]
+        )
+        container.connections.connections = [dualUnpaired]
+        container.coordinators.playSession.playApp(connectionId: "moonlight:192.0.2.82", appId: "1")
+        XCTAssertEqual(pairedIds, ["moonlight:192.0.2.82"])
+        XCTAssertTrue(boundCalls.isEmpty)
+    }
 }
