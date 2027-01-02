@@ -69,7 +69,7 @@ final class LiveMoonlightSessionEdges: MoonlightSessionEdges {
             onClosed: onClosed
         )
         guard await session.connect() else {
-            transport.close()
+            session.stop(sendTermination: false)
             return nil
         }
         return session

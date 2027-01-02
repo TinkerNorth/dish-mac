@@ -251,6 +251,68 @@ final class MoonlightDirectSendTests: XCTestCase, PlaysMoonlightHost {
     }
 }
 
+extension MoonlightDirectSendTests {
+    /// Review-55 `B1` + `B2` regression: failed/timed-out `connect()` dropped without
+    /// explicit `stop()` must exit `dish.moonlight.enet`, deallocate, and wipe keys.
+    func testFailedHandshakeWithoutExplicitStopExitsLoopDeallocatesAndWipesKeys() async {
+        let clock = AtomicInt(100_000)
+        let wiped = AtomicCounter()
+        let transport = FakeControlTransport()
+        weak var weakSession: MoonlightControlSession?
+        do {
+            let session = MoonlightControlSession(
+                cipher: .aesGcm(rikey: rikey) { wiped.increment() },
+                connectData: 0xFE88_1C39,
+                transport: transport,
+                now: { Int64(clock.get()) },
+                random: { 7 },
+                onEvent: { _ in },
+                onClosed: {}
+            )
+            weakSession = session
+            let task = Task { await session.connect() }
+            let sent = await waitUntil { !transport.takeSent().isEmpty }
+            XCTAssertTrue(sent)
+            clock.set(100_000 + Int(MoonlightControlSession.handshakeTimeoutMs) + 1)
+            let ok = await task.value
+            XCTAssertFalse(ok)
+        }
+        let cleaned = await waitUntil(timeout: 1.5) { weakSession == nil && wiped.current() == 1 }
+        XCTAssertTrue(cleaned, "failed handshake without stop() must exit loop thread, deallocate, and wipe keys")
+    }
+
+    /// Review-55 `B2` regression: dropping the last strong reference right after
+    /// `beginStop()` must deallocate cleanly without UAF or the 2 s join stall.
+    func testDroppingSessionRightAfterBeginStopDeallocatesCleanlyWithoutStall() async {
+        for iteration in 0 ..< 10 {
+            let wiped = AtomicCounter()
+            let transport = FakeControlTransport()
+            weak var weakSession: MoonlightControlSession?
+            let startNs = DispatchTime.now().uptimeNanoseconds
+            do {
+                let session = MoonlightControlSession(
+                    cipher: .aesGcm(rikey: rikey) { wiped.increment() },
+                    connectData: 0xFE88_1C39,
+                    transport: transport,
+                    now: { 100_000 },
+                    random: { 7 },
+                    onEvent: { _ in },
+                    onClosed: {},
+                    hooks: MoonlightControlHooks(terminationAckTimeoutMs: 0)
+                )
+                weakSession = session
+                let ok = await connectSession(session, transport: transport)
+                XCTAssertTrue(ok, "iteration \(iteration)")
+                session.beginStop()
+            }
+            let cleaned = await waitUntil(timeout: 1.5) { weakSession == nil && wiped.current() == 1 }
+            let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1_000_000.0
+            XCTAssertTrue(cleaned, "iteration \(iteration): session must deallocate and wipe keys cleanly")
+            XCTAssertLessThan(elapsedMs, 1500, "iteration \(iteration): deinit must not hit 2 s self-wait stall")
+        }
+    }
+}
+
 private extension MoonlightDirectSendTests {
     func makeSession(
         transport: FakeControlTransport,

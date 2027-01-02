@@ -71,7 +71,7 @@ struct MoonlightControlCipher: Sendable {
 
     /// AES-128-GCM under the 16-byte rikey; rejects missing or wrong-size keys.
     /// `SymmetricKey` keeps key material in CryptoKit `SecureBytes` (wiped on release).
-    static func aesGcm(rikey: Data) -> MoonlightControlCipher {
+    static func aesGcm(rikey: Data, clear: (@Sendable () -> Void)? = nil) -> MoonlightControlCipher {
         guard rikey.count == rikeyByteCount else {
             return unkeyed
         }
@@ -83,7 +83,8 @@ struct MoonlightControlCipher: Sendable {
             },
             open: { packet in
                 MoonlightControlPacket.open(key: key, packet: packet)
-            }
+            },
+            clear: clear
         )
     }
 
@@ -149,7 +150,6 @@ struct MoonlightControlFlags: Sendable {
     let running = AtomicBool(false)
     let stopRequested = AtomicBool(false)
     let loopStarted = AtomicBool(false)
-    let wakePending = AtomicBool(false)
     let finishClaimed = AtomicBool(false)
 }
 

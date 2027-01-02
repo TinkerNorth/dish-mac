@@ -84,19 +84,31 @@ extension MoonlightControlSession {
     }
 
     func wakeLoop() {
-        guard wakeWriteFd >= 0, !flags.wakePending.getAndSet(true) else { return }
+        guard wakeWriteFd >= 0 else { return }
         var byte: UInt8 = 1
-        _ = Darwin.write(wakeWriteFd, &byte, 1)
+        while Darwin.write(wakeWriteFd, &byte, 1) < 0 {
+            if errno == EINTR {
+                continue
+            }
+            break
+        }
     }
 
     func drainWakePipe() {
-        if wakeReadFd >= 0 {
-            withUnsafeTemporaryAllocation(byteCount: 64, alignment: 1) { scratch in
-                guard let base = scratch.baseAddress else { return }
-                while Darwin.read(wakeReadFd, base, 64) > 0 {}
+        guard wakeReadFd >= 0 else { return }
+        withUnsafeTemporaryAllocation(byteCount: 64, alignment: 1) { scratch in
+            guard let base = scratch.baseAddress else { return }
+            while true {
+                let count = Darwin.read(wakeReadFd, base, 64)
+                if count > 0 {
+                    continue
+                }
+                if count < 0, errno == EINTR {
+                    continue
+                }
+                break
             }
         }
-        _ = flags.wakePending.getAndSet(false)
     }
 
     private func serviceUnderTurn(ring: MoonlightOutboundRing, step: inout MoonlightLoopStep) {

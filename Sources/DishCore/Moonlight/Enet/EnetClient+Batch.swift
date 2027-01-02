@@ -35,7 +35,6 @@ final class EnetReliableSlab {
     var flushLength = 0
     var flushTimeMs: Int64 = 0
     var fallbackCount = 0
-    var pendingFallback: [Data] = []
 
     init() {
         let storageBytes = Self.slotCapacity * Self.maxCommandBytes
@@ -140,7 +139,6 @@ final class EnetReliableSlab {
             freeStack[index] = Self.slotCapacity - 1 - index
             activeIndices[index] = 0
         }
-        pendingFallback.removeAll(keepingCapacity: false)
     }
 }
 
@@ -209,12 +207,6 @@ package extension EnetClient {
         if slab.flushLength > EnetReliableSlab.headerLength {
             send(UnsafeRawBufferPointer(start: slab.flushBuffer, count: slab.flushLength))
             slab.flushLength = 0
-        }
-        if !slab.pendingFallback.isEmpty {
-            for datagram in slab.pendingFallback {
-                datagram.withUnsafeBytes { send($0) }
-            }
-            slab.pendingFallback.removeAll(keepingCapacity: true)
         }
     }
 
@@ -286,7 +278,7 @@ private extension EnetClient {
         writer.append(Data(payload))
         let datagram = track(channel: EnetProtocol.dataChannel, sequence: sequence, command: writer.data, at: time)
         flushPending(send: flushIfFull)
-        slab.pendingFallback.append(datagram)
+        datagram.withUnsafeBytes { flushIfFull($0) }
         return true
     }
 

@@ -51,7 +51,7 @@ package final class MoonlightPathRig {
             onClosed: { connection.linkClosed() }
         )
         guard await session.connect() else {
-            transport.close()
+            session.stop(sendTermination: false)
             throw MoonlightPathRigError.handshake
         }
         return try MoonlightPathRig(connection: connection, session: session, pads: pads)

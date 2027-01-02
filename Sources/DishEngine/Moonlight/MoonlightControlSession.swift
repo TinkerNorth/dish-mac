@@ -219,15 +219,18 @@ final class MoonlightControlSession: MoonlightLiveSession {
         guard !flags.loopStarted.getAndSet(true) else { return }
         loopDrained.enter()
         let drained = loopDrained
-        let threadIdWord = atomics.loopThreadId
         let thread = Thread { [weak self] in
             ThreadRole.send.enterThread()
-            threadIdWord.store(Int64(pthread_mach_thread_np(pthread_self())))
-            defer {
-                threadIdWord.store(0)
-                drained.leave()
+            let session = self
+            withExtendedLifetime(session) {
+                defer {
+                    session?.atomics.loopThreadId.store(0)
+                    drained.leave()
+                }
+                guard let session else { return }
+                session.atomics.loopThreadId.store(Int64(pthread_mach_thread_np(pthread_self())))
+                session.runEnetLoop()
             }
-            self?.runEnetLoop()
         }
         thread.name = "dish.moonlight.enet"
         thread.qualityOfService = .userInteractive
@@ -322,8 +325,10 @@ extension MoonlightControlSession {
             takeOut: { slot in self.proto.encodeSealAndQueue(slot, session: self, allowStopping: false) },
             finish: { self.proto.flushOutgoing(transport: self.transport) }
         )
-        if !finished {
-            atomics.overflowWakeupsWord.fetchAddRelaxed(1)
+        if !finished || step.lostLink {
+            if !finished {
+                atomics.overflowWakeupsWord.fetchAddRelaxed(1)
+            }
             wakeLoop()
         }
         dispatchOutsideTurn(step)

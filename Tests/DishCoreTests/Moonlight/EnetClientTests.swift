@@ -399,4 +399,23 @@ extension EnetClientTests {
         }
         XCTAssertEqual(client.reliableSlabFallbackCount, 0)
     }
+
+    func testQueueReliableFallbackPreservesStrictWireOrderWithSubsequentSlabCommands() {
+        connectAndVerify()
+        var flushed: [Data] = []
+        let oversized = [UInt8](repeating: 0xEE, count: 200)
+        let small: [UInt8] = [0x11, 0x22, 0x33, 0x44]
+        oversized.withUnsafeBytes { raw in
+            XCTAssertTrue(client.queueReliable(payload: raw) { flushed.append(Data($0)) })
+        }
+        small.withUnsafeBytes { raw in
+            XCTAssertTrue(client.queueReliable(payload: raw) { flushed.append(Data($0)) })
+        }
+        client.flushPending { flushed.append(Data($0)) }
+        XCTAssertEqual(client.reliableSlabFallbackCount, 1)
+        XCTAssertEqual(flushed.count, 2)
+        // Sequence 1 (oversized fallback) must leave BEFORE sequence 2 (small slab command).
+        XCTAssertEqual(Array(flushed[0][6 ..< 8]), [0x00, 0x01])
+        XCTAssertEqual(Array(flushed[1][6 ..< 8]), [0x00, 0x02])
+    }
 }

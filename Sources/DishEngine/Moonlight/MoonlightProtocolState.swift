@@ -157,6 +157,7 @@ extension MoonlightProtocolState {
             }
         }
         if wasConnected, enet.state == .disconnected {
+            session.flags.running.set(false)
             enter(.closed, session: session)
             session.atomics.sessionWord.store(0)
             Self.discardAllOutbound(in: ring)
@@ -205,6 +206,7 @@ extension MoonlightProtocolState {
                 step.settledHandshake = (continuation, true)
             }
         } else {
+            session.flags.running.set(false)
             session.atomics.sessionWord.store(0)
             enter(.closed, session: session)
             if let continuation {
@@ -228,6 +230,7 @@ extension MoonlightProtocolState {
             }
         }
         if enet.state == .disconnected {
+            session.flags.running.set(false)
             enter(.closed, session: session)
             session.atomics.sessionWord.store(0)
             Self.discardAllOutbound(in: ring)
@@ -301,6 +304,11 @@ extension MoonlightProtocolState {
                     }
                     acknowledged = self.enet.state == .disconnected
                         || !self.enet.hasPendingReliable(channel: EnetProtocol.dataChannel, sequence: sequence)
+                    if !acknowledged {
+                        for datagram in self.enet.tick() {
+                            session.transport.send(datagram)
+                        }
+                    }
                 },
                 most: 0,
                 takeOut: { _ in 1 },
