@@ -81,6 +81,14 @@ the repos share a version number.
 
 ### Fixed
 
+- **Controller input reports leave directly on the calling thread again.**
+  `SatelliteSender` replaces unconditional hand-off to a background sender
+  thread with a lock-free `TurnQueue` over a 128-byte-aligned unified-cell
+  ring, removing the per-report thread wake-up from input latency while keeping
+  contended producers wait-free and routing cold battery and heartbeat traffic
+  through `sendDeferred` so lower-QoS threads never hold the send turn.
+  Heartbeat ping timing and missed-ack counts are also stamped before the
+  ping datagram leaves so fast loopback and LAN acknowledgements pair cleanly.
 - **A Mac set up from another one is a device of its own.** Migration
   Assistant, a Time Machine restore and a cloned disk copied Dish's identity
   too, so a PC took both Macs for one: each connection closed the other's

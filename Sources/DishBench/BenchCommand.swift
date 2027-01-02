@@ -58,7 +58,7 @@ Usage: DishBench [--rate HZ] [--secs S] [--reps N] [--mic-hz HZ] [--only S1,S2] 
 
 Times each pad's reports from the input processor (or the Direct lane's IOKit
 callback) to a loopback satellite's decrypt, or a loopback Moonlight host's,
-with the production objects in their thread roles. Scenarios S1 to S7; the
+with the production objects in their thread roles. Scenarios S1 to S8; the
 reported rep of each is the one whose pad A p99.9 is the median.
 
   --rate HZ     pad A's report rate (default 1000)

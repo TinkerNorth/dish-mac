@@ -20,7 +20,7 @@ final class TypeSizeAndEncapsulationTests: XCTestCase {
         "ScreenAudioPlayer",
         "MoonlightControlSession",
         "MoonlightVideoReceiver",
-        "SatelliteSendQueue",
+        "SatelliteSender",
         "HidPadLane",
         "SlotAudio",
         "PadFeed",

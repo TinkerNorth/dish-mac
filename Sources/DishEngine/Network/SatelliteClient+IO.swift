@@ -5,12 +5,28 @@ import Darwin
 import DishCore
 import Foundation
 
-/// Lock-free outbound enqueue, 2 s heartbeat timer, and dedicated UDP receive loop.
+/// Direct calling-thread outbound send, deferred cold-path send, 2 s heartbeat
+/// timer, and dedicated UDP receive loop.
 extension SatelliteClient {
 
     func sendEncrypted(msgType: UInt16, payloadCount: Int, encode: (UnsafeMutableRawBufferPointer) -> Void) {
         guard isOpen, payloadCount >= 0 else { return }
-        _ = sendQueue.enqueue(msgType: msgType, payloadCount: payloadCount, encode: encode)
+        _ = sender.send(
+            session: sender.currentSession,
+            msgType: msgType,
+            payloadCount: payloadCount,
+            encode: encode
+        )
+    }
+
+    func sendEncryptedDeferred(msgType: UInt16, payloadCount: Int, encode: (UnsafeMutableRawBufferPointer) -> Void) {
+        guard isOpen, payloadCount >= 0 else { return }
+        _ = sender.sendDeferred(
+            session: sender.currentSession,
+            msgType: msgType,
+            payloadCount: payloadCount,
+            encode: encode
+        )
     }
 
     func startHeartbeat() {
@@ -37,20 +53,24 @@ extension SatelliteClient {
         heartbeatTimer = nil
     }
 
-    private func heartbeatTick() {
+    func heartbeatTick() {
         guard heartbeatRunning.get() else { return }
-        if ProtocolConstants.settledSpeaksV6(settledProtocolVersion), screenGrantActive.get() {
-            let epoch = UInt32(truncatingIfNeeded: lastReadScreenEpochWord.loadRelaxed())
-            sendEncrypted(
+        // X-20: stamp the ping clock and count the in-flight beat before the
+        // datagram leaves so an instant loopback/LAN ack pairs cleanly.
+        armLatencyPing(nowMs: Self.monotonicNowMs())
+        if missedAcks.incrementAndGet() >= Self.heartbeatMissMax {
+            connectionAlive.set(false)
+        }
+        // N3: defer cold heartbeat pings to the overflow sender thread so
+        // heartbeat traffic never holds the turn ahead of input threads.
+        if ProtocolConstants.settledSpeaksV6(settledProtocolVersion), atomics.screenGrantActive.get() {
+            let epoch = UInt32(truncatingIfNeeded: atomics.lastReadScreenEpochWord.loadRelaxed())
+            sendEncryptedDeferred(
                 msgType: ProtocolConstants.msgHeartbeat,
                 payloadCount: ProtocolConstants.heartbeatV6PayloadBytes
             ) { Encoders.writeHeartbeatPayload(screenEpoch: epoch, into: $0) }
         } else {
-            sendEncrypted(msgType: ProtocolConstants.msgHeartbeat, payloadCount: 0) { _ in }
-        }
-        armLatencyPing(nowMs: Self.monotonicNowMs())
-        if missedAcks.incrementAndGet() >= Self.heartbeatMissMax {
-            connectionAlive.set(false)
+            sendEncryptedDeferred(msgType: ProtocolConstants.msgHeartbeat, payloadCount: 0) { _ in }
         }
     }
 
@@ -76,7 +96,7 @@ extension SatelliteClient {
         if ackRunning.getAndSet(false) {
             signalWakePipe()
         }
-        if DispatchQueue.getSpecific(key: ackQueueKey) == nil {
+        if DispatchQueue.getSpecific(key: queues.ackQueueKey) == nil {
             blockingRegion("satellite.receiveJoin")
             _ = receiveDrained.wait(timeout: .now() + 1.0)
             drainWakePipe()
@@ -84,15 +104,15 @@ extension SatelliteClient {
     }
 
     private func signalWakePipe() {
-        guard wakeWriteFd >= 0 else { return }
+        guard queues.wakeWriteFd >= 0 else { return }
         var wake: UInt8 = 1
-        _ = Darwin.write(wakeWriteFd, &wake, 1)
+        _ = Darwin.write(queues.wakeWriteFd, &wake, 1)
     }
 
     private func drainWakePipe() {
-        guard wakeReadFd >= 0 else { return }
+        guard queues.wakeReadFd >= 0 else { return }
         var byte: UInt8 = 0
-        while Darwin.read(wakeReadFd, &byte, 1) > 0 {}
+        while Darwin.read(queues.wakeReadFd, &byte, 1) > 0 {}
     }
 
     private enum PollOutcome {
@@ -105,7 +125,7 @@ extension SatelliteClient {
         let fd = receiveFd
         guard fd >= 0 else { return false }
         blockingRegion("satellite.recvfrom")
-        if wakeReadFd >= 0 {
+        if queues.wakeReadFd >= 0 {
             switch waitForDatagramOrWake(socketFd: fd) {
             case .datagram: break
             case .idle: return true
@@ -115,7 +135,7 @@ extension SatelliteClient {
         let buffer = receiveBuffer
         var from = sockaddr_in()
         var fl = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let flags: Int32 = wakeReadFd >= 0 ? MSG_DONTWAIT : 0
+        let flags: Int32 = queues.wakeReadFd >= 0 ? MSG_DONTWAIT : 0
         let bytesRead = withUnsafeMutablePointer(to: &from) { fp in
             fp.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
                 Darwin.recvfrom(fd, buffer.baseAddress, buffer.count, flags, sa, &fl)
@@ -129,7 +149,7 @@ extension SatelliteClient {
     private func waitForDatagramOrWake(socketFd: Int32) -> PollOutcome {
         var pfds = (
             pollfd(fd: socketFd, events: Int16(POLLIN), revents: 0),
-            pollfd(fd: wakeReadFd, events: Int16(POLLIN), revents: 0)
+            pollfd(fd: queues.wakeReadFd, events: Int16(POLLIN), revents: 0)
         )
         let ready = withUnsafeMutablePointer(to: &pfds) { pointer in
             pointer.withMemoryRebound(to: pollfd.self, capacity: 2) { Darwin.poll($0, 2, 500) }
@@ -169,11 +189,11 @@ extension SatelliteClient {
         guard let header = PacketCodec.parseHeader(datagram) else { return }
         if let fresh = generationMail.take() {
             receiveGeneration = fresh
-            lastRecvCounter.set(0)
+            atomics.lastRecvCounter.set(0)
         }
         let session = receiveGeneration
         guard header.token == session.token else { return }
-        let lastRecv = UInt32(truncatingIfNeeded: lastRecvCounter.current())
+        let lastRecv = UInt32(truncatingIfNeeded: atomics.lastRecvCounter.current())
         if lastRecv != 0, header.counter <= lastRecv {
             return
         }
@@ -184,7 +204,7 @@ extension SatelliteClient {
             counter: header.counter,
             token: session.token
         ) else { return }
-        lastRecvCounter.set(UInt64(header.counter))
+        atomics.lastRecvCounter.set(UInt64(header.counter))
         guard let inner = PacketCodec.parseInnerInPlace(plain) else { return }
         dispatch(inner)
     }

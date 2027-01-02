@@ -60,6 +60,9 @@ scripts/check-security.sh
 log "format and lint"
 scripts/check-format.sh
 
+log "measurements comparison script tests"
+python3 -B -I -m unittest discover -s Tests -p 'test_measurements_compare.py'
+
 log "build and test"
 if [ "$RUN_TESTS" -eq 1 ]; then
     scripts/build-and-test.sh

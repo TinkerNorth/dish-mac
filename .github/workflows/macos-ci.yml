@@ -89,6 +89,9 @@ jobs:
       - name: SwiftFormat (check only) and SwiftLint
         run: scripts/check-format.sh
 
+      - name: Measurements comparison script tests
+        run: python3 -B -I -m unittest discover -s Tests -p 'test_measurements_compare.py'
+
       # A runner is nobody's home network, so the few tests that ask the mDNS
       # daemon and the router run here and nowhere else.
       - name: Build (debug, with tests) and run the tests

@@ -27,12 +27,20 @@ static inline int64_t dish_atomic_load_relaxed(const int64_t *word) {
     return __atomic_load_n(word, __ATOMIC_RELAXED);
 }
 
+static inline int64_t dish_atomic_load_seq_cst(const int64_t *word) {
+    return __atomic_load_n(word, __ATOMIC_SEQ_CST);
+}
+
 static inline void dish_atomic_store(int64_t *word, int64_t value) {
     __atomic_store_n(word, value, __ATOMIC_RELEASE);
 }
 
 static inline void dish_atomic_store_relaxed(int64_t *word, int64_t value) {
     __atomic_store_n(word, value, __ATOMIC_RELAXED);
+}
+
+static inline void dish_atomic_store_seq_cst(int64_t *word, int64_t value) {
+    __atomic_store_n(word, value, __ATOMIC_SEQ_CST);
 }
 
 /// Adds `delta` and returns the value before it.
@@ -52,6 +60,20 @@ static inline int64_t dish_atomic_exchange(int64_t *word, int64_t value) {
 /// Stores `desired` only while the word holds `expected`; true when it did.
 static inline bool dish_atomic_compare_exchange(int64_t *word, int64_t expected, int64_t desired) {
     return __atomic_compare_exchange_n(word, &expected, desired, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+
+/// Sequentially consistent CAS on success, relaxed on failure (Vyukov ring claim).
+static inline bool dish_atomic_compare_exchange_seq_cst(int64_t *word, int64_t expected, int64_t desired) {
+    return __atomic_compare_exchange_n(word, &expected, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED);
+}
+
+/// Zeroes `len` bytes at `ptr` in a way the compiler cannot optimize away.
+static inline void dish_secure_zero(void *ptr, size_t len) {
+    volatile uint8_t *bytes = (volatile uint8_t *)ptr;
+    for (size_t i = 0; i < len; i++) {
+        bytes[i] = 0U;
+    }
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
 }
 
 /// The 32-bit flag a gate takes: acquire when it wins, relaxed when it loses.

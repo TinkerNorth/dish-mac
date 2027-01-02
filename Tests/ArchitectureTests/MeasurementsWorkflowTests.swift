@@ -35,4 +35,11 @@ final class MeasurementsWorkflowTests: XCTestCase {
         XCTAssertTrue(release.contains("needs: [required-secrets, harden, provenance, measurements]"))
         XCTAssertTrue(release.contains("name: measurements\n          path: release"), "the two files land beside the app")
     }
+
+    func testTheWorkflowComparesPullRequestsAgainstTheMergeBase() throws {
+        let workflow = try RepoFiles.read(Self.workflowPath)
+        XCTAssertTrue(workflow.contains("scripts/measurements-compare.py run"), "interleaved merge-base turns")
+        XCTAssertTrue(workflow.contains("scripts/measurements-compare.py judge"), "statistical regression gate")
+        XCTAssertTrue(workflow.contains("test_measurements_compare.py"), "comparison script unit tests")
+    }
 }

@@ -7,11 +7,12 @@ import DishCore
 import XCTest
 @testable import DishEngine
 
-/// Lock-free MPSC send queue + dedicated `.userInteractive` UDP sender thread:
-/// datagrams leave in strict monotonic counter order whoever sends them, a
-/// re-key never pairs one generation's key with another's counter, a send the
-/// socket refuses is dropped without holding up the next, and a full ring
-/// drops loss-safely without blocking hot producers.
+/// Direct calling-thread send via `TurnQueue` (`SatelliteSender`) + overflow
+/// `.userInteractive` sender thread: datagrams leave in strict monotonic
+/// counter order whoever sends them, a re-key never pairs one generation's key
+/// with another's counter, a send the socket refuses is dropped without holding
+/// up the next, a full ring drops non-blocking without stalling producers, and
+/// heartbeat timing is stamped before the ping leaves (`X-20`).
 final class SatelliteClientSendGateTests: XCTestCase {
 
     private static let senders = 4
@@ -105,6 +106,7 @@ final class SatelliteClientSendGateTests: XCTestCase {
     func testFullSendRingDropsNonBlockingWithoutStallingProducers() {
         let hold = DispatchSemaphore(value: 0)
         let entered = DispatchSemaphore(value: 0)
+        let holderDone = DispatchSemaphore(value: 0)
         let firstBlocked = AtomicBool(false)
         let client = SatelliteClient(sendQueueCapacity: 4) { _, _, _, _, _, _ in
             if !firstBlocked.getAndSet(true) {
@@ -123,20 +125,58 @@ final class SatelliteClientSendGateTests: XCTestCase {
             token: DataPlaneTestHelpers.testToken,
             sessionKey: DataPlaneTestHelpers.testKey
         ))
-        client.sendReport(controllerIndex: 0, report: GamepadReport())
-        XCTAssertEqual(entered.wait(timeout: .now() + 2), .success, "sender thread entered sendto")
+        // Hold the turn on a helper thread so the calling thread tests non-blocking overflow.
+        Thread {
+            client.sendReport(controllerIndex: 0, report: GamepadReport())
+            holderDone.signal()
+        }.start()
+        XCTAssertEqual(entered.wait(timeout: .now() + 2), .success, "holder thread entered sendto")
         let counts = enqueueBurst(client: client, count: 32)
         XCTAssertGreaterThan(counts.dropped, 0, "overflow must drop immediately without spinning or blocking")
         XCTAssertLessThanOrEqual(counts.accepted, 4)
         hold.signal()
+        XCTAssertEqual(holderDone.wait(timeout: .now() + 2), .success)
         client.flushSends()
+    }
+
+    /// X-20: heartbeat ping timestamp and missed-ack count are stamped BEFORE
+    /// sending the ping datagram so an instant loopback/LAN ack pairs cleanly.
+    func testHeartbeatStampsLatencyAndMissCountBeforeSendingDatagram() {
+        let ackDelivered = DispatchSemaphore(value: 0)
+        let clientBox = TestLockedBox<SatelliteClient?>(nil)
+        let client = SatelliteClient { _, _, count, _, _, _ in
+            if let live = clientBox.get() {
+                live.processIncoming(DataPlaneTestHelpers.ackDatagram(counter: 1))
+                ackDelivered.signal()
+            }
+            return count
+        }
+        clientBox.set(client)
+        defer {
+            clientBox.set(nil)
+            client.closeSocket()
+        }
+        XCTAssertTrue(client.setConnectionParams(
+            host: "127.0.0.1",
+            udpPort: 9,
+            token: DataPlaneTestHelpers.testToken,
+            sessionKey: DataPlaneTestHelpers.testKey
+        ))
+        client.heartbeatRunning.set(true)
+        client.heartbeatTick()
+        XCTAssertEqual(ackDelivered.wait(timeout: .now() + 2), .success, "deferred heartbeat must be sent")
+        client.flushSends()
+        XCTAssertEqual(client.latencySnapshot().samples, 1, "ping clock must be armed before the ping leaves")
+        XCTAssertEqual(client.missedAcks.get(), 0, "missedAcks must be incremented before sending so the instant ack resets it to 0")
     }
 
     private func enqueueBurst(client: SatelliteClient, count: Int) -> (accepted: Int, dropped: Int) {
         var accepted = 0
         var dropped = 0
+        let session = client.sender.currentSession
         for frame in 1 ... count {
-            let ok = client.sendQueue.enqueue(
+            let ok = client.sender.send(
+                session: session,
                 msgType: ProtocolConstants.msgInput,
                 payloadCount: ProtocolConstants.inputPayloadBytes
             ) { out in

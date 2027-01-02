@@ -119,8 +119,9 @@ final class NoSuppressionsTests: XCTestCase {
         "Sources/DishEngine/Moonlight/MoonlightPadLane.swift:MoonlightPadLane",
         "Sources/DishEngine/Moonlight/MoonlightPadLink.swift:MoonlightPadLink",
         "Sources/DishEngine/Moonlight/MoonlightRtspClient.swift:MoonlightRtspClient",
+        "Sources/DishEngine/Network/DatagramRing.swift:DatagramRing",
         "Sources/DishEngine/Network/SatelliteClient.swift:SatelliteClient",
-        "Sources/DishEngine/Network/SendGate.swift:SatelliteSendQueue",
+        "Sources/DishEngine/Network/SendGate.swift:SatelliteSender",
         "Sources/DishEngine/Network/WireTally.swift:WireTally",
         "Sources/DishEngine/Screen/MediaUdpSocket.swift:MediaUdpSocket",
         "Sources/DishEngine/Screen/ScreenAudioOutputUnit.swift:ScreenAudioOutputUnit",
@@ -142,6 +143,8 @@ final class NoSuppressionsTests: XCTestCase {
         "Sources/DishEngine/Util/LockStats.swift:LockStatsRegistry",
         "Sources/DishEngine/Util/LockStats.swift:LockThreadState",
         "Sources/DishEngine/Util/QueueTicker.swift:DispatchTicker",
+        "Sources/DishEngine/Util/TurnQueue.swift:MpscRing",
+        "Sources/DishEngine/Util/TurnQueue.swift:TurnQueue",
         "Sources/DishKernel/InMemoryRepository.swift:InMemoryRepository"
     ]
 

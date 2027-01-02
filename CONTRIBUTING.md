@@ -355,10 +355,13 @@ Build + style:
   `scripts/lock-stats.sh`: the `-Xswiftc -DLOCK_STATS` build, the lock
   statistics tests, the lock laws and the bench's smoke run. Every target
   builds with warnings as errors.
-- `measurements.yml`, on `macos-26`: on pull requests that touch `Sources/`,
-  by hand, and from `release.yml` before the draft is created. It runs the
-  bench on both builds and attaches `measurements-<version>.md` and `.json` to
-  the release; see [`tools/bench/README.md`](tools/bench/README.md).
+- `measurements.yml`, on `macos-26`: on pull requests that touch `Sources/`
+  or the measurement/lock-law files, by hand, and from `release.yml` before
+  the draft is created. It runs the bench on both builds, attaches
+  `measurements-<version>.md` and `.json` to the release, and on pull
+  requests interleaves the merge base's and head's release benches on one
+  runner via `scripts/measurements-compare.py` so a median latency regression
+  fails the PR; see [`tools/bench/README.md`](tools/bench/README.md).
 - `version-consistency.yml`: `VERSION` is the source; `CHANGELOG.md`'s top
   heading and `bundle.sh`'s plist values must agree with it.
 - `e2e.yml`, on `macos-26`: checks out the satellite at the release tag the
@@ -498,8 +501,11 @@ rate and must never block. If you're modifying `GameControllerInput`,
 - No Combine on the per-event chain; direct calls only.
 - No lock on the Input, HidReader or Receive thread. What they share with
   the main actor travels in atomic words, mailboxes and seqlocked records,
-  and senders meet only in the session's send ring, which its sender thread
-  empties. `LockLawTests` runs the production objects in their roles and
+  and senders meet only at `TurnQueue` inside `SatelliteSender`: the calling
+  thread seals and sends directly up to `maxPerCall`, contended callers
+  return without waiting, and overflow or cold `sendDeferred` traffic rides
+  the `.userInteractive` background sender thread. `LockLawTests` runs the
+  production objects in their roles and
   fails on any lock those roles take, and `measurements.yml` fails a release
   whose lock-statistics bench shows one.
 - A new lock is a `TrackedLock` with an `area.thing` name, and a new queue or
