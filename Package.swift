@@ -15,8 +15,7 @@ let cCoverageFlags: [String] = ProcessInfo.processInfo.environment["DISH_COVERAG
         "-fcoverage-mapping",
         "-fcoverage-mcdc",
         "-Xclang",
-        "-fmcdc-max-conditions=12",
-        "-Wno-error=mcdc-too-many-conditions"
+        "-fmcdc-max-conditions=12"
     ]
     : []
 /// The same rule for the one C target, in clang's words.
