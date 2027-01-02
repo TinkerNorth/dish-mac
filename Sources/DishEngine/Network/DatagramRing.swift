@@ -62,10 +62,11 @@ final class DatagramRing: TurnRing, @unchecked Sendable {
         mask = Int64(clamped - 1)
         let totalBytes = clamped * DatagramSlot.cellStride
         let rawCells = UnsafeMutableRawPointer.allocate(byteCount: totalBytes, alignment: turnQueueCacheLineBytes)
-        rawCells.initializeMemory(as: UInt8.self, repeating: 0, count: totalBytes)
+        let cellTail = DatagramSlot.cellStride - MemoryLayout<Int64>.size
         for index in 0 ..< clamped {
-            let seqPtr = rawCells.advanced(by: index * DatagramSlot.cellStride).assumingMemoryBound(to: Int64.self)
-            seqPtr.pointee = Int64(index)
+            let cell = rawCells.advanced(by: index * DatagramSlot.cellStride)
+            _ = cell.initializeMemory(as: Int64.self, repeating: Int64(index), count: 1)
+            cell.advanced(by: MemoryLayout<Int64>.size).initializeMemory(as: UInt8.self, repeating: 0, count: cellTail)
         }
         cells = rawCells
 
@@ -73,10 +74,15 @@ final class DatagramRing: TurnRing, @unchecked Sendable {
             byteCount: turnQueueCacheLineBytes * 2,
             alignment: turnQueueCacheLineBytes
         )
-        cursors.initializeMemory(as: UInt8.self, repeating: 0, count: turnQueueCacheLineBytes * 2)
+        let cursorTail = turnQueueCacheLineBytes - MemoryLayout<Int64>.size
+        let enqPtr = cursors.initializeMemory(as: Int64.self, repeating: 0, count: 1)
+        cursors.advanced(by: MemoryLayout<Int64>.size).initializeMemory(as: UInt8.self, repeating: 0, count: cursorTail)
+        let deqBase = cursors.advanced(by: turnQueueCacheLineBytes)
+        let deqPtr = deqBase.initializeMemory(as: Int64.self, repeating: 0, count: 1)
+        deqBase.advanced(by: MemoryLayout<Int64>.size).initializeMemory(as: UInt8.self, repeating: 0, count: cursorTail)
         cursorStorage = cursors
-        enqueuePos = AtomicWord(address: cursors.assumingMemoryBound(to: Int64.self))
-        dequeuePos = AtomicWord(address: cursors.advanced(by: turnQueueCacheLineBytes).assumingMemoryBound(to: Int64.self))
+        enqueuePos = AtomicWord(address: enqPtr)
+        dequeuePos = AtomicWord(address: deqPtr)
     }
 
     deinit {

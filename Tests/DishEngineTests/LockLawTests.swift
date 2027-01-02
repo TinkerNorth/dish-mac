@@ -18,9 +18,8 @@ import XCTest
 /// Moonlight host on the loopback, whose control socket's queue opens the
 /// host's rumble and RGB-LED events. The lists are a ratchet: a lock that
 /// appears fails, and so does a listed one no longer observed until it is
-/// deleted. The satellite path's lists are empty: its hot threads take no lock.
-/// The Moonlight path's hold its session's lock for the ENet bookkeeping, by
-/// design, and the pad link's, the transport's and the feedback path's as debt.
+/// deleted. Both the satellite and Moonlight hot-thread lists are empty:
+/// their hot threads take zero locks.
 @MainActor
 final class LockLawTests: XCTestCase {
 
@@ -58,6 +57,16 @@ final class LockLawTests: XCTestCase {
             "Input may acquire on the Moonlight path",
             observed: snapshot.acquired(by: .input),
             listed: MoonlightLockLaws.inputMayAcquire
+        )
+        expectExactly(
+            "Send may acquire on the Moonlight path",
+            observed: snapshot.acquired(by: .send),
+            listed: MoonlightLockLaws.sendMayAcquire
+        )
+        expectExactly(
+            "Heartbeat may acquire on the Moonlight path",
+            observed: snapshot.acquired(by: .heartbeat),
+            listed: MoonlightLockLaws.heartbeatMayAcquire
         )
         expectExactly(
             "MoonlightUdp may acquire",
@@ -355,17 +364,15 @@ private enum LockLaws {
 }
 
 /// Today's locks on the Moonlight path, exactly, from its own run.
-/// ZERO locks on ALL Moonlight hot threads: ENet runs lock-free on its own
-/// dedicated thread fed by `LockFreeObjectRing` over raw BSD UDP sockets.
+/// ZERO locks on ALL Moonlight hot threads: direct ENet input send runs via
+/// `TurnQueue` + `MoonlightOutboundRing` over raw BSD UDP sockets.
 private enum MoonlightLockLaws {
     static let inputMayAcquire: [String: Allowance] = [:]
-
+    static let sendMayAcquire: [String: Allowance] = [:]
+    static let heartbeatMayAcquire: [String: Allowance] = [:]
     static let moonlightUdpMayAcquire: [String: Allowance] = [:]
-
     static let feedbackMayAcquire: [String: Allowance] = [:]
-
     static let blockingMayHold: [String: Allowance] = [:]
-
     static let orderMayNest: [String: Allowance] = [:]
 }
 

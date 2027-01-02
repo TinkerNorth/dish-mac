@@ -41,7 +41,7 @@ struct BenchOptions: Equatable {
     /// Room for every datagram the busiest scenario's longest pass sends,
     /// twice over.
     var arrivalCapacity: Int {
-        let perSecond = Double(rateHz + BenchRates.padBHz + BenchRates.directHz * 2 + micHz + BenchRates.rumbleHz)
+        let perSecond = Double(rateHz * 2 + BenchRates.padBHz + BenchRates.directHz * 2 + micHz + BenchRates.rumbleHz)
         return Int((perSecond * max(effectiveSecs, Self.warmUpSecs) * 2).rounded(.up)) + 10000
     }
 }
@@ -58,13 +58,13 @@ Usage: DishBench [--rate HZ] [--secs S] [--reps N] [--mic-hz HZ] [--only S1,S2] 
 
 Times each pad's reports from the input processor (or the Direct lane's IOKit
 callback) to a loopback satellite's decrypt, or a loopback Moonlight host's,
-with the production objects in their thread roles. Scenarios S1 to S8; the
+with the production objects in their thread roles. Scenarios S1 to S10; the
 reported rep of each is the one whose pad A p99.9 is the median.
 
   --rate HZ     pad A's report rate (default 1000)
   --secs S      length of each rep (default 3)
   --reps N      reps per scenario after a discarded warm-up (default 3)
-  --mic-hz HZ   microphone packets a second in S5 (default 50)
+  --mic-hz HZ   microphone packets a second in S5 and S8 (default 50)
   --only LIST   run only these scenarios, comma-separated
   --json PATH   write the settings, the machine and every rep as JSON
   --csv PATH    write every rep's rows as CSV
@@ -73,9 +73,9 @@ reported rep of each is the one whose pad A p99.9 is the median.
 
 report merges the bench JSON files in --input-dir into measurements-LABEL.md and
 measurements-LABEL.json in --output-dir. It needs a plain and a lock-stats run;
-the lock gate (no lock on the Input, HidReader and Receive roles outside S7) fails the
-report only with --enforce-lock-gate. It lists the figures that doubled since the
-report in --previous-dir and judges nothing by them.
+the lock gate (no lock on the Input, HidReader and Receive roles outside S7, S9
+and S10) fails the report only with --enforce-lock-gate. It lists the figures that
+doubled since the report in --previous-dir and judges nothing by them.
 """
 
 func parseCommand(_ arguments: [String]) throws -> BenchCommand {

@@ -1,101 +1,26 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// The Moonlight control stream: the ENet handshake, the sealed reliable
-// sends (pads, touch, motion, battery, keyboard, mouse, keepalive,
-// termination) and the host's events back.
-//
-// LOCK-FREE HOT PATHS:
-// `EnetClient` lives strictly on one dedicated ENet thread (`ThreadRole.send`)
-// fed by a bounded lock-free MPSC `LockFreeObjectRing` and woken via a
-// lifetime-owned wake pipe with Dekker sequential-consistency fences.
-// Outbound packets claim their AES-GCM control sequence atomically and seal
-// on the caller thread before enqueuing, and inbound payloads decrypt and
-// dispatch on a dedicated serial `eventQueue`.
-// ZERO locks are acquired on `.input`, `.send`, `.moonlightUdp`, `.heartbeat`,
-// or `.feedback`.
+// The Moonlight control stream (`X-19` direct ENet input send):
+//   * `EnetClient`, outbound `MoonlightControlCipher`, and outbound control
+//     sequence state are serialized strictly under `TurnQueue`'s `taken` token.
+//   * Hot input senders (`ControllerMulti`, `Motion`, `Touch`, `Keyboard`,
+//     `Mouse*`, `Utf8Text`) write into a 128-byte-aligned `MoonlightOutboundRing`
+//     cell and take the turn directly on the calling thread, coalescing up to
+//     `maxPerCall` packets into a single UDP flush per turn and waking the RX
+//     thread ONLY on overflow (`!takeTurn()`).
+//   * Cold / low-QoS senders (`Arrival`, atomic weight-2 `Replug`, `Battery`
+//     [`.utility`], `RequestIdr`, `InvalidateRefFrames`, `FrameFecStatus`) use
+//     deferred hand-off (`leave()` + wake) so low-QoS callers never hold `taken`.
+//   * RX `poll()`, inbound AES-GCM decryption, and event / link callbacks run
+//     strictly OUTSIDE `taken`. ZERO locks on `.input`, `.hidReader`, `.send`,
+//     `.moonlightUdp`, `.heartbeat`, or `.feedback`.
 
-import CryptoKit
 import Darwin
 import DishCore
 import Foundation
 
-/// The datagram plumbing under the session: a connected BSD UDP socket in production.
-protocol MoonlightControlTransport: AnyObject, Sendable {
-    func setOnDatagram(_ handle: @escaping @Sendable (Data) -> Void)
-
-    func send(_ datagram: Data)
-
-    func close()
-}
-
-/// The control stream's crypto under one session's key: the seal of an
-/// outbound packet under the control sequence it claimed, and the open of a
-/// host packet under the sequence it carries.
-struct MoonlightControlCipher: Sendable {
-    let seal: @Sendable (_ seq: UInt32, _ plaintext: Data) -> Data?
-    let open: @Sendable (_ packet: Data) -> MoonlightControlPacket.Opened
-
-    /// AES-GCM under the rikey, the key made once for the session.
-    static func aesGcm(rikey: Data) -> MoonlightControlCipher {
-        let key = SymmetricKey(data: rikey)
-        return MoonlightControlCipher(
-            seal: { seq, plaintext in MoonlightControlPacket.seal(key: key, seq: seq, plaintext: plaintext) },
-            open: { packet in MoonlightControlPacket.open(key: key, packet: packet) }
-        )
-    }
-}
-
-/// Lock-free command item delivered through the MPSC ring to the single ENet thread.
-final class EnetCommand: Sendable {
-    enum Payload: Sendable {
-        case connect(CheckedContinuation<Bool, Never>)
-        case sendOne(Data)
-        case sendPair(Data, Data)
-        case datagram(Data)
-        case tick(pingSealed: Data?)
-        case stop(termination: Data?)
-        case flush(DispatchGroup)
-    }
-
-    let payload: Payload
-
-    init(_ payload: Payload) {
-        self.payload = payload
-    }
-}
-
-final class DisconnectReasonBox: Sendable {
-    let reason: String
-
-    init(_ reason: String) {
-        self.reason = reason
-    }
-}
-
-/// Inline value container for `MoonlightControlSession`'s padded atomic state
-/// and link counters (zero extra locks or heap objects).
-struct MoonlightControlAtomics: Sendable {
-    let stateWord = AtomicWord.allocatePadded(Int64(MoonlightControlSession.State.idle.rawValue))
-    let acksSentWord = AtomicWord.allocatePadded(0)
-    let retransmitsWord = AtomicWord.allocatePadded(0)
-    let unknownCommandsWord = AtomicWord.allocatePadded(0)
-    let loopSleeping = AtomicWord.allocatePadded(0)
-    let lastPingMsWord = AtomicWord.allocatePadded(0)
-    let loopThreadId = AtomicWord.allocatePadded(0)
-
-    func deallocate() {
-        stateWord.deallocatePadded()
-        acksSentWord.deallocatePadded()
-        retransmitsWord.deallocatePadded()
-        unknownCommandsWord.deallocatePadded()
-        loopSleeping.deallocatePadded()
-        lastPingMsWord.deallocatePadded()
-        loopThreadId.deallocatePadded()
-    }
-}
-
-final class MoonlightControlSession: Sendable {
+final class MoonlightControlSession: MoonlightLiveSession {
     enum State: Int, Equatable {
         case idle = 0
         case connecting = 1
@@ -106,59 +31,35 @@ final class MoonlightControlSession: Sendable {
     static let handshakeTimeoutMs: Int64 = 5000
     static let handshakePollMs: Int64 = 100
     static let pingIntervalMs: Int64 = 500
-    private static let commandRingCapacity = 4096
+    static let defaultRingCapacity = 256
+    /// Calibrated for macOS coalesced ENet turns (1 flush syscall for up to 8
+    /// packets, ~25 us max donated work; weight-2 `Replug` counts as 2).
+    static let maxPerCall = 8
+    static let maxRxPerStep = 16
+    static let defaultTerminationAckTimeoutMs: Int64 = 200
+    static let eventQueueKey = DispatchSpecificKey<UInt8>()
+    private static let rxRingCapacity = 1024
     private static let enetJoinSeconds = 2.0
 
     let transport: any MoonlightControlTransport
-    let connectData: UInt32
     let now: @Sendable () -> Int64
-    let random: @Sendable () -> UInt32
     let onEvent: @Sendable (MoonlightEvent) -> Void
     let onClosed: @Sendable () -> Void
-    let cipher: MoonlightControlCipher
-
-    let eventQueue = ThreadRole.moonlightUdp.queue(label: "dish.moonlight.events", qos: .userInteractive)
-    let commandRing = LockFreeObjectRing<EnetCommand>(capacity: commandRingCapacity)
-    let sequencesClaimed = AtomicCounter()
-    let sending = AtomicBool(false)
+    let onLinkChanged: (@Sendable (Bool) -> Void)?
+    let eventQueue: DispatchQueue
+    let outbound: TurnQueue<MoonlightOutboundRing>
+    let proto: MoonlightProtocolState
+    let rxRing = LockFreeObjectRing<InboundDatagramBox>(capacity: rxRingCapacity)
     let atomics = MoonlightControlAtomics()
+    let flags = MoonlightControlFlags()
     let cachedRoundTripMs = AtomicInt(-1)
     let disconnectReasonBox = WaitFreeBox<DisconnectReasonBox>(nil, name: "moonlight.disconnectReason")
-
-    let loopStarted = AtomicBool(false)
-    let loopStopped = AtomicBool(false)
-    let tickQueued = AtomicBool(false)
+    let inboundCipherBox = WaitFreeBox<InboundCipherBox>(nil, name: "moonlight.inboundCipher")
     let loopDrained = DispatchGroup()
+    let finishDrained = DispatchGroup()
     let wakeReadFd: Int32
     let wakeWriteFd: Int32
-
-    var stateWord: AtomicWord {
-        atomics.stateWord
-    }
-
-    var acksSentWord: AtomicWord {
-        atomics.acksSentWord
-    }
-
-    var retransmitsWord: AtomicWord {
-        atomics.retransmitsWord
-    }
-
-    var unknownCommandsWord: AtomicWord {
-        atomics.unknownCommandsWord
-    }
-
-    var loopSleeping: AtomicWord {
-        atomics.loopSleeping
-    }
-
-    var lastPingMsWord: AtomicWord {
-        atomics.lastPingMsWord
-    }
-
-    var loopThreadId: AtomicWord {
-        atomics.loopThreadId
-    }
+    let terminationAckTimeoutMs: Int64
 
     convenience init(
         rikey: Data,
@@ -167,7 +68,8 @@ final class MoonlightControlSession: Sendable {
         now: @escaping @Sendable () -> Int64,
         random: @escaping @Sendable () -> UInt32 = { UInt32.random(in: 0 ... UInt32.max) },
         onEvent: @escaping @Sendable (MoonlightEvent) -> Void,
-        onClosed: @escaping @Sendable () -> Void
+        onClosed: @escaping @Sendable () -> Void,
+        hooks: MoonlightControlHooks = MoonlightControlHooks()
     ) {
         self.init(
             cipher: .aesGcm(rikey: rikey),
@@ -176,7 +78,8 @@ final class MoonlightControlSession: Sendable {
             now: now,
             random: random,
             onEvent: onEvent,
-            onClosed: onClosed
+            onClosed: onClosed,
+            hooks: hooks
         )
     }
 
@@ -187,15 +90,25 @@ final class MoonlightControlSession: Sendable {
         now: @escaping @Sendable () -> Int64,
         random: @escaping @Sendable () -> UInt32,
         onEvent: @escaping @Sendable (MoonlightEvent) -> Void,
-        onClosed: @escaping @Sendable () -> Void
+        onClosed: @escaping @Sendable () -> Void,
+        hooks: MoonlightControlHooks = MoonlightControlHooks()
     ) {
-        self.cipher = cipher
-        self.connectData = connectData
         self.transport = transport
         self.now = now
-        self.random = random
         self.onEvent = onEvent
         self.onClosed = onClosed
+        onLinkChanged = hooks.onLinkChanged
+        terminationAckTimeoutMs = hooks.terminationAckTimeoutMs
+        let queue = ThreadRole.moonlightUdp.queue(label: "dish.moonlight.events", qos: .userInteractive)
+        queue.setSpecific(key: Self.eventQueueKey, value: 1)
+        eventQueue = queue
+        outbound = TurnQueue(ring: MoonlightOutboundRing(capacity: Self.defaultRingCapacity))
+        let enet = EnetClient(connectData: connectData, now: now, random: random)
+        proto = MoonlightProtocolState(enet: enet, cipher: cipher, onBeforeFlushForTesting: hooks.onBeforeFlushForTesting)
+        flags.hasKey.set(cipher.hasKey)
+        if cipher.hasKey {
+            inboundCipherBox.store(InboundCipherBox(cipher))
+        }
         let (readFd, writeFd) = openNonBlockingWakePipe()
         wakeReadFd = readFd
         wakeWriteFd = writeFd
@@ -204,6 +117,7 @@ final class MoonlightControlSession: Sendable {
 
     deinit {
         stop()
+        waitForLoopDrain()
         if wakeWriteFd >= 0 {
             Darwin.close(wakeWriteFd)
         }
@@ -214,7 +128,34 @@ final class MoonlightControlSession: Sendable {
     }
 
     var state: State {
-        State(rawValue: Int(stateWord.load())) ?? .closed
+        State(rawValue: Int(atomics.stateWord.load())) ?? .closed
+    }
+
+    var isConnected: Bool {
+        flags.connected.get() && !flags.stopRequested.get() && currentSession != 0
+    }
+
+    var hasKey: Bool {
+        flags.hasKey.get()
+    }
+
+    var currentSession: UInt32 {
+        UInt32(truncatingIfNeeded: atomics.sessionWord.load())
+    }
+
+    var overflowWakeupCount: UInt64 {
+        UInt64(max(0, atomics.overflowWakeupsWord.loadRelaxed()))
+    }
+
+    var reliableSlabFallbackCount: Int {
+        var count = 0
+        _ = outbound.alone(
+            change: { _ in count = self.proto.enet.reliableSlabFallbackCount },
+            most: 0,
+            takeOut: { _ in 1 },
+            finish: {}
+        )
+        return count
     }
 
     var roundTripMs: Int64? {
@@ -224,197 +165,80 @@ final class MoonlightControlSession: Sendable {
 
     var linkReport: String {
         let reason = disconnectReasonBox.withValue { $0?.reason } ?? "closed"
-        let acks = acksSentWord.loadRelaxed()
-        let retransmits = retransmitsWord.loadRelaxed()
-        let unknown = unknownCommandsWord.loadRelaxed()
+        let acks = atomics.acksSentWord.loadRelaxed()
+        let retransmits = atomics.retransmitsWord.loadRelaxed()
+        let unknown = atomics.unknownCommandsWord.loadRelaxed()
         return "\(reason); acks \(acks), retransmits \(retransmits), unknown \(unknown)"
     }
 
     /// Sends CONNECT and waits for VERIFY_CONNECT, retransmitting until the deadline.
     func connect() async -> Bool {
-        guard !loopStopped.get() else { return false }
-        ensureLoopStarted()
+        guard flags.hasKey.get(), !flags.stopRequested.get() else { return false }
         return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            if !enqueueCommand(EnetCommand(.connect(continuation))) {
+            var rejected = false
+            _ = outbound.alone(
+                change: { _ in
+                    guard !self.flags.stopRequested.get(), self.flags.hasKey.get(), self.proto.state == .idle else {
+                        rejected = true
+                        return
+                    }
+                    self.flags.running.set(true)
+                    self.proto.enter(.connecting, session: self)
+                    self.proto.handshake = continuation
+                    let start = self.now()
+                    self.proto.handshakeDeadlineMs = start + Self.handshakeTimeoutMs
+                    self.proto.nextHandshakePollMs = start + Self.handshakePollMs
+                    self.ensureLoopStarted()
+                    self.transport.send(self.proto.enet.connect())
+                },
+                most: 0,
+                takeOut: { _ in 1 },
+                finish: {}
+            )
+            if rejected {
                 continuation.resume(returning: false)
+            } else {
+                wakeLoop()
             }
-        }
-    }
-
-    // MARK: - Sends
-
-    func sendControllerState(_ frame: MoonlightInput.PadFrame) {
-        sendPlaintext(MoonlightInput.controllerMulti(frame))
-    }
-
-    func sendControllerArrival(_ arrival: MoonlightInput.PadArrival) {
-        sendPlaintext(MoonlightInput.controllerArrival(arrival))
-    }
-
-    func sendControllerReplug(number: UInt8, otherPadsMask: UInt16, arrival: MoonlightInput.PadArrival) {
-        let unplug = MoonlightInput.controllerMulti(MoonlightInput.PadFrame(controller: number, activeMask: otherPadsMask))
-        sendPlaintextPair(unplug, MoonlightInput.controllerArrival(arrival))
-    }
-
-    func sendControllerTouch(controller: UInt8, emission: MoonlightTouchEmission) {
-        let packet = MoonlightInput.controllerTouch(
-            controller: controller,
-            event: emission.event,
-            pointerId: emission.pointerId,
-            x: emission.x,
-            y: emission.y,
-            pressure: emission.pressure
-        )
-        sendPlaintext(packet)
-    }
-
-    func sendControllerMotion(controller: UInt8, type: UInt8, x: Float, y: Float, z: Float) {
-        sendPlaintext(MoonlightInput.controllerMotion(controller: controller, type: type, x: x, y: y, z: z))
-    }
-
-    func sendControllerBattery(controller: UInt8, state: UInt8, percentage: UInt8) {
-        sendPlaintext(MoonlightInput.controllerBattery(controller: controller, state: state, percentage: percentage))
-    }
-
-    func sendMouseMoveRel(deltaX: Int16, deltaY: Int16) {
-        sendPlaintext(MoonlightInput.mouseMoveRel(deltaX: deltaX, deltaY: deltaY))
-    }
-
-    func sendMouseButton(down: Bool, button: UInt8) {
-        sendPlaintext(MoonlightInput.mouseButton(down: down, button: button))
-    }
-
-    func sendMouseScroll(amount: Int16) {
-        sendPlaintext(MoonlightInput.mouseScroll(amount: amount))
-    }
-
-    /// Raw control plaintext send (used by Moonlight video receiver for RFI/IDR/LTR and keyboard/abs mouse).
-    func sendControlPlaintext(_ plaintext: Data) {
-        sendPlaintext(plaintext)
-    }
-
-    /// Non-blocking first half of teardown safe for `@MainActor`: enqueues
-    /// TERMINATION and wakes the ENet loop without joining `loopDrained`.
-    func beginStop() {
-        let firstStop = !loopStopped.getAndSet(true)
-        guard firstStop else { return }
-        let termination = sending.get() ? seal(MoonlightInput.termination()) : nil
-        sending.set(false)
-        if loopStarted.get() {
-            _ = enqueueCommand(EnetCommand(.stop(termination: termination)))
-            wakeLoop()
-        } else {
-            stateWord.store(Int64(State.closed.rawValue))
-        }
-    }
-
-    /// Blocking second half of teardown run off `@MainActor` (joins ENet thread & closes socket).
-    func finishStop() {
-        waitForLoopDrain()
-        transport.close()
-    }
-
-    /// Graceful synchronous teardown: TERMINATION, then the ENet disconnect, then the socket.
-    func stop() {
-        beginStop()
-        finishStop()
-    }
-
-    /// Test helper draining all commands already enqueued on the ENet thread.
-    func flushEnetForTesting(timeoutSeconds: Double = 5.0) {
-        guard loopStarted.get(), !loopStopped.get(), !isOnLoopThread else { return }
-        let group = DispatchGroup()
-        group.enter()
-        if enqueueCommand(EnetCommand(.flush(group))) {
-            blockingRegion("moonlight.flushEnet")
-            _ = group.wait(timeout: .now() + timeoutSeconds)
-        } else {
-            group.leave()
-        }
-    }
-
-    /// Test helper draining queued host-event decryption/delivery on `eventQueue`.
-    func flushEventsForTesting(timeoutSeconds: Double = 5.0) {
-        let group = DispatchGroup()
-        group.enter()
-        eventQueue.async {
-            group.leave()
-        }
-        blockingRegion("moonlight.flushEvents")
-        _ = group.wait(timeout: .now() + timeoutSeconds)
-    }
-
-    /// Heartbeat tick (`ThreadRole.heartbeat`): ZERO locks, coalesced via `tickQueued`.
-    /// Seals `periodicPing` on the caller thread so crypto never blocks the ENet loop
-    /// and sequential callers preserve exact control-sequence FIFO order.
-    func tick() {
-        guard sending.get(), !loopStopped.get(), !tickQueued.getAndSet(true) else { return }
-        let time = now()
-        let lastPing = lastPingMsWord.load()
-        var pingSealed: Data?
-        if time - lastPing >= Self.pingIntervalMs {
-            lastPingMsWord.store(time)
-            pingSealed = seal(MoonlightInput.periodicPing())
-        }
-        if !enqueueCommand(EnetCommand(.tick(pingSealed: pingSealed))) {
-            tickQueued.set(false)
-        }
-    }
-
-    func seal(_ plaintext: Data) -> Data? {
-        let seq = UInt32(truncatingIfNeeded: sequencesClaimed.incrementAndGet() &- 1)
-        return cipher.seal(seq, plaintext)
-    }
-
-    func drainWakePipe() {
-        guard wakeReadFd >= 0 else { return }
-        withUnsafeTemporaryAllocation(byteCount: 64, alignment: 1) { scratch in
-            guard let base = scratch.baseAddress else { return }
-            while Darwin.read(wakeReadFd, base, 64) > 0 {}
         }
     }
 
     private func received(_ datagram: Data) {
-        guard !loopStopped.get() else { return }
-        _ = enqueueCommand(EnetCommand(.datagram(datagram)))
+        _ = rxRing.enqueue(InboundDatagramBox(datagram))
+        if !flags.stopRequested.get() {
+            wakeLoop()
+        }
     }
 
-    private func sendPlaintext(_ plaintext: Data) {
-        guard sending.get(), !loopStopped.get(), let sealed = seal(plaintext) else { return }
-        _ = enqueueCommand(EnetCommand(.sendOne(sealed)))
-    }
-
-    private func sendPlaintextPair(_ first: Data, _ second: Data) {
-        guard sending.get(), !loopStopped.get(), let firstSealed = seal(first), let secondSealed = seal(second) else { return }
-        _ = enqueueCommand(EnetCommand(.sendPair(firstSealed, secondSealed)))
-    }
-
-    private var isOnLoopThread: Bool {
-        let tid = loopThreadId.load()
+    var isOnLoopThread: Bool {
+        let tid = atomics.loopThreadId.load()
         return tid != 0 && tid == Int64(pthread_mach_thread_np(pthread_self()))
     }
 
     private func ensureLoopStarted() {
-        guard !loopStarted.getAndSet(true) else { return }
+        guard !flags.loopStarted.getAndSet(true) else { return }
         loopDrained.enter()
         let drained = loopDrained
-        let threadIdWord = loopThreadId
         let thread = Thread { [weak self] in
             ThreadRole.send.enterThread()
-            threadIdWord.store(Int64(pthread_mach_thread_np(pthread_self())))
-            defer {
-                threadIdWord.store(0)
-                drained.leave()
+            let session = self
+            withExtendedLifetime(session) {
+                defer {
+                    session?.atomics.loopThreadId.store(0)
+                    drained.leave()
+                }
+                guard let session else { return }
+                session.atomics.loopThreadId.store(Int64(pthread_mach_thread_np(pthread_self())))
+                session.runEnetLoop()
             }
-            self?.runEnetLoop()
         }
         thread.name = "dish.moonlight.enet"
         thread.qualityOfService = .userInteractive
         thread.start()
     }
 
-    private func waitForLoopDrain() {
-        guard loopStarted.get(), !isOnLoopThread else { return }
+    func waitForLoopDrain() {
+        guard flags.loopStarted.get(), !isOnLoopThread else { return }
         if loopDrained.wait(timeout: .now()) == .success {
             return
         }
@@ -422,19 +246,120 @@ final class MoonlightControlSession: Sendable {
         _ = loopDrained.wait(timeout: .now() + Self.enetJoinSeconds)
     }
 
-    @discardableResult
-    private func enqueueCommand(_ command: EnetCommand) -> Bool {
-        guard commandRing.enqueue(command) else { return false }
-        atomicFenceSeqCst()
-        if loopSleeping.load() != 0 {
-            wakeLoop()
+    func drainEventQueue() {
+        guard DispatchQueue.getSpecific(key: Self.eventQueueKey) == nil else { return }
+        let group = DispatchGroup()
+        group.enter()
+        eventQueue.async { group.leave() }
+        if group.wait(timeout: .now()) == .timedOut {
+            blockingRegion("moonlight.eventDrain")
+            _ = group.wait(timeout: .now() + Self.enetJoinSeconds)
         }
-        return true
+    }
+}
+
+// MARK: - Teardown, tick & test flushing
+
+extension MoonlightControlSession {
+
+    /// Non-blocking first half of teardown safe for `@MainActor`: closes admission,
+    /// flags stop, and sends early wake to exit `poll()` immediately.
+    func beginStop() {
+        let firstStop = !flags.stopRequested.getAndSet(true)
+        guard firstStop else { return }
+        flags.connected.set(false)
+        flags.running.set(false)
+        wakeLoop()
+        if !flags.loopStarted.get() {
+            atomics.stateWord.store(Int64(State.closed.rawValue))
+            atomics.sessionWord.store(0)
+        }
     }
 
-    private func wakeLoop() {
-        guard wakeWriteFd >= 0 else { return }
-        var byte: UInt8 = 1
-        _ = Darwin.write(wakeWriteFd, &byte, 1)
+    /// Blocking second half of teardown run off `@MainActor`.
+    func finishStop(sendTermination: Bool = true) {
+        beginStop()
+        guard !flags.finishClaimed.getAndSet(true) else {
+            if !isOnLoopThread, finishDrained.wait(timeout: .now()) == .timedOut {
+                blockingRegion("moonlight.finishStopWait")
+                _ = finishDrained.wait(timeout: .now() + Self.enetJoinSeconds)
+            }
+            return
+        }
+        finishDrained.enter()
+        defer { finishDrained.leave() }
+
+        let (terminationSeq, earlyHandshake) = proto.beginTeardown(session: self, sendTermination: sendTermination)
+        earlyHandshake?.resume(returning: false)
+        if let termSeq = terminationSeq {
+            proto.waitForTerminationAck(sequence: termSeq, session: self)
+        }
+        proto.finalizeDisconnect(session: self)?.resume(returning: false)
+        wakeLoop()
+        waitForLoopDrain()
+        drainEventQueue()
+        transport.close()
+        wipeSensitiveState()
+    }
+
+    func finishStop() {
+        finishStop(sendTermination: true)
+    }
+
+    func stop(sendTermination: Bool = true) {
+        beginStop()
+        finishStop(sendTermination: sendTermination)
+    }
+
+    func stop() {
+        stop(sendTermination: true)
+    }
+
+    /// Heartbeat tick (`ThreadRole.heartbeat`): ZERO locks.
+    func tick() {
+        guard flags.connected.get(), !flags.stopRequested.get(), currentSession != 0 else { return }
+        var step = MoonlightLoopStep()
+        let finished = outbound.alone(
+            change: { ring in self.proto.tick(ring: ring, session: self, step: &step) },
+            most: Self.maxPerCall,
+            takeOut: { slot in self.proto.encodeSealAndQueue(slot, session: self, allowStopping: false) },
+            finish: { self.proto.flushOutgoing(transport: self.transport) }
+        )
+        if !finished || step.lostLink {
+            if !finished {
+                atomics.overflowWakeupsWord.fetchAddRelaxed(1)
+            }
+            wakeLoop()
+        }
+        dispatchOutsideTurn(step)
+    }
+
+    /// Test helper draining all pending RX datagrams and outbound items under `taken`.
+    func flushEnetForTesting(timeoutSeconds _: Double = 5.0) {
+        guard !flags.stopRequested.get(), !isOnLoopThread else { return }
+        var step = MoonlightLoopStep()
+        _ = outbound.alone(
+            change: { ring in
+                while let box = self.rxRing.dequeue() {
+                    self.proto.processInbound(box.datagram, ring: ring, session: self, step: &step)
+                }
+                self.proto.drainAllOutbound(in: ring, session: self, allowStopping: false)
+                self.proto.publishStats(to: self)
+            },
+            most: Self.maxPerCall,
+            takeOut: { slot in self.proto.encodeSealAndQueue(slot, session: self, allowStopping: false) },
+            finish: { self.proto.flushOutgoing(transport: self.transport) }
+        )
+        dispatchOutsideTurn(step)
+    }
+
+    /// Test helper draining queued host-event decryption/delivery on `eventQueue`.
+    func flushEventsForTesting(timeoutSeconds: Double = 5.0) {
+        guard DispatchQueue.getSpecific(key: Self.eventQueueKey) == nil else { return }
+        let group = DispatchGroup()
+        group.enter()
+        eventQueue.async { group.leave() }
+        blockingRegion("moonlight.flushEvents")
+        _ = group.wait(timeout: .now() + timeoutSeconds)
     }
 }

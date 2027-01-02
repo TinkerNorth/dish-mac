@@ -42,9 +42,14 @@ final class TurnQueue<Ring: TurnRing>: @unchecked Sendable {
             byteCount: turnQueueCacheLineBytes,
             alignment: turnQueueCacheLineBytes
         )
-        storage.initializeMemory(as: UInt8.self, repeating: 0, count: turnQueueCacheLineBytes)
+        let takenPtr = storage.initializeMemory(as: Int64.self, repeating: 0, count: 1)
+        storage.advanced(by: MemoryLayout<Int64>.size).initializeMemory(
+            as: UInt8.self,
+            repeating: 0,
+            count: turnQueueCacheLineBytes - MemoryLayout<Int64>.size
+        )
         takenStorage = storage
-        taken = AtomicWord(address: storage.assumingMemoryBound(to: Int64.self))
+        taken = AtomicWord(address: takenPtr)
     }
 
     deinit {
@@ -62,24 +67,74 @@ final class TurnQueue<Ring: TurnRing>: @unchecked Sendable {
         ring.push(fill)
     }
 
-    /// Takes out up to `most` ready items, oldest first, unless another thread
-    /// holds the turn. Returns false when stopped at `most` with more ready
-    /// items remaining (caller must hand off to the background sender thread).
-    func takeTurn(most: Int, takeOut: (Ring.Slot) -> Void) -> Bool {
+    /// Takes out up to `most` weighted ready items, oldest first, unless another
+    /// thread holds the turn. Runs `finish()` strictly under `taken` iff at least
+    /// one item was consumed in that turn (for single coalesced flushes). Weights
+    /// <= 0 clamp to 1 so progress stays monotonic. Returns false when stopped at
+    /// or past `most` with more ready items remaining.
+    func takeTurn(
+        most: Int,
+        takeOut: (Ring.Slot) -> Int,
+        finish: () -> Void
+    ) -> Bool {
         var out = 0
         while taken.exchange(1) == 0 {
-            while out < most, ring.consume(takeOut) {
-                out += 1
+            let before = out
+            while out < most {
+                var consumedWeight = 0
+                let consumed = ring.consume { slot in
+                    let weight = takeOut(slot)
+                    consumedWeight = weight > 0 ? weight : 1
+                }
+                guard consumed else { break }
+                out += consumedWeight
+            }
+            if out > before {
+                finish()
             }
             _ = taken.exchange(0)
             if ring.isEmpty() {
                 return true
             }
-            if out == most {
+            if out >= most {
                 return false
             }
         }
         return true
+    }
+
+    /// Takes out up to `most` ready items, oldest first, unless another thread
+    /// holds the turn. Returns false when stopped at `most` with more ready
+    /// items remaining (caller must hand off to the background sender thread).
+    func takeTurn(most: Int, takeOut: (Ring.Slot) -> Void) -> Bool {
+        takeTurn(
+            most: most,
+            takeOut: { slot in
+                takeOut(slot)
+                return 1
+            },
+            finish: {}
+        )
+    }
+
+    /// Cold-path exclusive access: waits for the turn, runs `change(ring)`,
+    /// gives the turn back via `acq_rel` exchange, and automatically drains up
+    /// to `most` weighted items left meanwhile with `finish()` per turn.
+    func alone(
+        change: (Ring) -> Void,
+        most: Int,
+        takeOut: (Ring.Slot) -> Int,
+        finish: () -> Void
+    ) -> Bool {
+        while taken.exchange(1) != 0 {
+            sched_yield()
+        }
+        change(ring)
+        _ = taken.exchange(0)
+        if ring.isEmpty() {
+            return true
+        }
+        return takeTurn(most: most, takeOut: takeOut, finish: finish)
     }
 
     /// Cold-path exclusive access: waits for the turn, runs `change(ring)`,
@@ -90,15 +145,15 @@ final class TurnQueue<Ring: TurnRing>: @unchecked Sendable {
         most: Int,
         takeOut: (Ring.Slot) -> Void
     ) -> Bool {
-        while taken.exchange(1) != 0 {
-            sched_yield()
-        }
-        change(ring)
-        _ = taken.exchange(0)
-        if ring.isEmpty() {
-            return true
-        }
-        return takeTurn(most: most, takeOut: takeOut)
+        alone(
+            change: change,
+            most: most,
+            takeOut: { slot in
+                takeOut(slot)
+                return 1
+            },
+            finish: {}
+        )
     }
 }
 
@@ -131,8 +186,8 @@ final class MpscRing<Element>: TurnRing, @unchecked Sendable {
         )
         for index in 0 ..< clamped {
             let cell = rawCells.advanced(by: index * cellStride)
-            cell.assumingMemoryBound(to: Int64.self).initialize(to: Int64(index))
-            cell.advanced(by: offset).assumingMemoryBound(to: Element.self).initialize(to: initial)
+            _ = cell.initializeMemory(as: Int64.self, repeating: Int64(index), count: 1)
+            _ = cell.advanced(by: offset).initializeMemory(as: Element.self, repeating: initial, count: 1)
         }
         cells = rawCells
 
@@ -140,10 +195,15 @@ final class MpscRing<Element>: TurnRing, @unchecked Sendable {
             byteCount: turnQueueCacheLineBytes * 2,
             alignment: turnQueueCacheLineBytes
         )
-        cursors.initializeMemory(as: UInt8.self, repeating: 0, count: turnQueueCacheLineBytes * 2)
+        let cursorTail = turnQueueCacheLineBytes - MemoryLayout<Int64>.size
+        let enqPtr = cursors.initializeMemory(as: Int64.self, repeating: 0, count: 1)
+        cursors.advanced(by: MemoryLayout<Int64>.size).initializeMemory(as: UInt8.self, repeating: 0, count: cursorTail)
+        let deqBase = cursors.advanced(by: turnQueueCacheLineBytes)
+        let deqPtr = deqBase.initializeMemory(as: Int64.self, repeating: 0, count: 1)
+        deqBase.advanced(by: MemoryLayout<Int64>.size).initializeMemory(as: UInt8.self, repeating: 0, count: cursorTail)
         cursorStorage = cursors
-        enqueuePos = AtomicWord(address: cursors.assumingMemoryBound(to: Int64.self))
-        dequeuePos = AtomicWord(address: cursors.advanced(by: turnQueueCacheLineBytes).assumingMemoryBound(to: Int64.self))
+        enqueuePos = AtomicWord(address: enqPtr)
+        dequeuePos = AtomicWord(address: deqPtr)
     }
 
     deinit {

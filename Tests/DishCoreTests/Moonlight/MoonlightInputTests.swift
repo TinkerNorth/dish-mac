@@ -146,4 +146,73 @@ final class MoonlightInputTests: XCTestCase {
         XCTAssertEqual(Array(bytes[2 ..< 4]), [0x1C, 0x00], "control length 28 = 32 - 4")
         XCTAssertEqual(Array(bytes[4 ..< 8]), [0x00, 0x00, 0x00, 0x18], "data size 24 = 32 - 8, big-endian")
     }
+
+    func testPadBufferWritersMatchDataEncodersByteForByte() {
+        let frame = MoonlightInput.PadFrame(
+            controller: 2,
+            activeMask: 0b0101,
+            buttons: MoonlightButton.touchpad | MoonlightButton.buttonA,
+            leftTrigger: 120,
+            rightTrigger: 255,
+            leftX: -1234,
+            leftY: 5678,
+            rightX: -1,
+            rightY: 256
+        )
+        let arrival = MoonlightInput.PadArrival(controller: 1, type: 2, capabilities: 0xFF, supportedButtons: 0x0010_F7FF)
+        assertBufferMatches(MoonlightInput.controllerMulti(frame)) { MoonlightInput.writeControllerMulti(frame, into: $0) }
+        assertBufferMatches(MoonlightInput.controllerArrival(arrival)) { MoonlightInput.writeControllerArrival(arrival, into: $0) }
+        assertBufferMatches(MoonlightInput.controllerTouch(controller: 1, event: 3, pointerId: 7, x: 0.5, y: 0.25, pressure: 1)) {
+            MoonlightInput.writeControllerTouch(controller: 1, event: 3, pointerId: 7, x: 0.5, y: 0.25, pressure: 1, into: $0)
+        }
+        assertBufferMatches(MoonlightInput.controllerMotion(controller: 2, type: 2, x: 1, y: -1, z: 0.5)) {
+            MoonlightInput.writeControllerMotion(controller: 2, type: 2, x: 1, y: -1, z: 0.5, into: $0)
+        }
+        assertBufferMatches(MoonlightInput.controllerBattery(controller: 0, state: 3, percentage: 88)) {
+            MoonlightInput.writeControllerBattery(controller: 0, state: 3, percentage: 88, into: $0)
+        }
+    }
+
+    func testMouseKeyboardAndControlBufferWritersMatchDataEncodersByteForByte() {
+        let fec = MoonlightInput.FrameFecStatus(
+            frameIndex: 42,
+            highestReceivedSeq: 100,
+            nextContiguousSeq: 101,
+            missingPacketsBeforeHighest: 0,
+            totalDataPackets: 20,
+            totalParityPackets: 4,
+            receivedDataPackets: 20,
+            receivedParityPackets: 2,
+            fecPercentage: 20,
+            multiFecBlockIndex: 1
+        )
+        assertBufferMatches(MoonlightInput.mouseMoveRel(deltaX: -12, deltaY: 34)) {
+            MoonlightInput.writeMouseMoveRel(deltaX: -12, deltaY: 34, into: $0)
+        }
+        assertBufferMatches(MoonlightInput.mouseMoveAbs(x: 100, y: 200, referenceWidth: 1920, referenceHeight: 1080)) {
+            MoonlightInput.writeMouseMoveAbs(x: 100, y: 200, referenceWidth: 1920, referenceHeight: 1080, into: $0)
+        }
+        assertBufferMatches(MoonlightInput.mouseButton(down: true, button: 1)) {
+            MoonlightInput.writeMouseButton(down: true, button: 1, into: $0)
+        }
+        assertBufferMatches(MoonlightInput.mouseScroll(amount: -120)) { MoonlightInput.writeMouseScroll(amount: -120, into: $0) }
+        assertBufferMatches(MoonlightInput.mouseHScroll(amount: 60)) { MoonlightInput.writeMouseHScroll(amount: 60, into: $0) }
+        assertBufferMatches(MoonlightInput.keyboard(down: true, keyCode: 0x41, modifiers: 0x02, flags: 1)) {
+            MoonlightInput.writeKeyboard(down: true, keyCode: 0x41, modifiers: 0x02, flags: 1, into: $0)
+        }
+        assertBufferMatches(MoonlightInput.utf8Text("Hello")) { MoonlightInput.writeUtf8Text("Hello", into: $0) }
+        assertBufferMatches(MoonlightInput.requestIdr()) { MoonlightInput.writeRequestIdr(into: $0) }
+        assertBufferMatches(MoonlightInput.invalidateReferenceFrames(firstFrame: 10, lastFrame: 15)) {
+            MoonlightInput.writeInvalidateReferenceFrames(firstFrame: 10, lastFrame: 15, into: $0)
+        }
+        assertBufferMatches(MoonlightInput.frameFecStatus(fec)) { MoonlightInput.writeFrameFecStatus(fec, into: $0) }
+        assertBufferMatches(MoonlightInput.periodicPing()) { MoonlightInput.writePeriodicPing(into: $0) }
+        assertBufferMatches(MoonlightInput.termination()) { MoonlightInput.writeTermination(into: $0) }
+    }
+
+    private func assertBufferMatches(_ expected: Data, _ write: (UnsafeMutableRawBufferPointer) -> Int) {
+        var buf = [UInt8](repeating: 0xAA, count: 96)
+        let count = buf.withUnsafeMutableBytes { write($0) }
+        XCTAssertEqual(Data(buf.prefix(count)), expected)
+    }
 }

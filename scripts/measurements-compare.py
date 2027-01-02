@@ -8,7 +8,7 @@
 # differ by more than a report costs.
 #
 #   scripts/measurements-compare.py run --base <bench> --head <bench> --turns <dir>
-#       [--rounds 15] [--secs 1] [--scenarios S1,S5,S6,S7,S8] [--base-scenarios ...]
+#       [--rounds 15] [--secs 1] [--scenarios S1,S5,S6,S7,S8,S9,S10] [--base-scenarios ...]
 #   scripts/measurements-compare.py judge --turns <dir> [--min-rise 0.10]
 #       [--allow-removed]
 #
@@ -31,8 +31,8 @@ from pathlib import Path
 SIDES = ("base", "head")
 DEFAULT_ROUNDS = 15
 DEFAULT_SECS = 1.0
-# S5 holds S2 to S4, so these five cover every kind of traffic and contention.
-DEFAULT_SCENARIOS = "S1,S5,S6,S7,S8"
+# S5 holds S2 to S4, S8 contends Satellite, and S7/S9/S10 cover Moonlight.
+DEFAULT_SCENARIOS = "S1,S5,S6,S7,S8,S9,S10"
 DEFAULT_MIN_RISE = 0.10
 MIN_ROUNDS = 10
 RUN_TIMEOUT_S = 300

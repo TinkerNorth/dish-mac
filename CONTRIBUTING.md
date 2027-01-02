@@ -499,15 +499,16 @@ rate and must never block. If you're modifying `GameControllerInput`,
 
 - No `Task`, no `await`, no main-actor hop on the send path.
 - No Combine on the per-event chain; direct calls only.
-- No lock on the Input, HidReader or Receive thread. What they share with
-  the main actor travels in atomic words, mailboxes and seqlocked records,
-  and senders meet only at `TurnQueue` inside `SatelliteSender`: the calling
-  thread seals and sends directly up to `maxPerCall`, contended callers
-  return without waiting, and overflow or cold `sendDeferred` traffic rides
-  the `.userInteractive` background sender thread. `LockLawTests` runs the
-  production objects in their roles and
-  fails on any lock those roles take, and `measurements.yml` fails a release
-  whose lock-statistics bench shows one.
+- No lock on the Input, HidReader, Receive, Send, Heartbeat, MoonlightUdp, or
+  Feedback thread. What they share with the main actor travels in atomic words,
+  mailboxes and seqlocked records, and senders meet only at `TurnQueue` inside
+  `SatelliteSender` and `MoonlightControlSession`: the calling thread seals and
+  sends directly up to `maxPerCall` (coalescing Moonlight ENet commands into a
+  single UDP flush per turn), contended callers return without waiting, and
+  overflow or cold/low-QoS deferred traffic rides the `.userInteractive`
+  background thread. `LockLawTests` runs the production objects in their roles
+  and fails on any lock those roles take, and `measurements.yml` fails a
+  release whose lock-statistics bench shows one.
 - A new lock is a `TrackedLock` with an `area.thing` name, and a new queue or
   thread on the hot path takes its `ThreadRole` where it is made.
 - A main-actor timer is scheduled on the `MainActorTicker` the composition

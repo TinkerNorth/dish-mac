@@ -45,8 +45,7 @@ on:
       - "Sources/**"
       - "Tests/DishBenchTests/**"
       - "Tests/DishEngineTests/HotPathAllocationTests.swift"
-      - "Tests/DishEngineTests/LockLawTests.swift"
-      - "Tests/DishEngineTests/AudioLockLawTests.swift"
+      - "Tests/DishEngineTests/*LockLawTests.swift"
       - "Tests/DishEngineTests/Support/**"
       - "Tests/Support/**"
       - "Tests/test_measurements_compare.py"
@@ -316,6 +315,8 @@ jobs:
           extra=()
           if ! grep -q 'name: "S8"' ../base/Sources/DishBench/BenchScenario.swift; then
             extra=(--base-scenarios S1,S5,S6,S7)
+          elif ! grep -q 'name: "S10"' ../base/Sources/DishBench/BenchScenario.swift; then
+            extra=(--base-scenarios S1,S5,S6,S7,S8)
           fi
           python3 -B -I scripts/measurements-compare.py run \
             --turns turns \

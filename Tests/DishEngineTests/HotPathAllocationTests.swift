@@ -3,9 +3,9 @@
 
 import CryptoKit
 import Darwin
-import DishCore
 import Foundation
 import XCTest
+@testable import DishCore
 @testable import DishEngine
 
 /// Verifies that macOS steady-state real-time hot paths perform zero heap
@@ -27,7 +27,6 @@ final class HotPathAllocationTests: XCTestCase {
         let sink = CountingInputSink()
         let feed = PadFeed(deviceId: "alloc-pad", lastInputMs: AtomicInt(), sent: AtomicCounter())
         feed.post(route: Route(sink: sink, flags: ForwardingFlags()))
-        // Warm up first report so route mailbox is already adopted on the hot thread.
         var report = GamepadReport()
         report.buttons = 1
         feed.publishIfChanged(report)
@@ -118,7 +117,7 @@ final class HotPathAllocationTests: XCTestCase {
         defer { sendCounter.deallocate() }
         let stubSeals = AtomicCounter()
         let stubSends = AtomicCounter()
-        let sender = makeStubSealedSender(sendCounter: sendCounter, seals: stubSeals, sends: stubSends)
+        let sender = HotPathAllocationSupport.makeStubSealedSender(sendCounter: sendCounter, seals: stubSeals, sends: stubSends)
         defer { _ = sender.close() }
         let session = sender.currentSession
 
@@ -176,13 +175,17 @@ final class HotPathAllocationTests: XCTestCase {
         var rawCryptoKitAllocs: Int64 = -1
         var sendAllocs: Int64 = -1
 
-        // Warm up both raw CryptoKit ChaChaPoly.seal and SatelliteClient.sendEncrypted.
         plainBytes.withUnsafeBytes { rawPlain in
-            _ = measureRawChaChaSealAllocations(plaintext: rawPlain, key: key, token: token, iterations: 1)
+            _ = HotPathAllocationSupport.measureRawChaChaSealAllocations(plaintext: rawPlain, key: key, token: token, iterations: 1)
             client.sendEncrypted(msgType: ProtocolConstants.msgInput, payloadCount: payloadCount) { out in
                 out[0] = 0
             }
-            rawCryptoKitAllocs = measureRawChaChaSealAllocations(plaintext: rawPlain, key: key, token: token, iterations: 10)
+            rawCryptoKitAllocs = HotPathAllocationSupport.measureRawChaChaSealAllocations(
+                plaintext: rawPlain,
+                key: key,
+                token: token,
+                iterations: 10
+            )
             sendAllocs = MallocProbe.measureAllocations {
                 var iter: UInt8 = 1
                 while iter <= 10 {
@@ -203,10 +206,10 @@ final class HotPathAllocationTests: XCTestCase {
     }
 
     func testScreenWireDecodeAndReplayAreZeroAllocation() throws {
-        let fixtures = try makeScreenHotPathFixtures()
+        let fixtures = try HotPathAllocationSupport.makeScreenFixtures()
         var replay = ReplayWindow()
         var store = FrameStore(maxFrameBytes: 65536)
-        try warmScreenHotPath(fixtures: fixtures, replay: &replay, store: &store)
+        try HotPathAllocationSupport.warmScreenHotPath(fixtures: fixtures, replay: &replay, store: &store)
 
         let decodeVideoAllocs = MallocProbe.measureAllocations {
             var iter = 0
@@ -243,10 +246,10 @@ final class HotPathAllocationTests: XCTestCase {
     }
 
     func testFrameStoreShardIngestAndMediaCryptoBudget() throws {
-        let fixtures = try makeScreenHotPathFixtures()
+        let fixtures = try HotPathAllocationSupport.makeScreenFixtures()
         var replay = ReplayWindow()
         var store = FrameStore(maxFrameBytes: 65536)
-        try warmScreenHotPath(fixtures: fixtures, replay: &replay, store: &store)
+        try HotPathAllocationSupport.warmScreenHotPath(fixtures: fixtures, replay: &replay, store: &store)
 
         let shardAllocs = MallocProbe.measureAllocations {
             _ = store.ingestVideo(fixtures.shard1, arrivalUs: 1010)
@@ -255,7 +258,7 @@ final class HotPathAllocationTests: XCTestCase {
         var openAllocs: Int64 = -1
         var rawCryptoKitAllocs: Int64 = -1
         fixtures.sealed.withUnsafeBytes { (rawSealed: UnsafeRawBufferPointer) in
-            rawCryptoKitAllocs = measureRawChaChaOpenAllocations(rawSealed: rawSealed, key: fixtures.key)
+            rawCryptoKitAllocs = HotPathAllocationSupport.measureRawChaChaOpenAllocations(rawSealed: rawSealed, key: fixtures.key)
             openAllocs = MallocProbe.measureAllocations {
                 _ = try? MediaCrypto.openDatagram(
                     rawSealed,
@@ -278,7 +281,6 @@ final class HotPathAllocationTests: XCTestCase {
         var jitter = AudioJitterWindow()
         let packet = Data([0xAA, 0xBB, 0xCC, 0xDD])
         var emitted = 0
-        // Prime first packet.
         jitter.push(AudioFrame(controllerIndex: 0, seq: 0, opus: packet)) { _ in emitted += 1 }
 
         let allocs = MallocProbe.measureAllocations {
@@ -325,160 +327,83 @@ final class HotPathAllocationTests: XCTestCase {
     }
 }
 
-private extension HotPathAllocationTests {
-    func measureRawChaChaOpenAllocations(rawSealed: UnsafeRawBufferPointer, key: SymmetricKey) -> Int64 {
-        let aad = UnsafeRawBufferPointer(rebasing: rawSealed[..<ScreenMediaConstants.clearHeaderBytes])
-        let boxStart = ScreenMediaConstants.clearHeaderBytes
-        let tagStart = rawSealed.count - ScreenMediaConstants.authTagBytes
-        let ciphertext = UnsafeRawBufferPointer(rebasing: rawSealed[boxStart ..< tagStart])
-        let tag = UnsafeRawBufferPointer(rebasing: rawSealed[tagStart...])
-        var nonce: (UInt32, UInt32, UInt32) = (0, 0, UInt32(1).bigEndian)
-        return withUnsafeBytes(of: &nonce) { nonceBuf in
-            MallocProbe.measureAllocations {
-                _ = try? ChaChaPoly.open(
-                    ChaChaPoly.SealedBox(nonce: ChaChaPoly.Nonce(data: nonceBuf), ciphertext: ciphertext, tag: tag),
-                    using: key,
-                    authenticating: aad
-                )
+extension HotPathAllocationTests {
+
+    /// Ruling 9A Moonlight Law 1: `TurnQueue.leave` + `takeTurn` + `EnetClient`
+    /// with stub encrypt/send must perform strictly 0 heap allocations.
+    func testMoonlightDirectSendWithStubCipherAndTransportIsZeroAllocation() {
+        let stubSeals = AtomicCounter()
+        let transport = ZeroAllocControlTransport()
+        let session = HotPathAllocationSupport.makeStubMoonlightSession(seals: stubSeals, transport: transport)
+        defer { session.stop(sendTermination: false) }
+        XCTAssertTrue(HotPathAllocationSupport.connectMoonlightSync(session: session, transport: transport))
+
+        let touch = MoonlightTouchEmission(event: MoonlightTouchEvent.move, pointerId: 1, x: 0.5, y: 0.5, pressure: 1)
+        session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, rightX: 1))
+        session.sendControllerMotion(controller: 0, type: MoonlightMotionType.gyro, x: 1, y: 2, z: 3)
+        session.sendControllerTouch(controller: 0, emission: touch)
+
+        // 60 x 3 = 180 direct sends (+3 warmup = 183 < 256 slab capacity -> 0 fallbacks).
+        let allocs = MallocProbe.measureAllocations {
+            var iter: Int16 = 2
+            while iter < 62 {
+                session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, rightX: iter))
+                session.sendControllerMotion(controller: 0, type: MoonlightMotionType.gyro, x: 1, y: 2, z: 3)
+                session.sendControllerTouch(controller: 0, emission: touch)
+                iter += 1
             }
         }
-    }
-
-    func warmScreenHotPath(fixtures: ScreenHotPathFixtures, replay: inout ReplayWindow, store: inout FrameStore) throws {
-        _ = ScreenWire.decodeVideo(fixtures.videoInner)
-        _ = ScreenWire.decodeAudio(fixtures.audioInner)
-        _ = try MediaCrypto.openDatagram(
-            fixtures.sealed,
-            aead: .chacha20poly1305,
-            key: fixtures.key,
-            expectedStreamId: 0x1122_3344
+        XCTAssertEqual(stubSeals.current(), 183, "stub seal must run directly on the calling thread")
+        XCTAssertEqual(transport.rawSends.current(), 183, "stub send must flush directly on the calling thread")
+        XCTAssertEqual(session.reliableSlabFallbackCount, 0, "EnetReliableSlab must stay zero-fallback in steady state")
+        XCTAssertEqual(
+            allocs,
+            0,
+            "Ruling 9A Moonlight Law 1: TurnQueue.leave + takeTurn + EnetClient with stub encrypt/send must allocate 0 heap objects"
         )
-        replay.commit(1, nowUs: 1000)
-        _ = store.ingestVideo(fixtures.shard0, arrivalUs: 1000)
     }
 
-    func measureRawChaChaSealAllocations(
-        plaintext: UnsafeRawBufferPointer,
-        key: SymmetricKey,
-        token: UInt32,
-        iterations: Int
-    ) -> Int64 {
-        var nonce: (UInt32, UInt32, UInt32) = (0, 0, UInt32(1).bigEndian)
-        var aad = token.bigEndian
-        return withUnsafeBytes(of: &nonce) { nonceBuf in
-            withUnsafeBytes(of: &aad) { aadBuf in
-                MallocProbe.measureAllocations {
-                    var iter = 0
-                    while iter < iterations {
-                        _ = try? ChaChaPoly.seal(
-                            plaintext,
-                            using: key,
-                            nonce: ChaChaPoly.Nonce(data: nonceBuf),
-                            authenticating: aadBuf
-                        )
-                        iter += 1
-                    }
+    /// Ruling 9A Moonlight Law 2: full encrypted direct Moonlight ENet send must
+    /// add 0 Dish allocations over raw CryptoKit `AES.GCM.seal`.
+    func testMoonlightDirectSendAddsZeroAllocationsOverCryptoKitAesGcmSeal() {
+        let rikey = Data((0 ..< 16).map { UInt8($0 * 7 + 3) })
+        let key = SymmetricKey(data: rikey)
+        let transport = ZeroAllocControlTransport()
+        let session = MoonlightControlSession(
+            rikey: rikey,
+            connectData: 0xFE88_1C39,
+            transport: transport,
+            now: { 100_000 },
+            random: { 7 },
+            onEvent: { _ in },
+            onClosed: {},
+            hooks: MoonlightControlHooks(terminationAckTimeoutMs: 0)
+        )
+        defer { session.stop(sendTermination: false) }
+        XCTAssertTrue(HotPathAllocationSupport.connectMoonlightSync(session: session, transport: transport))
+
+        let plainBytes = [UInt8](repeating: 0x5A, count: MoonlightProtocol.controllerMultiLength)
+        var rawAesGcmAllocs: Int64 = -1
+        var sendAllocs: Int64 = -1
+        plainBytes.withUnsafeBytes { rawPlain in
+            _ = HotPathAllocationSupport.measureRawAesGcmSealAllocations(plaintext: rawPlain, key: key, iterations: 1)
+            session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, rightX: 1))
+            rawAesGcmAllocs = HotPathAllocationSupport.measureRawAesGcmSealAllocations(plaintext: rawPlain, key: key, iterations: 10)
+            sendAllocs = MallocProbe.measureAllocations {
+                var iter: Int16 = 2
+                while iter < 12 {
+                    session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, rightX: iter))
+                    iter += 1
                 }
             }
         }
-    }
-
-    func makeStubSealedSender(
-        sendCounter: AtomicWord,
-        seals: AtomicCounter,
-        sends: AtomicCounter
-    ) -> SatelliteSender {
-        let sender = SatelliteSender(
-            capacity: 256,
-            sendCounterWord: sendCounter,
-            tally: WireTally(),
-            sendDatagram: { _, _, count, _, _, _ in
-                sends.increment()
-                return count
-            },
-            sealDatagram: { plaintext, box, _, _, _ in
-                seals.increment()
-                if let src = plaintext.baseAddress, let dst = box.baseAddress {
-                    memmove(dst, src, plaintext.count)
-                }
-                return plaintext.count + ProtocolConstants.authTagSize
-            }
-        )
-        let gen = SessionGeneration(key: SymmetricKey(data: Data(repeating: 0x22, count: 32)), token: 7)
-        var dest = sockaddr_in()
-        dest.sin_family = sa_family_t(AF_INET)
-        dest.sin_port = UInt16(9).bigEndian
-        _ = inet_pton(AF_INET, "127.0.0.1", &dest.sin_addr)
-        sender.rekey(generation: gen)
-        _ = sender.open(fd: 0, dest: dest)
-        return sender
-    }
-
-    struct ScreenHotPathFixtures {
-        let videoInner: Data
-        let audioInner: Data
-        let key: SymmetricKey
-        let sealed: Data
-        let shard0: ScreenVideoPacket
-        let shard1: ScreenVideoPacket
-        let shard2: ScreenVideoPacket
-    }
-
-    func makeScreenHotPathFixtures() throws -> ScreenHotPathFixtures {
-        let payload = Data(repeating: 0xAB, count: 1000)
-        let makePacket: (UInt16) -> ScreenVideoPacket = { shard in
-            ScreenVideoPacket(
-                flags: .keyframe,
-                frame: 1,
-                refFrame: 0,
-                frameBytes: 4000,
-                dataShards: 4,
-                parityShards: 0,
-                shard: shard,
-                sendTimeUs: 1000,
-                captureAgeUs: 500,
-                payload: payload
-            )
-        }
-        let videoInner = ScreenWire.encodeVideo(makePacket(0))
-        let audioInner = ScreenWire.encodeAudio(
-            ScreenAudioPacket(
-                flags: .redundant,
-                seq: 7,
-                sendTimeUs: 2000,
-                captureAgeUs: 200,
-                primary: Data(repeating: 0x55, count: 60),
-                previous: Data(repeating: 0x66, count: 60)
-            )
-        )
-        let key = SymmetricKey(data: Data(repeating: 0x42, count: 32))
-        let sealed = try MediaCrypto.sealDatagram(
-            aead: .chacha20poly1305,
-            key: key,
-            streamId: 0x1122_3344,
-            packetNumber: 1,
-            inner: videoInner
-        )
-        let shard0 = try XCTUnwrap(ScreenWire.decodeVideo(videoInner))
-        return ScreenHotPathFixtures(
-            videoInner: videoInner,
-            audioInner: audioInner,
-            key: key,
-            sealed: sealed,
-            shard0: shard0,
-            shard1: makePacket(1),
-            shard2: makePacket(2)
+        XCTAssertEqual(transport.rawSends.current(), 11, "direct Moonlight ENet send must flush on calling thread")
+        XCTAssertEqual(session.reliableSlabFallbackCount, 0)
+        XCTAssertGreaterThan(rawAesGcmAllocs, 0, "Raw CryptoKit baseline must observe real AES.GCM.seal allocations")
+        XCTAssertLessThanOrEqual(
+            sendAllocs,
+            rawAesGcmAllocs,
+            "Ruling 9A Moonlight Law 2: direct Moonlight send must add 0 Dish allocations over raw CryptoKit AES.GCM.seal"
         )
     }
-}
-
-private final class CountingInputSink: InputSink, @unchecked Sendable {
-    let count = AtomicCounter()
-    func sendReport(_: GamepadReport) {
-        count.increment()
-    }
-
-    func sendMotion(_: MotionSample, timestampDeltaUs _: UInt32) {}
-    func sendTouchpad(sample _: TouchpadSample, eventTimeMs _: UInt32, scrollV _: Int16) {}
-    func sendBattery(level _: UInt8, status _: BatteryStatus) {}
 }

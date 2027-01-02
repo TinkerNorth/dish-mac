@@ -35,6 +35,12 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         )
     }
 
+    override func tearDown() {
+        session?.stop(sendTermination: false)
+        session = nil
+        super.tearDown()
+    }
+
     private func connect() async -> Bool {
         guard let active = session else { return false }
         let handshake = Task { await active.connect() }
@@ -74,24 +80,18 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, buttons: MoonlightButton.buttonA))
         session.sendControllerBattery(controller: 0, state: MoonlightBatteryState.charging, percentage: 88)
         session.flushEnetForTesting()
-        let sent = transport.takeSent()
-        XCTAssertEqual(sent.count, 3)
+        let cmds = reliableCommands(in: transport.takeSent())
+        XCTAssertEqual(cmds.count, 3)
+        XCTAssertEqual(cmds.map(\.commandByte), [0x86, 0x86, 0x86], "reliable, wants ACK")
+        XCTAssertEqual(cmds.map(\.channel), [0, 0, 0], "channel 0")
+        XCTAssertEqual(cmds.map(\.reliableSequence), [1, 2, 3], "counted from 1")
+        XCTAssertEqual(cmds.map(\.packetType), [0x0001, 0x0001, 0x0001], "every payload is an encrypted control packet")
+        XCTAssertEqual(cmds.map(\.controlSeq), [0, 1, 2], "one monotonic sequence for the whole stream")
         XCTAssertEqual(
-            sent.map { Array($0[4 ..< 8]) },
-            [[0x86, 0x00, 0x00, 0x01], [0x86, 0x00, 0x00, 0x02], [0x86, 0x00, 0x00, 0x03]],
-            "reliable, channel 0, counted from 1"
-        )
-        XCTAssertEqual(
-            sent.map { Array($0[10 ..< 14]) }.map { [$0[0], $0[1]] },
-            [[0x01, 0x00], [0x01, 0x00], [0x01, 0x00]],
-            "every payload is an encrypted control packet"
-        )
-        XCTAssertEqual(sent.map { Array($0[14 ..< 18]) }, [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0]], "one sequence for the whole stream")
-        XCTAssertEqual(
-            try XCTUnwrap(plaintext(of: sent[0])),
+            try XCTUnwrap(cmds[0].plaintext),
             MoonlightInput.controllerArrival(.init(controller: 0, type: 2, capabilities: 0xFF, supportedButtons: 0x0010_F7FF))
         )
-        XCTAssertEqual(try XCTUnwrap(plaintext(of: sent[2])), MoonlightInput.controllerBattery(controller: 0, state: 3, percentage: 88))
+        XCTAssertEqual(try XCTUnwrap(cmds[2].plaintext), MoonlightInput.controllerBattery(controller: 0, state: 3, percentage: 88))
     }
 
     func testAReplugIsTheUnplugThenTheArrivalUnderOneHold() async throws {
@@ -101,13 +101,17 @@ final class MoonlightControlSessionTests: XCTestCase, PlaysMoonlightHost {
         session.sendControllerReplug(number: 1, otherPadsMask: 0b0101, arrival: arrival)
         session.flushEnetForTesting()
         let sent = transport.takeSent()
-        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(sent.count, 1, "atomic Replug pair coalesces into one UDP datagram")
+        let cmds = reliableCommands(in: sent)
+        XCTAssertEqual(cmds.count, 2)
+        XCTAssertEqual(cmds.map(\.reliableSequence), [1, 2])
+        XCTAssertEqual(cmds.map(\.controlSeq), [0, 1])
         XCTAssertEqual(
-            try XCTUnwrap(plaintext(of: sent[0])),
+            try XCTUnwrap(cmds[0].plaintext),
             MoonlightInput.controllerMulti(.init(controller: 1, activeMask: 0b0101)),
             "pad 1 named with its bit cleared"
         )
-        XCTAssertEqual(try XCTUnwrap(plaintext(of: sent[1])), MoonlightInput.controllerArrival(arrival))
+        XCTAssertEqual(try XCTUnwrap(cmds[1].plaintext), MoonlightInput.controllerArrival(arrival))
     }
 
     func testNothingIsSentOrSpentBeforeTheLinkIsUp() {

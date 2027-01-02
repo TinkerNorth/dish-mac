@@ -81,6 +81,19 @@ the repos share a version number.
 
 ### Fixed
 
+- **Moonlight ENet input reports leave directly on the calling thread.**
+  `MoonlightControlSession` now serializes `EnetClient`, outbound AES-128-GCM
+  sealing, and outbound control sequence state strictly under `TurnQueue` over
+  a 128-byte-aligned `MoonlightOutboundRing` and preallocated `EnetClient`
+  retransmit slab, flushing up to `maxPerCall` commands in a single coalesced
+  UDP datagram per turn with 0 Dish-added heap allocations and zero hot-thread
+  locks while keeping RX `poll()`, inbound decryption, and callbacks outside
+  the turn. Cold and `.utility` senders (`Arrival`, atomic weight-2 `Replug`,
+  battery, `IDR`/`RFI`/`FEC`) hand off deferred so low-QoS callers never hold
+  the send turn, teardown hardens `stop()` against racing `VERIFY_CONNECT`
+  with bounded `TERMINATION` ACK waiting and key/buffer wiping, and `DishBench`
+  adds Moonlight `S9` (idle 1000 Hz) and `S10` (contended 2×1000 Hz + 100 Hz
+  rumble) scenarios.
 - **Controller input reports leave directly on the calling thread again.**
   `SatelliteSender` replaces unconditional hand-off to a background sender
   thread with a lock-free `TurnQueue` over a 128-byte-aligned unified-cell

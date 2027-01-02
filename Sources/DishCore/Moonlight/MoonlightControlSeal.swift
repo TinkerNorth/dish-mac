@@ -49,6 +49,7 @@ public enum MoonlightControlSeal {
 public enum MoonlightControlPacket {
     public static let headerLength = 4
     public static let seqLength = 4
+    public static let overheadLength = headerLength + seqLength + MoonlightControlSeal.tagLength
 
     public enum Opened: Equatable {
         case plaintext(Data)
@@ -69,6 +70,47 @@ public enum MoonlightControlPacket {
 
     public static func seal(key: SymmetricKey, seq: UInt32, plaintext: Data) -> Data? {
         MoonlightControlSeal.seal(key: key, seq: seq, plaintext: plaintext).map { frame(seq: seq, tagThenCiphertext: $0) }
+    }
+
+    /// Seals `plaintext` directly into `output` (`[0x0001][len][seq][tag][ciphertext]`)
+    /// with a stack-allocated 16-byte IV so CryptoKit's `AES.GCM.seal` is the only
+    /// allocation (0 Dish-added heap allocations). Returns bytes written on success.
+    @inlinable
+    public static func seal(
+        _ plaintext: UnsafeRawBufferPointer,
+        into output: UnsafeMutableRawBufferPointer,
+        key: SymmetricKey,
+        seq: UInt32
+    ) -> Int? {
+        let framedLength = overheadLength + plaintext.count
+        guard output.count >= framedLength else { return nil }
+        var ivWords: (UInt64, UInt64) = (UInt64(UInt8(truncatingIfNeeded: seq)).littleEndian, 0)
+        let sealed = withUnsafeBytes(of: &ivWords) { ivBytes -> AES.GCM.SealedBox? in
+            guard let nonce = try? AES.GCM.Nonce(data: ivBytes) else { return nil }
+            return try? AES.GCM.seal(plaintext, using: key, nonce: nonce)
+        }
+        guard let sealed else { return nil }
+        let bodyLength = UInt16(truncatingIfNeeded: seqLength + MoonlightControlSeal.tagLength + plaintext.count)
+        let type = MoonlightProtocol.packetEncrypted
+        output[0] = UInt8(truncatingIfNeeded: type)
+        output[1] = UInt8(truncatingIfNeeded: type >> 8)
+        output[2] = UInt8(truncatingIfNeeded: bodyLength)
+        output[3] = UInt8(truncatingIfNeeded: bodyLength >> 8)
+        output[4] = UInt8(truncatingIfNeeded: seq)
+        output[5] = UInt8(truncatingIfNeeded: seq >> 8)
+        output[6] = UInt8(truncatingIfNeeded: seq >> 16)
+        output[7] = UInt8(truncatingIfNeeded: seq >> 24)
+        let tagStart = headerLength + seqLength
+        let ciphertextStart = tagStart + MoonlightControlSeal.tagLength
+        let tagWritten = sealed.tag.copyBytes(
+            to: UnsafeMutableRawBufferPointer(rebasing: output[tagStart ..< ciphertextStart])
+        )
+        guard tagWritten == MoonlightControlSeal.tagLength else { return nil }
+        let ctWritten = sealed.ciphertext.copyBytes(
+            to: UnsafeMutableRawBufferPointer(rebasing: output[ciphertextStart ..< framedLength])
+        )
+        guard ctWritten == plaintext.count else { return nil }
+        return framedLength
     }
 
     /// The advertised length is checked against the bytes present before

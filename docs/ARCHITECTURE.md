@@ -249,12 +249,23 @@ guarded by `TurnQueue`: a re-key runs exclusively between two datagrams via
 `alone`, discards old-session queued items, swaps key and token, restarts
 the counter and bumps the session stamp in one step.
 
-A pad bound to a Moonlight host leaves its feed for a `MoonlightPadSink`, the
-host's `MoonlightPadLink` builds its frame under the link's lock, and the
-`MoonlightControlSession` seals it under the next control sequence, claimed
-from an atomic counter, before it takes the session's lock, which covers
-only the ENet framing and tracking; the host's packets come out under that
-lock and are opened after it. `LockLawTests` pins the locks this path takes.
+A pad bound to a Moonlight host leaves its feed for a `MoonlightLaneSink`
+(pre-resolved `MoonlightPadLane` with zero per-report lock lookup), writes
+its plaintext frame directly into a 128-byte-aligned cell of
+`MoonlightOutboundRing`, and takes the turn on `TurnQueue` inside
+`MoonlightControlSession`. The calling thread claims the next control
+sequence, seals with AES-128-GCM into a preallocated scratch buffer, queues
+the reliable command into `EnetClient`'s preallocated retransmit slab, and
+flushes up to `maxPerCall` commands in one coalesced UDP datagram via
+`UdpControlTransport` with zero wake-up hops and 0 Dish-added allocations
+(`HotPathAllocationTests`). Contended callers return without waiting while
+the holder drains and coalesces their reports, waking the `.userInteractive`
+RX/service thread via its non-blocking wake pipe only on overflow. Cold and
+lower-QoS traffic (`Arrival`, atomic weight-2 `Replug`, `.utility` battery
+reports, and video `IDR`/`RFI`/`FEC` control packets) uses deferred hand-off
+so low-QoS threads never hold `taken`. RX `poll()`, inbound AES-GCM
+decryption, and event/link callbacks run strictly outside `taken`.
+`LockLawTests` pins zero locks on every Moonlight hot role.
 
 The return paths run the other way in one hop: a `RumbleCommand` or
 `LightbarCommand` arrives on the receive queue, which resolves and gates it
@@ -296,9 +307,11 @@ Every steady-state, startup, idle-power, and UI scaling invariant is pinned by
   the aggregate `ShellFacts`.
 - **Zero-lock receive and direct UDP sends, zero-alloc audio/USB.**
   `SatelliteClient.sendReport` (via `SatelliteClient+IO.sendEncrypted` and
-  `SatelliteSender`) leaves the frame in a preallocated 128-byte-aligned cell
-  and seals/sends directly on the calling thread via `TurnQueue` with no lock,
-  no producer wait, and 0 Dish-added allocations (`HotPathAllocationTests`),
+  `SatelliteSender`) and `MoonlightControlSession` both leave hot input frames
+  in preallocated 128-byte-aligned cells and seal/send directly on the calling
+  thread via `TurnQueue` with no lock, no producer wait, and 0 Dish-added
+  allocations (`HotPathAllocationTests`; Moonlight coalesces up to `maxPerCall`
+  ENet reliable commands per turn into a single UDP flush),
   `PadAudioTable`
   publishes lock-free handler snapshots, `OpusEncoder`/`OpusDecoder` reuse
   preallocated PCM/packet scratch buffers, `UdpControlTransport` uses atomic

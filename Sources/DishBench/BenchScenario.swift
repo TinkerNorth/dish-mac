@@ -22,9 +22,9 @@ struct BenchScenario: Equatable {
     /// Pad A bound to a Moonlight host instead of a satellite.
     let moonlight: Bool
 
-    /// Whether the lock gate holds the scenario's hot roles to no lock. The
-    /// Moonlight path's send still takes its session's lock for the ENet
-    /// bookkeeping, so its locks are pinned by its own lock laws instead.
+    /// Whether the lock gate holds the scenario's hot roles to no lock.
+    /// Moonlight scenarios are pinned by `LockLawTests` on all Moonlight hot roles
+    /// and kept in their own table in the release report.
     var lockGated: Bool {
         !moonlight
     }
@@ -48,7 +48,9 @@ enum BenchRates {
 }
 
 /// S1 to S5 build on each other; S6 is the Direct path on its own, S7 the
-/// Moonlight path, and S8 contends Input, Direct HidReader and mic on one session.
+/// Moonlight path with feedback, S8 contends Satellite Input, Direct HidReader
+/// and mic on one session, S9 is Moonlight idle at --rate, and S10 contends two
+/// Moonlight pads at --rate with 100 Hz host rumble.
 let benchScenarios = [
     BenchScenario(
         name: "S1",
@@ -137,5 +139,27 @@ let benchScenarios = [
         heartbeatAndMic: true,
         direct: true,
         moonlight: false
+    ),
+    BenchScenario(
+        name: "S9",
+        summary: "pad A bound to a Moonlight host on the loopback at --rate (idle, no host feedback)",
+        padA: true,
+        padB: false,
+        mainRole: false,
+        feedback: false,
+        heartbeatAndMic: false,
+        direct: false,
+        moonlight: true
+    ),
+    BenchScenario(
+        name: "S10",
+        summary: "pad A and pad B at --rate on one Moonlight host with 100 rumble and 10 RGB-LED events a second",
+        padA: true,
+        padB: true,
+        mainRole: false,
+        feedback: true,
+        heartbeatAndMic: false,
+        direct: false,
+        moonlight: true
     )
 ]

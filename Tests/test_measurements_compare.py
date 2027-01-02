@@ -305,15 +305,16 @@ class MeasurementsCompareTest(unittest.TestCase):
             self.fake("base", 5.0),
             self.fake("head", 5.0),
             10,
-            "--scenarios", "S1,S5,S6,S7,S8",
-            "--base-scenarios", "S1,S5,S6,S7",
+            "--scenarios", "S1,S5,S6,S7,S8,S9,S10",
+            "--base-scenarios", "S1,S5,S6,S7,S8",
         )
         self.assertEqual(code, 0)
         turns = [line.split() for line in (self.root / "log").read_text(encoding="utf-8").splitlines()]
         base_seen = {scenarios for side, scenarios in turns if side == "base"}
         head_seen = {scenarios for side, scenarios in turns if side == "head"}
-        self.assertEqual(base_seen, {"S1,S5,S6,S7"})
-        self.assertEqual(head_seen, {"S1,S5,S6,S7,S8"})
+        self.assertEqual(base_seen, {"S1,S5,S6,S7,S8"})
+        self.assertEqual(head_seen, {"S1,S5,S6,S7,S8,S9,S10"})
+        self.assertEqual(compare.DEFAULT_SCENARIOS, "S1,S5,S6,S7,S8,S9,S10")
 
     def test_a_bench_that_fails_ends_the_comparison(self) -> None:
         code, out = self.turns_of(self.fake("base", 5.0), self.fake("head", 5.0, code=1), 5)

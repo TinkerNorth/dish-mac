@@ -74,6 +74,7 @@ public final class EnetClient {
     // session ids come with VERIFY_CONNECT.
     let incomingPeerId: UInt16 = 0
     static let heldReliableCeiling = 64
+    let slab = EnetReliableSlab()
     var peer = PeerState()
 
     public init(connectData: UInt32, now: @escaping () -> Int64, random: @escaping () -> UInt32) {
@@ -116,6 +117,7 @@ public final class EnetClient {
     public func disconnect() -> Data? {
         guard state != .disconnected else { return nil }
         state = .disconnected
+        slab.flushLength = 0
         disconnectReason = disconnectReason ?? "local teardown"
         var writer = ByteWriter(capacity: EnetProtocol.disconnectLength)
         let unsequenced = EnetProtocol.commandDisconnect | EnetProtocol.flagUnsequenced

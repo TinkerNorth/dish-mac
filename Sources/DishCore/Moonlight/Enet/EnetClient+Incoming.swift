@@ -121,7 +121,10 @@ extension EnetClient {
         sampleRoundTrip(max(elapsed, 1))
         peer.lastReceiveMs = max(time, 1)
         peer.earliestTimeoutMs = 0
-        peer.sentReliable.removeAll { $0.channel == command.channel && $0.reliableSequence == receivedSequence }
+        _ = slab.acknowledge(channel: command.channel, sequence: receivedSequence)
+        if !peer.sentReliable.isEmpty {
+            peer.sentReliable.removeAll { $0.channel == command.channel && $0.reliableSequence == receivedSequence }
+        }
         return true
     }
 

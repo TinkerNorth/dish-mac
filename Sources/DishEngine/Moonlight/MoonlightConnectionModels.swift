@@ -102,6 +102,20 @@ final class MoonlightSessionAttempt {
     var preserveAppOnTeardown = false
     var preferResume = false
     var hostMessage = ""
+
+    deinit {
+        wipeKey()
+    }
+
+    func wipeKey() {
+        guard !rikey.isEmpty else { return }
+        rikey.withUnsafeMutableBytes { raw in
+            if let base = raw.baseAddress {
+                secureZero(base, count: raw.count)
+            }
+        }
+        rikey = Data()
+    }
 }
 
 /// Consolidated non-observable Combine state subjects owned by `MoonlightConnectionManager`.
