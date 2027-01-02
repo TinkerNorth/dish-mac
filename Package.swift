@@ -8,9 +8,16 @@ import PackageDescription
 /// Every first-party target treats warnings as errors (CONTRIBUTING.md, "Zero
 /// warnings"). The one exception, `LegacyFileKeychain`, is explained below.
 let warningsAreErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
-/// Optional Clang MC/DC flags for `DishAtomics` during coverage builds only.
+/// Optional Clang coverage + MC/DC flags for `DishAtomics` during coverage builds only.
 let cCoverageFlags: [String] = ProcessInfo.processInfo.environment["DISH_COVERAGE_MCDC"] == "1"
-    ? ["-fcoverage-mcdc", "-fmcdc-max-conditions=12", "-Wno-error=mcdc-too-many-conditions"]
+    ? [
+        "-fprofile-instr-generate",
+        "-fcoverage-mapping",
+        "-fcoverage-mcdc",
+        "-Xclang",
+        "-fmcdc-max-conditions=12",
+        "-Wno-error=mcdc-too-many-conditions"
+    ]
     : []
 /// The same rule for the one C target, in clang's words.
 let cWarningsAreErrors: [CSetting] = [.unsafeFlags(["-Wall", "-Wextra", "-Werror"] + cCoverageFlags)]

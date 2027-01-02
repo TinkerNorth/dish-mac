@@ -275,38 +275,35 @@ private extension DishAtomicsTests {
     }
 
     func withMutableShardPointers(_ bufs: inout [[UInt8]], _ body: ([UnsafeMutablePointer<UInt8>]) -> Void) {
-        var ptrs: [UnsafeMutablePointer<UInt8>] = []
-        ptrs.reserveCapacity(bufs.count)
-        func recurse(_ idx: Int) {
-            if idx == bufs.count {
-                body(ptrs)
-                return
-            }
-            bufs[idx].withUnsafeMutableBufferPointer { buf in
-                if let base = buf.baseAddress {
-                    ptrs.append(base)
-                    recurse(idx + 1)
-                }
-            }
+        let count = bufs.count
+        let stride = bufs.first?.count ?? 0
+        guard count > 0, stride > 0 else { return }
+        var flat = [UInt8](repeating: 0, count: count * stride)
+        for idx in 0 ..< count {
+            flat.replaceSubrange((idx * stride) ..< ((idx + 1) * stride), with: bufs[idx])
         }
-        recurse(0)
+        flat.withUnsafeMutableBufferPointer { raw in
+            guard let base = raw.baseAddress else { return }
+            let ptrs = (0 ..< count).map { base.advanced(by: $0 * stride) }
+            body(ptrs)
+        }
+        for idx in 0 ..< count {
+            bufs[idx] = Array(flat[(idx * stride) ..< ((idx + 1) * stride)])
+        }
     }
 
     func withConstShardPointers(_ bufs: [[UInt8]], _ body: ([UnsafePointer<UInt8>]) -> Void) {
-        var ptrs: [UnsafePointer<UInt8>] = []
-        ptrs.reserveCapacity(bufs.count)
-        func recurse(_ idx: Int) {
-            if idx == bufs.count {
-                body(ptrs)
-                return
-            }
-            bufs[idx].withUnsafeBufferPointer { buf in
-                if let base = buf.baseAddress {
-                    ptrs.append(base)
-                    recurse(idx + 1)
-                }
-            }
+        let count = bufs.count
+        let stride = bufs.first?.count ?? 0
+        guard count > 0, stride > 0 else { return }
+        var flat = [UInt8](repeating: 0, count: count * stride)
+        for idx in 0 ..< count {
+            flat.replaceSubrange((idx * stride) ..< ((idx + 1) * stride), with: bufs[idx])
         }
-        recurse(0)
+        flat.withUnsafeBufferPointer { raw in
+            guard let base = raw.baseAddress else { return }
+            let ptrs = (0 ..< count).map { base.advanced(by: $0 * stride) }
+            body(ptrs)
+        }
     }
 }
