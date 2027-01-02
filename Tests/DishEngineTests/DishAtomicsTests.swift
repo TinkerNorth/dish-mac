@@ -211,9 +211,16 @@ final class DishAtomicsTests: XCTestCase {
 
     func testRealtimePolicySocketQosAndLoopbackUdpBatch() {
         XCTAssertFalse(dish_enter_time_constraint(0, 0))
-        _ = dish_enter_time_constraint(5_000_000, 0)
-        _ = dish_enter_time_constraint(5_000_000, 4_000_000)
-        _ = dish_enter_time_constraint(5_000_000, 1_000_000)
+        // Exercise THREAD_TIME_CONSTRAINT_POLICY on a throwaway thread so we never
+        // alter the shared XCTest main thread's Mach scheduling policy.
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            _ = dish_enter_time_constraint(5_000_000, 0)
+            _ = dish_enter_time_constraint(5_000_000, 4_000_000)
+            _ = dish_enter_time_constraint(5_000_000, 1_000_000)
+            done.signal()
+        }
+        XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
         XCTAssertFalse(dish_socket_set_service_type(-1, DISH_NET_SERVICE_VI))
 
         let rx = socket(AF_INET, SOCK_DGRAM, 0)
