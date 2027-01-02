@@ -100,7 +100,8 @@ package final class AppContainer {
             removePairingKey: keyStore.removePairingKey,
             removeMoonlightIdentity: { MoonlightIdentityStore.removeStored(keychain: nil) }
         ).settle()
-        let store = ConnectionStore(defaults: defaults, keyStore: keyStore)
+        let activeKeyStore = InstallIdentity.effectiveKeyStore(standing: standing, backing: keyStore)
+        let store = ConnectionStore(defaults: defaults, keyStore: activeKeyStore)
         let gateway = MoonlightGateway(identity: nil, pins: store.pinVault)
         let hardware = HostHardware.live
         let moonlight = MoonlightConnectionManager(
@@ -342,6 +343,12 @@ package extension AppContainer {
         case .confirmForget: disc.confirmForget()
         case .cancelForget: disc.cancelForget()
         case let .wake(id): wake.wakePc(connectionId: id)
+        case let .cancelWake(id): wake.cancelWake(connectionId: id)
+        case let .cancelActive(id):
+            if !wake.cancelWake(connectionId: id) {
+                disc.cancelConnectionPairing(id)
+                disc.disconnect(id)
+            }
         case let .sleep(id): wake.sleepPc(connectionId: id)
         case let .pickMoonlightApp(hostId, appId): disc.pickMoonlightApp(hostId, appId: appId)
         case let .performSatellite(act, cid): disc.perform(act, on: cid)

@@ -87,6 +87,9 @@ final class AppContainerObserverBridge {
         coords.playInput.onOverlayToggle = { [weak self] in self?.playOverlayToggleEvents.send(()) }
         coords.playInput.onVirtualKeyboardToggle = { [weak self] in self?.playVirtualKeyboardToggleEvents.send(()) }
         coords.playInput.configureDesktopVirtualMouseCallbacks()
+        coords.playSession.onPairConnection = { [weak d = coords.discovery] cid in
+            d?.pairConnection(cid)
+        }
         coords.playSession.onWakePcThenPlay = { [weak w = coords.wakeOnLan] cid, appId in
             w?.wakePc(connectionId: cid, thenPlayAppId: appId)
         }
@@ -117,7 +120,13 @@ final class AppContainerObserverBridge {
             container?.coordinators.binding.clearForgottenBinding(id)
             container?.coordinators.library.clearHost(id)
             container?.coordinators.playSession.clearHost(id)
+            container?.coordinators.streamSettings.clearHost(id)
             self?.handlers.onHostForgotten?(id)
+        }
+        coords.customConnection.onMigrateHost = { [weak container] oldId, newId in
+            container?.coordinators.library.migrateHost(from: oldId, to: newId)
+            container?.coordinators.playSession.migrateHost(from: oldId, to: newId)
+            container?.coordinators.streamSettings.migrateHost(from: oldId, to: newId)
         }
         coords.setup.onCurrentChoice = { [weak b = coords.binding] sid in b?.currentChoice(sid) ?? BindingChoice() }
         coords.setup.onAdoptBindingDraft = { [weak b = coords.binding] draft in b?.adoptBindingDraft(draft) }

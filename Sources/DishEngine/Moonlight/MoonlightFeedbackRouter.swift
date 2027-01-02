@@ -70,6 +70,7 @@ final class MoonlightFeedbackPad: @unchecked Sendable {
     private let lightbarWord = AtomicWord.allocate(0)
     private let playerWord = AtomicWord.allocate(0)
     private let triggerMail = Mailbox<TriggerEffectsBox>()
+    private let hasActiveRumble = AtomicBool(false)
 
     /// Owned exclusively by `queue` (`ThreadRole.feedback`).
     private var mix = MoonlightRumbleMix()
@@ -98,15 +99,36 @@ final class MoonlightFeedbackPad: @unchecked Sendable {
     }
 
     func postBodyRumble(strong: UInt16, weak: UInt16) {
+        if strong > 0 || weak > 0 {
+            hasActiveRumble.set(true)
+        }
         let packed = (Int64(strong) << 16) | Int64(weak)
         guard bodyRumbleWord.exchange(Self.pendingBit | packed) & Self.pendingBit == 0 else { return }
         queue.async { [self] in drainRumble() }
     }
 
     func postTriggerRumble(left: UInt16, right: UInt16) {
+        if left > 0 || right > 0 {
+            hasActiveRumble.set(true)
+        }
         let packed = (Int64(left) << 16) | Int64(right)
         guard triggerRumbleWord.exchange(Self.pendingBit | packed) & Self.pendingBit == 0 else { return }
         queue.async { [self] in drainRumble() }
+    }
+
+    /// Resets per-motor rumble mix and stops active motors with `(0, 0, 0)`
+    /// whenever this pad had non-zero rumble active (`X-21`).
+    func stopRumble() {
+        _ = bodyRumbleWord.exchange(0)
+        _ = triggerRumbleWord.exchange(0)
+        let shouldStop = hasActiveRumble.getAndSet(false)
+        queue.async { [self] in
+            let wasNonZero = mix.mixed.strong > 0 || mix.mixed.weak > 0
+            mix = MoonlightRumbleMix()
+            if shouldStop || wasNonZero {
+                dispatchRumble(0, 0, 0)
+            }
+        }
     }
 
     func postLightbar(r: UInt8, g: UInt8, b: UInt8) {
@@ -144,6 +166,7 @@ final class MoonlightFeedbackPad: @unchecked Sendable {
         }
         guard changed else { return }
         let mixed = mix.mixed
+        hasActiveRumble.set(mixed.strong > 0 || mixed.weak > 0)
         dispatchRumble(mixed.strong, mixed.weak, MoonlightFeedbackRouter.rumbleHoldMs)
     }
 
@@ -246,6 +269,8 @@ final class MoonlightFeedbackRouter {
     private var pool: [String: MoonlightConnection] = [:]
     private var pads: [String: MoonlightFeedbackPad] = [:]
     private var hostSubscriptions: [String: AnyCancellable] = [:]
+    private var activeRumbleSlots: Set<String> = []
+    private var streamingHostIds: Set<String> = []
     private var observerCleanup: ObserverCleanup?
 
     init(actuators: MoonlightFeedbackActuators, gate: ForwardingGate, table: RoutingTable) {
@@ -283,6 +308,7 @@ final class MoonlightFeedbackRouter {
             hostSubscriptions[id] = conn.changed.sink { [weak self, weak conn] in
                 guard let self, let conn else { return }
                 install(on: conn)
+                syncActiveRumbleSlots()
             }
         }
         reinstallAll()
@@ -292,6 +318,36 @@ final class MoonlightFeedbackRouter {
         for conn in pool.values {
             install(on: conn)
         }
+        syncActiveRumbleSlots()
+    }
+
+    private func syncActiveRumbleSlots() {
+        let snapshot = table.current()
+        var nextActive: Set<String> = []
+        var nextStreaming: Set<String> = []
+        for (id, conn) in pool {
+            if conn.isStreaming {
+                nextStreaming.insert(id)
+            } else if streamingHostIds.contains(id) {
+                for pad in conn.link.pads {
+                    pads[pad.slotId]?.stopRumble()
+                }
+            }
+            if case .failed = conn.phase {
+                continue
+            }
+            for pad in conn.link.pads {
+                let flags = snapshot.bySlot[pad.slotId]?.flags ?? ForwardingFlags()
+                if ReturnPathRouting.shouldVibrate(flags: flags) {
+                    nextActive.insert(pad.slotId)
+                }
+            }
+        }
+        streamingHostIds = nextStreaming
+        for departed in activeRumbleSlots.subtracting(nextActive) {
+            pads[departed]?.stopRumble()
+        }
+        activeRumbleSlots = nextActive
     }
 
     private func install(on conn: MoonlightConnection) {

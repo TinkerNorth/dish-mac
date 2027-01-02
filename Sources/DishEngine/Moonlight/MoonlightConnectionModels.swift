@@ -75,6 +75,7 @@ struct MoonlightPadRequest: Equatable {
 
 enum MoonlightCustomProbeOutcome: Equatable {
     case connectedOrUpdated
+    case migrated(from: String, to: String)
     case pairingStarted
     case unreachable(address: String)
     case cancelled
@@ -92,6 +93,9 @@ final class MoonlightSessionAttempt {
     var rtsp: MoonlightRtspStepping?
     var session: MoonlightLiveSession?
     var pinger: MoonlightMediaPinger?
+    /// Resolved IPv4 literal for this stream attempt, shared across control,
+    /// media pings, video, and audio without repeating name resolution (`MAC-18`).
+    var resolvedAddress: String?
     var launched = false
     var wentLive = false
     var lastPadLeftLive = false

@@ -286,4 +286,37 @@ final class PcDetailMappersTests: XCTestCase {
         XCTAssertEqual(brokenDetail.capabilities.backendValue, L10n.app.unavailableLabel)
         XCTAssertEqual(brokenDetail.capabilities.backendTone, DishTheme.warning)
     }
+
+    /// MAC-24: When switching protocol changes the unified PC's winning ID, PcDetailPage stays loaded
+    /// via `alternateIds` instead of flashing a missing-PC state.
+    func testPcDetailResolvesMergedRowByAlternateIdAfterProtocolSwitch() {
+        let moonlightWinner = ConnectionSummary(
+            id: "moonlight:192.168.1.20",
+            name: "Den PC",
+            address: "192.168.1.20",
+            live: .ready,
+            boundSlotId: nil,
+            kind: .moonlight,
+            availableProtocols: [.satellite, .moonlight],
+            vendor: .apollo,
+            preferredProtocol: .moonlight,
+            record: .paired,
+            alternateIds: ["mid:pc-1"]
+        )
+        let state = pcDetailPageState(
+            PcDetailInputs(
+                connectionId: "mid:pc-1",
+                connections: [moonlightWinner],
+                slots: [],
+                connectionsFacts: ConnectionsFacts()
+            ),
+            words: .app
+        )
+        guard case let .loaded(detail) = state else {
+            return XCTFail("expected loaded PC detail matched through alternateIds")
+        }
+        XCTAssertEqual(detail.id, "moonlight:192.168.1.20")
+        XCTAssertTrue(detail.isMoonlight)
+        XCTAssertEqual(detail.advanced?.preferredProtocol, .moonlight)
+    }
 }

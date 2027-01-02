@@ -97,14 +97,15 @@ final class MoonlightDiscoveryCoordinator {
             manager.events.send(.noHostAnswered(address: trimmed))
             return
         }
-        let host = MoonlightHost(
-            name: info.hostname.isEmpty ? trimmed : info.hostname,
-            address: trimmed,
-            httpPort: info.externalPort ?? MoonlightProtocol.httpPort,
-            httpsPort: info.httpsPort ?? MoonlightProtocol.httpsPort,
-            uniqueId: info.uniqueId,
-            manual: true
+        let resolved = ManualAddressDeduplication.resolveMoonlightHost(
+            typedAddress: trimmed,
+            httpPort: MoonlightProtocol.httpPort,
+            httpsPort: MoonlightProtocol.httpsPort,
+            info: info,
+            remembered: manager.store.hosts(),
+            discovered: manager.discoveredHosts
         )
+        let host = resolved.host
         manager.mergeDiscovered(host)
         manager.memory.rememberInterest(host)
         manager.memory.keepFirstUniqueId(host.id, info)
@@ -114,7 +115,7 @@ final class MoonlightDiscoveryCoordinator {
     /// answer lists it and its silence takes it off again, unless a browse finds it: then the browse decides.
     private func lookForUnpairedHosts() {
         guard let manager else { return }
-        for record in manager.store.hosts() where !record.paired {
+        for record in manager.store.hosts() where !record.paired && !record.refused {
             Task { @MainActor [weak manager] in
                 guard let manager else { return }
                 let answered = await manager.prober.plainServerInfo(record.host.endpoint) != nil
@@ -173,13 +174,17 @@ final class MoonlightDiscoveryCoordinator {
         liveMdnsHosts = hosts
         let manualHosts = manager.discoveredHosts.filter(\.manual)
         let byId = Dictionary(manualHosts.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
-        let mergedManual = byId.values.filter { manual in !hosts.contains { $0.id == manual.id } }
+        let mergedManual = byId.values.filter { manual in
+            !hosts.contains { ManualAddressDeduplication.sameMoonlightHost($0, manual) }
+        }
         manager.setDiscoveredIfChanged(mergedManual + hosts)
     }
 
     private func finishScan(_ found: [MoonlightHost], finishSweep: Bool) {
         guard let manager else { return }
-        let merged = manager.discoveredHosts.filter { old in !found.contains { $0.id == old.id } } + found
+        let merged = manager.discoveredHosts.filter { old in
+            !found.contains { ManualAddressDeduplication.sameMoonlightHost($0, old) }
+        } + found
         manager.setDiscoveredIfChanged(merged)
         if finishSweep {
             manager.setDiscoveryScanning(false)

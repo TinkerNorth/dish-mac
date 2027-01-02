@@ -257,6 +257,29 @@ final class KeyStoreTests: XCTestCase {
         _ = ConnectionStore(defaults: defaults, keyStore: RefusingKeyStore())
         XCTAssertEqual(defaults.string(forKey: "cert_pin:10.0.0.6"), "445566")
     }
+
+    func testErasedTombstoneAccountsAreSkippedByLivePairingKeyFilter() {
+        let accounts = ["mid:a", "erased:0000-1111", "", "wifi:10.0.0.1:9876", "erased:2222-3333"]
+        XCTAssertEqual(
+            KeychainKeyStore.livePairingKeyIds(fromAccounts: accounts),
+            ["mid:a", "wifi:10.0.0.1:9876"],
+            "#158: erased: tombstones must never be returned as live pairing keys"
+        )
+    }
+
+    func testMixedStandingKeyStoreBlocksPairingKeyReadsWhilePreservingCertPins() {
+        let backing = InMemoryKeyStore()
+        backing.setPairingKeyHex("deadbeef", for: "mid:copied")
+        backing.setCertPin("pin-1234", for: "10.0.0.5")
+
+        let mixed = MixedStandingKeyStore(wrapping: backing)
+        XCTAssertNil(mixed.pairingKeyHex(for: "mid:copied"), ".mixed standing must never expose kept Satellite keys")
+        XCTAssertFalse(mixed.setPairingKeyHex("cafe", for: "mid:new"), ".mixed standing must refuse writing new keys")
+        XCTAssertEqual(mixed.certPin(for: "10.0.0.5"), "pin-1234", "TOFU host pins remain readable")
+        XCTAssertEqual(mixed.certPinResult(for: "10.0.0.5"), .found("pin-1234"))
+        XCTAssertTrue(mixed.removePairingKey(for: "mid:copied"))
+        XCTAssertNil(backing.pairingKeyHex(for: "mid:copied"))
+    }
 }
 
 private extension XCTestCase {

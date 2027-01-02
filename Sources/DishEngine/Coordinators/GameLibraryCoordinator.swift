@@ -77,6 +77,20 @@ package final class GameLibraryCoordinator {
         Task { await store.remove(connectionId: connectionId) }
     }
 
+    func migrateHost(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        if let apps = libraryStore.appsByConnection.removeValue(forKey: oldId),
+           libraryStore.appsByConnection[newId] == nil
+        {
+            libraryStore.appsByConnection[newId] = apps
+        }
+        if let etag = libraryEtags.removeValue(forKey: oldId), libraryEtags[newId] == nil {
+            libraryEtags[newId] = etag
+        }
+        let store = metadataStore
+        Task { await store.migrate(from: oldId, to: newId) }
+    }
+
     private func fetchSatelliteAppLibrary(connectionId: String, cachedEtag: String?) async {
         defer { libraryStore.scanningConnectionIds.remove(connectionId) }
         if libraryStore.appsByConnection[connectionId] == nil,

@@ -2630,143 +2630,6 @@
         }
       }
     },
-    "%lld controllers": {
-      "comment": "Connections page: how many controllers a Moonlight host carries.",
-      "localizations": {
-        "bs": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld kontrolera"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld kontroler"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld kontrolera"
-                }
-              }
-            }
-          }
-        },
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Controller"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Controllern"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld controller"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld controllers"
-                }
-              }
-            }
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld mandos"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld mando"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld mandos"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld manettes"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld manette"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld manettes"
-                }
-              }
-            }
-          }
-        },
-        "pt-BR": {
-          "variations": {
-            "plural": {
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld controles"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld controle"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld controles"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld controllers bound": {
       "comment": "Bound controller count shown in the Cast companion popover.",
       "localizations": {
@@ -33284,41 +33147,6 @@
         }
       }
     },
-    "Re-pair": {
-      "comment": "Row action: pair again with a Moonlight host that lost or replaced its pairing.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ponovo upari"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neu koppeln"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reemparejar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Réappairer"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reparear"
-          }
-        }
-      }
-    },
     "Reach: L %@ · R %@. Circularity error: L %@ · R %@.": {
       "comment": "Inspector result.",
       "localizations": {
@@ -34126,41 +33954,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ano de lançamento"
-          }
-        }
-      }
-    },
-    "Remembered": {
-      "comment": "Moonlight hosts: the trust chip of a paired host that is out of sight.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapamćen"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gemerkt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recordado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mémorisé"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lembrado"
           }
         }
       }
@@ -35044,41 +34837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Retomar entrada de convidados"
-          }
-        }
-      }
-    },
-    "Retry": {
-      "comment": "Row action after a refused Moonlight session.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ponovi"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wiederholen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reintentar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Relancer"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repetir"
           }
         }
       }
@@ -39750,41 +39508,6 @@
         }
       }
     },
-    "Start a session": {
-      "comment": "Row action after the host ended the Moonlight session.",
-      "localizations": {
-        "bs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pokreni sesiju"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sitzung starten"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Iniciar una sesión"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lancer une session"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Iniciar uma sessão"
-          }
-        }
-      }
-    },
     "Start new screen": {
       "comment": "Canonical Protocol 8 multi-stream action creating a separate screen (ERR-UX-07).",
       "localizations": {
@@ -40419,6 +40142,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Analógicos e botões"
+          }
+        }
+      }
+    },
+    "Still waiting for the PC": {
+      "localizations": {
+        "bs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Još se čeka računar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte noch auf den PC"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still waiting for the PC"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía esperando al PC"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours en attente du PC"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda aguardando o PC"
           }
         }
       }

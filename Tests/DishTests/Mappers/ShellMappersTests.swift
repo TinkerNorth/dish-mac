@@ -225,4 +225,17 @@ final class ShellMappersTests: XCTestCase {
         XCTAssertEqual(pill.text, L10n.app.nPcsStoppedResponding(2))
         XCTAssertEqual(pill.reconnectGroupLabel, L10n.app.reconnectNPcs(1))
     }
+
+    func testValidConnectionIdsIncludesAlternateIdsForDualProtocolPcs() {
+        let dual = ConnectionSummary(
+            id: "mid:living-room",
+            name: "Living Room",
+            live: .ready,
+            boundSlotId: nil,
+            kind: .satellite,
+            alternateIds: ["moonlight:192.0.2.50"]
+        )
+        let state = shellState(NavigationState(), inputs(connections: [dual]))
+        XCTAssertEqual(Set(state.validConnectionIds), ["mid:living-room", "moonlight:192.0.2.50"])
+    }
 }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishKernel
 import Foundation
 
 /// Owns Satellite exponential backoff reconnect scheduling, disconnect memory,
@@ -10,13 +11,22 @@ import Foundation
 @MainActor
 final class SatelliteReconnectScheduler {
 
+    private let clock: any ClockPort
     var retry: [String: SatelliteRetryState] = [:]
     var retryTasks: [String: Task<Void, Never>] = [:]
     var userDisconnectedIds: Set<String> = []
     weak var manager: WifiConnectionManager?
 
+    init(clock: any ClockPort = SystemClock()) {
+        self.clock = clock
+    }
+
     static func nowMs() -> Int64 {
-        Int64(Date().timeIntervalSince1970 * 1000)
+        Int64((SystemClock().uptimeSeconds() * 1000.0).rounded())
+    }
+
+    func nowMs() -> Int64 {
+        Int64((clock.uptimeSeconds() * 1000.0).rounded())
     }
 
     func isRetryScheduled(for id: String) -> Bool {
@@ -89,7 +99,7 @@ final class SatelliteReconnectScheduler {
         }
         state.attempt += 1
         let delayMs = backoffDelayMs(attempt: state.attempt)
-        state.nextRetryAtMs = Self.nowMs() + Int64(delayMs)
+        state.nextRetryAtMs = nowMs() + Int64(delayMs)
         retry[id] = state
         manager.retryChanged.send()
         retryTasks[id]?.cancel()
@@ -117,7 +127,7 @@ final class SatelliteReconnectScheduler {
 
     func autoReconnectAll() {
         guard let manager else { return }
-        let now = Self.nowMs()
+        let now = nowMs()
         let leftAlone = userDisconnectedIds.union(manager.store.refusals)
         for remembered in manager.store.remembered() where isResting(remembered.id) {
             if leftAlone.contains(remembered.id) {

@@ -265,6 +265,10 @@ extension WifiConnectionManager {
         SatelliteReconnectScheduler.nowMs()
     }
 
+    func monotonicNowMs() -> Int64 {
+        reconnectScheduler.nowMs()
+    }
+
     func isRetryScheduled(for id: String) -> Bool {
         reconnectScheduler.isRetryScheduled(for: id)
     }
@@ -327,6 +331,10 @@ extension WifiConnectionManager {
 
     func sessionFacts(_ id: String, records: [String: String]) -> BundleSessionFacts? {
         authAndDiag.sessionFacts(id, records: records)
+    }
+
+    func probeReachability(host: String, controlPort: Int) async -> HostReachability {
+        await customProbeService.probeReachability(host: host, controlPort: controlPort)
     }
 
     func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {

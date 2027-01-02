@@ -143,19 +143,12 @@ package final class AppLifecycleCoordinator {
 
     package func handleDisplaysDidSleep() {
         guard !flags.lifecycleState.displaysAsleep else { return }
-        flags.lifecycleState.displaysAsleep = true
-        syncScreenAppActive()
-        syncUiVisibility()
-        runtime.input.processor.zeroAndSendAll()
-        playInput.syncPlayPadChordMode()
+        applyPowerFact(.displaysDidSleep)
     }
 
     package func handleDisplaysDidWake() {
         guard flags.lifecycleState.displaysAsleep else { return }
-        flags.lifecycleState.displaysAsleep = false
-        syncScreenAppActive()
-        syncUiVisibility()
-        playInput.syncPlayPadChordMode()
+        applyPowerFact(.displaysDidWake)
     }
 
     package func updateDisplayMetrics(_ metrics: ScreenDisplayMetrics) {
@@ -197,6 +190,8 @@ package final class AppLifecycleCoordinator {
     }
 
     func prepareToQuit() {
+        runtime.input.stopAllRumbleBeforeQuit()
+        runtime.input.processor.zeroAndSendAll()
         runtime.screen.stopAllForQuit()
         runtime.input.paths.releaseClaimsNow()
     }
@@ -207,33 +202,51 @@ package final class AppLifecycleCoordinator {
     }
 
     func prepareForSleep() {
-        flags.systemAsleep = true
-        flags.lifecycleState.systemAsleep = true
-        syncScreenAppActive()
-        syncUiVisibility()
-        runtime.screen.handleSystemSleep()
-        runtime.lidWatch.noteSleep(streaming: runtime.wakePipeline.streamingCount.state > 0)
-        runtime.input.processor.zeroAndSendAll()
-        runtime.wifi.closeSessionsForSleep()
-        runtime.moonlight.stopSessionsForSleep()
-        runtime.wifi.stopContinuousDiscovery(cancelExplicitScan: true)
-        runtime.moonlight.stopContinuousDiscovery(cancelExplicitScan: true)
+        applyPowerFact(.systemWillSleep)
     }
 
     func resumeAfterWake() {
-        flags.systemAsleep = false
-        flags.lifecycleState.systemAsleep = false
-        flags.lifecycleState.displaysAsleep = false
+        applyPowerFact(.systemDidWake)
+    }
+
+    private func applyPowerFact(_ fact: HostPowerFact) {
+        let decision = decideHostPowerTransition(
+            currentSystemAsleep: flags.systemAsleep,
+            currentDisplaysAsleep: flags.lifecycleState.displaysAsleep,
+            fact: fact
+        )
+        flags.systemAsleep = decision.systemAsleep
+        flags.lifecycleState.systemAsleep = decision.systemAsleep
+        flags.lifecycleState.displaysAsleep = decision.displaysAsleep
         syncScreenAppActive()
         syncUiVisibility()
-        runtime.wifi.resumeAfterWake()
-        runtime.moonlight.retrySessions()
-        if runtime.store.onboarding.localNetworkPrimed, !runtime.wifi.localNetworkDenied, !runtime.moonlight.localNetworkDenied {
-            runtime.wifi.startDiscovery(trigger: .wake)
-            runtime.moonlight.startDiscovery()
-            discovery.syncForegroundDiscovery()
+        if decision.endSessionsForSleep {
+            runtime.input.stopAllRumble()
+            runtime.screen.handleSystemSleep()
+            runtime.lidWatch.noteSleep(streaming: runtime.wakePipeline.streamingCount.state > 0)
         }
-        runtime.lidWatch.noteWake()
+        if decision.zeroHeldInputs {
+            runtime.input.processor.zeroAndSendAll()
+        }
+        if decision.endSessionsForSleep {
+            runtime.wifi.closeSessionsForSleep()
+            runtime.moonlight.stopSessionsForSleep()
+            runtime.wifi.stopContinuousDiscovery(cancelExplicitScan: true)
+            runtime.moonlight.stopContinuousDiscovery(cancelExplicitScan: true)
+        }
+        if decision.resumeSessionsAfterWake {
+            runtime.wifi.resumeAfterWake()
+            runtime.moonlight.retrySessions()
+            if runtime.store.onboarding.localNetworkPrimed, !runtime.wifi.localNetworkDenied, !runtime.moonlight.localNetworkDenied {
+                runtime.wifi.startDiscovery(trigger: .wake)
+                runtime.moonlight.startDiscovery()
+                discovery.syncForegroundDiscovery()
+            }
+            runtime.lidWatch.noteWake()
+        }
+        if fact == .displaysDidSleep || fact == .displaysDidWake {
+            playInput.syncPlayPadChordMode()
+        }
     }
 
     func syncSettingsDerivedSlices() {

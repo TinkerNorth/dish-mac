@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishCore
 import DishEngine
 import SwiftUI
 
@@ -36,6 +37,7 @@ struct PcDetailPage: View {
                 openPairing: connections.pairing.openPairing,
                 moonlightPin: connections.pairing.moonlightPin,
                 wakingConnectionIds: connections.wake.wakingIds,
+                wakeStillWaitingConnectionIds: connections.wake.stillWaitingIds,
                 wakeFailedConnectionIds: connections.wake.failedIds,
                 globalStreamSettings: settingsStore.preferences.globalStreamSettings,
                 pcStreamOverride: connections.pcStreamOverride(for: connectionId),
@@ -169,7 +171,7 @@ struct PcDetailPage: View {
         if let advanced = detail.advanced {
             PcDetailPowerAndAdvancedCard(
                 state: advanced,
-                onSelectProtocol: { connections.perform(.setPreferredProtocol($0, connectionId: detail.id)) },
+                onSelectProtocol: { selectProtocol($0, from: detail.id) },
                 onSaveMacAddress: { connections.perform(.setMacAddress($0, connectionId: detail.id)) },
                 onToggleClipboardSync: { connections.perform(.setClipboardSync($0, connectionId: detail.id)) },
                 onToggleSwapCmdCtrl: { connections.perform(.setSwapCommandControl($0, connectionId: detail.id)) },
@@ -279,6 +281,11 @@ private extension PcDetailPage {
         )
     }
 
+    func selectProtocol(_ proto: HostProtocolKind?, from currentId: String) {
+        let resolvedId = connections.setPreferredProtocol(proto, for: currentId)
+        navigation.send(.rebindConnectionId(from: currentId, to: resolvedId))
+    }
+
     func copyAddress(_ address: String) {
         pasteboard.copy(address)
         notifications.info(title: words.addressCopied, key: "copy.address")
@@ -302,9 +309,7 @@ private extension PcDetailPage {
         case .pair, .pairAgain: connections.perform(.pair(detail.id))
         case .connect, .reconnect, .reconnectNow, .tryAgain: connections.perform(.reconnect(detail.id))
         case .wakePc: connections.perform(.wake(detail.id))
-        case .cancel:
-            connections.perform(.cancelConnectionPairing(detail.id))
-            connections.perform(.disconnect(detail.id))
+        case .cancel: connections.perform(.cancelActive(detail.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case nil: break
         }
@@ -315,9 +320,7 @@ private extension PcDetailPage {
         case .pair, .pairAgain: connections.perform(.pair(detail.id))
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: connections.perform(.reconnect(detail.id))
         case .wakePc: connections.perform(.wake(detail.id))
-        case .cancel:
-            connections.perform(.cancelConnectionPairing(detail.id))
-            connections.perform(.disconnect(detail.id))
+        case .cancel: connections.perform(.cancelActive(detail.id))
         case .disconnect: connections.perform(.disconnect(detail.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case .forget: showingForget = true

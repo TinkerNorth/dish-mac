@@ -3,6 +3,31 @@
 
 import DishCore
 
+/// Pure decision for starting or showing a Play session on a PC (`MAC-28`).
+/// Any PC this Mac holds no pairing key for (or whose link requires pairing or
+/// whose security identity changed) offers Pair instead of launching and binding
+/// free controllers.
+enum PlayLaunchDecision: Equatable, Sendable {
+    case pairFirst
+    case wakeThenPlay
+    case launchNow
+
+    static func decide(
+        record: PairingRecord,
+        live: LinkState,
+        identityChanged: Bool,
+        hasMacAddress: Bool
+    ) -> PlayLaunchDecision {
+        if record != .paired || live.needsPairing || identityChanged {
+            return .pairFirst
+        }
+        if live == .saved, hasMacAddress {
+            return .wakeThenPlay
+        }
+        return .launchNow
+    }
+}
+
 /// Layer-3 non-`@Observable` coordinator orchestrating Satellite & Moonlight Play
 /// launches, auto-binding, Protocol 8 multi-stream joins/roster, Cast destination
 /// handoff, and Play diagnostic recovery.
@@ -16,6 +41,7 @@ package final class PlaySessionCoordinator {
     private let streamSettings: StreamSettingsCoordinator
     private let playInput: PlayInputCoordinator
 
+    var onPairConnection: (String) -> Void = { _ in }
     var onWakePcThenPlay: (String, String) -> Void = { _, _ in }
     var onBindController: (String, String) -> Void = { _, _ in }
     var onUnbindController: (String) -> Void = { _ in }
@@ -91,18 +117,23 @@ package final class PlaySessionCoordinator {
     }
 
     package func playApp(connectionId: String, appId: String) {
-        if let summary = connectionsStore.connections.first(where: { $0.id == connectionId }),
-           summary.live == .saved,
-           summary.record == .paired,
-           normalizeMacAddress(summary.macAddress ?? runtime.store.macAddress(for: connectionId)) != nil
-        {
+        switch playLaunchDecision(for: connectionId) {
+        case .pairFirst:
+            onPairConnection(connectionId)
+            return
+        case .wakeThenPlay:
             onWakePcThenPlay(connectionId, appId)
             return
+        case .launchNow:
+            launchPlayAppNow(connectionId: connectionId, appId: appId)
         }
-        launchPlayAppNow(connectionId: connectionId, appId: appId)
     }
 
     package func launchPlayAppNow(connectionId: String, appId: String) {
+        if playLaunchDecision(for: connectionId) == .pairFirst {
+            onPairConnection(connectionId)
+            return
+        }
         let bound = autoBindUnboundControllers(to: connectionId)
         if ConnectionHub.isMoonlight(connectionId) {
             Task { @MainActor [weak self] in
@@ -136,6 +167,10 @@ package final class PlaySessionCoordinator {
     }
 
     package func showScreenHere(connectionId: String) {
+        if playLaunchDecision(for: connectionId) == .pairFirst {
+            onPairConnection(connectionId)
+            return
+        }
         playSessionStore.overlay.selectedDestinations.removeValue(forKey: connectionId)
         _ = autoBindUnboundControllers(to: connectionId)
         let hasBoundPad = controllersStore.slots.contains { $0.isConnected && $0.boundConnectionId == connectionId }
@@ -153,6 +188,10 @@ package final class PlaySessionCoordinator {
     }
 
     package func showScreenOnCast(connectionId: String, targetId: String) {
+        if playLaunchDecision(for: connectionId) == .pairFirst {
+            onPairConnection(connectionId)
+            return
+        }
         let bound = autoBindUnboundControllers(to: connectionId)
         emitAutoBindNotice(connectionId: connectionId, bound: bound)
         Task { @MainActor [weak self] in
@@ -240,6 +279,15 @@ package final class PlaySessionCoordinator {
 
     func clearHost(_ connectionId: String) {
         playSessionStore.overlay.selectedDestinations.removeValue(forKey: connectionId)
+    }
+
+    func migrateHost(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        if let dest = playSessionStore.overlay.selectedDestinations.removeValue(forKey: oldId),
+           playSessionStore.overlay.selectedDestinations[newId] == nil
+        {
+            playSessionStore.overlay.selectedDestinations[newId] = dest
+        }
     }
 }
 
@@ -349,6 +397,24 @@ package extension PlaySessionCoordinator {
 }
 
 private extension PlaySessionCoordinator {
+
+    func playLaunchDecision(for connectionId: String) -> PlayLaunchDecision {
+        let all = connectionsStore.connections + connectionsStore.discoveredConnections
+        guard let summary = all.first(where: { $0.id == connectionId || $0.alternateIds.contains(connectionId) }) else {
+            return .launchNow
+        }
+        let hasMac = normalizeMacAddress(
+            summary.macAddress
+                ?? runtime.store.macAddress(for: connectionId)
+                ?? runtime.store.macAddress(for: summary.id)
+        ) != nil
+        return PlayLaunchDecision.decide(
+            record: summary.record,
+            live: summary.live,
+            identityChanged: summary.identityChanged,
+            hasMacAddress: hasMac
+        )
+    }
 
     func presentJoinPromptAsync(connectionId: String, appId: String?, hasBoundPad: Bool) {
         Task { @MainActor [weak self] in

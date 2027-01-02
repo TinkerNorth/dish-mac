@@ -296,6 +296,8 @@ package struct ConnectionSummary: Identifiable, Hashable {
     package var keyboardControlGranted: Bool
     package var clipboardGranted: Bool
     package var record: PairingRecord
+    /// Non-winning connection IDs merged into this unified physical PC row (D-98).
+    package var alternateIds: [String]
 
     package init(
         id: String,
@@ -331,7 +333,8 @@ package struct ConnectionSummary: Identifiable, Hashable {
         sleepAllowed: Bool = false,
         keyboardControlGranted: Bool = false,
         clipboardGranted: Bool = false,
-        record: PairingRecord = .paired
+        record: PairingRecord = .paired,
+        alternateIds: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -375,6 +378,7 @@ package struct ConnectionSummary: Identifiable, Hashable {
         self.keyboardControlGranted = keyboardControlGranted
         self.clipboardGranted = clipboardGranted
         self.record = record
+        self.alternateIds = alternateIds
     }
 
     /// Whether one more slot may bind here: honours the receiver's dynamic

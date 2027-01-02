@@ -40,49 +40,6 @@ final class MoonlightMappersTests: XCTestCase {
         XCTAssertEqual(moonlightHostTitle(other), "10.0.0.9", "a host with no name is shown by its address")
     }
 
-    func testTheTrustWordIsPairedRememberedOrNotPaired() {
-        XCTAssertEqual(moonlightTrustText(.ready), "Paired")
-        XCTAssertEqual(moonlightTrustText(.connected), "Paired")
-        XCTAssertEqual(moonlightTrustText(.connecting), "Paired")
-        XCTAssertEqual(moonlightTrustText(.unstable), "Paired")
-        XCTAssertEqual(moonlightTrustText(.saved), "Remembered", "paired and out of sight")
-        XCTAssertEqual(moonlightTrustText(.stale), "Not paired")
-        XCTAssertEqual(moonlightTrustText(.found), "Not paired")
-        XCTAssertEqual(moonlightTrustColor(.ready), DishTheme.success)
-        XCTAssertEqual(moonlightTrustColor(.saved), DishTheme.muted, "a host switched off is not a fault")
-        XCTAssertEqual(moonlightTrustColor(.stale), DishTheme.muted)
-    }
-
-    func testTheControllerCountAppearsOnceAPadIsBound() {
-        XCTAssertNil(moonlightControllersText(summary(.ready)))
-        XCTAssertEqual(moonlightControllersText(summary(.ready, bound: ["a"])), "1 controller")
-        XCTAssertEqual(moonlightControllersText(summary(.connected, bound: ["a", "b", "c"])), "3 controllers")
-    }
-
-    func testTheRowOffersTheWayOutOfWhereTheSessionStands() {
-        XCTAssertEqual(moonlightRowActions(summary(.connected), phase: .streaming), [.disconnect])
-        XCTAssertEqual(moonlightRowActions(summary(.connecting), phase: .launching), [], "a session coming up is left alone")
-        XCTAssertEqual(moonlightRowActions(summary(.unstable), phase: .failed(.dropped)), [.reconnect])
-        XCTAssertEqual(moonlightRowActions(summary(.ready), phase: .failed(.hostEnded)), [.startSession])
-        XCTAssertEqual(moonlightRowActions(summary(.ready), phase: .failed(.appAlreadyRunning)), [.quitApp, .retry])
-        XCTAssertEqual(moonlightRowActions(summary(.ready), phase: .failed(.resumeFailed)), [.quitApp, .retry])
-        XCTAssertEqual(moonlightRowActions(summary(.ready), phase: .failed(.launchRejected)), [.retry])
-        XCTAssertEqual(moonlightRowActions(summary(.saved), phase: .failed(.unreachable)), [.retry])
-        XCTAssertEqual(moonlightRowActions(summary(.stale), phase: .failed(.trustLost)), [.rePair])
-        XCTAssertEqual(moonlightRowActions(summary(.stale), phase: .failed(.hostReplaced)), [.rePair])
-        XCTAssertEqual(moonlightRowActions(summary(.found), phase: .failed(.notPaired)), [.pair])
-        XCTAssertEqual(moonlightRowActions(summary(.found), phase: nil), [.pair], "never paired: Pair")
-        XCTAssertEqual(moonlightRowActions(summary(.ready), phase: nil), [], "the bindings drive a paired host")
-        XCTAssertEqual(moonlightRowActions(summary(.saved), phase: .idle), [])
-        XCTAssertEqual(moonlightActionText(.quitApp, host: "PC"), "Close the app on PC")
-        XCTAssertEqual(moonlightActionText(.pair, host: "PC"), "Pair")
-        XCTAssertEqual(moonlightActionText(.rePair, host: "PC"), "Re-pair")
-        XCTAssertEqual(moonlightActionText(.disconnect, host: "PC"), "Disconnect")
-        XCTAssertEqual(moonlightActionText(.reconnect, host: "PC"), "Reconnect")
-        XCTAssertEqual(moonlightActionText(.startSession, host: "PC"), "Start a session")
-        XCTAssertEqual(moonlightActionText(.retry, host: "PC"), "Retry")
-    }
-
     func testTheStatusLineSaysWhyTheSessionIsNotUpWhenTheChipDoesNot() {
         XCTAssertNil(moonlightStatusLine(summary(.connected), phase: .streaming))
         XCTAssertNil(moonlightStatusLine(summary(.connecting), phase: .rtsp(.play)))

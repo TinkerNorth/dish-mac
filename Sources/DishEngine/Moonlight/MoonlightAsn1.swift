@@ -19,10 +19,10 @@ enum MoonlightCertificateMint {
 
     /// The DER of a certificate for this RSA key, signed by it; nil when the
     /// key cannot sign or export its public half.
-    static func selfSigned(privateKey: SecKey, now: Date = Date()) -> Data? {
+    static func selfSigned(privateKey: SecKey, now: Date = Date(), serial: UInt8 = 1) -> Data? {
         guard let publicKey = SecKeyCopyPublicKey(privateKey),
               let pkcs1 = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else { return nil }
-        let tbs = tbsCertificate(publicKeyPkcs1: pkcs1, now: now)
+        let tbs = tbsCertificate(publicKeyPkcs1: pkcs1, now: now, serial: serial)
         let algorithm = SecKeyAlgorithm.rsaSignatureMessagePKCS1v15SHA256
         guard let signature = SecKeyCreateSignature(privateKey, algorithm, tbs as CFData, nil) as Data? else { return nil }
         return Asn1.sequence(tbs + signatureAlgorithm + Asn1.bitString(signature))
@@ -33,12 +33,12 @@ enum MoonlightCertificateMint {
         Asn1.sequence(Asn1.oid(oidSha256WithRsaEncryption) + Asn1.null)
     }
 
-    private static func tbsCertificate(publicKeyPkcs1: Data, now: Date) -> Data {
+    private static func tbsCertificate(publicKeyPkcs1: Data, now: Date, serial: UInt8) -> Data {
         let name = Asn1.sequence(Asn1.set(Asn1.sequence(Asn1.oid(oidCommonName) + Asn1.utf8String(subjectCommonName))))
         let subjectPublicKeyInfo = Asn1.sequence(Asn1.sequence(Asn1.oid(oidRsaEncryption) + Asn1.null) + Asn1.bitString(publicKeyPkcs1))
         return Asn1.sequence(
             Asn1.explicitTag(0, Asn1.integer(2)) // version v3
-                + Asn1.integer(1) // serial, as the reference clients number it
+                + Asn1.integer(serial) // serial, as the reference clients number it
                 + signatureAlgorithm
                 + name // issuer == subject: self-signed
                 + validity(now: now)

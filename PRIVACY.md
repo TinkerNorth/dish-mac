@@ -1,6 +1,6 @@
 # Dish for macOS: Privacy Policy
 
-**Effective date:** 2026-12-31.
+**Effective date:** 2027-01-01.
 **Canonical copy:** this file, at
 [`https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md`](https://github.com/TinkerNorth/dish-mac/blob/main/PRIVACY.md).
 
@@ -60,10 +60,11 @@ Preferences are stored with `UserDefaults` in the app's preferences domain
 | Setting | Holds | Used for |
 |---|---|---|
 | `deviceId` | A random identifier generated on first launch (a UUID without dashes) | Telling the satellite which paired device is connecting. It is not derived from your hardware or your Apple ID. |
+| `device_name` | The display name you give this Mac in Settings (defaults to the Mac's computer name) | Showing which device connected on the PC side during pairing and sessions |
 | `install_mac` | A SHA-256 hash of this Mac's hardware UUID behind a label of Dish's own; never the UUID itself | Noticing that this install was copied to another Mac (see "When your Mac is copied" below). It is never sent anywhere |
-| `wifi_list` | The remembered satellites: display name, IP address, UDP and HTTPS ports, and the satellite's own machine id | Reconnecting to satellites you already paired with, also after their address changed |
+| `wifi_list`, `wifi_legacy_migrated_v1` | The remembered satellites (display name, IP address, UDP and HTTPS ports, and the satellite's own machine id), and a one-time sentinel recording that legacy pre-keychain entries were migrated | Reconnecting to satellites you already paired with, also after their address changed, without re-scanning legacy preferences on every launch |
 | `feature_motion_enabled`, `feature_rumble_enabled`, `feature_touchpad_enabled`, `feature_lightbar_mode` | Your forwarding switches | Deciding which controller features to forward or act on |
-| `motion_preferences`, `rumble_preferences`, `touchpad_preferences`, `touchpad_mode_preferences`, `mic_preferences`, `speaker_preferences` | Each controller's own switches and touchpad pick, by the controller's vendor and kind (no serial number) | Deciding the same per controller |
+| `motion_preferences`, `rumble_preferences`, `touchpad_preferences`, `touchpad_mode_preferences`, `mic_preferences`, `speaker_preferences`, `lightbar_preferences` | Each controller's own switches and touchpad pick, by the controller's vendor and kind (no serial number) | Deciding the same per controller |
 | `deadzone:<controller>` | Each controller's stick and trigger dead zones, by the controller's vendor and kind | Applying the dead zones you set when the controller attaches |
 | `usb_path_choices` | Which input path you picked for a controller model (Standard or Direct), by its USB or Bluetooth vendor and product id (no serial number) | Reading that model through GameController or through Dish's own HID reader the next time it connects |
 | `joystick_remaps` | The buttons you assigned with "Check the buttons" for a controller model, by its USB vendor and product id (no serial number) | Reading that model's buttons, triggers and stick directions as you set them |
@@ -71,13 +72,22 @@ Preferences are stored with `UserDefaults` in the app's preferences domain
 | `wifi_binding_list` | Which controller is bound to which satellite, by the controller's vendor and kind and the satellite's machine id (both already kept above), and the controller type picked for it | Binding a controller to its satellite again after a restart or a replug |
 | `wifi_screen_grants_v1` | Whether a paired satellite last granted its screen and the app list it last reported | Keeping Play cards and their tiles ready while a paired PC is not connected or reconnecting |
 | `wifi_refusals_v1` | Which remembered satellites turned this Mac away, by the id `wifi_list` keeps them under | Listing such a PC as `Needs pairing`, also after a restart, until you pair it again or forget it |
+| `dish_global_stream_settings_v1` | Your default Play stream settings across all PCs (resolution, frame rate, codec, colour, HDR, audio, pacing, virtual display) | Applying your preferred streaming defaults whenever a PC or game has no override |
+| `dish_pc_mac_addresses_v1` | Each PC's Wake-on-LAN MAC address (learned from the host or entered by you), keyed by PC id | Sending a Wake-on-LAN magic packet when you choose Wake PC or Play on an offline PC |
+| `dish_pc_preferred_protocols_v1` | Your preferred protocol override (`satellite` or `moonlight`) for PCs that offer both, keyed by PC id | Connecting and showing the PC using the protocol you picked |
+| `dish_pc_stream_overrides_v2`, `dish_pc_stream_overrides_v2_migrated`, `dish_pc_quick_settings_v1` | Per-PC stream setting overrides (plus a one-time migration sentinel and the legacy v1 key removed on migration), keyed by PC id | Overriding global stream settings for a specific PC |
+| `dish_app_quick_settings_v1` | Per-game stream setting overrides, keyed by PC id and app id | Overriding PC/global stream settings for a specific game |
+| `dish_pc_clipboard_sync_v1`, `dish_pc_swap_cmd_ctrl_v1` | Opt-in Desktop Mode clipboard sync and Command/Control key-swap choices per PC, keyed by PC id | Remembering your Desktop Mode preferences for each PC |
 | Nothing stored: screen viewer salt | A random 16-byte salt (32 hex characters) generated in memory per launch for protocol-6 screen and sound streams; never written to disk, preferences, keychain, diagnostics, or logs | Deriving per-stream AEAD media keys together with the pairing key and the satellite's stream salt |
-| `theme_mode` | `system`, `light` or `dark` | Drawing the window in the appearance you chose |
-| `background_run_enabled`, `background_notice_shown` | Whether closing the window keeps Dish running, and whether the one-time notice about it was shown | The close-to-background rule |
+| `theme_mode`, `text_size` | Your chosen appearance (`system`, `light` or `dark`) and interface text size | Drawing the window in the appearance and text scale you chose |
+| `background_run_enabled`, `background_notice_shown`, `show_in_menu_bar` | Whether closing the window keeps Dish running, whether the one-time notice about it was shown, and whether Dish shows its menu-bar icon | The close-to-background rule and menu-bar visibility |
 | `keep_awake_mode`, `keep_awake_timeout_minutes`, `keep_awake_display` | Your keep-awake mode, its stillness window and whether the display is held too | Deciding when to hold a power-management assertion |
+| `play_telemetry_hud_enabled`, `play_telemetry_hud_mode` | Whether the Play performance overlay is enabled and which detail mode is shown | Showing your preferred on-screen stream statistics in the Play window |
 | `updates_check_enabled`, `updates_skipped_version`, `updates_last_check_utc_ms` | Whether automatic update checks run, a version you chose to skip, and when the last check completed | The update check and its schedule |
 | `controller_db_check_enabled`, `controller_db_last_check_utc_ms`, `controller_db_last_check_result`, `controller_db_manifest_etag` | Whether the controller database is checked automatically, when the last check ran and how it ended, and the manifest's ETag the website gave | The controller database check and its schedule (section 2.4) |
 | `~/Library/Application Support/Dish/controllers-v1/` (files, not preferences) | The newest controller list the website published, its text in each language and its manifest, once one newer than the app's own was downloaded | Recognising controllers released after this version of the app |
+| `~/Library/Application Support/TinkerNorth/Dish/library-metadata.json` (file, not preferences) | Cached app titles and metadata last reported by each PC | Showing your Library immediately on launch and while a PC is asleep; removed for a PC when you forget it |
+| `~/Library/Caches/AppArt/` (files, not preferences) | Cached cover and hero artwork fetched from your own PCs | Displaying game art without re-downloading it on every launch |
 | `crashlytics_collection_enabled` | Whether *Share crash reports* is on (the fleet's key name) | Deciding whether a crash report may be sent (section 3) |
 | `ui_rail_collapsed`, `onboarding_welcome_completed`, `local_network_primed` | Whether the window's rail is collapsed, whether the welcome was finished or skipped, and whether the Local Network prompt was explained once | Drawing the window as you left it and showing the welcome and the explanation only once |
 | `moonlight_host_list` | The remembered Moonlight hosts: name, address, HTTP and HTTPS ports, the id the host answers with, the app picked for it, the controller type picked for it, and whether it ever accepted this device | Pairing with and starting sessions on Moonlight hosts you added or paired with |
@@ -88,7 +98,9 @@ Pairing keys are the long-lived trust root of the protocol and are not kept
 in preferences. Each one is a login-keychain item with the service name
 `com.tinkernorth.dish.pairing-key` and the satellite's id as its account name.
 Forgetting a satellite deletes its key, its pin, its row, its screen grant, its
-refusal and the bindings remembered for it. macOS lets an app delete only what
+refusal, its bindings, its offline library metadata, and all per-PC preferences
+(MAC address, preferred protocol, stream and per-game overrides, clipboard sync
+and key-swap choices). macOS lets an app delete only what
 an app of the same name saved: a key that a Dish under another name saved is
 erased instead, and an empty item with the account name `erased:<random id>`
 stays.
@@ -105,7 +117,8 @@ is minted once in the login keychain (the key labelled "Dish Moonlight client
 key"; the certificate is filed under the name it was issued to, and Dish finds
 it again by the key it belongs to) and presented to every Moonlight host:
 it is how a host recognises a device it paired with. Forgetting a host deletes
-the host's record, its bindings and its pin on this side; the protocol has no
+the host's record, its bindings, its pin, its offline library metadata, and all
+per-PC preferences on this side; the protocol has no
 unpair verb, so the host keeps its own record of this device until you remove
 it there.
 

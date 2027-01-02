@@ -10,9 +10,7 @@ func runPcPrimaryAction(_ card: HomePcCardModel, connections: ConnectionsStore, 
     case .pair, .pairAgain: connections.pairConnection(card.id)
     case .connect, .reconnect, .reconnectNow, .tryAgain: connections.reconnect(card.id)
     case .wakePc: connections.wakePc(connectionId: card.id)
-    case .cancel:
-        connections.cancelConnectionPairing(card.id)
-        connections.disconnect(card.id)
+    case .cancel: connections.cancelActive(card.id)
     case .howToUpdate, .updateDish: navigation.send(.select(.settings))
     case nil: break
     }
@@ -32,9 +30,7 @@ func runPcCommand(
     case .pair, .pairAgain: connections.pairConnection(card.id)
     case .connect, .reconnect, .reconnectNow, .pcTryAgain: connections.reconnect(card.id)
     case .wakePc: connections.wakePc(connectionId: card.id)
-    case .cancel:
-        connections.cancelConnectionPairing(card.id)
-        connections.disconnect(card.id)
+    case .cancel: connections.cancelActive(card.id)
     case .disconnect: connections.disconnect(card.id)
     case .howToUpdate, .updateDish: navigation.send(.select(.settings))
     case .forget: onForget()

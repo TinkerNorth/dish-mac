@@ -34,7 +34,7 @@ extension MoonlightVideoReceiver {
         if !config.initialHdr10 {
             frameMailbox.setHdrMetadata(nil)
         }
-        guard let target = UdpControlTransport.resolveIPv4Sync(host: config.address, port: config.port),
+        guard let target = MediaUdpSocket.resolveIPv4(host: config.address, port: config.port),
               let fd = UdpControlTransport.openConnectedUdpSocket(
                   target: target,
                   serviceType: DISH_NET_SERVICE_VI,

@@ -39,6 +39,46 @@ final class PadActuators: @unchecked Sendable {
         queue.async { self.outputs[slotId] = output }
     }
 
+    /// Stops every active rumble motor (handles, triggers, and Direct outputs)
+    /// asynchronously on the feedback queue (`X-21`).
+    func stopAllRumble(shutdownEngines: Bool = false) {
+        queue.async { [self] in
+            stopAllOnQueue(shutdownEngines: shutdownEngines)
+        }
+    }
+
+    /// Bounded synchronous stop of every active rumble motor before process exit (`X-21`).
+    func stopAllRumbleBeforeQuit() {
+        let done = DispatchSemaphore(value: 0)
+        queue.async { [self] in
+            stopAllOnQueue(shutdownEngines: true)
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + .milliseconds(150))
+    }
+
+    private func stopAllOnQueue(shutdownEngines: Bool) {
+        for output in outputs.values {
+            output.rumble(strong: 0, weak: 0, durationMs: 0)
+        }
+        for rumbler in rumblers.values {
+            rumbler.apply(left: 0, right: 0, durationMs: 0)
+            if shutdownEngines {
+                rumbler.shutdown()
+            }
+        }
+        for triggerRumbler in triggerRumblers.values {
+            triggerRumbler.apply(left: 0, right: 0, durationMs: 0)
+            if shutdownEngines {
+                triggerRumbler.shutdown()
+            }
+        }
+        if shutdownEngines {
+            rumblers.removeAll()
+            triggerRumblers.removeAll()
+        }
+    }
+
     /// The queue's half: a different controller under the slot drops the
     /// old one's engines.
     private func store(_ controller: GCController?, for slotId: String) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import Combine
 import DishCore
 import Foundation
 
@@ -77,6 +78,8 @@ final class ReturnPathRouter {
     private var pool: [String: WifiConnection] = [:]
     private var snapshot = RoutingSnapshot()
     private var global = ForwardingFlags()
+    private var connSubscriptions: [String: AnyCancellable] = [:]
+    private var activeRumbleSlots: Set<String> = []
 
     init(feedback: PadFeedback) {
         self.feedback = feedback
@@ -85,6 +88,14 @@ final class ReturnPathRouter {
     /// The pool changed: the connections it holds get the current routes.
     func wire(_ pool: [String: WifiConnection]) {
         self.pool = pool
+        for id in Array(connSubscriptions.keys) where pool[id] == nil {
+            connSubscriptions.removeValue(forKey: id)
+        }
+        for (id, conn) in pool where connSubscriptions[id] == nil {
+            connSubscriptions[id] = conn.changed.sink { [weak self] in
+                self?.syncActiveRumbleSlots()
+            }
+        }
         install()
     }
 
@@ -99,5 +110,21 @@ final class ReturnPathRouter {
         for (id, conn) in pool {
             conn.setFeedbackRoutes(FeedbackRoutes(connectionId: id, snapshot: snapshot, global: global, feedback: feedback))
         }
+        syncActiveRumbleSlots()
+    }
+
+    /// Stops any active rumble motor whenever a pad leaves live rumble routing
+    /// (unbind, session end, sleep, or rumble toggled off, `X-21`).
+    private func syncActiveRumbleSlots() {
+        var nextActive: Set<String> = []
+        for (pad, bound) in snapshot.bySatellitePad {
+            guard pool[pad.connectionId]?.hasLiveSession == true,
+                  ReturnPathRouting.shouldVibrate(flags: bound.flags) else { continue }
+            nextActive.insert(bound.slotId)
+        }
+        for departed in activeRumbleSlots.subtracting(nextActive) {
+            feedback.stopRumble(for: departed)
+        }
+        activeRumbleSlots = nextActive
     }
 }

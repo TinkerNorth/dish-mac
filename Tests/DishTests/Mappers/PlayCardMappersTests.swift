@@ -440,4 +440,34 @@ final class PlayCardMappersRegressionTests: XCTestCase {
         )
         XCTAssertTrue(nextLaunch.isEmpty, "Revoked card must disappear on next Dish launch")
     }
+
+    func testWakingPlayCardsExposeTonalCancelAndStillWaitingStatusAt15Seconds() {
+        let early = wakingPlayCards(stillWaiting: false)
+        let prolonged = wakingPlayCards(stillWaiting: true)
+        XCTAssertEqual(early.map(\.visual.statusText), ["Waking…", "Waking…"])
+        XCTAssertEqual(prolonged.map(\.visual.statusText), ["Still waiting for the PC", "Still waiting for the PC"])
+        for card in early + prolonged {
+            XCTAssertEqual(card.visual.statusMark, .spinner)
+            XCTAssertEqual(card.visual.pcFix, PcTileVisual.ActionVisual(title: "Cancel", prominent: false))
+            XCTAssertEqual(card.commandSpec.pcFix, .cancel)
+        }
+    }
+
+    private func wakingPlayCards(stillWaiting: Bool) -> [HomePlayCardModel] {
+        var sat = ConnectionSummary(id: "mid:den", name: "Den", live: .saved, boundSlotId: nil)
+        sat.macAddress = "AA:BB:CC:DD:EE:FF"
+        var moon = ConnectionSummary(id: "moonlight:10.0.0.3", name: "Apollo", live: .saved, boundSlotId: nil, kind: .moonlight)
+        moon.macAddress = "11:22:33:44:55:66"
+        let grants = ["mid:den": RememberedScreenGrant(granted: true, apps: [ScreenApp(id: "desktop", kind: .desktop, name: "Desktop")])]
+        let ids: Set = [sat.id, moon.id]
+        return homePlayCards(
+            connections: [sat, moon],
+            snapshots: [:],
+            rememberedGrants: grants,
+            playWindowOpenConnectionId: nil,
+            heldViewerTagHex: nil,
+            wakingConnectionIds: ids,
+            wakeStillWaitingConnectionIds: stillWaiting ? ids : []
+        )
+    }
 }

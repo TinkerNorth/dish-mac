@@ -3,7 +3,7 @@
 //
 // Pure Play input-ownership reducer (arch/03 Phase 0, APP-EDGE-06, LH-XPLAT-13).
 // Decides whether PadFeed forwards directly, feeds DesktopVirtualMouseDriver,
-// or pauses behind Play overlays/popovers/OSK/sleep — written as one atomic word.
+// or pauses behind Play overlays/popovers/OSK — written as one atomic word.
 
 import Foundation
 
@@ -15,7 +15,7 @@ public enum PadFeedOwnershipMode: Equatable, Hashable, Sendable {
     case playGameWithChords
     /// Unobstructed live Play in Desktop Mode: suppresses raw host pad/motion/touchpad and drives virtual mouse.
     case playDesktopVirtualMouse
-    /// Play overlay/popover/dialog/OSK open or displays asleep: suppresses host pad/motion/touchpad and pauses virtual mouse.
+    /// Play overlay/popover/dialog/OSK open: suppresses host pad/motion/touchpad and pauses virtual mouse.
     case suppressedForUi
 }
 
@@ -68,15 +68,9 @@ public struct InputOwnershipPlan: Equatable, Sendable {
 /// Resolves macOS Play vs Controller Bridge input ownership deterministically.
 /// Note (`ERR-UX-09`, `D-113` Tier 1): macOS Play overlays never accept Gamepad B UI dismissal;
 /// opening any overlay/popover/OSK pauses `DesktopVirtualMouseDriver` and suppresses remote forwarding.
+/// Per `D-117`, display sleep (`displaysAsleep`) never suppresses controller forwarding or zeroes held inputs;
+/// only hardware keyboard/mouse forwarding to a dark Play window pauses while the display sleeps.
 public func resolveInputOwnership(_ facts: InputOwnershipFacts) -> InputOwnershipPlan {
-    if facts.displaysAsleep {
-        return InputOwnershipPlan(
-            padFeedMode: .suppressedForUi,
-            desktopVirtualMouseEnabled: false,
-            hardwareKbmForwardingEnabled: false,
-            shouldFlushNeutralGamepad: true
-        )
-    }
     guard facts.isPlaySurfaceActive else {
         return InputOwnershipPlan(
             padFeedMode: .bridgePassThrough,
@@ -97,7 +91,7 @@ public func resolveInputOwnership(_ facts: InputOwnershipFacts) -> InputOwnershi
     return InputOwnershipPlan(
         padFeedMode: isDesktop ? .playDesktopVirtualMouse : .playGameWithChords,
         desktopVirtualMouseEnabled: isDesktop && facts.hasPhysicalController,
-        hardwareKbmForwardingEnabled: facts.isPlayKeyWindow,
+        hardwareKbmForwardingEnabled: facts.isPlayKeyWindow && !facts.displaysAsleep,
         shouldFlushNeutralGamepad: false
     )
 }

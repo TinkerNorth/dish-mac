@@ -170,7 +170,7 @@ func shellState(_ navigation: NavigationState, _ inputs: ShellInputs, words: L10
         moonlightPinOverlay: shellMoonlightPinOverlay(inSetup: inSetup, inputs: inputs, words: words),
         multiStreamJoinPrompt: inputs.multiStreamJoinPrompt,
         validSlotIds: inputs.slots.map(\.id),
-        validConnectionIds: inputs.connections.map(\.id)
+        validConnectionIds: inputs.connections.flatMap { [$0.id] + $0.alternateIds }
     )
 }
 

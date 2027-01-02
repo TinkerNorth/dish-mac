@@ -208,11 +208,23 @@ final class FakeMoonlightEdges: MoonlightSessionEdges, @unchecked Sendable {
     var rtspOk = true
     var controlConnects = true
     var ports = MoonlightStreamPorts(controlPort: 47999, videoPort: nil, audioPort: nil, connectData: 1, pingPayload: "")
+    var resolveHandler: (@Sendable (String) async -> String?)?
+    private(set) var resolvedHosts: [String] = []
+    private(set) var pingerAddresses: [String] = []
+    private(set) var controlAddresses: [String] = []
     private(set) var rtspClients: [FakeMoonlightRtsp] = []
     private(set) var liveSessions: [RecordingLiveSession] = []
     /// The host's side of the last control link: what the connection hears, and the link's end.
     private(set) var onEvent: ((MoonlightEvent) -> Void)?
     private(set) var onClosed: (() -> Void)?
+
+    func resolveAddress(_ host: String) async -> String? {
+        resolvedHosts.append(host)
+        if let resolveHandler {
+            return await resolveHandler(host)
+        }
+        return host
+    }
 
     func rtspClient(address _: String, port _: UInt16) -> MoonlightRtspStepping {
         let client = FakeMoonlightRtsp(ok: rtspOk, ports: ports)
@@ -221,16 +233,18 @@ final class FakeMoonlightEdges: MoonlightSessionEdges, @unchecked Sendable {
     }
 
     func mediaPinger(address: String, ports _: MoonlightStreamPorts) -> MoonlightMediaPinger {
-        MoonlightMediaPinger(address: address, videoPort: nil, audioPort: nil, payload: "")
+        pingerAddresses.append(address)
+        return MoonlightMediaPinger(address: address, videoPort: nil, audioPort: nil, payload: "")
     }
 
     func connectControl(
-        address _: String,
+        address: String,
         ports _: MoonlightStreamPorts,
         rikey _: Data,
         onEvent: @escaping (MoonlightEvent) -> Void,
         onClosed: @escaping () -> Void
     ) async -> MoonlightLiveSession? {
+        controlAddresses.append(address)
         guard controlConnects else { return nil }
         self.onEvent = onEvent
         self.onClosed = onClosed

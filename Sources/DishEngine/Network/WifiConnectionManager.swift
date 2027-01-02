@@ -3,6 +3,7 @@
 
 import Combine
 import DishCore
+import DishKernel
 import Foundation
 import os
 
@@ -41,16 +42,22 @@ package final class WifiConnectionManager {
     let discoveryCoordinator: SatelliteDiscoveryCoordinator
     let pairingCoordinator: SatellitePairingCoordinator
     let sessionCoordinator = SatelliteSessionCoordinator()
-    let reconnectScheduler = SatelliteReconnectScheduler()
+    let reconnectScheduler: SatelliteReconnectScheduler
     let customProbeService = SatelliteCustomProbeService()
     let authAndDiag = SatelliteAuthAndDiagnostics()
 
     private var perConnCancellables: [String: Set<AnyCancellable>] = [:]
 
-    init(store: ConnectionStore, approvalPolling: ApprovalPolling = .standard, discovery: DiscoveryPaths = .none) {
+    init(
+        store: ConnectionStore,
+        approvalPolling: ApprovalPolling = .standard,
+        discovery: DiscoveryPaths = .none,
+        clock: any ClockPort = SystemClock()
+    ) {
         self.store = store
         discoveryCoordinator = SatelliteDiscoveryCoordinator(paths: discovery)
         pairingCoordinator = SatellitePairingCoordinator(approvalPolling: approvalPolling)
+        reconnectScheduler = SatelliteReconnectScheduler(clock: clock)
         discoveryCoordinator.manager = self
         pairingCoordinator.manager = self
         sessionCoordinator.manager = self

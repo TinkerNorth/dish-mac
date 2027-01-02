@@ -1,79 +1,71 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 //
-// Per-PC and Per-Game persisted preferences for D-98 / D-99 / D-101 / D-103:
-// - Learned or user-supplied MAC address (Wake-on-LAN)
-// - Preferred protocol override (`Connection Detail › Advanced`)
-// - Sparse Tier-2 Per-PC stream overrides (`dish_pc_quick_settings_v1`)
-// - Sparse Tier-3 Per-Game stream overrides (`dish_app_quick_settings_v1`)
-// - Opt-in Desktop Mode clipboard sync & Cmd <-> Ctrl swap
+// Per-PC preference forwarding (`PcPreferencesStore`), persisted screen grants,
+// and satellite refusal memory on `ConnectionStore` (MAC-29 / X-18).
 
 import DishCore
 import Foundation
 
 extension ConnectionStore {
-    private enum DefaultsName {
-        static let macAddresses = "dish_pc_mac_addresses_v1"
-        static let preferredProtocols = "dish_pc_preferred_protocols_v1"
-        static let pcQuickSettingsLegacy = "dish_pc_quick_settings_v1"
-        static let pcStreamOverridesV2 = "dish_pc_stream_overrides_v2"
-        static let pcStreamOverridesMigrated = "dish_pc_stream_overrides_v2_migrated"
-        static let appQuickSettings = "dish_app_quick_settings_v1"
-        static let clipboardSync = "dish_pc_clipboard_sync_v1"
-        static let swapCmdCtrl = "dish_pc_swap_cmd_ctrl_v1"
+
+    /// Every `UserDefaults` key storing per-PC state (MAC-29 / X-18).
+    static let perPcDefaultsKeys: [String] = PcPreferencesStore.defaultsKeys + [
+        screenGrantsKey,
+        refusalsKey
+    ]
+
+    /// Removes every per-PC preference, override, desktop-mode toggle, screen
+    /// grant, and refusal stored under `connectionId` (Satellite and Moonlight).
+    func forgetPerPcState(for connectionId: String) {
+        pcPrefs.forget(for: connectionId)
+        forgetScreenGrant(for: connectionId)
+        clearRefusal(of: connectionId)
     }
 
-    // MARK: - Wake-on-LAN MAC address
+    /// Moves every per-PC preference, override, desktop-mode toggle, screen
+    /// grant, and refusal from `oldId` to `newId` without overwriting existing
+    /// settings on `newId`. Always removes the `oldId` entries.
+    func migratePerPcState(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        pcPrefs.migrate(from: oldId, to: newId)
+        migrateScreenGrant(from: oldId, to: newId)
+        migrateRefusal(from: oldId, to: newId)
+    }
+
+    /// Moves every Moonlight per-PC preference, override, desktop-mode toggle,
+    /// and screen grant from `oldId` to `newId` without touching Satellite-only
+    /// refusal storage (`wifi_refusals_v1`).
+    func migrateMoonlightPerPcState(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        pcPrefs.migrate(from: oldId, to: newId)
+        migrateScreenGrant(from: oldId, to: newId)
+    }
 
     func macAddress(for connectionId: String) -> String? {
-        readStringMap(named: DefaultsName.macAddresses)[connectionId]
+        pcPrefs.macAddress(for: connectionId)
     }
 
     func setMacAddress(_ mac: String?, for connectionId: String) {
-        var map = readStringMap(named: DefaultsName.macAddresses)
-        if let normalized = normalizeMacAddress(mac) {
-            map[connectionId] = normalized
-        } else {
-            map.removeValue(forKey: connectionId)
-        }
-        writeStringMap(map, named: DefaultsName.macAddresses)
+        pcPrefs.setMacAddress(mac, for: connectionId)
     }
 
-    // MARK: - Preferred protocol override
-
     func preferredProtocol(for connectionId: String) -> HostProtocolKind? {
-        readStringMap(named: DefaultsName.preferredProtocols)[connectionId].flatMap(HostProtocolKind.init(rawValue:))
+        pcPrefs.preferredProtocol(for: connectionId)
     }
 
     func setPreferredProtocol(_ proto: HostProtocolKind?, for connectionId: String) {
-        var map = readStringMap(named: DefaultsName.preferredProtocols)
-        if let proto {
-            map[connectionId] = proto.rawValue
-        } else {
-            map.removeValue(forKey: connectionId)
-        }
-        writeStringMap(map, named: DefaultsName.preferredProtocols)
+        pcPrefs.setPreferredProtocol(proto, for: connectionId)
     }
 
-    // MARK: - Tier-2 Per-PC Sparse Stream Overrides (D-103)
-
     func pcStreamOverride(for connectionId: String) -> StreamSettingsOverride {
-        readPcOverrideMap()[connectionId] ?? StreamSettingsOverride()
+        pcPrefs.pcStreamOverride(for: connectionId)
     }
 
     func setPcStreamOverride(_ override: StreamSettingsOverride, for connectionId: String) {
-        var map = readPcOverrideMap()
-        if override.isEmpty {
-            map.removeValue(forKey: connectionId)
-        } else {
-            map[connectionId] = override
-        }
-        writeOverrideMap(map, named: DefaultsName.pcStreamOverridesV2)
-        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
-        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
+        pcPrefs.setPcStreamOverride(override, for: connectionId)
     }
 
-    /// Backwards-compatible resolved Per-PC quick settings against default Auto globals.
     func quickSettings(for connectionId: String) -> StreamQuickSettings {
         pcStreamOverride(for: connectionId).applied(to: StreamQuickSettings())
     }
@@ -82,136 +74,32 @@ extension ConnectionStore {
         setPcStreamOverride(StreamSettingsOverride.fromLegacy(settings), for: connectionId)
     }
 
-    // MARK: - Tier-3 Per-Game Sparse Stream Overrides (`(connectionId, appId)`, D-103)
-
     func appStreamOverride(for connectionId: String, appId: String) -> StreamSettingsOverride {
-        let key = StreamSettingsCascade.appOverrideKey(connectionId: connectionId, appId: appId)
-        return readAppOverrideMap()[key] ?? StreamSettingsOverride()
+        pcPrefs.appStreamOverride(for: connectionId, appId: appId)
     }
 
     func setAppStreamOverride(_ override: StreamSettingsOverride, for connectionId: String, appId: String) {
-        let key = StreamSettingsCascade.appOverrideKey(connectionId: connectionId, appId: appId)
-        var map = readAppOverrideMap()
-        if override.isEmpty {
-            map.removeValue(forKey: key)
-        } else {
-            map[key] = override
-        }
-        writeOverrideMap(map, named: DefaultsName.appQuickSettings)
+        pcPrefs.setAppStreamOverride(override, for: connectionId, appId: appId)
     }
 
-    /// Returns all active Per-Game overrides belonging to `connectionId`, keyed by `appId`.
     func appStreamOverrides(for connectionId: String) -> [String: StreamSettingsOverride] {
-        let prefix = "\(connectionId)::"
-        var out: [String: StreamSettingsOverride] = [:]
-        for (compositeKey, value) in readAppOverrideMap() where compositeKey.hasPrefix(prefix) && !value.isEmpty {
-            let appId = String(compositeKey.dropFirst(prefix.count))
-            out[appId] = value
-        }
-        return out
+        pcPrefs.appStreamOverrides(for: connectionId)
     }
-
-    // MARK: - Desktop Mode opt-in Clipboard Sync & Cmd<->Ctrl swap (D-99)
 
     func clipboardSyncEnabled(for connectionId: String) -> Bool {
-        readBoolMap(named: DefaultsName.clipboardSync)[connectionId] ?? false
+        pcPrefs.clipboardSyncEnabled(for: connectionId)
     }
 
     func setClipboardSyncEnabled(_ enabled: Bool, for connectionId: String) {
-        var map = readBoolMap(named: DefaultsName.clipboardSync)
-        map[connectionId] = enabled
-        writeBoolMap(map, named: DefaultsName.clipboardSync)
+        pcPrefs.setClipboardSyncEnabled(enabled, for: connectionId)
     }
 
     func swapCommandControl(for connectionId: String) -> Bool {
-        readBoolMap(named: DefaultsName.swapCmdCtrl)[connectionId] ?? false
+        pcPrefs.swapCommandControl(for: connectionId)
     }
 
     func setSwapCommandControl(_ swap: Bool, for connectionId: String) {
-        var map = readBoolMap(named: DefaultsName.swapCmdCtrl)
-        map[connectionId] = swap
-        writeBoolMap(map, named: DefaultsName.swapCmdCtrl)
-    }
-
-    // MARK: - Private map helpers
-
-    private func readStringMap(named name: String) -> [String: String] {
-        (defaults.dictionary(forKey: name) as? [String: String]) ?? [:]
-    }
-
-    private func writeStringMap(_ map: [String: String], named name: String) {
-        defaults.set(map, forKey: name)
-    }
-
-    private func readBoolMap(named name: String) -> [String: Bool] {
-        (defaults.dictionary(forKey: name) as? [String: Bool]) ?? [:]
-    }
-
-    private func writeBoolMap(_ map: [String: Bool], named name: String) {
-        defaults.set(map, forKey: name)
-    }
-
-    /// Reads versioned D-103 sparse Per-PC overrides (`v2`), running a one-time migration
-    /// from legacy pre-D-103 full `StreamQuickSettings` blobs (`v1`) so valid sparse overrides
-    /// are never heuristically stripped on subsequent reloads.
-    private func readPcOverrideMap() -> [String: StreamSettingsOverride] {
-        if defaults.bool(forKey: DefaultsName.pcStreamOverridesMigrated)
-            || defaults.data(forKey: DefaultsName.pcStreamOverridesV2) != nil
-        {
-            guard let data = defaults.data(forKey: DefaultsName.pcStreamOverridesV2),
-                  let decoded = try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data) else
-            {
-                return [:]
-            }
-            return decoded
-        }
-        guard let legacyData = defaults.data(forKey: DefaultsName.pcQuickSettingsLegacy) else {
-            return [:]
-        }
-        let migrated = migrateLegacyPcSettings(from: legacyData)
-        writeOverrideMap(migrated, named: DefaultsName.pcStreamOverridesV2)
-        defaults.set(true, forKey: DefaultsName.pcStreamOverridesMigrated)
-        defaults.removeObject(forKey: DefaultsName.pcQuickSettingsLegacy)
-        return migrated
-    }
-
-    private struct LegacyPcSettingEntry: Decodable {
-        let override: StreamSettingsOverride?
-
-        init(from decoder: Decoder) throws {
-            if let legacy = try? StreamQuickSettings(from: decoder) {
-                let converted = StreamSettingsOverride.fromLegacy(legacy)
-                override = converted.isEmpty ? nil : converted
-            } else if let sparse = try? StreamSettingsOverride(from: decoder), !sparse.isEmpty {
-                override = sparse
-            } else {
-                override = nil
-            }
-        }
-    }
-
-    private func migrateLegacyPcSettings(from data: Data) -> [String: StreamSettingsOverride] {
-        let decoded = (try? JSONDecoder().decode([String: LegacyPcSettingEntry].self, from: data)) ?? [:]
-        return decoded.compactMapValues(\.override)
-    }
-
-    private func readAppOverrideMap() -> [String: StreamSettingsOverride] {
-        guard let data = defaults.data(forKey: DefaultsName.appQuickSettings),
-              let decoded = try? JSONDecoder().decode([String: StreamSettingsOverride].self, from: data) else
-        {
-            return [:]
-        }
-        return decoded
-    }
-
-    private func writeOverrideMap(_ map: [String: StreamSettingsOverride], named name: String) {
-        if map.isEmpty {
-            defaults.removeObject(forKey: name)
-            return
-        }
-        if let encoded = try? JSONEncoder().encode(map) {
-            defaults.set(encoded, forKey: name)
-        }
+        pcPrefs.setSwapCommandControl(swap, for: connectionId)
     }
 }
 
@@ -225,15 +113,17 @@ extension ConnectionStore: ScreenGrantRepository {
         if let cached = screenGrantsCache {
             return cached
         }
-        let decoded: [String: RememberedScreenGrant] = if let data = defaults.data(forKey: Self.screenGrantsKey),
-                                                          let parsed = try? JSONDecoder().decode(
-                                                              [String: RememberedScreenGrant].self,
-                                                              from: data
-                                                          )
-        {
-            parsed
-        } else {
-            [:]
+        let decoded: [String: RememberedScreenGrant]
+        switch PersistedJsonStore.loadDefaults([String: RememberedScreenGrant].self, from: defaults, key: Self.screenGrantsKey) {
+        case .absent:
+            screenGrantsUnreadable = false
+            decoded = [:]
+        case let .loaded(parsed):
+            screenGrantsUnreadable = false
+            decoded = parsed
+        case .unreadable:
+            screenGrantsUnreadable = true
+            decoded = [:]
         }
         screenGrantsCache = decoded
         return decoded
@@ -291,6 +181,11 @@ extension ConnectionStore: ScreenGrantRepository {
 
     private func persistScreenGrants(_ map: [String: RememberedScreenGrant]) {
         screenGrantsCache = map
+        guard !screenGrantsUnreadable else { return }
+        if map.isEmpty {
+            defaults.removeObject(forKey: Self.screenGrantsKey)
+            return
+        }
         if let data = try? JSONEncoder().encode(map) {
             defaults.set(data, forKey: Self.screenGrantsKey)
         }
@@ -331,7 +226,11 @@ extension ConnectionStore {
 
     private func persistRefusals(_ ids: Set<String>) {
         if ids != refusals {
-            defaults.set(ids.sorted(), forKey: Self.refusalsKey)
+            if ids.isEmpty {
+                defaults.removeObject(forKey: Self.refusalsKey)
+            } else {
+                defaults.set(ids.sorted(), forKey: Self.refusalsKey)
+            }
         }
     }
 }

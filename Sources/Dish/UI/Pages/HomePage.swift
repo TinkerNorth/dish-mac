@@ -30,6 +30,7 @@ struct HomePage: View {
                 playWindowOpenConnectionId: playSession.openConnectionId,
                 heldScreenViewerTagHex: playSession.heldViewerTagHex,
                 wakingConnectionIds: connections.wake.wakingIds,
+                wakeStillWaitingConnectionIds: connections.wake.stillWaitingIds,
                 wakeFailedConnectionIds: connections.wake.failedIds,
                 selectedPlayDestinations: playSession.overlay.selectedDestinations
             ),
@@ -272,9 +273,7 @@ private struct HomePageContent: View {
         case .pair, .pairAgain: connections.perform(.pair(card.id))
         case .connect, .reconnect, .reconnectNow, .tryAgain: connections.perform(.reconnect(card.id))
         case .wakePc: connections.perform(.wake(card.id))
-        case .cancel:
-            connections.perform(.cancelConnectionPairing(card.id))
-            connections.perform(.disconnect(card.id))
+        case .cancel: connections.perform(.cancelActive(card.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         case nil: break
         }
@@ -290,9 +289,7 @@ private struct HomePageContent: View {
         case .pair, .pairAgain: connections.perform(.pair(card.id))
         case .connect, .reconnect, .reconnectNow, .pcTryAgain: connections.perform(.reconnect(card.id))
         case .wakePc: connections.perform(.wake(card.id))
-        case .cancel:
-            connections.perform(.cancelConnectionPairing(card.id))
-            connections.perform(.disconnect(card.id))
+        case .cancel: connections.perform(.cancelActive(card.id))
         case .howToUpdate, .updateDish: navigation.send(.select(.settings))
         default: break
         }

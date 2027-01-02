@@ -191,6 +191,7 @@ final class SatelliteDiscoveryCoordinator {
             WifiConnectionManager.discoveryLog.info("discovery scan: \(summary, privacy: .public)")
         }
         manager.store.refreshFromDiscovery(merged)
+        collapseLegacyPooledGhosts(for: merged, on: manager)
         manager.publishScan(merged, localNetworkDenied: scan.localNetworkDenied, finishSweep: finishSweep)
         for server in merged {
             guard let conn = manager.connections[server.id], conn.state == .idle else { continue }
@@ -198,6 +199,26 @@ final class SatelliteDiscoveryCoordinator {
         }
         if trigger == .user, let failure = scan.failure {
             manager.events.send(.failure(failure))
+        }
+    }
+
+    /// Removes idle/stale legacy `wifi:<ip>:<port>` pool entries once a scan supplies
+    /// the machine's stable `mid:` identity at the same IP and UDP port (`MAC-31`).
+    private func collapseLegacyPooledGhosts(for discovered: [DiscoveredServer], on manager: WifiConnectionManager) {
+        for server in discovered where !server.machineId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let ghostIds = manager.connections.compactMap { id, conn -> String? in
+                guard id != server.id,
+                      conn.server.machineId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      conn.server.ip == server.ip,
+                      conn.server.udpPort == server.udpPort,
+                      !conn.hasLiveSession else { return nil }
+                return id
+            }
+            for ghostId in ghostIds {
+                manager.movePairingGap(from: ghostId, to: server.id)
+                manager.reconnectScheduler.clearRetry(ghostId)
+                manager.removePooled(id: ghostId)
+            }
         }
     }
 }

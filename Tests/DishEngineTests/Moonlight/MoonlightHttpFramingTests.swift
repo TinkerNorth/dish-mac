@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 
 import DishCore
+import DishTestSupport
 import XCTest
 @testable import DishEngine
 
@@ -71,8 +72,8 @@ final class MoonlightHttpFramingTests: XCTestCase {
         )
         XCTAssertEqual(
             MoonlightHttpFraming.bodyResult(.contentLength(5), from: Data("hel".utf8), closed: true),
-            .complete(Data("hel".utf8)),
-            "cut short: what arrived"
+            .failed(.malformed),
+            "X-13: truncated Content-Length body must fail instead of counting as complete"
         )
         XCTAssertEqual(MoonlightHttpFraming.bodyResult(.untilClose, from: Data("abc".utf8), closed: false), .incomplete)
         XCTAssertEqual(
@@ -86,7 +87,18 @@ final class MoonlightHttpFramingTests: XCTestCase {
         XCTAssertEqual(MoonlightHttpFraming.decodeChunkedResult(whole, closed: false), .complete(Data("hello world".utf8)))
         let partial = Data("5\r\nhel".utf8)
         XCTAssertEqual(MoonlightHttpFraming.decodeChunkedResult(partial, closed: false), .incomplete)
-        XCTAssertEqual(MoonlightHttpFraming.decodeChunkedResult(partial, closed: true), .complete(Data("hel".utf8)))
+        XCTAssertEqual(
+            MoonlightHttpFraming.decodeChunkedResult(partial, closed: true),
+            .failed(.malformed),
+            "X-13: truncated chunk must fail instead of returning a partial body"
+        )
+        let missingTerminator = Data("5\r\nhello\r\n".utf8)
+        XCTAssertEqual(MoonlightHttpFraming.decodeChunkedResult(missingTerminator, closed: false), .incomplete)
+        XCTAssertEqual(
+            MoonlightHttpFraming.decodeChunkedResult(missingTerminator, closed: true),
+            .failed(.malformed),
+            "X-13: chunked body closed before 0-length terminator must fail"
+        )
         XCTAssertEqual(MoonlightHttpFraming.decodeChunkedResult(Data("zz\r\n".utf8), closed: false), .failed(.malformed))
         XCTAssertEqual(MoonlightHttpFraming.decodeChunkedResult(Data("5".utf8), closed: false), .incomplete)
     }
@@ -133,10 +145,11 @@ final class MoonlightHttpFramingTests: XCTestCase {
         let table: [(received: String, open: MoonlightHttpReply?, closed: MoonlightHttpReply?)] = [
             ("", nil, nil),
             (ok + "Content-Length: 5\r\n", nil, nil),
-            (ok + "Content-Length: 5\r\n\r\nhel", nil, MoonlightHttpReply(status: 200, body: "hel")),
+            (ok + "Content-Length: 5\r\n\r\nhel", nil, .malformed),
             (ok + "Content-Length: 5\r\n\r\nhello", whole, whole),
             (ok + "\r\nhello", nil, whole),
             (ok + "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n", whole, whole),
+            (ok + "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n", nil, .malformed),
             (ok + "Transfer-Encoding: chunked\r\n\r\nxyz\r\n", .malformed, .malformed),
             (ok + "Content-Length: \(MoonlightHttpFraming.maxBodyBytes + 1)\r\n\r\n", .payloadTooLarge, .payloadTooLarge),
             (String(repeating: "h", count: MoonlightHttpFraming.maxHeadBytes), .payloadTooLarge, .payloadTooLarge)
@@ -151,5 +164,29 @@ final class MoonlightHttpFramingTests: XCTestCase {
                 XCTAssertEqual(reply, expected, "closed: \(closed), after \(row.received.prefix(60))")
             }
         }
+    }
+
+    /// X-13: a half-downloaded PNG cover whose HTTP reply was truncated fails framing
+    /// and is reported as `.unavailable` instead of being cached forever.
+    @MainActor
+    func testTruncatedCoverReplyIsRejectedAsUnavailable() async {
+        let pngHeader = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00])
+        var truncated = Data("HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n".utf8)
+        truncated.append(pngHeader)
+        guard case let .done(reply) = MoonlightHttpFraming.reading(truncated, closed: true) else {
+            XCTFail("expected truncated reply to finish with failure")
+            return
+        }
+        XCTAssertEqual(reply, .malformed)
+        XCTAssertFalse(reply.ok)
+
+        let defaults = makeDefaults()
+        let store = MoonlightHostStore(defaults: defaults)
+        let host = MoonlightHost(name: "Den", address: "192.0.2.50", uniqueId: "den-art")
+        let gateway = ScriptedMoonlightGateway()
+        gateway.answerSecure("/appasset", reply)
+        let manager = MoonlightConnectionManager(store: store, gateway: gateway, identity: nil, edges: FakeMoonlightEdges())
+        let fetched = await manager.fetchAppAsset(host, appId: "42")
+        XCTAssertEqual(fetched, .unavailable)
     }
 }

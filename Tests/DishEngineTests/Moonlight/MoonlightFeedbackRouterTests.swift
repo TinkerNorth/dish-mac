@@ -139,6 +139,14 @@ final class MoonlightFeedbackRouterTests: XCTestCase {
         router.wire([conn.id: conn])
         conn.receive(.rumble(controller: 0, low: 2, high: 2))
         await settle()
-        XCTAssertEqual(rumbles.count, 2)
+        XCTAssertEqual(
+            rumbles,
+            [
+                Rumble(deviceId: "ds", strong: 1, weak: 1, durationMs: 1500),
+                Rumble(deviceId: "ds", strong: 0, weak: 0, durationMs: 0),
+                Rumble(deviceId: "ds", strong: 2, weak: 2, durationMs: 1500)
+            ],
+            "X-21: leaving the pool stops active rumble, and returning re-wires once"
+        )
     }
 }

@@ -11,18 +11,33 @@ import Foundation
 final class SatelliteCustomProbeService {
 
     weak var manager: WifiConnectionManager?
-    /// The IPv4 address behind a name. It blocks for as long as the network takes to answer.
+    /// The IPv4 address behind a name. Runs off-main behind `HostAddressResolver`.
     private let lookup: @Sendable (String) -> String?
+    private let lookupDeadline: TimeInterval
 
-    init(lookup: @escaping @Sendable (String) -> String? = resolveIpv4Hostname) {
+    init(
+        lookup: @escaping @Sendable (String) -> String? = HostAddressResolver.systemLookupIPv4,
+        lookupDeadline: TimeInterval = HostAddressResolver.defaultDeadlineSeconds
+    ) {
         self.lookup = lookup
+        self.lookupDeadline = lookupDeadline
+    }
+
+    func probeReachability(host: String, controlPort: Int) async -> HostReachability {
+        guard let manager, let resolvedIp = await resolveAddressForSatellite(host: host, isIpv6: false) else {
+            return .unreachable
+        }
+        if await manager.http.probeHostReachable(ip: resolvedIp, port: controlPort) {
+            return .reachable
+        }
+        if manager.pinMismatches.consume(resolvedIp) {
+            return .identityChanged
+        }
+        return .unreachable
     }
 
     func isSatelliteReachable(host: String, controlPort: Int) async -> Bool {
-        guard let manager, let resolvedIp = await resolveAddressForSatellite(host: host, isIpv6: false) else {
-            return false
-        }
-        return await manager.http.probeHostReachable(ip: resolvedIp, port: controlPort)
+        await probeReachability(host: host, controlPort: controlPort) == .reachable
     }
 
     func probeAndConnectCustom(
@@ -39,16 +54,17 @@ final class SatelliteCustomProbeService {
             return Task.isCancelled ? .cancelled : .unreachable(detail: "Could not resolve \(host)")
         }
         guard !Task.isCancelled else { return .cancelled }
-        let existing = manager.store.remembered().first { $0.ip == resolvedIp && $0.udpPort == udpPort }
-        let candidate = DiscoveredServer(
-            name: existing?.name.isEmpty == false ? (existing?.name ?? host) : host,
-            ip: resolvedIp,
+        let candidate = ManualAddressDeduplication.resolveSatelliteCandidate(
+            host: host,
+            resolvedIp: resolvedIp,
+            controlPort: controlPort,
             udpPort: udpPort,
-            pairPort: controlPort,
-            httpPort: controlPort,
-            machineId: existing?.machineId ?? "",
-            source: .manual
+            remembered: manager.store.remembered(),
+            discovered: manager.discoveredServers,
+            pooled: manager.connections.values.map(\.server)
         )
+        let existing = manager.store.remembered().first { $0.id == candidate.id }
+            ?? manager.store.remembered().first { $0.ip == resolvedIp && $0.udpPort == udpPort }
         if let existing {
             let keyCount = await manager.store.keyReader.pairingKeyHex(for: existing.id)?.count ?? 0
             guard !Task.isCancelled else { return .cancelled }
@@ -202,7 +218,6 @@ final class SatelliteCustomProbeService {
                 manager.sendClose(close, proof: closeProof)
             }
             manager.store.replaceLegacyRow(oldId: oldId, with: candidate)
-            manager.store.migrateScreenGrant(from: oldId, to: candidate.id)
             persistProbedPinIfAbsent(presentedPin, host: candidate.ip)
             manager.sessionCoordinator.typeOverrides.migrateConnection(from: oldId, to: candidate.id)
             manager.sessionCoordinator.motionStatus.migrateConnection(from: oldId, to: candidate.id)
@@ -285,69 +300,12 @@ final class SatelliteCustomProbeService {
     }
 
     private func resolveAddressForSatellite(host: String, isIpv6: Bool) async -> String? {
-        var addr = in_addr()
-        if host.withCString({ inet_pton(AF_INET, $0, &addr) }) == 1 {
+        if HostAddressResolver.isIPv4Literal(host) {
             return host
         }
         if isIpv6 {
             return nil
         }
-        return await address(of: host)
+        return await HostAddressResolver.resolveIPv4(host, deadline: lookupDeadline, lookup: lookup)
     }
-
-    /// A lookup cannot be interrupted: whoever stops waiting for it leaves it to end by itself.
-    private func address(of host: String) async -> String? {
-        let waiting = TrackedLock<CheckedContinuation<String?, Never>?>(nil, "satellite.lookup")
-        let answer: @Sendable (String?) -> Void = { address in
-            let continuation = waiting.withLock { state in
-                defer { state = nil }
-                return state
-            }
-            continuation?.resume(returning: address)
-        }
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                waiting.withLock { $0 = continuation }
-                DispatchQueue.global(qos: .userInitiated).async { [lookup] in answer(lookup(host)) }
-                if Task.isCancelled {
-                    answer(nil)
-                }
-            }
-        } onCancel: {
-            answer(nil)
-        }
-    }
-}
-
-@Sendable
-private func resolveIpv4Hostname(_ host: String) -> String? {
-    var hints = addrinfo(
-        ai_flags: 0,
-        ai_family: AF_INET,
-        ai_socktype: SOCK_DGRAM,
-        ai_protocol: 0,
-        ai_addrlen: 0,
-        ai_canonname: nil,
-        ai_addr: nil,
-        ai_next: nil
-    )
-    var result: UnsafeMutablePointer<addrinfo>?
-    let status = getaddrinfo(host, nil, &hints, &result)
-    guard status == 0, let first = result else { return nil }
-    defer { freeaddrinfo(result) }
-    var cursor: UnsafeMutablePointer<addrinfo>? = first
-    while let node = cursor {
-        if node.pointee.ai_family == AF_INET, let sa = node.pointee.ai_addr {
-            var sin = sockaddr_in()
-            memcpy(&sin, sa, min(MemoryLayout<sockaddr_in>.size, Int(node.pointee.ai_addrlen)))
-            var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            var rawAddr = sin.sin_addr
-            if inet_ntop(AF_INET, &rawAddr, &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
-                let bytes = buf.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }
-                return String(bytes: bytes, encoding: .utf8)
-            }
-        }
-        cursor = node.pointee.ai_next
-    }
-    return nil
 }

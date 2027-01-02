@@ -157,6 +157,34 @@ final class CodeShapeRulesTests: XCTestCase {
         XCTAssertEqual(offenders, [], "Sources/Dish/UI/Kit must use structured .task(id:) or caller actions, never raw Task {")
     }
 
+    /// D-117 / MAC-27: display sleep never enters the sleep/zero-inputs path; only `decideHostPowerTransition`
+    /// inside `applyPowerFact` may trigger `zeroAndSendAll()` or sleep session teardown.
+    func testDisplaySleepNeverZerosInputsOrEndsSessions() throws {
+        let source = try RepoFiles.read("Sources/DishEngine/Coordinators/AppLifecycleCoordinator.swift")
+        XCTAssertTrue(source.contains("decideHostPowerTransition("), "power facts must route through the pure decision")
+        let displaySleepBlock = try XCTUnwrap(
+            source.firstMatch(of: #/func handleDisplaysDidSleep\(\) \{([\s\S]*?)\n    \}/#)?.1,
+            "handleDisplaysDidSleep must exist"
+        )
+        XCTAssertFalse(displaySleepBlock.contains("zeroAndSendAll"), "display sleep must never release held inputs")
+        XCTAssertFalse(displaySleepBlock.contains("closeSessionsForSleep"), "display sleep must never close sessions")
+        XCTAssertFalse(displaySleepBlock.contains("stopSessionsForSleep"), "display sleep must never stop sessions")
+        XCTAssertTrue(displaySleepBlock.contains("applyPowerFact(.displaysDidSleep)"))
+    }
+
+    /// MAC-19: retry backoff and telemetry countdowns must use monotonic uptime (`ClockPort.uptimeSeconds`),
+    /// never wall-clock `Date()` / `timeIntervalSince1970` that can step backwards on NTP or timezone/clock edits.
+    func testReconnectCountdownNeverUsesWallClockDate() throws {
+        let targets = [
+            "Sources/DishEngine/Network/SatelliteReconnectScheduler.swift",
+            "Sources/DishEngine/Network/HostTelemetryStore.swift"
+        ]
+        for file in targets {
+            let offenders = try codeLines(in: file, matching: #"\bDate\(\)|timeIntervalSince1970"#)
+            XCTAssertEqual(offenders, [], "\(file) must use monotonic clock, never wall-clock Date()")
+        }
+    }
+
     /// Every spelling of a main-actor timer that `file` may not hold: the ticker is made by the
     /// composition root alone, and only the picture's host may delay a block on the main queue.
     private static func ownTimer(in file: String) -> String {

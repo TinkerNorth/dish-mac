@@ -32,8 +32,21 @@ struct PlayCardBuildOptions {
     let isPlayWindowOpen: Bool
     let pairingInFlight: Bool
     let isWaking: Bool
+    var wakeStillWaiting = false
     let wakeFailed: Bool
     var selectedDestinationId: String?
+}
+
+/// Shared D-116 waking status for Satellite and Moonlight Play cards (`A36` / `A39`):
+/// `Waking…` for the first 15 s, `Still waiting for the PC` thereafter, with tonal `Cancel`.
+func wakingPlayStatus(stillWaiting: Bool, words: L10n) -> MappedPlayStatus {
+    MappedPlayStatus(
+        text: stillWaiting ? words.stillWaitingForThePc : words.wakingEllipsis,
+        tone: DishTheme.primary,
+        mark: .spinner,
+        pcFix: PcTileVisual.ActionVisual(title: words.cancel, prominent: false),
+        pcFixAction: .cancel
+    )
 }
 
 func buildMoonlightPlayCard(
@@ -116,7 +129,7 @@ private func moonlightPlayStatus(
         return MappedPlayStatus(text: words.showingHere, tone: DishTheme.onSurface, mark: .dot(DishTheme.success))
     }
     if options.isWaking {
-        return MappedPlayStatus(text: words.wakingEllipsis, tone: DishTheme.primary, mark: .spinner)
+        return wakingPlayStatus(stillWaiting: options.wakeStillWaiting, words: words)
     }
     if summary.live == .saved {
         let pc = homePcCardModel(

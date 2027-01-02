@@ -96,22 +96,36 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
         return MoonlightIdentityStore(privateKey: key, certificateDER: der, certificate: certificate, keychain: keychain)
     }
 
-    /// Deletes the stored identity, the certificate first: only its key finds it. Returns false when
-    /// the keychain kept a part of it, which the next call finds again.
+    /// Deletes EVERY stored Dish Moonlight identity item (`kSecMatchLimitAll`),
+    /// certificates first because only their private keys name them. Returns false
+    /// on the first keychain refusal, so the next start retries cleanly (`#158`).
     static func removeStored(keychain: SecKeychain?) -> Bool {
-        let certificate = findKey(keychain: keychain).map { certificateQuery($0.publicKeyHash) }
-        return certificate.map { remove($0, keychain: keychain) } ?? true
-            && remove(keyQuery(kSecAttrKeyClassPrivate), keychain: keychain)
-            && remove(keyQuery(kSecAttrKeyClassPublic), keychain: keychain)
+        let (keys, status) = findAllKeys(keychain: keychain)
+        guard status == errSecSuccess || status == errSecItemNotFound else { return false }
+        let hashes = uniquePublicKeyHashes(from: keys)
+        return hashes.allSatisfy { removeAll(certificateQuery($0), keychain: keychain) }
+            && removeAll(keyQuery(kSecAttrKeyClassPrivate), keychain: keychain)
+            && removeAll(keyQuery(kSecAttrKeyClassPublic), keychain: keychain)
     }
 
     /// By reference, never by query: in the file-based keychain macOS ignores an attribute it does not
     /// support (developer.apple.com/forums/thread/724013), and a delete would then take another app's item.
-    /// For these queries macOS 26.7 took the right one; nothing promises that the next does.
-    private static func remove(_ query: [CFString: Any], keychain: SecKeychain?) -> Bool {
-        let (item, status) = lookUp(query, keychain: keychain)
-        guard let item else { return status == errSecItemNotFound }
-        return SecItemDelete([kSecValueRef: item] as CFDictionary) == errSecSuccess
+    /// Uses `kSecMatchLimitAll` so duplicate copies left by an interrupted mint or restore are all removed.
+    private static func removeAll(_ query: [CFString: Any], keychain: SecKeychain?) -> Bool {
+        let (items, status) = lookUpAll(query, keychain: keychain)
+        guard status != errSecItemNotFound else { return true }
+        guard status == errSecSuccess else { return false }
+        for item in items {
+            guard SecItemDelete([kSecValueRef: item] as CFDictionary) == errSecSuccess else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func uniquePublicKeyHashes(from keys: [(key: SecKey, publicKeyHash: Data)]) -> [Data] {
+        var seen: Set<Data> = []
+        return keys.map(\.publicKeyHash).filter { seen.insert($0).inserted }
     }
 
     /// The hash that names the key's certificate comes off the keychain item. The key itself knows it
@@ -120,14 +134,30 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
     private static func findKey(keychain: SecKeychain?) -> (key: SecKey, publicKeyHash: Data)? {
         var query = keyQuery(kSecAttrKeyClassPrivate)
         query[kSecReturnAttributes] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
         guard let item = lookUp(query, keychain: keychain).item as? [String: AnyObject],
-              let key = item[kSecValueRef as String], CFGetTypeID(key) == SecKeyGetTypeID(),
+              let parsed = parseKeyRecord(item) else { return nil }
+        return parsed
+    }
+
+    private static func findAllKeys(keychain: SecKeychain?) -> (keys: [(key: SecKey, publicKeyHash: Data)], status: OSStatus) {
+        var query = keyQuery(kSecAttrKeyClassPrivate)
+        query[kSecReturnAttributes] = true
+        let (items, status) = lookUpAll(query, keychain: keychain)
+        guard status == errSecSuccess else { return ([], status) }
+        return (items.compactMap { ($0 as? [String: AnyObject]).flatMap(parseKeyRecord) }, status)
+    }
+
+    private static func parseKeyRecord(_ item: [String: AnyObject]) -> (key: SecKey, publicKeyHash: Data)? {
+        guard let key = item[kSecValueRef as String], CFGetTypeID(key) == SecKeyGetTypeID(),
               let hash = item[kSecAttrApplicationLabel as String] as? Data else { return nil }
         return (unsafeDowncast(key, to: SecKey.self), hash)
     }
 
     private static func findCertificate(_ publicKeyHash: Data, keychain: SecKeychain?) -> SecCertificate? {
-        guard let item = lookUp(certificateQuery(publicKeyHash), keychain: keychain).item,
+        var query = certificateQuery(publicKeyHash)
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        guard let item = lookUp(query, keychain: keychain).item,
               CFGetTypeID(item) == SecCertificateGetTypeID() else { return nil }
         return unsafeDowncast(item, to: SecCertificate.self)
     }
@@ -149,6 +179,25 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         return (status == errSecSuccess ? item : nil, status)
+    }
+
+    private static func lookUpAll(_ query: [CFString: Any], keychain: SecKeychain?) -> (items: [AnyObject], status: OSStatus) {
+        var query = query
+        query[kSecReturnRef] = true
+        query[kSecMatchLimit] = kSecMatchLimitAll
+        if let keychain {
+            query[kSecMatchSearchList] = [keychain]
+        }
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        guard status == errSecSuccess else { return ([], status) }
+        if let array = found as? [AnyObject] {
+            return (array, status)
+        }
+        if let single = found {
+            return ([single], status)
+        }
+        return ([], status)
     }
 
     /// The key is born inside the keychain: a key merely added by reference is

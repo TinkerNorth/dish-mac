@@ -18,6 +18,7 @@ package final class CustomConnectionCoordinator {
     var customConnectionTask: Task<CustomConnectionOutcome, Never>?
     private var editAddressTask: Task<EditAddressResult, Never>?
     private var attemptId: UUID?
+    var onMigrateHost: (String, String) -> Void = { _, _ in }
 
     init(
         runtime: EngineRuntime,
@@ -182,9 +183,6 @@ private extension CustomConnectionCoordinator {
         udpPort: Int,
         attemptId: UUID
     ) async -> EditAddressResult {
-        let slotMetadata = Dictionary(
-            uniqueKeysWithValues: runtime.input.currentSlots.map { ($0.id, ($0.capabilities, $0.family)) }
-        )
         switch proto {
         case .satellite:
             let controlPort = parsed.port ?? CustomConnectionAddressParser.defaultSatelliteControlPort
@@ -197,7 +195,7 @@ private extension CustomConnectionCoordinator {
             )
             guard !Task.isCancelled, self.attemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
-                runtime.hub.updateBindingTarget(from: connectionId, to: migratedId, slotMetadata: slotMetadata)
+                applySatelliteMigration(from: connectionId, to: migratedId)
             }
             runtime.hub.rebuild()
             return EditAddressResult(
@@ -209,7 +207,7 @@ private extension CustomConnectionCoordinator {
             let result = await runtime.moonlight.editRememberedAddress(hostId: connectionId, address: parsed.host, httpPort: port)
             guard !Task.isCancelled, self.attemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
-                runtime.hub.updateBindingTarget(from: connectionId, to: migratedId, slotMetadata: slotMetadata)
+                applyMoonlightMigration(from: connectionId, to: migratedId)
             }
             runtime.hub.rebuild()
             return EditAddressResult(
@@ -217,6 +215,26 @@ private extension CustomConnectionCoordinator {
                 migratedConnectionId: result.migratedId
             )
         }
+    }
+
+    func applySatelliteMigration(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        runtime.store.migratePerPcState(from: oldId, to: newId)
+        finishHostMigration(from: oldId, to: newId)
+    }
+
+    func applyMoonlightMigration(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        runtime.store.migrateMoonlightPerPcState(from: oldId, to: newId)
+        finishHostMigration(from: oldId, to: newId)
+    }
+
+    func finishHostMigration(from oldId: String, to newId: String) {
+        let slotMetadata = Dictionary(
+            uniqueKeysWithValues: runtime.input.currentSlots.map { ($0.id, ($0.capabilities, $0.family)) }
+        )
+        runtime.hub.updateBindingTarget(from: oldId, to: newId, slotMetadata: slotMetadata)
+        onMigrateHost(oldId, newId)
     }
 
     func runCustomProbe(
@@ -340,6 +358,11 @@ private extension CustomConnectionCoordinator {
     ) -> CustomConnectionOutcome {
         switch outcome {
         case .connectedOrUpdated:
+            closeAfterSuccess()
+            return .connectedOrUpdated
+        case let .migrated(oldId, newId):
+            applyMoonlightMigration(from: oldId, to: newId)
+            runtime.hub.rebuild()
             closeAfterSuccess()
             return .connectedOrUpdated
         case .pairingStarted:

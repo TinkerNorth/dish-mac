@@ -21,6 +21,7 @@ struct HomeInputs {
     let playWindowOpenConnectionId: String?
     let heldScreenViewerTagHex: String?
     let wakingConnectionIds: Set<String>
+    let wakeStillWaitingConnectionIds: Set<String>
     let wakeFailedConnectionIds: Set<String>
     let selectedPlayDestinations: [String: String]
 
@@ -38,6 +39,7 @@ struct HomeInputs {
         playWindowOpenConnectionId: String? = nil,
         heldScreenViewerTagHex: String? = nil,
         wakingConnectionIds: Set<String> = [],
+        wakeStillWaitingConnectionIds: Set<String> = [],
         wakeFailedConnectionIds: Set<String> = [],
         selectedPlayDestinations: [String: String] = [:]
     ) {
@@ -54,6 +56,7 @@ struct HomeInputs {
         self.playWindowOpenConnectionId = playWindowOpenConnectionId
         self.heldScreenViewerTagHex = heldScreenViewerTagHex
         self.wakingConnectionIds = wakingConnectionIds
+        self.wakeStillWaitingConnectionIds = wakeStillWaitingConnectionIds
         self.wakeFailedConnectionIds = wakeFailedConnectionIds
         self.selectedPlayDestinations = selectedPlayDestinations
     }
@@ -187,6 +190,7 @@ private func homePlayCardsForInputs(_ inputs: HomeInputs, words: L10n) -> [HomeP
         pairingInFlight: inputs.pcFacts.pairingInFlight.union(inputs.pcFacts.moonlight.pairingInFlight),
         moonlightApps: inputs.pcFacts.moonlight.apps,
         wakingConnectionIds: inputs.wakingConnectionIds,
+        wakeStillWaitingConnectionIds: inputs.wakeStillWaitingConnectionIds,
         wakeFailedConnectionIds: inputs.wakeFailedConnectionIds,
         selectedPlayDestinations: inputs.selectedPlayDestinations,
         words: words
@@ -213,6 +217,7 @@ private func homeConnections(_ inputs: HomeInputs, bindings: [HomeBindingCardMod
         slotsById: names,
         facts: inputs.pcFacts,
         wakingIds: inputs.wakingConnectionIds,
+        wakeStillWaitingIds: inputs.wakeStillWaitingConnectionIds,
         wakeFailedIds: inputs.wakeFailedConnectionIds,
         words: words
     )

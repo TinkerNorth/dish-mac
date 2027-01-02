@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (C) 2026 Dish contributors.
 
+import DishKernelProbes
 import DishTestSupport
 import XCTest
 @testable import DishCore
@@ -257,5 +258,37 @@ final class MoonlightManagerTrustTests: MoonlightManagerTestCase {
         XCTAssertFalse(manager.verifiedHostIds.contains(host.id))
         XCTAssertNil(manager.hostFacts[host.id])
         XCTAssertEqual(gateway.count(.secure, "/applist"), 0, "and it is asked nothing more")
+    }
+
+    /// MAC-25 R1: A Moonlight host that stopped trusting this Mac persists its refusal across restarts,
+    /// reading `.stale` / `.refused` immediately at startup until re-paired or reset on a copied Mac.
+    func testMoonlightTrustLossPersistsAcrossRestartUntilRePairedOrCopied() async {
+        gateway.answerSecure("/serverinfo", .init(status: 200, body: Self.unpairedInfo))
+        let probe = await manager.probe(host)
+        XCTAssertEqual(probe.trust, .trustLost)
+        XCTAssertEqual(store.host(id: host.id)?.refused, true)
+        XCTAssertEqual(store.host(id: host.id)?.paired, false)
+
+        let restartedStore = MoonlightHostStore(defaults: defaults)
+        let restartedMoonlight = MoonlightConnectionManager(
+            store: restartedStore,
+            gateway: gateway,
+            identity: nil,
+            edges: edges
+        )
+        let wifi = WifiConnectionManager(store: ConnectionStore(defaults: defaults, keyStore: InMemoryKeyStore()))
+        let hub = ConnectionHub(wifi: wifi, store: wifi.store, moonlight: restartedMoonlight, ticker: ManualTicker())
+        XCTAssertEqual(hub.summary(host.id)?.live, .stale)
+        XCTAssertEqual(hub.summary(host.id)?.record, .refused)
+
+        restartedMoonlight.memory.rememberPaired(host, paired: true)
+        XCTAssertEqual(restartedStore.host(id: host.id)?.refused, false)
+        XCTAssertEqual(restartedStore.host(id: host.id)?.paired, true)
+        XCTAssertEqual(hub.summary(host.id)?.record, .paired)
+
+        restartedMoonlight.memory.noteTrustRevoked(hostId: host.id)
+        restartedStore.removeIdentity()
+        XCTAssertEqual(restartedStore.host(id: host.id)?.refused, false, "a copied Mac was never refused")
+        XCTAssertEqual(restartedStore.host(id: host.id)?.paired, false)
     }
 }

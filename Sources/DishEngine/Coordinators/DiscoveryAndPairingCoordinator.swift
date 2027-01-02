@@ -393,7 +393,16 @@ package extension DiscoveryAndPairingCoordinator {
 
     @discardableResult
     func connectManual(_ text: String) -> Bool {
-        guard let server = DiscoveredServer.manual(from: text) else { return false }
+        guard let parsed = DiscoveredServer.manual(from: text) else { return false }
+        let server = ManualAddressDeduplication.resolveSatelliteCandidate(
+            host: parsed.name,
+            resolvedIp: parsed.ip,
+            controlPort: parsed.httpPort,
+            udpPort: parsed.udpPort,
+            remembered: runtime.store.remembered(),
+            discovered: runtime.wifi.discoveredServers,
+            pooled: runtime.wifi.connections.values.map(\.server)
+        )
         runtime.wifi.connect(to: server)
         return true
     }
@@ -464,6 +473,7 @@ package extension DiscoveryAndPairingCoordinator {
 
     func forget(_ id: String) {
         runtime.hub.forgetBindings(of: id)
+        runtime.store.forgetPerPcState(for: id)
         onClearForgottenHost(id)
         if ConnectionHub.isMoonlight(id) {
             runtime.moonlight.forget(hostId: id)

@@ -17,8 +17,10 @@ package protocol WakePacketSending: Sendable {
 @MainActor
 package final class WakeOnLanCoordinator {
 
-    /// How long a PC gets to wake, the time each probe of it waits included.
-    private static let wakeSeconds: TimeInterval = 35
+    /// How long a PC gets to wake (D-116 / X-14), the time each probe of it waits included.
+    static let wakeSeconds: TimeInterval = 90
+    /// Elapsed wait before the card reassures the user with "Still waiting for the PC" (D-116).
+    static let stillWaitingAfterSeconds: TimeInterval = 15
 
     private let store: ConnectionStore
     private let hub: ConnectionHub
@@ -32,6 +34,7 @@ package final class WakeOnLanCoordinator {
 
     var wakeTasks: [String: Task<Void, Never>] = [:]
     var pendingWakeAppByConnection: [String: String] = [:]
+    private var wakeAttemptIds: [String: UUID] = [:]
     var onReconnect: (String) -> Void = { _ in }
     var onLaunchPlayAppNow: (String, String) -> Void = { _, _ in }
 
@@ -58,11 +61,38 @@ package final class WakeOnLanCoordinator {
     }
 
     func cancelAll() {
+        wakeAttemptIds.removeAll()
         for task in wakeTasks.values {
             task.cancel()
         }
         wakeTasks.removeAll()
         pendingWakeAppByConnection.removeAll()
+        connectionsStore.wake.wakingIds.removeAll()
+        connectionsStore.wake.stillWaitingIds.removeAll()
+    }
+
+    @discardableResult
+    package func cancelWake(connectionId: String) -> Bool {
+        wakeAttemptIds.removeValue(forKey: connectionId)
+        let wasWaking = connectionsStore.wake.wakingIds.remove(connectionId) != nil
+            || wakeTasks[connectionId] != nil
+        wakeTasks.removeValue(forKey: connectionId)?.cancel()
+        pendingWakeAppByConnection.removeValue(forKey: connectionId)
+        connectionsStore.wake.stillWaitingIds.remove(connectionId)
+        connectionsStore.wake.failedIds.remove(connectionId)
+        return wasWaking
+    }
+
+    /// Clears a prior wake timeout (`Did not wake`) if the PC later answers
+    /// online on its own, without auto-launching any expired queued app (D-116).
+    func noteConnectionsUpdated(_ connections: [ConnectionSummary]) {
+        guard !connectionsStore.wake.failedIds.isEmpty else { return }
+        for summary in connections
+            where connectionsStore.wake.failedIds.contains(summary.id)
+            && (summary.live == .ready || summary.live == .connected || summary.live == .unstable)
+        {
+            connectionsStore.wake.failedIds.remove(summary.id)
+        }
     }
 
     package func wakePc(connectionId: String, thenPlayAppId pendingAppId: String? = nil) {
@@ -78,21 +108,27 @@ package final class WakeOnLanCoordinator {
             return
         }
         connectionsStore.wake.failedIds.remove(connectionId)
+        connectionsStore.wake.stillWaitingIds.remove(connectionId)
         connectionsStore.wake.wakingIds.insert(connectionId)
         _ = wakeSender.sendMagicPacket(macAddress: mac, ipAddress: summary.address)
 
+        let attemptId = UUID()
+        wakeAttemptIds[connectionId] = attemptId
         wakeTasks[connectionId]?.cancel()
         wakeTasks[connectionId] = Task { @MainActor [weak self] in
             guard let self else { return }
             let woke = await pollUntilAwake(
                 connectionId: connectionId,
                 address: summary.address,
-                isMoonlight: summary.kind == .moonlight
+                isMoonlight: summary.kind == .moonlight,
+                attemptId: attemptId
             )
+            guard !Task.isCancelled, wakeAttemptIds[connectionId] == attemptId else { return }
+            wakeAttemptIds.removeValue(forKey: connectionId)
             connectionsStore.wake.wakingIds.remove(connectionId)
+            connectionsStore.wake.stillWaitingIds.remove(connectionId)
             wakeTasks.removeValue(forKey: connectionId)
             let queuedAppId = pendingWakeAppByConnection.removeValue(forKey: connectionId)
-            guard !Task.isCancelled else { return }
             if woke {
                 await completeWake(connectionId: connectionId, isMoonlight: summary.kind == .moonlight, appId: queuedAppId)
             } else {
@@ -114,9 +150,13 @@ package final class WakeOnLanCoordinator {
         hub.rebuild()
     }
 
-    package func setPreferredProtocol(_ proto: HostProtocolKind?, for connectionId: String) {
-        store.setPreferredProtocol(proto, for: connectionId)
+    @discardableResult
+    package func setPreferredProtocol(_ proto: HostProtocolKind?, for connectionId: String) -> String {
+        for memberId in hub.machineMemberIds(for: connectionId) {
+            store.setPreferredProtocol(proto, for: memberId)
+        }
         hub.rebuild()
+        return hub.resolvedConnectionId(for: connectionId)
     }
 
     private func completeWake(connectionId: String, isMoonlight: Bool, appId: String?) async {
@@ -146,9 +186,20 @@ package final class WakeOnLanCoordinator {
         }
     }
 
-    private func pollUntilAwake(connectionId: String, address: String, isMoonlight: Bool) async -> Bool {
-        let deadline = clock.uptimeSeconds() + Self.wakeSeconds
-        while clock.uptimeSeconds() < deadline, !Task.isCancelled {
+    private func pollUntilAwake(
+        connectionId: String,
+        address: String,
+        isMoonlight: Bool,
+        attemptId: UUID
+    ) async -> Bool {
+        let start = clock.uptimeSeconds()
+        let deadline = start + Self.wakeSeconds
+        while clock.uptimeSeconds() < deadline, !Task.isCancelled, wakeAttemptIds[connectionId] == attemptId {
+            if clock.uptimeSeconds() - start >= Self.stillWaitingAfterSeconds,
+               !connectionsStore.wake.stillWaitingIds.contains(connectionId)
+            {
+                connectionsStore.wake.stillWaitingIds.insert(connectionId)
+            }
             if let current = connectionsStore.connections.first(where: { $0.id == connectionId }),
                current.live == .connected || current.live == .ready
             {

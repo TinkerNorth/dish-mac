@@ -19,6 +19,7 @@ struct PcDetailInputs {
     let openPairing: OpenPairing?
     let moonlightPin: MoonlightPinPrompt?
     let wakingConnectionIds: Set<String>
+    let wakeStillWaitingConnectionIds: Set<String>
     let wakeFailedConnectionIds: Set<String>
     let globalStreamSettings: StreamQuickSettings
     let pcStreamOverride: StreamSettingsOverride
@@ -39,6 +40,7 @@ struct PcDetailInputs {
         openPairing: OpenPairing? = nil,
         moonlightPin: MoonlightPinPrompt? = nil,
         wakingConnectionIds: Set<String> = [],
+        wakeStillWaitingConnectionIds: Set<String> = [],
         wakeFailedConnectionIds: Set<String> = [],
         globalStreamSettings: StreamQuickSettings = StreamQuickSettings(),
         pcStreamOverride: StreamSettingsOverride = StreamSettingsOverride(),
@@ -58,6 +60,7 @@ struct PcDetailInputs {
         self.openPairing = openPairing
         self.moonlightPin = moonlightPin
         self.wakingConnectionIds = wakingConnectionIds
+        self.wakeStillWaitingConnectionIds = wakeStillWaitingConnectionIds
         self.wakeFailedConnectionIds = wakeFailedConnectionIds
         self.globalStreamSettings = globalStreamSettings
         self.pcStreamOverride = pcStreamOverride
@@ -170,7 +173,9 @@ enum PcDetailPageState: Equatable {
 }
 
 func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetailPageState {
-    guard let summary = inputs.connections.first(where: { $0.id == inputs.connectionId }) else {
+    guard let summary = inputs.connections.first(where: {
+        $0.id == inputs.connectionId || $0.alternateIds.contains(inputs.connectionId)
+    }) else {
         return .missing(title: words.noPcsYet, message: words.installSatelliteOrAddMoonlight)
     }
     let pairingInFlight = inputs.connectionsFacts.pairingInFlight.contains(summary.id)
@@ -180,6 +185,7 @@ func pcDetailPageState(_ inputs: PcDetailInputs, words: L10n = .app) -> PcDetail
         slots: inputs.slots,
         pairingInFlight: pairingInFlight,
         isWaking: inputs.wakingConnectionIds.contains(summary.id),
+        wakeStillWaiting: inputs.wakeStillWaitingConnectionIds.contains(summary.id),
         wakeFailed: inputs.wakeFailedConnectionIds.contains(summary.id),
         words: words
     )

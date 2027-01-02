@@ -143,9 +143,12 @@ final class SatellitePairingCoordinator {
         )
         switch PairingClient.classify(pair) {
         case let .success(sharedKey):
+            conn.setIdentityChanged(false)
             await adoptPairedKey(sharedKey, conn: conn, server: server)
         case .authRequired, .pendingApproval, .pairingWindowClosed, .rateLimited, .pinBurned:
+            conn.setIdentityChanged(false)
             conn.markDisconnected()
+            manager.notePairingGap(.noKey(answered: true), for: conn.id)
             manager.events.send(.pairingRequired(server))
         case let .versionMismatch(supported, supportedMin):
             if manager.sessionCoordinator.lowerOfferOrFail(
@@ -154,8 +157,13 @@ final class SatellitePairingCoordinator {
                 await probeAndOpen(conn: conn, server: server)
             }
         case let .unreachable(detail):
+            let failure = unreachableFailure(server, detail: detail)
+            conn.setIdentityChanged(failure == .identityChanged)
             conn.markDisconnected()
-            manager.events.send(.failure(unreachableFailure(server, detail: detail)))
+            if failure != .identityChanged {
+                manager.notePairingGap(.noKey(answered: false), for: conn.id)
+            }
+            manager.events.send(.failure(failure))
         }
     }
 

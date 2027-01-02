@@ -19,6 +19,10 @@ final class MoonlightManagerPairingTests: MoonlightManagerTestCase {
     private var referenceHost: ReferenceMoonlightHost!
     private let pins = TestLockedBox<[String]>([])
 
+    override var startsRememberedPaired: Bool {
+        false
+    }
+
     override func setUp() async throws {
         try await super.setUp()
         guard let client = InMemoryMoonlightIdentity(), let hostIdentity = InMemoryMoonlightIdentity() else {
@@ -27,7 +31,7 @@ final class MoonlightManagerPairingTests: MoonlightManagerTestCase {
         self.client = client
         identity = client
         makeManager()
-        store.removeHost(id: host.id)
+        XCTAssertTrue(store.hosts().isEmpty)
         let pins = pins
         referenceHost = ReferenceMoonlightHost(identity: hostIdentity, client: client) { pins.get().last ?? "" }
         // Nothing is paired yet, so the shortcut that confirms standing trust must not fire.

@@ -93,30 +93,46 @@ enum ConnectionSummaryMerger {
         if group.count == 1 {
             return group[0]
         }
-        let ordered = group.sorted { priorityRank($0) < priorityRank($1) }
+        let groupPreferred = resolveGroupPreferredProtocol(in: group)
+        let ordered = group.sorted {
+            priorityRank($0, groupPreferred: groupPreferred) < priorityRank($1, groupPreferred: groupPreferred)
+        }
         var winner = ordered[0]
-        var protos: [HostProtocolKind] = []
+        var detected: Set<HostProtocolKind> = []
         for member in ordered {
-            for proto in member.availableProtocols where !protos.contains(proto) {
-                protos.append(proto)
-            }
+            detected.formUnion(member.availableProtocols)
             if winner.macAddress == nil, let mac = normalizeMacAddress(member.macAddress) {
                 winner.macAddress = mac
             }
         }
-        winner.availableProtocols = protos
+        let canonicalOrder: [HostProtocolKind] = [.satellite, .punktfunk, .moonlight]
+        winner.availableProtocols = canonicalOrder.filter { detected.contains($0) }
+        winner.preferredProtocol = groupPreferred
+        winner.alternateIds = ordered.dropFirst().map(\.id)
         return winner
     }
 
-    private static func priorityRank(_ item: ConnectionSummary) -> Int {
-        let pairedOffset = item.record == .none ? 100 : 0
-        if let preferred = item.preferredProtocol {
-            let matchesPreferred = (preferred == .satellite && item.kind == .satellite)
-                || (preferred == .punktfunk && item.vendor == .punktfunk)
-                || (preferred == .moonlight && item.kind == .moonlight && item.vendor != .punktfunk)
-            if matchesPreferred {
-                return pairedOffset - 10
-            }
+    /// Reads the unified PC's preferred protocol from whichever row of the group carries one
+    /// (preferring a paired row's choice if multiple rows hold distinct values).
+    private static func resolveGroupPreferredProtocol(in group: [ConnectionSummary]) -> HostProtocolKind? {
+        if let pairedChoice = group.first(where: { $0.record == .paired && $0.preferredProtocol != nil })?.preferredProtocol {
+            return pairedChoice
+        }
+        return group.compactMap(\.preferredProtocol).first
+    }
+
+    private static func matchesPreferred(_ item: ConnectionSummary, _ preferred: HostProtocolKind) -> Bool {
+        (preferred == .satellite && item.kind == .satellite)
+            || (preferred == .punktfunk && item.vendor == .punktfunk)
+            || (preferred == .moonlight && item.kind == .moonlight && item.vendor != .punktfunk)
+    }
+
+    private static func priorityRank(_ item: ConnectionSummary, groupPreferred: HostProtocolKind?) -> Int {
+        let recordOffset = switch item.record {
+        case .paired: 0
+        case .refused: 25
+        case .unpaired: 50
+        case .none: 100
         }
         let protoRank = switch item.kind {
         case .satellite:
@@ -130,6 +146,9 @@ enum ConnectionSummaryMerger {
         case .bluetooth:
             4
         }
-        return pairedOffset + protoRank
+        if let preferred = groupPreferred, item.record != .none, matchesPreferred(item, preferred) {
+            return -10 + protoRank
+        }
+        return recordOffset + protoRank
     }
 }

@@ -122,7 +122,7 @@ enum MoonlightHttpFraming {
             if bytes.count >= length {
                 return .complete(Data(bytes.prefix(length)))
             }
-            return closed ? .complete(Data(bytes)) : .incomplete
+            return closed ? .failed(.malformed) : .incomplete
         case .untilClose:
             guard bytes.count <= maxBodyBytes else { return .failed(.payloadTooLarge) }
             return closed ? .complete(Data(bytes)) : .incomplete
@@ -142,7 +142,7 @@ enum MoonlightHttpFraming {
                 if bytes.distance(from: cursor, to: bytes.endIndex) > maxChunkLineBytes {
                     return .failed(.malformed)
                 }
-                return closed ? .complete(out) : .incomplete
+                return closed ? .failed(.malformed) : .incomplete
             }
             let line = String(bytes: bytes[cursor ..< lineEnd], encoding: .utf8) ?? ""
             let sizeText = line.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
@@ -161,12 +161,7 @@ enum MoonlightHttpFraming {
             let chunkStart = bytes.index(after: lineEnd)
             let available = bytes.distance(from: chunkStart, to: bytes.endIndex)
             guard available >= size + 2 else {
-                if closed {
-                    let take = min(available, size)
-                    out.append(bytes[chunkStart ..< bytes.index(chunkStart, offsetBy: take)])
-                    return .complete(out)
-                }
-                return .incomplete
+                return closed ? .failed(.malformed) : .incomplete
             }
             let chunkEnd = bytes.index(chunkStart, offsetBy: size)
             out.append(bytes[chunkStart ..< chunkEnd])

@@ -135,4 +135,92 @@ final class SatelliteLinkTests: XCTestCase {
             XCTAssertEqual(hub.summary(den.id)?.record, step.record, "step \(index)")
         }
     }
+
+    private struct MoonlightLinkCase {
+        let paired: Bool
+        let refused: Bool
+        let verified: Bool
+        let discovered: Bool
+        let live: LinkState
+        let record: PairingRecord
+    }
+
+    /// Exhaustive table over the pure Moonlight link-state owner (MAC-25 R1).
+    func testMoonlightHostLinkTableCoversEveryTrustAndPresenceCombination() {
+        let resting: [MoonlightLinkCase] = [
+            .init(paired: false, refused: false, verified: false, discovered: false, live: .saved, record: .unpaired),
+            .init(paired: false, refused: false, verified: false, discovered: true, live: .found, record: .unpaired),
+            .init(paired: false, refused: false, verified: true, discovered: false, live: .found, record: .unpaired),
+            .init(paired: false, refused: false, verified: true, discovered: true, live: .found, record: .unpaired),
+            .init(paired: true, refused: false, verified: false, discovered: false, live: .saved, record: .paired),
+            .init(paired: true, refused: false, verified: false, discovered: true, live: .ready, record: .paired),
+            .init(paired: true, refused: false, verified: true, discovered: false, live: .ready, record: .paired),
+            .init(paired: true, refused: false, verified: true, discovered: true, live: .ready, record: .paired),
+            .init(paired: false, refused: true, verified: false, discovered: false, live: .stale, record: .refused),
+            .init(paired: false, refused: true, verified: false, discovered: true, live: .stale, record: .refused),
+            .init(paired: false, refused: true, verified: true, discovered: false, live: .stale, record: .refused),
+            .init(paired: false, refused: true, verified: true, discovered: true, live: .stale, record: .refused),
+            .init(paired: true, refused: true, verified: false, discovered: false, live: .stale, record: .refused),
+            .init(paired: true, refused: true, verified: true, discovered: true, live: .stale, record: .refused)
+        ]
+        for row in resting {
+            let verdict = HostLinkState.moonlight(
+                phase: .idle,
+                paired: row.paired,
+                refused: row.refused,
+                verified: row.verified,
+                discovered: row.discovered
+            )
+            XCTAssertEqual(verdict, HostLinkVerdict(live: row.live, record: row.record), "\(row)")
+        }
+        XCTAssertEqual(
+            HostLinkState.moonlight(phase: .launching, paired: false, refused: true, verified: false, discovered: true),
+            HostLinkVerdict(live: .connecting, record: .refused)
+        )
+        XCTAssertEqual(
+            HostLinkState.moonlight(phase: .launching, paired: false, refused: false, verified: false, discovered: true),
+            HostLinkVerdict(live: .connecting, record: .unpaired)
+        )
+    }
+
+    /// MAC-25 R3: Connecting to a PC without a key (e.g. after editing its address) notes the missing-key gap
+    /// so cancelling the pairing prompt leaves it `Found` / `.unpaired`, never `Ready` / `.paired`.
+    func testUserConnectWithoutKeyNotesMissingKeySoCancelledPairingNeverReadsReady() async {
+        let authRequired = StubHTTPTransport { request in
+            StubHTTPTransport.json(401, #"{"ok":false,"error":"PIN required"}"#, for: request)
+        }
+        wifi.pairing = PairingClient(transport: authRequired)
+        wifi.publishScan([den])
+        let hub = ConnectionHub(wifi: wifi, store: wifi.store, ticker: ManualTicker())
+        var askedToPair = false
+        let sub = wifi.events.sink { event in
+            if case .pairingRequired = event {
+                askedToPair = true
+            }
+        }
+        defer { sub.cancel() }
+
+        wifi.connect(to: den, intent: .userInitiated)
+        let prompted = await waitUntil { askedToPair }
+        XCTAssertTrue(prompted)
+        XCTAssertEqual(wifi.pairingGaps[den.id], .noKey(answered: true))
+        XCTAssertEqual(hub.summary(den.id)?.live, .found)
+        XCTAssertEqual(hub.summary(den.id)?.record, .unpaired)
+    }
+
+    /// MAC-25 R4: A PC without a key whose TLS certificate changed and that no scan sees must surface
+    /// `identityChanged == true` (offering "Pair again") rather than reading `Offline` with no action.
+    func testMissingKeyProbeWithChangedCertificateSetsIdentityChangedOnSummary() async {
+        let ip = den.ip
+        let mismatches = wifi.pinMismatches
+        wifi.http = HTTPClient(transport: StubHTTPTransport { _ in
+            mismatches.record(ip)
+            throw URLError(.serverCertificateUntrusted)
+        })
+        let hub = ConnectionHub(wifi: wifi, store: wifi.store, ticker: ManualTicker())
+
+        await wifi.authAndDiag.noteMissingKey(for: den)
+
+        XCTAssertEqual(hub.summary(den.id)?.identityChanged, true)
+    }
 }

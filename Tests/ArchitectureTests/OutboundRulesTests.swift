@@ -51,6 +51,24 @@ final class OutboundRulesTests: XCTestCase {
         }
     }
 
+    /// MAC-18: hostname-to-IPv4 resolution (`getaddrinfo`) belongs to a single
+    /// cancellable, deadline-bounded owner (`HostAddressResolver`), never
+    /// duplicated across Satellite probes or Moonlight media/control threads.
+    func testOnlyHostAddressResolverCallsGetaddrinfo() throws {
+        let resolverOwner = "Sources/DishEngine/Network/HostAddressResolver.swift"
+        for file in RepoFiles.swiftFiles(under: "Sources") {
+            let offenders = try RepoFiles.offendingLines(in: file) { line in
+                !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                    && line.range(of: #"\bgetaddrinfo\("#, options: .regularExpression) != nil
+            }
+            if file == resolverOwner {
+                XCTAssertFalse(offenders.isEmpty, "\(resolverOwner) must own getaddrinfo")
+            } else {
+                XCTAssertEqual(offenders, [], "\(file): route name resolution through \(resolverOwner)")
+            }
+        }
+    }
+
     func testTheRuleCatchesEachWayRoundTheOwner() {
         let around = [
             "        let connection = NWConnection(to: endpoint, using: .tcp)",
