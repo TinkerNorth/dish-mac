@@ -100,7 +100,9 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
     /// certificates first because only their private keys name them. Returns false
     /// on the first keychain refusal, so the next start retries cleanly (`#158`).
     static func removeStored(keychain: SecKeychain?) -> Bool {
-        let hashes = uniquePublicKeyHashes(from: findAllKeys(keychain: keychain))
+        let (keys, status) = findAllKeys(keychain: keychain)
+        guard status == errSecSuccess || status == errSecItemNotFound else { return false }
+        let hashes = uniquePublicKeyHashes(from: keys)
         return hashes.allSatisfy { removeAll(certificateQuery($0), keychain: keychain) }
             && removeAll(keyQuery(kSecAttrKeyClassPrivate), keychain: keychain)
             && removeAll(keyQuery(kSecAttrKeyClassPublic), keychain: keychain)
@@ -138,12 +140,12 @@ final class MoonlightIdentityStore: MoonlightClientIdentity, MoonlightSignatureV
         return parsed
     }
 
-    private static func findAllKeys(keychain: SecKeychain?) -> [(key: SecKey, publicKeyHash: Data)] {
+    private static func findAllKeys(keychain: SecKeychain?) -> (keys: [(key: SecKey, publicKeyHash: Data)], status: OSStatus) {
         var query = keyQuery(kSecAttrKeyClassPrivate)
         query[kSecReturnAttributes] = true
         let (items, status) = lookUpAll(query, keychain: keychain)
-        guard status == errSecSuccess else { return [] }
-        return items.compactMap { ($0 as? [String: AnyObject]).flatMap(parseKeyRecord) }
+        guard status == errSecSuccess else { return ([], status) }
+        return (items.compactMap { ($0 as? [String: AnyObject]).flatMap(parseKeyRecord) }, status)
     }
 
     private static func parseKeyRecord(_ item: [String: AnyObject]) -> (key: SecKey, publicKeyHash: Data)? {

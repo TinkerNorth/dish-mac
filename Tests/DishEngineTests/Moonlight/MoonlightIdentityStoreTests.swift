@@ -63,8 +63,10 @@ final class MoonlightIdentityStoreTests: XCTestCase {
         let before = inventory(of: keychain)
 
         // Mint two separate Dish Moonlight keypairs + certificates under the same tag
-        // (simulating an interrupted mint or Time Machine keychain merge).
-        for _ in 0 ..< 2 {
+        // (simulating an interrupted mint or Time Machine keychain merge). Distinct serials
+        // let macOS's file keychain hold both certs at once (its cert primary key is
+        // issuer + serial) so we verify kSecMatchLimitAll removes every cert and key pair.
+        for serial in UInt8(1) ... UInt8(2) {
             let keyAttrs: [CFString: Any] = [
                 kSecAttrKeyType: kSecAttrKeyTypeRSA,
                 kSecAttrKeySizeInBits: MoonlightIdentityStore.keyBits,
@@ -74,7 +76,7 @@ final class MoonlightIdentityStoreTests: XCTestCase {
                 kSecUseKeychain: keychain
             ]
             let key = try XCTUnwrap(SecKeyCreateRandomKey(keyAttrs as CFDictionary, nil))
-            let der = try XCTUnwrap(MoonlightCertificateMint.selfSigned(privateKey: key))
+            let der = try XCTUnwrap(MoonlightCertificateMint.selfSigned(privateKey: key, serial: serial))
             let cert = try XCTUnwrap(SecCertificateCreateWithData(nil, der as CFData))
             XCTAssertEqual(SecItemAdd([kSecValueRef: cert, kSecUseKeychain: keychain] as CFDictionary, nil), errSecSuccess)
         }
