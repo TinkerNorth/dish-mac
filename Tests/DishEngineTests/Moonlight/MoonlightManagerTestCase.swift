@@ -35,6 +35,12 @@ class MoonlightManagerTestCase: XCTestCase {
     var seen: [MoonlightConnectionEvent] = []
     var discovered: [MoonlightHost] = []
     var identity: InMemoryMoonlightIdentity?
+    /// Subclasses that start from an unpaired slate override this to `false`
+    /// so `setUp()` never writes and immediately removes a remembered host.
+    var startsRememberedPaired: Bool {
+        true
+    }
+
     private var bag = Set<AnyCancellable>()
 
     /// XCTest runs `setUpWithError` before `setUp`, so the seams are built
@@ -50,7 +56,9 @@ class MoonlightManagerTestCase: XCTestCase {
         gateway.answerSecure("/launch", .init(status: 200, body: Self.launchOk))
         gateway.answerSecure("/cancel", .init(status: 200, body: Self.cancelled))
         edges = FakeMoonlightEdges()
-        rememberPaired(appId: "1", appName: "Desktop")
+        if startsRememberedPaired {
+            rememberPaired(appId: "1", appName: "Desktop")
+        }
         makeManager()
     }
 

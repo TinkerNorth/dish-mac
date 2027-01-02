@@ -107,17 +107,18 @@ final class MoonlightHostProber {
             discovered: manager.discoveredHosts
         )
         let host = resolved.host
+        let newHostId = resolved.canonicalId
         if let existing = resolved.existingRemembered, existing.paired {
-            if existing.id != host.id {
+            if existing.id != newHostId {
                 var moved = RememberedMoonlightHost(host: host, paired: true, refused: false)
                 moved.lastAppId = existing.lastAppId
                 moved.lastAppName = existing.lastAppName
                 moved.emulatedType = existing.emulatedType
                 commitEditedHost(from: existing.id, updatedHost: host, record: moved)
-                return .migrated(from: existing.id, to: host.id)
+                return .migrated(from: existing.id, to: newHostId)
             }
             manager.memory.rememberPaired(host, paired: true, answeredUniqueId: host.uniqueId)
-            manager.markVerified(host.id)
+            manager.markVerified(newHostId)
             manager.mergeDiscovered(host)
             return .connectedOrUpdated
         }

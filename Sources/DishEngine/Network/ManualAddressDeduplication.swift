@@ -53,6 +53,7 @@ enum ManualAddressDeduplication {
 
     struct ResolvedMoonlightHost {
         let host: MoonlightHost
+        let canonicalId: String
         let existingRemembered: RememberedMoonlightHost?
     }
 
@@ -71,17 +72,18 @@ enum ManualAddressDeduplication {
             typedAddress: typedAddress,
             typedId: MoonlightHostStore.hostId(address: typedAddress),
             uniqueId: trimmedNonEmpty(info.uniqueId),
-            localIp: trimmedNonEmpty(info.localIp),
-            mac: normalizeMacAddress(info.mac)
+            localIp: trimmedNonEmpty(info.localIp)
         )
-        let existingRemembered = findMatchingRemembered(keys, in: remembered)
-        let existingDiscovered = findMatchingDiscovered(keys, in: discovered)
+        let infoMac = normalizeMacAddress(info.mac)
+        let existingRemembered = findMatchingRemembered(keys, mac: infoMac, in: remembered)
+        let existingDiscovered = findMatchingDiscovered(keys, mac: infoMac, in: discovered)
         let canonicalAddress = chooseCanonicalAddress(
             typedAddress: typedAddress,
             infoLocalIp: keys.localIp,
             remembered: existingRemembered,
             discovered: existingDiscovered
         )
+        let canonicalId = MoonlightHostStore.hostId(address: canonicalAddress)
         let nameCandidates = [
             trimmedNonEmpty(info.hostname),
             trimmedNonEmpty(existingRemembered?.name),
@@ -92,7 +94,7 @@ enum ManualAddressDeduplication {
             ?? trimmedNonEmpty(existingRemembered?.uniqueId)
             ?? trimmedNonEmpty(existingDiscovered?.uniqueId)
             ?? ""
-        let resolvedMac = keys.mac
+        let resolvedMac = infoMac
             ?? normalizeMacAddress(existingRemembered?.macAddress)
             ?? normalizeMacAddress(existingDiscovered?.macAddress)
 
@@ -106,7 +108,7 @@ enum ManualAddressDeduplication {
             vendor: info.vendor,
             macAddress: resolvedMac
         )
-        return ResolvedMoonlightHost(host: host, existingRemembered: existingRemembered)
+        return ResolvedMoonlightHost(host: host, canonicalId: canonicalId, existingRemembered: existingRemembered)
     }
 
     /// True when two Moonlight host entries refer to the same machine (by id,
@@ -135,11 +137,11 @@ enum ManualAddressDeduplication {
         let typedId: String
         let uniqueId: String?
         let localIp: String?
-        let mac: String?
     }
 
     private static func findMatchingRemembered(
         _ keys: MoonlightMatchKeys,
+        mac: String?,
         in remembered: [RememberedMoonlightHost]
     ) -> RememberedMoonlightHost? {
         if let byId = remembered.first(where: { $0.id == keys.typedId }) {
@@ -151,7 +153,7 @@ enum ManualAddressDeduplication {
         if let localIp = keys.localIp, let byIp = remembered.first(where: { $0.address.caseInsensitiveCompare(localIp) == .orderedSame }) {
             return byIp
         }
-        if let mac = keys.mac, let byMac = remembered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
+        if let mac, let byMac = remembered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
             return byMac
         }
         return remembered.first { $0.address.caseInsensitiveCompare(keys.typedAddress) == .orderedSame }
@@ -159,6 +161,7 @@ enum ManualAddressDeduplication {
 
     private static func findMatchingDiscovered(
         _ keys: MoonlightMatchKeys,
+        mac: String?,
         in discovered: [MoonlightHost]
     ) -> MoonlightHost? {
         if let byId = discovered.first(where: { $0.id == keys.typedId }) {
@@ -170,7 +173,7 @@ enum ManualAddressDeduplication {
         if let localIp = keys.localIp, let byIp = discovered.first(where: { $0.address.caseInsensitiveCompare(localIp) == .orderedSame }) {
             return byIp
         }
-        if let mac = keys.mac, let byMac = discovered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
+        if let mac, let byMac = discovered.first(where: { normalizeMacAddress($0.macAddress) == mac }) {
             return byMac
         }
         return discovered.first { $0.address.caseInsensitiveCompare(keys.typedAddress) == .orderedSame }

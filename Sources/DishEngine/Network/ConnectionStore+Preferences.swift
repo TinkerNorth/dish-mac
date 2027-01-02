@@ -33,6 +33,15 @@ extension ConnectionStore {
         migrateRefusal(from: oldId, to: newId)
     }
 
+    /// Moves every Moonlight per-PC preference, override, desktop-mode toggle,
+    /// and screen grant from `oldId` to `newId` without touching Satellite-only
+    /// refusal storage (`wifi_refusals_v1`).
+    func migrateMoonlightPerPcState(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        pcPrefs.migrate(from: oldId, to: newId)
+        migrateScreenGrant(from: oldId, to: newId)
+    }
+
     func macAddress(for connectionId: String) -> String? {
         pcPrefs.macAddress(for: connectionId)
     }
