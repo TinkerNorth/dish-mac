@@ -7,7 +7,9 @@ import Foundation
 struct BenchScenario: Equatable {
     let name: String
     let summary: String
-    /// A second pad at 250 Hz on the same input queue.
+    /// Pad A on the input queue at `--rate`.
+    let padA: Bool
+    /// A second pad at 250 Hz on its own input queue.
     let padB: Bool
     /// The main actor refreshing the routing table and reading the tally.
     let mainRole: Bool
@@ -15,7 +17,7 @@ struct BenchScenario: Equatable {
     let feedback: Bool
     /// The 2 s heartbeat and microphone packets from the capture queue.
     let heartbeatAndMic: Bool
-    /// A Direct Switch Pro pad on the reader's thread instead of the input queue.
+    /// A Direct Switch Pro pad on the reader's thread.
     let direct: Bool
     /// Pad A bound to a Moonlight host instead of a satellite.
     let moonlight: Bool
@@ -29,9 +31,7 @@ struct BenchScenario: Equatable {
 
     /// The pads it publishes through the input queue.
     var inputPads: Int {
-        if direct {
-            return 0
-        }
+        guard padA else { return 0 }
         return padB ? 2 : 1
     }
 }
@@ -47,11 +47,13 @@ enum BenchRates {
     static let tallyNs: UInt64 = 1_000_000_000
 }
 
-/// S1 to S5 build on each other; S6 is the Direct path on its own, S7 the Moonlight path.
+/// S1 to S5 build on each other; S6 is the Direct path on its own, S7 the
+/// Moonlight path, and S8 contends Input, Direct HidReader and mic on one session.
 let benchScenarios = [
     BenchScenario(
         name: "S1",
         summary: "pad A on the input queue",
+        padA: true,
         padB: false,
         mainRole: false,
         feedback: false,
@@ -62,6 +64,7 @@ let benchScenarios = [
     BenchScenario(
         name: "S2",
         summary: "S1 and pad B at 250 Hz on the same queue",
+        padA: true,
         padB: true,
         mainRole: false,
         feedback: false,
@@ -72,6 +75,7 @@ let benchScenarios = [
     BenchScenario(
         name: "S3",
         summary: "S2 and the main actor refreshing the routing table every 100 ms and reading the tally every second",
+        padA: true,
         padB: true,
         mainRole: true,
         feedback: false,
@@ -82,6 +86,7 @@ let benchScenarios = [
     BenchScenario(
         name: "S4",
         summary: "S3 and the satellite sending 100 rumble and 10 light-bar commands a second into the receive path",
+        padA: true,
         padB: true,
         mainRole: true,
         feedback: true,
@@ -92,6 +97,7 @@ let benchScenarios = [
     BenchScenario(
         name: "S5",
         summary: "S4 and the 2 s heartbeat and microphone packets at --mic-hz",
+        padA: true,
         padB: true,
         mainRole: true,
         feedback: true,
@@ -102,6 +108,7 @@ let benchScenarios = [
     BenchScenario(
         name: "S6",
         summary: "a Direct Switch Pro pad at 1000 Hz on the reader's thread, input and motion in every report",
+        padA: false,
         padB: false,
         mainRole: false,
         feedback: false,
@@ -112,11 +119,23 @@ let benchScenarios = [
     BenchScenario(
         name: "S7",
         summary: "pad A bound to a Moonlight host on the loopback at --rate, the host sending 100 rumble and 10 RGB-LED events a second",
+        padA: true,
         padB: false,
         mainRole: false,
         feedback: true,
         heartbeatAndMic: false,
         direct: false,
         moonlight: true
+    ),
+    BenchScenario(
+        name: "S8",
+        summary: "pad A at --rate, a Direct Switch Pro pad at 1000 Hz, and the 2 s heartbeat and microphone at --mic-hz on one session",
+        padA: true,
+        padB: false,
+        mainRole: false,
+        feedback: false,
+        heartbeatAndMic: true,
+        direct: true,
+        moonlight: false
     )
 ]

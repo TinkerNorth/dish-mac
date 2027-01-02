@@ -223,15 +223,20 @@ resolved on the main actor and handed over through a mailbox). A pad's
 extended buttons ride the same `GamepadReport` as one word (`extButtons`),
 latched and recorded with the rest of the report, and the INPUT frame is 13
 or 17 bytes by the session's settled protocol version, read once per report
-from the client's atomic word as the touchpad frame's shape is. The client then encodes it into a slot of its session's send ring
-(`SatelliteSendQueue`: preallocated and bounded, a slot claimed with one
-compare-and-swap) and returns, waking the session's sender thread if it
-sleeps, as it nearly always does at a pad's rate. That thread alone holds
-the key, the socket and the counter: it seals each slot where it lies and
-calls `sendto`, so the session's datagrams leave in strict monotonic counter
-order (matching Satellite's `counter <= lastCounter` replay guard);
-CryptoKit's sealed box is the one allocation. The wake-up is in every
-report's latency (`tools/bench/README.md`, "What the sender thread costs").
+from the client's atomic word as the touchpad frame's shape is. The client then leaves the report in a 128-byte-aligned unified cell of its
+session's bounded ring (`DatagramRing`: 256 × 1536 B = 384 KiB) and takes
+the turn on `TurnQueue` inside `SatelliteSender` to seal and call `sendto`
+directly on the calling thread, so reports leave with zero wake-up hops.
+When another thread already holds the turn, the caller returns without
+waiting and the current holder drains its report up to `maxPerCall` before
+handing any remainder to the `.userInteractive` overflow sender thread via
+`DispatchSemaphore` (0 Hz idle sleep). Cold or lower-QoS traffic (the 2 s
+heartbeat and battery reports) uses `sendDeferred` so low-QoS threads never
+hold the turn across `sendto` ahead of input threads. Because only the turn
+holder draws counters and seals, datagrams leave in strict monotonic counter
+order (matching Satellite's `counter <= lastCounter` replay guard), and
+CryptoKit's sealed box is the one allocation (0 Dish-added allocations,
+pinned by `HotPathAllocationTests`).
 The receive loop blocks on
 `Darwin.poll()` over the UDP socket and a non-blocking wake pipe so socket
 teardown wakes in under a millisecond without stalling the main actor. The routes are built on the main actor whenever the table is,
@@ -240,8 +245,9 @@ and again when a connection's client comes or goes, never per report. No
 Combine on that path. The handler installs are `nonisolated`, so the compiler
 refuses a handler that reaches for main-actor state; the slot bookkeeping
 (attach, detach, the published slot list) stays on the main actor. Session material is one `SessionGeneration`,
-which the sender thread owns: a re-key is a command in its mailbox, so it sends what was published before, then
-swaps key and token and restarts the counter in one step.
+guarded by `TurnQueue`: a re-key runs exclusively between two datagrams via
+`alone`, discards old-session queued items, swaps key and token, restarts
+the counter and bumps the session stamp in one step.
 
 A pad bound to a Moonlight host leaves its feed for a `MoonlightPadSink`, the
 host's `MoonlightPadLink` builds its frame under the link's lock, and the
@@ -288,10 +294,12 @@ Every steady-state, startup, idle-power, and UI scaling invariant is pinned by
   publications, `MenuBarMenu`, `AudioPipeline`, and card grids never rebuild on
   1 Hz RTT jitter. Each store publishes granular `*Facts` slices; no view reads
   the aggregate `ShellFacts`.
-- **Zero-lock receive and UDP sends, zero-alloc audio/USB.**
-  `SatelliteClient.sendReport` (via `SatelliteClient+IO.sendEncrypted`) writes
-  into a preallocated slot of the session's send ring, with no lock and no
-  allocation on the pad's thread, `PadAudioTable`
+- **Zero-lock receive and direct UDP sends, zero-alloc audio/USB.**
+  `SatelliteClient.sendReport` (via `SatelliteClient+IO.sendEncrypted` and
+  `SatelliteSender`) leaves the frame in a preallocated 128-byte-aligned cell
+  and seals/sends directly on the calling thread via `TurnQueue` with no lock,
+  no producer wait, and 0 Dish-added allocations (`HotPathAllocationTests`),
+  `PadAudioTable`
   publishes lock-free handler snapshots, `OpusEncoder`/`OpusDecoder` reuse
   preallocated PCM/packet scratch buffers, `UdpControlTransport` uses atomic
   in-flight tracking with no lock on `Input`/`MoonlightUdp`, and

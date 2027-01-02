@@ -33,11 +33,11 @@ extension SatelliteClient {
 
     /// An arriving heartbeat ack (receive queue): pairs lazily with the in-flight ping.
     func recordLatencyAck(nowMs: Int64) {
-        _ = pendingAckMs.compareExchange(expected: 0, desired: max(nowMs, 1))
+        _ = atomics.pendingAckMs.compareExchange(expected: 0, desired: max(nowMs, 1))
     }
 
     private func pairPendingAck(into window: inout LatencyWindow) {
-        let ackMs = pendingAckMs.exchange(0)
+        let ackMs = atomics.pendingAckMs.exchange(0)
         if ackMs != 0 {
             window.ackReceived(nowMs: ackMs)
         }

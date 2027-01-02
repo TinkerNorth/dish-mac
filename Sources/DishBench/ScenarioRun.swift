@@ -118,11 +118,11 @@ final class ScenarioRun {
 
     private func startStreams(startNs: UInt64, durationNs: UInt64, group: DispatchGroup) -> RepStreams {
         var streams = RepStreams()
-        if let direct {
-            startDirect(direct, startNs: startNs, durationNs: durationNs, group: group, into: &streams)
-        }
         for pad in 0 ..< scenario.inputPads {
             startInputPad(pad, startNs: startNs, durationNs: durationNs, group: group, into: &streams)
+        }
+        if let direct {
+            startDirect(direct, startNs: startNs, durationNs: durationNs, group: group, into: &streams)
         }
         if scenario.feedback {
             startFeedback(startNs: startNs, durationNs: durationNs, group: group, into: &streams)
@@ -181,8 +181,9 @@ final class ScenarioRun {
             },
             finish: { group.leave() }
         )
+        let padName = scenario.inputPads > 0 ? "Direct" : "A"
         let measured = MeasuredStream(
-            pad: "A",
+            pad: padName,
             source: ThreadRole.hidReader.name,
             rateHz: BenchRates.directHz,
             controllerIndex: direct.controllerIndex,

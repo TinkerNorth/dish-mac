@@ -38,6 +38,11 @@ package struct AtomicWord: @unchecked Sendable {
         dish_atomic_load_relaxed(address)
     }
 
+    /// Sequentially consistent load (`LDAR` on ARM64, never `LDAPR`).
+    package func loadSeqCst() -> Int64 {
+        dish_atomic_load_seq_cst(address)
+    }
+
     /// Release: everything written before it is visible to an acquiring load.
     package func store(_ value: Int64) {
         dish_atomic_store(address, value)
@@ -45,6 +50,11 @@ package struct AtomicWord: @unchecked Sendable {
 
     package func storeRelaxed(_ value: Int64) {
         dish_atomic_store_relaxed(address, value)
+    }
+
+    /// Sequentially consistent store (`STLR` on ARM64, `xchg`/`mfence` on x86-64).
+    package func storeSeqCst(_ value: Int64) {
+        dish_atomic_store_seq_cst(address, value)
     }
 
     /// The value before the add.
@@ -67,6 +77,17 @@ package struct AtomicWord: @unchecked Sendable {
     package func compareExchange(expected: Int64, desired: Int64) -> Bool {
         dish_atomic_compare_exchange(address, expected, desired)
     }
+
+    /// Sequentially consistent CAS on success, relaxed on failure.
+    package func compareExchangeSeqCst(expected: Int64, desired: Int64) -> Bool {
+        dish_atomic_compare_exchange_seq_cst(address, expected, desired)
+    }
+}
+
+/// Zeroes `count` bytes at `pointer` via volatile writes + compiler barrier.
+func secureZero(_ pointer: UnsafeMutableRawPointer, count: Int) {
+    guard count > 0 else { return }
+    dish_secure_zero(pointer, count)
 }
 
 /// Orders the loads before it ahead of every load and store after it: a

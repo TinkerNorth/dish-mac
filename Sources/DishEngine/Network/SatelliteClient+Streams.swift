@@ -32,7 +32,7 @@ extension SatelliteClient {
     }
 
     func sendBattery(controllerIndex: Int, level: UInt8, status: BatteryStatus) {
-        sendEncrypted(msgType: ProtocolConstants.msgBattery, payloadCount: ProtocolConstants.batteryPayloadBytes) { out in
+        sendEncryptedDeferred(msgType: ProtocolConstants.msgBattery, payloadCount: ProtocolConstants.batteryPayloadBytes) { out in
             Encoders.writeBatteryPayload(
                 controllerIndex: UInt8(truncatingIfNeeded: controllerIndex),
                 level: level,

@@ -52,7 +52,7 @@ final class HotPathGuardTests: XCTestCase {
         ("Sources/DishEngine/Screen/VideoToolboxDecoder.swift", "let dishVtStaticOutputCallback:"),
         ("Sources/DishEngine/Screen/VideoToolboxDecoder+Session.swift", "func decodeBuffer("),
         ("Sources/DishEngine/Network/SatelliteClient+IO.swift", "while let self, ackRunning.get()"),
-        ("Sources/DishEngine/Network/SendGate.swift", "while !shouldExit"),
+        ("Sources/DishEngine/Network/SendGate.swift", "while !stopping.get()"),
         ("Sources/DishEngine/Moonlight/MoonlightAudioReceiver.swift", "while running.get()"),
         ("Sources/DishEngine/Moonlight/MoonlightControlSession+Loop.swift", "while keepRunning"),
         ("Sources/DishEngine/Moonlight/MoonlightVideoReceiver+Loop.swift", "while running.get()")
@@ -173,6 +173,21 @@ final class HotPathGuardTests: XCTestCase {
             1,
             "ERR-WIRE-16: ScreenMediaSession must construct ScreenAudioPlayer only once in makeAudioPlayer"
         )
+    }
+
+    /// Trap 1 static guard (ARM64 `LDAPR` / x86-64 TSO): `TurnQueue.taken` must
+    /// ONLY be modified via `exchange` (`__ATOMIC_ACQ_REL`), never `store`.
+    func testTurnQueueOnlyModifiesTakenViaExchange() throws {
+        let file = "Sources/DishEngine/Util/TurnQueue.swift"
+        let source = try RepoFiles.read(file)
+        let storeOffenders = try RepoFiles.offendingLines(in: file) { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.hasPrefix("//") else { return false }
+            return trimmed.contains("taken.store")
+        }
+        XCTAssertEqual(storeOffenders, [], "TurnQueue must release `taken` via acq_rel exchange, never store")
+        XCTAssertTrue(source.contains("taken.exchange(1)"), "TurnQueue must acquire `taken` via acq_rel exchange")
+        XCTAssertTrue(source.contains("taken.exchange(0)"), "TurnQueue must release `taken` via acq_rel exchange")
     }
 
     /// Finds the first non-comment line matching `anchor`, locates its opening

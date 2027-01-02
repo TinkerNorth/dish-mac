@@ -8,11 +8,13 @@ release and attaches the record to the release. This file is the method and the 
 
 A pad's report travels on its controller's own handler queue
 (`com.tinkernorth.dish.input.<slot id>`) through the pad's gate, its `PadFeed` (latch, dead zones, record,
-the route it holds) and `SatelliteClient.sendEncrypted` into its session's send ring; a Direct pad's report
-makes the same trip from IOKit's input-report callback on the reader's thread. The session's sender thread,
-woken for it, seals it and calls `sendto`: "What the sender thread costs" below. (Before the optimisation it
-went through the processor's lock, the routing table and the connection's client reference instead of the
-feed, and until #146 the pad's own thread sealed and sent.) The bench drives exactly those objects:
+the route it holds) and `SatelliteClient.sendEncrypted` into its session's `TurnQueue` (`SatelliteSender`):
+the calling thread claims a 128-byte-aligned unified cell (`DatagramRing`), takes the turn when free, seals
+in place and calls `sendto` directly with zero wake-up hops. A Direct pad's report makes the same trip from
+IOKit's input-report callback on the reader's thread. Contended producers return without waiting while the
+holder drains up to `maxPerCall` datagrams; overflow and cold `sendDeferred` traffic (heartbeat and battery)
+wake the `.userInteractive` background sender thread via `DispatchSemaphore` (0 Hz idle sleep). The bench
+drives exactly those objects:
 `FramePathRig` (`Sources/DishEngine/Measurement`) wires the processor, the routing table, a
 `WifiConnection` and its `SatelliteClient` the way `AppContainer` wires them, with the client's receive loop,
 heartbeat and alive tick running, and routes the return paths to counters where a pad would be actuated.
@@ -51,6 +53,7 @@ as on the input queue.
 | S5 | S4 and the 2 s heartbeat and microphone packets from the capture queue at `--mic-hz` (50; also run at 1000) |
 | S6 | a Direct Switch Pro pad at 1000 Hz on a HidReader-role thread, input and motion in every report |
 | S7 | pad A bound to a Moonlight host on the loopback at `--rate`, the host sending 100 rumble and 10 RGB-LED events a second into the control session's receive path |
+| S8 | pad A on the input queue at `--rate`, a Direct Switch Pro pad at 1000 Hz on the reader's thread, and the 2 s heartbeat and microphone at `--mic-hz` on one session |
 
 S6 is a Switch Pro pad because the Mac reads only Nintendo pads and pads macOS does not support directly:
 there is no DualSense Direct decoder. Its 0x30 reports carry input, three IMU frames and the battery, so
@@ -141,9 +144,15 @@ summary) and `measurements-<version>.json`; both are the `measurements` artifact
   #146 and in all 19 after it, and nothing told the one from the other. Builds that take turns on one runner
   do, as below.
 
+- **Merge-base latency comparison (fails the PR).** On pull requests `measurements.yml` also builds the merge
+  base's and head's plain release benches on one `macos-26` runner and runs 15 interleaved rounds through
+  `scripts/measurements-compare.py`. A shared row fails when the middle half (IQR) of head's round medians
+  lies strictly above the middle half of base's by 10% or more, and any dropped, renamed, partial, duplicate
+  or non-finite row fails with exit 2.
+
 `gh workflow run measurements.yml` dispatches it once the workflow is on main.
 
-## What the sender thread costs
+## What the sender thread costs (and how `TurnQueue` removes it)
 
 Until #146 the thread that read a pad sealed its report and sent it. Since then it leaves the report in the
 session's ring and wakes the session's sender thread, and at a pad's rate that thread is nearly always asleep:

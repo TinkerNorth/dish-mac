@@ -7,14 +7,15 @@ import DishCore
 import Foundation
 
 /// Encrypted protocol-1..8 UDP data-plane session to a single Satellite server:
-/// lock-free MPSC outbound ring (`SatelliteSendQueue`) + dedicated receive loop,
-/// 2 s heartbeat timer, replay guard, and ChaCha20-Poly1305 session AEAD.
+/// direct calling-thread send via `TurnQueue` (`SatelliteSender`), overflow
+/// `.userInteractive` sender thread, dedicated receive loop, 2 s heartbeat
+/// timer, replay guard, and ChaCha20-Poly1305 session AEAD.
 final class SatelliteClient: @unchecked Sendable {
 
     static let heartbeatIntervalMs = ProtocolConstants.heartbeatIntervalMs
     static let heartbeatMissMax = ProtocolConstants.heartbeatMissMax
 
-    let sendQueue: SatelliteSendQueue
+    let sender: SatelliteSender
     let sendDatagram: SocketSend
     let atomics = SatelliteClientAtomics()
     let queues = SatelliteClientQueues()
@@ -33,18 +34,6 @@ final class SatelliteClient: @unchecked Sendable {
     var receiveGeneration = SessionGeneration.unkeyed
     var heartbeatTimer: DispatchSourceTimer?
     var receiveHandlers = ReceiveHandlers()
-
-    var screenGrantActive: AtomicBool {
-        atomics.screenGrantActive
-    }
-
-    var lastReadScreenEpochWord: AtomicWord {
-        atomics.lastReadScreenEpochWord
-    }
-
-    var lastRecvCounter: AtomicCounter {
-        atomics.lastRecvCounter
-    }
 
     var heartbeatRunning: AtomicBool {
         atomics.heartbeatRunning
@@ -66,10 +55,6 @@ final class SatelliteClient: @unchecked Sendable {
         atomics.sessionCloseReason
     }
 
-    var pendingAckMs: AtomicWord {
-        atomics.pendingAckMs
-    }
-
     var heartbeatQueue: DispatchQueue {
         queues.heartbeatQueue
     }
@@ -78,39 +63,34 @@ final class SatelliteClient: @unchecked Sendable {
         queues.ackQueue
     }
 
-    var ackQueueKey: DispatchSpecificKey<UInt8> {
-        queues.ackQueueKey
-    }
-
     var receiveDrained: DispatchGroup {
         queues.receiveDrained
     }
 
-    var wakeReadFd: Int32 {
-        queues.wakeReadFd
-    }
-
-    var wakeWriteFd: Int32 {
-        queues.wakeWriteFd
-    }
-
     init(
-        sendQueueCapacity: Int = SatelliteSendQueue.defaultCapacity,
-        sendDatagram: @escaping SocketSend = SatelliteClient.systemSend
+        sendQueueCapacity: Int = SatelliteSender.defaultCapacity,
+        sendDatagram: @escaping SocketSend = SatelliteClient.systemSend,
+        sealDatagram: @escaping DatagramSeal = SatelliteSender.systemSeal
     ) {
         self.sendDatagram = sendDatagram
         let wireTally = WireTally()
         tally = wireTally
-        sendQueue = SatelliteSendQueue(
+        sender = SatelliteSender(
             capacity: sendQueueCapacity,
             sendCounterWord: atomics.sendCounterWord,
             tally: wireTally,
-            sendDatagram: sendDatagram
+            sendDatagram: sendDatagram,
+            sealDatagram: sealDatagram
         )
     }
 
     deinit {
         closeSocket()
+        receiveGeneration = SessionGeneration.unkeyed
+        _ = generationMail.take()
+        if let base = receiveBuffer.baseAddress {
+            secureZero(base, count: receiveBuffer.count)
+        }
         queues.closeWakePipe()
         atomics.deallocate()
         receiveBuffer.deallocate()
@@ -128,11 +108,11 @@ final class SatelliteClient: @unchecked Sendable {
     }
 
     func nextSendMaterial() -> (key: SymmetricKey, token: UInt32, sequence: UInt64) {
-        sendQueue.nextSendMaterial()
+        sender.nextSendMaterial()
     }
 
     func flushSends() {
-        sendQueue.flush()
+        sender.flush()
     }
 
     // MARK: - Return-path callbacks
@@ -249,7 +229,7 @@ final class SatelliteClient: @unchecked Sendable {
             stopReceiveLoop()
             boundHost = ""
             boundPort = 0
-            let senderFd = sendQueue.stopAndTakeFd()
+            let senderFd = sender.close()
             let wordFd = Int32(truncatingIfNeeded: atomics.fdWord.exchange(-1))
             return senderFd >= 0 ? senderFd : wordFd
         }
@@ -283,7 +263,7 @@ final class SatelliteClient: @unchecked Sendable {
     }
 
     func placeSendCounter(_ value: UInt64) {
-        sendQueue.placeCounter(value)
+        sender.placeCounter(value)
     }
 
     private func runLifecycleSync<T>(_ body: () -> T) -> T {
@@ -297,7 +277,7 @@ final class SatelliteClient: @unchecked Sendable {
         runLifecycleSync {
             let open = atomics.fdWord.load() >= 0
             if open, host == boundHost, udpPort == boundPort {
-                _ = sendQueue.configure(fd: nil, dest: nil, generation: fresh, resetCounter: true)
+                sender.rekey(generation: fresh)
                 return true
             }
 
@@ -313,7 +293,9 @@ final class SatelliteClient: @unchecked Sendable {
             }
             boundHost = host
             boundPort = udpPort
-            let previousSenderFd = sendQueue.configure(fd: fd, dest: addr, generation: fresh, resetCounter: true)
+            let previousSenderFd = sender.close()
+            sender.rekey(generation: fresh)
+            _ = sender.open(fd: fd, dest: addr)
             let previousWordFd = Int32(truncatingIfNeeded: atomics.fdWord.exchange(Int64(fd)))
             let stale = previousSenderFd >= 0 ? previousSenderFd : previousWordFd
             if stale >= 0 {

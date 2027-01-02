@@ -116,8 +116,11 @@ final class HotPathAllocationTests: XCTestCase {
         let hidRing = HidReportRing()
         let sendCounter = AtomicWord.allocate(0)
         defer { sendCounter.deallocate() }
-        let sendQueue = makeRunningSendQueue(sendCounter: sendCounter)
-        defer { _ = sendQueue.stopAndTakeFd() }
+        let stubSeals = AtomicCounter()
+        let stubSends = AtomicCounter()
+        let sender = makeStubSealedSender(sendCounter: sendCounter, seals: stubSeals, sends: stubSends)
+        defer { _ = sender.close() }
+        let session = sender.currentSession
 
         let opusBytes = Data([0x11, 0x22, 0x33, 0x44])
         let audioFrame = AudioFrame(controllerIndex: 0, seq: 1, opus: opusBytes)
@@ -135,7 +138,7 @@ final class HotPathAllocationTests: XCTestCase {
                 _ = screenPacketRing.popInPlace { _, _, _ in }
                 hidBase?[0] = UInt8(truncatingIfNeeded: iter)
                 hidRing.write(hidBuf, uptimeNs: UInt64(iter))
-                _ = sendQueue.enqueue(msgType: ProtocolConstants.msgInput, payloadCount: 8) { out in
+                _ = sender.send(session: session, msgType: ProtocolConstants.msgInput, payloadCount: 8) { out in
                     out[0] = UInt8(truncatingIfNeeded: iter)
                 }
             }
@@ -148,11 +151,54 @@ final class HotPathAllocationTests: XCTestCase {
                 }
             }
         }
-        sendQueue.flush()
+        XCTAssertEqual(stubSeals.current(), 101, "stub seal must execute directly on the calling thread")
+        XCTAssertEqual(stubSends.current(), 101, "stub sendto must execute directly on the calling thread")
         XCTAssertEqual(
             allocs,
             0,
-            "LanePacketRing, ScreenAudioPacketRing, HidReportRing.write, and SatelliteSendQueue.enqueue must allocate 0 heap objects"
+            "Ruling 9A Law 1: TurnQueue.leave + takeTurn with a stub seal (and audio/HID rings) must allocate 0 heap objects"
+        )
+    }
+
+    func testSatelliteSendEncryptedAddsZeroAllocationsOverCryptoKitSeal() {
+        let sends = AtomicCounter()
+        let client = SatelliteClient(sendDatagram: { _, _, count, _, _, _ in
+            sends.increment()
+            return count
+        })
+        let key = SymmetricKey(data: Data(repeating: 0x33, count: 32))
+        let token: UInt32 = 7
+        XCTAssertTrue(client.setConnectionParams(host: "127.0.0.1", udpPort: 9, token: token, sessionKey: key))
+        defer { client.closeSocket() }
+
+        let payloadCount = ProtocolConstants.inputPayloadBytesV4
+        let plainBytes = [UInt8](repeating: 0x5A, count: ProtocolConstants.innerHeaderSize + payloadCount)
+        var rawCryptoKitAllocs: Int64 = -1
+        var sendAllocs: Int64 = -1
+
+        // Warm up both raw CryptoKit ChaChaPoly.seal and SatelliteClient.sendEncrypted.
+        plainBytes.withUnsafeBytes { rawPlain in
+            _ = measureRawChaChaSealAllocations(plaintext: rawPlain, key: key, token: token, iterations: 1)
+            client.sendEncrypted(msgType: ProtocolConstants.msgInput, payloadCount: payloadCount) { out in
+                out[0] = 0
+            }
+            rawCryptoKitAllocs = measureRawChaChaSealAllocations(plaintext: rawPlain, key: key, token: token, iterations: 10)
+            sendAllocs = MallocProbe.measureAllocations {
+                var iter: UInt8 = 1
+                while iter <= 10 {
+                    client.sendEncrypted(msgType: ProtocolConstants.msgInput, payloadCount: payloadCount) { out in
+                        out[0] = iter
+                    }
+                    iter += 1
+                }
+            }
+        }
+        XCTAssertEqual(sends.current(), 11, "sendEncrypted must seal and send directly on the calling thread")
+        XCTAssertGreaterThan(rawCryptoKitAllocs, 0, "Raw CryptoKit baseline must measure real CryptoKit ChaChaPoly.seal allocations")
+        XCTAssertLessThanOrEqual(
+            sendAllocs,
+            rawCryptoKitAllocs,
+            "Ruling 9A Law 2: SatelliteClient.sendEncrypted must add 0 Dish allocations over raw CryptoKit ChaChaPoly.seal"
         )
     }
 
@@ -311,24 +357,61 @@ private extension HotPathAllocationTests {
         _ = store.ingestVideo(fixtures.shard0, arrivalUs: 1000)
     }
 
-    func makeRunningSendQueue(sendCounter: AtomicWord) -> SatelliteSendQueue {
-        let sendQueue = SatelliteSendQueue(
+    func measureRawChaChaSealAllocations(
+        plaintext: UnsafeRawBufferPointer,
+        key: SymmetricKey,
+        token: UInt32,
+        iterations: Int
+    ) -> Int64 {
+        var nonce: (UInt32, UInt32, UInt32) = (0, 0, UInt32(1).bigEndian)
+        var aad = token.bigEndian
+        return withUnsafeBytes(of: &nonce) { nonceBuf in
+            withUnsafeBytes(of: &aad) { aadBuf in
+                MallocProbe.measureAllocations {
+                    var iter = 0
+                    while iter < iterations {
+                        _ = try? ChaChaPoly.seal(
+                            plaintext,
+                            using: key,
+                            nonce: ChaChaPoly.Nonce(data: nonceBuf),
+                            authenticating: aadBuf
+                        )
+                        iter += 1
+                    }
+                }
+            }
+        }
+    }
+
+    func makeStubSealedSender(
+        sendCounter: AtomicWord,
+        seals: AtomicCounter,
+        sends: AtomicCounter
+    ) -> SatelliteSender {
+        let sender = SatelliteSender(
             capacity: 256,
             sendCounterWord: sendCounter,
             tally: WireTally(),
-            sendDatagram: { _, _, count, _, _, _ in count }
+            sendDatagram: { _, _, count, _, _, _ in
+                sends.increment()
+                return count
+            },
+            sealDatagram: { plaintext, box, _, _, _ in
+                seals.increment()
+                if let src = plaintext.baseAddress, let dst = box.baseAddress {
+                    memmove(dst, src, plaintext.count)
+                }
+                return plaintext.count + ProtocolConstants.authTagSize
+            }
         )
         let gen = SessionGeneration(key: SymmetricKey(data: Data(repeating: 0x22, count: 32)), token: 7)
         var dest = sockaddr_in()
         dest.sin_family = sa_family_t(AF_INET)
         dest.sin_port = UInt16(9).bigEndian
         _ = inet_pton(AF_INET, "127.0.0.1", &dest.sin_addr)
-        _ = sendQueue.configure(fd: 0, dest: dest, generation: gen, resetCounter: true)
-        _ = sendQueue.enqueue(msgType: ProtocolConstants.msgInput, payloadCount: 8) { buf in
-            buf[0] = 0
-        }
-        sendQueue.flush()
-        return sendQueue
+        sender.rekey(generation: gen)
+        _ = sender.open(fd: 0, dest: dest)
+        return sender
     }
 
     struct ScreenHotPathFixtures {
@@ -398,40 +481,4 @@ private final class CountingInputSink: InputSink, @unchecked Sendable {
     func sendMotion(_: MotionSample, timestampDeltaUs _: UInt32) {}
     func sendTouchpad(sample _: TouchpadSample, eventTimeMs _: UInt32, scrollV _: Int16) {}
     func sendBattery(level _: UInt8, status _: BatteryStatus) {}
-}
-
-/// Thread-scoped Darwin `malloc_logger` counter serialized across tests.
-private enum MallocProbe {
-    typealias LoggerFn = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
-
-    private static let serializeLock = NSLock()
-    private static let activeThreadBits = AtomicWord.allocate(0)
-    private static let allocCount = AtomicWord.allocate(0)
-    private static let allocateFlag: UInt32 = 2
-
-    private static let loggerCallback: LoggerFn = { type, _, _, _, _, _ in
-        guard (type & MallocProbe.allocateFlag) != 0 else { return }
-        let current = Int64(bitPattern: UInt64(UInt(bitPattern: pthread_self())))
-        if current == MallocProbe.activeThreadBits.load() {
-            MallocProbe.allocCount.fetchAddRelaxed(1)
-        }
-    }
-
-    static func measureAllocations(_ body: () -> Void) -> Int64 {
-        serializeLock.lock()
-        defer { serializeLock.unlock() }
-        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger") else {
-            return -1
-        }
-        let loggerPtr = sym.assumingMemoryBound(to: LoggerFn?.self)
-        let previous = loggerPtr.pointee
-        let selfBits = Int64(bitPattern: UInt64(UInt(bitPattern: pthread_self())))
-        allocCount.store(0)
-        activeThreadBits.store(selfBits)
-        loggerPtr.pointee = loggerCallback
-        body()
-        loggerPtr.pointee = previous
-        activeThreadBits.store(0)
-        return allocCount.load()
-    }
 }
