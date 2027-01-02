@@ -195,7 +195,7 @@ private extension CustomConnectionCoordinator {
             )
             guard !Task.isCancelled, self.attemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
-                applyPerPcMigration(from: connectionId, to: migratedId, isMoonlight: false)
+                applySatelliteMigration(from: connectionId, to: migratedId)
             }
             runtime.hub.rebuild()
             return EditAddressResult(
@@ -207,7 +207,7 @@ private extension CustomConnectionCoordinator {
             let result = await runtime.moonlight.editRememberedAddress(hostId: connectionId, address: parsed.host, httpPort: port)
             guard !Task.isCancelled, self.attemptId == attemptId else { return EditAddressResult(outcome: .cancelled) }
             if let migratedId = result.migratedId, migratedId != connectionId {
-                applyPerPcMigration(from: connectionId, to: migratedId, isMoonlight: true)
+                applyMoonlightMigration(from: connectionId, to: migratedId)
             }
             runtime.hub.rebuild()
             return EditAddressResult(
@@ -217,16 +217,22 @@ private extension CustomConnectionCoordinator {
         }
     }
 
-    func applyPerPcMigration(from oldId: String, to newId: String, isMoonlight: Bool) {
+    func applySatelliteMigration(from oldId: String, to newId: String) {
         guard oldId != newId else { return }
+        runtime.store.migratePerPcState(from: oldId, to: newId)
+        finishHostMigration(from: oldId, to: newId)
+    }
+
+    func applyMoonlightMigration(from oldId: String, to newId: String) {
+        guard oldId != newId else { return }
+        runtime.store.migrateMoonlightPerPcState(from: oldId, to: newId)
+        finishHostMigration(from: oldId, to: newId)
+    }
+
+    func finishHostMigration(from oldId: String, to newId: String) {
         let slotMetadata = Dictionary(
             uniqueKeysWithValues: runtime.input.currentSlots.map { ($0.id, ($0.capabilities, $0.family)) }
         )
-        if isMoonlight {
-            runtime.store.migrateMoonlightPerPcState(from: oldId, to: newId)
-        } else {
-            runtime.store.migratePerPcState(from: oldId, to: newId)
-        }
         runtime.hub.updateBindingTarget(from: oldId, to: newId, slotMetadata: slotMetadata)
         onMigrateHost(oldId, newId)
     }
@@ -355,7 +361,7 @@ private extension CustomConnectionCoordinator {
             closeAfterSuccess()
             return .connectedOrUpdated
         case let .migrated(oldId, newId):
-            applyPerPcMigration(from: oldId, to: newId, isMoonlight: true)
+            applyMoonlightMigration(from: oldId, to: newId)
             runtime.hub.rebuild()
             closeAfterSuccess()
             return .connectedOrUpdated
