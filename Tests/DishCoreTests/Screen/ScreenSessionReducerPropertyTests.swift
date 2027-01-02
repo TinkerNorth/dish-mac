@@ -42,9 +42,10 @@ final class ScreenSessionReducerPropertyTests: XCTestCase {
                 )
             }
             let drop1 = reduceScreenSession(state, .connectionDropped)
-            XCTAssertEqual(drop1.state.ownership, .none)
+            let dropCtx: (String) -> String = { PropGen.failureContext(seed: seed, sequence: seq, trace: trace + ["drop"], message: $0) }
+            XCTAssertEqual(drop1.state.ownership, .none, dropCtx("connectionDropped must clear ownership"))
             let drop2 = reduceScreenSession(drop1.state, .connectionDropped)
-            XCTAssertEqual(drop2.effects, [], "second connectionDropped must be idempotent")
+            XCTAssertEqual(drop2.effects, [], dropCtx("second connectionDropped must be idempotent"))
         }
     }
 

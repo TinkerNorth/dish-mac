@@ -17,35 +17,36 @@ final class StreamSettingsDomainPropertyTests: XCTestCase {
         for seq in 0 ..< 2000 {
             let base = randomOverride(&gen)
             let patch = randomOverride(&gen)
+            let ctx: (String) -> String = { PropGen.failureContext(seed: seed, sequence: seq, trace: [], message: $0) }
 
             let onlyVideo = base.replacingVideo(from: patch)
-            XCTAssertEqual(onlyVideo.soundFormat, base.soundFormat, "replacingVideo mutated soundFormat seq=\(seq)")
-            XCTAssertEqual(onlyVideo.soundStrategy, base.soundStrategy, "replacingVideo mutated soundStrategy seq=\(seq)")
-            XCTAssertEqual(onlyVideo.resolution, patch.resolution)
-            XCTAssertEqual(onlyVideo.codec, patch.codec)
+            XCTAssertEqual(onlyVideo.soundFormat, base.soundFormat, ctx("replacingVideo mutated soundFormat"))
+            XCTAssertEqual(onlyVideo.soundStrategy, base.soundStrategy, ctx("replacingVideo mutated soundStrategy"))
+            XCTAssertEqual(onlyVideo.resolution, patch.resolution, ctx("replacingVideo resolution"))
+            XCTAssertEqual(onlyVideo.codec, patch.codec, ctx("replacingVideo codec"))
 
             let onlyAudio = base.replacingAudio(from: patch)
-            XCTAssertEqual(onlyAudio.resolution, base.resolution, "replacingAudio mutated resolution seq=\(seq)")
-            XCTAssertEqual(onlyAudio.refresh, base.refresh)
-            XCTAssertEqual(onlyAudio.maxBitrateKbps, base.maxBitrateKbps)
-            XCTAssertEqual(onlyAudio.hdr, base.hdr)
-            XCTAssertEqual(onlyAudio.pacingMode, base.pacingMode)
-            XCTAssertEqual(onlyAudio.codec, base.codec)
-            XCTAssertEqual(onlyAudio.color, base.color)
-            XCTAssertEqual(onlyAudio.displayStrategy, base.displayStrategy)
-            XCTAssertEqual(onlyAudio.sessionMode, base.sessionMode)
-            XCTAssertEqual(onlyAudio.soundFormat, patch.soundFormat)
-            XCTAssertEqual(onlyAudio.soundStrategy, patch.soundStrategy)
+            XCTAssertEqual(onlyAudio.resolution, base.resolution, ctx("replacingAudio mutated resolution"))
+            XCTAssertEqual(onlyAudio.refresh, base.refresh, ctx("replacingAudio mutated refresh"))
+            XCTAssertEqual(onlyAudio.maxBitrateKbps, base.maxBitrateKbps, ctx("replacingAudio mutated bitrate"))
+            XCTAssertEqual(onlyAudio.hdr, base.hdr, ctx("replacingAudio mutated hdr"))
+            XCTAssertEqual(onlyAudio.pacingMode, base.pacingMode, ctx("replacingAudio mutated pacingMode"))
+            XCTAssertEqual(onlyAudio.codec, base.codec, ctx("replacingAudio mutated codec"))
+            XCTAssertEqual(onlyAudio.color, base.color, ctx("replacingAudio mutated color"))
+            XCTAssertEqual(onlyAudio.displayStrategy, base.displayStrategy, ctx("replacingAudio mutated displayStrategy"))
+            XCTAssertEqual(onlyAudio.sessionMode, base.sessionMode, ctx("replacingAudio mutated sessionMode"))
+            XCTAssertEqual(onlyAudio.soundFormat, patch.soundFormat, ctx("replacingAudio soundFormat"))
+            XCTAssertEqual(onlyAudio.soundStrategy, patch.soundStrategy, ctx("replacingAudio soundStrategy"))
 
             let clearedVideo = base.clearingVideo()
-            XCTAssertFalse(clearedVideo.hasVideoOverrides)
-            XCTAssertEqual(clearedVideo.hasAudioOverride, base.hasAudioOverrides)
+            XCTAssertFalse(clearedVideo.hasVideoOverrides, ctx("clearingVideo still has video overrides"))
+            XCTAssertEqual(clearedVideo.hasAudioOverride, base.hasAudioOverrides, ctx("clearingVideo changed audio overrides"))
 
             let clearedAudio = base.clearingAudio()
-            XCTAssertFalse(clearedAudio.hasAudioOverrides)
-            XCTAssertEqual(clearedAudio.hasVideoOverrides, base.hasVideoOverrides)
+            XCTAssertFalse(clearedAudio.hasAudioOverrides, ctx("clearingAudio still has audio overrides"))
+            XCTAssertEqual(clearedAudio.hasVideoOverrides, base.hasVideoOverrides, ctx("clearingAudio changed video overrides"))
 
-            assertCascadePrecedence(global: randomQuick(&gen), pc: base, app: patch, seq: seq)
+            assertCascadePrecedence(global: randomQuick(&gen), pc: base, app: patch, ctx: ctx)
         }
     }
 
@@ -53,23 +54,23 @@ final class StreamSettingsDomainPropertyTests: XCTestCase {
         global: StreamQuickSettings,
         pc: StreamSettingsOverride,
         app: StreamSettingsOverride,
-        seq: Int
+        ctx: (String) -> String
     ) {
         let resolved = StreamSettingsCascade.resolve(global: global, pc: pc, app: app)
-        XCTAssertEqual(resolved.resolution, app.resolution ?? pc.resolution ?? global.resolution, "seq=\(seq)")
-        XCTAssertEqual(resolved.codec, app.codec ?? pc.codec ?? global.codec, "seq=\(seq)")
-        XCTAssertEqual(resolved.soundFormat, app.soundFormat ?? pc.soundFormat ?? global.soundFormat, "seq=\(seq)")
-        XCTAssertEqual(resolved.soundStrategy, app.soundStrategy ?? pc.soundStrategy ?? global.soundStrategy, "seq=\(seq)")
+        XCTAssertEqual(resolved.resolution, app.resolution ?? pc.resolution ?? global.resolution, ctx("cascade resolution"))
+        XCTAssertEqual(resolved.codec, app.codec ?? pc.codec ?? global.codec, ctx("cascade codec"))
+        XCTAssertEqual(resolved.soundFormat, app.soundFormat ?? pc.soundFormat ?? global.soundFormat, ctx("cascade soundFormat"))
+        XCTAssertEqual(resolved.soundStrategy, app.soundStrategy ?? pc.soundStrategy ?? global.soundStrategy, ctx("cascade soundStrategy"))
         if resolved.maxBitrateKbps != 0 {
-            XCTAssertGreaterThanOrEqual(resolved.maxBitrateKbps, StreamQuickSettings.minManualBitrateMbps * 1000)
-            XCTAssertLessThanOrEqual(resolved.maxBitrateKbps, StreamQuickSettings.maxManualBitrateMbps * 1000)
+            XCTAssertGreaterThanOrEqual(resolved.maxBitrateKbps, StreamQuickSettings.minManualBitrateMbps * 1000, ctx("min bitrate clamp"))
+            XCTAssertLessThanOrEqual(resolved.maxBitrateKbps, StreamQuickSettings.maxManualBitrateMbps * 1000, ctx("max bitrate clamp"))
         }
         var roundTrip = resolved
         roundTrip.videoSettings = resolved.videoSettings
         roundTrip.audioSettings = resolved.audioSettings
-        XCTAssertEqual(roundTrip, resolved)
+        XCTAssertEqual(roundTrip, resolved, ctx("video/audio settings round-trip"))
         let diff = StreamSettingsOverride.diff(from: global, to: resolved)
-        XCTAssertEqual(diff.applied(to: global), resolved)
+        XCTAssertEqual(diff.applied(to: global), resolved, ctx("override diff round-trip"))
     }
 
     private func randomOverride(_ gen: inout PropGen) -> StreamSettingsOverride {

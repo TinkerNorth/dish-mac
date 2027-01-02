@@ -86,20 +86,30 @@ def load_llvm_cov(path: Path, repo_root: Path) -> list[FileCoverage]:
     return [by_path[k] for k in sorted(by_path)]
 
 
-def assign_tiers(files: list[FileCoverage], ratchet: dict[str, Any]) -> tuple[dict[str, list[FileCoverage]], list[str]]:
+def compile_tiers(ratchet: dict[str, Any]) -> tuple[list[re.Pattern[str]], dict[str, tuple[list[re.Pattern[str]], list[re.Pattern[str]]]]]:
     excludes = compile_res(ratchet.get("exclude_patterns", []))
     tiers = {n: (compile_res(c.get("include", [])), compile_res(c.get("exclude", []))) for n, c in ratchet.get("tiers", {}).items()}
-    bucketed: dict[str, list[FileCoverage]] = {n: [] for n in tiers}
-    unmatched: list[str] = []
+    return excludes, tiers
+
+
+def classify_tier(
+    path: str, excludes: list[re.Pattern[str]], tiers: dict[str, tuple[list[re.Pattern[str]], list[re.Pattern[str]]]]
+) -> str | None:
+    if not path.startswith("Sources/") or matches_any(path, excludes):
+        return None
+    for name, (inc, exc) in tiers.items():
+        if matches_any(path, inc) and not matches_any(path, exc):
+            return name
+    return ""
+
+
+def assign_tiers(files: list[FileCoverage], ratchet: dict[str, Any]) -> tuple[dict[str, list[FileCoverage]], list[str]]:
+    excludes, tiers = compile_tiers(ratchet)
+    bucketed, unmatched = {n: [] for n in tiers}, []
     for fc in files:
-        if not fc.path.startswith("Sources/") or matches_any(fc.path, excludes):
+        if (tier := classify_tier(fc.path, excludes, tiers)) is None:
             continue
-        for name, (inc, exc) in tiers.items():
-            if matches_any(fc.path, inc) and not matches_any(fc.path, exc):
-                bucketed[name].append(fc)
-                break
-        else:
-            unmatched.append(fc.path)
+        (bucketed[tier] if tier else unmatched).append(fc if tier else fc.path)
     return bucketed, unmatched
 
 
@@ -112,20 +122,29 @@ def aggregate(files: list[FileCoverage]) -> dict[str, Counts]:
 
 
 def parse_unified_diff(diff_text: str) -> tuple[dict[str, set[int]], dict[str, int]]:
-    changed, deleted, cur = {}, {}, None
+    changed, net_del, old_p, new_p, old_null = {}, {}, None, None, False
     for line in diff_text.splitlines():
-        if line.startswith("+++ b/"):
-            cur = line[6:].strip()
+        if line.startswith("diff --git "):
+            old_p, new_p, old_null = None, None, False
+        elif line.startswith("--- a/"):
+            old_p, old_null = line[6:].strip(), False
+        elif line.startswith("--- /dev/null"):
+            old_p, old_null = None, True
+        elif line.startswith("+++ b/"):
+            new_p = line[6:].strip()
         elif line.startswith("+++ /dev/null"):
-            cur = None
-        elif cur and line.startswith("@@ ") and (m := HUNK_RE.match(line)):
+            new_p = None
+        elif line.startswith("@@ ") and (m := HUNK_RE.match(line)):
             old_c = int(m.group(2)) if m.group(2) is not None else 1
             new_s, new_c = int(m.group(3)), int(m.group(4)) if m.group(4) is not None else 1
-            if new_c > 0:
-                changed.setdefault(cur, set()).update(range(new_s, new_s + new_c))
-            if old_c > new_c:
-                deleted[cur] = deleted.get(cur, 0) + (old_c - new_c)
-    return changed, deleted
+            if new_p and new_c > 0:
+                changed.setdefault(new_p, set()).update(range(new_s, new_s + new_c))
+            src_old = old_p if old_p is not None else (None if old_null else new_p)
+            if src_old and old_c > 0:
+                net_del[src_old] = net_del.get(src_old, 0) + old_c
+            if new_p and new_c > 0:
+                net_del[new_p] = net_del.get(new_p, 0) - new_c
+    return changed, net_del
 
 
 def git_diff_changes(repo_root: Path, diff_base: str) -> tuple[dict[str, set[int]], dict[str, int]]:
@@ -155,13 +174,16 @@ def extract_line_and_region_hits(segments: list[list[Any]]) -> tuple[dict[int, i
 
 
 def compute_diff_coverage(
-    bucketed: dict[str, list[FileCoverage]], changed: dict[str, set[int]], deleted: dict[str, int]
+    bucketed: dict[str, list[FileCoverage]], ratchet: dict[str, Any], changed: dict[str, set[int]], deleted: dict[str, int]
 ) -> tuple[dict[str, dict[str, Counts]], dict[str, int]]:
-    diff_totals, tier_del = {}, {}
+    excludes, tiers = compile_tiers(ratchet)
+    diff_totals, tier_del = {}, {t: 0 for t in bucketed}
+    for path, delta in deleted.items():
+        if (tier := classify_tier(path, excludes, tiers)) and tier in tier_del:
+            tier_del[tier] += delta
     for tier, files in bucketed.items():
-        lc, rc, dsum = Counts(), Counts(), 0
+        lc, rc = Counts(), Counts()
         for fc in files:
-            dsum += deleted.get(fc.path, 0)
             if not (lines := changed.get(fc.path)):
                 continue
             lcounts, rhits = extract_line_and_region_hits(fc.segments)
@@ -170,7 +192,7 @@ def compute_diff_coverage(
                     lc.add(1 if lcounts[ln] > 0 else 0, 1)
                 for hit in rhits.get(ln, ()):
                     rc.add(1 if hit else 0, 1)
-        diff_totals[tier], tier_del[tier] = {"line": lc, "region": rc}, dsum
+        diff_totals[tier] = {"line": lc, "region": rc}
     return diff_totals, tier_del
 
 
@@ -199,42 +221,32 @@ def check_path_guards(files: list[FileCoverage], ratchet: dict[str, Any]) -> lis
 
 
 def evaluate(
-    files: list[FileCoverage],
-    ratchet: dict[str, Any],
-    repo_root: Path,
-    changed_lines: dict[str, set[int]] | None = None,
-    net_deleted: dict[str, int] | None = None,
+    files: list[FileCoverage], ratchet: dict[str, Any], repo_root: Path,
+    changed_lines: dict[str, set[int]] | None = None, net_deleted: dict[str, int] | None = None,
 ) -> dict[str, Any]:
-    errors: list[str] = []
-    notices: list[str] = []
+    errors, notices = [], []
     bucketed, unmatched = assign_tiers(files, ratchet)
     if unmatched:
         errors.append(f"Unclassified first-party files under Sources/: {', '.join(unmatched[:20])}")
     errors.extend(check_path_guards(files, ratchet))
-    excl_hits = scan_coverage_exclusions(repo_root, ratchet.get("exclude_patterns", []))
-    max_excl = int(ratchet.get("max_coverage_exclusions", 0))
+    excl_hits, max_excl = scan_coverage_exclusions(repo_root, ratchet.get("exclude_patterns", [])), int(ratchet.get("max_coverage_exclusions", 0))
     if len(excl_hits) > max_excl:
         errors.append(f"Coverage exclusion comments found ({len(excl_hits)} > {max_excl}): {'; '.join(excl_hits[:10])}")
-
-    hyst = float(ratchet.get("hysteresis_pct", 0.25))
-    nudge = float(ratchet.get("auto_ratchet_nudge_delta_pct", 1.0))
-    min_diff = int(ratchet.get("min_diff_lines_for_gate", 10))
-    diff_totals, tier_del = compute_diff_coverage(bucketed, changed_lines, net_deleted or {}) if changed_lines is not None else ({}, {})
-
+    hyst, nudge, min_diff = float(ratchet.get("hysteresis_pct", 0.25)), float(ratchet.get("auto_ratchet_nudge_delta_pct", 1.0)), int(ratchet.get("min_diff_lines_for_gate", 10))
+    diff_totals, tier_del = compute_diff_coverage(bucketed, ratchet, changed_lines, net_deleted or {}) if changed_lines is not None else ({}, {})
     tier_results: dict[str, dict[str, Any]] = {}
     for name, cfg in ratchet.get("tiers", {}).items():
-        tfiles = bucketed[name]
+        tfiles, floors, dfloors = bucketed[name], cfg.get("floors", {}), cfg.get("diff_floors", {})
         agg = aggregate(tfiles)
         if agg["line"].count == 0 or agg["region"].count == 0:
             errors.append(f"Tier '{name}' has 0 measured lines or regions")
-        floors, dfloors = cfg.get("floors", {}), cfg.get("diff_floors", {})
         for metric, floor in floors.items():
             c = agg[metric]
             if c.count == 0:
                 errors.append(f"Tier '{name}' floor requires '{metric}', but {metric}.count == 0")
             elif c.pct < floor:
                 if tier_del.get(name, 0) > 0 and c.pct >= floor - hyst:
-                    notices.append(f"Tier '{name}' {metric} {c.pct:.2f}% within {hyst:.2f}% hysteresis after deleting lines")
+                    notices.append(f"Tier '{name}' {metric} {c.pct:.2f}% within {hyst:.2f}% hysteresis after net-deleting {tier_del[name]} lines")
                 else:
                     errors.append(f"Tier '{name}' {metric} coverage {c.pct:.2f}% ({c.covered}/{c.count}) < floor {floor:.2f}%")
             elif c.pct >= floor + nudge and round_down_half(c.pct - 0.5) > floor:
@@ -245,22 +257,16 @@ def evaluate(
                 if dc.count >= min_diff and dc.pct < dfloor:
                     errors.append(f"PR diff coverage for '{name}' {metric} is {dc.pct:.2f}% ({dc.covered}/{dc.count}) < diff floor {dfloor:.2f}%")
         tier_results[name] = {
-            "file_count": len(tfiles),
-            "metrics": {m: agg[m].as_dict() for m in METRICS if agg[m].count > 0},
-            "floors": floors,
-            "north_star": cfg.get("north_star", {}),
+            "file_count": len(tfiles), "metrics": {m: agg[m].as_dict() for m in METRICS if agg[m].count > 0},
+            "floors": floors, "north_star": cfg.get("north_star", {}), "diff_floors": dfloors,
             "diff": {m: diff_totals[name][m].as_dict() for m in ("line", "region")} if name in diff_totals else {},
-            "diff_floors": dfloors,
         }
-
     lowest = [
         r for t in ("tier0_pure_core", "tier1_domain_engine")
         for r in sorted(
-            (
-                {"tier": t, "path": fc.path, "line_pct": round(fc.metrics["line"].pct, 2),
-                 "region_pct": round(fc.metrics["region"].pct, 2), "uncovered_lines": fc.metrics["line"].count - fc.metrics["line"].covered}
-                for fc in bucketed.get(t, []) if fc.metrics["line"].count > 0
-            ),
+            ({"tier": t, "path": fc.path, "line_pct": round(fc.metrics["line"].pct, 2),
+              "region_pct": round(fc.metrics["region"].pct, 2), "uncovered_lines": fc.metrics["line"].count - fc.metrics["line"].covered}
+             for fc in bucketed.get(t, []) if fc.metrics["line"].count > 0),
             key=lambda r: (r["line_pct"], -r["uncovered_lines"], r["path"]),
         )[:10]
     ]
@@ -281,9 +287,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         def fmt(m: str) -> str:
             if m not in ms:
                 return "-"
-            fstr = f"{fl[m]:.1f}%" if m in fl else "-"
-            nstr = f"{ns[m]:.1f}%" if m in ns else "-"
-            return f"**{ms[m]['pct']:.2f}%** ({fstr} / {nstr})"
+            fs, ns_s = (f"{fl[m]:.1f}%" if m in fl else "-"), (f"{ns[m]:.1f}%" if m in ns else "-")
+            return f"**{ms[m]['pct']:.2f}%** ({fs} / {ns_s})"
         bm = "; ".join(([f"Br {fmt('branch')}"] if "branch" in ms else []) + ([f"MCDC {fmt('mcdc')}"] if "mcdc" in ms else [])) or "-"
         lines.append(f"| `{name}` | {info['file_count']} | {fmt('line')} | {fmt('region')} | {fmt('function')} | {bm} |")
     if any(info["diff"] for info in report["tiers"].values()):
@@ -294,8 +299,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             df, lc, rc = info["diff_floors"], d["line"], d["region"]
             lt = f"{lc['pct']:.2f}% ({lc['covered']}/{lc['count']})" if lc["count"] else "n/a"
             rt = f"{rc['pct']:.2f}% ({rc['covered']}/{rc['count']})" if rc["count"] else "n/a"
-            lf = f"{df['line']:.1f}%" if "line" in df else "-"
-            rf = f"{df['region']:.1f}%" if "region" in df else "-"
+            lf, rf = (f"{df['line']:.1f}%" if "line" in df else "-"), (f"{df['region']:.1f}%" if "region" in df else "-")
             lines.append(f"| `{name}` | {lc['count']} | {lt} ({lf}) | {rt} ({rf}) |")
     if report["lowest_tier0_tier1"]:
         lines += ["", "### Lowest-Covered Tier 0 / Tier 1 Files", "", "| Tier | File | Line % | Region % | Uncovered Lines |", "| :--- | :--- | ---: | ---: | ---: |"]

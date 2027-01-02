@@ -204,7 +204,7 @@ class CheckCoverageTests(unittest.TestCase):
             self.assertFalse(report["ok"])
             self.assertTrue(any("mcdc.count == 0" in e for e in report["errors"]))
 
-    def test_hysteresis_applies_only_when_lines_deleted(self) -> None:
+    def test_hysteresis_applies_only_when_net_lines_deleted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             files = sample_llvm_files(root)
@@ -213,6 +213,51 @@ class CheckCoverageTests(unittest.TestCase):
             ratchet["tiers"]["tier1_domain_engine"]["floors"]["line"] = 82.2
             fail_no_del = cov.evaluate(files, ratchet, root, changed_lines={}, net_deleted={})
             self.assertFalse(fail_no_del["ok"])
+
+            # Net-addition PR with one shrinking hunk (+49 net lines) must NOT unlock hysteresis.
+            mixed_add_diff = (
+                "diff --git a/Sources/DishEngine/Engine.swift b/Sources/DishEngine/Engine.swift\n"
+                "--- a/Sources/DishEngine/Engine.swift\n"
+                "+++ b/Sources/DishEngine/Engine.swift\n"
+                "@@ -1,2 +1,1 @@\n"
+                "@@ -10,0 +10,50 @@\n"
+            )
+            ch_add, del_add = cov.parse_unified_diff(mixed_add_diff)
+            self.assertEqual(del_add["Sources/DishEngine/Engine.swift"], -49)
+            fail_net_add = cov.evaluate(files, ratchet, root, changed_lines=ch_add, net_deleted=del_add)
+            self.assertFalse(fail_net_add["ok"])
+
+            # Whole-file deletion (+++ /dev/null) in tier1 DOES unlock delete-only hysteresis.
+            whole_del_diff = (
+                "diff --git a/Sources/DishEngine/DeletedFile.swift b/Sources/DishEngine/DeletedFile.swift\n"
+                "--- a/Sources/DishEngine/DeletedFile.swift\n"
+                "+++ /dev/null\n"
+                "@@ -1,50 +0,0 @@\n"
+            )
+            ch_wdel, del_wdel = cov.parse_unified_diff(whole_del_diff)
+            self.assertEqual(ch_wdel, {})
+            self.assertEqual(del_wdel, {"Sources/DishEngine/DeletedFile.swift": 50})
+            pass_whole_del = cov.evaluate(files, ratchet, root, changed_lines=ch_wdel, net_deleted=del_wdel)
+            self.assertTrue(pass_whole_del["ok"], pass_whole_del["errors"])
+
+            # Whole-file deletion (-20) combined with larger addition (+35) in same tier -> net +15 -> NO hysteresis.
+            del_plus_big_add = (
+                "diff --git a/Sources/DishEngine/Old.swift b/Sources/DishEngine/Old.swift\n"
+                "--- a/Sources/DishEngine/Old.swift\n"
+                "+++ /dev/null\n"
+                "@@ -1,20 +0,0 @@\n"
+                "diff --git a/Sources/DishEngine/New.swift b/Sources/DishEngine/New.swift\n"
+                "--- /dev/null\n"
+                "+++ b/Sources/DishEngine/New.swift\n"
+                "@@ -0,0 +1,35 @@\n"
+            )
+            ch_mix, del_mix = cov.parse_unified_diff(del_plus_big_add)
+            self.assertEqual(del_mix["Sources/DishEngine/Old.swift"], 20)
+            self.assertEqual(del_mix["Sources/DishEngine/New.swift"], -35)
+            fail_mix = cov.evaluate(files, ratchet, root, changed_lines=ch_mix, net_deleted=del_mix)
+            self.assertFalse(fail_mix["ok"])
+
+            # Pure net-shrinking edit unlocks hysteresis.
             pass_with_del = cov.evaluate(
                 files,
                 ratchet,

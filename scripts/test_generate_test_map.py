@@ -135,9 +135,60 @@ class GenerateTestMapTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing test file"):
                 gtm.build_test_map(root, enum_path, ratchet_path)
 
+    def test_invalid_suite_overrides_empty_layer_and_strict_pins_fail_loudly(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            enum_path, ratchet_path, _ = self._seed_mini_repo(root)
+            (root / "README.md").write_text("# readme\n", encoding="utf-8")
+            (root / "Tests/MiniTests/Helper.swift").write_text("struct Helper {}\n", encoding="utf-8")
+
+            for bad_override, pattern in (
+                ("README.md", "inside Tests/"),
+                ("Sources/Mini/Alpha.swift", "inside Tests/"),
+                ("Tests/../README.md", "inside Tests/"),
+                ("Tests/MiniTests/Helper.swift", "0 test methods"),
+            ):
+                cfg = json.loads(enum_path.read_text(encoding="utf-8"))
+                cfg["suite_overrides"]["Sources/Mini/Beta.swift"] = [bad_override]
+                enum_path.write_text(json.dumps(cfg), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, pattern, msg=bad_override):
+                    gtm.build_test_map(root, enum_path, ratchet_path)
+
+            # Empty layer (0 units) must fail loudly.
+            cfg = json.loads(enum_path.read_text(encoding="utf-8"))
+            cfg["suite_overrides"]["Sources/Mini/Beta.swift"] = ["Tests/MiniTests/CompositeTests.swift"]
+            (root / "Sources/Empty").mkdir(parents=True)
+            cfg["layers"].append(
+                {
+                    "name": "Empty",
+                    "source_dir": "Sources/Empty",
+                    "extensions": [".swift"],
+                    "test_dir": "Tests/MiniTests",
+                    "tier": "tier0_pure_core",
+                }
+            )
+            enum_path.write_text(json.dumps(cfg), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "discovered 0 production units"):
+                gtm.build_test_map(root, enum_path, ratchet_path)
+
+            # Strict repo pins reject missing layers and bumped max_exemptions.
+            cfg["layers"] = cfg["layers"][:1]
+            enum_path.write_text(json.dumps(cfg), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Layer set mismatch"):
+                gtm.build_test_map(root, enum_path, ratchet_path, strict_repo_pins=True)
+            cfg["max_exemptions"] = gtm.PINNED_MAX_EXEMPTIONS + 1
+            enum_path.write_text(json.dumps(cfg), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exceeds pinned ceiling"):
+                gtm.build_test_map(root, enum_path, ratchet_path, strict_repo_pins=True)
+
     def test_live_repo_test_map_is_valid(self) -> None:
         repo = Path(__file__).resolve().parent.parent
-        md = gtm.build_test_map(repo, repo / "scripts/test-enumeration.json", repo / "scripts/coverage-ratchet.json")
+        md = gtm.build_test_map(
+            repo,
+            repo / "scripts/test-enumeration.json",
+            repo / "scripts/coverage-ratchet.json",
+            strict_repo_pins=True,
+        )
         self.assertIn("## 2. Hot-Path Verification Matrix", md)
         self.assertIn("`DishCore`", md)
         self.assertIn("`DishAtomics`", md)

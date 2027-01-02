@@ -59,6 +59,7 @@ final class UpdateMachinePropertyTests: XCTestCase {
         }
         if !after.checksEnabled {
             XCTAssertEqual(after.phase, .disabled, ctx("checksEnabled=false must hold phase=.disabled"))
+            XCTAssertFalse(after.required, ctx("checksEnabled=false must clear required"))
             XCTAssertFalse(hasFetch, ctx("disabled must never fetch"))
         }
         if !before.online, case .checkRequested = event {

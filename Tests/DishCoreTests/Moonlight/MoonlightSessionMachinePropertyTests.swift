@@ -35,9 +35,10 @@ final class MoonlightSessionMachinePropertyTests: XCTestCase {
                 )
             }
             let stop = reduceMoonlightSession(state, .stopRequested)
-            XCTAssertEqual(stop.next, MoonlightSessionMachineState(), "stopRequested must always reset to idle")
+            let stopCtx: (String) -> String = { PropGen.failureContext(seed: seed, sequence: seq, trace: trace + ["stop"], message: $0) }
+            XCTAssertEqual(stop.next, MoonlightSessionMachineState(), stopCtx("stopRequested must always reset to idle"))
             let expectedTerminate = state.phase == .streaming || state.phase == .controlConnecting
-            XCTAssertEqual(stop.effects.contains(.sendTermination), expectedTerminate)
+            XCTAssertEqual(stop.effects.contains(.sendTermination), expectedTerminate, stopCtx("sendTermination effect mismatch"))
         }
     }
 

@@ -51,6 +51,7 @@ final class TestSupportRulesTests: XCTestCase {
             "repeat {\n CFRunLoopRunInMode(.defaultMode, 0.01, false)\n } while !done()",
             "while decoded < 10\n || !boxes.contains { $0.isFull },\n Date() < end\n {\n usleep(100)\n }",
             "while !done() {\n attempts += 1\n usleep(100)\n }",
+            "while !done() {\n // pause briefly\n usleep(100)\n }",
             "while true {\n if done() {\n break\n }\n try? await Task.sleep(for: .milliseconds(5))\n }"
         ]
         let others = [
@@ -80,9 +81,10 @@ final class TestSupportRulesTests: XCTestCase {
 
     /// The lines these loops start on.
     private static func waits(in source: String) throws -> [Int] {
+        let code = source.replacingOccurrences(of: #"(?m)^\s*//[^\n]*"#, with: "", options: .regularExpression)
         let regex = try NSRegularExpression(pattern: wait)
-        return regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap { match in
-            Range(match.range, in: source).map { source[..<$0.lowerBound].count { $0 == "\n" } + 1 }
+        return regex.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
+            Range(match.range, in: code).map { code[..<$0.lowerBound].count { $0 == "\n" } + 1 }
         }
     }
 }

@@ -15,6 +15,18 @@ from typing import Any
 
 TEST_FUNC_RE = re.compile(r"\bfunc\s+test[A-Za-z0-9_]*\s*\(")
 BENCH_NAME_RE = re.compile(r'name:\s*"(S\d+)"')
+PINNED_MAX_EXEMPTIONS = 21
+REQUIRED_LAYERS = frozenset(
+    {
+        "DishCore",
+        "DishKernel",
+        "DishAtomics",
+        "DishEngine",
+        "DishCrashUpload",
+        "Dish/Navigation",
+        "Dish/UI/Mappers",
+    }
+)
 
 HOT_PATHS: list[dict[str, Any]] = [
     {
@@ -147,12 +159,36 @@ def validate_hot_paths(repo_root: Path) -> set[str]:
     return scenarios
 
 
-def build_test_map(repo_root: Path, enum_path: Path, ratchet_path: Path) -> str:
+def validate_override_suite(repo_root: Path, unit: str, rel: str, count_cache: dict[Path, int]) -> None:
+    posix = rel.replace("\\", "/")
+    parts = Path(posix).parts
+    if not posix.startswith("Tests/") or ".." in parts or not posix.endswith(".swift"):
+        raise ValueError(f"suite_overrides for {unit} must point to a .swift file inside Tests/: {rel}")
+    tests_root = (repo_root / "Tests").resolve()
+    target = (repo_root / posix).resolve()
+    if not target.is_relative_to(tests_root):
+        raise ValueError(f"suite_overrides for {unit} escapes Tests/: {rel}")
+    if not target.is_file():
+        raise ValueError(f"suite_overrides references missing test file for {unit}: {rel}")
+    if count_test_cases(target, count_cache) < 1:
+        raise ValueError(f"suite_overrides for {unit} references file with 0 test methods: {rel}")
+
+
+def build_test_map(repo_root: Path, enum_path: Path, ratchet_path: Path, *, strict_repo_pins: bool = False) -> str:
     enum_cfg = json.loads(enum_path.read_text(encoding="utf-8"))
     ratchet_cfg = json.loads(ratchet_path.read_text(encoding="utf-8"))
     overrides: dict[str, list[str]] = enum_cfg.get("suite_overrides", {})
     exemptions: dict[str, str] = enum_cfg.get("exemptions", {})
     max_exemptions = int(enum_cfg.get("max_exemptions", 0))
+
+    if strict_repo_pins:
+        if max_exemptions > PINNED_MAX_EXEMPTIONS:
+            raise ValueError(f"Config max_exemptions {max_exemptions} exceeds pinned ceiling {PINNED_MAX_EXEMPTIONS}")
+        actual_layers = {layer["name"] for layer in enum_cfg.get("layers", [])}
+        if actual_layers != REQUIRED_LAYERS:
+            missing = sorted(REQUIRED_LAYERS - actual_layers)
+            extra = sorted(actual_layers - REQUIRED_LAYERS)
+            raise ValueError(f"Layer set mismatch: missing={missing}, unexpected={extra}")
 
     if len(exemptions) > max_exemptions:
         raise ValueError(f"Exemption count {len(exemptions)} exceeds shrink-only ceiling {max_exemptions}")
@@ -164,6 +200,8 @@ def build_test_map(repo_root: Path, enum_path: Path, ratchet_path: Path) -> str:
 
     for layer in enum_cfg.get("layers", []):
         units = discover_units(repo_root, layer)
+        if not units:
+            raise ValueError(f"Layer '{layer['name']}' discovered 0 production units")
         all_units.update(units)
         tfiles = discover_test_files(repo_root, layer["test_dir"])
         tier_cfg = ratchet_cfg["tiers"][layer["tier"]]
@@ -176,8 +214,7 @@ def build_test_map(repo_root: Path, enum_path: Path, ratchet_path: Path) -> str:
             auto = [t for t in tfiles if Path(t).stem in (f"{stem}Tests", f"{stem}PropertyTests", f"{stem}UnitTests")]
             explicit = overrides.get(unit, [])
             for t in explicit:
-                if not (repo_root / t).exists():
-                    raise ValueError(f"suite_overrides references missing test file for {unit}: {t}")
+                validate_override_suite(repo_root, unit, t, count_cache)
             suites = sorted(set(auto + explicit))
             ex = exemptions.get(unit, "").strip()
             if unit in exemptions and not ex:
@@ -289,7 +326,8 @@ def main(argv: list[str] | None = None) -> int:
     ratchet_path = args.ratchet or (root / "scripts/coverage-ratchet.json")
     out_path = args.output or (root / "docs/TEST_MAP.md")
 
-    content = build_test_map(root, enum_path, ratchet_path)
+    use_pins = args.enumeration is None
+    content = build_test_map(root, enum_path, ratchet_path, strict_repo_pins=use_pins)
     if args.check:
         if not out_path.exists():
             print(f"TEST_MAP.md missing at {out_path}; run: python3 scripts/generate_test_map.py", file=sys.stderr)

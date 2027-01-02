@@ -183,6 +183,7 @@ private func prefsChanged(_ status: UpdateStatus, checksEnabled: Bool, skippedVe
         next.error = .none
         next.availableVersion = ""
         next.notesUrl = ""
+        next.required = false
         return UpdateReduction(next: next)
     }
     if status.phase == .disabled {

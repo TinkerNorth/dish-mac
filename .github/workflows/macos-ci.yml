@@ -111,6 +111,7 @@ jobs:
           name: coverage-summary
           path: .build/**/codecov/coverage-summary.json
           include-hidden-files: true
+          overwrite: true
           retention-days: 14
           if-no-files-found: warn
 

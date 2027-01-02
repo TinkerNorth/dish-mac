@@ -12,14 +12,14 @@ Measured coverage percentages for each run are published in that CI run's job su
 
 | Layer | Coverage Tier | Units | Mapped | Exempt | Unique Suites | Test Cases | Locked Floors |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| `DishCore` | `tier0_pure_core` | 145 | 145 | 0 | 124 | 1182 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% |
+| `DishCore` | `tier0_pure_core` | 145 | 145 | 0 | 124 | 1184 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% |
 | `DishKernel` | `tier0_pure_core` | 7 | 7 | 0 | 7 | 42 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% |
 | `DishAtomics` | `tier0_pure_core` | 1 | 1 | 0 | 1 | 7 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% |
 | `DishEngine` | `tier1_domain_engine` | 267 | 246 | 21 | 165 | 1286 | L >= 81.0%, R >= 74.0%, F >= 81.5% |
 | `DishCrashUpload` | `tier1_domain_engine` | 1 | 1 | 0 | 1 | 4 | L >= 81.0%, R >= 74.0%, F >= 81.5% |
 | `Dish/Navigation` | `tier2_ui_logic` | 6 | 6 | 0 | 6 | 77 | L >= 84.5%, R >= 82.5%, F >= 82.0% |
 | `Dish/UI/Mappers` | `tier2_ui_logic` | 64 | 64 | 0 | 50 | 478 | L >= 84.5%, R >= 82.5%, F >= 82.0% |
-| **Total** | - | **491** | **470** | **21** | **352** | **3057** | - |
+| **Total** | - | **491** | **470** | **21** | **352** | **3059** | - |
 
 ## 2. Hot-Path Verification Matrix
 
@@ -144,8 +144,8 @@ Shrink-only exemption budget: **21 / 21** (enforced by `Tests/ArchitectureTests/
 | `Sources/DishCore/Reducers/StickHealth.swift` | `Tests/DishCoreTests/StickHealthTests.swift` | 21 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
 | `Sources/DishCore/Reducers/Tofu.swift` | `Tests/DishCoreTests/TofuTests.swift` | 8 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
 | `Sources/DishCore/Reducers/TouchpadModeResolve.swift` | `Tests/DishCoreTests/TouchpadModeResolveTests.swift` | 7 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
-| `Sources/DishCore/Reducers/UpdateMachine.swift` | `Tests/DishCoreTests/Reducers/UpdateMachinePropertyTests.swift`, `Tests/DishCoreTests/UpdateMachineTests.swift` | 19 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
-| `Sources/DishCore/Screen/AppFallbackPalette.swift` | `Tests/DishCoreTests/CrossClientGoldenVectorsTests.swift`, `Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift` | 16 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
+| `Sources/DishCore/Reducers/UpdateMachine.swift` | `Tests/DishCoreTests/Reducers/UpdateMachinePropertyTests.swift`, `Tests/DishCoreTests/UpdateMachineTests.swift` | 20 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
+| `Sources/DishCore/Screen/AppFallbackPalette.swift` | `Tests/DishCoreTests/CrossClientGoldenVectorsTests.swift`, `Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift` | 17 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
 | `Sources/DishCore/Screen/AudioChannelLayoutMath.swift` | `Tests/DishCoreTests/AudioChannelLayoutMathTests.swift` | 5 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
 | `Sources/DishCore/Screen/DecoderLoad.swift` | `Tests/DishCoreTests/ScreenCoreTests.swift` | 13 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |
 | `Sources/DishCore/Screen/FrameStore.swift` | `Tests/DishCoreTests/ScreenCoreTests.swift`, `Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift` | 22 | L >= 95.0%, R >= 91.0%, F >= 92.5%, Br >= 80.5%, MC/DC >= 64.5% | - |

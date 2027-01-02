@@ -48,7 +48,8 @@ enum RepoFiles {
     }
 
     private static let importPrefix = [
-        #"^(?:(?:@\w+\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?)"#,
+        #"^(?:(?:/\*.*?\*/\s*)*(?:@\w+(?:\([^)]*\))?\s+)*(?:/\*.*?\*/\s*)*"#,
+        #"(?:(?:public|package|internal|fileprivate|private)\s+)?)"#,
         #"import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_]\w*)"#
     ].joined()
 

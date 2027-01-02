@@ -36,7 +36,7 @@ final class TestIsolationTests: XCTestCase {
     /// The Mac's own pads, sound, microphone, lid, display and battery, by every name the engine has for them.
     private static let hardware = [
         #"\b(?:"# + hardwareTypeNames + #")(?:\.init)?\("#,
-        #":\s*(?:"# + hardwareTypeNames + #")\s*=\s*\.init\("#,
+        #":\s*(?:"# + hardwareTypeNames + #")\??\s*=\s*\.init\("#,
         #"GCController\.controllers\(\)|(?<!func )\bliveHostBattery\b"#,
         #"NotificationCenter\.default[^\n]*GCController|(?:news|controllerNews)(?: =|:) (?:NotificationCenter(?: = )?)?\.default"#,
         #"\bCoreAudioDeviceCatalog\.|MicPermissionGate\.system\("#,
@@ -79,7 +79,7 @@ final class TestIsolationTests: XCTestCase {
         #"NWBrowser\(|NWListener\(service|DNSServiceRegister\(|URLSession\.shared"#,
         #"BonjourScan\.(?:discover|resolveServiceEndpoint)\(|(?:Mdns|Punktfunk|Moonlight)(?:Browser|Discovery)\.\w+\("#,
         #"LocalNetworkProbe\.defaultGateway|WakeOnLan\.send\(|LANDiscovery\.defaultPort"#,
-        #"LANDiscovery\.discover(?:Async)?\((?:[^)\n]*\b9879\b|(?!\s*port:)[^)\n]*)\)"#
+        #"LANDiscovery\.discover(?:Async)?\((?:[^)]*\b9879\b[^)]*|(?!\s*port:)[^)]*)\)"#
     ].joined(separator: "|")
     /// The one deliberate exception runs only under `scripts/e2e_local.sh`, against a satellite it starts itself.
     private static let satelliteDriver = "Tests/DishEngineTests/IntegrationLiveSatelliteE2ETests.swift"
@@ -210,6 +210,8 @@ final class TestIsolationTests: XCTestCase {
         }
         XCTAssertTrue(RepoFiles.imports(of: "@preconcurrency import Testing\n").contains("Testing"))
         XCTAssertTrue(RepoFiles.imports(of: "internal import Testing\n").contains("Testing"))
+        XCTAssertTrue(RepoFiles.imports(of: "@_spi(Private) import Testing\n").contains("Testing"))
+        XCTAssertTrue(RepoFiles.imports(of: "/* note */ import Testing\n").contains("Testing"))
     }
 
     func testTheSandboxKeepsATestOnThisMacAndOffWhatItsUserOwns() throws {
@@ -219,6 +221,11 @@ final class TestIsolationTests: XCTestCase {
         XCTAssertEqual(Self.sandboxViolations(in: sandbox), [])
         let weakened = sandbox + "\n(allow file-read-data (subpath (string-append (param \"HOME\") \"/Library/Keychains\")))\n"
         XCTAssertFalse(Self.sandboxViolations(in: weakened).isEmpty, "an allow after a deny must fail the sandbox guard")
+        let commentedOut = sandbox.replacingOccurrences(
+            of: #"(deny network-outbound (remote ip "*:*"))"#,
+            with: #"; (deny network-outbound (remote ip "*:*"))"#
+        )
+        XCTAssertFalse(Self.sandboxViolations(in: commentedOut).isEmpty, "commented-out deny rule must fail sandbox guard")
     }
 
     func testTheRulesCatchADefaultALiveArgumentAndAnUnfencedBrowse() {
@@ -247,14 +254,15 @@ final class TestIsolationTests: XCTestCase {
         }
         let fenced = "    func testOne() throws {\n        try requireLiveNetwork()\n        BonjourScan.discover(\n    }\n"
         let bare = "    func testTwo() async {\n        LANDiscovery.discoverAsync(port: LANDiscovery.defaultPort)\n    }\n"
-        let barePort = "    func testThree() async {\n        _ = LANDiscovery.discover(port: 9879)\n    }\n"
-        let bareDefault = "    func testFour() async {\n        _ = await LANDiscovery.discoverAsync()\n    }\n"
-        let ephemeral = "    func testFive() async {\n        _ = await LANDiscovery.discoverAsync(port: port, timeoutMs: 4000)\n    }\n"
+        let barePort = "func testThree() async {\n  _ = LANDiscovery.discover(\n    port: 9879,\n    timeoutMs: 1000\n  )\n}\n"
+        let bareDefault = "func testFour() async {\n  _ = await LANDiscovery.discoverAsync(\n    timeoutMs: 1000\n  )\n}\n"
+        let ephemeral = "func testFive() async {\n  _ = await LANDiscovery.discoverAsync(\n    port: port,\n    timeoutMs: 4000\n  )\n}\n"
         XCTAssertEqual(Self.unfenced(fenced), [])
         XCTAssertEqual(Self.unfenced(ephemeral), [])
         XCTAssertEqual(Self.unfenced(fenced + bare).count, 1, "one test's fence is not another's")
-        XCTAssertEqual(Self.unfenced(barePort).count, 1, "hardcoded port 9879 is caught")
-        XCTAssertEqual(Self.unfenced(bareDefault).count, 1, "omitted port default is caught")
+        XCTAssertEqual(Self.unfenced(barePort).count, 1, "multiline hardcoded port 9879 is caught")
+        XCTAssertEqual(Self.unfenced(bareDefault).count, 1, "multiline omitted port default is caught")
+        XCTAssertEqual(Self.unfenced("    func testSix() async {\n        _ = await LANDiscovery.discoverAsync()\n    }\n").count, 1)
     }
 
     func testTheHardwareRuleKnowsEverySpelling() {
@@ -262,7 +270,8 @@ final class TestIsolationTests: XCTestCase {
             "connected: [GCController] = GCController.controllers(),", "hostBattery: @escaping () -> PadBattery = liveHostBattery,",
             "NotificationCenter.default.post(name: .GCControllerDidConnect, object: pad)", "controllerInput(news: .default)",
             "$0.controllerNews = .default", "controllerInput(news: NotificationCenter.default)", "news: NotificationCenter = .default) {",
-            "inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),", "let p: CoreAudioPorts = .init()", "IOKitHidCensus.init()",
+            "inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),", "let p: CoreAudioPorts = .init()", "let p: CoreAudioPorts? = .init()",
+            "init(ports: CoreAudioPorts? = .init()) {", "IOKitHidCensus.init()",
             "opt.clamshell ?? IOKitClamshellState()", "census: HidCensusReading = IOKitHidCensus(),", "IOKitUsbDescriptorReader(),",
             "hidPads: IOKitHidPadReader()", "capture: IOKitHidReportCapture()", "XusbPadReader(bus: IOUSBHostXusbBus())",
             "ports: AudioPortFactory = CoreAudioPorts()", "read: @escaping () -> [AudioDeviceFacts] = CoreAudioDeviceCatalog.devices",
@@ -295,16 +304,19 @@ private extension TestIsolationTests {
 
     static func sandboxViolations(in sandbox: String) -> [String] {
         var problems: [String] = []
+        let lines = sandbox
+            .split(separator: "\n")
+            .map { $0.replacingOccurrences(of: #";[^\n]*"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        let active = lines.joined(separator: "\n")
         let required = [
             #"(deny network-outbound (remote ip "*:*"))"#, "/private/var/run/mDNSResponder", "/Library/Keychains", "/Library/Logs/Dish",
             "/Library/Application Support/Dish", "/Library/Application Support/TinkerNorth", "/Library/Caches/AppArt"
         ]
-        for item in required where !sandbox.contains(item) {
+        for item in required where !active.contains(item) {
             problems.append("missing \(item)")
         }
         let allowedAllowLines: Set = ["(allow default)", #"(allow network-outbound (remote ip "localhost:*"))"#]
-        let lines = sandbox.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.hasPrefix(";") }
         for line in lines where line.hasPrefix("(allow ") && !allowedAllowLines.contains(line) {
             problems.append("unexpected allow rule: \(line)")
         }

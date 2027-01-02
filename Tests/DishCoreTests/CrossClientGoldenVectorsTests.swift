@@ -52,6 +52,8 @@ final class CrossClientGoldenVectorsTests: XCTestCase {
             ("gaming-pc.local", "gaming-pc.local", nil, false),
             ("gaming-pc.local:47989", "gaming-pc.local", 47989, false),
             ("[::1]:9876", "::1", 9876, true),
+            ("fe80::1%en0", "fe80::1%en0", nil, true),
+            ("[fe80::1%en0]:9876", "fe80::1%en0", 9876, true),
             ("[fe80::1%eth0]", "fe80::1%eth0", nil, true),
             ("[fe80::1%eth0]:9443", "fe80::1%eth0", 9443, true)
         ]
@@ -71,14 +73,34 @@ final class CrossClientGoldenVectorsTests: XCTestCase {
             ("192.168.1.1:0", .invalidPort),
             ("192.168.1.1:65536", .invalidPort),
             ("192.168.1.1:-1", .invalidPort),
+            ("192.168.1.1:+80", .invalidPort),
             ("[::1]:0", .invalidPort),
             ("[::1]:65536", .invalidPort),
+            ("[::1]:+80", .invalidPort),
             ("192.168.1.1\r\nHost: evil", .invalidHost),
             ("192.168.1.1/api?x=1", .invalidHost),
             ("user@192.168.1.1", .invalidHost),
             ("host.local.", .invalidHost)
         ]
         for (raw, expected) in invalid {
+            XCTAssertEqual(CustomConnectionAddressParser.parse(raw), .failure(expected), raw)
+        }
+    }
+
+    func testHostAddressParserRejectsIpv6ZoneAndControlCharacterSmuggling() {
+        let invalidZoned: [(String, CustomAddressError)] = [
+            ("fe80::1%", .invalidHost),
+            ("[fe80::1%]", .invalidHost),
+            ("fe80::1%eth0:9443", .unbracketedIpv6Port),
+            ("[fe80::1%eth0:9443]:8080", .invalidHost),
+            ("[fe80::1%a[b]:9443]", .invalidHost),
+            ("fe80::1%eth0%25evil", .invalidHost),
+            ("fe80::1%eth0\r\nHost: evil", .invalidHost),
+            ("fe80::1%eth0/api", .invalidHost),
+            ("fe80::1%eth0\u{0000}evil", .invalidHost),
+            ("[fe80::1%eth0\u{001B}[31m]:9443", .invalidHost)
+        ]
+        for (raw, expected) in invalidZoned {
             XCTAssertEqual(CustomConnectionAddressParser.parse(raw), .failure(expected), raw)
         }
     }

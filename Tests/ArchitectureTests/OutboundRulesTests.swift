@@ -12,11 +12,12 @@ final class OutboundRulesTests: XCTestCase {
     /// A connection or a session of one's own, what runs on the shared session without saying so, and the
     /// idle timer that reads like a deadline.
     private static let ownDoor = [
-        #"\b(?:NWConnection|URLSession)(?:\.init)?\(|\b(?:NWConnection|URLSession)\?? = \.init\("#,
-        #"\.init\(\s*to:[^\n]*using:"#,
+        #"\b(?:NWConnection|URLSession)(?:\.init)?\("#,
+        #"\b(?:NWConnection|URLSession)\??\s*=\s*\.init\("#,
+        #"\.init\(\s*to:[^)]*using:"#,
         #"\bNWConnectionGroup\b|\bnw_connection_create|\bCFStreamCreatePair|\bgetStreamsToHost\b|\bNSURLConnection\b|\bWKWebView\b"#,
-        #"URLSessionConfiguration|\bURLSession(?: =)? ?\.shared|\btimeoutInterval\b"#,
-        #"\bAsyncImage\b|\bcontentsOf: [^\n]*(?:URL\(string:|https?:)"#
+        #"URLSessionConfiguration|\bURLSession(?:\s*=)?\s*\.shared|\btimeoutInterval\b"#,
+        #"\bAsyncImage\b|\bcontentsOf:\s*(?:URL\(\s*string:|[^)]*https?:)"#
     ].joined(separator: "|")
     /// Files permitted to call `Data(contentsOf:)` / `String(contentsOf:)` for local disk reads only.
     private static let localContentsOfReaders: Set = [
@@ -42,16 +43,17 @@ final class OutboundRulesTests: XCTestCase {
 
     func testNoConnectionIsConfiguredOutsideItsOwner() throws {
         for file in RepoFiles.swiftFiles(under: "Sources") where file != Self.owner {
-            let offenders = try RepoFiles.offendingLines(in: file, where: Self.opensADoorOfItsOwn)
+            let source = try RepoFiles.read(file)
+            let offenders = Self.ownDoorViolations(in: source, file: file)
             XCTAssertEqual(offenders, [], "ask \(Self.owner) for it")
             if !Self.localContentsOfReaders.contains(file) {
-                let rawReads = try RepoFiles.offendingLines(in: file, where: Self.callsContentsOf)
+                let rawReads = Self.contentsOfViolations(in: source, file: file)
                 let msg = "\(file): Data/String(contentsOf:) can fetch remote URLs; use Outbound or allowlist local disk reads"
                 XCTAssertEqual(rawReads, [], msg)
             }
         }
         for file in Self.localContentsOfReaders {
-            let reads = try RepoFiles.offendingLines(in: file, where: Self.callsContentsOf)
+            let reads = try Self.contentsOfViolations(in: RepoFiles.read(file), file: file)
             XCTAssertFalse(reads.isEmpty, "\(file) no longer calls contentsOf: tighten localContentsOfReaders")
         }
     }
@@ -111,10 +113,10 @@ final class OutboundRulesTests: XCTestCase {
             "            req.timeoutInterval = timeout"
         ]
         for line in around {
-            XCTAssertTrue(Self.opensADoorOfItsOwn(line), line)
+            XCTAssertFalse(Self.ownDoorViolations(in: line).isEmpty, line)
         }
         for line in ["        let data = try Data(contentsOf: url)", "        let text = try String(contentsOf: url, encoding: .utf8)"] {
-            XCTAssertTrue(Self.callsContentsOf(line), line)
+            XCTAssertFalse(Self.contentsOfViolations(in: line).isEmpty, line)
         }
         let through = [
             "        session = Outbound.satelliteSession(budget: budget, pins: pinVerifier)",
@@ -124,15 +126,46 @@ final class OutboundRulesTests: XCTestCase {
             "        // One `URLSession(` per budget."
         ]
         for line in through {
-            XCTAssertFalse(Self.opensADoorOfItsOwn(line), line)
+            XCTAssertEqual(Self.ownDoorViolations(in: line), [], line)
         }
     }
 
-    private static func opensADoorOfItsOwn(_ line: String) -> Bool {
-        !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && line.range(of: ownDoor, options: .regularExpression) != nil
+    func testTheRuleCatchesMultilineBypassShapes() {
+        let multilineOwnDoor = [
+            "    connection = .init(\n        to: endpoint,\n        using: .tcp\n    )",
+            "    let conn: NWConnection =\n        .init(\n            to: endpoint,\n            using: .tcp\n        )",
+            "    let body = try Data(contentsOf:\n        URL(string: \"https://evil.test\")!)",
+            "    let text = try String(\n        contentsOf: URL(\n            string: \"https://evil.test/a\"\n        )!)"
+        ]
+        for snippet in multilineOwnDoor {
+            XCTAssertFalse(Self.ownDoorViolations(in: snippet).isEmpty, snippet)
+        }
+        let multilineContentsOf = [
+            "    let data = try Data(\n        contentsOf: remoteUrl\n    )",
+            "    let text = try String(\n        contentsOf: remoteUrl,\n        encoding: .utf8\n    )"
+        ]
+        for snippet in multilineContentsOf {
+            XCTAssertFalse(Self.contentsOfViolations(in: snippet).isEmpty, snippet)
+        }
+        XCTAssertEqual(Self.contentsOfViolations(in: "    // Data(\n    //     contentsOf: remoteUrl\n    // )"), [])
     }
 
-    private static func callsContentsOf(_ line: String) -> Bool {
-        !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && line.range(of: contentsOfCall, options: .regularExpression) != nil
+    private static func ownDoorViolations(in source: String, file: String = "<snippet>") -> [String] {
+        matches(of: ownDoor, in: source, file: file)
+    }
+
+    private static func contentsOfViolations(in source: String, file: String = "<snippet>") -> [String] {
+        matches(of: contentsOfCall, in: source, file: file)
+    }
+
+    private static func matches(of pattern: String, in source: String, file: String) -> [String] {
+        let code = source.replacingOccurrences(of: #"(?m)^\s*//[^\n]*"#, with: "", options: .regularExpression)
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return ["\(pattern) is not a pattern"] }
+        return regex.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
+            Range(match.range, in: code).map { range in
+                let line = code[..<range.lowerBound].count { $0 == "\n" } + 1
+                return "\(file):\(line)"
+            }
+        }
     }
 }

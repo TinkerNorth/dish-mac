@@ -47,7 +47,9 @@ public enum CustomConnectionAddressParser {
     public static let defaultSatelliteUdpPort = 9876
     public static let defaultMoonlightPort = Int(MoonlightProtocol.httpPort)
 
-    private static let forbiddenCharacters = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "/?#@"))
+    private static let forbiddenCharacters = CharacterSet.whitespacesAndNewlines
+        .union(.controlCharacters)
+        .union(CharacterSet(charactersIn: "/?#@"))
 
     public static func parse(_ rawInput: String) -> Result<ParsedCustomAddress, CustomAddressError> {
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -145,7 +147,9 @@ public enum CustomConnectionAddressParser {
     /// `Foundation.URLComponents` accepts it as an RFC 3986 IP-literal.
     private static func isValidIpv6Literal(_ host: String) -> Bool {
         let zoneSplit = host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
-        guard zoneSplit.count < 2 || !zoneSplit[1].isEmpty else { return false }
+        if zoneSplit.count == 2 {
+            guard zoneSplit[1].wholeMatch(of: #/^[A-Za-z0-9._-]+$/#) != nil else { return false }
+        }
         let base = zoneSplit[0]
         let halves = String(base).components(separatedBy: "::")
         guard base.contains(":"), halves.count <= 2,

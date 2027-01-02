@@ -40,11 +40,12 @@ final class InputSourceMachinePropertyTests: XCTestCase {
                 )
             }
             let disc = reduceInputSource(state, .disconnected)
-            XCTAssertEqual(disc.next, .initial)
+            let discCtx: (String) -> String = { PropGen.failureContext(seed: seed, sequence: seq, trace: trace + ["disc"], message: $0) }
+            XCTAssertEqual(disc.next, .initial, discCtx("final disconnect must reset to initial"))
             if case .forwarding = state.phase {
-                XCTAssertEqual(disc.effects, [.stopForwarding])
+                XCTAssertEqual(disc.effects, [.stopForwarding], discCtx("disconnect from forwarding must stopForwarding"))
             } else {
-                XCTAssertEqual(disc.effects, [])
+                XCTAssertEqual(disc.effects, [], discCtx("disconnect outside forwarding must emit no effects"))
             }
         }
     }
@@ -62,17 +63,19 @@ final class InputSourceMachinePropertyTests: XCTestCase {
             }
         }
         for seq in 0 ..< 1000 {
-            runSteamStickHoldSequence(&gen, seq: seq)
+            runSteamStickHoldSequence(&gen, seed: seed, seq: seq)
         }
     }
 
-    private func runSteamStickHoldSequence(_ gen: inout PropGen, seq: Int) {
+    private func runSteamStickHoldSequence(_ gen: inout PropGen, seed: UInt64, seq: Int) {
         var hold = SteamStickHold()
+        var trace: [String] = []
         for step in 0 ..< 20 {
             var pkt = [UInt8](repeating: 0, count: 64)
             pkt[0] = 0x01
             pkt[2] = 0x01
             let mode = gen.nextInt(in: 0 ... 2)
+            trace.append("m\(mode)@\(step)")
             let btnWord: UInt32 = mode == 0 ? 0 : (mode == 1 ? 0x080000 : 0x880000)
             pkt[8] = UInt8(btnWord & 0xFF)
             pkt[9] = UInt8((btnWord >> 8) & 0xFF)
@@ -82,17 +85,18 @@ final class InputSourceMachinePropertyTests: XCTestCase {
             }
             let prevHold = hold
             let reading = pkt.withUnsafeBufferPointer { decodeSteamControllerPacket($0, hold: &hold) }
+            let ctx: (String) -> String = { PropGen.failureContext(seed: seed, sequence: seq, trace: trace, message: $0) }
             guard case let .state(report, _, _) = reading else {
-                XCTFail("valid state packet failed decode seq=\(seq) step=\(step)")
+                XCTFail(ctx("valid state packet failed decode"))
                 return
             }
             if mode == 1 {
-                XCTAssertEqual(hold, SteamStickHold(), "pad-only mode must centre stick")
+                XCTAssertEqual(hold, SteamStickHold(), ctx("pad-only mode must centre stick"))
             } else if mode == 2 {
-                XCTAssertEqual(hold, prevHold, "interleaved pad+stick must preserve held stick")
+                XCTAssertEqual(hold, prevHold, ctx("interleaved pad+stick must preserve held stick"))
             }
-            XCTAssertEqual(report.lx, hold.x)
-            XCTAssertEqual(report.ly, hold.y)
+            XCTAssertEqual(report.lx, hold.x, ctx("lx must match hold.x"))
+            XCTAssertEqual(report.ly, hold.y, ctx("ly must match hold.y"))
         }
     }
 
