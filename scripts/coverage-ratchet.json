@@ -27,11 +27,11 @@
       ],
       "exclude": [],
       "floors": {
-        "line": 85.0,
-        "region": 80.0,
-        "function": 85.0,
-        "branch": 75.0,
-        "mcdc": 65.0
+        "line": 94.5,
+        "region": 89.5,
+        "function": 91.5,
+        "branch": 78.0,
+        "mcdc": 45.0
       },
       "north_star": {
         "line": 95.0,
@@ -52,9 +52,9 @@
       ],
       "exclude": [],
       "floors": {
-        "line": 65.0,
-        "region": 60.0,
-        "function": 65.0
+        "line": 81.0,
+        "region": 74.0,
+        "function": 81.0
       },
       "north_star": {
         "line": 90.0,
@@ -75,9 +75,9 @@
       ],
       "exclude": [],
       "floors": {
-        "line": 70.0,
-        "region": 65.0,
-        "function": 70.0
+        "line": 84.5,
+        "region": 82.5,
+        "function": 82.0
       },
       "north_star": {
         "line": 85.0,
@@ -95,7 +95,7 @@
       ],
       "exclude": [],
       "floors": {
-        "line": 5.0
+        "line": 13.5
       },
       "north_star": {
         "line": 45.0

@@ -53,10 +53,12 @@ final class DishAtomicsTests: XCTestCase {
             dst.withUnsafeMutableBufferPointer { dBuf in
                 src.withUnsafeBufferPointer { sBuf in
                     guard let dPtr = dBuf.baseAddress, let sPtr = sBuf.baseAddress else { return }
+                    dish_gf256_muladd(dPtr, sPtr, 0, 0x37)
                     dish_gf256_muladd(dPtr, sPtr, len, 0)
                     dish_gf256_muladd(dPtr, sPtr, len, 1)
                     dish_gf256_xor(dPtr, sPtr, len)
                     dish_gf256_muladd(dPtr, sPtr, len, 0x37)
+                    dish_gf256_scale(dPtr, 0, 0x19)
                     dish_gf256_scale(dPtr, len, 1)
                     dish_gf256_scale(dPtr, len, 0x19)
                     dish_gf256_scale(dPtr, len, 0)
@@ -78,12 +80,17 @@ final class DishAtomicsTests: XCTestCase {
             withConstShardPointers(originals) { cPtrs in
                 withMutableShardPointers(&parityBufs) { pMut in
                     XCTAssertFalse(dish_rs_encode_parity_vandermonde(0, shardSize, cPtrs, parityCount, pMut))
+                    XCTAssertFalse(dish_rs_encode_parity_vandermonde(256, shardSize, cPtrs, parityCount, pMut))
+                    XCTAssertFalse(dish_rs_encode_parity_vandermonde(blockSize, shardSize, cPtrs, 0, pMut))
+                    XCTAssertFalse(dish_rs_encode_parity_vandermonde(250, shardSize, cPtrs, 10, pMut))
                     XCTAssertFalse(dish_rs_encode_parity_vandermonde(blockSize, 0, cPtrs, parityCount, pMut))
                     XCTAssertTrue(dish_rs_encode_parity_vandermonde(blockSize, shardSize, cPtrs, parityCount, pMut))
                 }
             }
             withConstShardPointers(parityBufs) { pPtrs in
                 XCTAssertFalse(dish_rs_rebuild_block_vandermonde(0, shardSize, dPtrs, &mask, parityCount, pPtrs, &rows))
+                XCTAssertFalse(dish_rs_rebuild_block_vandermonde(256, shardSize, dPtrs, &mask, parityCount, pPtrs, &rows))
+                XCTAssertFalse(dish_rs_rebuild_block_vandermonde(blockSize, 0, dPtrs, &mask, parityCount, pPtrs, &rows))
                 XCTAssertTrue(dish_rs_rebuild_block_vandermonde(blockSize, shardSize, dPtrs, &mask, parityCount, pPtrs, &rows))
             }
         }
@@ -92,10 +99,12 @@ final class DishAtomicsTests: XCTestCase {
         dataBufs[2] = [UInt8](repeating: 0, count: shardSize)
         mask = [0, 1, 0, 1]
         var badRows: [UInt32] = [252, 253]
+        var dupRows: [UInt32] = [0, 0]
         withMutableShardPointers(&dataBufs) { dPtrs in
             withConstShardPointers(parityBufs) { pPtrs in
                 XCTAssertFalse(dish_rs_rebuild_block_vandermonde(blockSize, shardSize, dPtrs, &mask, 1, pPtrs, &rows))
                 XCTAssertFalse(dish_rs_rebuild_block_vandermonde(blockSize, shardSize, dPtrs, &mask, parityCount, pPtrs, &badRows))
+                XCTAssertFalse(dish_rs_rebuild_block_vandermonde(blockSize, shardSize, dPtrs, &mask, parityCount, pPtrs, &dupRows))
                 XCTAssertTrue(dish_rs_rebuild_block_vandermonde(blockSize, shardSize, dPtrs, &mask, parityCount, pPtrs, &rows))
             }
         }
@@ -115,9 +124,13 @@ final class DishAtomicsTests: XCTestCase {
         dataBufs[3] = [UInt8](repeating: 0, count: shardSize)
         withMutableShardPointers(&dataBufs) { dPtrs in
             withConstShardPointers(parity) { pPtrs in
+                var dupRows: [UInt32] = [0, 0]
                 XCTAssertFalse(dish_rs_rebuild_block(0, shardSize, dPtrs, &mask, 2, pPtrs, &rows))
+                XCTAssertFalse(dish_rs_rebuild_block(256, shardSize, dPtrs, &mask, 2, pPtrs, &rows))
+                XCTAssertFalse(dish_rs_rebuild_block(blockSize, 0, dPtrs, &mask, 2, pPtrs, &rows))
                 XCTAssertFalse(dish_rs_rebuild_block(blockSize, shardSize, dPtrs, &mask, 1, pPtrs, &rows))
                 XCTAssertFalse(dish_rs_rebuild_block(blockSize, shardSize, dPtrs, &mask, 2, pPtrs, &badRows))
+                XCTAssertFalse(dish_rs_rebuild_block(blockSize, shardSize, dPtrs, &mask, 2, pPtrs, &dupRows))
                 XCTAssertTrue(dish_rs_rebuild_block(blockSize, shardSize, dPtrs, &mask, 2, pPtrs, &rows))
                 mask = [1, 1, 1, 1]
                 XCTAssertTrue(dish_rs_rebuild_block(blockSize, shardSize, dPtrs, &mask, 2, pPtrs, &rows))
@@ -130,6 +143,9 @@ final class DishAtomicsTests: XCTestCase {
         let ring = try XCTUnwrap(dish_audio_ring_create(256, 4))
         defer { dish_audio_ring_destroy(ring) }
         XCTAssertEqual(dish_audio_ring_channels(ring), 2)
+        let stereo = try XCTUnwrap(dish_audio_ring_create(256, 2))
+        defer { dish_audio_ring_destroy(stereo) }
+        XCTAssertEqual(dish_audio_ring_channels(stereo), 2)
         XCTAssertFalse(dish_audio_ring_is_local_muted(ring))
 
         dish_audio_ring_set_resampling_enabled(ring, false)
@@ -161,12 +177,21 @@ final class DishAtomicsTests: XCTestCase {
         let surround = try XCTUnwrap(dish_audio_ring_create(4096, 6))
         defer { dish_audio_ring_destroy(surround) }
         XCTAssertEqual(dish_audio_ring_channels(surround), 6)
+        let ring71 = try XCTUnwrap(dish_audio_ring_create(4096, 8))
+        defer { dish_audio_ring_destroy(ring71) }
+        XCTAssertEqual(dish_audio_ring_channels(ring71), 8)
         let block6 = [Float](repeating: 0.25, count: 240 * 6)
         var out6 = [Float](repeating: 0, count: 240 * 6)
+        var bigOut6 = [Float](repeating: 0, count: 500 * 6)
 
         dish_audio_ring_read_resampled(surround, &out6, 0)
         dish_audio_ring_read_resampled(surround, &out6, 240)
-        for _ in 0 ..< 10 {
+        // Exercise startup gate where available >= 384 but < frame_count + 4.
+        _ = dish_audio_ring_write(surround, block6, 240)
+        _ = dish_audio_ring_write(surround, block6, 240)
+        dish_audio_ring_read_resampled(surround, &bigOut6, 500)
+        // Drive high-water catch-up (> 1920 frames) and PI integral clamping.
+        for _ in 0 ..< 12 {
             _ = dish_audio_ring_write(surround, block6, 240)
         }
         dish_audio_ring_read_resampled(surround, &out6, 240)
@@ -177,12 +202,17 @@ final class DishAtomicsTests: XCTestCase {
         dish_audio_ring_clear(surround)
         XCTAssertEqual(dish_audio_ring_queued_frames(surround), 0)
         dish_audio_ring_read_resampled(surround, &out6, 240)
+        // Resampling-disabled redirect path in read_resampled.
+        dish_audio_ring_set_resampling_enabled(surround, false)
+        dish_audio_ring_read_resampled(surround, &out6, 240)
         dish_audio_ring_reset_stopped(surround)
         XCTAssertEqual(dish_audio_ring_queued_frames(surround), 0)
     }
 
     func testRealtimePolicySocketQosAndLoopbackUdpBatch() {
         XCTAssertFalse(dish_enter_time_constraint(0, 0))
+        _ = dish_enter_time_constraint(5_000_000, 0)
+        _ = dish_enter_time_constraint(5_000_000, 4_000_000)
         _ = dish_enter_time_constraint(5_000_000, 1_000_000)
         XCTAssertFalse(dish_socket_set_service_type(-1, DISH_NET_SERVICE_VI))
 
@@ -199,15 +229,18 @@ final class DishAtomicsTests: XCTestCase {
 
         var addr = bindLoopbackUdp(rx)
         let boundLen = socklen_t(MemoryLayout<sockaddr_in>.size)
-        var recvBuf = [UInt8](repeating: 0, count: 4 * 32)
-        var recvLens = [Int](repeating: 0, count: 4)
+        var recvBuf = [UInt8](repeating: 0, count: 40 * 32)
+        var recvLens = [Int](repeating: 0, count: 40)
         XCTAssertEqual(dish_udp_recv_batch(-1, &recvBuf, 32, 4, &recvLens), 0)
         XCTAssertEqual(dish_udp_recv_batch(rx, &recvBuf, 32, 0, &recvLens), 0)
-        XCTAssertEqual(dish_udp_recv_batch(rx, &recvBuf, 32, 4, &recvLens), 0)
+        XCTAssertEqual(dish_udp_recv_batch(rx, &recvBuf, 0, 4, &recvLens), 0)
+        XCTAssertEqual(dish_udp_recv_batch(rx, &recvBuf, 32, 40, &recvLens), 0)
 
         let sendBuf = [UInt8](repeating: 0xAB, count: 3 * 32)
         let sendLens: [Int] = [4, 6, 8]
         XCTAssertEqual(withUnsafePointer(to: &addr) { dish_udp_send_batch_ipv4(-1, sendBuf, 32, sendLens, 3, $0, boundLen) }, 0)
+        XCTAssertEqual(withUnsafePointer(to: &addr) { dish_udp_send_batch_ipv4(tx, sendBuf, 32, sendLens, 0, $0, boundLen) }, 0)
+        XCTAssertEqual(withUnsafePointer(to: &addr) { dish_udp_send_batch_ipv4(tx, sendBuf, 0, sendLens, 3, $0, boundLen) }, 0)
         let sent = withUnsafePointer(to: &addr) { dish_udp_send_batch_ipv4(tx, sendBuf, 32, sendLens, 3, $0, boundLen) }
         XCTAssertEqual(sent, 3)
 

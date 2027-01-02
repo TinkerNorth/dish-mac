@@ -171,20 +171,15 @@
     "Sources/DishCore/Screen/HostCapabilitiesModels.swift": [
       "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift"
     ],
-    "Sources/DishCore/Screen/HostPipelineModels.swift": [
-      "Tests/DishCoreTests/Protocol7AndMultiProtocolTests.swift"
-    ],
     "Sources/DishCore/Screen/MediaCrypto.swift": [
       "Tests/DishCoreTests/ScreenMediaVectorTests.swift",
       "Tests/DishCoreTests/ScreenCoreTests.swift"
-    ],
-    "Sources/DishCore/Screen/MultiStreamModels.swift": [
-      "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift"
     ],
     "Sources/DishCore/Screen/MultiStreamRequestModels.swift": [
       "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift"
     ],
     "Sources/DishCore/Screen/MultiStreamSessionModels.swift": [
+      "Tests/DishCoreTests/Screen/MultiStreamModelsTests.swift",
       "Tests/DishCoreTests/Round3CoreReducersTests.swift"
     ],
     "Sources/DishCore/Screen/PartialVideoFrame.swift": [
@@ -192,9 +187,6 @@
     ],
     "Sources/DishCore/Screen/ScreenAppModels.swift": [
       "Tests/DishCoreTests/StreamSettingsCascadeTests.swift"
-    ],
-    "Sources/DishCore/Screen/ScreenConstants.swift": [
-      "Tests/DishCoreTests/ScreenTelemetryAndWireTests.swift"
     ],
     "Sources/DishCore/Screen/ScreenDecisions.swift": [
       "Tests/DishCoreTests/ScreenCoreTests.swift"
@@ -237,17 +229,11 @@
     "Sources/DishCore/Wire/GamepadReport.swift": [
       "Tests/DishCoreTests/WireReportTests.swift"
     ],
-    "Sources/DishCore/Wire/MacKeyCodeMap.swift": [
-      "Tests/DishCoreTests/Protocol7AndMultiProtocolTests.swift"
-    ],
     "Sources/DishCore/Wire/MotionSample.swift": [
       "Tests/DishCoreTests/EncodersTests.swift"
     ],
     "Sources/DishCore/Wire/PadSample.swift": [
       "Tests/DishCoreTests/WireReportTests.swift"
-    ],
-    "Sources/DishCore/Wire/PlayGamepadChordLogic.swift": [
-      "Tests/DishEngineTests/PlayChordZeroLeakTests.swift"
     ],
     "Sources/DishCore/Wire/Protocol7Wire.swift": [
       "Tests/DishCoreTests/Protocol7GoldenVectorsTests.swift",

@@ -322,7 +322,7 @@ jobs:
             --turns turns \
             --base ../base/.build-compare/release/DishBench \
             --head .build-compare/release/DishBench \
-            "${extra[@]}"
+            ${extra[@]+"${extra[@]}"}
 
       - name: Judge the medians
         run: python3 -B -I scripts/measurements-compare.py judge --turns turns

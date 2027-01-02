@@ -84,6 +84,53 @@ final class ScreenSessionReducerPropertyTests: XCTestCase {
         }
     }
 
+    func testScreenPcStateDerivedCapabilitiesReasonsAndPlayCtaMatrix() {
+        XCTAssertEqual(ScreenAudioSourceV8(wireName: "app_process"), .appProcess)
+        XCTAssertEqual(ScreenAudioSourceV8(wireName: "exclude_voice"), .excludeVoice)
+        XCTAssertEqual(ScreenAudioSourceV8(wireName: nil), .systemDefault)
+
+        let physFree = MultiStreamDisplayDto(id: "p1", name: "Main", isVirtual: false, activeStreamCount: 0)
+        let physBusy = MultiStreamDisplayDto(id: "p2", name: "Side", isVirtual: false, activeStreamCount: 2)
+        var state = ScreenPcState(speaksProtocol8: true, screenGranted: true, displays: [physFree, physBusy])
+        XCTAssertEqual(state.unusedPhysicalDisplays.map(\.id), ["p1"])
+        XCTAssertEqual(state.activeViewerCount, 2)
+        XCTAssertEqual(state.resolvedVirtualUnavailableReason, "driver_not_installed")
+        XCTAssertTrue(state.canStartSeparateScreen)
+        XCTAssertNil(state.resolvedSeparateScreenReason)
+
+        state.displays = [physBusy]
+        state.virtualDisplayDriver = MultiStreamVirtualDisplayDriverDto(available: false, versionState: "unhealthy")
+        XCTAssertEqual(state.resolvedVirtualUnavailableReason, "driver_unhealthy")
+        XCTAssertEqual(state.resolvedSeparateScreenReason, "driver_unhealthy")
+
+        state.virtualDisplayDriver = MultiStreamVirtualDisplayDriverDto(available: true, versionState: "outdated")
+        XCTAssertEqual(state.resolvedVirtualUnavailableReason, "driver_outdated")
+        state.virtualDisplayDriver = MultiStreamVirtualDisplayDriverDto(available: true, versionState: "unhealthy")
+        XCTAssertEqual(state.resolvedVirtualUnavailableReason, "driver_unhealthy")
+        state.virtualDisplayDriver = MultiStreamVirtualDisplayDriverDto(available: true, versionState: "current")
+        state.maxVirtualDisplays = 1
+        state.activeVirtualDisplays = 1
+        XCTAssertEqual(state.resolvedVirtualUnavailableReason, "limit_reached")
+        XCTAssertFalse(state.canCreateVirtualDisplay)
+        state.activeVirtualDisplays = 0
+        XCTAssertNil(state.resolvedVirtualUnavailableReason)
+        XCTAssertTrue(state.canCreateVirtualDisplay)
+
+        // All 5 Play CTA branches + other-viewer detection via displays/sessions/streams.
+        var ctaState = ScreenPcState(speaksProtocol8: false, screenGranted: true)
+        XCTAssertEqual(ctaState.playCta, .play)
+        ctaState.serverSnapshot = ScreenStateResponse(video: .cast(target: "tv", name: "TV", sentBy: .other))
+        XCTAssertEqual(ctaState.playCta, .openCastRemote)
+        ctaState.serverSnapshot = ScreenStateResponse(video: .other)
+        XCTAssertEqual(ctaState.playCta, .moveScreenHere)
+        ctaState.speaksProtocol8 = true
+        XCTAssertEqual(ctaState.playCta, .joinStream)
+        ctaState.ownership = .legacy(streamId: 1, video: true, audio: false, audioRoute: .off)
+        XCTAssertEqual(ctaState.playCta, .returnToStream)
+        ctaState.ownership = .moonlight(hostId: "m1", appId: "1")
+        XCTAssertTrue(ctaState.isSelfStreaming)
+    }
+
     private func randomEvent(_ gen: inout PropGen, offers: [ScreenStreamOffer]) -> (ScreenSessionEvent, String) {
         switch gen.nextInt(in: 0 ... 11) {
         case 0:
