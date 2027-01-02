@@ -181,11 +181,14 @@ final class UdpControlTransport: MoonlightControlTransport, Sendable {
 
     /// Zero-lock, zero-closure, non-blocking send directly on the connected UDP socket.
     func send(_ datagram: Data) {
+        datagram.withUnsafeBytes { send($0) }
+    }
+
+    /// Zero-lock, zero-allocation non-blocking send from a caller-owned raw buffer.
+    func send(_ bytes: UnsafeRawBufferPointer) {
+        guard let base = bytes.baseAddress, !bytes.isEmpty else { return }
         fdState.withActiveFd { fd in
-            datagram.withUnsafeBytes { raw in
-                guard let base = raw.baseAddress else { return }
-                _ = Darwin.send(fd, base, raw.count, MSG_DONTWAIT)
-            }
+            _ = Darwin.send(fd, base, bytes.count, MSG_DONTWAIT)
         }
     }
 

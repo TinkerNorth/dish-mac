@@ -36,6 +36,8 @@ final class HotPathGuardTests: XCTestCase {
         "Sources/DishEngine/Moonlight/MoonlightVideoReceiver.swift",
         "Sources/DishEngine/Moonlight/MoonlightVideoReceiver+Loop.swift",
         "Sources/DishEngine/Moonlight/MoonlightUdp.swift",
+        "Sources/DishEngine/Moonlight/MoonlightOutboundRing.swift",
+        "Sources/DishEngine/Moonlight/MoonlightControlSession+Sends.swift",
         "Sources/DishEngine/Moonlight/MoonlightControlSession+Loop.swift",
         "Sources/DishEngine/Network/SatelliteClient+IO.swift",
         "Sources/Dish/Services/PictureCursorCompositor.swift",

@@ -31,11 +31,12 @@ stick's X on the input queue and on the Direct pad's right stick (low byte on X,
 past the dead zone that the Switch decoder's own scaling keeps apart), and the satellite's arrivals are
 matched to their send stamps through it, across the sequence's wrap.
 
-A pad bound to a Moonlight host (S7) leaves its feed for a `MoonlightPadSink`: the host's `MoonlightPadLink`
-turns the report into a CONTROLLER_MULTI frame, `MoonlightControlSession` seals it under the session's next
-control sequence and frames it as an ENet reliable command, and `UdpControlTransport` hands the datagram to
-its `NWConnection`. `MoonlightPathRig` wires that path as the manager and `AppContainer` do: a
-`MoonlightConnection` with its link, a control session over the real UDP transport with the connection's
+A pad bound to a Moonlight host (S7, S9, S10) leaves its feed for a `MoonlightLaneSink`: its `MoonlightPadLane`
+turns the report into a CONTROLLER_MULTI frame, `MoonlightControlSession` leaves it in a 128-byte-aligned cell
+of `MoonlightOutboundRing` and takes the turn on `TurnQueue` to seal with AES-128-GCM, frame into `EnetClient`'s
+preallocated slab, and flush up to `maxPerCall` commands in one coalesced UDP datagram directly through
+`UdpControlTransport` with zero wake-up hops. `MoonlightPathRig` wires that path as the manager and `AppContainer`
+do: a `MoonlightConnection` with its link, a control session over the real UDP transport with the connection's
 50 ms clock ticking it, and the host's events through `MoonlightFeedbackRouter` to counters. The host is
 `LoopbackMoonlightHost`, one socket and one thread: it answers the ENet handshake, acknowledges every
 command, opens every sealed packet with the session's rikey and stamps it after the decrypt, and sends its
@@ -54,6 +55,8 @@ as on the input queue.
 | S6 | a Direct Switch Pro pad at 1000 Hz on a HidReader-role thread, input and motion in every report |
 | S7 | pad A bound to a Moonlight host on the loopback at `--rate`, the host sending 100 rumble and 10 RGB-LED events a second into the control session's receive path |
 | S8 | pad A on the input queue at `--rate`, a Direct Switch Pro pad at 1000 Hz on the reader's thread, and the 2 s heartbeat and microphone at `--mic-hz` on one session |
+| S9 | pad A bound to a Moonlight host on the loopback at `--rate` (idle, no host feedback) |
+| S10 | pad A and pad B at `--rate` on one Moonlight host with 100 rumble and 10 RGB-LED events a second |
 
 S6 is a Switch Pro pad because the Mac reads only Nintendo pads and pads macOS does not support directly:
 there is no DualSense Direct decoder. Its 0x30 reports carry input, three IMU frames and the battery, so

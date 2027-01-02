@@ -39,16 +39,16 @@ final class MeasurementsReportTests: XCTestCase {
         XCTAssertFalse(report.lockGate.failsTheJob)
     }
 
-    /// The Moonlight path's send takes its session's lock for the ENet
-    /// bookkeeping; its lock laws pin that, the gate does not judge it.
+    /// The Moonlight scenarios are held to their own lock laws and appear in a
+    /// table of their own in the release measurements summary.
     func testTheMoonlightScenarioIsMeasuredButNotGated() throws {
         let runs = [plain(), lockStats([taken("moonlight.session", "Input", 3000)], scenario: "S7")]
         let report = try buildReport(runs: runs, previous: nil, version: "dev", commit: nil, enforceLockGate: true)
         XCTAssertTrue(report.lockGate.passed)
         XCTAssertEqual(report.locks.map(\.scenario), ["S7"], "its locks are still in the record")
         let markdown = renderReport(report)
-        XCTAssertTrue(markdown.contains("(not in S7, the Moonlight path, whose locks its own lock laws pin)"))
-        let table = try XCTUnwrap(markdown.range(of: "### S7: the Moonlight path, held to its lock laws"))
+        XCTAssertTrue(markdown.contains("(not in S7, S9, S10, the Moonlight path, whose locks its own lock laws pin)"))
+        let table = try XCTUnwrap(markdown.range(of: "### S7, S9, S10: the Moonlight path, held to its lock laws"))
         XCTAssertTrue(markdown[table.upperBound...].contains("| moonlight.session | Input | 3000 | 0 |"), "in a table of its own")
     }
 

@@ -38,6 +38,10 @@ final class FakeControlTransport: MoonlightControlTransport, @unchecked Sendable
         lock.unlock()
     }
 
+    func send(_ bytes: UnsafeRawBufferPointer) {
+        send(Data(bytes))
+    }
+
     func close() {
         lock.lock()
         closedValue = true
@@ -103,10 +107,58 @@ extension PlaysMoonlightHost {
         return writer.data
     }
 
-    /// The plaintext the session sealed into one sent ENet datagram.
+    /// The plaintext the session sealed into one sent ENet datagram (first reliable command).
     func plaintext(of datagram: Data) -> Data? {
-        let reliable = Data(datagram.dropFirst(4 + 6))
-        guard case let .plaintext(plain) = MoonlightControlPacket.open(key: SymmetricKey(data: rikey), packet: reliable) else { return nil }
-        return plain
+        reliableCommands(in: [datagram]).first?.plaintext
     }
+
+    /// Walks every ENet `SEND_RELIABLE` command inside a sequence of (possibly
+    /// coalesced) UDP datagrams, opening each sealed control packet under `rikey`.
+    func reliableCommands(in datagrams: [Data]) -> [DecodedEnetReliable] {
+        let key = SymmetricKey(data: rikey)
+        var out: [DecodedEnetReliable] = []
+        for datagram in datagrams {
+            var reader = ByteReader(datagram)
+            guard EnetWire.readDatagramHeader(&reader) != nil else { continue }
+            while reader.remaining >= EnetProtocol.commandHeaderLength, let cmd = EnetWire.readCommandHeader(&reader) {
+                guard let size = EnetProtocol.size(ofCommand: cmd.number),
+                      let body = reader.take(size - EnetProtocol.commandHeaderLength) else { break }
+                if let offset = EnetProtocol.dataLengthOffset(ofCommand: cmd.number) {
+                    var bodyReader = ByteReader(body)
+                    guard bodyReader.skip(offset - EnetProtocol.commandHeaderLength),
+                          let length = bodyReader.u16BE(),
+                          let payload = reader.take(Int(length)) else { break }
+                    if cmd.number == EnetProtocol.commandSendReliable {
+                        var pktReader = ByteReader(payload)
+                        let packetType = pktReader.u16LE() ?? 0
+                        _ = pktReader.u16LE()
+                        let controlSeq = pktReader.u32LE() ?? 0
+                        let plain: Data? = if case let .plaintext(opened) = MoonlightControlPacket.open(key: key, packet: payload) {
+                            opened
+                        } else {
+                            nil
+                        }
+                        out.append(DecodedEnetReliable(
+                            commandByte: cmd.command,
+                            channel: cmd.channel,
+                            reliableSequence: cmd.reliableSequence,
+                            packetType: packetType,
+                            controlSeq: controlSeq,
+                            plaintext: plain
+                        ))
+                    }
+                }
+            }
+        }
+        return out
+    }
+}
+
+struct DecodedEnetReliable {
+    let commandByte: UInt8
+    let channel: UInt8
+    let reliableSequence: UInt16
+    let packetType: UInt16
+    let controlSeq: UInt32
+    let plaintext: Data?
 }

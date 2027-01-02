@@ -342,3 +342,61 @@ final class EnetClientTests: XCTestCase {
         XCTAssertNil(EnetProtocol.dataLengthOffset(ofCommand: EnetProtocol.commandPing))
     }
 }
+
+extension EnetClientTests {
+    func testQueueReliableCoalescesIntoOneDatagramTracksRetransmitsAndWipesCleanly() {
+        connectAndVerify()
+        var flushed: [Data] = []
+        let payloadA: [UInt8] = [0xAA, 0xBB, 0xCC]
+        let payloadB: [UInt8] = [0x11, 0x22]
+        payloadA.withUnsafeBytes { rawA in
+            XCTAssertTrue(client.queueReliable(payload: rawA) { flushed.append(Data($0)) })
+        }
+        payloadB.withUnsafeBytes { rawB in
+            XCTAssertTrue(client.queueReliable(payload: rawB) { flushed.append(Data($0)) })
+        }
+        XCTAssertEqual(flushed.count, 0, "buffered until turn finish")
+        client.flushPending { flushed.append(Data($0)) }
+        XCTAssertEqual(flushed.count, 1, "both commands coalesced into one UDP datagram")
+        XCTAssertEqual(client.reliableSlabFallbackCount, 0)
+        XCTAssertEqual(flushed[0].count, 4 + (6 + 3) + (6 + 2))
+        XCTAssertTrue(client.hasPendingReliable(channel: EnetProtocol.dataChannel, sequence: 1))
+        XCTAssertTrue(client.hasPendingReliable(channel: EnetProtocol.dataChannel, sequence: 2))
+
+        // ACK sequence 1, advance clock past RTO, verify only sequence 2 retransmits from slab.
+        clock += 10
+        _ = client.onDatagram(hostDatagram(ack(channel: 0, seq: 1, sentTime: 0x4321)))
+        XCTAssertFalse(client.hasPendingReliable(channel: EnetProtocol.dataChannel, sequence: 1))
+        XCTAssertTrue(client.hasPendingReliable(channel: EnetProtocol.dataChannel, sequence: 2))
+        clock += 600
+        let retransmits = client.tick()
+        XCTAssertEqual(retransmits.count, 1)
+        XCTAssertEqual(Array(retransmits[0][4 ..< 10]), [0x86, 0x00, 0x00, 0x02, 0x00, 0x02])
+
+        var wipedBytes = 0
+        client.wipeBuffers { pointer, count in
+            pointer.initializeMemory(as: UInt8.self, repeating: 0, count: count)
+            wipedBytes += count
+        }
+        XCTAssertGreaterThan(wipedBytes, 0)
+        XCTAssertFalse(client.hasPendingReliable(channel: EnetProtocol.dataChannel, sequence: 2))
+    }
+
+    func testQueueReliableFlushesEarlyWhenExceedingNegotiatedMtu() {
+        _ = client.connect()
+        _ = client.onDatagram(hostDatagram(session: 0, peer: 0, verifyConnect(mtu: EnetProtocol.minimumMtu)))
+        var flushed: [Data] = []
+        let chunk = [UInt8](repeating: 0x5A, count: 100)
+        for _ in 0 ..< 8 {
+            chunk.withUnsafeBytes { raw in
+                XCTAssertTrue(client.queueReliable(payload: raw) { flushed.append(Data($0)) })
+            }
+        }
+        client.flushPending { flushed.append(Data($0)) }
+        XCTAssertGreaterThanOrEqual(flushed.count, 2, "must split across datagrams before exceeding 576 B MTU")
+        for datagram in flushed {
+            XCTAssertLessThanOrEqual(datagram.count, Int(EnetProtocol.minimumMtu))
+        }
+        XCTAssertEqual(client.reliableSlabFallbackCount, 0)
+    }
+}

@@ -12,6 +12,7 @@ extension EnetClient {
     public func tick() -> [Data] {
         let time = now()
         var out: [Data] = []
+        guard tickSlab(at: time, out: &out) else { return out }
         for index in peer.sentReliable.indices {
             guard time - peer.sentReliable[index].sentAtMs >= peer.sentReliable[index].roundTripTimeout else { continue }
             if peer.earliestTimeoutMs == 0 || peer.sentReliable[index].sentAtMs < peer.earliestTimeoutMs {
@@ -32,16 +33,53 @@ extension EnetClient {
         return out
     }
 
+    private func tickSlab(at time: Int64, out: inout [Data]) -> Bool {
+        var idx = 0
+        while idx < slab.activeCount {
+            let slotIndex = slab.activeIndices[idx]
+            let entry = slab.entries[slotIndex]
+            idx += 1
+            guard time - entry.sentAtMs >= entry.roundTripTimeout else { continue }
+            if peer.earliestTimeoutMs == 0 || entry.sentAtMs < peer.earliestTimeoutMs {
+                peer.earliestTimeoutMs = entry.sentAtMs
+            }
+            if hasTimedOut(attempts: entry.sendAttempts, at: time) {
+                let place = "channel \(entry.channel) seq \(entry.reliableSequence)"
+                let waited = time - peer.earliestTimeoutMs
+                giveUp("peer stopped acknowledging: \(place) unacked \(waited) ms over \(entry.sendAttempts) sends")
+                return false
+            }
+            out.append(retransmitSlab(slotIndex: slotIndex, time: time))
+        }
+        return true
+    }
+
     /// Give up after the maximum outright, or after the minimum once the
     /// command has been resent enough times that its doubling window has
     /// passed the limit.
     private func hasTimedOut(_ command: Outgoing, at time: Int64) -> Bool {
+        hasTimedOut(attempts: command.sendAttempts, at: time)
+    }
+
+    private func hasTimedOut(attempts: Int, at time: Int64) -> Bool {
         let waited = time - peer.earliestTimeoutMs
         if waited >= EnetProtocol.timeoutMaximumMs {
             return true
         }
-        let attemptWindow = 1 << min(max(command.sendAttempts - 1, 0), 30)
+        let attemptWindow = 1 << min(max(attempts - 1, 0), 30)
         return attemptWindow >= EnetProtocol.timeoutLimit && waited >= EnetProtocol.timeoutMinimumMs
+    }
+
+    private func retransmitSlab(slotIndex: Int, time: Int64) -> Data {
+        let attempts = slab.entries[slotIndex].sendAttempts
+        let scale = attempts < EnetProtocol.timeoutLimit ? max(1, attempts) : EnetProtocol.timeoutLimit
+        slab.entries[slotIndex].roundTripTimeout = peerRoundTripTimeout() * Int64(scale)
+        slab.entries[slotIndex].sendAttempts = attempts + 1
+        slab.entries[slotIndex].sentAtMs = time
+        stats.retransmits += 1
+        let length = Int(slab.entries[slotIndex].length)
+        let bytes = Data(bytes: slab.slotBase(slotIndex), count: length)
+        return wrap(bytes, at: time)
     }
 
     /// Re-wrapped rather than replayed: the header's sent time is what the
@@ -63,7 +101,8 @@ extension EnetClient {
     /// that is answering needs no keepalive, and one that owes an
     /// acknowledgement is already on the retransmit clock.
     private func pingIsDue(at time: Int64) -> Bool {
-        state == .connected && peer.sentReliable.isEmpty && time - peer.lastReceiveMs >= EnetProtocol.pingIntervalMs
+        let idle = slab.activeCount == 0 && peer.sentReliable.isEmpty
+        return state == .connected && idle && time - peer.lastReceiveMs >= EnetProtocol.pingIntervalMs
     }
 
     private func buildPing(at time: Int64) -> Data {

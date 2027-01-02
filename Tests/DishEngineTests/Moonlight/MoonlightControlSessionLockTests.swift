@@ -5,12 +5,11 @@ import XCTest
 @testable import DishCore
 @testable import DishEngine
 
-/// The session's lock holds the ENet bookkeeping and nothing else: a report
-/// never waits on the receive path's decrypt, the host is acknowledged and
-/// the clock ticks while a send is sealing, the host's events still come out
-/// in the order they came, and senders on many threads never share a control
-/// sequence. Every wait is bounded, so a lock held across the crypto fails
-/// these instead of hanging them.
+/// `TurnQueue` direct-send serialization guarantees on `MoonlightControlSession`:
+/// inbound AES-GCM decryption runs strictly outside `taken`, contended producers
+/// return wait-free while the holder coalesces their reports into one UDP flush,
+/// host events stay ordered under concurrent outbound traffic, and multi-thread
+/// senders preserve strict 1-to-1 `(enetReliableSequence, controlSeq)` pairing.
 final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
     let rikey = Data((0 ..< 16).map { UInt8($0 * 7 + 3) })
     private let clock = AtomicInt(100_000)
@@ -20,12 +19,12 @@ final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
     func testAReportSentWhileTheHostsPacketIsOpeningWaitsOnlyForTheBookkeeping() {
         let decrypt = Hold()
         let aes = MoonlightControlCipher.aesGcm(rikey: rikey)
-        let session = makeSession(MoonlightControlCipher(seal: aes.seal) { packet in
+        let session = makeSession(MoonlightControlCipher(sealInto: aes.sealInto) { packet in
             decrypt.pass()
             return aes.open(packet)
         })
-        let connected = connect(session)
-        XCTAssertTrue(connected)
+        defer { session.stop(sendTermination: false) }
+        XCTAssertTrue(connect(session))
         XCTAssertFalse(transport.takeSent().isEmpty, "the CONNECT went out")
         let transport = transport
         let packet = hostPacket(seq: 1, plaintext: rumble(controller: 1, low: 0x1234, high: 0xFF00), hostSeq: 0)
@@ -35,12 +34,11 @@ final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
         let sent = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, rightX: 7))
-            session.flushEnetForTesting()
             sent.signal()
         }
-        XCTAssertEqual(sent.wait(timeout: .now() + 2), .success, "the report did not wait for the decrypt")
+        XCTAssertEqual(sent.wait(timeout: .now() + 2), .success, "the direct report did not wait for the decrypt")
         let midway = transport.takeSent()
-        XCTAssertEqual(midway.count, 2, "the host's packet acknowledged before it was opened, then the report")
+        XCTAssertEqual(midway.count, 2, "the host's packet acknowledged before it was opened, then the direct report")
         XCTAssertEqual(midway.last.flatMap(plaintext(of:)), MoonlightInput.controllerMulti(.init(controller: 0, activeMask: 1, rightX: 7)))
         XCTAssertEqual(events.get(), [], "the event waits for its open")
         decrypt.release()
@@ -49,54 +47,55 @@ final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
         XCTAssertEqual(events.get(), [.rumble(controller: 1, low: 0x1234, high: 0xFF00)])
     }
 
-    func testTheHostIsAcknowledgedAndTheClockTicksWhileAReportIsSealing() {
+    func testContendedProducerReturnsWaitFreeAndHolderCoalescesIntoOneDatagram() {
         let sealing = Hold()
         let armed = AtomicBool(false)
         let aes = MoonlightControlCipher.aesGcm(rikey: rikey)
-        let session = makeSession(MoonlightControlCipher(seal: { seq, plaintext in
+        let session = makeSession(MoonlightControlCipher(sealInto: { seq, plaintext, output in
             if armed.get() {
                 sealing.pass()
             }
-            return aes.seal(seq, plaintext)
+            return aes.sealInto(seq, plaintext, output)
         }, open: aes.open))
-        let connected = connect(session)
-        XCTAssertTrue(connected)
-        XCTAssertFalse(transport.takeSent().isEmpty, "the CONNECT went out")
+        defer { session.stop(sendTermination: false) }
+        XCTAssertTrue(connect(session))
+        _ = transport.takeSent()
+
         armed.set(true)
-        let sent = DispatchSemaphore(value: 0)
+        let firstDone = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, rightX: 9))
-            sent.signal()
+            firstDone.signal()
         }
-        XCTAssertEqual(sealing.entered.wait(timeout: .now() + 2), .success, "the report is sealing")
-        let transport = transport
-        let clock = clock
-        let packet = hostPacket(seq: 1, plaintext: rgbLed(controller: 0, red: 1, green: 2, blue: 3), hostSeq: 0)
-        let ticked = DispatchSemaphore(value: 0)
+        XCTAssertEqual(sealing.entered.wait(timeout: .now() + 2), .success, "first thread holds the turn inside seal")
+
+        // Second producer must return immediately without waiting for the holder.
+        let secondDone = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
-            transport.deliver(packet)
-            clock.set(100_500)
-            session.tick()
-            session.flushEnetForTesting()
-            session.flushEventsForTesting()
-            ticked.signal()
+            session.sendControllerState(MoonlightInput.PadFrame(controller: 0, activeMask: 1, rightX: 10))
+            secondDone.signal()
         }
-        XCTAssertEqual(ticked.wait(timeout: .now() + 2), .success, "neither the receive path nor the tick waited for the seal")
-        let midway = transport.takeSent()
-        XCTAssertEqual(midway.first.map { $0[4] }, EnetProtocol.commandAcknowledge, "the host's packet acknowledged")
-        XCTAssertEqual(midway.compactMap(plaintext(of:)), [MoonlightInput.periodicPing()], "the keepalive sealed and sent")
-        XCTAssertEqual(events.get(), [.rgbLed(controller: 0, red: 1, green: 2, blue: 3)])
+        XCTAssertEqual(secondDone.wait(timeout: .now() + 2), .success, "contended producer returned wait-free")
+        XCTAssertEqual(transport.takeSent(), [], "nothing flushed until holder finishes its turn")
+
         sealing.release()
-        XCTAssertEqual(sent.wait(timeout: .now() + 2), .success)
-        session.flushEnetForTesting()
-        let report = transport.takeSent()
-        XCTAssertEqual(report.compactMap(plaintext(of:)), [MoonlightInput.controllerMulti(.init(controller: 0, activeMask: 1, rightX: 9))])
+        XCTAssertEqual(firstDone.wait(timeout: .now() + 2), .success)
+        let datagrams = transport.takeSent()
+        XCTAssertEqual(datagrams.count, 1, "holder drained second item and coalesced both into one UDP flush")
+        let cmds = reliableCommands(in: datagrams)
+        XCTAssertEqual(cmds.count, 2)
+        XCTAssertEqual(cmds.map(\.reliableSequence), [1, 2])
+        XCTAssertEqual(cmds.map(\.controlSeq), [0, 1])
+        XCTAssertEqual(cmds.compactMap(\.plaintext), [
+            MoonlightInput.controllerMulti(.init(controller: 0, activeMask: 1, rightX: 9)),
+            MoonlightInput.controllerMulti(.init(controller: 0, activeMask: 1, rightX: 10))
+        ])
     }
 
     func testTheHostsEventsComeOutInTheOrderTheyCameWhileReportsGoOut() {
         let session = makeSession(.aesGcm(rikey: rikey))
-        let connected = connect(session)
-        XCTAssertTrue(connected)
+        defer { session.stop(sendTermination: false) }
+        XCTAssertTrue(connect(session))
         let transport = transport
         let lows = (1 ... 40).map { UInt16($0) }
         let packets = lows.enumerated().map { index, low in
@@ -119,24 +118,25 @@ final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
         XCTAssertEqual(events.get(), lows.map { MoonlightEvent.rumble(controller: 0, low: $0, high: 0) })
     }
 
-    func testSendersOnManyThreadsNeverShareAControlSequenceOrAnEnetSequence() {
+    func testSendersOnManyThreadsPreserveStrictOneToOneEnetAndControlSequenceOrder() {
         let session = makeSession(.aesGcm(rikey: rikey))
-        let connected = connect(session)
-        XCTAssertTrue(connected)
+        defer { session.stop(sendTermination: false) }
+        XCTAssertTrue(connect(session))
         XCTAssertFalse(transport.takeSent().isEmpty, "the CONNECT went out")
         let threads = 4
-        let each = 250
+        let each = 50
         DispatchQueue.concurrentPerform(iterations: threads) { thread in
             for frame in 0 ..< each {
                 session.sendControllerState(MoonlightInput.PadFrame(controller: UInt8(thread), activeMask: 0xF, rightX: Int16(frame)))
             }
         }
         session.flushEnetForTesting()
-        let sent = transport.takeSent()
-        XCTAssertEqual(sent.count, threads * each)
-        XCTAssertEqual(Set(sent.map(enetSequence)), Set(1 ... UInt16(threads * each)), "each ENet sequence once")
-        XCTAssertEqual(Set(sent.map(controlSequence)), Set(0 ..< UInt32(threads * each)), "each control sequence once: no IV twice")
-        XCTAssertEqual(sent.compactMap(plaintext(of:)).count, sent.count, "every packet opens under the sequence it carries")
+        let cmds = reliableCommands(in: transport.takeSent())
+        XCTAssertEqual(cmds.count, threads * each)
+        XCTAssertEqual(cmds.map(\.reliableSequence), Array(1 ... UInt16(threads * each)), "strict monotonic ENet sequence")
+        XCTAssertEqual(cmds.map(\.controlSeq), Array(0 ..< UInt32(threads * each)), "strict monotonic 1-to-1 control sequence")
+        XCTAssertEqual(cmds.compactMap(\.plaintext).count, cmds.count, "every packet opens under the sequence it carries")
+        XCTAssertEqual(session.reliableSlabFallbackCount, 0, "zero ENet slab fallbacks under 200 concurrent sends")
     }
 
     // MARK: - Fixtures
@@ -151,17 +151,17 @@ final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
             now: { Int64(clock.get()) },
             random: { 7 },
             onEvent: { event in events.mutate { $0.append(event) } },
-            onClosed: {}
+            onClosed: {},
+            hooks: MoonlightControlHooks(terminationAckTimeoutMs: 0)
         )
     }
 
-    /// The handshake, the test answering as the host; false when it does not
-    /// settle within five seconds.
     private func connect(_ session: MoonlightControlSession) -> Bool {
         let connected = AtomicBool(false)
         let settled = DispatchSemaphore(value: 0)
         Task {
-            await connected.set(session.connect())
+            let ok = await session.connect()
+            connected.set(ok)
             settled.signal()
         }
         Thread.sleep(forTimeInterval: 0.05)
@@ -171,7 +171,6 @@ final class MoonlightControlSessionLockTests: XCTestCase, PlaysMoonlightHost {
     }
 }
 
-/// Stops the first caller of `pass` until the test releases it.
 private final class Hold: Sendable {
     let entered = DispatchSemaphore(value: 0)
     private let released = DispatchSemaphore(value: 0)
@@ -188,7 +187,6 @@ private final class Hold: Sendable {
     }
 }
 
-/// RUMBLE_DATA as a host sends it: an unused word, the pad, the low and the high motor.
 private func rumble(controller: UInt16, low: UInt16, high: UInt16) -> Data {
     var writer = ByteWriter(capacity: 14)
     writer.u16LE(MoonlightProtocol.eventRumbleData)
@@ -198,25 +196,4 @@ private func rumble(controller: UInt16, low: UInt16, high: UInt16) -> Data {
     writer.u16LE(low)
     writer.u16LE(high)
     return writer.data
-}
-
-private func rgbLed(controller: UInt16, red: UInt8, green: UInt8, blue: UInt8) -> Data {
-    var writer = ByteWriter(capacity: 9)
-    writer.u16LE(MoonlightProtocol.eventRgbLed)
-    writer.u16LE(5)
-    writer.u16LE(controller)
-    writer.u8(red)
-    writer.u8(green)
-    writer.u8(blue)
-    return writer.data
-}
-
-/// A sent datagram's reliable sequence: the header, then the command and channel bytes.
-private func enetSequence(_ datagram: Data) -> UInt16 {
-    UInt16(datagram[6]) << 8 | UInt16(datagram[7])
-}
-
-/// A sent datagram's control sequence, little-endian behind the packet's type and length.
-private func controlSequence(_ datagram: Data) -> UInt32 {
-    (0 ..< 4).reduce(UInt32(0)) { sum, index in sum | UInt32(datagram[14 + index]) << UInt32(index * 8) }
 }

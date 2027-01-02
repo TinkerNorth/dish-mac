@@ -58,7 +58,7 @@ extension MoonlightSessionOrchestrator {
         }
         gateway.forgetPin(hostId: id)
         manager.clearForgottenHostState(id)
-        state.attempts.removeValue(forKey: id)
+        state.attempts.removeValue(forKey: id)?.wipeKey()
         manager.bumpEpoch(for: id)
         manager.memory.publishRemembered()
         manager.publishSessionHosts()
@@ -78,6 +78,7 @@ extension MoonlightSessionOrchestrator {
                 _ = await cancelHostApp(host)
             }
             placePads(conn, host, pads)
+            state.attempts[host.id]?.wipeKey()
             state.attempts[host.id] = MoonlightSessionAttempt()
             await run(conn.apply(.startRequested), on: conn)
             return
@@ -96,6 +97,7 @@ extension MoonlightSessionOrchestrator {
             fresh.rikey = random(Self.rikeyLength)
             fresh.rikeyId = Self.rikeyId(from: random(4))
         }
+        state.attempts[host.id]?.wipeKey()
         state.attempts[host.id] = fresh
         await run(conn.apply(.startRequested), on: conn)
     }
@@ -117,7 +119,7 @@ extension MoonlightSessionOrchestrator {
             rikeyId: attempt.rikeyId,
             frameMailbox: mailbox,
             soundPlayer: edges.soundPlayer,
-            sendControl: { plaintext in controlSession?.sendControlPlaintext(plaintext) }
+            sendControl: { plaintext in controlSession?.sendControlPlaintextDeferred(plaintext) }
         )
         conn.attachMediaSession(media)
     }
@@ -308,6 +310,7 @@ extension MoonlightSessionOrchestrator {
         attempt.session = nil
         attempt.pinger = nil
         attempt.rtsp = nil
+        attempt.wipeKey()
         let handBack = !attempt.preserveAppOnTeardown && shouldHandBackApp(
             launched: attempt.launched,
             wentLive: attempt.wentLive,

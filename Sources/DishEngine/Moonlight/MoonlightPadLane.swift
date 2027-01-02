@@ -18,8 +18,6 @@ protocol MoonlightPadSending: AnyObject {
     func sendControllerBattery(controller: UInt8, state: UInt8, percentage: UInt8)
 }
 
-extension MoonlightControlSession: MoonlightPadSending {}
-
 private final class MoonlightSenderBox {
     let sender: MoonlightPadSending?
 

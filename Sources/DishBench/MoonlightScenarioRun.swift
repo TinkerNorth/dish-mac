@@ -5,10 +5,9 @@ import DishCore
 import DishEngine
 import Foundation
 
-/// S7 on its own rig and loopback Moonlight host, the session up for every
-/// rep: pad A's frames are timed from their publish to the host's decrypt,
-/// as the satellite scenarios time theirs, while the host sends its rumble
-/// and RGB-LED events into the session's receive path.
+/// S7, S9, and S10 on their own rig and loopback Moonlight host, the session up
+/// for every rep: one or two pads' frames are timed from publish to the host's
+/// decrypt, optionally while the host sends rumble and RGB-LED events back.
 @MainActor
 final class MoonlightScenarioRun {
     private static let startDelayNs: UInt64 = 20_000_000
@@ -20,12 +19,12 @@ final class MoonlightScenarioRun {
     private let host: LoopbackMoonlightHost
     private let rig: MoonlightPathRig
 
-    /// The host started and a session brought up on it, with pad A announced.
+    /// The host started and a session brought up on it, with every scenario pad announced.
     static func connect(scenario: BenchScenario, options: BenchOptions, timer: TimerCalibration) async throws -> MoonlightScenarioRun {
         let host = try LoopbackMoonlightHost(capacity: options.arrivalCapacity)
         host.start()
         do {
-            let rig = try await MoonlightPathRig.connect(to: host, pads: 1)
+            let rig = try await MoonlightPathRig.connect(to: host, pads: scenario.inputPads)
             return MoonlightScenarioRun(scenario: scenario, options: options, timer: timer, host: host, rig: rig)
         } catch {
             host.stop()
@@ -62,8 +61,12 @@ final class MoonlightScenarioRun {
         let startNs = benchNow() + Self.startDelayNs
         let group = DispatchGroup()
         var streams = RepStreams()
-        startPad(startNs: startNs, durationNs: durationNs, group: group, into: &streams)
-        startHostEvents(startNs: startNs, durationNs: durationNs, group: group, into: &streams)
+        for pad in 0 ..< scenario.inputPads {
+            startPad(pad, startNs: startNs, durationNs: durationNs, group: group, into: &streams)
+        }
+        if scenario.feedback {
+            startHostEvents(startNs: startNs, durationNs: durationNs, group: group, into: &streams)
+        }
         await allFinished(group)
         try? await Task.sleep(nanoseconds: Self.settleNs)
         let locks = countedLocks()
@@ -78,7 +81,7 @@ final class MoonlightScenarioRun {
         return RepResult(
             streams: streams.measured.map { result($0, received) },
             pacing: streams.paced.map { pacingResult($0) },
-            feedback: feedback,
+            feedback: scenario.feedback ? feedback : nil,
             refreshes: 0,
             talliedReports: 0,
             locks: locks.rows,
@@ -87,31 +90,32 @@ final class MoonlightScenarioRun {
         )
     }
 
-    /// Pad A on its own input queue, its 16-bit sequence in the right stick's X.
-    private func startPad(startNs: UInt64, durationNs: UInt64, group: DispatchGroup, into streams: inout RepStreams) {
+    /// A Moonlight pad on its own input queue at `--rate`, its 16-bit sequence in the right stick's X.
+    private func startPad(_ pad: Int, startNs: UInt64, durationNs: UInt64, group: DispatchGroup, into streams: inout RepStreams) {
         let pacer = makePacer(rateHz: options.rateHz, startNs: startNs, durationNs: durationNs, role: nil, timer: timer)
         let published = StampLog(capacity: pacer.frames)
         let rig = rig
-        let queue = rig.inputQueues[0]
+        let queue = rig.inputQueues[pad]
         group.enter()
         pacer.start(
             emit: { frame in
                 queue.async {
                     published.record(frame, benchNow())
-                    rig.publish(pad: 0, report: GamepadReport(rx: Int16(bitPattern: UInt16(truncatingIfNeeded: frame))))
+                    rig.publish(pad: pad, report: GamepadReport(rx: Int16(bitPattern: UInt16(truncatingIfNeeded: frame))))
                 }
             },
             finish: { queue.async { group.leave() } }
         )
+        let name = pad == 0 ? "A" : "B"
         let measured = MeasuredStream(
-            pad: "A",
+            pad: name,
             source: ThreadRole.input.name,
             rateHz: options.rateHz,
-            controllerIndex: Int(rig.padNumbers[0]),
+            controllerIndex: Int(rig.padNumbers[pad]),
             published: published,
             readsSwitchStick: false
         )
-        streams.add(PacedStream(name: "A", schedule: pacer.schedule, issued: pacer.issued), measuring: measured)
+        streams.add(PacedStream(name: name, schedule: pacer.schedule, issued: pacer.issued), measuring: measured)
     }
 
     /// The host's rumble at 100 a second, an RGB-LED event with every tenth.

@@ -23,6 +23,7 @@ protocol MoonlightLiveSession: MoonlightPadSending, Sendable {
     func beginStop()
     func finishStop()
     func sendControlPlaintext(_ plaintext: Data)
+    func sendControlPlaintextDeferred(_ plaintext: Data)
 }
 
 extension MoonlightLiveSession {
@@ -32,9 +33,10 @@ extension MoonlightLiveSession {
 
     func finishStop() {}
     func sendControlPlaintext(_: Data) {}
+    func sendControlPlaintextDeferred(_ plaintext: Data) {
+        sendControlPlaintext(plaintext)
+    }
 }
-
-extension MoonlightControlSession: MoonlightLiveSession {}
 
 @MainActor
 final class MoonlightConnection: Identifiable {

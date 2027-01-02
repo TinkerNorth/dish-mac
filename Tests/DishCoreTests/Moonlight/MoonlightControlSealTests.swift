@@ -76,4 +76,19 @@ final class MoonlightControlSealTests: XCTestCase {
         XCTAssertNil(MoonlightControlSeal.open(key: key, seq: 0, tagThenCiphertext: Data(count: 15)))
         XCTAssertNil(MoonlightControlSeal.open(key: key, seq: 0, tagThenCiphertext: Data()))
     }
+
+    func testInPlacePacketSealMatchesWolfsCapturedPacketsByteForByte() {
+        var scratch = [UInt8](repeating: 0, count: 144)
+        for capture in Self.captures {
+            let plaintext = hexData(capture.plaintext)
+            let expected = MoonlightControlPacket.frame(seq: capture.seq, tagThenCiphertext: hexData(capture.body))
+            let written: Int? = plaintext.withUnsafeBytes { rawPlain in
+                scratch.withUnsafeMutableBytes { rawOut in
+                    MoonlightControlPacket.seal(rawPlain, into: rawOut, key: key, seq: capture.seq)
+                }
+            }
+            XCTAssertEqual(written, expected.count, "seq \(capture.seq)")
+            XCTAssertEqual(Data(scratch.prefix(written ?? 0)), expected, "seq \(capture.seq)")
+        }
+    }
 }

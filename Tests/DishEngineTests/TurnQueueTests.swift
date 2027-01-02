@@ -183,6 +183,127 @@ final class TurnQueueTests: XCTestCase {
         XCTAssertEqual(harness.roundsWithStrandedItem, 0, "no item may ever remain stranded after both threads return")
         XCTAssertTrue(harness.perProducerOrderPreserved, "each producer's items must leave in strict FIFO order")
     }
+
+    func testTakeTurnCallsFinishOncePerTurnStrictlyUnderTakenAndSkipsWhenEmpty() {
+        let queue = TurnQueue(ring: MpscRing<Int>(capacity: 8, initial: 0))
+        var finishes = 0
+        // Empty ring: finish must NOT run.
+        XCTAssertTrue(queue.takeTurn(most: 4, takeOut: { _ in 1 }, finish: { finishes += 1 }))
+        XCTAssertEqual(finishes, 0)
+
+        for value in 1 ... 3 {
+            XCTAssertTrue(queue.leave { $0.pointee = value })
+        }
+        var consumed: [Int] = []
+        var nestedTakeSkipped = false
+        let done = queue.takeTurn(
+            most: 8,
+            takeOut: { slot in
+                consumed.append(slot.pointee)
+                return 1
+            },
+            finish: {
+                finishes += 1
+                // While inside `finish`, `taken` must still be held so a nested takeTurn cannot run.
+                _ = queue.takeTurn(most: 8, takeOut: { _ in 1 }, finish: { finishes += 100 })
+                nestedTakeSkipped = true
+            }
+        )
+        XCTAssertTrue(done)
+        XCTAssertEqual(consumed, [1, 2, 3])
+        XCTAssertEqual(finishes, 1)
+        XCTAssertTrue(nestedTakeSkipped)
+    }
+
+    func testTakeTurnWeightedTakeOutClampsZeroAndHandlesOvershoot() {
+        let queue = TurnQueue(ring: MpscRing<Int>(capacity: 8, initial: 0))
+        // Item weights: 0 (clamps to 1), 1, 2 (overshoots most=3 to 4), plus trailing item 4.
+        for value in [0, 1, 2, 99] {
+            XCTAssertTrue(queue.leave { $0.pointee = value })
+        }
+        var consumed: [Int] = []
+        var finishes = 0
+        let finished = queue.takeTurn(
+            most: 3,
+            takeOut: { slot in
+                consumed.append(slot.pointee)
+                return slot.pointee == 2 ? 2 : slot.pointee
+            },
+            finish: { finishes += 1 }
+        )
+        XCTAssertFalse(finished, "overshoot past most=3 with item 99 left must return false")
+        XCTAssertEqual(consumed, [0, 1, 2])
+        XCTAssertEqual(finishes, 1)
+
+        let secondFinished = queue.takeTurn(
+            most: 3,
+            takeOut: { slot in
+                consumed.append(slot.pointee)
+                return 1
+            },
+            finish: { finishes += 1 }
+        )
+        XCTAssertTrue(secondFinished)
+        XCTAssertEqual(consumed, [0, 1, 2, 99])
+        XCTAssertEqual(finishes, 2)
+    }
+
+    func testAloneWeightedDrainInvokesFinishAndReturnsFalseOnOverflow() {
+        let queue = TurnQueue(ring: MpscRing<Int>(capacity: 8, initial: 0))
+        var consumed: [Int] = []
+        var finishes = 0
+        let finished = queue.alone(
+            change: { ring in
+                for value in [1, 2, 3] {
+                    XCTAssertTrue(ring.push { $0.pointee = value })
+                }
+            },
+            most: 2,
+            takeOut: { slot in
+                consumed.append(slot.pointee)
+                return slot.pointee == 2 ? 2 : 1
+            },
+            finish: { finishes += 1 }
+        )
+        XCTAssertFalse(finished)
+        XCTAssertEqual(consumed, [1, 2])
+        XCTAssertEqual(finishes, 1)
+    }
+
+    func testMoonlightOutboundRingCacheLineAlignmentAndHotSlotFit() {
+        let ring = MoonlightOutboundRing(capacity: MoonlightControlSession.defaultRingCapacity)
+        let queue = TurnQueue(ring: ring)
+
+        XCTAssertEqual(ring.ringCapacity, 256)
+        XCTAssertEqual(MoonlightOutboundSlot.cellStride, 256)
+        XCTAssertEqual(MoonlightOutboundSlot.cellStride % turnQueueCacheLineBytes, 0)
+        XCTAssertEqual(ring.cellsBaseAddress % UInt(turnQueueCacheLineBytes), 0)
+        XCTAssertEqual(ring.enqueueWordAddress % UInt(turnQueueCacheLineBytes), 0)
+        XCTAssertEqual(ring.dequeueWordAddress % UInt(turnQueueCacheLineBytes), 0)
+        XCTAssertEqual(queue.takenWordAddress % UInt(turnQueueCacheLineBytes), 0)
+
+        let addresses = [
+            ring.cellsBaseAddress,
+            ring.enqueueWordAddress,
+            ring.dequeueWordAddress,
+            queue.takenWordAddress
+        ]
+        for first in 0 ..< addresses.count {
+            for second in (first + 1) ..< addresses.count {
+                let delta = addresses[first] >= addresses[second]
+                    ? addresses[first] - addresses[second]
+                    : addresses[second] - addresses[first]
+                XCTAssertGreaterThanOrEqual(delta, UInt(turnQueueCacheLineBytes))
+            }
+        }
+        let hotMultiEnd = MoonlightOutboundSlot.firstPayloadOffset + MoonlightProtocol.controllerMultiLength
+        XCTAssertLessThanOrEqual(hotMultiEnd, 64, "hot CONTROLLER_MULTI cell must fit in one 64-byte line")
+        XCTAssertLessThanOrEqual(
+            EnetProtocol.sendReliableHeaderLength + MoonlightControlPacket.overheadLength + MoonlightOutboundSlot.maxPayloadBytes,
+            144,
+            "every max-size Moonlight command must fit inside EnetReliableSlab without heap fallback"
+        )
+    }
 }
 
 private struct LateArrivalItem {
