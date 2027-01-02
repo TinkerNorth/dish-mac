@@ -79,9 +79,11 @@ final class NavigationMachinePropertyTests: XCTestCase {
     }
 
     private func assertPopConverges(from initial: NavigationState, seed: UInt64, seq: Int, trace: [String]) {
-        var cur = reduceNavigation(initial, .guardLeave(false)).state
+        var cur = initial
         let depth = cur.path.count
         for _ in 0 ..< depth {
+            // NAV-MAC-4 intentionally re-arms leaveGuarded when popping back onto a dirty EditBinding.
+            cur = reduceNavigation(cur, .guardLeave(false)).state
             cur = reduceNavigation(cur, .pop).state
         }
         XCTAssertTrue(cur.path.isEmpty, PropGen.failureContext(seed: seed, sequence: seq, trace: trace, message: "pop did not drain path"))
