@@ -5,9 +5,19 @@ import DishCore
 import Foundation
 import GameController
 
+/// The three hardware ports the screen subsystem uses: wake assertion, sound
+/// output info, and audio player factory. Built from `HostHardware.screen` at
+/// the composition root so screen types never depend on the full 13-member bag.
+@MainActor
+struct ScreenHardware {
+    var wakeInhibitor: () -> any WakeInhibitor
+    var soundOutput: any AudioOutputInfoProviding
+    var soundPlayer: ScreenAudioPlayerFactory
+}
+
 /// What Dish takes from the Mac's own hardware. No member has a default, so one that is forgotten does
 /// not compile; `AppContainer`'s own `init` names the real ones and nothing else does
-/// (`TestIsolationTests`). Everyone else starts from `none`, which reaches no device.
+/// (`TestIsolationTests`). Tests provide inert stand-ins from `Tests/DishEngineTests/Support`.
 @MainActor
 struct HostHardware {
     var controllers: [GCController]
@@ -26,25 +36,7 @@ struct HostHardware {
     var soundOutput: any AudioOutputInfoProviding
     var soundPlayer: ScreenAudioPlayerFactory
 
-    static var none: HostHardware {
-        HostHardware(
-            controllers: [],
-            controllerNews: NotificationCenter(),
-            hidPads: InertHidPadReader(),
-            hidCapture: InertHidReportCapture(),
-            hidCensus: InertHidCensus(),
-            usbDescriptors: InertUsbDescriptorReader(),
-            battery: { HostBattery.reading(from: nil) },
-            wakeInhibitor: { InertWakeInhibitor() },
-            clamshell: InertClamshellState(),
-            padAudio: AudioDependencies(
-                ports: InertAudioPorts(),
-                functions: PadAudioFunctionSource(read: { [] }),
-                permission: MicPermissionGate(read: { false }, ask: { $0(false) })
-            ),
-            decoders: InertDecoders(),
-            soundOutput: InertSoundOutput(),
-            soundPlayer: ScreenAudioPlayer.silent
-        )
+    var screen: ScreenHardware {
+        ScreenHardware(wakeInhibitor: wakeInhibitor, soundOutput: soundOutput, soundPlayer: soundPlayer)
     }
 }

@@ -181,6 +181,9 @@ private func prefsChanged(_ status: UpdateStatus, checksEnabled: Bool, skippedVe
     if !checksEnabled {
         next.phase = .disabled
         next.error = .none
+        next.availableVersion = ""
+        next.notesUrl = ""
+        next.required = false
         return UpdateReduction(next: next)
     }
     if status.phase == .disabled {
@@ -242,9 +245,11 @@ private func skipRequested(_ status: UpdateStatus, version: String) -> UpdateRed
     var next = status
     next.skippedVersion = version
     if status.availableVersion == version {
-        next.phase = .upToDate
         next.availableVersion = ""
         next.notesUrl = ""
+        if status.phase == .available {
+            next.phase = .upToDate
+        }
     }
     return UpdateReduction(next: next)
 }

@@ -52,13 +52,6 @@ protocol UsbDescriptorReading: AnyObject {
     func rawDescriptors(ofUsbDevice registryId: UInt64) -> UsbRawDescriptors?
 }
 
-/// Hands nothing over: the composition root's default outside the app.
-final class InertUsbDescriptorReader: UsbDescriptorReading {
-    func rawDescriptors(ofUsbDevice _: UInt64) -> UsbRawDescriptors? {
-        nil
-    }
-}
-
 /// IOUSBLib's device user client, `kIOUSBDeviceUserClientTypeID` in IOUSBLib.h.
 var usbDeviceUserClientType: CFUUID? {
     CFUUIDGetConstantUUIDWithBytes(

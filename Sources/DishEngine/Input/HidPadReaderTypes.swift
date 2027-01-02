@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Dish contributors.
 //
 // Shared Direct-HID reader seam types (`GameControllerProbe`, `HidPadArrival`,
-// `ClaimRefusal`, `HidPadEvents`, `HidPadReading`, `InertHidPadReader`).
+// `ClaimRefusal`, `HidPadEvents`, `HidPadReading`).
 
 import DishCore
 import Foundation
@@ -83,17 +83,4 @@ extension HidPadReading {
     func checkInputMonitoringAccess(_ completion: @escaping @Sendable (InputMonitoringAccess?) -> Void) {
         completion(nil)
     }
-}
-
-/// Reads nothing: the composition root's default outside the app.
-final class InertHidPadReader: HidPadReading {
-    init() {}
-
-    func start(wiring: HidPadWiring, events: HidPadEvents) {}
-
-    func release(slotId: String) {}
-
-    func claim(slotId: String) {}
-
-    func unclaim(slotId: String) {}
 }

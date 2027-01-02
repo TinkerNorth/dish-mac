@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "hysteresis_pct": 0.25,
+  "min_diff_lines_for_gate": 10,
+  "auto_ratchet_nudge_delta_pct": 1.0,
+  "max_coverage_exclusions": 0,
+  "exclude_patterns": [
+    "^Sources/DishTokens/",
+    "^Sources/DishBench/",
+    "^Tests/",
+    "^\\.build/"
+  ],
+  "path_guards": {
+    "Sources/DishCore/": ["line", "region", "function"],
+    "Sources/DishKernel/": ["line", "region", "function"],
+    "Sources/DishAtomics/": ["line", "region", "function", "branch", "mcdc"],
+    "Sources/DishEngine/": ["line", "region", "function"],
+    "Sources/DishCrashUpload/": ["line", "region", "function"],
+    "Sources/Dish/": ["line", "region", "function"]
+  },
+  "tiers": {
+    "tier0_pure_core": {
+      "include": [
+        "^Sources/DishCore/",
+        "^Sources/DishKernel/",
+        "^Sources/DishAtomics/"
+      ],
+      "exclude": [],
+      "floors": {
+        "line": 95.0,
+        "region": 91.0,
+        "function": 92.5,
+        "branch": 80.5,
+        "mcdc": 64.5
+      },
+      "north_star": {
+        "line": 95.0,
+        "region": 92.0,
+        "function": 95.0,
+        "branch": 90.0,
+        "mcdc": 80.0
+      },
+      "diff_floors": {
+        "line": 90.0,
+        "region": 88.0
+      }
+    },
+    "tier1_domain_engine": {
+      "include": [
+        "^Sources/DishEngine/",
+        "^Sources/DishCrashUpload/"
+      ],
+      "exclude": [],
+      "floors": {
+        "line": 81.0,
+        "region": 74.0,
+        "function": 81.5
+      },
+      "north_star": {
+        "line": 90.0,
+        "region": 85.0,
+        "function": 90.0
+      },
+      "diff_floors": {
+        "line": 80.0,
+        "region": 76.0
+      }
+    },
+    "tier2_ui_logic": {
+      "include": [
+        "^Sources/Dish/Navigation/",
+        "^Sources/Dish/UI/Mappers/",
+        "^Sources/Dish/Notifications/",
+        "^Sources/Dish/Services/(?:AppArtworkCache|DeepLinkHydrator|DockMenuBuilder|PictureMetalConfig|PlayKeyboardGate|SwipeBackMonitor|ThirdPartyNotice|WindowFrameRestorer)\\.swift$"
+      ],
+      "exclude": [],
+      "floors": {
+        "line": 84.5,
+        "region": 82.5,
+        "function": 82.0
+      },
+      "north_star": {
+        "line": 85.0,
+        "region": 80.0,
+        "function": 85.0
+      },
+      "diff_floors": {
+        "line": 75.0,
+        "region": 68.0
+      }
+    },
+    "tier3_platform_glue": {
+      "include": [
+        "^Sources/Dish/"
+      ],
+      "exclude": [],
+      "floors": {
+        "line": 13.5
+      },
+      "north_star": {
+        "line": 45.0
+      },
+      "diff_floors": {}
+    }
+  }
+}

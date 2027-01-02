@@ -28,7 +28,7 @@ package final class AppContainer {
         store: ConnectionStore,
         lifecycle: LifecycleSignals = .none,
         defaults: UserDefaults,
-        hardware: HostHardware = .none,
+        hardware: HostHardware,
         manifestGateway: ManifestGateway? = nil,
         appVersion: String = "0.0.0",
         crashLog: CrashLog = CrashLog(url: URL(fileURLWithPath: "/dev/null")),
@@ -43,12 +43,16 @@ package final class AppContainer {
         loginItem: (any LoginItemGateway)? = nil,
         nowPlaying: (any ScreenNowPlayingGateway)? = nil,
         libraryMetadataStore: LibraryMetadataStore? = nil,
-        wakeSender: any WakePacketSending = InertWakePacketSender(),
+        wakeSender: any WakePacketSending,
         clock: any ClockPort = SystemClock(),
         ticker: any MainActorTicker = TimerTicker()
     ) {
-        var options = AppContainerOptions(store: store, defaults: defaults)
-        options.hardware = hardware
+        var options = AppContainerOptions(
+            store: store,
+            defaults: defaults,
+            hardware: hardware,
+            wakeSender: wakeSender
+        )
         options.manifestGateway = manifestGateway
         options.appVersion = appVersion
         options.crashLog = crashLog
@@ -63,7 +67,6 @@ package final class AppContainer {
         options.loginItem = loginItem
         options.nowPlaying = nowPlaying
         options.libraryMetadataStore = libraryMetadataStore
-        options.wakeSender = wakeSender
         options.clock = clock
         options.ticker = ticker
         let rt = AppContainerFactory.makeRuntime(options)

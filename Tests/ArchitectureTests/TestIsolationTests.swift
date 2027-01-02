@@ -11,29 +11,46 @@ final class TestIsolationTests: XCTestCase {
 
     private static let usersOwn = [
         #"UserDefaults\.standard|UserDefaults = \.standard|defaults: \.standard"#,
-        #"\bkeychain: nil\b|\bIOKitMac\(\)"#,
+        #"\bkeychain:\s*(?:nil|\.none)\b|\bIOKitMac(?:\.init)?\("#,
         #"CrashLog\.standard\(\)|(?:Cache|Store)(?: =|:|\?\?)? ?\.live\(\)"#,
-        #"(?:DiscoveryPaths(?: = )?|discovery: )\.live\b|SystemWakePacketSender\(\)"#,
+        #"(?:DiscoveryPaths(?: = )?|discovery: )\.live\b|SystemWakePacketSender(?:\.init)?\("#,
         #"(?:releaseManifestGateway|controllerDbClient)\(\)|AppContainer\(\s*lifecycle:"#
     ].joined(separator: "|")
     /// What not even the composition root may say: a parameter that falls back on the user's own.
-    private static let fallback =
-        #"UserDefaults = \.standard|DiscoveryPaths = \.live|\bKeyStore = Keychain|SecKeychain\? = nil|WakePacketSending = System"#
+    private static let fallback = [
+        #"UserDefaults = \.standard|DiscoveryPaths = \.live|\bKeyStore = Keychain"#,
+        #"SecKeychain\?\s*=\s*(?:nil|\.none)|WakePacketSending = System"#
+    ].joined(separator: "|")
     private static let compositionRoot = [
         "Sources/Dish/DishApp.swift",
         "Sources/DishEngine/AppContainer.swift",
         "Sources/DishEngine/Adapters/AppContainerAdapters.swift"
     ]
 
+    private static let hardwareTypeNames = [
+        "IOKitHidPadReader", "IOKitHidReportCapture", "IOKitHidCensus", "IOKitUsbDescriptorReader",
+        "IOKitWakeInhibitor", "IOKitClamshellState", "IOUSBHostXusbBus",
+        "CoreAudioPorts", "CoreAudioOutputInfoProvider",
+        "ScreenOutputRouteMonitor", "SystemHardwareCapabilitiesProvider"
+    ].joined(separator: "|")
     /// The Mac's own pads, sound, microphone, lid, display and battery, by every name the engine has for them.
     private static let hardware = [
-        #"\bIOKit(?:HidPadReader|HidReportCapture|HidCensus|UsbDescriptorReader|WakeInhibitor|ClamshellState)\("#,
-        #"\bIOUSBHostXusbBus\(|GCController\.controllers\(\)|(?<!func )\bliveHostBattery\b"#,
+        #"\b(?:"# + hardwareTypeNames + #")(?:\.init)?\("#,
+        #":\s*(?:"# + hardwareTypeNames + #")\??\s*=\s*\.init\("#,
+        #"GCController\.controllers\(\)|(?<!func )\bliveHostBattery\b"#,
         #"NotificationCenter\.default[^\n]*GCController|(?:news|controllerNews)(?: =|:) (?:NotificationCenter(?: = )?)?\.default"#,
-        #"\bCoreAudio(?:Ports|OutputInfoProvider)\(|\bCoreAudioDeviceCatalog\.|MicPermissionGate\.system\("#,
-        #"\bScreenAudioOutputUnit(?:\(|\.probe|\.current)|\bScreenOutputRouteMonitor\(|ScreenAudioPlayer\.onThisMac"#,
-        #"\bSystemHardwareCapabilitiesProvider\("#
+        #"\bCoreAudioDeviceCatalog\.|MicPermissionGate\.system\("#,
+        #"\bScreenAudioOutputUnit(?:\.init)?\(|\bScreenAudioOutputUnit\.(?:probe|current)|ScreenAudioPlayer\.onThisMac"#
     ].joined(separator: "|")
+    /// Raw Apple hardware calls allowed only in their dedicated engine adapters or `realEdges` suites.
+    private static let rawAppleHardware = #"\b(?:IOHIDManagerCreate|AVCaptureDevice|IOPMAssertionCreateWithName)\b"#
+    private static let rawAppleHardwareOwners: Set = [
+        "Sources/DishEngine/Audio/MicPermission.swift",
+        "Sources/DishEngine/Input/HidDeviceCensus.swift",
+        "Sources/DishEngine/Input/HidPadReader.swift",
+        "Sources/DishEngine/Input/HidReportCapture.swift",
+        "Sources/DishEngine/Util/WakeInhibitor.swift"
+    ]
     /// Where macOS announces controllers. The app's windows listen there too; the engine has no other use for it.
     private static let announcements = #"NotificationCenter(?: = )?\.default"#
     /// Named by the app's own `init`, and by the adapters of the screen's sound.
@@ -61,7 +78,8 @@ final class TestIsolationTests: XCTestCase {
     private static let network = [
         #"NWBrowser\(|NWListener\(service|DNSServiceRegister\(|URLSession\.shared"#,
         #"BonjourScan\.(?:discover|resolveServiceEndpoint)\(|(?:Mdns|Punktfunk|Moonlight)(?:Browser|Discovery)\.\w+\("#,
-        #"LocalNetworkProbe\.defaultGateway|WakeOnLan\.send\(|LANDiscovery\.defaultPort"#
+        #"LocalNetworkProbe\.defaultGateway|WakeOnLan\.send\(|LANDiscovery\.defaultPort"#,
+        #"LANDiscovery\.discover(?:Async)?\((?:[^)]*\b9879\b[^)]*|(?!\s*port:)[^)]*)\)"#
     ].joined(separator: "|")
     /// The one deliberate exception runs only under `scripts/e2e_local.sh`, against a satellite it starts itself.
     private static let satelliteDriver = "Tests/DishEngineTests/IntegrationLiveSatelliteE2ETests.swift"
@@ -93,11 +111,12 @@ final class TestIsolationTests: XCTestCase {
     }
 
     func testOnlyTheSuitesThatTryTheHardwareNameIt() throws {
+        let disallowed = Self.hardware + "|" + Self.rawAppleHardware
         for file in testFiles where !Self.realEdges.contains(file) {
-            XCTAssertEqual(try Self.matches(of: Self.hardware, in: RepoFiles.read(file)), [], "\(file): start from HostHardware.none")
+            XCTAssertEqual(try Self.matches(of: disallowed, in: RepoFiles.read(file)), [], "\(file): start from HostHardware.none")
         }
         for file in Self.realEdges {
-            XCTAssertNotEqual(try Self.matches(of: Self.hardware, in: RepoFiles.read(file)), [], "\(file) tries none: take it off the list")
+            XCTAssertNotEqual(try Self.matches(of: disallowed, in: RepoFiles.read(file)), [], "\(file) tries none: take it off the list")
         }
     }
 
@@ -106,9 +125,42 @@ final class TestIsolationTests: XCTestCase {
             let refused = file.hasPrefix("Sources/DishEngine/") ? Self.hardware + "|" + Self.announcements : Self.hardware
             XCTAssertEqual(try Self.matches(of: refused, in: RepoFiles.read(file)), [], "\(file): take it as an argument")
         }
+        for file in RepoFiles.swiftFiles(under: "Sources") where !Self.rawAppleHardwareOwners.contains(file) {
+            XCTAssertEqual(
+                try Self.matches(of: Self.rawAppleHardware, in: RepoFiles.read(file)),
+                [],
+                "\(file): raw Apple hardware APIs belong only in their dedicated adapter"
+            )
+        }
         let root = try RepoFiles.read(Self.hardwareRoot[0])
         XCTAssertEqual(Self.matches(of: #"HostHardware\.live"#, in: root).count, 1, "the app has its hardware")
         XCTAssertTrue(root.contains("private extension HostHardware {\n    static var live:"), "and nobody else can ask for it")
+    }
+
+    /// MAC-26 / R6: test-only inert stand-ins stay out of production targets, and
+    /// screen types take the narrow `ScreenHardware` port instead of `HostHardware`.
+    func testProductionSourcesContainNoInertHardwareStandInsAndScreenTypesTakeNarrowPort() throws {
+        let inertNames = [
+            "WakePacketSender", "AudioPorts", "HidCensus", "HidPadReader", "HidReportCapture",
+            "UsbDescriptorReader", "SoundOutput", "Decoders", "OutputRouteMonitor", "ClamshellState", "WakeInhibitor"
+        ].joined(separator: "|")
+        let inertPattern = #"\b(?:Inert(?:"# + inertNames + #")|HostHardware\.none|ScreenAudioPlayer\.silent)\b"#
+        for file in RepoFiles.swiftFiles(under: "Sources") {
+            XCTAssertEqual(
+                try Self.matches(of: inertPattern, in: RepoFiles.read(file)),
+                [],
+                "\(file): test-only inert hardware stand-ins belong in Tests/DishEngineTests/Support"
+            )
+        }
+        for screenFile in [
+            "Sources/DishEngine/Screen/ScreenCoordinator.swift",
+            "Sources/DishEngine/Screen/ScreenSessionDriver.swift",
+            "Sources/DishEngine/Screen/ScreenMediaLifecycleHost.swift"
+        ] {
+            let source = try RepoFiles.read(screenFile)
+            XCTAssertFalse(source.contains("HostHardware"), "\(screenFile) must take ScreenHardware, not the 13-member HostHardware bag")
+            XCTAssertTrue(source.contains("ScreenHardware"), "\(screenFile) must take ScreenHardware")
+        }
     }
 
     func testATestOnTheNetworkRunsOnlyWhereItIsAskedFor() throws {
@@ -129,11 +181,21 @@ final class TestIsolationTests: XCTestCase {
                 outside += lines.filter { !$0.hasPrefix("#") && Self.runsTests($0) }.map { "\(name): \($0)" }
             }
         }
+        for name in try FileManager.default.contentsOfDirectory(atPath: RepoFiles.root.path) where name.hasSuffix(".sh") {
+            let lines = try RepoFiles.read(name).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            outside += lines.filter { !$0.hasPrefix("#") && Self.runsTests($0) }.map { "\(name): \($0)" }
+        }
         XCTAssertEqual(outside.sorted(), [
             #"build-and-test.sh: xcrun xctest "$@""#,
             "e2e_local.sh: swift test --filter IntegrationLiveSatelliteE2ETests --disable-index-store"
         ])
-        for line in ["swift test", "swift test --skip-build --filter LockLawTests", "run: swift test && echo green"] {
+        for line in [
+            "swift test",
+            "swift test --skip-build --filter LockLawTests",
+            "run: swift test && echo green",
+            "xcodebuild test -scheme Dish",
+            "xcodebuild test-without-building -xctestrun foo"
+        ] {
             XCTAssertTrue(Self.runsTests(line), line)
         }
         for line in ["scripts/sandboxed.sh swift test --skip-build --disable-sandbox", "swift test list --skip-build"] {
@@ -146,26 +208,33 @@ final class TestIsolationTests: XCTestCase {
         for file in RepoFiles.swiftFiles(under: "Tests") {
             XCTAssertFalse(try RepoFiles.imports(of: RepoFiles.read(file)).contains("Testing"), file)
         }
+        XCTAssertTrue(RepoFiles.imports(of: "@preconcurrency import Testing\n").contains("Testing"))
+        XCTAssertTrue(RepoFiles.imports(of: "internal import Testing\n").contains("Testing"))
+        XCTAssertTrue(RepoFiles.imports(of: "@_spi(Private) import Testing\n").contains("Testing"))
+        XCTAssertTrue(RepoFiles.imports(of: "/* note */ import Testing\n").contains("Testing"))
     }
 
     func testTheSandboxKeepsATestOnThisMacAndOffWhatItsUserOwns() throws {
         let script = try RepoFiles.read("scripts/sandboxed.sh")
         XCTAssertEqual(Self.matches(of: "(?m)^must_refuse .*", in: script).count, 2, "it proves that it refuses before it runs anything")
         let sandbox = try RepoFiles.read("scripts/this-mac.sb")
-        let refused = [
-            #"(deny network-outbound (remote ip "*:*"))"#, "/private/var/run/mDNSResponder", "/Library/Keychains", "/Library/Logs/Dish",
-            "/Library/Application Support/Dish", "/Library/Application Support/TinkerNorth", "/Library/Caches/AppArt"
-        ]
-        for line in refused {
-            XCTAssertTrue(sandbox.contains(line), line)
-        }
+        XCTAssertEqual(Self.sandboxViolations(in: sandbox), [])
+        let weakened = sandbox + "\n(allow file-read-data (subpath (string-append (param \"HOME\") \"/Library/Keychains\")))\n"
+        XCTAssertFalse(Self.sandboxViolations(in: weakened).isEmpty, "an allow after a deny must fail the sandbox guard")
+        let commentedOut = sandbox.replacingOccurrences(
+            of: #"(deny network-outbound (remote ip "*:*"))"#,
+            with: #"; (deny network-outbound (remote ip "*:*"))"#
+        )
+        XCTAssertFalse(Self.sandboxViolations(in: commentedOut).isEmpty, "commented-out deny rule must fail sandbox guard")
     }
 
     func testTheRulesCatchADefaultALiveArgumentAndAnUnfencedBrowse() {
         let reaching = [
             "    init(defaults: UserDefaults = .standard) {",
             "        let store = ConnectionStore(defaults: defaults, keyStore: KeychainKeyStore(keychain: nil))",
+            "        let store = ConnectionStore(defaults: defaults, keyStore: KeychainKeyStore(keychain: .none))",
             "        MoonlightIdentityStore.loadOrCreate(keychain: nil, now: now)",
+            "        MoonlightIdentityStore.loadOrCreate(keychain: .none, now: now)",
             "        discovery: WifiConnectionManager.DiscoveryPaths = .live,",
             "            libraryMetadataStore: .live(),",
             "        AppContainer(\n            lifecycle: .none,"
@@ -185,8 +254,15 @@ final class TestIsolationTests: XCTestCase {
         }
         let fenced = "    func testOne() throws {\n        try requireLiveNetwork()\n        BonjourScan.discover(\n    }\n"
         let bare = "    func testTwo() async {\n        LANDiscovery.discoverAsync(port: LANDiscovery.defaultPort)\n    }\n"
+        let barePort = "func testThree() async {\n  _ = LANDiscovery.discover(\n    port: 9879,\n    timeoutMs: 1000\n  )\n}\n"
+        let bareDefault = "func testFour() async {\n  _ = await LANDiscovery.discoverAsync(\n    timeoutMs: 1000\n  )\n}\n"
+        let ephemeral = "func testFive() async {\n  _ = await LANDiscovery.discoverAsync(\n    port: port,\n    timeoutMs: 4000\n  )\n}\n"
         XCTAssertEqual(Self.unfenced(fenced), [])
+        XCTAssertEqual(Self.unfenced(ephemeral), [])
         XCTAssertEqual(Self.unfenced(fenced + bare).count, 1, "one test's fence is not another's")
+        XCTAssertEqual(Self.unfenced(barePort).count, 1, "multiline hardcoded port 9879 is caught")
+        XCTAssertEqual(Self.unfenced(bareDefault).count, 1, "multiline omitted port default is caught")
+        XCTAssertEqual(Self.unfenced("    func testSix() async {\n        _ = await LANDiscovery.discoverAsync()\n    }\n").count, 1)
     }
 
     func testTheHardwareRuleKnowsEverySpelling() {
@@ -194,7 +270,8 @@ final class TestIsolationTests: XCTestCase {
             "connected: [GCController] = GCController.controllers(),", "hostBattery: @escaping () -> PadBattery = liveHostBattery,",
             "NotificationCenter.default.post(name: .GCControllerDidConnect, object: pad)", "controllerInput(news: .default)",
             "$0.controllerNews = .default", "controllerInput(news: NotificationCenter.default)", "news: NotificationCenter = .default) {",
-            "inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),",
+            "inhibitor: any WakeInhibitor = IOKitWakeInhibitor(),", "let p: CoreAudioPorts = .init()", "let p: CoreAudioPorts? = .init()",
+            "init(ports: CoreAudioPorts? = .init()) {", "IOKitHidCensus.init()",
             "opt.clamshell ?? IOKitClamshellState()", "census: HidCensusReading = IOKitHidCensus(),", "IOKitUsbDescriptorReader(),",
             "hidPads: IOKitHidPadReader()", "capture: IOKitHidReportCapture()", "XusbPadReader(bus: IOUSBHostXusbBus())",
             "ports: AudioPortFactory = CoreAudioPorts()", "read: @escaping () -> [AudioDeviceFacts] = CoreAudioDeviceCatalog.devices",
@@ -206,6 +283,14 @@ final class TestIsolationTests: XCTestCase {
         for text in reaching {
             XCTAssertNotEqual(Self.matches(of: Self.hardware, in: text), [], text)
         }
+        let rawHardwareCalls = [
+            "IOHIDManagerCreate(kCFAllocatorDefault, 0)",
+            "AVCaptureDevice.authorizationStatus(for: .audio)",
+            "IOPMAssertionCreateWithName("
+        ]
+        for raw in rawHardwareCalls {
+            XCTAssertNotEqual(Self.matches(of: Self.rawAppleHardware, in: raw), [], raw)
+        }
         for text in ["let center = NotificationCenter.default", "news: NotificationCenter = .default,"] {
             XCTAssertNotEqual(Self.matches(of: Self.announcements, in: text), [], text)
         }
@@ -213,19 +298,53 @@ final class TestIsolationTests: XCTestCase {
             XCTAssertEqual(Self.matches(of: Self.hardware, in: text), [], text)
         }
     }
+}
+
+private extension TestIsolationTests {
+
+    static func sandboxViolations(in sandbox: String) -> [String] {
+        var problems: [String] = []
+        let lines = sandbox
+            .split(separator: "\n")
+            .map { $0.replacingOccurrences(of: #";[^\n]*"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        let active = lines.joined(separator: "\n")
+        let required = [
+            #"(deny network-outbound (remote ip "*:*"))"#, "/private/var/run/mDNSResponder", "/Library/Keychains", "/Library/Logs/Dish",
+            "/Library/Application Support/Dish", "/Library/Application Support/TinkerNorth", "/Library/Caches/AppArt"
+        ]
+        for item in required where !active.contains(item) {
+            problems.append("missing \(item)")
+        }
+        let allowedAllowLines: Set = ["(allow default)", #"(allow network-outbound (remote ip "localhost:*"))"#]
+        for line in lines where line.hasPrefix("(allow ") && !allowedAllowLines.contains(line) {
+            problems.append("unexpected allow rule: \(line)")
+        }
+        if let firstDeny = lines.firstIndex(where: { $0.hasPrefix("(deny ") }),
+           let defaultAllow = lines.firstIndex(of: "(allow default)"),
+           defaultAllow > firstDeny
+        {
+            problems.append("(allow default) appears after a deny rule")
+        }
+        return problems
+    }
 
     /// A line that starts tests outside the sandbox; one that only lists them, or asks where the coverage goes, starts none.
-    private static func runsTests(_ line: String) -> Bool {
-        line.range(of: #"\b(?:swift test|xcrun xctest)\b(?! list\b)(?!.*--show-codecov-path)"#, options: .regularExpression) != nil
+    static func runsTests(_ line: String) -> Bool {
+        let testPattern = [
+            #"\b(?:swift test|xcrun xctest|xcodebuild\b[^\n]*\btest(?:-without-building)?)\b"#,
+            #"(?! list\b)(?!.*--show-codecov-path)"#
+        ].joined()
+        return line.range(of: testPattern, options: .regularExpression) != nil
             && !line.contains("scripts/sandboxed.sh ") && !line.hasPrefix("echo ") && !line.hasPrefix("log ")
     }
 
-    private static func unfenced(_ source: String) -> [String] {
+    static func unfenced(_ source: String) -> [String] {
         members(of: source).filter { !$0.contains("requireLiveNetwork()") }.flatMap { matches(of: network, in: $0) }
     }
 
     /// Each function and initialiser of `source`, from its own line up to the next one's.
-    private static func members(of source: String) -> [String] {
+    static func members(of source: String) -> [String] {
         var members = [""]
         for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
             if line.range(of: #"^(?:    )?(?:\w+ )*(?:func \w|init\()"#, options: .regularExpression) != nil {
@@ -236,7 +355,7 @@ final class TestIsolationTests: XCTestCase {
         return members
     }
 
-    private static func matches(of pattern: String, in source: String) -> [String] {
+    static func matches(of pattern: String, in source: String) -> [String] {
         let code = source.replacingOccurrences(of: #"(?m)^\s*//.*$"#, with: "", options: .regularExpression)
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return ["\(pattern) is not a pattern"] }
         return regex.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in

@@ -33,23 +33,6 @@ protocol HidReportCapturing: AnyObject, Sendable {
     func restReports() -> [TimedReport]
 }
 
-/// Opens nothing: the composition root's default outside the app.
-final class InertHidReportCapture: HidReportCapturing {
-    init() {}
-
-    func start(target: SupportTarget, events: HidCaptureEvents) {}
-
-    func stop() {}
-
-    func drain() -> [[UInt8]] {
-        []
-    }
-
-    func restReports() -> [TimedReport] {
-        []
-    }
-}
-
 // MARK: - Which device
 
 /// The properties a capture reads off a device as it opens it: its names,

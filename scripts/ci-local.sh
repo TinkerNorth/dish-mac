@@ -60,8 +60,10 @@ scripts/check-security.sh
 log "format and lint"
 scripts/check-format.sh
 
-log "measurements comparison script tests"
+log "python script unit tests and test map check"
 python3 -B -I -m unittest discover -s Tests -p 'test_measurements_compare.py'
+python3 -B -I -m unittest discover -s scripts -p 'test_*.py'
+python3 -B -I scripts/generate_test_map.py --check
 
 log "build and test"
 if [ "$RUN_TESTS" -eq 1 ]; then

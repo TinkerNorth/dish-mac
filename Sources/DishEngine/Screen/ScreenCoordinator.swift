@@ -40,7 +40,7 @@ package final class ScreenCoordinator: ScreenCoordinatorStateSink {
 
     init(
         wifi: WifiConnectionManager,
-        hardware: HostHardware,
+        hardware: ScreenHardware,
         restGateway: (any ScreenRestGateway)? = nil,
         grants: (any ScreenGrantRepository)? = nil,
         hostBridge: (any ScreenHostBridge)? = nil,

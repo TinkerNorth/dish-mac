@@ -47,7 +47,9 @@ public enum CustomConnectionAddressParser {
     public static let defaultSatelliteUdpPort = 9876
     public static let defaultMoonlightPort = Int(MoonlightProtocol.httpPort)
 
-    private static let forbiddenCharacters = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "/?#@"))
+    private static let forbiddenCharacters = CharacterSet.whitespacesAndNewlines
+        .union(.controlCharacters)
+        .union(CharacterSet(charactersIn: "/?#@"))
 
     public static func parse(_ rawInput: String) -> Result<ParsedCustomAddress, CustomAddressError> {
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -145,7 +147,9 @@ public enum CustomConnectionAddressParser {
     /// `Foundation.URLComponents` accepts it as an RFC 3986 IP-literal.
     private static func isValidIpv6Literal(_ host: String) -> Bool {
         let zoneSplit = host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
-        guard zoneSplit.count < 2 || !zoneSplit[1].isEmpty else { return false }
+        if zoneSplit.count == 2 {
+            guard zoneSplit[1].wholeMatch(of: #/^[A-Za-z0-9._-]+$/#) != nil else { return false }
+        }
         let base = zoneSplit[0]
         let halves = String(base).components(separatedBy: "::")
         guard base.contains(":"), halves.count <= 2,
@@ -179,7 +183,9 @@ public enum CustomConnectionAddressParser {
     private static func isValidIpv4OrHostname(_ host: String) -> Bool {
         guard !host.isEmpty, host.count <= 253, !host.hasSuffix(".") else { return false }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        if labels.allSatisfy({ $0.wholeMatch(of: #/^[0-9]+$/#) != nil }) {
+        // Reject decimal/octal/hex numeric IPv4 spellings (e.g. `0177.0.0.1`, `0x7f000001`, `0x7f.0.0.1`)
+        // that `inet_aton`/`getaddrinfo` would interpret as alternate IPv4 literals.
+        if labels.allSatisfy({ $0.wholeMatch(of: #/^(?:0[xX][0-9A-Fa-f]+|[0-9]+)$/#) != nil }) {
             return isValidIpv4(host[...])
         }
         return !labels.isEmpty && labels.allSatisfy { $0.wholeMatch(of: #/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/#) != nil }

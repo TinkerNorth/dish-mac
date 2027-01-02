@@ -24,7 +24,12 @@ for arg in "$@"; do
     esac
 done
 
-echo "== swift build --build-tests (debug, warnings are errors) =="
+export DISH_COVERAGE_MCDC="${DISH_COVERAGE_MCDC:-1}"
+
+echo "== verify generated docs/TEST_MAP.md =="
+python3 -B -I scripts/generate_test_map.py --check
+
+echo "== swift build --build-tests (debug, warnings are errors, coverage + C MC/DC) =="
 swift build --build-tests --enable-code-coverage --disable-index-store
 
 # Some toolchains' SwiftPM copies the String Catalog verbatim, which nothing
@@ -152,6 +157,7 @@ if [ "$RUN_TESTS" -eq 1 ]; then
         if [ -x "$COMBINED_BUNDLE/Contents/MacOS/DishPackageTests" ]; then
             COV_ARGS=("$COMBINED_BUNDLE/Contents/MacOS/DishPackageTests")
         else
+            shopt -s nullglob
             first=1
             for bundle in "$BIN_DIR"/*.xctest; do
                 name="$(basename "$bundle" .xctest)"
@@ -164,10 +170,40 @@ if [ "$RUN_TESTS" -eq 1 ]; then
                     COV_ARGS+=(-object "$bin")
                 fi
             done
+            shopt -u nullglob
         fi
         if [ "${#COV_ARGS[@]}" -gt 0 ]; then
-            xcrun llvm-cov export --format=text --instr-profile="${CODECOV_DIR}/default.profdata" "${COV_ARGS[@]}" > "$CODECOV_JSON"
+            xcrun llvm-cov export --format=text --skip-expansions --instr-profile="${CODECOV_DIR}/default.profdata" "${COV_ARGS[@]}" > "$CODECOV_JSON"
+            if [ ! -s "$CODECOV_JSON" ]; then
+                echo "Expected non-empty llvm-cov JSON at $CODECOV_JSON." >&2
+                exit 1
+            fi
+            if [ ! -f scripts/coverage-ratchet.json ]; then
+                echo "Missing scripts/coverage-ratchet.json." >&2
+                exit 1
+            fi
+            echo "== LLVM coverage gate =="
+            COV_SUMMARY_JSON="${CODECOV_DIR}/coverage-summary.json"
+            COV_CMD=(
+                python3 -B -I scripts/check_coverage.py
+                --llvm-cov "$CODECOV_JSON"
+                --ratchet scripts/coverage-ratchet.json
+                --out-json "$COV_SUMMARY_JSON"
+            )
+            if [ -n "${DISH_COVERAGE_DIFF_BASE:-}" ]; then
+                COV_CMD+=(--diff-base "$DISH_COVERAGE_DIFF_BASE")
+            fi
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                COV_CMD+=(--summary-md "$GITHUB_STEP_SUMMARY")
+            fi
+            "${COV_CMD[@]}"
+        else
+            echo "Expected >=1 coverage binary in $BIN_DIR, got 0." >&2
+            exit 1
         fi
         rm -f "${PROFRAWS[@]}"
+    else
+        echo "Expected >0 .profraw coverage files, got 0." >&2
+        exit 1
     fi
 fi

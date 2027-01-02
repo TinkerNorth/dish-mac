@@ -39,7 +39,7 @@ enum RepoFiles {
     }
 
     /// The modules a file imports (`import Foo`, `@testable import Foo`,
-    /// `import Foo.Bar` reads as `Foo`).
+    /// `@preconcurrency import Foo`, `public import Foo`, `import Foo.Bar` -> `Foo`).
     static func imports(of source: String) -> [String] {
         source
             .split(separator: "\n")
@@ -47,12 +47,17 @@ enum RepoFiles {
             .compactMap(importedModule)
     }
 
+    private static let importPrefix = [
+        #"^(?:(?:/\*.*?\*/\s*)*(?:@\w+(?:\([^)]*\))?\s+)*(?:/\*.*?\*/\s*)*"#,
+        #"(?:(?:public|package|internal|fileprivate|private)\s+)?)"#,
+        #"import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_]\w*)"#
+    ].joined()
+
     private static func importedModule(_ line: String) -> String? {
-        let withoutTestable = line.replacingOccurrences(of: "@testable import ", with: "import ")
-        guard withoutTestable.hasPrefix("import ") else { return nil }
-        let afterKeyword = withoutTestable.dropFirst("import ".count)
-        let moduleWithSubmodule = afterKeyword.split(separator: " ").first.map(String.init) ?? ""
-        return moduleWithSubmodule.split(separator: ".").first.map(String.init)
+        guard let regex = try? NSRegularExpression(pattern: importPrefix),
+              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let range = Range(match.range(at: 1), in: line) else { return nil }
+        return String(line[range])
     }
 
     /// `file:line` for every line of `source` that `predicate` matches, for

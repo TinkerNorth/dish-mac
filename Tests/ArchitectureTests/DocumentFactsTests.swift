@@ -79,7 +79,8 @@ final class DocumentFactsTests: XCTestCase {
     /// A type or a file that was replaced takes the sentence about it along.
     func testEveryTypeAndFileTheGuidesNameIsThere() throws {
         let sources = RepoFiles.swiftFiles(under: "Sources"), tests = RepoFiles.swiftFiles(under: "Tests")
-        let files = Set((sources + tests + ["Package.swift"]).map { ($0 as NSString).lastPathComponent })
+        let allPaths = Set(sources + tests + ["Package.swift"])
+        let files = Set(allPaths.map { ($0 as NSString).lastPathComponent })
         var names = Self.foreignNames.union(files.map { ($0 as NSString).deletingPathExtension })
         for file in sources {
             try names.formUnion(allMatches(#"\b([A-Z]\w+)"#, in: code(of: file)))
@@ -94,7 +95,14 @@ final class DocumentFactsTests: XCTestCase {
             XCTAssertEqual(types.subtracting(names).sorted(), [], "\(guide) names a type that is not there")
             let named = Set(quoted.flatMap { allMatches(#"(?<![\w+>])([\w+]+\.swift)\b"#, in: $0) })
             XCTAssertEqual(named.subtracting(files).sorted(), [], "\(guide) names a file that is not there")
+            let missingPaths = Self.missingRelativeSwiftPaths(in: quoted, knownPaths: allPaths)
+            XCTAssertEqual(missingPaths, [], "\(guide) names a file path that is not in that folder")
         }
+        XCTAssertEqual(
+            Self.missingRelativeSwiftPaths(in: ["Sources/DishCore/AppContainer.swift"], knownPaths: allPaths),
+            ["Sources/DishCore/AppContainer.swift"],
+            "a file that exists only in another folder must fail"
+        )
     }
 
     private func code(of file: String) throws -> String {
@@ -336,5 +344,22 @@ final class DocumentFactsTests: XCTestCase {
         if let version = selected.first {
             XCTAssertTrue(contributing.contains("Xcode \(version)"), "edit CONTRIBUTING.md: the workflows select Xcode \(version)")
         }
+    }
+}
+
+private extension DocumentFactsTests {
+    static func missingRelativeSwiftPaths(in quoted: [String], knownPaths: Set<String>) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: #"([\w.+-]+(?:/[\w.+-]+)+\.swift)"#) else { return [] }
+        let paths = Set(quoted.flatMap { text in
+            regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+                Range(match.range(at: 1), in: text).map { String(text[$0]) }
+            }
+        })
+        return paths.filter { path in
+            if path.hasPrefix("Sources/") || path.hasPrefix("Tests/") {
+                return !knownPaths.contains(path)
+            }
+            return !knownPaths.contains { $0 == path || $0.hasSuffix("/" + path) }
+        }.sorted()
     }
 }
